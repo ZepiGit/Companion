@@ -164,7 +164,48 @@
       "augment.edge_mayhem_b": "#3b9bf0",
       "augment.edge_mayhem_a": "#2bc96e",
       "augment.edge_mayhem_c": "#ff9a3c",
-      "augment.edge_mayhem_d": "#ef5b52"
+      "augment.edge_mayhem_d": "#ef5b52",
+      "jungler.strip_rule": "#262626",
+      "jungler.strip": "#f5c451",
+      "jungler.strip_ago": "#a9a9a9",
+      "jungler.plate_border": "#262626",
+      "jungler.plate_text": "#e6e6e6",
+      "jungler.title": "#8c8c8c",
+      "jungler.title_rule": "#1c1c1c",
+      "jungler.icon_border": "#3a3a3a",
+      "jungler.name": "#ffffff",
+      "jungler.detail": "#a9a9a9",
+      "jungler.note": "#a9a9a9",
+      "jungler.heat_tag_fill": "#0a0b0d99",
+      "jungler.heat_tag": "#d0d0d0",
+      "jungler.heat_chip_fill": "#0a0b0d8c",
+      "jungler.heat_chip": "#f5c451",
+      "jungler.warning_border": "#f5c451",
+      "jungler.warning_gradient.top": "#ffb84d29",
+      "jungler.warning_gradient.bottom": "#0a0b0de6",
+      "jungler.warning_chip": "#f5c451",
+      "jungler.warning_chip_border": "#f5c451",
+      "jungler.danger_border": "#ffb3b3",
+      "jungler.danger_gradient.top": "#ff3b472e",
+      "jungler.danger_gradient.bottom": "#0a0b0de6",
+      "jungler.danger_chip": "#ffb3b3",
+      "jungler.danger_chip_border": "#ffb3b3",
+      "jungler.info_border": "#6e7bff",
+      "jungler.info_gradient.top": "#38bdf81f",
+      "jungler.info_gradient.bottom": "#0a0b0de6",
+      "jungler.info_chip": "#9fd6ff",
+      "jungler.info_chip_border": "#6e7bff",
+      "jungler.safe_border": "#52e39c",
+      "jungler.safe_gradient.top": "#33e0a124",
+      "jungler.safe_gradient.bottom": "#0a0b0de6",
+      "jungler.safe_chip": "#52e39c",
+      "jungler.safe_chip_border": "#52e39c",
+      "jungler.muted_border": "#2a2a2a",
+      "jungler.muted_background": "#0a0b0de6",
+      "jungler.muted_text": "#a9a9a9",
+      "jungler.none": "#a9a9a9",
+      "jungler.note_error": "#f5c451",
+      "jungler.glow": "#ff3b4773"
     }
   },
   "loadscreen": {
@@ -341,6 +382,1690 @@
         "opacity": 1
       },
       "samples": []
+    }
+  },
+  "jungler": {
+    "glow": {
+      "animationName": "jungle-pulse",
+      "duration": "1s",
+      "direction": "alternate",
+      "iterations": "infinite",
+      "timing": "ease-in-out",
+      "boxShadow": "rgba(255, 59, 71, 0.45) 0px 0px 14px 0px",
+      "inset": [
+        "-1px",
+        "-1px",
+        "-1px",
+        "-1px"
+      ],
+      "position": "relative",
+      "pointerEvents": "none",
+      "running": true,
+      "animatedProperties": [
+        "opacity"
+      ],
+      "still": null,
+      "samples": [
+        {
+          "milliseconds": 0,
+          "opacity": 0
+        },
+        {
+          "milliseconds": 100,
+          "opacity": 0.0197225
+        },
+        {
+          "milliseconds": 200,
+          "opacity": 0.0816599
+        },
+        {
+          "milliseconds": 300,
+          "opacity": 0.187396
+        },
+        {
+          "milliseconds": 400,
+          "opacity": 0.331884
+        },
+        {
+          "milliseconds": 500,
+          "opacity": 0.5
+        },
+        {
+          "milliseconds": 600,
+          "opacity": 0.668116
+        },
+        {
+          "milliseconds": 700,
+          "opacity": 0.812604
+        },
+        {
+          "milliseconds": 800,
+          "opacity": 0.91834
+        },
+        {
+          "milliseconds": 900,
+          "opacity": 0.980278
+        },
+        {
+          "milliseconds": 1000,
+          "opacity": 1
+        },
+        {
+          "milliseconds": 1100,
+          "opacity": 0.980278
+        },
+        {
+          "milliseconds": 1200,
+          "opacity": 0.91834
+        },
+        {
+          "milliseconds": 1300,
+          "opacity": 0.812604
+        },
+        {
+          "milliseconds": 1400,
+          "opacity": 0.668116
+        },
+        {
+          "milliseconds": 1500,
+          "opacity": 0.5
+        },
+        {
+          "milliseconds": 1600,
+          "opacity": 0.331884
+        },
+        {
+          "milliseconds": 1700,
+          "opacity": 0.187396
+        },
+        {
+          "milliseconds": 1800,
+          "opacity": 0.0816599
+        },
+        {
+          "milliseconds": 1900,
+          "opacity": 0.0197225
+        },
+        {
+          "milliseconds": 2000,
+          "opacity": 0
+        },
+        {
+          "milliseconds": 2100,
+          "opacity": 0.0197225
+        },
+        {
+          "milliseconds": 2200,
+          "opacity": 0.0816599
+        },
+        {
+          "milliseconds": 2300,
+          "opacity": 0.187396
+        },
+        {
+          "milliseconds": 2400,
+          "opacity": 0.331884
+        },
+        {
+          "milliseconds": 2500,
+          "opacity": 0.5
+        },
+        {
+          "milliseconds": 2600,
+          "opacity": 0.668116
+        },
+        {
+          "milliseconds": 2700,
+          "opacity": 0.812604
+        },
+        {
+          "milliseconds": 2800,
+          "opacity": 0.91834
+        },
+        {
+          "milliseconds": 2900,
+          "opacity": 0.980278
+        },
+        {
+          "milliseconds": 3000,
+          "opacity": 1
+        },
+        {
+          "milliseconds": 999,
+          "opacity": 0.999998
+        },
+        {
+          "milliseconds": 1001,
+          "opacity": 0.999998
+        },
+        {
+          "milliseconds": 1999,
+          "opacity": 0.00000189049
+        },
+        {
+          "milliseconds": 2001,
+          "opacity": 0.00000189049
+        }
+      ]
+    },
+    "strip": {
+      "animationName": "jungle-sighting-pulse",
+      "duration": "1.2s",
+      "iterations": "2",
+      "timing": "ease-in-out",
+      "running": true,
+      "still": null,
+      "samples": [
+        {
+          "milliseconds": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "milliseconds": 100,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.01
+          ]
+        },
+        {
+          "milliseconds": 200,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.043
+          ]
+        },
+        {
+          "milliseconds": 300,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.09
+          ]
+        },
+        {
+          "milliseconds": 400,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.137
+          ]
+        },
+        {
+          "milliseconds": 500,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.17
+          ]
+        },
+        {
+          "milliseconds": 600,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 700,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.17
+          ]
+        },
+        {
+          "milliseconds": 800,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.137
+          ]
+        },
+        {
+          "milliseconds": 900,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.09
+          ]
+        },
+        {
+          "milliseconds": 1000,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.043
+          ]
+        },
+        {
+          "milliseconds": 1100,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.01
+          ]
+        },
+        {
+          "milliseconds": 1200,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "milliseconds": 1300,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.01
+          ]
+        },
+        {
+          "milliseconds": 1400,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.043
+          ]
+        },
+        {
+          "milliseconds": 1500,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.09
+          ]
+        },
+        {
+          "milliseconds": 1600,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.137
+          ]
+        },
+        {
+          "milliseconds": 1700,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.17
+          ]
+        },
+        {
+          "milliseconds": 1800,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 1900,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.17
+          ]
+        },
+        {
+          "milliseconds": 2000,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.137
+          ]
+        },
+        {
+          "milliseconds": 2100,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.09
+          ]
+        },
+        {
+          "milliseconds": 2200,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.043
+          ]
+        },
+        {
+          "milliseconds": 2300,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.01
+          ]
+        },
+        {
+          "milliseconds": 2400,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "milliseconds": 2500,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "milliseconds": 2600,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "milliseconds": 599,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 601,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 1199,
+          "rgba": [
+            245,
+            196,
+            81,
+            0
+          ]
+        },
+        {
+          "milliseconds": 1201,
+          "rgba": [
+            245,
+            196,
+            81,
+            0
+          ]
+        },
+        {
+          "milliseconds": 1799,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 1801,
+          "rgba": [
+            245,
+            196,
+            81,
+            0.18
+          ]
+        },
+        {
+          "milliseconds": 2399,
+          "rgba": [
+            245,
+            196,
+            81,
+            0
+          ]
+        },
+        {
+          "milliseconds": 2401,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "noAnim": {
+      "glow": {
+        "animationName": "jungle-pulse",
+        "duration": "1s",
+        "direction": "alternate",
+        "iterations": "infinite",
+        "timing": "ease-in-out",
+        "boxShadow": "rgba(255, 59, 71, 0.45) 0px 0px 14px 0px",
+        "inset": [
+          "-1px",
+          "-1px",
+          "-1px",
+          "-1px"
+        ],
+        "position": "relative",
+        "pointerEvents": "none",
+        "running": true,
+        "animatedProperties": [
+          "opacity"
+        ],
+        "still": null,
+        "samples": [
+          {
+            "milliseconds": 0,
+            "opacity": 0
+          },
+          {
+            "milliseconds": 500,
+            "opacity": 0.5
+          }
+        ]
+      },
+      "strip": {
+        "animationName": "jungle-sighting-pulse",
+        "duration": "1.2s",
+        "iterations": "2",
+        "timing": "ease-in-out",
+        "running": true,
+        "still": null,
+        "samples": [
+          {
+            "milliseconds": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "milliseconds": 600,
+            "rgba": [
+              245,
+              196,
+              81,
+              0.18
+            ]
+          }
+        ]
+      }
+    },
+    "reducedMotion": {
+      "glow": {
+        "animationName": "none",
+        "duration": "1e-05s",
+        "direction": "normal",
+        "iterations": "1",
+        "timing": "ease",
+        "boxShadow": "rgba(255, 59, 71, 0.45) 0px 0px 14px 0px",
+        "inset": [
+          "-1px",
+          "-1px",
+          "-1px",
+          "-1px"
+        ],
+        "position": "relative",
+        "pointerEvents": "none",
+        "running": false,
+        "animatedProperties": [],
+        "still": {
+          "opacity": 0
+        },
+        "samples": []
+      },
+      "strip": {
+        "animationName": "none",
+        "duration": "1e-05s",
+        "iterations": "1",
+        "timing": "ease",
+        "running": false,
+        "still": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "samples": []
+      }
+    },
+    "canvas": {
+      "opacity": 0.55,
+      "width": 380,
+      "height": 380,
+      "cssWidth": 380,
+      "frame": {
+        "type": "jungler_probability",
+        "champion": "Hecarim",
+        "cells": [
+          {
+            "x": 0.62,
+            "y": 0.38,
+            "p": 0.34
+          },
+          {
+            "x": 0.58,
+            "y": 0.44,
+            "p": 0.22
+          },
+          {
+            "x": 0.7,
+            "y": 0.3,
+            "p": 0.14
+          },
+          {
+            "x": 0.5,
+            "y": 0.5,
+            "p": 0.1
+          },
+          {
+            "x": 0.36,
+            "y": 0.62,
+            "p": 0.08
+          },
+          {
+            "x": 0.28,
+            "y": 0.7,
+            "p": 0.06
+          },
+          {
+            "x": 0.8,
+            "y": 0.2,
+            "p": 0.04
+          },
+          {
+            "x": 0.45,
+            "y": 0.3,
+            "p": 0.02
+          }
+        ],
+        "spread": 0.2,
+        "unseen_s": 6,
+        "is_dead": false,
+        "respawn_in_s": null,
+        "game_time": 900,
+        "timestamp": 0
+      },
+      "samples": [
+        {
+          "x": 236,
+          "y": 144,
+          "rgba": [
+            255,
+            140,
+            74,
+            100
+          ]
+        },
+        {
+          "x": 220,
+          "y": 167,
+          "rgba": [
+            255,
+            158,
+            77,
+            66
+          ]
+        },
+        {
+          "x": 266,
+          "y": 114,
+          "rgba": [
+            249,
+            164,
+            73,
+            42
+          ]
+        },
+        {
+          "x": 190,
+          "y": 190,
+          "rgba": [
+            255,
+            170,
+            76,
+            30
+          ]
+        },
+        {
+          "x": 137,
+          "y": 236,
+          "rgba": [
+            255,
+            181,
+            85,
+            24
+          ]
+        },
+        {
+          "x": 106,
+          "y": 266,
+          "rgba": [
+            241,
+            170,
+            71,
+            18
+          ]
+        },
+        {
+          "x": 304,
+          "y": 76,
+          "rgba": [
+            234,
+            170,
+            64,
+            12
+          ]
+        },
+        {
+          "x": 171,
+          "y": 114,
+          "rgba": [
+            255,
+            170,
+            85,
+            6
+          ]
+        },
+        {
+          "x": 228,
+          "y": 155,
+          "rgba": [
+            255,
+            149,
+            79,
+            77
+          ]
+        },
+        {
+          "x": 250,
+          "y": 144,
+          "rgba": [
+            249,
+            139,
+            72,
+            46
+          ]
+        },
+        {
+          "x": 236,
+          "y": 118,
+          "rgba": [
+            170,
+            85,
+            0,
+            3
+          ]
+        },
+        {
+          "x": 236,
+          "y": 170,
+          "rgba": [
+            246,
+            151,
+            66,
+            27
+          ]
+        },
+        {
+          "x": 20,
+          "y": 360,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 376,
+          "y": 4,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 190,
+          "y": 223,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "boxes": {
+      "warning": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 170
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 68
+        },
+        "head": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 30
+        },
+        "icon": {
+          "x": 733,
+          "y": 256,
+          "width": 30,
+          "height": 30
+        },
+        "name": {
+          "x": 771,
+          "y": 261.5,
+          "width": 71.921875,
+          "height": 19
+        },
+        "chip": {
+          "x": 877.109375,
+          "y": 261,
+          "width": 81.5625,
+          "height": 20
+        },
+        "detail": {
+          "x": 733,
+          "y": 292,
+          "width": 225.671875,
+          "height": 14
+        },
+        "none": null,
+        "strip": {
+          "x": 720,
+          "y": 321,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 346,
+            "width": 251.671875,
+            "height": 13
+          },
+          {
+            "x": 720,
+            "y": 365,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 1520,
+          "y": 680,
+          "width": 380,
+          "height": 380
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 1522,
+          "y": 1046,
+          "width": 55.671875,
+          "height": 12
+        }
+      },
+      "danger": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 170
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 68
+        },
+        "head": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 30
+        },
+        "icon": {
+          "x": 733,
+          "y": 256,
+          "width": 30,
+          "height": 30
+        },
+        "name": {
+          "x": 771,
+          "y": 261.5,
+          "width": 71.921875,
+          "height": 19
+        },
+        "chip": {
+          "x": 877.109375,
+          "y": 261,
+          "width": 81.5625,
+          "height": 20
+        },
+        "detail": {
+          "x": 733,
+          "y": 292,
+          "width": 225.671875,
+          "height": 14
+        },
+        "none": null,
+        "strip": {
+          "x": 720,
+          "y": 321,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 346,
+            "width": 251.671875,
+            "height": 13
+          },
+          {
+            "x": 720,
+            "y": 365,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 1520,
+          "y": 680,
+          "width": 380,
+          "height": 380
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 1522,
+          "y": 1046,
+          "width": 55.671875,
+          "height": 12
+        }
+      },
+      "info": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 170
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 68
+        },
+        "head": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 30
+        },
+        "icon": {
+          "x": 733,
+          "y": 256,
+          "width": 30,
+          "height": 30
+        },
+        "name": {
+          "x": 771,
+          "y": 261.5,
+          "width": 71.921875,
+          "height": 19
+        },
+        "chip": {
+          "x": 885.046875,
+          "y": 261,
+          "width": 73.625,
+          "height": 20
+        },
+        "detail": {
+          "x": 733,
+          "y": 292,
+          "width": 225.671875,
+          "height": 14
+        },
+        "none": null,
+        "strip": {
+          "x": 720,
+          "y": 321,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 346,
+            "width": 251.671875,
+            "height": 13
+          },
+          {
+            "x": 720,
+            "y": 365,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 1520,
+          "y": 680,
+          "width": 380,
+          "height": 380
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 1522,
+          "y": 1046,
+          "width": 55.671875,
+          "height": 12
+        }
+      },
+      "safe": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 151
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 68
+        },
+        "head": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 30
+        },
+        "icon": {
+          "x": 733,
+          "y": 256,
+          "width": 30,
+          "height": 30
+        },
+        "name": {
+          "x": 771,
+          "y": 261.5,
+          "width": 71.921875,
+          "height": 19
+        },
+        "chip": {
+          "x": 908.890625,
+          "y": 261,
+          "width": 49.78125,
+          "height": 20
+        },
+        "detail": {
+          "x": 733,
+          "y": 292,
+          "width": 225.671875,
+          "height": 14
+        },
+        "none": null,
+        "strip": {
+          "x": 720,
+          "y": 321,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 346,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 1520,
+          "y": 680,
+          "width": 380,
+          "height": 380
+        },
+        "layerChip": {
+          "x": 1639.953125,
+          "y": 858.5,
+          "width": 140.078125,
+          "height": 23
+        },
+        "layerTag": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "muted": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 151
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 68
+        },
+        "head": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 30
+        },
+        "icon": {
+          "x": 733,
+          "y": 256,
+          "width": 30,
+          "height": 30
+        },
+        "name": {
+          "x": 771,
+          "y": 261.5,
+          "width": 71.921875,
+          "height": 19
+        },
+        "chip": null,
+        "detail": {
+          "x": 733,
+          "y": 292,
+          "width": 225.671875,
+          "height": 14
+        },
+        "none": null,
+        "strip": {
+          "x": 720,
+          "y": 321,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 346,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "none": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 271.671875,
+          "height": 134
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 251.671875,
+          "height": 17
+        },
+        "card": {
+          "x": 720,
+          "y": 247,
+          "width": 251.671875,
+          "height": 32
+        },
+        "head": null,
+        "icon": null,
+        "name": null,
+        "chip": null,
+        "detail": null,
+        "none": {
+          "x": 733,
+          "y": 256,
+          "width": 225.671875,
+          "height": 14
+        },
+        "strip": {
+          "x": 720,
+          "y": 285,
+          "width": 251.671875,
+          "height": 19
+        },
+        "notes": [
+          {
+            "x": 720,
+            "y": 310,
+            "width": 251.671875,
+            "height": 13
+          },
+          {
+            "x": 720,
+            "y": 329,
+            "width": 251.671875,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 1520,
+          "y": 680,
+          "width": 380,
+          "height": 380
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 1522,
+          "y": 1046,
+          "width": 55.671875,
+          "height": 12
+        }
+      },
+      "needs_calibration": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 340,
+          "height": 86
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 320,
+          "height": 17
+        },
+        "card": null,
+        "head": null,
+        "icon": null,
+        "name": null,
+        "chip": null,
+        "detail": {
+          "x": 720,
+          "y": 266,
+          "width": 320,
+          "height": 28
+        },
+        "none": null,
+        "strip": null,
+        "notes": [
+          {
+            "x": 720,
+            "y": 247,
+            "width": 320,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "unsupported": {
+        "plate": {
+          "x": 710,
+          "y": 216,
+          "width": 323.4375,
+          "height": 72
+        },
+        "title": {
+          "x": 720,
+          "y": 224,
+          "width": 303.4375,
+          "height": 17
+        },
+        "card": null,
+        "head": null,
+        "icon": null,
+        "name": null,
+        "chip": null,
+        "detail": {
+          "x": 720,
+          "y": 266,
+          "width": 303.4375,
+          "height": 14
+        },
+        "none": null,
+        "strip": null,
+        "notes": [
+          {
+            "x": 720,
+            "y": 247,
+            "width": 303.4375,
+            "height": 13
+          }
+        ],
+        "layer": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerChip": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layerTag": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        }
+      }
+    },
+    "moveBoxes": {
+      "compact": {
+        "normal": {
+          "plate": {
+            "x": 710,
+            "y": 216,
+            "width": 210,
+            "height": 72
+          },
+          "title": {
+            "x": 720,
+            "y": 224,
+            "width": 190,
+            "height": 17
+          },
+          "card": null,
+          "head": null,
+          "icon": null,
+          "name": null,
+          "chip": null,
+          "detail": {
+            "x": 720,
+            "y": 266,
+            "width": 190,
+            "height": 14
+          },
+          "none": null,
+          "strip": null,
+          "notes": [
+            {
+              "x": 720,
+              "y": 247,
+              "width": 190,
+              "height": 13
+            }
+          ],
+          "layer": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerChip": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerTag": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          }
+        },
+        "moving": {
+          "plate": {
+            "x": 710,
+            "y": 216,
+            "width": 165.703125,
+            "height": 72
+          },
+          "title": {
+            "x": 720,
+            "y": 224,
+            "width": 145.703125,
+            "height": 17
+          },
+          "card": null,
+          "head": null,
+          "icon": null,
+          "name": null,
+          "chip": null,
+          "detail": {
+            "x": 720,
+            "y": 266,
+            "width": 145.703125,
+            "height": 14
+          },
+          "none": null,
+          "strip": null,
+          "notes": [
+            {
+              "x": 720,
+              "y": 247,
+              "width": 145.703125,
+              "height": 13
+            }
+          ],
+          "layer": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerChip": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerTag": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          }
+        }
+      },
+      "wide": {
+        "normal": {
+          "plate": {
+            "x": 710,
+            "y": 216,
+            "width": 271.671875,
+            "height": 160
+          },
+          "title": {
+            "x": 720,
+            "y": 224,
+            "width": 251.671875,
+            "height": 17
+          },
+          "card": {
+            "x": 720,
+            "y": 247,
+            "width": 251.671875,
+            "height": 58
+          },
+          "head": {
+            "x": 733,
+            "y": 256,
+            "width": 225.671875,
+            "height": 20
+          },
+          "icon": null,
+          "name": {
+            "x": 733,
+            "y": 256.5,
+            "width": 71.921875,
+            "height": 19
+          },
+          "chip": {
+            "x": 877.109375,
+            "y": 256,
+            "width": 81.5625,
+            "height": 20
+          },
+          "detail": {
+            "x": 733,
+            "y": 282,
+            "width": 225.671875,
+            "height": 14
+          },
+          "none": null,
+          "strip": {
+            "x": 720,
+            "y": 311,
+            "width": 251.671875,
+            "height": 19
+          },
+          "notes": [
+            {
+              "x": 720,
+              "y": 336,
+              "width": 251.671875,
+              "height": 13
+            },
+            {
+              "x": 720,
+              "y": 355,
+              "width": 251.671875,
+              "height": 13
+            }
+          ],
+          "layer": {
+            "x": 1520,
+            "y": 680,
+            "width": 380,
+            "height": 380
+          },
+          "layerChip": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerTag": {
+            "x": 1522,
+            "y": 1046,
+            "width": 55.671875,
+            "height": 12
+          }
+        },
+        "moving": {
+          "plate": {
+            "x": 710,
+            "y": 216,
+            "width": 271.671875,
+            "height": 160
+          },
+          "title": {
+            "x": 720,
+            "y": 224,
+            "width": 251.671875,
+            "height": 17
+          },
+          "card": {
+            "x": 720,
+            "y": 247,
+            "width": 251.671875,
+            "height": 58
+          },
+          "head": {
+            "x": 733,
+            "y": 256,
+            "width": 225.671875,
+            "height": 20
+          },
+          "icon": null,
+          "name": {
+            "x": 733,
+            "y": 256.5,
+            "width": 71.921875,
+            "height": 19
+          },
+          "chip": {
+            "x": 877.109375,
+            "y": 256,
+            "width": 81.5625,
+            "height": 20
+          },
+          "detail": {
+            "x": 733,
+            "y": 282,
+            "width": 225.671875,
+            "height": 14
+          },
+          "none": null,
+          "strip": {
+            "x": 720,
+            "y": 311,
+            "width": 251.671875,
+            "height": 19
+          },
+          "notes": [
+            {
+              "x": 720,
+              "y": 336,
+              "width": 251.671875,
+              "height": 13
+            },
+            {
+              "x": 720,
+              "y": 355,
+              "width": 251.671875,
+              "height": 13
+            }
+          ],
+          "layer": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerChip": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "layerTag": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          }
+        }
+      }
     }
   },
   "moveMode": {

@@ -401,6 +401,28 @@ pub(crate) fn item_icon_url(
     ))
 }
 
+/// `champIconUrl(championId)` (ui/shared.js:643): the portrait of a champion by
+/// its id, from the champion table's slug and the patch of `metaVersion ||
+/// version`. A Jade match reports ids with a `+60000` offset; the base id
+/// answers for them (`champById`).
+pub fn champion_icon_url(
+    champion_id: i64,
+    champions: Option<&ChampionTable>,
+    versions: &AssetVersions,
+) -> Option<String> {
+    let slugs = champions?.slugs();
+    let slug = slugs.get(&champion_id).or_else(|| {
+        (60000..=60999)
+            .contains(&champion_id)
+            .then(|| slugs.get(&(champion_id - 60000)))
+            .flatten()
+    })?;
+    let version = versions.portrait()?;
+    Some(format!(
+        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
+    ))
+}
+
 /// `portraitUrl(championKey)` of ui/item-diff.js: only an exact slug match
 /// builds a URL, never a slug guessed from a localized name. The slugs are the
 /// champion table's (`LolData.champs`), which loads apart from the item table:

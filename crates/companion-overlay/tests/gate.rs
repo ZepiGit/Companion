@@ -954,3 +954,21 @@ fn hold_config_comes_from_the_overlay_hold_map() {
     assert_eq!(missing.mode, HoldMode::Hold);
     assert_eq!(missing.key, "Tab");
 }
+
+#[test]
+fn a_hold_config_lets_a_panel_show_when_it_is_always_on_or_its_key_is_down() {
+    use companion_core::prefs::HoldConfig;
+    let held = BTreeSet::from(["Tab".to_owned()]);
+    let none = BTreeSet::new();
+    let hold = |mode, key: &str| HoldConfig {
+        mode,
+        key: key.to_owned(),
+    };
+    assert!(PanelGate::hold_allows(
+        &hold(HoldMode::Always, "Tab"),
+        &none
+    ));
+    assert!(PanelGate::hold_allows(&hold(HoldMode::Hold, "Tab"), &held));
+    assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Tab"), &none));
+    assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Alt"), &held));
+}
