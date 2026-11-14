@@ -812,15 +812,15 @@ fn teammates_filter_sort_and_dedupe() {
         .collect();
     assert_eq!(names, ["Top", "Renamed", "Same"]);
     assert_eq!(
-        profile::stats_winrate(picked[0].wins, picked[0].games.map(|g| g as f64)),
+        profile::stats_winrate(picked[0].wins.flatten(), picked[0].games.map(|g| g as f64)),
         Some(0)
     );
     assert_eq!(
-        profile::stats_winrate(picked[1].wins, picked[1].games.map(|g| g as f64)),
+        profile::stats_winrate(picked[1].wins.flatten(), picked[1].games.map(|g| g as f64)),
         Some(50)
     );
     assert_eq!(
-        profile::stats_winrate(picked[2].wins, picked[2].games.map(|g| g as f64)),
+        profile::stats_winrate(picked[2].wins.flatten(), picked[2].games.map(|g| g as f64)),
         None
     );
     // 51 through 100 stay, 101 is rejected.

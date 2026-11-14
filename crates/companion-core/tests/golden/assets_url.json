@@ -2838,6 +2838,48 @@
         }
       ],
       "result": null
+    },
+    {
+      "id": "splash-slug-differs-from-name",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "champs": {
+            "62": {
+              "slug": "MonkeyKing",
+              "name": "Wukong",
+              "title": "the Monkey King"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 62001
+        }
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/champion/splash/MonkeyKing_1.jpg"
+    },
+    {
+      "id": "splash-slug-differs-from-name-base-skin",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "champs": {
+            "62": {
+              "slug": "MonkeyKing",
+              "name": "Wukong",
+              "title": "the Monkey King"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 62000
+        }
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/champion/splash/MonkeyKing_0.jpg"
     }
   ]
 }

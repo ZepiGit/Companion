@@ -36,6 +36,12 @@ pub use payloads::{
     ActiveLiveSnapshot, AppStorageChangedPayload, GameflowPayload, GlobalKeyPayload, LivePayload,
     LocalePayload, MoveModePayload, OverlayControlPayload, StatusPayload, SummonerPayload,
 };
+// The profile commands (profile tab).
+pub use payloads::profile::{
+    GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs, GetSeasonRanksArgs, MasteryEntry,
+    ProfilePayload, ProfileStatsPayload, RankHistoryPayload, RankedPair, SearchHit,
+    SearchSummonerArgs, TeammateWindow,
+};
 
 use std::fmt;
 
