@@ -94,13 +94,85 @@ pub fn paint_frame(
             (target, target_rect(target, &galley), galley)
         })
         .collect();
-    let rects: Vec<_> = targets.iter().map(|(_, rect, _)| *rect).collect();
+    let boxes: Vec<_> = targets
+        .iter()
+        .map(|(target, rect, _)| (target.id.as_str(), *rect))
+        .collect();
     let press = ui.input(|input| primary_press(&input.events));
-    let mut actions = frame_box(ui, frame, &rects, press, dragging, palette, lang);
+    let owner = press_owner(ui, press, frame_rect(frame), &boxes);
+    let frame_press = press.filter(|_| owner == Some(PressOwner::Frame));
+    let mut actions = frame_box(ui, frame, frame_press, dragging, palette, lang);
     for (target, rect, galley) in targets {
-        target_button(ui, target, rect, galley, press, palette, &mut actions);
+        // egui's click counts for the target the press went down on; a click
+        // without a pointer press (keyboard, accessibility) stands as it is.
+        let owns_press = match &owner {
+            Some(PressOwner::Target(id)) => *id == target.id,
+            Some(_) => false,
+            None => true,
+        };
+        target_button(ui, target, rect, galley, owns_press, palette, &mut actions);
     }
     actions
+}
+
+/// Who a press of the primary button went down on. The page hit-tests its
+/// `pointerdown` once, at the press, against the exact boxes, and a click
+/// belongs to the element the press went down on. egui's own hit test
+/// cannot stand in: it runs once a frame, where the pointer is at the end of
+/// the batch (somewhere else when the pointer went on from the press in the
+/// same batch), and it reaches past a widget's edge by its interaction
+/// radius.
+#[derive(Clone, Debug, PartialEq)]
+enum PressOwner {
+    /// The frame or its resize handle.
+    Frame,
+    /// The topmost target button under the press, by id.
+    Target(String),
+    /// A layer above the tool's (the tool panel, the finish button), or
+    /// nothing of the tool.
+    Elsewhere,
+}
+
+impl PressOwner {
+    fn at(ui: &egui::Ui, at: Pos2, frame: Rect, targets: &[(&str, Rect)]) -> Self {
+        if !on_layer_of(ui, at) {
+            return Self::Elsewhere;
+        }
+        // A later button lies above an earlier one, as in the DOM.
+        if let Some((id, _)) = targets.iter().rev().find(|(_, rect)| rect.contains(at)) {
+            return Self::Target((*id).to_owned());
+        }
+        if frame.contains(at) {
+            Self::Frame
+        } else {
+            Self::Elsewhere
+        }
+    }
+}
+
+/// The owner of the press this frame made, holds or released: decided at a
+/// press of this frame, else kept from the frame that had it until the
+/// button is up. `None` when no pointer press is known.
+fn press_owner(
+    ui: &egui::Ui,
+    press: Option<Pos2>,
+    frame: Rect,
+    targets: &[(&str, Rect)],
+) -> Option<PressOwner> {
+    let id = Id::unique("minimap-press-owner");
+    let owner = match press {
+        Some(at) => Some(PressOwner::at(ui, at, frame, targets)),
+        None => ui.ctx().data(|data| data.get_temp::<PressOwner>(id)),
+    };
+    let down = ui.input(|input| input.pointer.primary_down());
+    ui.ctx().data_mut(|data| {
+        if let Some(owner) = owner.as_ref().filter(|_| down) {
+            data.insert_temp(id, owner.clone());
+        } else {
+            data.remove::<PressOwner>(id);
+        }
+    });
+    owner
 }
 
 /// The tool panel at its fixed place above everything (`z-index: 30`).
@@ -136,11 +208,13 @@ pub fn handle_rect(frame: FrameView) -> Rect {
     Rect::from_min_max(rect.max - Vec2::splat(HANDLE_SIZE), rect.max)
 }
 
+/// The frame and its resize handle. `pressed_here` is where a press of this
+/// frame went down on them, like the page's pointerdown listener hears only
+/// its own.
 fn frame_box(
     ui: &mut egui::Ui,
     frame: FrameView,
-    targets: &[Rect],
-    press: Option<Pos2>,
+    pressed_here: Option<Pos2>,
     dragging: bool,
     palette: &MinimapPalette,
     lang: Lang,
@@ -169,7 +243,7 @@ fn frame_box(
         StrokeKind::Inside,
     );
     // Both sense presses, so none falls through to the panels' move chrome
-    // underneath; which press is the frame's is decided below.
+    // underneath; which press is the frame's is the `PressOwner`'s call.
     let body = ui.interact(
         rect,
         Id::unique("minimap-calibration"),
@@ -198,18 +272,6 @@ fn frame_box(
             pointer.latest_pos(),
             pointer.delta() != Vec2::ZERO,
         )
-    });
-    // The press lands on whatever lies on top (a target button, the tool);
-    // the frame hears only its own, like the page's pointerdown listener,
-    // which the browser hit-tests at the press against the exact boxes.
-    // egui's own hit test cannot stand in: it runs once a frame, where the
-    // pointer is at the end of the batch (somewhere else when the pointer
-    // went on from the press in the same batch), and it reaches past a
-    // widget's edge by its interaction radius.
-    let pressed_here = press.filter(|&at| {
-        rect.contains(at)
-            && !targets.iter().any(|target| target.contains(at))
-            && on_layer_of(ui, at)
     });
     if let Some(at) = pressed_here {
         actions.push(ToolAction::PointerDown {
@@ -285,14 +347,14 @@ fn target_button(
     target: &TargetButton,
     rect: Rect,
     galley: Arc<Galley>,
-    press: Option<Pos2>,
+    owns_press: bool,
     palette: &MinimapPalette,
     actions: &mut Vec<ToolAction>,
 ) {
     // A target owns every press on it, a drag as much as a click: the page
     // keeps its targets in a layer above the frame whose events never bubble
-    // into it. egui hands such a press to nothing below, and the frame
-    // leaves the target boxes out of its own hit test.
+    // into it. egui hands such a press to nothing below, and `PressOwner`
+    // gives it to the target, never to the frame.
     let response = ui.interact(
         rect,
         Id::unique(("minimap-target", &target.id)),
@@ -314,11 +376,10 @@ fn target_button(
     response.widget_info(|| {
         WidgetInfo::labeled(egui::accesskit::Role::Button, true, target.label.as_str())
     });
-    // egui clicks the widget where the pointer is at the end of the batch;
-    // a press of the same batch that went down beside the target and slid
-    // onto it is not the target's click.
-    let pressed_here = press.is_none_or(|at| rect.contains(at));
-    if response.clicked() && pressed_here {
+    // egui clicks the widget the pointer was over at the end of the press's
+    // batch; a press that went down beside the target and slid onto it is
+    // not the target's click, in that frame or a later one.
+    if response.clicked() && owns_press {
         actions.push(ToolAction::Target(target.id.clone()));
     }
 }

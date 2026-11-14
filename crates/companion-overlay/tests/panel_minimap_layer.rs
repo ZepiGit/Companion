@@ -16,9 +16,9 @@ use companion_overlay::minimap::{self, Origin};
 use companion_overlay::panels::minimap_layer::{self as layer, MARKER_BORDER, MARKER_FONT};
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::theme::{
-    css_color, install_fonts_and_faces, install_overlay_fonts, read_system_faces_from,
-    system_face_paths, FontFiles, SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY,
-    CSS_SANS_BOLD_FAMILY,
+    css_color, install_fonts_and_faces, install_overlay_fonts, install_overlay_fonts_from,
+    read_system_faces, read_system_faces_from, read_system_mono, system_face_paths, FontFiles,
+    SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY,
 };
 use egui_kittest::Harness;
 use minimap_replay::{
@@ -547,29 +547,166 @@ fn the_system_faces_lead_their_css_families_and_egui_stands_in_for_the_generic_o
     assert!(!mono_bold.iter().any(|name| name.starts_with("JetBrains")));
 }
 
-#[test]
-fn the_overlay_install_registers_the_minimap_families() {
-    // The process installs its fonts through `install_overlay_fonts`; the
-    // minimap's families come with it, built from the system faces (none off
-    // Windows), never from the embedded JetBrains Mono.
+/// The font definitions a context holds after `install`.
+fn definitions_after(install: impl FnOnce(&egui::Context)) -> egui::FontDefinitions {
     let ctx = egui::Context::default();
-    install_overlay_fonts(&ctx);
+    install(&ctx);
     let mut seen = None;
     for _ in 0..2 {
         let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            seen = Some(ui.ctx().fonts(|fonts| fonts.definitions().families.clone()));
+            seen = Some(ui.ctx().fonts(|fonts| fonts.definitions().clone()));
         });
         output.drop_without_applying_deltas();
     }
-    let families = seen.expect("the frame ran");
+    seen.expect("the frame ran")
+}
+
+/// The bytes of a font in `definitions`, if it has one of that name.
+fn font_bytes<'a>(definitions: &'a egui::FontDefinitions, name: &str) -> Option<&'a [u8]> {
+    definitions
+        .font_data
+        .get(name)
+        .map(|data| AsRef::<[u8]>::as_ref(&*data.font))
+}
+
+/// The fonts of a minimap family in `definitions`.
+fn family<'a>(definitions: &'a egui::FontDefinitions, name: &str) -> &'a [String] {
+    &definitions.families[&egui::FontFamily::Name(name.into())]
+}
+
+/// The names in `lead` whose face is there, then the generic `rest`.
+fn led_by(lead: &[(&str, Option<&[u8]>)], rest: &[String]) -> Vec<String> {
+    lead.iter()
+        .filter(|(_, face)| face.is_some_and(|bytes| !bytes.is_empty()))
+        .map(|(name, _)| (*name).to_owned())
+        .chain(rest.iter().cloned())
+        .collect()
+}
+
+#[test]
+fn the_overlay_install_puts_the_faces_of_a_windows_machine_first() {
+    // `install_overlay_fonts` on Windows, with the files handed in: three
+    // real fonts that are not JetBrains Mono stand in for Consolas, Consolas
+    // Bold and Arial Bold, so their bytes tell them apart.
+    let stand_in = |name: &str| {
+        AsRef::<[u8]>::as_ref(&*egui::FontDefinitions::default().font_data[name].font).to_vec()
+    };
+    let (consolas, consolas_bold, arial_bold) = (
+        stand_in("Hack"),
+        stand_in("Ubuntu-Light"),
+        stand_in("egui-icons"),
+    );
     let defaults = egui::FontDefinitions::default().families;
-    for (name, generic) in [
-        (CSS_MONO_BOLD_FAMILY, egui::FontFamily::Monospace),
-        (CSS_SANS_BOLD_FAMILY, egui::FontFamily::Proportional),
+    let generic_mono = &defaults[&egui::FontFamily::Monospace];
+    let generic_sans = &defaults[&egui::FontFamily::Proportional];
+    let named = |names: &[&str], rest: &[String]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(rest.iter().cloned())
+            .collect::<Vec<_>>()
+    };
+
+    let definitions = definitions_after(|ctx| {
+        install_overlay_fonts_from(
+            ctx,
+            Some(consolas.clone()),
+            SystemFaces {
+                mono_bold: Some(consolas_bold.clone()),
+                sans_bold: Some(arial_bold.clone()),
+            },
+        );
+    });
+    assert_eq!(
+        family(&definitions, CSS_MONO_FAMILY),
+        named(&["SystemMono"], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        named(&["SystemMonoBold", "SystemMono"], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_SANS_BOLD_FAMILY),
+        named(&["SystemSansBold"], generic_sans)
+    );
+    assert_eq!(font_bytes(&definitions, "SystemMono"), Some(&consolas[..]));
+    assert_eq!(
+        font_bytes(&definitions, "SystemMonoBold"),
+        Some(&consolas_bold[..])
+    );
+    assert_eq!(
+        font_bytes(&definitions, "SystemSansBold"),
+        Some(&arial_bold[..])
+    );
+    // The embedded JetBrains Mono still leads the generic families of the
+    // plate panels; it replaces no system face.
+    for generic in [egui::FontFamily::Monospace, egui::FontFamily::Proportional] {
+        assert_eq!(
+            definitions.families[&generic].first().map(String::as_str),
+            Some("JetBrainsMono"),
+            "{generic:?}"
+        );
+    }
+
+    // Without Consolas Bold the regular face stands in for weight 600.
+    let definitions = definitions_after(|ctx| {
+        install_overlay_fonts_from(
+            ctx,
+            Some(consolas.clone()),
+            SystemFaces {
+                mono_bold: None,
+                sans_bold: Some(arial_bold.clone()),
+            },
+        );
+    });
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        named(&["SystemMono"], generic_mono)
+    );
+    assert_eq!(font_bytes(&definitions, "SystemMonoBold"), None);
+}
+
+#[test]
+fn the_overlay_install_takes_the_faces_this_machine_has() {
+    // The process's own install, on whatever machine runs the test: on
+    // Windows the Consolas, Consolas Bold and Roboto or Arial Bold it finds,
+    // elsewhere none. Each face it has leads its family with the bytes read
+    // from it; what it lacks leaves egui's generic family, never JetBrains
+    // Mono.
+    let system_mono = read_system_mono();
+    let faces = read_system_faces();
+    let definitions = definitions_after(install_overlay_fonts);
+    let defaults = egui::FontDefinitions::default().families;
+    let generic_mono = &defaults[&egui::FontFamily::Monospace];
+    let generic_sans = &defaults[&egui::FontFamily::Proportional];
+    let mono = system_mono.as_deref();
+    let mono_bold = faces.mono_bold.as_deref();
+    let sans_bold = faces.sans_bold.as_deref();
+    assert_eq!(
+        family(&definitions, CSS_MONO_FAMILY),
+        led_by(&[("SystemMono", mono)], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        led_by(
+            &[("SystemMonoBold", mono_bold), ("SystemMono", mono)],
+            generic_mono
+        )
+    );
+    assert_eq!(
+        family(&definitions, CSS_SANS_BOLD_FAMILY),
+        led_by(&[("SystemSansBold", sans_bold)], generic_sans)
+    );
+    for (name, face) in [
+        ("SystemMono", mono),
+        ("SystemMonoBold", mono_bold),
+        ("SystemSansBold", sans_bold),
     ] {
-        let family = &families[&egui::FontFamily::Name(name.into())];
-        assert_eq!(family, &defaults[&generic], "{name} off Windows");
-        assert!(!family.iter().any(|font| font.starts_with("JetBrains")));
+        assert_eq!(
+            font_bytes(&definitions, name),
+            face.filter(|bytes| !bytes.is_empty()),
+            "{name}"
+        );
     }
 }
 

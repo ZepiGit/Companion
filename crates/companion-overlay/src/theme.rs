@@ -295,11 +295,18 @@ pub fn bundled_font_files(system_mono: Option<Vec<u8>>) -> FontFiles {
 /// Mono faces and, on Windows, Consolas from the system folder, plus the
 /// system faces of the minimap's other stacks ([`read_system_faces`]).
 pub fn install_overlay_fonts(ctx: &egui::Context) {
-    install_fonts_and_faces(
-        ctx,
-        bundled_font_files(read_system_mono()),
-        read_system_faces(),
-    );
+    install_overlay_fonts_from(ctx, read_system_mono(), read_system_faces());
+}
+
+/// [`install_overlay_fonts`] with the system's faces handed in: `system_mono`
+/// for `--font-mono` and `faces` for the minimap's stacks, which only Windows
+/// has, next to the embedded JetBrains Mono.
+pub fn install_overlay_fonts_from(
+    ctx: &egui::Context,
+    system_mono: Option<Vec<u8>>,
+    faces: SystemFaces,
+) {
+    install_fonts_and_faces(ctx, bundled_font_files(system_mono), faces);
 }
 
 /// Name of the family the CSS `--font-mono` stack resolves to

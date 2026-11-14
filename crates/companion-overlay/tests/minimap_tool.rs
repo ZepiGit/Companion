@@ -535,29 +535,46 @@ fn a_drag_inside_one_batch_from_the_tool_panel_leaves_the_frame_alone() {
     assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
 }
 
-#[test]
-fn a_press_beside_a_target_that_slides_onto_it_in_one_batch_is_the_frames() {
-    // Short of the click threshold, so egui calls it a click of the target
-    // where the pointer ended. The page's press went down on the frame and
-    // places the point there; no target hears a click it did not start.
-    let mut rig = locating_rig();
-    let target = rig.harness.get_by_label("Blue Wolves").rect();
-    let start = egui::pos2(target.left() - 2.0, target.center().y);
-    let end = egui::pos2(target.left() + 2.0, target.center().y);
-    assert!(free_of_targets(&rig, start) && !free_of_targets(&rig, end));
-    let button = |pos, pressed| egui::Event::PointerButton {
+fn primary(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
         pressed,
         modifiers: egui::Modifiers::NONE,
-    };
+    }
+}
+
+/// A spot on bare frame 2 pt left of a target and one 2 pt inside it: 4 pt
+/// apart, short of egui's click threshold.
+fn beside_and_onto(rig: &ShellRig, label: &str) -> (egui::Pos2, egui::Pos2) {
+    let target = rig.harness.get_by_label(label).rect();
+    let start = egui::pos2(target.left() - 2.0, target.center().y);
+    let end = egui::pos2(target.left() + 2.0, target.center().y);
+    assert!(free_of_targets(rig, start) && !free_of_targets(rig, end));
+    rig.harness.ctx.options(|options| {
+        assert!(start.distance(end) < options.input_options.max_click_dist);
+    });
+    (start, end)
+}
+
+/// The press at `from` and the pointer on to `to` in one frame, the release
+/// there in the same frame or, `split`, in the next one.
+fn slide(rig: &mut ShellRig, from: egui::Pos2, to: egui::Pos2, split: bool) {
     let events = &mut rig.harness.input_mut().events;
-    events.push(egui::Event::PointerMoved(start));
-    events.push(button(start, true));
-    events.push(egui::Event::PointerMoved(end));
-    events.push(button(end, false));
+    events.push(egui::Event::PointerMoved(from));
+    events.push(primary(from, true));
+    events.push(egui::Event::PointerMoved(to));
+    if split {
+        rig.harness.step();
+    }
+    rig.harness.input_mut().events.push(primary(to, false));
     rig.harness.step();
     rig.harness.run_steps(2);
+}
+
+/// The locating rig after a press at `start`: the selected inhibitor is
+/// placed there, and no target was clicked.
+fn assert_placed_at_the_press(rig: &ShellRig, start: egui::Pos2) {
     let tool = rig.shared.lock().expect("state").minimap_tool().clone();
     let anchors = tool.draft().expect("a draft").anchors.clone();
     assert_eq!(anchors.len(), 1, "the point is placed");
@@ -577,6 +594,95 @@ fn a_press_beside_a_target_that_slides_onto_it_in_one_batch_is_the_frames() {
         Some("inhib:T1:R"),
         "the target was not clicked"
     );
+}
+
+#[test]
+fn a_press_beside_a_target_that_slides_onto_it_in_one_batch_is_the_frames() {
+    // Short of the click threshold, so egui calls it a click of the target
+    // where the pointer ended. The page's press went down on the frame and
+    // places the point there; no target hears a click it did not start.
+    let mut rig = locating_rig();
+    let (start, end) = beside_and_onto(&rig, "Blue Wolves");
+    slide(&mut rig, start, end, false);
+    assert_placed_at_the_press(&rig, start);
+}
+
+#[test]
+fn a_press_beside_a_target_that_slides_onto_it_and_is_released_a_frame_later_is_the_frames() {
+    // The same gesture with the release in the next frame: the press is
+    // still the frame's when the click arrives.
+    let mut rig = locating_rig();
+    let (start, end) = beside_and_onto(&rig, "Blue Wolves");
+    slide(&mut rig, start, end, true);
+    assert_placed_at_the_press(&rig, start);
+}
+
+#[test]
+fn a_press_beside_a_target_that_slides_onto_it_starts_no_camp() {
+    // `manual-camp-order` keeps 30 s from an earlier start, so a click of
+    // the target would start "M 0:30".
+    for split in [false, true] {
+        let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+        let (start, end) = beside_and_onto(&rig, "Blue Wolves");
+        slide(&mut rig, start, end, split);
+        assert!(!rig.painted("M 0:30"), "no camp started (split: {split})");
+    }
+}
+
+#[test]
+fn a_press_on_a_target_released_a_frame_later_starts_its_camp() {
+    // The press the target owns stays its own until the release.
+    let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let target = rig.centre_of("Blue Wolves");
+    slide(&mut rig, target, target + egui::vec2(2.0, 0.0), true);
+    assert!(rig.painted("M 0:30"));
+}
+
+#[test]
+fn a_target_activated_without_the_pointer_starts_its_camp() {
+    // Keyboard and accessibility clicks press no pointer; egui's click
+    // stands. An earlier pointer click on the frame is over with its
+    // release and claims nothing of it.
+    let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let (on_frame, _) = beside_and_onto(&rig, "Blue Wolves");
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(on_frame));
+    events.push(primary(on_frame, true));
+    events.push(primary(on_frame, false));
+    rig.harness.step();
+    rig.harness.run_steps(2);
+    rig.harness
+        .get(by().label("Blue Wolves").role(Role::Button))
+        .click_accesskit();
+    rig.harness.run_steps(3);
+    assert!(rig.painted("M 0:30"));
+}
+
+#[test]
+fn a_press_where_targets_overlap_is_the_later_ones() {
+    // "River camp" comes after "Dragon" and lies above it, as the later
+    // button does in the DOM; a press where both are gets the River camp.
+    let mut rig = rig_after("tool-anchor-pick", 2, (1920.0, 1080.0));
+    let dragon = rig.harness.get_by_label("Dragon").rect();
+    let river = rig
+        .harness
+        .query_all_by_label("River camp")
+        .map(|node| node.rect())
+        .find(|rect| rect.intersects(dragon))
+        .expect("a River camp button over the Dragon");
+    let both = dragon.intersect(river);
+    assert!(both.is_positive(), "the two buttons overlap");
+    let at = both.center();
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(at));
+    events.push(primary(at, true));
+    events.push(primary(at, false));
+    rig.harness.step();
+    rig.harness.run_steps(2);
+    let tool = rig.shared.lock().expect("state").minimap_tool().clone();
+    let view = tool.view(None, None, Lang::En);
+    // The river camp by the dragon pit.
+    assert_eq!(view.selected.as_deref(), Some("jungle:DragonEelCamp"));
 }
 
 #[test]
