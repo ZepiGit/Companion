@@ -10,7 +10,7 @@
 mod common;
 
 use common::{assert_json_close, load_golden};
-use companion_core::assets_url::Assets;
+use companion_core::assets_url::{Assets, StaticMeta};
 use companion_core::profile::ProfileAccount;
 use companion_core::profile_history::cache::InsertionCache;
 use companion_core::profile_history::data::{
@@ -349,15 +349,40 @@ fn project_board(board: &Board) -> Value {
     })
 }
 
+/// A checked-in file of another crate, parsed.
+fn checked_in(path: &str) -> Value {
+    let full = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(path);
+    serde_json::from_str(&std::fs::read_to_string(&full).expect("the file exists"))
+        .expect("the file is JSON")
+}
+
+/// What the real backend parser wrote for a real runesReforged.json (patch
+/// 16.18.1, en_US): the whole answer of `get_static_meta`, flat index and
+/// trees.
+fn real_meta_answer() -> Value {
+    checked_in("companion-ipc/tests/fixtures/static_meta_backend.json")
+}
+
+/// The catalog the app builds from that answer (`StaticMeta::from_value`,
+/// `Assets::from_catalogs`): the complete flat index and all five trees.
+fn real_assets() -> Assets {
+    let meta = StaticMeta::from_value(&real_meta_answer()).expect("the real answer parses");
+    Assets::from_catalogs(None, Some(meta))
+}
+
 /// The catalog one board op ran against in the recorded JS: `runeBoard` had no
-/// trees (the compact fallback), `runeBoardTrees` the trees of the catalog,
-/// `runeBoardWith` the trees its second argument names.
+/// trees (the compact fallback), `runeBoardTrees` the reduced synthetic trees
+/// of the oracle catalog, `runeBoardWith` the trees its second argument names,
+/// `runeBoardReal` the real runesReforged.json with its complete flat index.
 fn assets_of_board_op(oracle: &Oracle, op: &str, args: &[Value]) -> Assets {
     let mut assets = oracle.assets.clone();
     match op {
         "runeBoard" => assets.rune_trees = None,
         "runeBoardTrees" => {}
         "runeBoardWith" => assets.rune_trees = parse_rune_trees(args.get(1)),
+        "runeBoardReal" => return real_assets(),
         other => panic!("unknown board op {other}"),
     }
     assets
@@ -371,6 +396,7 @@ fn the_rune_board_reproduces_the_js_golden() {
         ("runeBoard", 8),
         ("runeBoardTrees", 10),
         ("runeBoardWith", 5),
+        ("runeBoardReal", 6),
     ] {
         let cases = oracle.op(op);
         assert!(cases.len() >= at_least, "{op} is recorded");
@@ -423,33 +449,192 @@ fn chosen_and_total(board: &Value) -> (Vec<String>, usize) {
 
 #[test]
 fn the_full_rune_board_lights_what_the_compact_one_shows_and_draws_the_rest() {
-    // Both boards of the same runes, drawn from the same catalog: the compact
-    // one holds the chosen options only, the full one every option of every
-    // slot plus the tree selector rows.
+    // Both boards of the same runes, drawn from the same real catalog: the
+    // compact one holds the chosen options only, the full one every option of
+    // every slot plus the tree selector rows.
     let oracle = Oracle::load();
-    assert!(
-        oracle.assets.rune_trees.is_some(),
-        "the catalog carries the trees"
+    let full_catalog = real_assets();
+    assert_eq!(
+        full_catalog.rune_trees.as_ref().map(Vec::len),
+        Some(5),
+        "the real catalog carries all five trees"
     );
     let t = |key: &str| oracle.t(key);
     let runes: Value = serde_json::from_str(FULL_RUNES_JSON).expect("json");
-    let compact = rune_board(
-        Some(&runes),
-        &assets_of_board_op(&oracle, "runeBoard", &[]),
-        &t,
-    )
-    .map(|board| project_board(&board))
-    .expect("a compact board");
-    let full = rune_board(Some(&runes), &oracle.assets, &t)
+    let compact_catalog = Assets {
+        rune_trees: None,
+        ..full_catalog.clone()
+    };
+    let compact = rune_board(Some(&runes), &compact_catalog, &t)
+        .map(|board| project_board(&board))
+        .expect("a compact board");
+    let full = rune_board(Some(&runes), &full_catalog, &t)
         .map(|board| project_board(&board))
         .expect("a full board");
     let (compact_chosen, compact_total) = chosen_and_total(&compact);
     let (full_chosen, full_total) = chosen_and_total(&full);
     assert_eq!(compact_chosen, full_chosen, "the same runes are lit");
+    // 5 + 4 selector images, 4 + 3 + 3 + 3 primary options, 3 + 3 + 3
+    // secondary options, 9 shard options.
+    assert_eq!(full_total, 5 + 4 + 13 + 9 + 9, "{full_total}");
     assert!(
         full_total > compact_total + 6,
-        "the full board draws the unchosen options and the selectors: {full_total} vs {compact_total}"
+        "{full_total} vs {compact_total}"
     );
+}
+
+/// The names of the options of one recorded line, and which are lit.
+fn line_of(line: &Value) -> (Vec<String>, Vec<bool>) {
+    let options = line["options"].as_array().expect("a row of options");
+    (
+        options
+            .iter()
+            .map(|option| option["title"].as_str().expect("a title").to_owned())
+            .collect(),
+        options
+            .iter()
+            .map(|option| option["on"] == json!(true))
+            .collect(),
+    )
+}
+
+#[test]
+fn the_real_full_board_has_both_selectors_all_slots_in_order_and_the_chosen_runes_lit() {
+    // The runes are Precision (keystone Press the Attack) with Domination as
+    // the secondary tree, on the real five-tree catalog. The expectation is
+    // written by hand from the CDN document, not derived from the model.
+    let oracle = Oracle::load();
+    let t = |key: &str| oracle.t(key);
+    let runes: Value = serde_json::from_str(FULL_RUNES_JSON).expect("json");
+    let board = rune_board(Some(&runes), &real_assets(), &t).expect("a board");
+    let board = project_board(&board);
+    let columns = board["cols"].as_array().expect("columns");
+    assert_eq!(columns.len(), 2);
+    let primary = columns[0].as_array().expect("lines");
+    let secondary = columns[1].as_array().expect("lines");
+
+    let strings = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    // The primary column: all five trees in the order of the document, the
+    // player's lit; then every slot of the tree.
+    let expected_primary: [(&str, &[&str], &[bool]); 5] = [
+        (
+            "md-rune-rowline trees",
+            &[
+                "Domination",
+                "Inspiration",
+                "Precision",
+                "Resolve",
+                "Sorcery",
+            ],
+            &[false, false, true, false, false],
+        ),
+        (
+            "md-rune-rowline keys",
+            &[
+                "Press the Attack",
+                "Lethal Tempo",
+                "Fleet Footwork",
+                "Conqueror",
+            ],
+            &[true, false, false, false],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Absorb Life", "Triumph", "Presence of Mind"],
+            &[false, false, true],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Legend: Alacrity", "Legend: Haste", "Legend: Bloodline"],
+            &[true, false, false],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Coup de Grace", "Cut Down", "Last Stand"],
+            &[true, false, false],
+        ),
+    ];
+    assert_eq!(primary.len(), expected_primary.len());
+    for (line, (class, names, lit)) in primary.iter().zip(expected_primary) {
+        assert_eq!(line["line"], json!(class));
+        assert_eq!(line_of(line), (strings(names), lit.to_vec()), "{class}");
+    }
+
+    // The secondary column: the four other trees (the primary one is left
+    // out), the secondary one lit; its slots after the keystone row; the
+    // three rows of stat shards.
+    let expected_secondary: [(&str, &[&str], &[bool]); 4] = [
+        (
+            "md-rune-rowline trees",
+            &["Domination", "Inspiration", "Resolve", "Sorcery"],
+            &[true, false, false, false],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Cheap Shot", "Taste of Blood", "Sudden Impact"],
+            &[true, false, false],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Sixth Sense", "Grisly Mementos", "Deep Ward"],
+            &[true, false, false],
+        ),
+        (
+            "md-rune-rowline wells",
+            &["Treasure Hunter", "Relentless Hunter", "Ultimate Hunter"],
+            &[false, false, false],
+        ),
+    ];
+    assert_eq!(
+        secondary.len(),
+        expected_secondary.len() + 1,
+        "and the shards"
+    );
+    for (line, (class, names, lit)) in secondary.iter().zip(expected_secondary) {
+        assert_eq!(line["line"], json!(class));
+        assert_eq!(line_of(line), (strings(names), lit.to_vec()), "{class}");
+    }
+    let shards = secondary[4]["shards"].as_array().expect("shard rows");
+    let lit_shards: Vec<Vec<bool>> = shards
+        .iter()
+        .map(|row| {
+            row.as_array()
+                .expect("a row")
+                .iter()
+                .map(|option| option["on"] == json!(true))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        lit_shards,
+        [
+            [true, false, false],
+            [false, true, false],
+            [true, false, false]
+        ]
+    );
+}
+
+#[test]
+fn the_real_catalog_is_the_document_and_the_index_the_running_js_loaded() {
+    // The recorded JS read this runesReforged.json and derived the flat index
+    // the way `loadMeta` does; the app reads the answer the backend parser
+    // wrote for the same file. Both must be the same catalog.
+    let oracle = Oracle::load();
+    let document = checked_in("companion-backend/tests/fixtures/runes_reforged_16.18.1_en_US.json");
+    let answer = real_meta_answer();
+    assert_eq!(
+        answer["runeTrees"], document,
+        "the answer carries the document"
+    );
+    let recorded = oracle.op("realFlatIndex");
+    assert_eq!(recorded.len(), 1);
+    assert_json_close(&answer["runes"], recorded[0].2);
 }
 
 #[test]
