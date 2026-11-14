@@ -102,6 +102,8 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
+`get_static_meta` trägt seit Ticket 72 additiv `runeTrees`: die `runesReforged.json` der Locale unverändert (Array von Bäumen, je `slots[].runes[]` in Dateireihenfolge; Felder `id`, `key`, `icon`, `name`, `shortDesc`, `longDesc`), neben dem flachen Index `runes`. Ein älteres Backend lässt den Schlüssel weg, der Preview-Mock schreibt ihn ohne Beschreibungen; ein Leser behandelt fehlend, `null` und Nicht-Liste gleich als „keine Bäume“ (kompaktes Runen-Board), ein Schreiber (`companion-ipc::StaticMetaPayload`) hält fehlend und `null` getrennt. Die alte JS-UI liest das Feld nicht.
+
 28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).
 

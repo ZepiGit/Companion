@@ -560,7 +560,9 @@
         }
         const spellIndex = {};
         for (const spell of Object.values(spells)) spellIndex[spell.key] = { img: spell.image.full, name: spell.name };
-        return { version, champions: champs, runes: runeIndex, spells: spellIndex };
+        // The backend also hands out the runesReforged document itself, the way the old UI
+        // keeps it as LolData.runeTrees: the rune boards need its slots and their order.
+        return { version, champions: champs, runes: runeIndex, spells: spellIndex, runeTrees: JSON.parse(JSON.stringify(runes)) };
       }
       case "get_image":
         return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

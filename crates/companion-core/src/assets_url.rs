@@ -16,6 +16,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use crate::rune_trees::{parse_rune_trees, RuneTree};
+
 const DDRAGON_CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
 const CDRAGON_LATEST: &str = "https://raw.communitydragon.org/latest";
 
@@ -81,6 +83,12 @@ pub struct StaticMeta {
     pub champions: BTreeMap<i64, ChampionAsset>,
     pub runes: BTreeMap<i64, RuneAsset>,
     pub spells: BTreeMap<i64, SpellAsset>,
+    /// The runesReforged document behind `runes` (`LolData.runeTrees`): the
+    /// slots and their order, which the flat index lost. `None` when the
+    /// response carries no list — a producer from before the trees, or one
+    /// that wrote something else — and the boards fall back to the chosen
+    /// runes.
+    pub rune_trees: Option<Vec<RuneTree>>,
 }
 
 impl StaticMeta {
@@ -102,6 +110,7 @@ impl StaticMeta {
             champions,
             runes,
             spells,
+            rune_trees: parse_rune_trees(value.get("runeTrees")),
         })
     }
 }
@@ -192,6 +201,9 @@ pub struct Assets {
     pub champs: Option<BTreeMap<i64, ChampionAsset>>,
     pub runes: Option<BTreeMap<i64, RuneAsset>>,
     pub spells: Option<BTreeMap<i64, SpellAsset>>,
+    /// `LolData.runeTrees`: every tree with its slots, for the full rune
+    /// boards.
+    pub rune_trees: Option<Vec<RuneTree>>,
 }
 
 /// JS `||` over the version strings: an empty string is falsy, so a later
@@ -217,6 +229,7 @@ impl Assets {
                 champions,
                 runes,
                 spells,
+                rune_trees,
             }) => Self {
                 version: Some(version.clone()),
                 item_version: None,
@@ -225,6 +238,7 @@ impl Assets {
                 champs: Some(champions),
                 runes: Some(runes),
                 spells: Some(spells),
+                rune_trees,
             },
             None => Self {
                 items,

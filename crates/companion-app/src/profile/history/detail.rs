@@ -194,8 +194,20 @@ fn OptionView(option: BoardOption) -> Element {
     }
 }
 
-/// `.md-rune-board`: the runes the player chose and the three rows of stat
-/// shards.
+/// One tree of the selector row: a bare image, lit for the tree of the player.
+#[component]
+fn TreeImage(option: BoardOption) -> Element {
+    let class = if option.on {
+        format!("{} on", option.class)
+    } else {
+        option.class.to_owned()
+    };
+    rsx! { IconImg { class, icon: option.icon.clone() } }
+}
+
+/// `.md-rune-board`: with the rune trees of the catalog every option of every
+/// slot, the chosen ones lit, under two tree selectors; without them the runes
+/// the player chose. Both end with the three rows of stat shards.
 #[component]
 fn BoardView(board: Board) -> Element {
     rsx! {
@@ -210,6 +222,13 @@ fn BoardView(board: Board) -> Element {
                                     class: if *keystone_row { "md-rune-rowline keys" } else { "md-rune-rowline wells" },
                                     for (index, option) in options.iter().cloned().enumerate() {
                                         OptionView { key: "{index}", option }
+                                    }
+                                }
+                            },
+                            BoardLine::Trees(options) => rsx! {
+                                div { key: "{line_index}", class: "md-rune-rowline trees",
+                                    for (index, option) in options.iter().cloned().enumerate() {
+                                        TreeImage { key: "{index}", option }
                                     }
                                 }
                             },
