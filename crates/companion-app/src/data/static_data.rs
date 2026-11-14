@@ -34,6 +34,11 @@ pub struct StaticDataState {
     seq: LoadSequence,
     pub items: CatalogState<BTreeMap<i64, ItemEntry>>,
     pub meta: CatalogState<StaticMeta>,
+    /// The `get_item_db` response behind `items`, as received. The narrow
+    /// `ItemEntry` rows serve the URL builders; tabs that apply the item
+    /// rules (availability, shop search, imports) build their table from the
+    /// full rows.
+    pub item_rows: Option<Value>,
 }
 
 /// The state cell the load chain mutates: the signal in production, a
@@ -121,8 +126,13 @@ pub fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
 
 /// The command response of one catalog load: the invoke error and the parse
 /// error share the chain's error state.
-fn parse_item_db_result(result: Result<Value, String>) -> Result<BTreeMap<i64, ItemEntry>, String> {
-    result.and_then(|value| parse_item_db(&value))
+fn parse_item_db_result(
+    result: &Result<Value, String>,
+) -> Result<BTreeMap<i64, ItemEntry>, String> {
+    match result {
+        Ok(value) => parse_item_db(value),
+        Err(error) => Err(error.clone()),
+    }
 }
 
 fn parse_static_meta_result(result: Result<Value, String>) -> Result<StaticMeta, String> {
@@ -136,8 +146,14 @@ pub async fn reload(cell: &impl StateCell, backend: &impl Backend, locale: &str)
     let seq = cell.with_state(StaticDataState::start);
     let args = json!({ "locale": locale });
     let item_db = backend.invoke(CommandName::GetItemDb, args.clone()).await;
-    let parsed = parse_item_db_result(item_db);
-    cell.with_state(|state| state.apply_items(seq, parsed));
+    let parsed = parse_item_db_result(&item_db);
+    cell.with_state(|state| {
+        // The rows follow the parsed table: a failed load clears them with
+        // it, a stale answer changes neither.
+        if state.apply_items(seq, parsed) {
+            state.item_rows = item_db.ok();
+        }
+    });
     let meta = backend.invoke(CommandName::GetStaticMeta, args).await;
     let parsed = parse_static_meta_result(meta);
     cell.with_state(|state| state.apply_meta(seq, parsed));
@@ -406,6 +422,8 @@ mod tests {
         };
         assert_eq!(items.len(), 1);
         assert_eq!(items[&3074].name, "Ravenous Hydra");
+        // The full rows stay available for the tabs that apply item rules.
+        assert_eq!(state.item_rows, Some(backend_items()));
         let CatalogState::Ready(meta) = &state.meta else {
             panic!("the meta chain is ready: {:?}", state.meta);
         };
@@ -441,6 +459,7 @@ mod tests {
             matches!(&state.meta, CatalogState::Ready(meta) if meta.version == "16.18.1"),
             "the meta chain is independent of the item failure"
         );
+        assert_eq!(state.item_rows, None, "a failed load keeps no rows");
         // A malformed response is an error state too, not a partial load.
         let backend = FakeBackend::new(Ok(serde_json::json!([])), Ok(backend_meta()));
         let state = RefCell::new(StaticDataState::default());
@@ -498,6 +517,14 @@ mod tests {
             panic!("the item chain is ready: {:?}", state.items);
         };
         assert_eq!(items[&3074].name, "EN-Hydra", "the stale de_DE table lost");
+        assert_eq!(
+            state
+                .item_rows
+                .as_ref()
+                .map(|rows| rows["3074"]["name"].clone()),
+            Some(serde_json::json!("EN-Hydra")),
+            "the rows belong to the winning table"
+        );
         let CatalogState::Ready(meta) = &state.meta else {
             panic!("the meta chain is ready: {:?}", state.meta);
         };

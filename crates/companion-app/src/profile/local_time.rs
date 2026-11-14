@@ -81,7 +81,7 @@ pub fn use_local_year() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::dom_tests::Page;
+    use crate::dom_tests::Page;
     use serde_json::json;
 
     #[component]

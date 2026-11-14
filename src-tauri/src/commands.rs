@@ -1,30 +1,46 @@
 //! Tauri command wrappers for the logic in `companion-backend`.
 //!
 //! `companion-backend` must not depend on Tauri, so each command lives there
-//! as a plain `async fn` over a `Backend` handle. The wrappers below keep the
-//! command names, arguments and return types the webviews call; they only
-//! assemble the handle from the managed states and pass it on. Registered in
-//! `main.rs` (`generate_handler!`).
+//! as a plain function over a `Backend` view or the backend `Handle`. The
+//! wrappers below keep the command names, arguments and return types the
+//! webviews call; they only assemble the view or fetch the handle from the
+//! managed states and pass it on. Registered in `main.rs` (`generate_handler!`).
 
+use crate::host;
+use companion_backend::augment_overlay::{self, AugmentOverlay};
 use companion_backend::augment_provider::{self, AugmentTierCache};
 use companion_backend::backend::Backend;
 use companion_backend::data_dragon::ChampMap;
 use companion_backend::draft_intel::{self, DraftIntel};
 use companion_backend::events::EventBus;
+use companion_backend::fetch::ReqwestFetch;
 use companion_backend::game_watcher;
+use companion_backend::hold_keys;
+use companion_backend::image_cache;
 use companion_backend::jungle_route::{
     self, JungleRouteCache, JungleRouteResponse, JungleRouteSide,
 };
+use companion_backend::jungle_tracker::{self, JungleTracker};
 use companion_backend::match_history;
 use companion_backend::mayhem::{self, MayhemTiers};
+use companion_backend::native_overlay_bridge::{self, MinimapFrame, NativeOverlayBridge};
+use companion_backend::overlay_windows::NativeWindows;
 use companion_backend::pick_advisor;
 use companion_backend::recommendations::{self, RecCache};
+use companion_backend::relic_tracker::RelicTracker;
 use companion_backend::riot_api;
 use companion_backend::settings::Settings;
 use companion_backend::state::AppState;
-use companion_backend::storage::Storage;
+use companion_backend::static_data;
+use companion_backend::storage::{
+    parse_settings_export, redacted_snapshot, Storage, EXPORT_VERSION,
+};
+use companion_backend::updates;
 use serde_json::Value;
-use tauri::{AppHandle, Manager};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 /// The backend handle over the managed states. Every state is registered
 /// before the first command runs (builder chain and setup hook), so the
@@ -40,6 +56,11 @@ pub(crate) fn backend(app: &AppHandle) -> Backend<'_> {
         mayhem_tiers: app.state::<MayhemTiers>().inner(),
         augment_tiers: app.state::<AugmentTierCache>().inner(),
         jungle_route: app.state::<JungleRouteCache>().inner(),
+        jungle_tracker: app.state::<JungleTracker>().inner(),
+        relic_tracker: app.state::<RelicTracker>().inner(),
+        native_windows: app.state::<NativeWindows>().inner(),
+        augment_overlay: app.state::<AugmentOverlay>().inner(),
+        native_overlay: app.state::<NativeOverlayBridge>().inner(),
     }
 }
 
@@ -319,4 +340,252 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
 #[tauri::command]
 pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String, String> {
     game_watcher::get_collection_asset(&backend(&app), url).await
+}
+
+/// Replaces the keys the hold-key poller watches.
+#[tauri::command]
+pub fn set_monitored_keys(state: State<'_, AppState>, keys: Vec<String>) {
+    hold_keys::set_monitored_keys(&state, keys);
+}
+
+/// Minimap timers from the overlay window for the native overlay bridge.
+#[tauri::command]
+pub fn publish_native_overlay_minimap(
+    window: WebviewWindow,
+    app: AppHandle,
+    bridge: State<'_, NativeOverlayBridge>,
+    frame: MinimapFrame,
+) -> Result<(), String> {
+    native_overlay_bridge::publish_native_overlay_minimap(
+        window.label(),
+        &host::handle(&app),
+        &bridge,
+        frame,
+    )
+}
+
+#[tauri::command]
+pub fn get_augment_selection_snapshot(overlay: State<'_, AugmentOverlay>) -> Value {
+    augment_overlay::get_augment_selection_snapshot(&overlay)
+}
+
+/// Mirrors the frontend "Augments" switch. Nothing is captured without it.
+#[tauri::command]
+pub fn set_augment_overlay_enabled(
+    app: AppHandle,
+    overlay: State<'_, AugmentOverlay>,
+    enabled: bool,
+) {
+    augment_overlay::set_augment_overlay_enabled(&host::handle(&app), &overlay, enabled);
+}
+
+#[tauri::command]
+pub fn get_jungle_tracker_snapshot(tracker: State<'_, JungleTracker>) -> jungle_tracker::Snapshot {
+    jungle_tracker::get_jungle_tracker_snapshot(&tracker)
+}
+
+#[tauri::command]
+pub fn set_jungle_tracker_config(
+    app: AppHandle,
+    config: jungle_tracker::Config,
+) -> Result<jungle_tracker::Snapshot, String> {
+    jungle_tracker::set_jungle_tracker_config(host::handle(&app), config)
+}
+
+/// Returns only a proposal. Saving it remains an explicit user confirmation
+/// through the existing minimap-calibration editor/storage path.
+#[tauri::command]
+pub async fn detect_jungle_tracker_calibration(
+    app: AppHandle,
+) -> Result<jungle_tracker::CalibrationProposal, String> {
+    jungle_tracker::detect_jungle_tracker_calibration(host::handle(&app)).await
+}
+
+/// Compares the latest GitHub release with this build's version.
+#[tauri::command]
+pub async fn check_update() -> Option<Value> {
+    updates::check_update(env!("CARGO_PKG_VERSION")).await
+}
+
+#[tauri::command]
+pub fn open_release(url: String) -> Result<(), String> {
+    updates::open_release(url)
+}
+
+/// Tauri command: waits for the background initialization and runs the legacy
+/// import. The wait loop lives here because the initialization runs in a
+/// blocking task started by `main.rs`.
+#[tauri::command]
+pub async fn storage_initialize(
+    state: State<'_, Storage>,
+    legacy_entries: BTreeMap<String, String>,
+    legacy_read_succeeded: bool,
+) -> Result<BTreeMap<String, String>, String> {
+    // Wait for storage initialization, which runs on a background thread from main.rs.
+    // Some antivirus software can block SQLite file creation for several seconds, so
+    // wait up to 60 seconds (1200 * 50 ms).
+    for i in 0..1200 {
+        if state.is_initialized() {
+            break;
+        }
+        if let Some(err) = state.init_error() {
+            return Err(err);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if i == 1199 {
+            return Err(
+                "SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string(),
+            );
+        }
+    }
+    state.import_legacy(&legacy_entries, legacy_read_succeeded)
+}
+
+/// Tauri command: writes a key on behalf of a window. The mirror goes through
+/// the event bus, the same ordered path `set_owned` uses; `source_id` says
+/// which window wrote, exactly as before.
+#[tauri::command]
+pub fn storage_set(
+    bus: State<'_, EventBus>,
+    state: State<'_, Storage>,
+    key: String,
+    value: String,
+    source_id: String,
+) -> Result<(), String> {
+    state.set_and_publish(&bus, &key, &value, &source_id)
+}
+
+/// Tauri command: removes a key on behalf of a window, mirror as in
+/// `storage_set`.
+#[tauri::command]
+pub fn storage_remove(
+    bus: State<'_, EventBus>,
+    state: State<'_, Storage>,
+    key: String,
+    source_id: String,
+) -> Result<(), String> {
+    state.remove_and_publish(&bus, &key, &source_id)
+}
+
+/// Tauri command: exports all settings (the `app_state` table) as JSON text, except
+/// the secrets (SECRET_STORAGE_KEYS). The export is a shareable backup, and the Riot
+/// key stays local on purpose. `app_state` is the backing store for every AppStorage
+/// key, so there is no second settings store. Match and rank tables are left out on
+/// purpose. They hold data, not settings.
+#[tauri::command]
+pub fn export_settings(state: State<'_, Storage>) -> Result<String, String> {
+    let keys = state.with_connection(redacted_snapshot)?;
+    let payload = serde_json::json!({
+        "version": EXPORT_VERSION,
+        "exportedAt": std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+        "keys": keys,
+    });
+    serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())
+}
+
+/// Tauri command: restores settings from export JSON. `mode` is "merge" (overwrite only
+/// the imported keys) or "replace" (empty the table, then import). Both run in ONE
+/// transaction. Open windows are not changed. The next app start reads the new values.
+#[tauri::command]
+pub fn import_settings(
+    state: State<'_, Storage>,
+    json_str: String,
+    mode: String,
+) -> Result<Value, String> {
+    let entries = parse_settings_export(&json_str)?;
+    let replace = match mode.as_str() {
+        "replace" => true,
+        "merge" => false,
+        other => return Err(format!("Import: unbekannter Modus '{other}'")),
+    };
+    let imported = state.import_entries(&entries, replace)?;
+    Ok(serde_json::json!({ "imported": imported, "mode": mode }))
+}
+
+fn http() -> &'static ReqwestFetch {
+    static HTTP: OnceLock<ReqwestFetch> = OnceLock::new();
+    HTTP.get_or_init(|| ReqwestFetch::new().expect("reqwest client"))
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// One storage value as a plain string, trimmed of JSON quotes. `None` when
+/// the key is absent or empty. Same read path as `ui_locale` in
+/// `data_dragon.rs`: storage with a pooled connection, failing silently.
+fn stored_locale(app: &AppHandle, key: &str) -> Option<String> {
+    let value = app
+        .state::<Storage>()
+        .with_connection(|connection| {
+            connection
+                .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(|error| error.to_string())
+        })
+        .ok()?;
+    let trimmed = value.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+/// The locale the catalogs load with. An explicit command argument wins. The
+/// storage path reads the client locale `locale_v1` (what the `locale` event
+/// stored, for example `de_DE`) first, then the UI language `uiLang_v1`
+/// (`en`, `de`, ...), and `en_US` when storage has neither. That is a
+/// deliberate variant of the JS `requestedLocale` (`ui/shared.js:250-252`),
+/// which falls back to `navigator.language`: there is no navigator on this
+/// side of the webview. Every value is normalized by
+/// `static_data::map_locale`, the same mapping the `locale` event goes through.
+fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
+    if let Some(locale) = requested.filter(|locale| !locale.is_empty()) {
+        return locale;
+    }
+    if let Some(locale) = stored_locale(app, "locale_v1") {
+        return locale;
+    }
+    stored_locale(app, "uiLang_v1").unwrap_or_else(|| "en_US".to_owned())
+}
+
+/// Item database for the locale. The JSON is the item table keyed by id, the
+/// shape `LolData.items` has after `normalizeItemData`.
+#[tauri::command]
+pub async fn get_item_db(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
+    let dir = data_dir(&app)?;
+    let locale = locale_of(&app, locale);
+    let db = static_data::item_db(http(), &dir, &locale, std::time::Instant::now)
+        .await
+        .map_err(|error| error.to_string())?;
+    serde_json::to_value(db.items()).map_err(|error| error.to_string())
+}
+
+/// Champion, rune and summoner-spell catalogs for the locale.
+#[tauri::command]
+pub async fn get_static_meta(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
+    let dir = data_dir(&app)?;
+    let locale = locale_of(&app, locale);
+    let meta = static_data::static_meta(http(), &dir, &locale, std::time::Instant::now)
+        .await
+        .map_err(|error| error.to_string())?;
+    serde_json::to_value(meta).map_err(|error| error.to_string())
+}
+
+/// Image bytes for an allowlisted https URL, standard base64. A foreign host
+/// or `http://` is an error and makes no request.
+#[tauri::command]
+pub async fn get_image(app: AppHandle, url: String) -> Result<String, String> {
+    let dir = data_dir(&app)?;
+    let bytes = image_cache::get(http(), &dir, &url)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(image_cache::encode_base64(&bytes))
 }
