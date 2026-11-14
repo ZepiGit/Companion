@@ -7,10 +7,11 @@
 //! window. `--selftest` (Windows only) probes the window styles.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 #[cfg(windows)]
 use std::sync::{Arc, OnceLock};
+#[cfg(windows)]
+use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, Scenario};
@@ -32,7 +33,7 @@ use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
 use companion_ipc::protocol::session::{ClientSession, WindowMessage};
 #[cfg(windows)]
-use companion_overlay::app::{apply_event, Shell};
+use companion_overlay::app::{receive_event, Shell};
 #[cfg(windows)]
 use companion_overlay::catalog::{CatalogSync, Followed, LoadTicket};
 #[cfg(windows)]
@@ -193,7 +194,8 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
         std::process::exit(2);
     });
     let mut state = OverlayState::new();
-    loaded.play_into(&mut state, Duration::from_millis(0));
+    let now = state.evidence_now();
+    loaded.play_into(&mut state, now);
     OverlayApp::new(state, true)
 }
 
@@ -455,10 +457,9 @@ fn spawn_pipe_app() -> OverlayApp {
                                 let mut state = shared
                                     .lock()
                                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                                apply_event(
+                                receive_event(
                                     &mut state,
                                     &event,
-                                    Duration::from_millis(now_millis()),
                                     catalog_sync.catalog().get().as_deref(),
                                     shell,
                                 );
@@ -534,14 +535,6 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
             Err(error) => eprintln!("get_item_db failed: {error}"),
         }
     });
-}
-
-#[cfg(windows)]
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
 }
 
 /// Preview window: normal, opaque, not click-through. The live overlay keeps

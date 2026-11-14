@@ -24,12 +24,12 @@ use egui::Color32;
 
 use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
-use crate::gate::{GateInput, Panel, PanelGate};
+use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
 use crate::layout;
 use crate::panels::next_buy;
 use crate::panels::{self, PanelCtx, PanelModel};
-use crate::store::OverlayState;
+use crate::store::{OverlayState, Parsed, RawPayload, Received};
 use crate::theme::Theme;
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
@@ -69,6 +69,15 @@ fn name_key(panel: Panel) -> Option<&'static str> {
         Panel::JungleRoute => Some("jungleRoute.title"),
         _ => None,
     }
+}
+
+/// `observedAtUnixMs` of an evidence payload (ui/overlay.js:953). Anything but
+/// a finite number is no observation, and a panel that asks for the wall-clock
+/// half then has no evidence, exactly as `evidenceRemainingMs` returns null.
+fn observed_at_unix_ms(raw: &serde_json::Value) -> Option<f64> {
+    raw.get("observedAtUnixMs")?
+        .as_f64()
+        .filter(|observed| observed.is_finite())
 }
 
 /// The language of a panel string. `OverlayState::language` already holds a
@@ -187,6 +196,7 @@ impl OverlayApp {
     }
 
     fn gate_input(&self, panel: Panel, now: Duration) -> GateInput {
+        let evidence = self.evidence(panel);
         let hold = self
             .state
             .prefs()
@@ -213,7 +223,21 @@ impl OverlayApp {
         GateInput {
             master_enabled: self.state.overlays_allowed(),
             switch_on: self.gate.switch_on(panel, stored),
-            received_at: self.evidence_at(panel),
+            received_at: evidence.map(|received| received.received_at),
+            observed: evidence.and_then(|received| self.observation(received)),
+            live: self.state.live().map(|received| Stamp {
+                received_at: received.received_at,
+                observed: self.observation(received),
+            }),
+            // An event carries no transfer time: the JS counts one only for
+            // the reply of a snapshot request, which this process never makes.
+            deadlines: if panel == Panel::Augments {
+                evidence.and_then(|received| {
+                    Deadlines::from_payload(&received.value.raw, Duration::ZERO)
+                })
+            } else {
+                None
+            },
             now,
             hold_mode: config.mode,
             hold_key: config.key,
@@ -223,24 +247,25 @@ impl OverlayApp {
         }
     }
 
-    /// Receipt time of the evidence the panel paints from. Panels without an
-    /// evidence stream report nothing; the gate ignores it for those.
-    fn evidence_at(&self, panel: Panel) -> Option<Duration> {
+    /// What the payload says about when it was observed, against the wall
+    /// clock of this moment.
+    fn observation(&self, received: &Received<Parsed<RawPayload>>) -> Option<WallObservation> {
+        Some(WallObservation {
+            observed_ms: observed_at_unix_ms(&received.value.raw)?,
+            now_ms: self.state.wall_now_ms(),
+        })
+    }
+
+    /// The evidence the panel paints from. Panels without an evidence stream
+    /// report nothing; `Panel::freshness` decides whether and how the age of
+    /// what is reported counts.
+    fn evidence(&self, panel: Panel) -> Option<&Received<Parsed<RawPayload>>> {
         match panel {
-            Panel::Relics => self
-                .state
-                .relic_timers()
-                .map(|received| received.received_at),
-            Panel::Augments => self
-                .state
-                .augment_selection()
-                .map(|received| received.received_at),
-            Panel::Jungler => self
-                .state
-                .jungle_tracker()
-                .map(|received| received.received_at),
+            Panel::Relics => self.state.relic_timers(),
+            Panel::Augments => self.state.augment_selection(),
+            Panel::Jungler => self.state.jungle_tracker(),
             Panel::Skills | Panel::Wards => None,
-            _ => self.state.live().map(|received| received.received_at),
+            _ => self.state.live(),
         }
     }
 
@@ -390,6 +415,20 @@ pub fn apply_event(
     }
 }
 
+/// An event the pipe loop has just received: stamped with the store's own
+/// clock and applied by [`apply_event`]. The frame judges the age of that
+/// stamp on the same clock, and the loop and the tests share this entry, so
+/// the stamp a frame later compares against is the one production writes.
+pub fn receive_event(
+    state: &mut OverlayState,
+    event: &AppEvent,
+    items: Option<&ItemDb>,
+    shell: &dyn Shell,
+) {
+    let now = state.evidence_now();
+    apply_event(state, event, now, items, shell);
+}
+
 /// `body.moving` chrome (ui/overlay.html:73-87). Free function so the kittest
 /// oracle drives the exact code the shell runs. The hint is a label, not
 /// painter text, so AccessKit can find the panel name like the JS
@@ -463,8 +502,9 @@ impl eframe::App for OverlayApp {
             }
         }
         self.theme.apply(ui.ctx());
-        let now = ui.input(|input| input.time);
-        let now = Duration::from_secs_f64(now);
+        // Not `input.time`: that counts from egui's own start, while the
+        // receipts were stamped on the store's clock.
+        let now = self.state.evidence_now();
         let language = self.state.language();
         let model = PanelModel;
         let next_buy_model = NextBuyModel::build(
