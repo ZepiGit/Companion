@@ -125,3 +125,35 @@ Die Wiederholung der Cache-, Mayhem- und Startup-Tests lief 40-mal ohne Ausfall.
 **Gates (Worktree-Wurzel).** `scripts/gates.sh rust` Exit 0 (Backend-Lib 604 bestanden / 19 ignoriert, vorher 600: +2 Cache, +1 Mayhem, +1 Startup), `win` Exit 0 (Clippy `-D warnings` für `x86_64-pc-windows-gnu` inkl. `src-tauri`), `supply` Exit 0, `js` Exit 0.
 
 **Nicht belegt.** Das echte Beenden unter Windows (Tray-Eintrag, Fenster-X) lief nicht; die Kette `quit_after_flush` → `flush_caches` ist nur über Typprüfung und die Hook-Tests abgedeckt. Die Begrenzung von 3 s ist ein Wert, kein gemessener. `lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `game_config.rs`, `local_http.rs`, `companion-win` und `native-overlay` sind unverändert. **Review durch Michel nötig** (Startpfad/Beenden-Pfad in `main.rs`, Backend-Shutdown).
+
+#### Runde 2
+
+**Befund 1 (Blocker): das Fenster blieb bis zu 3 s sichtbar.** Der Fenster-X-Weg hielt das Schließen mit `api.prevent_close()` zurück und beendete erst nach dem Flush; vorher verschwand die App sofort. Der Tray-Eintrag „Beenden“ ließ Fenster und Tray-Symbol ebenso so lange stehen.
+
+**Behebung.** Der Ablauf einer Beenden-Anfrage steht jetzt an einer Stelle, `startup::quit_sequence(hide_windows, flush, exit)` (in `companion-backend`, damit er unter Linux testbar ist): **erst alles Sichtbare verbergen, dann flushen, dann beenden.** Das Beenden passiert auch, wenn der Flush die Frist riss (Rückgabe `false`). `src-tauri/src/main.rs::quit_after_flush` übergibt:
+- `hide_everything`: alle Tauri-Fenster (`app.webview_windows()`: Hauptfenster, Overlay, Ladebildschirm), die Overlay-Fenster des Overlay-Prozesses über `startup::hide_overlays_for_exit(&Handle)` (`overlay_windows().hide()` und `loadscreen_window().hide()`, das wählt je nach Renderer das Shell- oder das native Fenster) und das Tray-Symbol (`tray.set_visible(false)`);
+- den Flush `flush_caches` (höchstens `FLUSH_BOUND` = 3 s) und `app.exit(0)`.
+Das alte `app.exit(0)` riss alle Fenster im selben Moment ab (Tauri-Fenster, Tray; der Overlay-Prozess verliert die Pipe), deshalb gehören Overlay, Ladebildschirm und Tray zum Verbergen. Der Prozess lebt danach höchstens 3 s unsichtbar weiter. Das `prevent_close()` bleibt, nur damit der Prozess nicht schon beim Schließen des letzten Fensters selbst beendet.
+
+**Befund 2 (Major): fehlende Grenzfälle.** Neue deterministische Tests (alle prüfen Dateiinhalt bzw. die Reihenfolge, keine Zeitraten):
+- `startup::tests::quit_hides_the_windows_before_the_flush_and_exits_after_it`: der Flush wird über einen `oneshot` angehalten; solange er läuft, steht das Protokoll bei `["hide", "flush-started"]` (Fenster weg, kein `exit`), nach dem Freigeben `["hide", "flush-started", "flush-done", "exit"]`.
+- `startup::tests::quit_exits_even_when_the_flush_gave_up`: Flush liefert `false`, `exit` läuft trotzdem, Rückgabe `false`.
+- `startup::tests::a_stuck_writer_makes_the_flush_give_up_within_its_bound`: der eingereihte Cache-Schreibjob kann 1,5 s lang keinen Snapshot ziehen; `flush_caches_within(…, 200 ms)` liefert `false` nach mindestens 200 ms und deutlich unter 1,2 s, die Datei existiert nicht; danach (Schreiber frei) schreibt ein zweiter Flush die Datei, Inhalt geprüft. Dafür nimmt `flush_caches` die Frist als Parameter einer privaten Variante (`flush_caches_within`); der Test-Hook `queue_write_behind_a_busy_map` bekam die Haltedauer als Argument.
+- `mayhem::tests::a_detached_write_and_a_newer_refresh_leave_the_newer_pools_in_the_file`: ein Schreibvorgang läuft schon abgekoppelt auf dem Blocking-Pool (angehalten über die Schreib-Naht `write_file`), sein Aufrufer wird verworfen (`abort`), ein neuerer Refresh speichert neuere Pools und reiht sich hinter ihn; nach `flush` enthält die Datei die neueren Pools (`aram[0].id == 4`, `aramUpdated == 90001`), `unsaved` ist `false`.
+- `recommendations::cache::tests::flush_writes_the_put_that_arrived_during_a_running_write`: dasselbe für den Cache (Schreib-Naht `write_snapshot`): `first` wird geschrieben und hängt, `second` kommt danach als `dirty` dazu, `flush` wartet auf den laufenden Job und schreibt danach beide Einträge.
+- Der Test `flush_writes_pools_whose_refresh_never_reached_the_disk` aus Runde 1 deckt weiter den Abbruch **vor** dem Absetzen des Schreibjobs ab; die neuen Tests decken den Abbruch **nach** dem Absetzen ab.
+
+Die Naht ist je ein Funktionszeiger im Zustand (`RecCache::write_snapshot`, `MayhemTiers::write_file`, im Betrieb `write_atomic` bzw. `std::fs::write`); `RecCache` bekam dafür eine handgeschriebene `Default`-Implementierung statt `#[derive(Default)]`. Das Dateiformat und die Schreibreihenfolge ändern sich nicht.
+
+**Mutationsproben** (alle wiederhergestellt, `diff` leer; nach der letzten Probe die Unit-Tests neu gebaut):
+1. `quit_sequence` flusht vor dem Verbergen → `quit_hides_the_windows_before_the_flush_and_exits_after_it` rot.
+2. `quit_sequence` beendet nur bei erfolgreichem Flush → `quit_exits_even_when_the_flush_gave_up` rot.
+3. `flush_caches_within` ignoriert die Frist → `a_stuck_writer_makes_the_flush_give_up_within_its_bound` rot (wartet 1,5 s, `ignored the bound`).
+4. `RecCache::flush` kehrt nach dem Warten zurück, ohne `dirty` zu prüfen → `flush_writes_the_put_that_arrived_during_a_running_write` und `flush_also_writes_state_the_interval_gate_held_back` rot.
+5. `MayhemTiers::persist` löscht `unsaved` erst nach dem Schreiben (statt davor) → nur `a_detached_write_and_a_newer_refresh_leave_the_newer_pools_in_the_file` rot (`left: 3, right: 4`, die Datei hat die alten Pools).
+
+Je 30 Wiederholungen der Cache-, Mayhem- und Startup-Tests (90 Läufe) ohne Ausfall.
+
+**Gates (Worktree-Wurzel).** Der erste Lauf war rot (Clippy `field_reassign_with_default` in zwei neuen Tests, Struct-Update-Initialisierer statt Zuweisung); danach: `scripts/gates.sh rust`, `win`, `supply`, `js` alle Exit 0. Backend-Lib 609 bestanden / 19 ignoriert (Runde 1: 604; +1 Cache, +1 Mayhem, +3 Startup).
+
+**Nicht belegt.** Das echte Verbergen unter Windows (Tauri-Fenster, Tray, Overlay-Prozess) und das Beenden lief nicht; `hide_everything` ist nur typgeprüft (Windows-Clippy). Die Reihenfolge verbergen → flushen → beenden ist durch den Test an `quit_sequence` festgenagelt, nicht an den Tauri-Aufrufen. Ob `tray.set_visible(false)` das Symbol unter Windows sofort entfernt, ist ungeprüft. **Review durch Michel nötig** (Beenden-Pfad in `main.rs`; `lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `game_config.rs`, `companion-win` und `native-overlay/` sind unverändert).

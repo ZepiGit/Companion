@@ -3,7 +3,7 @@
 use crate::lock_ext::LockExt;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,7 +14,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 ///
 /// The shared state sits behind `Arc`s because the disk write runs as a job on a
 /// blocking thread that outlives the call that queued it.
-#[derive(Default)]
 pub struct RecCache {
     pub(super) map: Arc<Mutex<HashMap<String, (u64, Value)>>>,
     path: Mutex<Option<PathBuf>>,
@@ -29,6 +28,30 @@ pub struct RecCache {
     writing: Arc<AtomicBool>,
     /// The blocking-pool task of the queued write, so `flush` can wait for it.
     in_flight: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Puts a serialized snapshot on the disk. A field so tests can hold a write
+    /// that is already running.
+    write_snapshot: fn(&Path, &str) -> bool,
+}
+
+impl Default for RecCache {
+    fn default() -> Self {
+        Self {
+            map: Arc::default(),
+            path: Mutex::default(),
+            last_persist: Arc::default(),
+            dirty: Arc::default(),
+            writing: Arc::default(),
+            in_flight: Mutex::default(),
+            write_snapshot: write_atomic,
+        }
+    }
+}
+
+/// Atomic: a crash mid-write leaves the old file instead of half a JSON document,
+/// which `init_persistence` would have to discard silently.
+fn write_atomic(path: &Path, snapshot: &str) -> bool {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, snapshot).is_ok() && std::fs::rename(&tmp, path).is_ok()
 }
 
 pub(super) const TTL_SECS: u64 = 3600;
@@ -112,6 +135,7 @@ impl RecCache {
             dirty: Arc::clone(&self.dirty),
             writing: Arc::clone(&self.writing),
             path,
+            write_snapshot: self.write_snapshot,
         };
         // On an async worker the write must not stall the runtime, so it goes to
         // the blocking pool. Without a runtime there is no worker to protect.
@@ -160,13 +184,14 @@ impl RecCache {
     }
 
     /// Test hook for callers outside this module: stores `key` and queues the
-    /// write, which then waits behind a thread that holds the map for 150 ms.
+    /// write, which then waits behind a thread that holds the map for `hold`.
     /// Returns once the write is queued but not written; join the thread last.
     #[cfg(test)]
     pub(crate) fn queue_write_behind_a_busy_map(
         &self,
         key: &str,
         value: Value,
+        hold: Duration,
     ) -> std::thread::JoinHandle<()> {
         self.map
             .lock_recover()
@@ -176,7 +201,7 @@ impl RecCache {
         let busy = std::thread::spawn(move || {
             let _map = map.lock_recover();
             let _ = held.send(());
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(hold);
         });
         locked.recv().unwrap();
         self.persist();
@@ -192,6 +217,7 @@ struct PersistJob {
     dirty: Arc<AtomicBool>,
     writing: Arc<AtomicBool>,
     path: PathBuf,
+    write_snapshot: fn(&Path, &str) -> bool,
 }
 
 impl PersistJob {
@@ -208,12 +234,7 @@ impl PersistJob {
             self.dirty.store(false, Ordering::Release);
             serde_json::to_string(&*map)
         };
-        let written = snapshot.is_ok_and(|s| {
-            // Atomic: a crash mid-write leaves the old file instead of half a JSON
-            // document, which init_persistence would have to discard silently.
-            let tmp = self.path.with_extension("tmp");
-            std::fs::write(&tmp, &s).is_ok() && std::fs::rename(&tmp, &self.path).is_ok()
-        });
+        let written = snapshot.is_ok_and(|s| (self.write_snapshot)(&self.path, &s));
         if written {
             // Set the gate time only after a successful write. A failed write does
             // not consume the interval, so the next access retries immediately.
@@ -313,7 +334,7 @@ mod tests {
     use crate::recommendations::*;
     use serde_json::{json, Value};
     use std::collections::HashMap;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -662,6 +683,56 @@ mod tests {
         let reloaded = RecCache::default();
         reloaded.init_persistence(path.clone());
         assert_eq!(cache_get(&reloaded, "k"), Some(json!({ "a": 1 })));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    static STALL_STARTED: AtomicBool = AtomicBool::new(false);
+    static STALL_RELEASED: AtomicBool = AtomicBool::new(false);
+
+    /// A write that has started and does not finish until the test lets it.
+    fn stalled_write(path: &Path, snapshot: &str) -> bool {
+        STALL_STARTED.store(true, Ordering::Release);
+        for _ in 0..1000 {
+            if STALL_RELEASED.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        write_atomic(path, snapshot)
+    }
+
+    /// The write is already running on the blocking pool when a newer put arrives.
+    /// `flush` waits for that write and then writes the newer state too, so the
+    /// final file holds both.
+    #[tokio::test]
+    async fn flush_writes_the_put_that_arrived_during_a_running_write() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-flush-running.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache {
+            write_snapshot: stalled_write,
+            ..Default::default()
+        };
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "first".into(), json!(1)); // the write starts and stalls
+        wait_until("the write to start", || {
+            STALL_STARTED.load(Ordering::Acquire)
+        })
+        .await;
+        cache_put(&cache, "second".into(), json!(2)); // newer than the snapshot
+        assert!(cache.dirty.load(Ordering::Acquire));
+        assert!(!path.exists(), "the running write must still be stalled");
+
+        let release = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(100));
+            STALL_RELEASED.store(true, Ordering::Release);
+        });
+        cache.flush().await;
+        release.join().unwrap();
+
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains("\"first\"") && written.contains("\"second\""));
+        assert!(!cache.dirty.load(Ordering::Acquire));
         let _ = std::fs::remove_file(&path);
     }
 

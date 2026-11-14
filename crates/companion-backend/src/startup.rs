@@ -22,6 +22,7 @@ use crate::settings;
 use crate::{jungle_tracker, mayhem, relic_tracker};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
+use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -247,7 +248,8 @@ pub fn init_caches(handle: &Handle) {
 }
 
 /// Longest [`flush_caches`] waits before the caller quits anyway. A disk write
-/// takes milliseconds; the bound only keeps Quit from hanging on a stuck disk.
+/// takes milliseconds; the bound only keeps the process from lingering (invisibly,
+/// see [`quit_sequence`]) on a stuck disk.
 pub const FLUSH_BOUND: Duration = Duration::from_secs(3);
 
 /// Gets the recommendation cache and the Mayhem tiers onto the disk before the
@@ -255,15 +257,42 @@ pub const FLUSH_BOUND: Duration = Duration::from_secs(3);
 /// not wait for, so both exit paths (tray Quit, closing the main window) await
 /// this first. Returns `false` if [`FLUSH_BOUND`] ran out.
 pub async fn flush_caches(backend: &Backend<'_>) -> bool {
+    flush_caches_within(backend, FLUSH_BOUND).await
+}
+
+async fn flush_caches_within(backend: &Backend<'_>, bound: Duration) -> bool {
     let flushed = tokio::time::timeout(
-        FLUSH_BOUND,
+        bound,
         futures_util::future::join(backend.rec_cache.flush(), backend.mayhem_tiers.flush()),
     )
     .await;
     if flushed.is_err() {
-        tracing::warn!("cache flush did not finish within {FLUSH_BOUND:?}");
+        tracing::warn!("cache flush did not finish within {bound:?}");
     }
     flushed.is_ok()
+}
+
+/// Takes the overlay and loading-screen windows off the screen, wherever they
+/// are drawn (the shell's webview windows or the overlay process's windows).
+pub fn hide_overlays_for_exit(handle: &Handle) {
+    handle.overlay_windows().hide();
+    handle.loadscreen_window().hide();
+}
+
+/// What a quit request does, in this order, for every shell: everything
+/// visible disappears at once (the app looks closed, as it did when the exit
+/// was immediate), the caches are flushed while the process is still alive,
+/// and only then the process exits. The exit happens even if the flush ran out
+/// of time. Returns whether the flush finished within its bound.
+pub async fn quit_sequence(
+    hide_windows: impl FnOnce(),
+    flush: impl Future<Output = bool>,
+    exit: impl FnOnce(),
+) -> bool {
+    hide_windows();
+    let flushed = flush.await;
+    exit();
+    flushed
 }
 
 /// A confirmed game end closes the relic session. The payload is checked
@@ -337,13 +366,100 @@ mod tests {
             .handle()
             .backend()
             .rec_cache
-            .queue_write_behind_a_busy_map("k", json!({ "a": 1 }));
+            .queue_write_behind_a_busy_map("k", json!({ "a": 1 }), Duration::from_millis(150));
         assert!(!file.exists(), "the write must still be queued");
 
         backend.shutdown().await;
         assert!(file.exists(), "shutdown returned before the queued write");
         assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
         busy.join().unwrap();
+    }
+
+    /// A writer that never finishes must not keep the process alive: past the
+    /// bound `flush_caches_within` gives up and says so.
+    #[tokio::test]
+    async fn a_stuck_writer_makes_the_flush_give_up_within_its_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = InProcBackend::headless(
+            dir.path().join("config"),
+            dir.path().join("cache"),
+            "0.0.0-test",
+            tokio::runtime::Handle::current(),
+        );
+        init_caches(backend.handle());
+        let file = dir.path().join("cache").join("rec_cache.json");
+
+        // The queued write cannot snapshot for 1.5 s: far longer than the bound.
+        let stuck = backend
+            .handle()
+            .backend()
+            .rec_cache
+            .queue_write_behind_a_busy_map("k", json!(1), Duration::from_millis(1500));
+        let bound = Duration::from_millis(200);
+        let started = std::time::Instant::now();
+        let finished = flush_caches_within(&backend.handle().backend(), bound).await;
+        let waited = started.elapsed();
+
+        assert!(!finished, "a stuck write cannot count as flushed");
+        assert!(waited >= bound, "gave up early: {waited:?}");
+        assert!(
+            waited < Duration::from_millis(1200),
+            "ignored the bound: {waited:?}"
+        );
+        assert!(!file.exists());
+
+        // The write completes once the writer is free; nothing is left behind.
+        stuck.join().unwrap();
+        assert!(flush_caches_within(&backend.handle().backend(), Duration::from_secs(5)).await);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
+    }
+
+    /// The order of a quit request: hide first, then flush, then exit. The flush
+    /// is held, so a window that only disappeared after it would be caught.
+    #[tokio::test]
+    async fn quit_hides_the_windows_before_the_flush_and_exits_after_it() {
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<&'static str>::new()));
+        let note = |entry: &'static str| {
+            let log = std::sync::Arc::clone(&log);
+            move || log.lock().unwrap().push(entry)
+        };
+        let (release, released) = tokio::sync::oneshot::channel::<()>();
+        let flush = {
+            let started = note("flush-started");
+            let done = note("flush-done");
+            async move {
+                started();
+                let _ = released.await;
+                done();
+                true
+            }
+        };
+        let quit = tokio::spawn(quit_sequence(note("hide"), flush, note("exit")));
+
+        // The flush is waiting: the windows are already gone, the process is not.
+        for _ in 0..200 {
+            if log.lock().unwrap().contains(&"flush-started") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*log.lock().unwrap(), ["hide", "flush-started"]);
+
+        release.send(()).unwrap();
+        assert!(quit.await.unwrap());
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["hide", "flush-started", "flush-done", "exit"]
+        );
+    }
+
+    /// A flush that ran out of time still ends in the exit, and reports it.
+    #[tokio::test]
+    async fn quit_exits_even_when_the_flush_gave_up() {
+        let exited = std::cell::Cell::new(false);
+        let flushed = quit_sequence(|| {}, async { false }, || exited.set(true)).await;
+        assert!(!flushed);
+        assert!(exited.get());
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::recommendations::now_secs;
 use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -104,6 +104,13 @@ pub struct MayhemTiers {
     /// Held by the one write that is running, so writes cannot overtake each
     /// other and `flush` can wait for the running one.
     write: Arc<tokio::sync::Mutex<()>>,
+    /// Puts the serialized pools on the disk. A field so tests can hold a write
+    /// that is already running.
+    write_file: fn(&Path, &str) -> bool,
+}
+
+fn write_file(path: &Path, contents: &str) -> bool {
+    std::fs::write(path, contents).is_ok()
 }
 
 impl Default for MayhemTiers {
@@ -116,6 +123,7 @@ impl Default for MayhemTiers {
             refresh: AsyncMutex::new(()),
             unsaved: Arc::new(AtomicBool::new(false)),
             write: Arc::new(tokio::sync::Mutex::new(())),
+            write_file,
         }
     }
 }
@@ -170,10 +178,10 @@ impl MayhemTiers {
         };
         let data = self.data.lock_recover().clone();
         let unsaved = Arc::clone(&self.unsaved);
+        let write_file = self.write_file;
         let task = tokio::task::spawn_blocking(move || {
             let _writer = writer;
-            let written =
-                serde_json::to_string(&data).is_ok_and(|s| std::fs::write(path, s).is_ok());
+            let written = serde_json::to_string(&data).is_ok_and(|s| write_file(&path, &s));
             if !written {
                 unsaved.store(true, Ordering::Release);
             }
@@ -644,6 +652,91 @@ mod tests {
         state.flush().await;
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(stored["aram"][0]["id"], 3);
+        assert!(!state.unsaved.load(Ordering::Acquire));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    static GATE_STARTED: AtomicBool = AtomicBool::new(false);
+    static GATE_RELEASED: AtomicBool = AtomicBool::new(false);
+
+    /// A write that has started and does not finish until the test lets it.
+    fn gated_write(path: &Path, contents: &str) -> bool {
+        GATE_STARTED.store(true, Ordering::Release);
+        for _ in 0..1000 {
+            if GATE_RELEASED.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        write_file(path, contents)
+    }
+
+    async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+        for _ in 0..1000 {
+            if condition() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("timed out waiting for {what}");
+    }
+
+    /// A write is already running on the blocking pool and its caller is gone
+    /// (the future was dropped); a newer refresh then stores newer pools and
+    /// queues behind it. After `flush` the file holds the newer pools: neither
+    /// the running write nor the flag it started with may hide them.
+    #[tokio::test]
+    async fn a_detached_write_and_a_newer_refresh_leave_the_newer_pools_in_the_file() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-detached.json");
+        let _ = std::fs::remove_file(&path);
+        let state = MayhemTiers {
+            write_file: gated_write,
+            ..Default::default()
+        };
+        *state.path.lock_recover() = Some(path.clone());
+        let state = Arc::new(state);
+        let refresh = |id: i64, now: u64| {
+            let state = Arc::clone(&state);
+            tokio::spawn(async move {
+                let pool = FetchedPool {
+                    entries: vec![json!({ "id": id })],
+                    metadata: json!({"dataVersion":"v"}),
+                };
+                state
+                    .apply_refresh(
+                        empty_cache(),
+                        Some(Ok(pool)),
+                        Some(Err(anyhow::anyhow!("Arena unavailable"))),
+                        now,
+                    )
+                    .await
+            })
+        };
+
+        let first = refresh(3, 90_000);
+        wait_until("the first write to start", || {
+            GATE_STARTED.load(Ordering::Acquire)
+        })
+        .await;
+        first.abort();
+        let second = refresh(4, 90_001);
+        wait_until("the newer pools to be stored", || {
+            state.data.lock_recover()["aram"][0]["id"] == 4
+        })
+        .await;
+        assert!(!path.exists(), "the running write must still be stalled");
+
+        let release = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(100));
+            GATE_RELEASED.store(true, Ordering::Release);
+        });
+        state.flush().await;
+        release.join().unwrap();
+        second.await.unwrap();
+
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["aram"][0]["id"], 4);
+        assert_eq!(stored["aramUpdated"], 90_001);
         assert!(!state.unsaved.load(Ordering::Acquire));
         let _ = std::fs::remove_file(&path);
     }
