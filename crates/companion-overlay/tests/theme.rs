@@ -1,10 +1,16 @@
-//! Oracle for `theme::Theme`: every colour the overlay adopts is checked
-//! against the CSS file it comes from. The test reads the files; a drifted
-//! hex in Rust fails here instead of in a screenshot.
+//! Oracle for `theme::Theme`: every colour of the palette is compared with
+//! what Chromium computes for `ui/overlay.html` running its own scripts
+//! (`tests/golden/overlay_theme.json`, written by `npm run oracle`). The overlay page carries no `data-theme`, so
+//! the terminal block of `ui/themes.css` never applies there; the golden is the
+//! only authority for which cascade is in force, and nothing here rebuilds one.
+
+mod common;
 
 use std::path::PathBuf;
 
+use common::{overlay_data_theme, overlay_element, overlay_token};
 use companion_overlay::theme::{css_color, Theme};
+use egui::Color32;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -16,75 +22,72 @@ fn css(name: &str) -> String {
         .unwrap_or_else(|error| panic!("reading {}: {error}", path.display()))
 }
 
-/// `--token: #rrggbb` inside a `:root` block, the spelling tokens.css uses.
-fn token_hex(css: &str, token: &str) -> String {
-    let needle = format!("--{token}:");
-    let start = css
-        .find(&needle)
-        .unwrap_or_else(|| panic!("token --{token} is missing"));
-    let rest = &css[start + needle.len()..];
-    let hex = rest
-        .split(|ch: char| ch.is_whitespace() || ch == ';')
-        .find(|part| part.starts_with('#'))
-        .unwrap_or_else(|| panic!("token --{token} has no hex value"));
-    hex.to_owned()
+#[test]
+fn the_overlay_document_has_no_theme_attribute() {
+    // The reason the palette is not the terminal block. If the page ever gains
+    // `data-theme`, the golden changes and the tokens below follow it.
+    assert_eq!(overlay_data_theme(), None);
 }
 
 #[test]
-fn every_adopted_token_matches_the_css_file() {
-    let tokens = css("tokens.css");
-    let theme = Theme::terminal();
-
-    // Tokens the terminal block does not replace. The ones it does replace
-    // (`bg`, `bg2`, `card`, `text`, `muted`, `line`, `accent`, `gold`) are
-    // checked against themes.css below.
-    let adopted = [("off", theme.off), ("warn", theme.warn)];
-    for (token, color) in adopted {
-        let hex = token_hex(&tokens, token);
-        assert_eq!(color, css_color(&hex), "--{token} drifted from tokens.css");
-    }
-}
-
-#[test]
-fn the_terminal_theme_overrides_the_base_tokens() {
-    // ui/themes.css:6-13 — the terminal block replaces the base palette.
-    let themes = css("themes.css");
-    let block_start = themes
-        .find(":root[data-theme=\"terminal\"]")
-        .expect("the terminal theme block");
-    let block = &themes[block_start..];
-    let theme = Theme::terminal();
-
-    let overridden = [
-        ("bg", theme.bg),
-        ("bg2", theme.bg2),
-        ("card", theme.card),
-        ("text", theme.text),
-        ("muted", theme.muted),
-        ("line", theme.line),
-        ("accent", theme.accent),
-        ("gold", theme.gold),
+fn every_token_of_the_theme_is_the_computed_value_of_the_overlay_document() {
+    let theme = Theme::overlay();
+    let tokens = [
+        ("--bg", theme.bg),
+        ("--bg2", theme.bg2),
+        ("--card", theme.card),
+        ("--text", theme.text),
+        ("--muted", theme.muted),
+        ("--off", theme.off),
+        ("--accent", theme.accent),
+        ("--accent2", theme.accent2),
+        ("--ok", theme.ok),
+        ("--warn", theme.warn),
+        ("--danger", theme.danger),
+        ("--gold", theme.gold),
+        ("--line", theme.line),
     ];
-    for (token, color) in overridden {
-        let hex = token_hex(block, token);
+    for (token, color) in tokens {
         assert_eq!(
             color,
-            css_color(&hex),
-            "terminal --{token} drifted from themes.css"
+            overlay_token(token),
+            "{token} differs from the computed overlay document"
         );
     }
 }
 
 #[test]
-fn the_overlay_plate_uses_the_inline_fallback_and_the_slider_formula() {
+fn the_plate_is_what_the_overlay_document_computes() {
+    let theme = Theme::overlay();
+    // `#panel` once ui/overlay.js has run: it sets `--ov-plate` from the
+    // opacity slider (`overlayOpacity_v1`, default 55), so the computed plate
+    // is `rgba(2, 3, 5, 0.77)`, not the inline fallback of the stylesheet.
+    assert_eq!(theme.plate(55.0), overlay_element("plate.background"));
+    assert_eq!(theme.plate_text, overlay_element("plate.text"));
+    // `Theme::apply` draws every window frame with this border.
+    assert_eq!(css_color("#262626"), overlay_element("plate.border"));
+}
+
+#[test]
+fn the_move_chrome_uses_the_computed_accent_steps() {
+    let theme = Theme::overlay();
+    // `body.moving` outline: `color-mix(in srgb, var(--accent) 80%, transparent)`.
+    let outline = overlay_element("move.outline");
+    assert_eq!(
+        Color32::from_rgba_unmultiplied(theme.accent.r(), theme.accent.g(), theme.accent.b(), 204),
+        outline
+    );
+    assert_eq!(theme.accent2, overlay_element("move.hint"));
+}
+
+#[test]
+fn the_plate_fallback_and_the_slider_formula_match_the_page() {
     // ui/overlay.html:61 — fallback plate before the slider runs.
     let html = css("overlay.html");
     assert!(
         html.contains("rgba(2, 3, 5, 0.82)"),
         "the plate fallback moved"
     );
-    let theme = Theme::terminal();
-    assert_eq!(theme.plate_rgb, [2, 3, 5]);
 
     // ui/overlay.js:74 — alpha = clamp(0.55 + pct/100*0.4, 0.5, 0.96).
     assert_eq!(Theme::plate_alpha(55.0), 0.77);
@@ -97,7 +100,7 @@ fn the_overlay_plate_uses_the_inline_fallback_and_the_slider_formula() {
 #[test]
 fn radii_and_type_scale_match_the_tokens() {
     let tokens = css("tokens.css");
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     assert!(tokens.contains("--r-sm: 6px"));
     assert!(tokens.contains("--fs-sm: 12px"));
     assert_eq!(theme.radius_sm, 6.0);

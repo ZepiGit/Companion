@@ -57,11 +57,11 @@ const ROW_PITCH: f32 = SQUARE + ROW_GAP;
 /// The portrait, its gap and the field, centered in a row of `.row`.
 const ROW_WIDTH: f32 = 2.0 * SQUARE + PORTRAIT_GAP;
 
-/// The colours of the `.ward-counter` rules. They are the terminal tokens the
-/// CSS names (`--line`, `--bg2`, `--text`, `--muted`, `--card`, `--bg`), taken
-/// from the shell's [`Theme`] like every other panel's, but on an opaque plate
-/// instead of the translucent one; `tests/panel_wards.rs` reads the CSS and
-/// compares each one.
+/// The colours of the `.ward-counter` rules. They are the tokens the CSS names
+/// (`--line`, `--bg2`, `--text`, `--muted`, `--card`, `--bg`), taken from the
+/// shell's [`Theme`] like every other panel's, but on an opaque plate instead
+/// of the translucent one; `tests/panel_wards.rs` compares each one with the
+/// computed styles in `tests/golden/overlay_theme.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colors {
     pub border: Color32,
@@ -156,7 +156,7 @@ pub fn plate_size(ui: &egui::Ui, model: &WardsModel) -> Vec2 {
 }
 
 /// Paints the plate and its rows at the top left of `ui`'s cursor and returns
-/// the plate. The colours are the terminal tokens of `ctx.theme`; only the
+/// the plate. The colours are the tokens of `ctx.theme`; only the
 /// plate is opaque where the other panels are translucent.
 pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &IconCache) -> Rect {
     let colors = Colors::from_theme(ctx.theme);
