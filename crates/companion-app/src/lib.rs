@@ -9,7 +9,10 @@ pub mod app;
 pub mod backend_web;
 pub mod builds;
 pub mod data;
+#[cfg(test)]
+mod dom_tests;
 pub mod i18n_ctx;
+pub mod image;
 pub mod onboarding;
 pub mod profile;
 pub mod router;

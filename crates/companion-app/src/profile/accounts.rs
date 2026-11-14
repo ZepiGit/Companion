@@ -14,7 +14,7 @@ use companion_core::profile_overview::{
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::state::go_back_to_own;
 use crate::profile::{host_of, lang_code, spawn_open_foreign, AssetsMemo};
 use crate::state::AppState;

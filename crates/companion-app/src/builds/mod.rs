@@ -31,6 +31,7 @@ use crate::data::builds as store_builds;
 use crate::data::champion::ChampionPick;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::state::AppState;
 
 pub mod escape;
@@ -38,6 +39,9 @@ pub mod import_export;
 pub mod list;
 pub mod probuilds_card;
 pub mod search;
+
+#[cfg(test)]
+mod image_tests;
 
 use import_export::ImportBox;
 use list::{BuildChips, BuildOrder, TagRow};
@@ -413,7 +417,7 @@ fn BuildsHead() -> Element {
     rsx! {
         div { class: "builds-head card",
             span { id: "build-champ-pill", class: "build-champ-pill", hidden: scope.is_none(),
-                img { id: "build-champ-pill-icon", alt: "", src: icon.clone(), hidden: icon.is_none() }
+                FallbackImg { id: Some("build-champ-pill-icon".to_owned()), class: String::new(), title: String::new(), primary: icon.clone() }
                 strong { id: "build-champ-pill-name", {champion_name.clone().unwrap_or_default()} }
             }
             ChampionSearch {}
@@ -645,10 +649,10 @@ fn ChampionSearch() -> Element {
                                 scope.set(Some(pick.clone()));
                             }
                         },
-                        img {
-                            class: "champ-ac-icon",
-                            alt: "{hit.name}",
-                            src: ctx.assets.read().0.champ_icon_url(hit.id),
+                        FallbackImg {
+                            class: "champ-ac-icon".to_owned(),
+                            title: hit.name.clone(),
+                            primary: ctx.assets.read().0.champ_icon_url(hit.id),
                         }
                         span { class: "champ-ac-name", "{hit.name}" }
                     }

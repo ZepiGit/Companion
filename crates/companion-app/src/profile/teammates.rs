@@ -8,7 +8,7 @@ use companion_core::profile_overview::sidebar::teammate_card_rows;
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::AssetsMemo;
 use crate::state_card::StateCard;
 

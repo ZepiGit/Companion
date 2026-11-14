@@ -12,8 +12,8 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::profile::accounts::FavoriteToggle;
-use crate::profile::image::FallbackImg;
 use crate::profile::local_time::use_local_year;
 use crate::profile::ranks::SeasonStripe;
 use crate::profile::search::SearchRow;
@@ -145,7 +145,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::profile::dom_tests::Page;
+    use crate::dom_tests::Page;
     use crate::profile::local_time::{LocalZone, PinnedClock, PinnedYear};
     use crate::state::AppState;
 

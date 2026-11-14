@@ -17,6 +17,7 @@ use serde_json::Value;
 use super::{prompt, BuildsCtx};
 use crate::data::builds as store_builds;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 
 /// The build chips of the champion: a click activates, the star marks the
 /// favorite the live tab uses.
@@ -387,7 +388,7 @@ fn BuildRow(
                 },
             }
             if let Some(icon) = icon.clone() {
-                img { class: "li-icon", alt: "", src: "{icon}" }
+                FallbackImg { class: "li-icon".to_owned(), title: String::new(), primary: Some(icon) }
             }
             span {
                 class: "item-name",

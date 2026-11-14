@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 use super::{item_version, show_toast, BuildsCtx, Shared};
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::state_card::StateCard;
 
 /// Rows shown before the toggle expands the list.
@@ -410,12 +411,12 @@ fn ProRow(
                     if let Some(id) = opponent {
                         span { class: "pb-vs",
                             "vs "
-                            img { class: "pb-vs-icon", alt: "{opponent_name}", src: assets.champ_icon_url(id) }
+                            FallbackImg { class: "pb-vs-icon".to_owned(), title: opponent_name.clone(), primary: assets.champ_icon_url(id) }
                         }
                     }
                     div { class: "pb-items",
                         for id in m.final_build.iter().take(7).copied() {
-                            img { class: "pb-item", alt: item_name(id), src: icon(id) }
+                            FallbackImg { class: "pb-item".to_owned(), title: item_name(id), primary: icon(id) }
                         }
                     }
                     span { class: "pb-time", "{when}" }
@@ -474,22 +475,22 @@ fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
             div { class: "rune-page",
                 div { class: "rune-row",
                     for (slot, id) in m.runes.primary_slots() {
-                        img {
-                            class: if slot == KEYSTONE_SLOT { "rune-icon keystone" } else { "rune-icon" },
-                            alt: rune_name(id),
-                            src: assets.rune_icon_url(id),
+                        FallbackImg {
+                            class: (if slot == KEYSTONE_SLOT { "rune-icon keystone" } else { "rune-icon" }).to_owned(),
+                            title: rune_name(id),
+                            primary: assets.rune_icon_url(id),
                         }
                     }
                 }
                 div { class: "rune-row",
                     for id in m.runes.secondary_ids() {
-                        img { class: "rune-icon", alt: rune_name(id), src: assets.rune_icon_url(id) }
+                        FallbackImg { class: "rune-icon".to_owned(), title: rune_name(id), primary: assets.rune_icon_url(id) }
                     }
                     for slot in m.runes.shard_slots() {
                         {
                             let label = shard_label(slot);
                             match slot.and_then(|id| assets.rune_shard_icon_url(id)) {
-                                Some(url) => rsx! { img { class: "shard-icon", alt: "{label}", src: "{url}" } },
+                                Some(url) => rsx! { FallbackImg { class: "shard-icon".to_owned(), title: label.clone(), primary: Some(url) } },
                                 None => rsx! { span { class: "shard", "{label}" } },
                             }
                         }
@@ -501,7 +502,7 @@ fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
             div { class: "item-group-label", "Beschw\u{f6}rerzauber" }
             div { class: "spell-row",
                 for id in m.spell_ids() {
-                    img { class: "spell-icon", alt: spell_name(id), src: assets.spell_icon_url(id) }
+                    FallbackImg { class: "spell-icon".to_owned(), title: spell_name(id), primary: assets.spell_icon_url(id) }
                 }
             }
         }
@@ -513,10 +514,10 @@ fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
                         if position > 0 {
                             span { class: "arrow", "\u{2192}" }
                         }
-                        img {
-                            class: "pb-item",
-                            alt: format!("Item {id}"),
-                            src: assets.icon_url(id).or_else(|| assets.item_icon_url(id)),
+                        FallbackImg {
+                            class: "pb-item".to_owned(),
+                            title: format!("Item {id}"),
+                            primary: assets.icon_url(id).or_else(|| assets.item_icon_url(id)),
                         }
                     }
                 }

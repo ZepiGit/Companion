@@ -527,6 +527,38 @@ test("Escape without an open pro row leaves the page alone", async ({ page }) =>
   await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
 });
 
+// onboarding.js and probuilds.js each keep a document listener without
+// stopPropagation, so one Escape ends both. The two bridges of the Dioxus
+// build must not release or swallow each other. The dialog covers the page,
+// so the open row is prepared with dispatched events.
+test("one Escape closes the first-start dialog and the open pro row together", async ({ page }) => {
+  await bootedApp(page, "onboarding");
+  await expect(page.locator("#onboarding-overlay")).toBeVisible();
+  await page.locator('.tab[data-tab="builds"]').dispatchEvent("click");
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await page.locator("#build-champ").fill("Ahri");
+  await page.locator("#build-champ-ac .champ-ac-opt", { hasText: "Ahri" }).first().dispatchEvent("mousedown");
+  await expect(page.locator("#build-manager")).toBeVisible();
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await expect(head).toBeAttached();
+  await head.dispatchEvent("click");
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#onboarding-overlay")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+
+  // The listener of the closed dialog is released and the row bridge is
+  // still installed: a row opened afterwards closes on Escape as before.
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+});
+
 test("import top build replaces the items with the pro's known final build", async ({ page }) => {
   await withChampion(page);
   await expect(page.locator("#builds-pro-actions")).toBeVisible();

@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 
 use super::{focus_element, now_ms, BuildsCtx, QuickRequest};
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 
 /// `addItemToBuild`: appends an item to the active build unless the shop
 /// does not offer it in the current mode.
@@ -154,7 +155,7 @@ pub fn ItemSearch() -> Element {
                                     "type": "button",
                                     title: "{title}",
                                     onclick: move |_| add_item(&ctx, id),
-                                    img { class: "qp-tile-icon", alt: "{item.name}", src: icon_of(id) }
+                                    FallbackImg { class: "qp-tile-icon".to_owned(), title: item.name.clone(), primary: icon_of(id) }
                                     span { class: "qp-tile-name", "{item.name}" }
                                 }
                             }
@@ -187,7 +188,7 @@ pub fn ItemSearch() -> Element {
                                 title: "{title}",
                                 onclick: move |_| add_item(&ctx, id),
                                 if let Some(url) = icon_of(id) {
-                                    img { alt: "{hit.name}", src: "{url}" }
+                                    FallbackImg { class: String::new(), title: hit.name.clone(), primary: Some(url) }
                                 }
                                 span { class: "cost", "{hit.gold}" }
                             }

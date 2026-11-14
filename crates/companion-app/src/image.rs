@@ -1,5 +1,6 @@
-//! A remote image with a fallback source (`imgEl`/`setImgSrc` of ui/dom.js):
-//! the primary URL first, then the fallback, then the image hides itself.
+//! A remote image with a fallback source (`imgEl`/`setImgSrc` of ui/dom.js),
+//! shared by every tab: the primary URL first, then the fallback, then the
+//! image hides itself.
 //! Every https source gets one more try after 700 ms with a cache-buster
 //! before the next source takes over: a CDN that answered with an error once
 //! is usually fine a moment later.
@@ -267,7 +268,7 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::profile::dom_tests::Page;
+    use crate::dom_tests::Page;
 
     #[test]
     fn sources_are_trimmed_deduplicated_and_ordered() {

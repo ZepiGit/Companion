@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::AssetsMemo;
 use crate::state::AppState;
 use crate::state_card::StateCard;

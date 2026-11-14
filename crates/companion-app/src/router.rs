@@ -13,7 +13,7 @@ use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
 use crate::builds::BuildsTab;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::state::on_rail_click;
 use crate::profile::{host_of, ProfilePanel};
 use crate::state::AppState;
