@@ -90,14 +90,16 @@ window.addEventListener("hashchange", () => dioxus.send(window.location.hash), {
 await new Promise(() => {});
 "#;
 
-/// Reports the width the old page's responsive canvas would take in the
-/// trends host — the content box of the first `.trend-canvas-wrap`, rounded to
-/// a tenth and floored like Chart.js (`getMaximumSize`, then `retinaScale`) —
-/// whenever it changes: the host resizes (`ResizeObserver`, as the library
-/// watches the canvas container) or its content is rebuilt (a new page brings
-/// new containers). A zero width (a hidden panel) is not reported; the charts
-/// keep their last layout until they are shown again. A second install
-/// replaces the first.
+/// Reports the width the old page's responsive canvas takes in the trends
+/// host, the way Chart.js 4.5.1 sizes it: its `ResizeObserver` watches the
+/// canvas container (`.trend-canvas-wrap`) and hands `entry.contentRect.width`
+/// — the content box in layout pixels, before the page zoom of the autoscale
+/// (`document.documentElement.style.zoom`) — to `getMaximumSize`, which rounds
+/// it to a tenth (`Math.round(10 * w) / 10`); `retinaScale` rounds the chart
+/// width to a tenth again (no floor). An entry of zero size (a hidden panel)
+/// is skipped like the library skips it; the charts keep their last layout.
+/// The first container is watched and replaced when a new page rebuilds the
+/// content. A second install replaces the first.
 const WIDTH_SCRIPT: &str = r#"
 window.__companionTrendsWidth?.();
 let host = document.getElementById("champion-trends-content");
@@ -106,26 +108,30 @@ while (!host) {
   host = document.getElementById("champion-trends-content");
 }
 {
+  const tenth = (value) => Math.round(10 * value) / 10;
   let last = 0;
-  const measure = () => {
-    const wrap = host.querySelector(".trend-canvas-wrap");
-    if (!wrap) return;
-    const style = getComputedStyle(wrap);
-    const box = wrap.getBoundingClientRect().width
-      - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    const width = Math.floor(Math.round(box * 10) / 10);
-    if (width > 0 && width !== last) {
-      last = width;
-      dioxus.send(width);
+  let watched = null;
+  const resize = new ResizeObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    const { width, height } = entry.contentRect;
+    if (width === 0 && height === 0) return;
+    const chart = tenth(tenth(width));
+    if (chart > 0 && chart !== last) {
+      last = chart;
+      dioxus.send(chart);
     }
+  });
+  const follow = () => {
+    const wrap = host.querySelector(".trend-canvas-wrap");
+    if (wrap === watched) return;
+    if (watched) resize.unobserve(watched);
+    watched = wrap;
+    if (wrap) resize.observe(wrap);
   };
-  const resize = new ResizeObserver(measure);
-  resize.observe(host);
-  const mutations = new MutationObserver(measure);
+  const mutations = new MutationObserver(follow);
   mutations.observe(host, { childList: true, subtree: true });
   window.__companionTrendsWidth = () => { resize.disconnect(); mutations.disconnect(); };
-  measure();
+  follow();
 }
 await new Promise(() => {});
 "#;
@@ -141,8 +147,10 @@ pub struct TrendsHandle {
     link: Signal<Option<DeepLink>>,
     /// The language the content of a generation was painted in.
     painted: Rc<Cell<Option<(u64, Lang)>>>,
-    /// The width of the charts' container once measured (CSS pixels, as the
-    /// old canvas took it).
+    /// The width the charts lay out at once their container is measured:
+    /// layout pixels (the page zoom of the autoscale not applied), rounded to
+    /// a tenth, as the old responsive canvas took it. The SVG carries it as its
+    /// width, so the page zoom scales the drawing like it scaled the canvas.
     pub width: Signal<Option<f64>>,
 }
 

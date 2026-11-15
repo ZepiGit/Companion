@@ -597,35 +597,105 @@ test("a language change keeps the drawn page until the next load draws it in the
   await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].es);
 });
 
-test("the charts lay out at the width of their container, 205px high, and follow a resize", async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 720 });
-  await openHeldTrends(page);
-  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
-  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
-  // What the old responsive canvas took: the container's content width, to a
-  // tenth, floored; the container's fixed 205px height.
-  const sizes = () => content(page).locator(".trend-canvas-wrap").evaluateAll((wraps) => wraps.map((wrap) => {
-    const svg = wrap.querySelector("svg");
-    const box = svg.getBoundingClientRect();
-    return {
-      canvas: Math.floor(Math.round(wrap.getBoundingClientRect().width * 10) / 10),
-      wrapHeight: wrap.getBoundingClientRect().height,
-      width: Number(svg.getAttribute("width")),
-      viewBox: svg.getAttribute("viewBox"),
-      drawn: [Math.round(box.width), Math.round(box.height)],
-    };
-  }));
-  const fits = (all) => all.every((size) => size.width === size.canvas && size.viewBox === `0 0 ${size.canvas} 205`
-    && size.drawn[0] === size.canvas && size.drawn[1] === 205 && size.wrapHeight === 205);
-  await expect.poll(async () => fits(await sizes())).toBe(true);
-  const wide = (await sizes())[0].canvas;
+// What the old responsive canvas took, computed apart from the app's bridge:
+// the container's content width in layout pixels (the computed style, before
+// the page zoom of the autoscale) rounded to a tenth like Chart.js, its fixed
+// 205px height, and the page zoom the drawing is scaled by.
+const chartSizes = (page) => content(page).locator(".trend-canvas-wrap").evaluateAll((wraps) => wraps.map((wrap) => {
+  const tenth = (value) => Math.round(10 * value) / 10;
+  const svg = wrap.querySelector("svg");
+  const box = svg.getBoundingClientRect();
+  const style = getComputedStyle(wrap);
+  return {
+    canvas: tenth(parseFloat(style.width)),
+    // The zoomed layout can leave the 205px a hair short (204.99); the library rounds it to a tenth.
+    wrapHeight: tenth(parseFloat(style.height)),
+    zoom: parseFloat(getComputedStyle(document.documentElement).zoom) || 1,
+    width: Number(svg.getAttribute("width")),
+    height: Number(svg.getAttribute("height")),
+    viewBox: svg.getAttribute("viewBox"),
+    drawn: [box.width, box.height],
+  };
+}));
+const chartsFit = (all) => all.length > 0 && all.every((size) => size.width === size.canvas && size.height === 205
+  && size.viewBox === `0 0 ${size.canvas} 205` && size.wrapHeight === 205
+  && Math.abs(size.drawn[0] - size.canvas * size.zoom) < 1 && Math.abs(size.drawn[1] - 205 * size.zoom) < 1);
 
-  // A narrower column lays the charts out again at the new width.
-  await content(page).evaluate((host) => { host.style.width = "400px"; });
-  await expect.poll(async () => (await sizes())[0].width).toBeLessThan(wide);
-  await expect.poll(async () => fits(await sizes())).toBe(true);
-  const xLabels = await content(page).locator("svg.trend-chart").last().locator(".trend-axis-x").count();
-  expect(xLabels).toBe(5);
+for (const { viewport, zoom } of [{ viewport: { width: 1080, height: 720 }, zoom: 1 }, { viewport: { width: 1568, height: 1029 }, zoom: 1.44 }]) {
+  test(`the charts lay out at the width of their container, 205px high, and follow a resize at ${viewport.width}x${viewport.height} (zoom ${zoom})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openHeldTrends(page);
+    await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+    await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+    await expect.poll(async () => (await chartSizes(page))[0]?.zoom).toBe(zoom);
+    await expect.poll(async () => chartsFit(await chartSizes(page))).toBe(true);
+    const wide = (await chartSizes(page))[0].canvas;
+
+    // A narrower column lays the charts out again at the new width.
+    await content(page).evaluate((host) => { host.style.width = "400px"; });
+    await expect.poll(async () => (await chartSizes(page))[0].width).toBeLessThan(wide);
+    await expect.poll(async () => chartsFit(await chartSizes(page))).toBe(true);
+    const xLabels = await content(page).locator("svg.trend-chart").last().locator(".trend-axis-x").count();
+    expect(xLabels).toBe(5);
+  });
+}
+
+test("at autoscale 1.44 the axes are the ones the bundled Chart.js picks in the same container", async ({ page }) => {
+  await page.setViewportSize({ width: 1568, height: 1029 });
+  await openHeldTrends(page);
+  // Forty patches: the labels Chart.js keeps depend on the canvas width (every
+  // third at ~465 layout px, every second at the zoomed ~669 screen px).
+  const patches = Array.from({ length: 40 }, (_, at) => ({ version: `16.${at + 1}`, rate: 50 + (at % 7) / 3, rank: 5 }));
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID", "emerald", { metrics: { winRate: patches, pickRate: [], banRate: [] }, gameLength: [] }) });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(1);
+  await expect.poll(async () => (await chartSizes(page))[0]?.zoom).toBe(1.44);
+  await expect.poll(async () => chartsFit(await chartSizes(page))).toBe(true);
+
+  // The old chart, built by the bundled library with makeTrendChart's options,
+  // in a second container of the same card.
+  await page.addScriptTag({ content: readFileSync("ui/chart.umd.js", "utf8") });
+  const reference = async () => page.evaluate((rates) => {
+    if (!window.__referenceChart) {
+      const card = document.querySelector("#champion-trends-content .trend-chart-card");
+      const wrap = document.createElement("div");
+      wrap.className = "trend-canvas-wrap";
+      wrap.id = "reference-wrap";
+      const canvas = document.createElement("canvas");
+      canvas.height = 205;
+      wrap.appendChild(canvas);
+      card.appendChild(wrap);
+      const values = rates.map((point) => point.rate);
+      window.__referenceChart = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: { labels: rates.map((point) => point.version), datasets: [{ data: values, borderWidth: 2, pointRadius: 3.5, fill: true, tension: 0.28 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          layout: { padding: { top: 22, right: 8, left: 2 } },
+          scales: {
+            x: { ticks: { maxRotation: 0, font: { size: 10 } }, grid: { display: false }, title: { display: true, text: "Patch" } },
+            y: { ticks: { callback: (value) => `${value}%`, font: { size: 10 } },
+              min: Math.max(0, Math.floor(Math.min(...values) - 2)), max: Math.min(100, Math.ceil(Math.max(...values) + 2)), grace: "3%" },
+          },
+          plugins: { legend: { display: false } },
+        },
+      });
+    }
+    const chart = window.__referenceChart;
+    return {
+      width: chart.width,
+      contentBox: Math.round(10 * parseFloat(getComputedStyle(document.getElementById("reference-wrap")).width)) / 10,
+      x: chart.scales.x.ticks.map((tick) => chart.data.labels[tick.value]),
+      y: chart.scales.y.ticks.map((tick) => tick.label),
+    };
+  }, patches);
+  // The library settles on its observer's content box (the attach measures the zoomed box first).
+  await expect.poll(async () => { const ref = await reference(); return ref.width === ref.contentBox; }).toBe(true);
+  const ref = await reference();
+  const svg = content(page).locator("svg.trend-chart").first();
+  expect(Number(await svg.getAttribute("width"))).toBe(ref.width);
+  expect(ref.x).toHaveLength(14);
+  expect(await svg.locator(".trend-axis-x").allTextContents()).toEqual(ref.x);
+  expect(await svg.locator(".trend-axis-y").allTextContents()).toEqual(ref.y);
 });
 
 test("the charts keep their drawing", async ({ page }) => {

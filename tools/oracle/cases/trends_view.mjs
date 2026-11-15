@@ -407,7 +407,7 @@ const caseSpecs = [
 
   // The responsive chart lays out at the width of its container: labels that
   // fit at one width are thinned a pixel narrower.
-  { id: "sixteen-patches-around-the-skip-threshold", steps: [{ set: AATROX_ADC }, { open: true }], widths: [440, 459, 460, 461, 464, 465, 466, 520],
+  { id: "sixteen-patches-around-the-skip-threshold", steps: [{ set: AATROX_ADC }, { open: true }], widths: [440, 459, 460, 461, 464, 464.6, 464.9, 465, 465.3, 466, 520],
     data: { ...trendContract("ADC", "emerald"), gameLength: [],
       metrics: { winRate: Array.from({ length: 16 }, (_, i) => rate(`16.${i + 1}`, 50 + (i % 4) / 2, 6)), pickRate: [], banRate: [] } } },
   { id: "thirty-days-at-container-widths", steps: [{ set: { championId: 266, position: "ARENA", tier: "all" } }, { open: true }], widths: [300, 400, 460, 465, 600, 800],
