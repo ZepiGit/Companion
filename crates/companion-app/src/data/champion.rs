@@ -147,14 +147,11 @@ pub struct ChampionSelection {
     /// The pick the topbar names (`bannerChamp`): the last selection or
     /// champ select pick.
     pub banner: Signal<Option<ChampionPick>>,
-    /// The running champ select (`activeMatchContext` of a draft): `None`
-    /// without one, `Some(None)` before the own pick.
+    /// The running match (`activeMatchContext`, written by the live tab's
+    /// session): `None` without one, `Some(None)` before the own pick.
     pub match_context: Signal<Option<Option<i64>>>,
     /// The champion name of the last draft snapshot with a team list.
     pub draft_name: Signal<Option<String>>,
-    /// The newest `champ-select` sequence number seen (`draftSeq`) and the
-    /// inputs of the last handled pick (`draftAnalysisKey`).
-    draft: Signal<(Option<f64>, Option<String>)>,
 }
 
 impl ChampionSelection {
@@ -166,7 +163,6 @@ impl ChampionSelection {
             banner: Signal::new(None),
             match_context: Signal::new(None),
             draft_name: Signal::new(None),
-            draft: Signal::new((None, None)),
         }
     }
 
@@ -190,130 +186,6 @@ impl ChampionSelection {
         let mut current = self.current;
         current.set(Some(pick));
         self.count_pick(true);
-    }
-
-    /// The part of the `champ-select` listener the topbar and the champion
-    /// page read: the sequence guard, the end of a champ select, the match
-    /// context and, on a new own pick, the banner pick, `currentChamp` and the
-    /// switch to the live tab. The board itself is the live tab's.
-    pub fn champ_select(&self, state: &AppState, payload: &Value) {
-        let mut draft = self.draft;
-        if let Some(seq) = payload
-            .get("seq")
-            .and_then(Value::as_f64)
-            .filter(|seq| seq.is_finite())
-        {
-            if draft.peek().0.is_some_and(|last| seq <= last) {
-                return;
-            }
-            draft.write().0 = Some(seq);
-        }
-        let ended = payload.get("active") == Some(&Value::Bool(false));
-        let champion = payload
-            .get("championId")
-            .and_then(Value::as_f64)
-            .filter(|id| *id != 0.0 && id.fract() == 0.0)
-            .map(|id| id as i64);
-        let mut context = self.match_context;
-        context.set(if ended { None } else { Some(champion) });
-        let has_team = payload.get("myTeam").is_some_and(Value::is_array);
-        let mut draft_name = self.draft_name;
-        draft_name.set(
-            (!ended && has_team)
-                .then(|| {
-                    payload
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .flatten(),
-        );
-        let ids = |key: &str| -> String {
-            payload
-                .get(key)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|entry| {
-                    entry
-                        .get("championId")
-                        .map(Value::to_string)
-                        .unwrap_or_default()
-                })
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let key = if ended {
-            "ended".to_owned()
-        } else {
-            let text = |key: &str| {
-                payload
-                    .get(key)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned()
-            };
-            let positions = payload
-                .get("enemyPositions")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|entry| {
-                    format!(
-                        "{}:{}",
-                        entry
-                            .get("championId")
-                            .map(Value::to_string)
-                            .unwrap_or_default(),
-                        entry
-                            .get("position")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(",");
-            [
-                champion.unwrap_or(0).to_string(),
-                text("position"),
-                text("mode"),
-                ids("allies"),
-                ids("enemies"),
-                positions,
-            ]
-            .join("|")
-        };
-        if draft.peek().1.as_deref() == Some(key.as_str()) {
-            return;
-        }
-        draft.write().1 = Some(key);
-        let Some(id) = champion else {
-            return;
-        };
-        let name = payload
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let pick = ChampionPick { id, name };
-        state.with_store(|store| store.write_json(PrefKeys::CURRENT_CHAMP, &pick.to_json()));
-        let mut banner = self.banner;
-        banner.set(Some(pick));
-        state.switch_tab(companion_core::shell::TabId::Live);
-    }
-
-    /// A gameflow phase outside the champ select and the game ends the match
-    /// context.
-    pub fn gameflow(&self, phase: &str) {
-        if !matches!(
-            phase,
-            "ChampSelect" | "GameStart" | "InProgress" | "Reconnect"
-        ) {
-            let mut context = self.match_context;
-            if context.peek().is_some() {
-                context.set(None);
-            }
-        }
     }
 
     /// The start restore: reads `lastChamp_v1`/`currentChamp` from the

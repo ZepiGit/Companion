@@ -36,9 +36,10 @@ pub use chain::{
     ProToggle, RecRequest, SynRequest, PRO_INITIAL_ROWS,
 };
 pub use context::{
-    browse_context, compatible_recommendation, item_context, recommendation_matches,
-    recommendation_mode, BrowseContext,
+    browse_context, compatible_recommendation, compatible_recommendation_in, item_context,
+    recommendation_matches, recommendation_mode, BrowseContext,
 };
+pub(crate) use head::rank_label;
 pub use head::{head_view, meta_view, HeadView, MetaView, Provenance};
 pub use import::{
     auto_import, import_feedback, runes_import_log, spells_import_log, ImportOutcome, ImportPlan,

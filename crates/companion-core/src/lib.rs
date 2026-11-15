@@ -12,6 +12,7 @@ pub mod builds_model;
 pub mod champs_model;
 pub mod context;
 pub mod draft;
+pub mod draft_board;
 pub mod format;
 pub mod i18n;
 pub mod items;

@@ -1,0 +1,21 @@
+{
+  "active": false,
+  "championId": 0,
+  "contextGeneration": 3,
+  "mode": "UNKNOWN",
+  "gameMode": null,
+  "queueId": null,
+  "mapId": null,
+  "gameId": null,
+  "gamePatch": null,
+  "modeVariant": null,
+  "role": null,
+  "position": null,
+  "allies": [],
+  "enemies": [],
+  "enemyPositions": [],
+  "myTeam": [],
+  "theirTeam": [],
+  "actions": [],
+  "seq": 3
+}

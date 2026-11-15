@@ -59,7 +59,19 @@ const ROW_SECTIONS: [&str; 4] = ["core", "starter", "boots", "prism"];
 /// lose their win rate (`winRate: null`). The late items and the item tiers
 /// keep their legal entries.
 pub fn compatible_recommendation(rec: &Value, context: &BrowseContext, db: &ItemDb) -> Value {
-    let items = item_context(context);
+    compatible_recommendation_in(rec, &item_context(context), context.mode == "ARENA", db)
+}
+
+/// `compatibleRecommendation` under explicit item rules: the running match
+/// pins its map and variant, a browse context does not. `arena` drops the
+/// win rates of the kept rows.
+pub fn compatible_recommendation_in(
+    rec: &Value,
+    items: &ItemContext,
+    arena: bool,
+    db: &ItemDb,
+) -> Value {
+    let items = items.clone();
     let legal = |id: &Value| {
         id.as_i64()
             .is_some_and(|id| db.item_allowed(id, &items, Purpose::Recommendation))
@@ -70,7 +82,6 @@ pub fn compatible_recommendation(rec: &Value, context: &BrowseContext, db: &Item
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let arena = context.mode == "ARENA";
     for section in ROW_SECTIONS {
         let rows: Vec<Value> = rec
             .get(section)

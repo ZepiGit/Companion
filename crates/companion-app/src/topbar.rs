@@ -6,10 +6,16 @@
 
 use dioxus::prelude::*;
 
+use companion_core::draft_board::banner::{MatchupChip, MatchupView};
+use companion_core::draft_board::{banner_matchup, banner_sources, second_line, BannerInputs};
 use companion_core::i18n::Lang;
-use companion_core::shell::{banner_line, BannerLine, Mode, TabId};
+use companion_core::shell::{banner_champion, banner_text, BannerSources, Mode, TabId};
 
+use companion_core::assets_url::Assets;
+
+use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::state::AppState;
 
 #[component]
@@ -19,24 +25,39 @@ pub fn Topbar() -> Element {
     let mode = state.mode();
     let active_tab_signal = state.active_tab;
     let active_tab: TabId = *active_tab_signal.read();
-    let banner = banner_line(&state.phase(), mode);
+    // The champ select and the running game drive the banner: the second
+    // line, the compact lane line and the matchup chips.
+    let (champ_text, phase_text, vs, matchup, icon) = banner_of(&state, mode, lang);
     // The click handlers need their own copies of the Copy signal handles.
     let set_mode_state = state.clone();
 
     rsx! {
         header { class: "app-topbar",
-            // Champion banner: portrait, name and matchup, filled by champ
-            // select and live events in later surfaces; the shell renders the
-            // hull with the no-pick default.
+            // Champion banner: portrait, name and matchup of the banner
+            // champion; without one the portrait stays hidden.
             div { class: "topbar-champ",
-                img { id: "banner-icon", class: "banner-icon", hidden: true, alt: "" }
+                FallbackImg {
+                    id: Some("banner-icon".to_owned()),
+                    class: "banner-icon".to_owned(),
+                    title: String::new(),
+                    alt: Some(String::new()),
+                    primary: icon,
+                }
                 div { class: "banner-info",
                     span { class: "banner-title-row",
-                        strong { id: "champ", "{banner_champion_text(&state, lang)}" }
-                        span { id: "champ-vs", class: "champ-vs", hidden: true }
-                        span { class: "topbar-matchup", id: "banner-matchup", hidden: true }
+                        strong { id: "champ", "{champ_text}" }
+                        span { id: "champ-vs", class: "champ-vs", hidden: vs.is_none(),
+                            if let Some(vs) = &vs {
+                                "{vs}"
+                            }
+                        }
+                        span { class: "topbar-matchup", id: "banner-matchup", hidden: matchup.is_none(),
+                            if let Some(matchup) = &matchup {
+                                BannerMatchup { matchup: matchup.clone() }
+                            }
+                        }
                     }
-                    span { id: "phase", class: "banner-sub", {banner_text(banner, lang).as_ref()} }
+                    span { id: "phase", class: "banner-sub", hidden: phase_text.is_empty(), "{phase_text}" }
                 }
             }
 
@@ -134,15 +155,35 @@ fn ModeButton(mode: Mode, label_key: &'static str, lang: Lang) -> Element {
     }
 }
 
-/// `resolveBannerChampion()?.name || I18N.t("banner.noPick")`: the champ
-/// select pick, the last selection, the stored last pick or the champion of
-/// the profile's most recent match. The live game's champion arrives with the
-/// live tab.
-fn banner_champion_text(state: &AppState, lang: Lang) -> String {
-    use companion_core::shell::{banner_champion, banner_text, BannerSources};
+/// The champion banner (`refreshBannerChampion`): `#champ` through the
+/// fallback chain of `resolveBannerChampion` (the running game, the champ
+/// select, the last selection, the stored last pick, the champion of the
+/// profile's most recent match), the second line, and the lane line and
+/// chips of `refreshBannerMatchup`.
+fn banner_of(
+    state: &AppState,
+    mode: Mode,
+    lang: Lang,
+) -> (
+    String,
+    String,
+    Option<String>,
+    Option<MatchupView>,
+    Option<String>,
+) {
+    let session = state.live.session.read();
+    // The banner names and portraits come from the champion catalog alone;
+    // the item table stays where it is.
+    let assets = match &state.data.static_data.state.read().meta {
+        CatalogState::Ready(meta) => Assets {
+            version: Some(meta.version.clone()),
+            meta_version: Some(meta.version.clone()),
+            champs: Some(meta.champions.clone()),
+            ..Assets::default()
+        },
+        _ => Assets::default(),
+    };
     let selection = &state.data.champion;
-    let match_context = *selection.match_context.read();
-    let draft_name = selection.draft_name.read().clone();
     let banner = selection.banner.read().clone();
     let last = {
         let prefs = state.prefs();
@@ -165,14 +206,11 @@ fn banner_champion_text(state: &AppState, lang: Lang) -> String {
                 .as_i64()
         });
     let sources = BannerSources {
-        live: None,
-        match_context,
-        draft_name: draft_name.as_deref(),
         banner: banner.as_ref().map(|pick| (pick.id, pick.name.as_str())),
         last: last.as_ref().map(|pick| (pick.id, pick.name.as_str())),
         recent,
+        ..banner_sources(&session, &assets)
     };
-    let assets = state.data.static_data.state.read().assets();
     let resolved = banner_champion(&sources, |id| {
         assets
             .champs
@@ -180,18 +218,73 @@ fn banner_champion_text(state: &AppState, lang: Lang) -> String {
             .get(&id)
             .map(|champ| champ.name.clone())
     });
-    banner_text(resolved.as_ref(), lang)
+    let rec_pos = state.data.champs.rec_pos.read().clone();
+    let detail = state.data.champs.detail.page.read();
+    let position = detail
+        .last_rec
+        .as_ref()
+        .and_then(|rec| rec.get("position"))
+        .and_then(serde_json::Value::as_str);
+    let inputs = BannerInputs {
+        assets: &assets,
+        lang,
+        own_id: resolved.as_ref().map(|(id, _)| *id),
+        rec_pos: &rec_pos,
+        browse_synergies: detail.last_syn.as_ref(),
+        browse_position: position,
+    };
+    let (vs, matchup) = banner_matchup(&session, &inputs);
+    (
+        banner_text(resolved.as_ref(), lang),
+        second_line(&session, mode, lang),
+        vs,
+        matchup,
+        // `applyBannerSecondLine(c?.id)`: the portrait of the banner champion.
+        resolved
+            .as_ref()
+            .and_then(|(id, _)| assets.champ_icon_url(*id)),
+    )
+}
+
+/// `LiveMatchup.renderBanner`: own pick [+ partner] VS the opponents.
+#[component]
+fn BannerMatchup(matchup: MatchupView) -> Element {
+    rsx! {
+        div { class: "mu-side",
+            BannerChip { chip: matchup.own.clone() }
+            if let Some(partner) = &matchup.partner {
+                span { class: "mu-plus", "+" }
+                BannerChip { chip: partner.clone() }
+            }
+        }
+        span { class: "mu-vs", "{matchup.vs}" }
+        div { class: "mu-side",
+            for (index, chip) in matchup.opponents.iter().enumerate() {
+                BannerChip { key: "{index}", chip: chip.clone() }
+            }
+        }
+    }
+}
+
+/// `champChip` of ui/live-matchup.js.
+#[component]
+fn BannerChip(chip: MatchupChip) -> Element {
+    rsx! {
+        div { class: "mu-chip",
+            crate::live::draft::Img { img: chip.icon.clone() }
+            div { class: "mu-chip-text",
+                span { class: "mu-name", "{chip.name}" }
+                if let Some(role) = &chip.role {
+                    span { class: "mu-role", "{role}" }
+                }
+                if let Some(wr) = &chip.wr {
+                    span { class: "{wr.class}", title: "{chip.wr_title}", "{wr.text}" }
+                }
+            }
+        }
+    }
 }
 
 fn mode_is_alt(mode: Mode) -> bool {
     matches!(mode, Mode::Aram | Mode::Mayhem | Mode::Arena)
-}
-
-/// The second banner line: whitelisted phases render localized, everything
-/// else shows the map label of the selected mode.
-fn banner_text(line: BannerLine, lang: Lang) -> std::borrow::Cow<'static, str> {
-    match line {
-        BannerLine::Phase(key) => i18n_ctx::tr(lang, key),
-        BannerLine::ModeMap(label) => std::borrow::Cow::Borrowed(label),
-    }
 }
