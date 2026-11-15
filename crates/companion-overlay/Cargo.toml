@@ -40,6 +40,10 @@ base64 = "0.22"
 # Decodes the icon PNG into an egui texture; 0.18.1 is the version egui's own
 # renderer stack already locks, so no second copy joins the graph.
 png = "0.18"
+# Checks a system font file with the parser epaint installs it with: epaint
+# panics on a face that does not parse. Same crate and features as epaint's
+# own dependency, so the lock gains an edge and no package.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 # The speech of the jungle tracker's callouts is SAPI 5 (Win32_Media_Speech)
@@ -59,6 +63,8 @@ windows = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
+    # The installed font collection, for the Hangul fallback family lookup.
+    "Win32_Graphics_DirectWrite",
 ] }
 
 [dev-dependencies]

@@ -21,10 +21,13 @@ use companion_overlay::app::{receive_event, OverlayApp, Shell};
 use companion_overlay::bridge_frame;
 use companion_overlay::minimap::{self, Field, LayerView, Origin, ToolAction, ToolView};
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
-use companion_overlay::theme::{install_fonts, Theme};
+use companion_overlay::theme::Theme;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
+
+#[path = "../common/hangul_font.rs"]
+pub mod hangul_font;
 
 /// Both clocks, moved by hand and apart from each other; they start where
 /// the oracle's clocks start.
@@ -458,11 +461,13 @@ pub fn finished_until(case: &Case, index: usize) -> usize {
         .sum()
 }
 
+/// The fonts of the panel tests, with the Hangul face behind them as on
+/// Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The whole shell (`OverlayApp::ui` through eframe) on a golden case's

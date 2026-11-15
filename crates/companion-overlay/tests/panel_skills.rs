@@ -9,6 +9,8 @@
 //! (`ui/tests/overlay-skills.test.mjs`).
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -29,7 +31,7 @@ use companion_overlay::panels::skills;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::OverlayState;
-use companion_overlay::theme::{install_fonts, Theme};
+use companion_overlay::theme::Theme;
 use companion_overlay::writes::WriteHost;
 use egui_kittest::{
     kittest::{NodeT, Queryable},
@@ -509,7 +511,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 fn panel_harness(model: SkillsModel) -> Harness<'static> {
@@ -626,6 +628,27 @@ fn the_texts_of_the_panel_follow_the_language() {
     let harness = panel_harness(model_of(&scenario("ingame-early"), Lang::De));
     harness.get_by_label("Skill-Reihenfolge");
     harness.get_by_label("Als Nächstes: Q");
+}
+
+#[test]
+fn the_panel_paints_its_korean_texts() {
+    // The Hangul title, line and "all skills maxed" reach a face behind the
+    // plate's monospace instead of a missing glyph.
+    let model = model_of(&scenario("ingame-early"), Lang::Ko);
+    let (title, line) = {
+        let skills = shown(&model);
+        let Line::Next { label, key } = &skills.line else {
+            panic!("an early game names the next key");
+        };
+        (skills.title.clone(), format!("{label}{key}"))
+    };
+    assert_ne!(title, "Skill order", "the title is Korean");
+    let harness = panel_harness(model);
+    harness.get_by_label(&title);
+    harness.get_by_label(&line);
+
+    let harness = panel_harness(model_of(&scenario("ingame-late"), Lang::Ko));
+    harness.get_by_label("모든 스킬 최대 레벨");
 }
 
 fn snapshot(name: &str, model: SkillsModel) {
