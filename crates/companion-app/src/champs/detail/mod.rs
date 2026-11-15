@@ -502,12 +502,16 @@ impl DetailHandle {
             let assets = state.data.static_data.state.peek().assets();
             let db = item_db(&state).unwrap_or_default();
             let mut page = this.page;
-            with_inputs(&state, &db, &assets, |inputs| {
+            let rendered = with_inputs(&state, &db, &assets, |inputs| {
                 page.write()
                     .syn_settled(req.seq, &req.key, result, &now, inputs)
             });
             if let (Some(error), true) = (failure, current) {
                 log_info(&format!("Synergien: {error}"));
+            }
+            // `renderSynergies` ends with `refreshBannerMatchup()`.
+            if rendered {
+                state.live.refresh_banner_matchup(&state);
             }
         });
     }

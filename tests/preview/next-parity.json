@@ -18,7 +18,11 @@
       "Continuous-Seite, Modusgruppe und App-Settings ohne Overflow (native)",
       "Champs-Continuous-Seite bleibt frei von WCAG-Verstößen",
       "Mayhem item tiers form compact wrapping icon rows at 1080x720",
-      "Mayhem item tiers form compact wrapping icon rows at 1568x1029"
+      "Mayhem item tiers form compact wrapping icon rows at 1568x1029",
+      "Nautilus Skill-Order lädt alle vier manifestierten Ability-Icons",
+      "Pick-Advisor erscheint vor dem eigenen Pick und lädt den Klick-Champion",
+      "Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lobby-Scout",
+      "Live-Board bleibt frei von WCAG-Verstößen"
     ],
     "versions.spec.js": [
       "Settings shows the version the running preview runtime serves (not a stale literal)",
@@ -29,7 +33,8 @@
       "unknown preview scenarios use the disconnected fixture",
       "main navigation fits the minimum Tauri viewport",
       "main navigation fits the native Tauri viewport",
-      "dashboard DOM contains no unexpected duplicate element ids"
+      "dashboard DOM contains no unexpected duplicate element ids",
+      "champ-select surfaces the enemy bot duo before the game starts"
     ],
     "next/champs-left.spec.js": "all",
     "next/champs-detail.spec.js": "all",
@@ -57,6 +62,7 @@
       "off invalidates a delayed preview_overlay response",
       "off invalidates a delayed set_overlay_move_mode response"
     ],
-    "next/overlay.spec.js": "all"
+    "next/overlay.spec.js": "all",
+    "next/draft.spec.js": "all"
   }
 }

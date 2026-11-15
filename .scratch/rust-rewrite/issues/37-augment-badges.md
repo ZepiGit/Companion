@@ -1,5 +1,5 @@
 # 37 — Augment-Badges über den Auswahlkarten
-Status: ready
+Status: resolved
 Blocked by: 28, 17
 Phase: P3
 Type: task

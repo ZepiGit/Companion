@@ -50,6 +50,11 @@ pub use payloads::history::{
     Participant, ParticipantTimeline, RiotBackfillArgs, SkillPoint, SyncAnswer, Timeline, V5Event,
     V5Participant, V5Timeline,
 };
+// The champion select (`champ-select`, `get_draft_intel`, `get_pick_suggestions`).
+pub use payloads::draft::{
+    ChampSelectSnapshot, DraftAction, DraftBans, DraftCell, DraftChampion, DraftIntelPayload,
+    DraftTimer, IntelMatchup, PickSuggestion, PickSuggestionsPayload, TeamTraits,
+};
 // The static catalogs (`get_static_meta`).
 pub use payloads::meta::{RuneOption, RuneSlot, RuneTree, StaticMetaPayload};
 // The profile commands (profile tab).

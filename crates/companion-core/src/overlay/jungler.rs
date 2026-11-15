@@ -409,7 +409,7 @@ pub fn describe_jungler(status: &Value, echo_vars: bool) -> Value {
     json!({"level": level, "chip": chip, "detail": detail})
 }
 
-fn clock_text(seconds: f64) -> String {
+pub(crate) fn clock_text(seconds: f64) -> String {
     let whole = seconds.floor() as i64;
     format!("{}:{:02}", whole.div_euclid(60), whole.rem_euclid(60))
 }
@@ -436,7 +436,7 @@ pub fn unseen_factor(unseen_s: f64) -> f64 {
     HEAT_UNSEEN_FLOOR + (unseen_s / HEAT_UNSEEN_FULL) * (1.0 - HEAT_UNSEEN_FLOOR)
 }
 
-fn frame_factor(frame: &Value) -> f64 {
+pub(crate) fn frame_factor(frame: &Value) -> f64 {
     let frame = obj(frame).cloned().unwrap_or_default();
     let spread = frame.get("spread").and_then(Value::as_f64).unwrap_or(0.0);
     let unseen = frame.get("unseen_s").and_then(Value::as_f64).unwrap_or(0.0);
@@ -650,7 +650,9 @@ pub fn sighting_strip(
 ) -> Option<Value> {
     let snapshot = snapshot?;
     let sighting = snapshot.get("sighting").filter(|s| !s.is_null())?;
-    if snapshot.get("sessionKey").is_none_or(|s| s.is_null()) {
+    // `!snapshot.sessionKey`: no key, null and the empty string have no strip.
+    let session = snapshot.get("sessionKey").and_then(Value::as_str);
+    if session.is_none_or(str::is_empty) {
         return None;
     }
     let received_at = received_at.filter(|n| n.is_finite())?;

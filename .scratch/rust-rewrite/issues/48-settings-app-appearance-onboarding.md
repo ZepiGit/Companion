@@ -1,5 +1,5 @@
 # 48 — Dioxus: Einstellungen › App und Darstellung, Onboarding
-Status: ready
+Status: resolved
 Blocked by: 47
 Phase: P5
 Type: task

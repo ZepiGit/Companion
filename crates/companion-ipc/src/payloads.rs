@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub mod collection;
+pub mod draft;
 pub mod history;
 pub mod meta;
 pub mod profile;

@@ -14,6 +14,7 @@ pub mod data;
 mod dom_tests;
 pub mod i18n_ctx;
 pub mod image;
+pub mod live;
 pub mod onboarding;
 pub mod profile;
 pub mod remount;

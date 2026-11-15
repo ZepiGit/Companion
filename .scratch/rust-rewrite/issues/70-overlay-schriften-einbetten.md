@@ -1,5 +1,5 @@
 # 70 — Overlay: Schriften im Binary einbetten
-Status: ready
+Status: resolved
 Blocked by: 29, 30, 31, 32
 Phase: P3
 Type: bug
