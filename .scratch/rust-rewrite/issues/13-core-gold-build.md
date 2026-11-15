@@ -1,5 +1,5 @@
 # 13 — Core: Gold- und Build-Mathematik
-Status: ready
+Status: resolved
 Blocked by: 12
 Phase: P1
 Type: task

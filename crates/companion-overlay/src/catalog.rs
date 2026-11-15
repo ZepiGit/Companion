@@ -56,7 +56,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use companion_core::items::ItemDb;
-use companion_core::overlay::item_diff::view::AssetVersions;
+use companion_core::overlay::item_diff::view::{champion_icon_url, AssetVersions};
+use companion_core::overlay::jungler_page::IconLookup;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
 use companion_core::overlay::skills::ChampionTable;
 use serde_json::{json, Value};
@@ -424,6 +425,19 @@ impl Inner {
 }
 
 impl ItemCatalog {
+    /// `LolData.champIconUrl` over this catalogue, as it is whenever it is
+    /// asked: the enemy jungler's card asks when the page builds it.
+    pub fn champion_icon_lookup(&self) -> IconLookup {
+        let catalog = self.clone();
+        IconLookup::new(move |champion_id| {
+            champion_icon_url(
+                champion_id,
+                catalog.champions().as_deref(),
+                &catalog.asset_versions(),
+            )
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

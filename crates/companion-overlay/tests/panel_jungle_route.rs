@@ -380,6 +380,19 @@ fn the_shell_paints_the_blue_route() {
 }
 
 #[test]
+fn the_shell_paints_the_korean_route() {
+    // The Hangul title and rows reach a face of the fallback chain instead of
+    // a missing glyph.
+    let golden = case("language-ko");
+    let mut run = Run::new(&golden.setup);
+    run.play(&golden, 2);
+    let title = run.view().0.expect("route").texts.title;
+    assert_ne!(title, TITLE, "the title is Korean");
+    let mut rig = shell_after("language-ko", 2, (1920.0, 1080.0));
+    assert!(rig.painted(&title), "{title}");
+}
+
+#[test]
 fn the_shell_paints_the_red_route() {
     let mut rig = shell_after("red-route-appears-with-the-answer", 2, (1920.0, 1080.0));
     for row in [

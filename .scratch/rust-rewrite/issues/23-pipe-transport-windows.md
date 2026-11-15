@@ -1,5 +1,5 @@
 # 23 — Named-Pipe-Transport unter Windows
-Status: ready
+Status: resolved
 Blocked by: 22
 Phase: P2
 Type: task

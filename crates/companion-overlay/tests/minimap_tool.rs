@@ -118,6 +118,20 @@ fn the_tool_opens_in_move_mode_only() {
 }
 
 #[test]
+fn the_tool_paints_its_korean_texts() {
+    let golden = case("tool-master-off-hides-everything");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play(&golden.ops[0]);
+    rig.play(&serde_json::json!({ "op": "storage", "key": "uiLang_v1", "value": "ko" }));
+    rig.play(&golden.ops[1]);
+    for key in ["minimap.title", "minimap.help", "minimap.resize"] {
+        let korean = t(key, Lang::Ko).into_owned();
+        assert_ne!(korean, en(key), "{key} has a Korean text");
+        assert!(rig.painted(&korean), "{korean}");
+    }
+}
+
+#[test]
 fn typed_frame_values_are_saved_for_this_hud_layout() {
     // The steps of `tool-map11-save-frame`, through the painted inputs.
     let golden = case("tool-map11-save-frame");

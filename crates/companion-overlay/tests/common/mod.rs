@@ -46,6 +46,15 @@ pub fn ring_golden(run: &str) -> &'static Value {
     &golden()["jungleRouteRing"][run]
 }
 
+/// What Chromium does with the enemy jungler's card and layer (`jungler` of
+/// the golden): the two CSS animations sampled at fixed moments (`glow`,
+/// `strip`, and the `noAnim` and `reducedMotion` runs), the pixels of the
+/// canvas the real renderer drew (`canvas`) and the boxes of every state
+/// (`boxes`).
+pub fn jungler_golden(section: &str) -> &'static Value {
+    &golden()["jungler"][section]
+}
+
 /// An ink variable of the loadscreen's style scope, as `--ink`.
 pub fn loadscreen_ink(name: &str) -> Color32 {
     colour(&golden()["loadscreen"], "tokens", name)

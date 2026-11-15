@@ -1,5 +1,5 @@
 # 71 — Overlay-Theme: Farben wie im Overlay-Dokument berechnet
-Status: ready
+Status: resolved
 Blocked by: 29, 30, 31, 32
 Phase: P3
 Type: bug

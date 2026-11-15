@@ -1,5 +1,5 @@
 # 05 — ADR, D-71, Glossar, Migrationsregeln, Doku-Drift
-Status: claimed
+Status: resolved
 Blocked by: 01
 Phase: P0
 Type: task

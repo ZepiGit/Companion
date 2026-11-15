@@ -17,6 +17,7 @@ const files = [
   ...javascriptFiles(uiDirectory),
   ...javascriptFiles(resolve(root, "tools", "preview")),
   ...javascriptFiles(resolve(root, "tools", "oracle")),
+  ...javascriptFiles(resolve(root, "tools", "locale")),
   ...javascriptFiles(resolve(root, "tests", "preview")),
   resolve(root, "vite.config.mjs"),
   resolve(root, "playwright.config.js"),

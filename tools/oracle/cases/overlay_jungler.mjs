@@ -221,6 +221,7 @@ const cases = [
   call("strip-boundary", "sightingStrip", snap({ sighting: { type: "jungler_sighting", location: "Dragon Pit", reason: "appeared" } }), NOW + 180000, NOW),
   call("strip-no-receipt", "sightingStrip", snap({ sighting: { type: "jungler_sighting", location: "Dragon Pit", reason: "appeared" } }), NOW, null),
   call("strip-no-session", "sightingStrip", snap({ sessionKey: null, sighting: { type: "jungler_sighting", location: "Dragon Pit", reason: "appeared" } }), NOW, NOW),
+  call("strip-empty-session", "sightingStrip", snap({ sessionKey: "", sighting: { type: "jungler_sighting", location: "Dragon Pit", reason: "appeared" } }), NOW, NOW),
   call("strip-none", "sightingStrip", snap(), NOW, NOW),
 
   call("config-null", "normalizeConfig", null),
