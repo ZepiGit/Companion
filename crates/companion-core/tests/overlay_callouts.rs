@@ -260,7 +260,10 @@ fn the_application_locale_is_the_user_default_ui_language() {
     // Resolved to the locale the WebView ships, as Chromium does.
     assert_eq!(app_locale(Some("de-DE")), "de");
     assert_eq!(app_locale(Some("fr")), "fr");
-    assert_eq!(app_locale(Some(" es-MX ")), "es-419");
+    assert_eq!(app_locale(Some(" es-MX ")), "es-MX");
+    assert_eq!(app_locale(Some("es-AR")), "es-MX");
+    // Canonicalized first: Dari is the Persian of Afghanistan.
+    assert_eq!(app_locale(Some("prs-AF")), "fa");
     assert_eq!(app_locale(Some("en-AU")), "en-GB");
 }
 
@@ -321,4 +324,32 @@ fn a_french_callout_without_a_french_voice_on_an_australian_system_takes_the_bri
         Some(0),
         "the raw name would pick en-AU"
     );
+}
+
+#[test]
+fn a_french_callout_without_a_french_voice_on_a_dari_system_takes_the_persian_voice() {
+    // Windows names the UI language prs-AF; Chromium canonicalizes it to
+    // fa-AF and resolves it to the shipped fa, which outscores en-US.
+    let voices = ["fa-IR", "en-US"];
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("prs-AF")), &voices),
+        Some(0)
+    );
+    assert_eq!(
+        matching_voice("fr-FR", "en-US", &voices),
+        Some(1),
+        "an unresolved name would leave en-US"
+    );
+}
+
+#[test]
+fn a_french_callout_without_a_french_voice_on_an_argentine_system_takes_the_mexican_voice() {
+    // Edge ships es-MX, which es-AR resolves to; Chromium's own es-419 would
+    // score both Spanish voices alike and leave the first.
+    let voices = ["es-ES", "es-MX"];
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("es-AR")), &voices),
+        Some(1)
+    );
+    assert_eq!(matching_voice("fr-FR", "es-419", &voices), Some(0));
 }

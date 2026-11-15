@@ -4,190 +4,59 @@
 //! (`CheckAndResolveLocale`) through `ui_l10n::GetPlatformLanguageMatcher()`
 //! (ui/base/l10n/chromium_language_matcher.cc), a
 //! `base::i18n::LanguageTagMatcher` (base/i18n/language_tag_matcher.cc) over
-//! the platform's locale list. The matcher is a graph: every shipped locale
-//! hangs below its fallback chain (ICU4X `LocaleFallbacker`, language
-//! priority), with a few weighted and extra edges; a requested locale goes to
-//! the closest shipped locale below it, or below the first of its own
-//! fallbacks that is in the graph. Nothing matches: `en-US`.
+//! the platform's locale list. Every tag passes `LanguageTagConverter`
+//! (base/i18n/tag_converters.cc) first, which canonicalizes it with ICU4X
+//! `LocaleCanonicalizer::new_extended()`. The matcher is a graph: every
+//! shipped locale hangs below its fallback chain (ICU4X `LocaleFallbacker`,
+//! language priority), with a few weighted and extra edges; a requested
+//! locale goes to the closest shipped locale below it, or below the first of
+//! its own fallbacks that is in the graph. Nothing matches: `en-US`.
 //!
-//! The fallback chain is rebuilt here from the two CLDR tables ICU4X reads:
-//! `parentLocales` (common/supplemental/supplementalData.xml) and the likely
-//! scripts of `likelySubtags.xml`, restricted to the languages of the
-//! shipped locales; a language outside them has no shipped locale to reach.
+//! The canonicalization and the fallback chain are rebuilt here from the
+//! CLDR tables ICU4X reads, generated into [`data`] by
+//! tools/locale/export-cldr-locale-data.mjs: the alias rules of
+//! supplementalMetadata.xml, `parentLocales` of supplementalData.xml and
+//! likelySubtags.xml (the likely subtags only for the languages of the
+//! shipped locales; a language outside them has no shipped locale to reach).
 //! Pure: the caller hands in the requested name.
 
 use std::collections::HashMap;
+
+mod data;
+
+pub use data::EDGE_LOCALES;
+use data::{
+    COMPLEX_TERRITORY_ALIASES, LANGUAGE_ALIASES, LANGUAGE_VARIANT_ALIASES, LIKELY_SUBTAGS,
+    PARENT_LOCALES, REGIONAL_SCRIPTS, SCRIPT_ALIASES, SCRIPT_REGIONS, SIGN_LANGUAGE_ALIASES,
+    TERRITORY_ALIASES, VARIANT_ALIASES,
+};
+
+/// The CLDR commit the tables were generated from.
+pub const CLDR_COMMIT: &str = data::CLDR_COMMIT;
 
 /// Chromium's last resort when nothing resolves
 /// (`GetApplicationLocaleInternal`: `return "en-US"`).
 pub const FALLBACK: &str = "en-US";
 
-/// The locales Chromium ships on Windows desktop: `all_chrome_locales` minus
-/// `extended_locales` and the pseudolocales of an official build
-/// (build/config/locales.gni). The WebView2 runtime is Microsoft Edge, whose
-/// own build list is not public; Microsoft documents Edge's display
-/// languages separately.
-pub const WINDOWS_LOCALES: [&str; 55] = [
-    "af", "am", "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en-GB", "en-US", "es", "es-419",
-    "et", "fa", "fi", "fil", "fr", "gu", "he", "hi", "hr", "hu", "id", "it", "ja", "kn", "ko",
-    "lt", "lv", "ml", "mr", "ms", "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sl", "sr",
-    "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh-CN", "zh-TW",
-];
-
-/// Deprecated language codes the tag parser replaces (CLDR
-/// supplementalMetadata.xml `languageAlias`; `iw` is parsed as `he`, `tl` as
-/// `fil`, see ui/base/l10n/l10n_util_unittest.cc).
-const LANGUAGE_ALIAS: [(&str, &str); 6] = [
-    ("in", "id"),
-    ("iw", "he"),
-    ("ji", "yi"),
-    ("jw", "jv"),
-    ("mo", "ro"),
-    ("tl", "fil"),
-];
-
-/// `parentLocales` of CLDR (supplementalData.xml): a locale whose parent is
-/// not the locale without its last subtag.
-const PARENT_LOCALES: [(&str, &[&str]); 7] = [
-    (
-        "en-001",
-        &[
-            "en-150", "en-AG", "en-AI", "en-AU", "en-BB", "en-BM", "en-BS", "en-BW", "en-BZ",
-            "en-CC", "en-CK", "en-CM", "en-CX", "en-CY", "en-DG", "en-DM", "en-ER", "en-FJ",
-            "en-FK", "en-FM", "en-GB", "en-GD", "en-GG", "en-GH", "en-GI", "en-GM", "en-GS",
-            "en-GY", "en-HK", "en-ID", "en-IE", "en-IL", "en-IM", "en-IN", "en-IO", "en-JE",
-            "en-JM", "en-KE", "en-KI", "en-KN", "en-KY", "en-LC", "en-LR", "en-LS", "en-MG",
-            "en-MO", "en-MS", "en-MT", "en-MU", "en-MV", "en-MW", "en-MY", "en-NA", "en-NF",
-            "en-NG", "en-NR", "en-NU", "en-NZ", "en-PG", "en-PK", "en-PN", "en-PW", "en-RW",
-            "en-SB", "en-SC", "en-SD", "en-SG", "en-SH", "en-SL", "en-SS", "en-SX", "en-SZ",
-            "en-TC", "en-TK", "en-TO", "en-TT", "en-TV", "en-TZ", "en-UG", "en-VC", "en-VG",
-            "en-VU", "en-WS", "en-ZA", "en-ZM", "en-ZW",
-        ],
-    ),
-    (
-        "en-150",
-        &[
-            "en-AT", "en-BE", "en-CH", "en-CZ", "en-DE", "en-DK", "en-EE", "en-ES", "en-FI",
-            "en-FR", "en-GE", "en-HU", "en-IT", "en-LT", "en-LV", "en-NL", "en-NO", "en-PL",
-            "en-PT", "en-RO", "en-SE", "en-SI", "en-SK", "en-UA",
-        ],
-    ),
-    ("en-IN", &["hi-Latn"]),
-    (
-        "es-419",
-        &[
-            "es-AR", "es-BO", "es-BR", "es-BZ", "es-CL", "es-CO", "es-CR", "es-CU", "es-DO",
-            "es-EC", "es-GT", "es-HN", "es-JP", "es-MX", "es-NI", "es-PA", "es-PE", "es-PR",
-            "es-PY", "es-SV", "es-US", "es-UY", "es-VE",
-        ],
-    ),
-    ("no", &["nb", "nn", "no-NO"]),
-    (
-        "pt-PT",
-        &[
-            "pt-AO", "pt-CH", "pt-CV", "pt-FR", "pt-GQ", "pt-GW", "pt-LU", "pt-MO", "pt-MZ",
-            "pt-ST", "pt-TL",
-        ],
-    ),
-    ("zh-Hant-HK", &["zh-Hant-MO"]),
-];
-
-/// The likely script of every language of [`WINDOWS_LOCALES`] and `no`/`nn` (CLDR
-/// likelySubtags.xml, `<likelySubtag from="xx" …>`).
-const LIKELY_SCRIPT: [(&str, &str); 53] = [
-    ("af", "Latn"),
-    ("am", "Ethi"),
-    ("ar", "Arab"),
-    ("bg", "Cyrl"),
-    ("bn", "Beng"),
-    ("ca", "Latn"),
-    ("cs", "Latn"),
-    ("da", "Latn"),
-    ("de", "Latn"),
-    ("el", "Grek"),
-    ("en", "Latn"),
-    ("es", "Latn"),
-    ("et", "Latn"),
-    ("fa", "Arab"),
-    ("fi", "Latn"),
-    ("fil", "Latn"),
-    ("fr", "Latn"),
-    ("gu", "Gujr"),
-    ("he", "Hebr"),
-    ("hi", "Deva"),
-    ("hr", "Latn"),
-    ("hu", "Latn"),
-    ("id", "Latn"),
-    ("it", "Latn"),
-    ("ja", "Jpan"),
-    ("kn", "Knda"),
-    ("ko", "Kore"),
-    ("lt", "Latn"),
-    ("lv", "Latn"),
-    ("ml", "Mlym"),
-    ("mr", "Deva"),
-    ("ms", "Latn"),
-    ("nb", "Latn"),
-    ("nl", "Latn"),
-    ("nn", "Latn"),
-    ("no", "Latn"),
-    ("pl", "Latn"),
-    ("pt", "Latn"),
-    ("ro", "Latn"),
-    ("ru", "Cyrl"),
-    ("sk", "Latn"),
-    ("sl", "Latn"),
-    ("sr", "Cyrl"),
-    ("sv", "Latn"),
-    ("sw", "Latn"),
-    ("ta", "Taml"),
-    ("te", "Telu"),
-    ("th", "Thai"),
-    ("tr", "Latn"),
-    ("uk", "Cyrl"),
-    ("ur", "Arab"),
-    ("vi", "Latn"),
-    ("zh", "Hans"),
-];
-
-/// Regions in which those languages are written in another script by
-/// default (`<likelySubtag from="xx_RR" …>`).
-const REGIONAL_SCRIPT: [(&str, &str, &str); 19] = [
-    ("ms", "CC", "Arab"),
-    ("sr", "ME", "Latn"),
-    ("sr", "RO", "Latn"),
-    ("sr", "TR", "Latn"),
-    ("zh", "AU", "Hant"),
-    ("zh", "BN", "Hant"),
-    ("zh", "GB", "Hant"),
-    ("zh", "GF", "Hant"),
-    ("zh", "HK", "Hant"),
-    ("zh", "ID", "Hant"),
-    ("zh", "MO", "Hant"),
-    ("zh", "PA", "Hant"),
-    ("zh", "PF", "Hant"),
-    ("zh", "PH", "Hant"),
-    ("zh", "SR", "Hant"),
-    ("zh", "TH", "Hant"),
-    ("zh", "TW", "Hant"),
-    ("zh", "US", "Hant"),
-    ("zh", "VN", "Hant"),
-];
-
-/// A language tag as the matcher compares it: language, a script only where
-/// it is not the likely one, region. Variants and extensions are dropped,
-/// as the language-priority fallback drops them first.
+/// A language tag: language, script, region and the sorted variants, each
+/// subtag in its canonical case. Extensions are dropped; the fallback drops
+/// them first.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Tag {
     language: String,
     script: Option<String>,
     region: Option<String>,
+    variants: Vec<String>,
 }
 
 impl Tag {
     fn text(&self) -> String {
         let mut text = self.language.clone();
-        for part in [&self.script, &self.region].into_iter().flatten() {
+        for part in [&self.script, &self.region]
+            .into_iter()
+            .flatten()
+            .chain(&self.variants)
+        {
             text.push('-');
             text.push_str(part);
         }
@@ -195,66 +64,231 @@ impl Tag {
     }
 }
 
-/// The likely script of `language`, in `region` if given.
-fn likely_script(language: &str, region: Option<&str>) -> Option<&'static str> {
-    region
-        .and_then(|region| {
-            REGIONAL_SCRIPT
-                .iter()
-                .find(|(l, r, _)| *l == language && *r == region)
-                .map(|(_, _, script)| *script)
-        })
-        .or_else(|| {
-            LIKELY_SCRIPT
-                .iter()
-                .find(|(l, _)| *l == language)
-                .map(|(_, script)| *script)
-        })
+fn is_alpha(part: &str) -> bool {
+    part.chars().all(|c| c.is_ascii_alphabetic())
 }
 
-/// Parses a BCP 47 tag (or a POSIX-ish one with `_`, `.` or `@` parts) into
-/// the matcher's form; `None` for something that is no tag.
-fn parse(text: &str) -> Option<Tag> {
+fn is_script(part: &str) -> bool {
+    part.len() == 4 && is_alpha(part)
+}
+
+fn is_region(part: &str) -> bool {
+    (part.len() == 2 && is_alpha(part))
+        || (part.len() == 3 && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn is_variant(part: &str) -> bool {
+    let alphanumeric = part.chars().all(|c| c.is_ascii_alphanumeric());
+    alphanumeric
+        && ((5..=8).contains(&part.len())
+            || (part.len() == 4 && part.starts_with(|c: char| c.is_ascii_digit())))
+}
+
+fn title_case(part: &str) -> String {
+    let mut chars = part.chars();
+    chars
+        .next()
+        .map(|first| first.to_ascii_uppercase())
+        .into_iter()
+        .chain(chars.map(|c| c.to_ascii_lowercase()))
+        .collect()
+}
+
+/// The subtags of a BCP 47 tag (or of a POSIX-ish one with `_`, `.` or `@`
+/// parts) as they are written; `None` for something that is no tag. The
+/// tag ends at the first subtag that does not fit its place (an extension
+/// singleton, private use).
+fn subtags(text: &str) -> Option<Tag> {
     let text = text.trim();
     let text = text.split(['.', '@']).next().unwrap_or("");
-    let mut parts = text.split(['-', '_']);
+    let mut parts = text.split(['-', '_']).peekable();
     let language = parts.next()?.to_ascii_lowercase();
-    if !(2..=3).contains(&language.len()) || !language.chars().all(|c| c.is_ascii_alphabetic()) {
+    if !(2..=3).contains(&language.len()) || !is_alpha(&language) {
         return None;
     }
-    let language = LANGUAGE_ALIAS
-        .iter()
-        .find(|(old, _)| *old == language)
-        .map_or(language, |(_, new)| (*new).to_owned());
-    let mut script = None;
-    let mut region = None;
-    for part in parts {
-        let alpha = part.chars().all(|c| c.is_ascii_alphabetic());
-        let digits = part.chars().all(|c| c.is_ascii_digit());
-        if script.is_none() && region.is_none() && part.len() == 4 && alpha {
-            let mut chars = part.chars();
-            let first = chars.next()?.to_ascii_uppercase();
-            script = Some(
-                std::iter::once(first)
-                    .chain(chars.map(|c| c.to_ascii_lowercase()))
-                    .collect::<String>(),
-            );
-        } else if region.is_none() && ((part.len() == 2 && alpha) || (part.len() == 3 && digits)) {
-            region = Some(part.to_ascii_uppercase());
-        } else {
-            // A variant, an extension or a sort order: the fallback drops it.
-            break;
-        }
-    }
-    // A script that is the likely one says nothing; the matcher's tags
-    // leave it out.
-    let likely = likely_script(&language, region.as_deref());
-    let script = script.filter(|script| likely != Some(script.as_str()));
+    let script = parts.next_if(|part| is_script(part)).map(title_case);
+    let region = parts
+        .next_if(|part| is_region(part))
+        .map(str::to_ascii_uppercase);
+    let mut variants: Vec<String> = parts
+        .map_while(|part| is_variant(part).then(|| part.to_ascii_lowercase()))
+        .collect();
+    variants.sort();
+    variants.dedup();
     Some(Tag {
         language,
         script,
         region,
+        variants,
     })
+}
+
+/// The likely script and region of `language`.
+fn likely(language: &str) -> Option<(&'static str, &'static str)> {
+    LIKELY_SUBTAGS
+        .binary_search_by(|(l, _, _)| (*l).cmp(language))
+        .ok()
+        .map(|index| (LIKELY_SUBTAGS[index].1, LIKELY_SUBTAGS[index].2))
+}
+
+/// The likely script of `language`, in `region` if given.
+fn likely_script(language: &str, region: Option<&str>) -> Option<&'static str> {
+    region
+        .and_then(|region| {
+            REGIONAL_SCRIPTS
+                .binary_search_by(|(l, r, _)| (*l, *r).cmp(&(language, region)))
+                .ok()
+                .map(|index| REGIONAL_SCRIPTS[index].2)
+        })
+        .or_else(|| likely(language).map(|(script, _)| script))
+}
+
+/// The region ICU4X `LocaleExpander::maximize` adds to `language` written in
+/// `script`.
+fn likely_region(language: &str, script: Option<&str>) -> Option<&'static str> {
+    script
+        .and_then(|script| {
+            SCRIPT_REGIONS
+                .binary_search_by(|(l, s, _)| (*l, *s).cmp(&(language, script)))
+                .ok()
+                .map(|index| SCRIPT_REGIONS[index].2)
+        })
+        .or_else(|| likely(language).map(|(_, region)| region))
+}
+
+fn lookup<'a, V>(table: &'a [(&str, V)], key: &str) -> Option<&'a V> {
+    table
+        .binary_search_by(|(k, _)| (*k).cmp(key))
+        .ok()
+        .map(|index| &table[index].1)
+}
+
+/// UTS #35 replacement (ICU4X `uts35_replacement`): a subtag the rule names
+/// is replaced, one it does not name is only filled where `tag` lacks it;
+/// the rule's variants make way for the replacement's.
+fn replace(
+    tag: &mut Tag,
+    has_language: bool,
+    has_region: bool,
+    variants: Option<&[&str]>,
+    replacement: &Tag,
+) {
+    if has_language || (tag.language == "und" && replacement.language != "und") {
+        tag.language.clone_from(&replacement.language);
+    }
+    if tag.script.is_none() && replacement.script.is_some() {
+        tag.script.clone_from(&replacement.script);
+    }
+    if has_region || (tag.region.is_none() && replacement.region.is_some()) {
+        tag.region.clone_from(&replacement.region);
+    }
+    if let Some(variants) = variants {
+        tag.variants
+            .retain(|variant| !variants.contains(&variant.as_str()));
+        tag.variants.extend(replacement.variants.iter().cloned());
+        tag.variants.sort();
+        tag.variants.dedup();
+    }
+}
+
+/// ICU4X `LocaleCanonicalizer::canonicalize` over CLDR's alias rules, until
+/// none applies: language rules (with variants first, sign languages of a
+/// region, then a bare language), script, territory (several replacements:
+/// the likely region of the language if it is one of them, else the first)
+/// and variant aliases.
+fn canonicalize(tag: &mut Tag) {
+    // CLDR's rules reach a fixed point in a few steps; the bound only stops
+    // a cycle the data must not have.
+    for _ in 0..32 {
+        if !tag.variants.is_empty() {
+            let rule = LANGUAGE_VARIANT_ALIASES
+                .iter()
+                .filter(|(language, variants, _)| {
+                    (*language == "und" || *language == tag.language)
+                        && variants
+                            .iter()
+                            .all(|variant| tag.variants.iter().any(|own| own == variant))
+                })
+                .find_map(|(language, variants, replacement)| {
+                    subtags(replacement).map(|replacement| (*language, *variants, replacement))
+                });
+            if let Some((language, variants, replacement)) = rule {
+                replace(tag, language != "und", false, Some(variants), &replacement);
+                continue;
+            }
+        }
+        if tag.language != "und" {
+            if tag.language == "sgn" {
+                let sign = tag
+                    .region
+                    .as_deref()
+                    .and_then(|region| lookup(&SIGN_LANGUAGE_ALIASES, region));
+                if let Some(sign) = sign {
+                    tag.language = (*sign).to_owned();
+                    tag.region = None;
+                    continue;
+                }
+            }
+            let replacement = lookup(&LANGUAGE_ALIASES, &tag.language).and_then(|r| subtags(r));
+            if let Some(replacement) = replacement {
+                replace(tag, true, false, None, &replacement);
+                continue;
+            }
+        }
+        if let Some(script) = tag
+            .script
+            .as_deref()
+            .and_then(|script| lookup(&SCRIPT_ALIASES, script))
+        {
+            tag.script = Some((*script).to_owned());
+            continue;
+        }
+        if let Some(region) = tag.region.clone() {
+            if let Some(replacement) = lookup(&TERRITORY_ALIASES, &region) {
+                tag.region = Some((*replacement).to_owned());
+                continue;
+            }
+            if let Some(regions) = lookup(&COMPLEX_TERRITORY_ALIASES, &region) {
+                let likely = (tag.language != "und")
+                    .then(|| likely_region(&tag.language, tag.script.as_deref()))
+                    .flatten()
+                    .filter(|likely| regions.contains(likely));
+                if let Some(chosen) = likely.or_else(|| regions.first().copied()) {
+                    tag.region = Some(chosen.to_owned());
+                    continue;
+                }
+            }
+        }
+        let mut variants = tag.variants.clone();
+        for variant in &mut variants {
+            if let Some(replacement) = lookup(&VARIANT_ALIASES, variant) {
+                *variant = (*replacement).to_owned();
+            }
+        }
+        if variants != tag.variants {
+            variants.sort();
+            variants.dedup();
+            tag.variants = variants;
+            continue;
+        }
+        break;
+    }
+}
+
+/// Parses a tag into the matcher's form: canonicalized, and without a
+/// script that is the likely one, which says nothing.
+fn parse(text: &str) -> Option<Tag> {
+    let mut tag = subtags(text)?;
+    canonicalize(&mut tag);
+    let likely = likely_script(&tag.language, tag.region.as_deref());
+    if tag
+        .script
+        .as_deref()
+        .is_some_and(|script| likely == Some(script))
+    {
+        tag.script = None;
+    }
+    Some(tag)
 }
 
 /// The CLDR parent of `tag`, if `parentLocales` names one.
@@ -271,10 +305,10 @@ fn explicit_parent(tag: &Tag) -> Option<Tag> {
 }
 
 /// ICU4X `LocaleFallbacker` with language priority: the chain of `tag`'s
-/// fallbacks, without `tag` itself and without the root. A region goes
-/// first (to its CLDR parent where there is one), keeping a script that is
-/// not the language's own; a script that is not the likely one falls to the
-/// root (`localeRules="nonlikelyScript"`).
+/// fallbacks, without `tag` itself and without the root. Variants go first,
+/// then a region (to its CLDR parent where there is one), keeping a script
+/// that is not the language's own; a script that is not the likely one falls
+/// to the root (`localeRules="nonlikelyScript"`).
 fn fallbacks(tag: &Tag) -> Vec<Tag> {
     let mut chain = Vec::new();
     let mut current = tag.clone();
@@ -286,6 +320,12 @@ fn fallbacks(tag: &Tag) -> Vec<Tag> {
 }
 
 fn parent(tag: &Tag) -> Option<Tag> {
+    if !tag.variants.is_empty() {
+        return Some(Tag {
+            variants: Vec::new(),
+            ..tag.clone()
+        });
+    }
     if let Some(parent) = explicit_parent(tag) {
         return Some(parent);
     }
@@ -300,6 +340,7 @@ fn parent(tag: &Tag) -> Option<Tag> {
             language: tag.language.clone(),
             script,
             region: None,
+            variants: Vec::new(),
         });
     }
     None
@@ -325,7 +366,8 @@ fn edge_weight(source: &str, target: &str) -> f32 {
 /// locale.
 #[derive(Clone, Debug)]
 pub struct Matcher {
-    shipped: Vec<String>,
+    /// The shipped locales, canonical form to the name they were given as.
+    shipped: HashMap<String, String>,
     closest: HashMap<String, String>,
 }
 
@@ -350,7 +392,7 @@ impl Matcher {
                 nodes.push(source);
             }
         }
-        let mut shipped = Vec::new();
+        let mut shipped = HashMap::new();
         for locale in supported {
             let Some(tag) = parse(locale) else { continue };
             let text = tag.text();
@@ -365,7 +407,7 @@ impl Matcher {
             if !nodes.contains(&text) {
                 nodes.push(text.clone());
             }
-            shipped.push(text);
+            shipped.entry(text).or_insert_with(|| (*locale).to_owned());
         }
         // Liberian and Philippine English favour en-US, Canadian English
         // en-GB, and `en` reaches en-GB without en-US.
@@ -384,20 +426,22 @@ impl Matcher {
     }
 
     /// `LanguageTagMatcher::Match`: the node itself, else the first of its
-    /// fallbacks in the graph.
+    /// fallbacks in the graph; the shipped locale under the name it was
+    /// given as.
     pub fn find(&self, requested: &str) -> Option<String> {
         let tag = parse(requested)?;
         std::iter::once(tag.clone())
             .chain(fallbacks(&tag))
-            .find_map(|candidate| self.closest.get(&candidate.text()).cloned())
+            .find_map(|candidate| self.closest.get(&candidate.text()))
+            .and_then(|found| self.shipped.get(found).cloned())
     }
 
     /// `CheckAndResolveLocale(…, kVerifyLocalizationDataExists)`: a shipped
     /// locale as it is, else its match.
     pub fn resolve(&self, requested: &str) -> Option<String> {
         let text = parse(requested)?.text();
-        if self.shipped.contains(&text) {
-            return Some(text);
+        if let Some(name) = self.shipped.get(&text) {
+            return Some(name.clone());
         }
         self.find(requested)
     }
@@ -443,8 +487,65 @@ pub fn application_locale(matcher: &Matcher, requested: Option<&str>) -> String 
         .unwrap_or_else(|| FALLBACK.to_owned())
 }
 
-/// The matcher over [`WINDOWS_LOCALES`].
+/// The matcher of the WebView2 runtime on Windows, over [`EDGE_LOCALES`]:
+/// WebView2 runs on the binaries of Microsoft Edge, whose exact list of
+/// locale files is not public; Microsoft documents Edge's display languages.
 pub fn windows() -> &'static Matcher {
     static MATCHER: std::sync::OnceLock<Matcher> = std::sync::OnceLock::new();
-    MATCHER.get_or_init(|| Matcher::new(&WINDOWS_LOCALES))
+    MATCHER.get_or_init(|| Matcher::new(&EDGE_LOCALES))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shipped_language_has_its_likely_subtags() {
+        // The generated likely subtags cover the languages of the shipped
+        // locales (and their parent `no`) and nothing else; a language
+        // without them would lose its scripts in the fallback.
+        for locale in EDGE_LOCALES.iter().chain(&["no"]) {
+            let tag = parse(locale).expect(locale);
+            assert!(likely(&tag.language).is_some(), "{locale}");
+        }
+    }
+
+    #[test]
+    fn the_tables_are_sorted_for_the_binary_search() {
+        fn sorted<T: PartialOrd>(keys: impl Iterator<Item = T>) -> bool {
+            let keys: Vec<T> = keys.collect();
+            keys.windows(2).all(|pair| pair[0] < pair[1])
+        }
+        assert!(sorted(LIKELY_SUBTAGS.iter().map(|row| row.0)));
+        assert!(sorted(REGIONAL_SCRIPTS.iter().map(|row| (row.0, row.1))));
+        assert!(sorted(SCRIPT_REGIONS.iter().map(|row| (row.0, row.1))));
+        assert!(sorted(LANGUAGE_ALIASES.iter().map(|row| row.0)));
+        assert!(sorted(SIGN_LANGUAGE_ALIASES.iter().map(|row| row.0)));
+        assert!(sorted(SCRIPT_ALIASES.iter().map(|row| row.0)));
+        assert!(sorted(TERRITORY_ALIASES.iter().map(|row| row.0)));
+        assert!(sorted(COMPLEX_TERRITORY_ALIASES.iter().map(|row| row.0)));
+        assert!(sorted(VARIANT_ALIASES.iter().map(|row| row.0)));
+    }
+
+    #[test]
+    fn canonical_forms() {
+        let canonical = |text: &str| parse(text).map(|tag| tag.text());
+        assert_eq!(canonical("prs-AF").as_deref(), Some("fa-AF"));
+        assert_eq!(canonical("prs").as_deref(), Some("fa-AF"));
+        assert_eq!(canonical("sh").as_deref(), Some("sr-Latn"));
+        assert_eq!(canonical("sr-Latn-CS").as_deref(), Some("sr-Latn-RS"));
+        assert_eq!(canonical("sr-Cyrl-RS").as_deref(), Some("sr-RS"));
+        assert_eq!(
+            canonical("ja-Latn-hepburn-heploc").as_deref(),
+            Some("ja-Latn-alalc97")
+        );
+        assert_eq!(canonical("sgn-BR").as_deref(), Some("bzs"));
+        assert_eq!(canonical("el-polytoni").as_deref(), Some("el-polyton"));
+        assert_eq!(canonical("en-Qaai-DD").as_deref(), Some("en-Zinh-DE"));
+        assert_eq!(
+            canonical("ca-ES-VALENCIA").as_deref(),
+            Some("ca-ES-valencia")
+        );
+        assert_eq!(canonical("x"), None);
+    }
 }

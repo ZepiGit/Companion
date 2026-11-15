@@ -677,9 +677,9 @@ pub const FALLBACK_APP_LOCALE: &str = super::app_locale::FALLBACK;
 /// `src/webview2/mod.rs`: `LCIDToLocaleName(GetUserDefaultUILanguage(),
 /// LOCALE_ALLOW_NEUTRAL_NAMES)`), and Chromium resolved it to one of the
 /// locales it ships (`l10n_util::GetApplicationLocale`, see
-/// [`super::app_locale`]): `en-AU` is `en-GB`, `es-MX` is `es-419`, `de-DE`
-/// is `de`. `looked_up` is that name; a lookup that failed, or a name that
-/// resolves to nothing, leaves Chromium's own fallback.
+/// [`super::app_locale`]): `en-AU` is `en-GB`, `es-AR` is `es-MX`, `de-DE`
+/// is `de`, `prs-AF` is `fa`. `looked_up` is that name; a lookup that failed,
+/// or a name that resolves to nothing, leaves Chromium's own fallback.
 pub fn app_locale(looked_up: Option<&str>) -> String {
     super::app_locale::application_locale(super::app_locale::windows(), looked_up)
 }
