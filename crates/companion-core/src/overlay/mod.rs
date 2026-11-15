@@ -116,7 +116,9 @@ pub(crate) fn unit_point(value: &Value) -> Option<Point> {
         && (0.0..=1.0).contains(&point.y))
     .then_some(point)
 }
+pub mod app_locale;
 pub mod augments;
+pub mod callouts;
 pub mod jungle_route;
 pub mod jungler;
 pub mod jungler_page;

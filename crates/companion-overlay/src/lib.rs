@@ -27,6 +27,8 @@ pub mod minimap;
 pub mod move_mode;
 pub mod panels;
 pub mod preview;
+/// The engine that speaks the jungle tracker's callouts.
+pub mod speech;
 pub mod store;
 pub mod system_fonts;
 pub mod theme;

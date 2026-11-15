@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use companion_core::overlay::jungler_page::{
-    Body, Canvas, Content, Detail, Draw, HydrationId, IconLookup, Level, PanelNode, Speech,
+    Body, Canvas, Content, Detail, Draw, HydrationId, IconLookup, Level, PanelNode,
 };
 use companion_core::overlay::minimap_layer::Origin;
 use companion_ipc::events::{AppEvent, EventName};
@@ -39,6 +39,13 @@ impl Clock {
             mono_ms: Arc::new(AtomicU64::new(1_000.0_f64.to_bits())),
             wall_ms: Arc::new(AtomicU64::new(1_800_000_000_000.0_f64.to_bits())),
         }
+    }
+
+    /// Both clocks, the wall clock reading `wall_ms` at the start.
+    pub fn with_wall(wall_ms: f64) -> Self {
+        let clock = Self::new();
+        clock.wall_ms.store(wall_ms.to_bits(), Ordering::SeqCst);
+        clock
     }
 
     pub fn mono(&self) -> f64 {
@@ -179,7 +186,7 @@ pub fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
     state.apply_storage_snapshot(storage);
     state.set_system_reduced_motion(setup["reducedMotion"].as_bool().unwrap_or(false));
     if setup["speech"].as_str() == Some("missing") {
-        state.set_speech(Speech::Unavailable);
+        state.set_speaker(None);
     }
     state
 }
@@ -237,7 +244,11 @@ pub struct Run {
 
 impl Run {
     pub fn new(setup: &Value) -> Self {
-        let clock = Clock::new();
+        Self::with_clock(setup, Clock::new())
+    }
+
+    /// A run on clocks the caller set.
+    pub fn with_clock(setup: &Value, clock: Clock) -> Self {
         let mut state = state_of(setup, &clock);
         let origin = origin_of(setup);
         // The catalogue knows every champion once the case says so.
