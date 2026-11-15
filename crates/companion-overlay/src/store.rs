@@ -14,13 +14,14 @@ use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
 use companion_core::overlay::augments::Controller;
+use companion_core::overlay::callouts::Callouts;
 use companion_core::overlay::jungle_route::{
     Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
     RouteRequest, Snapshot as RouteSnapshot,
 };
 use companion_core::overlay::jungler_page::{
     Clocks as JunglerClocks, Env as JunglerEnv, HydrationId, IconLookup, Page as JunglerPage,
-    Speech, CLOCK_RESOLUTION_MS,
+    Source as JunglerSource, CLOCK_RESOLUTION_MS,
 };
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
@@ -43,6 +44,7 @@ use serde_json::Value;
 
 use crate::app::lang_of;
 use crate::gate::{Panel, PanelGate};
+use crate::speech::{Silent, Speaker, SpeakerHandle};
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
 /// A moment at which the page drew: on the monotonic clock, which orders draws,
@@ -302,8 +304,11 @@ pub struct OverlayState {
     window_origin: Option<Origin>,
     /// The system asks for reduced motion.
     system_reduced_motion: bool,
-    /// The engine behind the voice callouts.
-    speech: Speech,
+    /// The voice callouts (`createSpeech`): the alerts already handled and
+    /// the engine's state.
+    callouts: Callouts,
+    /// The engine that speaks them; none where the system has none.
+    speaker: Option<SpeakerHandle>,
     /// The catalogue's champion icons, as the page asks for them when it
     /// builds the card.
     icon_lookup: IconLookup,
@@ -354,7 +359,8 @@ impl OverlayState {
             jungler: JunglerPage::new(),
             window_origin: None,
             system_reduced_motion: false,
-            speech: Speech::Ready,
+            callouts: Callouts::new(true),
+            speaker: Some(SpeakerHandle(Arc::new(Silent))),
             icon_lookup: IconLookup::default(),
         }
     }
@@ -441,7 +447,11 @@ impl OverlayState {
                 // page renders for it (`controller.onChange(renderJungle)`).
                 let env = self.jungler_env();
                 let clocks = self.jungler_clocks(now);
-                self.jungler.accept(&raw, &env, clocks);
+                if self.jungler.accept(&raw, &env, clocks) {
+                    // `controller.onSnapshot`: the speech considers every
+                    // snapshot the controller takes.
+                    self.consider_callout(JunglerSource::Event, now);
+                }
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AugmentSelection => {
@@ -534,7 +544,7 @@ impl OverlayState {
             moving: self.moving(),
             origin: self.window_origin,
             animates: self.animates(),
-            speech: self.speech.clone(),
+            speech: self.callouts.state().clone(),
             icon: self.icon_lookup.clone(),
         }
     }
@@ -619,10 +629,16 @@ impl OverlayState {
 
     /// The host's answer to a snapshot request; an error text is a failed call.
     pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        let now = self.evidence_now();
         let env = self.jungler_env();
-        let clocks = self.jungler_clocks(self.evidence_now());
-        self.jungler
-            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks);
+        let clocks = self.jungler_clocks(now);
+        if self
+            .jungler
+            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks)
+        {
+            // The start snapshot is remembered and never spoken.
+            self.consider_callout(JunglerSource::Snapshot, now);
+        }
     }
 
     /// Records the canvas commands of the layer from now on, for tests.
@@ -650,10 +666,52 @@ impl OverlayState {
         self.system_reduced_motion = reduced;
     }
 
-    /// The speech engine's state changed (`speech.onState(renderJungle)`).
-    pub fn set_speech(&mut self, speech: Speech) {
-        if self.speech != speech {
-            self.speech = speech;
+    /// The engine the callouts speak through (`speechSynthesis`), `None`
+    /// where the system has none. The speech output starts over with it, as
+    /// the page's does when it loads; the card renders when that changes its
+    /// state.
+    pub fn set_speaker(&mut self, speaker: Option<Arc<dyn Speaker>>) {
+        let before = self.callouts.state().clone();
+        self.callouts = Callouts::new(speaker.is_some());
+        self.speaker = speaker.map(SpeakerHandle);
+        if *self.callouts.state() != before {
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// `createSpeech().consider(controller.get(), { source, allowed:
+    /// overlaysAllowed() })` with the page's language and wall clock at this
+    /// moment. The overlay settings are read here, so a change between two
+    /// sightings applies to the next. When the engine's state was reported
+    /// the jungler renders (`speech.onState(renderJungle)`).
+    fn consider_callout(&mut self, source: JunglerSource, now: Duration) {
+        let allowed = self.overlays_allowed();
+        let lang = lang_of(&self.language());
+        let wall_ms = self.wall_now_ms();
+        let speaker = self.speaker.clone();
+        let outcome = self.callouts.consider(
+            self.jungler.snapshot(),
+            source,
+            allowed,
+            lang.code(),
+            wall_ms,
+            |utterance| match &speaker {
+                Some(SpeakerHandle(speaker)) => {
+                    speaker.say(&utterance.text, utterance.lang, utterance.volume)
+                }
+                None => Err("speechSynthesis unavailable".to_owned()),
+            },
+        );
+        if outcome.notifies() {
+            self.render_jungler(now);
+        }
+    }
+
+    /// The engine failed an utterance it had taken (`utterance.onerror` with
+    /// `event.error`). One that was cancelled or interrupted did not fail;
+    /// any other failure is shown on the card until a callout succeeds.
+    pub fn speech_error(&mut self, reason: Option<&str>) {
+        if self.callouts.engine_error(reason) {
             self.render_jungler(self.evidence_now());
         }
     }

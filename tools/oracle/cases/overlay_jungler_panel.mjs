@@ -418,6 +418,37 @@ for (const status of ["disabled", "waiting_game", "unavailable"]) {
   ]);
 }
 
+// An empty session key: the game runs, but a sighting gets no receipt and the
+// card no strip (`!snapshot.sessionKey`).
+{
+  const next = feed();
+  addCase("an-empty-session-key-has-no-strip", { storage: SHOWN }, [
+    snapshot(next({ sessionKey: "", sighting: sighting() })),
+    advance(1000),
+    snapshot(next({ sessionKey: "", sighting: sighting({ timestamp: SENSOR + 1 }) })),
+    snapshot(next({ sessionKey: "g1", sighting: sighting({ timestamp: SENSOR + 1 }) })),
+    advance(1000),
+  ]);
+}
+{
+  // The page remembers 64 receipts. Sightings without a session take none, so
+  // the first sighting keeps its receipt (and its age) after 64 of them.
+  const next = feed();
+  addCase("sightings-without-a-session-take-no-receipt-slot", { storage: SHOWN }, [
+    snapshot(next({ sighting: sighting() })),
+    advance(10000),
+    ...Array.from({ length: 64 }, (_, i) => snapshot(next({ sessionKey: "", sighting: sighting({ timestamp: SENSOR + 1 + i }) }))),
+    snapshot(next({ sighting: sighting() })),
+  ]);
+}
+{
+  const next = feed();
+  addCase("an-empty-session-key-in-the-start-snapshot-has-no-strip", { storage: SHOWN }, [
+    hydrate(0, next({ sessionKey: "", sighting: sighting() }), { sightingAge: 1000 }),
+    advance(1000),
+  ]);
+}
+
 // Speech notes.
 {
   const next = feed();
