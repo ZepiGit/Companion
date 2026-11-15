@@ -54,21 +54,18 @@ impl fmt::Debug for SpeakerHandle {
 pub mod reason {
     /// The engine could not make the speech.
     pub const SYNTHESIS_FAILED: &str = "synthesis-failed";
-    /// The speech could not be played.
-    pub const AUDIO_HARDWARE: &str = "audio-hardware";
 }
 
 /// The order of the speech thread: one utterance at a time, each spoken
 /// under a generation of its own, every report of the engine tagged with the
-/// generation it belongs to. A report that is not the current generation's
-/// (an utterance that ended or failed after it was given up) changes nothing,
-/// so it can neither end nor fail the utterance after it. Pure: the thread
-/// feeds it what arrives and carries out what it answers.
+/// generation it belongs to. An utterance runs until the engine reports its
+/// end or a failure, however long that takes: the page never cancels one and
+/// reacts only to the engine (ui/jungle-tracker.js `consider`, `onerror`), and
+/// Web Speech gives up on none. A report that is not the current generation's
+/// changes nothing, so it can neither end nor fail the utterance after it.
+/// Pure: the thread feeds it what arrives and carries out what it answers.
 pub mod playback {
     use std::collections::VecDeque;
-    use std::time::Duration;
-
-    use super::reason;
 
     /// One utterance as `say` took it.
     #[derive(Clone, Debug, PartialEq)]
@@ -83,13 +80,11 @@ pub mod playback {
     pub enum Input {
         /// `say` queued an utterance.
         Say(Job),
-        /// The player of this generation reached the end of its speech.
+        /// The engine reached the end of this generation's speech.
         Ended(u64),
-        /// The speech of this generation could not be made or played, with
-        /// the reason the card shows.
+        /// The engine could not speak this generation, with the reason the
+        /// card shows.
         Failed(u64, String),
-        /// The clock moved; a player past its limit is given up.
-        Tick,
     }
 
     /// What the speech thread does in answer, in this order.
@@ -98,78 +93,49 @@ pub mod playback {
         /// Speak the job; whatever the engine reports about it reports under
         /// this generation.
         Start { generation: u64, job: Job },
-        /// Stop what this generation still speaks, if anything.
-        Close(u64),
         /// `utterance.onerror` with this reason.
         Report(String),
     }
 
-    /// The utterances waiting and the one playing.
-    #[derive(Clone, Debug)]
+    /// The utterances waiting and the one speaking.
+    #[derive(Clone, Debug, Default)]
     pub struct Queue {
         waiting: VecDeque<Job>,
-        /// The generation playing and the moment it is given up.
-        current: Option<(u64, Duration)>,
+        current: Option<u64>,
         generation: u64,
-        limit: Duration,
     }
 
     impl Queue {
-        /// A queue that gives a player up `limit` after it started.
-        pub fn new(limit: Duration) -> Self {
-            Self {
-                waiting: VecDeque::new(),
-                current: None,
-                generation: 0,
-                limit,
-            }
+        pub fn new() -> Self {
+            Self::default()
         }
 
-        /// The generation playing.
+        /// The generation speaking.
         pub fn current(&self) -> Option<u64> {
-            self.current.map(|(generation, _)| generation)
+            self.current
         }
 
-        /// When the playing one is given up without a report.
-        pub fn deadline(&self) -> Option<Duration> {
-            self.current.map(|(_, deadline)| deadline)
-        }
-
-        /// One input at `now` on the thread's monotonic clock.
-        pub fn handle(&mut self, input: Input, now: Duration) -> Vec<Command> {
+        /// One input.
+        pub fn handle(&mut self, input: Input) -> Vec<Command> {
             let mut out = Vec::new();
             match input {
                 Input::Say(job) => self.waiting.push_back(job),
                 Input::Ended(generation) => {
-                    if self.current() == Some(generation) {
+                    if self.current == Some(generation) {
                         self.current = None;
-                        out.push(Command::Close(generation));
                     }
                 }
                 Input::Failed(generation, why) => {
-                    if self.current() == Some(generation) {
+                    if self.current == Some(generation) {
                         self.current = None;
-                        out.push(Command::Close(generation));
                         out.push(Command::Report(why));
-                    }
-                }
-                Input::Tick => {
-                    if let Some((generation, deadline)) = self.current {
-                        if now >= deadline {
-                            // Given up: its player stops before the next one
-                            // starts, and whatever it reports later is a
-                            // stale generation's.
-                            self.current = None;
-                            out.push(Command::Close(generation));
-                            out.push(Command::Report(reason::AUDIO_HARDWARE.to_owned()));
-                        }
                     }
                 }
             }
             if self.current.is_none() {
                 if let Some(job) = self.waiting.pop_front() {
                     self.generation += 1;
-                    self.current = Some((self.generation, now + self.limit));
+                    self.current = Some(self.generation);
                     out.push(Command::Start {
                         generation: self.generation,
                         job,
@@ -189,46 +155,90 @@ pub mod playback {
     /// it, so a late event of an earlier stream is that earlier generation's.
     #[derive(Clone, Debug, Default)]
     pub struct Streams {
-        /// Generation, stream and whether the engine still speaks it, newest
-        /// last.
-        known: VecDeque<(u64, u32, bool)>,
+        /// Generation and stream, newest last.
+        known: VecDeque<(u64, u32)>,
     }
 
     impl Streams {
         /// `Speak` of `generation` returned `stream`.
         pub fn started(&mut self, generation: u64, stream: u32) {
-            self.known.retain(|(_, known, _)| *known != stream);
-            self.known.push_back((generation, stream, true));
+            self.known.retain(|(_, known)| *known != stream);
+            self.known.push_back((generation, stream));
             if self.known.len() > REMEMBERED {
                 self.known.pop_front();
             }
         }
 
-        /// The end of `stream` (`SPEI_END_INPUT_STREAM`): the generation it
-        /// belongs to, which no longer speaks.
-        pub fn ended(&mut self, stream: u32) -> Option<u64> {
-            let entry = self
-                .known
-                .iter_mut()
-                .find(|(_, known, _)| *known == stream)?;
-            entry.2 = false;
-            Some(entry.0)
+        /// The generation `stream` belongs to (`SPEI_END_INPUT_STREAM` names
+        /// the stream).
+        pub fn generation(&self, stream: u32) -> Option<u64> {
+            self.known
+                .iter()
+                .find(|(_, known)| *known == stream)
+                .map(|(generation, _)| *generation)
         }
+    }
+}
 
-        /// Whether `generation` still speaks, so that closing it has to
-        /// purge the engine; it speaks no longer afterwards.
-        pub fn close(&mut self, generation: u64) -> bool {
-            match self
-                .known
-                .iter_mut()
-                .find(|(known, _, speaking)| *known == generation && *speaking)
-            {
-                Some(entry) => {
-                    entry.2 = false;
-                    true
-                }
-                None => false,
+/// Reading a SAPI token enumeration (`IEnumSpObjectTokens`), apart from COM so
+/// that its end and its failures can be told apart in tests.
+pub mod tokens {
+    /// One enumeration: its count and the tokens one by one.
+    pub trait Enumeration {
+        type Token;
+        /// `GetCount`.
+        fn count(&mut self) -> Result<u32, String>;
+        /// `Next(1, …)`: a token, `None` once the enumeration is exhausted
+        /// (`S_FALSE`, nothing fetched), or the failure.
+        fn next(&mut self) -> Result<Option<Self::Token>, String>;
+    }
+
+    /// The tokens read and, if reading stopped on a failure, that failure.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Read<T> {
+        pub tokens: Vec<T>,
+        pub error: Option<String>,
+    }
+
+    impl<T> Read<T> {
+        /// Every token, or the failure that cut the list short.
+        pub fn complete(self) -> Result<Vec<T>, String> {
+            match self.error {
+                None => Ok(self.tokens),
+                Some(error) => Err(error),
             }
+        }
+    }
+
+    /// Chromium's `GetVoices` loop: `GetCount`, then `Next` that many times,
+    /// stopping early when the enumeration is exhausted. A failure stops the
+    /// reading and is kept with the tokens read before it.
+    pub fn read<E: Enumeration>(enumeration: &mut E) -> Read<E::Token> {
+        let count = match enumeration.count() {
+            Ok(count) => count,
+            Err(error) => {
+                return Read {
+                    tokens: Vec::new(),
+                    error: Some(error),
+                }
+            }
+        };
+        let mut tokens = Vec::new();
+        for _ in 0..count {
+            match enumeration.next() {
+                Ok(Some(token)) => tokens.push(token),
+                Ok(None) => break,
+                Err(error) => {
+                    return Read {
+                        tokens,
+                        error: Some(error),
+                    }
+                }
+            }
+        }
+        Read {
+            tokens,
+            error: None,
         }
     }
 }
@@ -484,7 +494,6 @@ pub fn selftest() -> Result<Selftest, String> {
 mod win {
     use std::collections::VecDeque;
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
 
     use companion_core::overlay::callouts::{app_locale, lang_tag, matching_voice, speech_text};
     use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
@@ -496,22 +505,43 @@ mod win {
     use windows::Win32::Media::Speech::{
         IEnumSpObjectTokens, ISpObjectToken, ISpObjectTokenCategory, ISpStream, ISpVoice,
         SpObjectTokenCategory, SpStream, SpVoice, SPCAT_VOICES, SPEI_END_INPUT_STREAM,
-        SPEI_RESERVED1, SPEI_RESERVED2, SPEVENT, SPF_ASYNC, SPF_DEFAULT, SPF_PURGEBEFORESPEAK,
+        SPEI_RESERVED1, SPEI_RESERVED2, SPEVENT, SPF_ASYNC, SPF_DEFAULT,
     };
     use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
-        STREAM_SEEK_END,
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+        COINIT_MULTITHREADED, STREAM_SEEK_END,
     };
-    use windows::Win32::System::Threading::WaitForSingleObject;
+    use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
 
     use super::playback::{Command, Input, Job, Queue, Streams};
     use super::sapi::{self, Token, Voice};
+    use super::tokens::{self, Enumeration, Read};
     use super::{locale_name, reason, ErrorSink, Selftest, SelftestReport, Speaker};
 
-    /// Longer than any callout takes; an utterance whose end has not come by
-    /// then is given up.
-    const PLAYBACK_LIMIT: Duration = Duration::from_secs(30);
+    /// COM on this thread, in the multithreaded apartment as Chromium keeps
+    /// its ISpVoice ("lives within the COM MTA apartment"). Every successful
+    /// `CoInitializeEx`, `S_FALSE` included, is balanced by one
+    /// `CoUninitialize` when the guard drops; whatever holds a COM interface
+    /// must drop before it (the guard is the last field of its owner and the
+    /// first local of its function).
+    struct Com(std::marker::PhantomData<*const ()>);
+
+    impl Com {
+        fn init() -> windows::core::Result<Self> {
+            // SAFETY: plain COM initialization of the calling thread.
+            unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+            Ok(Self(std::marker::PhantomData))
+        }
+    }
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            // SAFETY: balances the successful CoInitializeEx of `init`; the
+            // guard is not Send, so this runs on the same thread.
+            unsafe { CoUninitialize() };
+        }
+    }
 
     /// The voice tokens of the OneCore voices, which Chromium lists in
     /// place of the classic SAPI ones whenever this category opens
@@ -574,44 +604,38 @@ mod win {
     }
 
     /// The speech thread. Idle, it sleeps until `say` queues something.
-    /// While an utterance runs it waits on SAPI's Win32 notify event (set
-    /// when an event is queued; no window and no message pump needed) until
-    /// the utterance's limit, then hands the queue the ends SAPI reported,
-    /// mapped from stream to generation, everything `say` queued meanwhile,
-    /// and the clock.
+    /// While an utterance speaks it waits on SAPI's Win32 notify event (set
+    /// when an event is queued; no window and no message pump needed) for as
+    /// long as it takes, then hands the queue the ends SAPI reported, mapped
+    /// from stream to generation, and everything `say` queued meanwhile.
     fn run(mut engine: Engine, received: &mpsc::Receiver<Input>, errors: &ErrorSink) {
-        let start = Instant::now();
-        let mut queue = Queue::new(PLAYBACK_LIMIT);
+        let mut queue = Queue::new();
         let mut streams = Streams::default();
         loop {
             let mut inputs = VecDeque::new();
-            match queue.deadline() {
-                None => match received.recv() {
+            if queue.current().is_none() {
+                match received.recv() {
                     Ok(input) => inputs.push_back(input),
                     Err(_) => return,
-                },
-                Some(deadline) => {
-                    let wait = deadline.saturating_sub(start.elapsed());
-                    let millis = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
-                    // SAFETY: the handle belongs to the voice, which outlives the wait.
-                    unsafe { WaitForSingleObject(engine.notify, millis) };
-                    for stream in engine.ended_streams() {
-                        if let Some(generation) = streams.ended(stream) {
-                            inputs.push_back(Input::Ended(generation));
-                        }
+                }
+            } else {
+                // SAFETY: the handle belongs to the voice, which outlives the wait.
+                unsafe { WaitForSingleObject(engine.notify, INFINITE) };
+                for stream in engine.ended_streams() {
+                    if let Some(generation) = streams.generation(stream) {
+                        inputs.push_back(Input::Ended(generation));
                     }
-                    loop {
-                        match received.try_recv() {
-                            Ok(input) => inputs.push_back(input),
-                            Err(mpsc::TryRecvError::Empty) => break,
-                            Err(mpsc::TryRecvError::Disconnected) => return,
-                        }
+                }
+                loop {
+                    match received.try_recv() {
+                        Ok(input) => inputs.push_back(input),
+                        Err(mpsc::TryRecvError::Empty) => break,
+                        Err(mpsc::TryRecvError::Disconnected) => return,
                     }
-                    inputs.push_back(Input::Tick);
                 }
             }
             while let Some(input) = inputs.pop_front() {
-                for command in queue.handle(input, start.elapsed()) {
+                for command in queue.handle(input) {
                     match command {
                         Command::Start { generation, job } => match engine.speak(&job) {
                             Ok(stream) => streams.started(generation, stream),
@@ -620,11 +644,6 @@ mod win {
                                 reason::SYNTHESIS_FAILED.to_owned(),
                             )),
                         },
-                        Command::Close(generation) => {
-                            if streams.close(generation) {
-                                engine.purge();
-                            }
-                        }
                         Command::Report(why) => errors(why),
                     }
                 }
@@ -643,14 +662,13 @@ mod win {
         app_locale: String,
         /// The voice set last (`last_voice_name_`).
         last_voice: String,
+        /// Last: the interfaces above are released before COM is.
+        _com: Com,
     }
 
     impl Engine {
         fn new() -> windows::core::Result<Self> {
-            // Chromium keeps its ISpVoice in the COM MTA (its thread pool),
-            // never on an STA thread.
-            // SAFETY: called once on this thread before any COM use.
-            unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+            let com = Com::init()?;
             let voice = create_voice()?;
             let end = spfei(SPEI_END_INPUT_STREAM.0);
             // SAFETY: plain COM calls on the voice this thread created.
@@ -659,7 +677,16 @@ mod win {
                 voice.SetNotifyWin32Event()?;
                 voice.GetNotifyEventHandle()
             };
-            let (tokens, listed) = voice_tokens().unwrap_or_default();
+            // Chromium's GetVoices keeps the voices read before a failing
+            // `Next`; so does the speaker (the self-test does not).
+            let read = voice_tokens().unwrap_or(Read {
+                tokens: Vec::new(),
+                error: None,
+            });
+            if let Some(error) = &read.error {
+                eprintln!("speech voices listed in part: {error}");
+            }
+            let (tokens, listed): (Vec<_>, Vec<_>) = read.tokens.into_iter().unzip();
             let voices = sapi::voices(&listed, locale_of);
             Ok(Self {
                 voice,
@@ -669,6 +696,7 @@ mod win {
                 voices,
                 app_locale: app_locale(user_ui_language().as_deref()),
                 last_voice: String::new(),
+                _com: com,
             })
         }
 
@@ -698,16 +726,6 @@ mod win {
             }
             .map(|()| stream)
             .map_err(|_| ())
-        }
-
-        /// Stops what the voice still speaks (`StopSpeaking`: `Speak(nullptr,
-        /// SPF_PURGEBEFORESPEAK, nullptr)`).
-        fn purge(&self) {
-            // SAFETY: a null text with the purge flag is SAPI's stop.
-            let _ = unsafe {
-                self.voice
-                    .Speak(PCWSTR::null(), SPF_PURGEBEFORESPEAK.0 as u32, None)
-            };
         }
 
         /// The streams whose end SAPI queued since the last call.
@@ -774,30 +792,52 @@ mod win {
         speech.text
     }
 
-    /// `GetVoiceTokens`: the OneCore category if it opens, else
-    /// `SPCAT_VOICES`; every token with what `GetVoices` reads of it.
-    /// `Err` when neither category opens.
-    fn voice_tokens() -> windows::core::Result<(Vec<ISpObjectToken>, Vec<Token>)> {
-        let all = enum_tokens(ONECORE_VOICES).or_else(|_| enum_tokens(SPCAT_VOICES))?;
-        let mut count = 0u32;
-        // SAFETY: the count is written once.
-        unsafe { all.GetCount(&mut count)? };
-        let mut tokens = Vec::new();
-        let mut listed = Vec::new();
-        for _ in 0..count {
-            let mut token = None;
-            // SAFETY: one token into one slot.
-            if unsafe { all.Next(1, &mut token, None) }.is_err() {
-                break;
-            }
-            let Some(token) = token else { break };
-            listed.push(Token {
-                description: description(&token),
-                language: language(&token),
-            });
-            tokens.push(token);
+    /// `IEnumSpObjectTokens` as a [`tokens::Enumeration`].
+    struct SapiTokens(IEnumSpObjectTokens);
+
+    impl Enumeration for SapiTokens {
+        type Token = ISpObjectToken;
+
+        fn count(&mut self) -> Result<u32, String> {
+            let mut count = 0u32;
+            // SAFETY: the count is written once.
+            unsafe { self.0.GetCount(&mut count) }.map_err(|error| error.message())?;
+            Ok(count)
         }
-        Ok((tokens, listed))
+
+        fn next(&mut self) -> Result<Option<ISpObjectToken>, String> {
+            let mut token = None;
+            let mut fetched = 0u32;
+            // SAFETY: one token into one slot; `S_FALSE` (exhausted) is a
+            // success with nothing fetched, every failure an error.
+            unsafe { self.0.Next(1, &mut token, Some(&raw mut fetched)) }
+                .map_err(|error| error.message())?;
+            Ok(token.filter(|_| fetched == 1))
+        }
+    }
+
+    /// `GetVoiceTokens`: the OneCore category if it opens, else
+    /// `SPCAT_VOICES`; every token read with what `GetVoices` reads of it.
+    /// `Err` when neither category opens.
+    fn voice_tokens() -> Result<Read<(ISpObjectToken, Token)>, String> {
+        let all = enum_tokens(ONECORE_VOICES)
+            .or_else(|_| enum_tokens(SPCAT_VOICES))
+            .map_err(|error| error.message())?;
+        let read = tokens::read(&mut SapiTokens(all));
+        Ok(Read {
+            tokens: read
+                .tokens
+                .into_iter()
+                .map(|token| {
+                    let listed = Token {
+                        description: description(&token),
+                        language: language(&token),
+                    };
+                    (token, listed)
+                })
+                .collect(),
+            error: read.error,
+        })
     }
 
     /// `SpEnumTokens`: the tokens of a category.
@@ -888,25 +928,28 @@ mod win {
         tokens: Vec<ISpObjectToken>,
         listed: Vec<Token>,
         voices: Vec<Voice>,
+        /// Last: the interfaces above are released before COM is.
+        _com: Com,
     }
 
     pub fn selftest() -> Result<Selftest, String> {
         let message = |error: windows::core::Error| error.message();
         super::selftest_with(
             || {
-                // SAFETY: called once on this thread before any COM use.
-                unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
-                    .ok()
-                    .map_err(message)?;
+                let com = Com::init().map_err(message)?;
                 Ok(Probe {
                     voice: create_voice().map_err(message)?,
                     tokens: Vec::new(),
                     listed: Vec::new(),
                     voices: Vec::new(),
+                    _com: com,
                 })
             },
+            // A list cut short by a failing `Next` is an error here, never an
+            // empty or partial list that skips or passes.
             |probe| {
-                let (tokens, listed) = voice_tokens().map_err(message)?;
+                let (tokens, listed): (Vec<_>, Vec<_>) =
+                    voice_tokens()?.complete()?.into_iter().unzip();
                 probe.voices = sapi::voices(&listed, locale_of);
                 probe.tokens = tokens;
                 probe.listed = listed;
@@ -914,10 +957,11 @@ mod win {
             },
             |probe| {
                 let Probe {
-                    voice,
-                    tokens,
-                    listed,
-                    voices,
+                    ref voice,
+                    ref tokens,
+                    ref listed,
+                    ref voices,
+                    ..
                 } = probe;
                 let app_locale = app_locale(user_ui_language().as_deref());
                 let lang = lang_tag("en");
@@ -938,10 +982,10 @@ mod win {
                 };
                 let mut last_voice = String::new();
                 let speech = prepare(
-                    &voice,
-                    &tokens,
-                    &listed,
-                    &voices,
+                    voice,
+                    tokens,
+                    listed,
+                    voices,
                     &app_locale,
                     &mut last_voice,
                     &text,

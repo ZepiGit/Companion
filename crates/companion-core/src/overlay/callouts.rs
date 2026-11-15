@@ -670,20 +670,18 @@ fn match_level(voice: Option<&(String, String)>, target: Option<&(String, String
 
 /// Chromium's last resort when no application locale resolves
 /// (`GetApplicationLocaleInternal` in ui/base/l10n/l10n_util.cc).
-pub const FALLBACK_APP_LOCALE: &str = "en-US";
+pub const FALLBACK_APP_LOCALE: &str = super::app_locale::FALLBACK;
 
 /// The application locale the WebView scored voices with. The shell handed
 /// WebView2 the user's default UI language as its `Language` (wry
 /// `src/webview2/mod.rs`: `LCIDToLocaleName(GetUserDefaultUILanguage(),
-/// LOCALE_ALLOW_NEUTRAL_NAMES)`), which Chromium takes as its application
-/// locale. `looked_up` is that name; a lookup that failed, or gave nothing
-/// that reads as a language tag, leaves Chromium's own fallback.
+/// LOCALE_ALLOW_NEUTRAL_NAMES)`), and Chromium resolved it to one of the
+/// locales it ships (`l10n_util::GetApplicationLocale`, see
+/// [`super::app_locale`]): `en-AU` is `en-GB`, `es-MX` is `es-419`, `de-DE`
+/// is `de`. `looked_up` is that name; a lookup that failed, or a name that
+/// resolves to nothing, leaves Chromium's own fallback.
 pub fn app_locale(looked_up: Option<&str>) -> String {
-    looked_up
-        .map(str::trim)
-        .filter(|name| language_tag(name).is_some())
-        .unwrap_or(FALLBACK_APP_LOCALE)
-        .to_owned()
+    super::app_locale::application_locale(super::app_locale::windows(), looked_up)
 }
 
 /// The voice the WebView speaks an utterance in `lang` with: an index into

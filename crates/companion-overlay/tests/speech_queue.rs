@@ -1,19 +1,17 @@
-//! The speech thread without an engine: one utterance at a time, every
-//! report tagged with its generation (SAPI's stream numbers mapped back to
-//! generations), a report of a given-up or finished generation changing
-//! nothing; what SAPI is given for an utterance and which voices it lists, as
+//! The speech thread without an engine: one utterance at a time, each
+//! running until the engine ends it, every report tagged with its generation
+//! (SAPI's stream numbers mapped back to generations), a report of an older
+//! generation changing nothing; reading a token enumeration, whose end is no
+//! failure and whose failure is no end; what SAPI is given for an utterance and which voices it lists, as
 //! Chromium's tts_win.cc does it; and the self-test's decision between a
 //! synthesized callout, a machine without voices and a failure.
 
-use std::time::Duration;
-
 use companion_overlay::speech::playback::{Command, Input, Job, Queue, Streams};
 use companion_overlay::speech::sapi::{self, Token, Voice};
+use companion_overlay::speech::tokens::{self, Enumeration, Read};
 use companion_overlay::speech::{
     locale_name, selftest_output, selftest_with, Selftest, SelftestReport,
 };
-
-const LIMIT: Duration = Duration::from_secs(30);
 
 fn job(text: &str) -> Job {
     Job {
@@ -30,102 +28,75 @@ fn start(generation: u64, text: &str) -> Command {
     }
 }
 
-fn at(seconds: u64) -> Duration {
-    Duration::from_secs(seconds)
-}
-
 #[test]
 fn utterances_play_one_after_the_other_in_the_order_they_came() {
-    let mut queue = Queue::new(LIMIT);
-    assert_eq!(
-        queue.handle(Input::Say(job("A")), at(0)),
-        vec![start(1, "A")]
-    );
-    assert_eq!(queue.handle(Input::Say(job("B")), at(1)), vec![], "B waits");
-    assert_eq!(queue.handle(Input::Say(job("C")), at(1)), vec![]);
-    assert_eq!(
-        queue.handle(Input::Ended(1), at(3)),
-        vec![Command::Close(1), start(2, "B")]
-    );
-    assert_eq!(
-        queue.handle(Input::Ended(2), at(5)),
-        vec![Command::Close(2), start(3, "C")]
-    );
-    assert_eq!(
-        queue.handle(Input::Ended(3), at(7)),
-        vec![Command::Close(3)]
-    );
+    let mut queue = Queue::new();
+    assert_eq!(queue.handle(Input::Say(job("A"))), vec![start(1, "A")]);
+    assert_eq!(queue.handle(Input::Say(job("B"))), vec![], "B waits");
+    assert_eq!(queue.handle(Input::Say(job("C"))), vec![]);
+    assert_eq!(queue.handle(Input::Ended(1)), vec![start(2, "B")]);
+    assert_eq!(queue.handle(Input::Ended(2)), vec![start(3, "C")]);
+    assert_eq!(queue.handle(Input::Ended(3)), vec![]);
     assert_eq!(queue.current(), None);
-    assert_eq!(queue.deadline(), None);
 }
 
 #[test]
-fn a_late_completion_of_a_given_up_utterance_cannot_end_the_next() {
-    let mut queue = Queue::new(LIMIT);
-    queue.handle(Input::Say(job("A")), at(0));
-    queue.handle(Input::Say(job("B")), at(1));
-    // A reports nothing within its limit: it is stopped, reported, B starts.
-    assert_eq!(queue.handle(Input::Tick, at(29)), vec![], "not yet");
+fn an_utterance_still_speaking_long_after_it_started_stays_current() {
+    // There is no clock in the queue: however long the engine speaks, only
+    // its end lets the next one start, and nothing reports an error.
+    let mut queue = Queue::new();
+    queue.handle(Input::Say(job("A")));
+    for _ in 0..100 {
+        assert_eq!(queue.handle(Input::Say(job("later"))), vec![]);
+    }
+    assert_eq!(queue.current(), Some(1), "A runs past any 30 s");
+    let next = queue.handle(Input::Ended(1));
     assert_eq!(
-        queue.handle(Input::Tick, at(30)),
-        vec![
-            Command::Close(1),
-            Command::Report("audio-hardware".to_owned()),
-            start(2, "B"),
-        ]
+        next,
+        vec![start(2, "later")],
+        "the next starts only at A's end"
     );
-    // A's player reports after all: B stays current until its own end.
-    assert_eq!(queue.handle(Input::Ended(1), at(31)), vec![]);
+}
+
+#[test]
+fn a_late_end_of_an_older_generation_is_ignored() {
+    let mut queue = Queue::new();
+    queue.handle(Input::Say(job("A")));
+    queue.handle(Input::Say(job("B")));
+    queue.handle(Input::Ended(1));
     assert_eq!(queue.current(), Some(2));
+    // A's end reported again, or its failure: B stays current.
+    assert_eq!(queue.handle(Input::Ended(1)), vec![]);
     assert_eq!(
-        queue.handle(Input::Failed(1, "audio-hardware".to_owned()), at(31)),
+        queue.handle(Input::Failed(1, "synthesis-failed".to_owned())),
         vec![],
         "A's failure is not B's"
     );
     assert_eq!(queue.current(), Some(2));
-    assert_eq!(
-        queue.deadline(),
-        Some(at(60)),
-        "B's limit counts from its start"
-    );
-    assert_eq!(
-        queue.handle(Input::Ended(2), at(33)),
-        vec![Command::Close(2)]
-    );
-}
-
-#[test]
-fn a_completion_reported_twice_starts_nothing_twice() {
-    let mut queue = Queue::new(LIMIT);
-    queue.handle(Input::Say(job("A")), at(0));
-    queue.handle(Input::Say(job("B")), at(0));
-    queue.handle(Input::Ended(1), at(2));
-    assert_eq!(queue.handle(Input::Ended(1), at(2)), vec![]);
-    assert_eq!(queue.current(), Some(2));
+    assert_eq!(queue.handle(Input::Ended(2)), vec![]);
+    assert_eq!(queue.current(), None);
 }
 
 #[test]
 fn a_failure_of_the_current_utterance_is_reported_and_the_next_one_starts() {
-    let mut queue = Queue::new(LIMIT);
-    queue.handle(Input::Say(job("A")), at(0));
-    queue.handle(Input::Say(job("B")), at(0));
+    let mut queue = Queue::new();
+    queue.handle(Input::Say(job("A")));
+    queue.handle(Input::Say(job("B")));
     assert_eq!(
-        queue.handle(Input::Failed(1, "synthesis-failed".to_owned()), at(0)),
+        queue.handle(Input::Failed(1, "synthesis-failed".to_owned())),
         vec![
-            Command::Close(1),
             Command::Report("synthesis-failed".to_owned()),
-            start(2, "B"),
+            start(2, "B")
         ]
     );
 }
 
 #[test]
 fn a_report_of_a_generation_that_never_played_changes_nothing() {
-    let mut queue = Queue::new(LIMIT);
-    assert_eq!(queue.handle(Input::Ended(7), at(0)), vec![]);
-    assert_eq!(queue.handle(Input::Tick, at(100)), vec![]);
-    queue.handle(Input::Say(job("A")), at(0));
-    assert_eq!(queue.handle(Input::Ended(2), at(1)), vec![]);
+    let mut queue = Queue::new();
+    assert_eq!(queue.handle(Input::Ended(7)), vec![]);
+    queue.handle(Input::Say(job("A")));
+    assert_eq!(queue.handle(Input::Ended(2)), vec![]);
     assert_eq!(queue.current(), Some(1));
 }
 
@@ -235,44 +206,145 @@ fn a_failed_conversion_reads_as_no_locale() {
 
 #[test]
 fn a_late_end_of_an_earlier_stream_maps_to_its_own_generation() {
-    let mut queue = Queue::new(LIMIT);
+    let mut queue = Queue::new();
     let mut streams = Streams::default();
-    queue.handle(Input::Say(job("A")), at(0));
+    queue.handle(Input::Say(job("A")));
     streams.started(1, 7);
-    queue.handle(Input::Say(job("B")), at(1));
-    // A is given up: the engine is purged, B speaks as stream 8.
-    let given_up = queue.handle(Input::Tick, at(30));
-    assert_eq!(given_up[0], Command::Close(1));
-    assert!(streams.close(1), "A still spoke, so closing purges");
+    queue.handle(Input::Say(job("B")));
+    let own = streams.generation(7).expect("A's stream");
+    assert_eq!(queue.handle(Input::Ended(own)), vec![start(2, "B")]);
     streams.started(2, 8);
-    // SAPI reports A's end only now: it is A's generation, which the queue ignores.
-    let late = streams.ended(7).expect("a known stream");
+    // SAPI reports stream 7's end once more: it is A's generation, which
+    // the queue ignores.
+    let late = streams.generation(7).expect("a known stream");
     assert_eq!(late, 1);
-    assert_eq!(queue.handle(Input::Ended(late), at(31)), vec![]);
+    assert_eq!(queue.handle(Input::Ended(late)), vec![]);
     assert_eq!(queue.current(), Some(2));
-    // B's own end ends B, and closing it purges nothing.
-    let own = streams.ended(8).expect("B's stream");
-    assert_eq!(
-        queue.handle(Input::Ended(own), at(33)),
-        vec![Command::Close(2)]
-    );
-    assert!(!streams.close(2), "B already ended");
+    let own = streams.generation(8).expect("B's stream");
+    assert_eq!(queue.handle(Input::Ended(own)), vec![]);
+    assert_eq!(queue.current(), None);
 }
 
 #[test]
 fn an_unknown_stream_maps_to_no_generation() {
     let mut streams = Streams::default();
-    assert_eq!(streams.ended(3), None);
+    assert_eq!(streams.generation(3), None);
     streams.started(1, 3);
-    assert!(!streams.close(2));
     for generation in 2..=20 {
         streams.started(generation, 100 + generation as u32);
     }
     assert_eq!(
-        streams.ended(3),
+        streams.generation(3),
         None,
         "forgotten after sixteen newer streams"
     );
+    streams.started(21, 3);
+    assert_eq!(
+        streams.generation(3),
+        Some(21),
+        "a reused number is the newer generation's"
+    );
+}
+
+// Reading a token enumeration.
+
+/// An enumeration of `count` tokens whose `Next` answers as scripted.
+struct Scripted {
+    count: Result<u32, String>,
+    answers: Vec<Result<Option<&'static str>, String>>,
+}
+
+impl Enumeration for Scripted {
+    type Token = &'static str;
+
+    fn count(&mut self) -> Result<u32, String> {
+        self.count.clone()
+    }
+
+    fn next(&mut self) -> Result<Option<&'static str>, String> {
+        if self.answers.is_empty() {
+            return Ok(None);
+        }
+        self.answers.remove(0)
+    }
+}
+
+fn scripted(count: u32, answers: Vec<Result<Option<&'static str>, String>>) -> Scripted {
+    Scripted {
+        count: Ok(count),
+        answers,
+    }
+}
+
+#[test]
+fn every_token_is_read_and_exhaustion_is_no_failure() {
+    let mut all = scripted(2, vec![Ok(Some("David")), Ok(Some("Zira"))]);
+    assert_eq!(
+        tokens::read(&mut all),
+        Read {
+            tokens: vec!["David", "Zira"],
+            error: None
+        }
+    );
+    // Fewer than counted: S_FALSE ends the list, as in Chromium's loop.
+    let mut short = scripted(3, vec![Ok(Some("David")), Ok(None)]);
+    assert_eq!(tokens::read(&mut short).complete(), Ok(vec!["David"]));
+    let mut empty = scripted(0, vec![]);
+    assert_eq!(tokens::read(&mut empty).complete(), Ok(vec![]));
+}
+
+#[test]
+fn a_failing_next_is_an_error_not_a_shorter_list() {
+    let failure = || Err("0x80004005".to_owned());
+    let mut first = scripted(2, vec![failure()]);
+    let read = tokens::read(&mut first);
+    assert_eq!(read.tokens, Vec::<&str>::new());
+    assert_eq!(read.clone().complete(), Err("0x80004005".to_owned()));
+    let mut partial = scripted(3, vec![Ok(Some("David")), failure()]);
+    let read = tokens::read(&mut partial);
+    assert_eq!(read.tokens, vec!["David"], "the speaker keeps what it read");
+    assert_eq!(read.complete(), Err("0x80004005".to_owned()));
+    let mut count = Scripted {
+        count: Err("no count".to_owned()),
+        answers: vec![],
+    };
+    assert_eq!(
+        tokens::read(&mut count).complete(),
+        Err("no count".to_owned())
+    );
+}
+
+#[test]
+fn a_failing_enumeration_fails_the_selftest_and_never_skips_it() {
+    let failure = || Err("0x80004005".to_owned());
+    for answers in [vec![failure()], vec![Ok(Some("David")), failure()]] {
+        let mut enumeration = scripted(2, answers);
+        let result = selftest_with(
+            || Ok(()),
+            |_| {
+                tokens::read(&mut enumeration)
+                    .complete()
+                    .map(|voices| voices.len())
+            },
+            |_| Ok(report(4096)),
+        );
+        assert_eq!(result, Err("0x80004005".to_owned()));
+        let (lines, code) = selftest_output(result);
+        assert_eq!(code, 1);
+        assert!(lines.iter().all(|line| !line.starts_with("skipped")));
+    }
+    // Only a list that is positively empty skips.
+    let mut nothing = scripted(0, vec![]);
+    let result = selftest_with(
+        || Ok(()),
+        |_| {
+            tokens::read(&mut nothing)
+                .complete()
+                .map(|voices| voices.len())
+        },
+        |_| panic!("nothing to synthesize with"),
+    );
+    assert_eq!(selftest_output(result).1, 0);
 }
 
 // The pure side of SAPI as Chromium drives it.

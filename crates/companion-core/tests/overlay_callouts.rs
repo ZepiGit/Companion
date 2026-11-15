@@ -257,9 +257,11 @@ fn the_first_of_equal_voices_wins_and_tags_compare_without_case_or_script() {
 
 #[test]
 fn the_application_locale_is_the_user_default_ui_language() {
-    assert_eq!(app_locale(Some("de-DE")), "de-DE");
+    // Resolved to the locale the WebView ships, as Chromium does.
+    assert_eq!(app_locale(Some("de-DE")), "de");
     assert_eq!(app_locale(Some("fr")), "fr");
-    assert_eq!(app_locale(Some(" es-MX ")), "es-MX");
+    assert_eq!(app_locale(Some(" es-MX ")), "es-419");
+    assert_eq!(app_locale(Some("en-AU")), "en-GB");
 }
 
 #[test]
@@ -303,4 +305,20 @@ fn an_unavailable_lookup_scores_with_en_us_and_not_with_nothing() {
     // Two equal voices for the utterance: the fallback decides between regions.
     let english = ["en-GB", "en-US"];
     assert_eq!(matching_voice("en", &app_locale(None), &english), Some(1));
+}
+
+#[test]
+fn a_french_callout_without_a_french_voice_on_an_australian_system_takes_the_british_voice() {
+    // Chromium resolves the UI language en-AU to the shipped en-GB, which
+    // then outscores the Australian voice.
+    let voices = ["en-AU", "en-GB"];
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("en-AU")), &voices),
+        Some(1)
+    );
+    assert_eq!(
+        matching_voice("fr-FR", "en-AU", &voices),
+        Some(0),
+        "the raw name would pick en-AU"
+    );
 }
