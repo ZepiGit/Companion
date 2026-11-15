@@ -15,6 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use common::{overlay_element, overlay_token};
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
@@ -24,7 +26,7 @@ use companion_overlay::app::{receive_event, OverlayApp, Shell};
 use companion_overlay::panels::augment_badges;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
-use companion_overlay::theme::{css_color, install_fonts, Theme};
+use companion_overlay::theme::{css_color, Theme};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
@@ -39,7 +41,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The `augment-selection` event of the preview scenario `ingame-augment-choice`:
@@ -1587,6 +1589,20 @@ fn the_texts_follow_the_ui_language_and_only_a_language_code_counts() {
     regional.offer(revision(3));
     regional.frame();
     regional.harness.get_by_label("General");
+}
+
+#[test]
+fn the_plates_paint_their_korean_texts() {
+    // The Hangul words of the badges reach a face behind the plate's
+    // monospace instead of a missing glyph (`overlay.augments.*` of
+    // ui/i18n.js).
+    let _hangul = hangul_font::enable();
+    let mut korean = Rig::with_prefs(egui::vec2(1920.0, 1080.0), 1.0, &[("uiLang_v1", "ko")]);
+    korean.offer(revision(3));
+    korean.frame();
+    assert_eq!(korean.harness.query_all_by_label("선택률 9.59%").count(), 2);
+    korean.harness.get_by_label("모드 기준");
+    assert!(korean.harness.query_by_label("General").is_none());
 }
 
 #[test]

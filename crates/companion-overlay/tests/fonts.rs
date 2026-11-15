@@ -4,13 +4,18 @@
 //! from the source tree sneaking back in fails the source guard below even
 //! when the folder is present.
 
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
+
 use std::path::PathBuf;
 
 use companion_overlay::theme::{
-    bundled_font_files, has_bold, install_overlay_fonts, BOLD_FAMILY, CSS_MONO_FAMILY, FONT_LICENSE,
+    bundled_font_files, has_bold, install_overlay_fonts, install_overlay_fonts_from, SystemFaces,
+    BOLD_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY, FONT_LICENSE,
 };
 use egui::FontFamily;
 use egui_kittest::Harness;
+use hangul_font::hangul_test_font;
 
 /// TrueType outlines start with the sfnt version 1.0.
 const TRUETYPE_MAGIC: [u8; 4] = [0x00, 0x01, 0x00, 0x00];
@@ -100,6 +105,157 @@ fn the_bold_family_exists_after_the_install() {
     });
     harness.run();
     assert!(seen.get());
+}
+
+/// The families that draw plain text and those that draw bold text; Hangul
+/// follows each group's own face.
+const REGULAR_FAMILIES: [&str; 3] = ["Monospace", "Proportional", CSS_MONO_FAMILY];
+const BOLD_FAMILIES: [&str; 3] = [BOLD_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_SANS_BOLD_FAMILY];
+
+fn family_of(name: &str) -> FontFamily {
+    match name {
+        "Monospace" => FontFamily::Monospace,
+        "Proportional" => FontFamily::Proportional,
+        other => FontFamily::Name(other.into()),
+    }
+}
+
+/// What the install of `faces` left in a context: the definitions and the
+/// width of one Hangul syllable and of a digit string in every family.
+struct Installed {
+    definitions: egui::FontDefinitions,
+    hangul_widths: Vec<(&'static str, f32)>,
+    digit_widths: Vec<(&'static str, f32)>,
+}
+
+fn installed_with(faces: SystemFaces) -> Installed {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let out = std::rc::Rc::clone(&seen);
+    let mut faces = Some(faces);
+    // The harness panics on a character no face can draw; the process itself
+    // draws a box for it (the context's default policy), which is what the
+    // machines without Malgun Gothic get and what the widths below measure.
+    let mut harness = Harness::builder()
+        .allow_missing_glyphs()
+        .build_ui(move |ui| {
+            if let Some(faces) = faces.take() {
+                install_overlay_fonts_from(ui.ctx(), None, faces);
+                return;
+            }
+            let measure = |text: &str, name: &str| {
+                ui.painter()
+                    .layout_no_wrap(
+                        text.to_owned(),
+                        egui::FontId::new(18.0, family_of(name)),
+                        egui::Color32::WHITE,
+                    )
+                    .size()
+                    .x
+            };
+            let names: Vec<&'static str> =
+                REGULAR_FAMILIES.into_iter().chain(BOLD_FAMILIES).collect();
+            *out.borrow_mut() = Some(Installed {
+                definitions: ui.ctx().fonts(|fonts| fonts.definitions().clone()),
+                hangul_widths: names.iter().map(|n| (*n, measure("적", n))).collect(),
+                digit_widths: names.iter().map(|n| (*n, measure("16200", n))).collect(),
+            });
+        });
+    harness.run();
+    let installed = seen.borrow_mut().take();
+    installed.expect("a frame ran after the install")
+}
+
+fn fonts_of<'a>(installed: &'a Installed, name: &str) -> &'a [String] {
+    &installed.definitions.families[&family_of(name)]
+}
+
+#[test]
+fn the_hangul_face_is_appended_behind_every_family() {
+    let baseline = installed_with(SystemFaces::default());
+    // A trailing byte tells the bold face from the regular one; a TrueType
+    // reader ignores what lies behind its tables.
+    let mut bold = hangul_test_font();
+    bold.push(0);
+    let with = installed_with(SystemFaces {
+        hangul: Some(hangul_test_font()),
+        hangul_bold: Some(bold.clone()),
+        ..SystemFaces::default()
+    });
+    for (names, face) in [
+        (REGULAR_FAMILIES, "SystemHangul"),
+        (BOLD_FAMILIES, "SystemHangulBold"),
+    ] {
+        for name in names {
+            let mut expected = fonts_of(&baseline, name).to_vec();
+            expected.push(face.to_owned());
+            assert_eq!(fonts_of(&with, name), expected, "{name}: behind the rest");
+        }
+    }
+    let bytes =
+        |name: &str| AsRef::<[u8]>::as_ref(&*with.definitions.font_data[name].font).to_vec();
+    assert_eq!(bytes("SystemHangul"), hangul_test_font());
+    assert_eq!(bytes("SystemHangulBold"), bold);
+    // Whatever a family drew before it still draws: the face only answers
+    // for characters nothing ahead of it has.
+    assert_eq!(with.digit_widths, baseline.digit_widths);
+}
+
+#[test]
+fn every_family_paints_hangul_through_the_face_and_one_without_it_does_not() {
+    let with = installed_with(SystemFaces {
+        hangul: Some(hangul_test_font()),
+        ..SystemFaces::default()
+    });
+    // The test face is one em wide: 18 px at the size measured.
+    for (name, width) in &with.hangul_widths {
+        assert!((width - 18.0).abs() < 0.01, "{name}: {width}");
+    }
+    let without = installed_with(SystemFaces::default());
+    for (name, width) in &without.hangul_widths {
+        assert!((width - 18.0).abs() > 0.5, "{name}: {width}");
+    }
+}
+
+#[test]
+fn without_a_bold_hangul_face_the_regular_one_stands_in_for_bold() {
+    // A browser emboldens the regular face where there is no bold one; egui
+    // cannot, so the bold families take the regular file.
+    let baseline = installed_with(SystemFaces::default());
+    let with = installed_with(SystemFaces {
+        hangul: Some(hangul_test_font()),
+        ..SystemFaces::default()
+    });
+    for name in BOLD_FAMILIES {
+        let mut expected = fonts_of(&baseline, name).to_vec();
+        expected.push("SystemHangul".to_owned());
+        assert_eq!(fonts_of(&with, name), expected, "{name}");
+    }
+    assert!(!with.definitions.font_data.contains_key("SystemHangulBold"));
+}
+
+#[test]
+fn without_any_hangul_face_the_families_stay_as_they_were_and_nothing_panics() {
+    // Every machine but Windows, and a Windows without Malgun Gothic: the
+    // install finishes and the families hold no Hangul face.
+    for faces in [
+        SystemFaces::default(),
+        SystemFaces {
+            hangul: Some(Vec::new()),
+            hangul_bold: Some(Vec::new()),
+            ..SystemFaces::default()
+        },
+    ] {
+        let installed = installed_with(faces);
+        for name in REGULAR_FAMILIES.into_iter().chain(BOLD_FAMILIES) {
+            assert!(
+                !fonts_of(&installed, name)
+                    .iter()
+                    .any(|font| font.contains("Hangul")),
+                "{name}"
+            );
+        }
+        assert!(!installed.definitions.font_data.contains_key("SystemHangul"));
+    }
 }
 
 #[test]

@@ -480,14 +480,15 @@ pub fn bundled_font_files(system_mono: Option<Vec<u8>>) -> FontFiles {
 
 /// Installs every font the overlay process draws with: the embedded JetBrains
 /// Mono faces and, on Windows, Consolas from the system folder, plus the
-/// system faces of the minimap's other stacks ([`read_system_faces`]).
+/// system faces of the minimap's other stacks and the Hangul fallback
+/// ([`read_system_faces`]).
 pub fn install_overlay_fonts(ctx: &egui::Context) {
     install_overlay_fonts_from(ctx, read_system_mono(), read_system_faces());
 }
 
 /// [`install_overlay_fonts`] with the system's faces handed in: `system_mono`
-/// for `--font-mono` and `faces` for the minimap's stacks, which only Windows
-/// has, next to the embedded JetBrains Mono.
+/// for `--font-mono` and `faces` for the minimap's stacks and the Hangul
+/// fallback, which only Windows has, next to the embedded JetBrains Mono.
 pub fn install_overlay_fonts_from(
     ctx: &egui::Context,
     system_mono: Option<Vec<u8>>,
@@ -627,7 +628,65 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
             vec!["JetBrainsMono-Bold".to_owned()],
         );
     }
+    append_hangul_fallback(&mut definitions, faces.hangul, faces.hangul_bold);
     ctx.set_fonts(definitions);
+}
+
+/// Appends the Hangul face behind every family the panels draw with, after
+/// whatever each already lists. A face earlier in a family keeps every glyph
+/// it has; Hangul only reaches this one. The webview does the same for every
+/// UI language: its per-script fallback (Malgun Gothic on Windows) applies to
+/// a Korean summoner or champion name inside an English page just as it does
+/// to a Korean page, so no family is limited to the `ko` language.
+///
+/// The bold families get the bold face; without one the regular face stands
+/// in, as a browser emboldens it. With neither face (any machine but Windows)
+/// the families stay as they were and Hangul is left unpainted.
+fn append_hangul_fallback(
+    definitions: &mut egui::FontDefinitions,
+    regular: Option<Vec<u8>>,
+    bold: Option<Vec<u8>>,
+) {
+    let regular = regular.filter(|bytes| !bytes.is_empty());
+    let bold = bold.filter(|bytes| !bytes.is_empty());
+    let mut register = |name: &str, bytes: Vec<u8>| {
+        definitions.font_data.insert(
+            name.to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        name.to_owned()
+    };
+    let regular_name = regular.map(|bytes| register(SYSTEM_HANGUL, bytes));
+    let bold_name = bold
+        .map(|bytes| register(SYSTEM_HANGUL_BOLD, bytes))
+        .or_else(|| regular_name.clone());
+    for (families, face) in [
+        (
+            [
+                FontFamily::Monospace,
+                FontFamily::Proportional,
+                FontFamily::Name(CSS_MONO_FAMILY.into()),
+            ]
+            .as_slice(),
+            &regular_name,
+        ),
+        (
+            [
+                FontFamily::Name(BOLD_FAMILY.into()),
+                FontFamily::Name(CSS_MONO_BOLD_FAMILY.into()),
+                FontFamily::Name(CSS_SANS_BOLD_FAMILY.into()),
+            ]
+            .as_slice(),
+            &bold_name,
+        ),
+    ] {
+        let Some(face) = face else { continue };
+        for family in families {
+            if let Some(fonts) = definitions.families.get_mut(family) {
+                fonts.push(face.clone());
+            }
+        }
+    }
 }
 
 /// Font name of the system face inside [`CSS_MONO_FAMILY`].
@@ -635,6 +694,9 @@ const SYSTEM_MONO: &str = "SystemMono";
 /// Font names of the system faces of [`SystemFaces`].
 const SYSTEM_MONO_BOLD: &str = "SystemMonoBold";
 const SYSTEM_SANS_BOLD: &str = "SystemSansBold";
+/// Font names of the Hangul fallback faces.
+const SYSTEM_HANGUL: &str = "SystemHangul";
+const SYSTEM_HANGUL_BOLD: &str = "SystemHangulBold";
 
 /// The family of `font: 600 … Consolas, monospace` (the minimap markers and
 /// the calibration tool's heading): weight 600 picks the bold Consolas face,
@@ -667,20 +729,28 @@ fn installed_or(ctx: &egui::Context, name: &str, fallback: FontFamily) -> FontFa
     }
 }
 
-/// The system faces the webview reaches for the minimap's stacks on
-/// Windows, beyond the Consolas of `--font-mono`. Each is optional.
+/// The system faces the webview reaches for on Windows, beyond the Consolas of
+/// `--font-mono`: the minimap's stacks and the Hangul fallback. Each is
+/// optional.
 #[derive(Default)]
 pub struct SystemFaces {
     /// Consolas Bold, for weight 600 on `Consolas, monospace`.
     pub mono_bold: Option<Vec<u8>>,
     /// The bold sans-serif face behind `Roboto, sans-serif`.
     pub sans_bold: Option<Vec<u8>>,
+    /// Malgun Gothic: the face the webview falls back to for Hangul on
+    /// Windows, appended behind every family.
+    pub hangul: Option<Vec<u8>>,
+    /// Malgun Gothic Bold, behind the bold families.
+    pub hangul_bold: Option<Vec<u8>>,
 }
 
 /// Where those faces live, in the order the webview would take them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemFacePaths {
     pub mono_bold: std::path::PathBuf,
+    pub hangul: std::path::PathBuf,
+    pub hangul_bold: std::path::PathBuf,
     /// Roboto Bold installed for everyone or for the user, then Arial Bold.
     pub sans_bold: Vec<std::path::PathBuf>,
 }
@@ -708,6 +778,8 @@ pub fn system_face_paths(
     sans_bold.push(fonts.join("arialbd.ttf"));
     SystemFacePaths {
         mono_bold: fonts.join("consolab.ttf"),
+        hangul: fonts.join("malgun.ttf"),
+        hangul_bold: fonts.join("malgunbd.ttf"),
         sans_bold,
     }
 }
@@ -718,6 +790,8 @@ pub fn read_system_faces_from(paths: &SystemFacePaths) -> SystemFaces {
     SystemFaces {
         mono_bold: read(&paths.mono_bold),
         sans_bold: paths.sans_bold.iter().find_map(|path| read(path)),
+        hangul: read(&paths.hangul),
+        hangul_bold: read(&paths.hangul_bold),
     }
 }
 

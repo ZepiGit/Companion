@@ -5,6 +5,8 @@
 //! `tests/move_mode.rs`; these cases drive the whole frame.
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,7 +23,6 @@ use companion_overlay::app::{OverlayApp, Shell};
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::OverlayState;
-use companion_overlay::theme::install_fonts;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
@@ -138,7 +139,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 struct Rig {
@@ -258,6 +259,30 @@ fn an_empty_panel_shows_its_name_in_move_mode() {
         rig.harness.get_by_label(&name(key));
     }
     rig.harness.snapshot("move_mode_empty");
+}
+
+#[test]
+fn the_placeholders_paint_their_names_in_korean() {
+    // The Hangul names reach a face behind the plate's monospace instead of
+    // a missing glyph.
+    let _hangul = hangul_font::enable();
+    let mut prefs = prefs("always");
+    prefs.insert("uiLang_v1".to_owned(), "ko".to_owned());
+    let mut rig = Rig::new(play("overlay-hidden", prefs), WINDOW);
+    rig.move_mode(true);
+    for key in [
+        "overlay.panel.items",
+        "overlay.panel.skills",
+        "overlay.panel.itemdiff",
+        "overlay.panel.wards",
+        "overlay.panel.timers",
+        "jungle.panel.title",
+        "jungleRoute.title",
+    ] {
+        let korean = tr(key, Lang::Ko).into_owned();
+        assert_ne!(korean, name(key), "{key} has a Korean name");
+        rig.harness.get_by_label(&korean);
+    }
 }
 
 #[test]

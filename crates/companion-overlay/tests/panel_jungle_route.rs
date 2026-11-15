@@ -25,7 +25,7 @@ use companion_overlay::store::OverlayState;
 use companion_overlay::theme::{css_color, Theme};
 use egui_kittest::Harness;
 use jungle_route_replay::{
-    assert_close, case, cases, install_test_fonts, layer_json, panel_json, Rig, Run,
+    assert_close, case, cases, hangul_font, install_test_fonts, layer_json, panel_json, Rig, Run,
 };
 use serde_json::{json, Value};
 
@@ -377,6 +377,20 @@ fn the_shell_paints_the_blue_route() {
         !rig.painted("panel:jungle-route"),
         "no placeholder behind the route"
     );
+}
+
+#[test]
+fn the_shell_paints_the_korean_route() {
+    // The Hangul title and rows reach a face of the fallback chain instead of
+    // a missing glyph.
+    let _hangul = hangul_font::enable();
+    let golden = case("language-ko");
+    let mut run = Run::new(&golden.setup);
+    run.play(&golden, 2);
+    let title = run.view().0.expect("route").texts.title;
+    assert_ne!(title, TITLE, "the title is Korean");
+    let mut rig = shell_after("language-ko", 2, (1920.0, 1080.0));
+    assert!(rig.painted(&title), "{title}");
 }
 
 #[test]

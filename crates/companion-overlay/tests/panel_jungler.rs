@@ -432,6 +432,7 @@ fn an_empty_card_shows_its_name_in_move_mode() {
 
 #[test]
 fn the_language_is_validated_like_the_pages() {
+    let _hangul = jungler_replay::hangul_font::enable();
     let golden = case("the-language-of-the-texts-is-the-pages");
     let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
     rig.play(&golden.ops[0]);
@@ -439,8 +440,16 @@ fn the_language_is_validated_like_the_pages() {
         rig.painted("Gegnerischer Jungler"),
         "the stored language is German"
     );
-    // The Korean steps stay out: the test harness panics on glyphs no font has.
-    for index in [1, 2, 3, 6, 7] {
+    for index in 1..=3 {
+        rig.play(&golden.ops[index]);
+    }
+    // Korean paints through the Hangul face behind the families; the title
+    // and the chip are the page's own words.
+    rig.play(&golden.ops[4]);
+    rig.play(&golden.ops[5]);
+    assert!(rig.painted("적 정글러"), "the stored language is Korean");
+    assert!(rig.painted("8s 전"));
+    for index in [6, 7] {
         rig.play(&golden.ops[index]);
     }
     // `de_DE` is no language code: English, like `I18N.getLang()`.

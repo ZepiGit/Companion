@@ -8,6 +8,8 @@
 //! says, and that the shell shows it under the same switches as the JS.
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::cell::Cell as StdCell;
 use std::collections::BTreeMap;
@@ -30,7 +32,7 @@ use companion_overlay::icons::IconCache;
 use companion_overlay::panels::wards;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::store::OverlayState;
-use companion_overlay::theme::{css_color, install_fonts, Theme};
+use companion_overlay::theme::{css_color, Theme};
 use egui::accesskit::Role;
 use egui_kittest::{
     kittest::{NodeT, Queryable},
@@ -394,7 +396,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// What one frame of the panel alone reported: the plate it painted and the
@@ -536,6 +538,21 @@ fn the_plate_measures_what_the_css_lays_out() {
         painted.plate.size(),
         "the size the shell places with is the size the panel paints"
     );
+}
+
+#[test]
+fn the_panel_paints_its_korean_texts() {
+    // The Hangul title and hint reach a face behind the plate's monospace
+    // instead of a missing glyph.
+    let _hangul = hangul_font::enable();
+    let model = model_in(&running_game(), Lang::Ko, &Tables::none()).expect("shown");
+    let (title, hint) = (model.title.clone(), model.hint.clone());
+    assert_ne!(title, "Control wards used", "the title is Korean");
+    let (harness, painted) = panel_harness(model, IconCache::detached(), "ko");
+    harness.get_by_label(&title);
+    harness.get_by_label(&hint);
+    let painted = painted.get();
+    assert_eq!(painted.planned, painted.plate.size());
 }
 
 #[test]

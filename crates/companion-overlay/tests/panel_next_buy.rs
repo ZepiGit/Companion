@@ -7,6 +7,8 @@
 //! assertion or `render` branch it replaces (ui/overlay.js:356-439).
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -27,7 +29,7 @@ use companion_overlay::panels::next_buy;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock};
-use companion_overlay::theme::{install_fonts, Theme};
+use companion_overlay::theme::Theme;
 use companion_overlay::writes::{QueuedWrite, WriteChain};
 use egui::accesskit::Role;
 use egui_kittest::{
@@ -673,7 +675,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 fn panel_harness(
@@ -726,6 +728,35 @@ fn the_panel_paints_names_gold_texts_and_one_bar_per_row() {
     harness.get_by_label("Haunting Guise");
     // The bar fills in proportion to the gold (overlay.js:292-294).
     assert_eq!(bar_values(&harness), vec![30.0, 100.0, 0.0]);
+}
+
+#[test]
+fn the_panel_paints_its_korean_texts() {
+    // The Hangul "buy now" and the note reach a face behind the plate's
+    // monospace instead of a missing glyph.
+    let _hangul = hangul_font::enable();
+    let is_hangul = |text: &str| text.chars().any(|c| ('\u{ac00}'..='\u{d7a3}').contains(&c));
+    let model = model_of(&scenario("ingame-early"), Lang::Ko);
+    let shown = texts(&model);
+    assert!(
+        shown.iter().any(|(_, text, _)| is_hangul(text)),
+        "{shown:?}"
+    );
+    let harness = panel_harness(model, IconCache::detached(), "ko");
+    for (name, text, _) in &shown {
+        harness.get_by_label(name);
+        harness.get_by_label(text);
+    }
+
+    let mut prefs = seeded_prefs();
+    prefs.remove("builds_v2");
+    let state = play("overlay-visible", prefs, |_| {}, Duration::ZERO);
+    let View::Note(note) = model_of(&state, Lang::Ko).view else {
+        panic!("a missing build is a note");
+    };
+    assert!(is_hangul(&note), "{note}");
+    let harness = panel_harness(model_of(&state, Lang::Ko), IconCache::detached(), "ko");
+    harness.get_by_label(&note);
 }
 
 #[test]

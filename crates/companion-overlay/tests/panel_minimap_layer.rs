@@ -577,6 +577,7 @@ fn the_system_faces_lead_their_css_families_and_egui_stands_in_for_the_generic_o
     let [mono, mono_bold, sans_bold] = families_installed(SystemFaces {
         mono_bold: Some(probe_face()),
         sans_bold: Some(probe_face()),
+        ..SystemFaces::default()
     });
     assert_eq!(mono, with(&["SystemMono"], &generic_mono));
     assert_eq!(
@@ -661,6 +662,7 @@ fn the_overlay_install_puts_the_faces_of_a_windows_machine_first() {
             SystemFaces {
                 mono_bold: Some(consolas_bold.clone()),
                 sans_bold: Some(arial_bold.clone()),
+                ..SystemFaces::default()
             },
         );
     });
@@ -703,6 +705,7 @@ fn the_overlay_install_puts_the_faces_of_a_windows_machine_first() {
             SystemFaces {
                 mono_bold: None,
                 sans_bold: Some(arial_bold.clone()),
+                ..SystemFaces::default()
             },
         );
     });
@@ -729,25 +732,47 @@ fn the_overlay_install_takes_the_faces_this_machine_has() {
     let mono = system_mono.as_deref();
     let mono_bold = faces.mono_bold.as_deref();
     let sans_bold = faces.sans_bold.as_deref();
+    let hangul = faces.hangul.as_deref();
+    let hangul_bold = faces.hangul_bold.as_deref();
+    // Malgun Gothic comes last, behind the generic families; the bold
+    // families take the regular face where there is no bold one.
+    let behind = |mut fonts: Vec<String>, tail: &[(&str, Option<&[u8]>)]| {
+        fonts.extend(led_by(tail, &[]));
+        fonts
+    };
+    let hangul_tail: &[(&str, Option<&[u8]>)] = &[("SystemHangul", hangul)];
+    let hangul_bold_tail: &[(&str, Option<&[u8]>)] = if hangul_bold.is_some() {
+        &[("SystemHangulBold", hangul_bold)]
+    } else {
+        hangul_tail
+    };
     assert_eq!(
         family(&definitions, CSS_MONO_FAMILY),
-        led_by(&[("SystemMono", mono)], generic_mono)
+        behind(led_by(&[("SystemMono", mono)], generic_mono), hangul_tail)
     );
     assert_eq!(
         family(&definitions, CSS_MONO_BOLD_FAMILY),
-        led_by(
-            &[("SystemMonoBold", mono_bold), ("SystemMono", mono)],
-            generic_mono
+        behind(
+            led_by(
+                &[("SystemMonoBold", mono_bold), ("SystemMono", mono)],
+                generic_mono
+            ),
+            hangul_bold_tail
         )
     );
     assert_eq!(
         family(&definitions, CSS_SANS_BOLD_FAMILY),
-        led_by(&[("SystemSansBold", sans_bold)], generic_sans)
+        behind(
+            led_by(&[("SystemSansBold", sans_bold)], generic_sans),
+            hangul_bold_tail
+        )
     );
     for (name, face) in [
         ("SystemMono", mono),
         ("SystemMonoBold", mono_bold),
         ("SystemSansBold", sans_bold),
+        ("SystemHangul", hangul),
+        ("SystemHangulBold", hangul_bold),
     ] {
         assert_eq!(
             font_bytes(&definitions, name),
@@ -765,6 +790,8 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     );
     let fonts = std::path::PathBuf::from("D:\\Win").join("Fonts");
     assert_eq!(paths.mono_bold, fonts.join("consolab.ttf"));
+    assert_eq!(paths.hangul, fonts.join("malgun.ttf"));
+    assert_eq!(paths.hangul_bold, fonts.join("malgunbd.ttf"));
     assert_eq!(
         paths.sans_bold,
         [
@@ -797,16 +824,23 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     let at = |name: &str| dir.join("Fonts").join(name);
     std::fs::write(at("arialbd.ttf"), b"arial").expect("write");
     std::fs::write(at("consolab.ttf"), b"").expect("write");
+    std::fs::write(at("malgun.ttf"), b"malgun").expect("write");
     let paths = system_face_paths(Some(dir.as_os_str()), None);
     let faces = read_system_faces_from(&paths);
     assert_eq!(faces.sans_bold.as_deref(), Some(&b"arial"[..]));
     assert_eq!(faces.mono_bold, None);
+    // Malgun Gothic Bold is optional on its own: the regular file alone is
+    // read, the bold one is absent.
+    assert_eq!(faces.hangul.as_deref(), Some(&b"malgun"[..]));
+    assert_eq!(faces.hangul_bold, None);
     std::fs::write(at("Roboto-Bold.ttf"), b"roboto").expect("write");
     std::fs::write(at("consolab.ttf"), b"consolas").expect("write");
+    std::fs::write(at("malgunbd.ttf"), b"malgun bold").expect("write");
     let faces = read_system_faces_from(&paths);
     std::fs::remove_dir_all(&dir).expect("temp folder goes");
     assert_eq!(faces.sans_bold.as_deref(), Some(&b"roboto"[..]));
     assert_eq!(faces.mono_bold.as_deref(), Some(&b"consolas"[..]));
+    assert_eq!(faces.hangul_bold.as_deref(), Some(&b"malgun bold"[..]));
 }
 
 #[test]
