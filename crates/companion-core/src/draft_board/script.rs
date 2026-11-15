@@ -12,9 +12,8 @@ use serde_json::{Map, Value};
 use crate::assets_url::{Assets, ChampionAsset, SpellAsset};
 use crate::i18n::Lang;
 use crate::items::ItemDb;
-use crate::shell::{banner_champion, banner_text, Mode};
 
-use super::banner::{banner_matchup, banner_sources, second_line, BannerInputs, BannerView};
+use super::banner::{BannerEnv, BannerView};
 use super::session::{DraftSession, Effect, Env, Outcome, Request};
 use super::view::BoardView;
 
@@ -242,11 +241,9 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
             .insert("uiLang_v1".to_owned(), lang.code().to_owned());
     }
     let db = ItemDb::default();
-    let mut out = Vec::new();
-    for step in spec["steps"].as_array().into_iter().flatten() {
-        let mut record = Record::default();
-        let region = page.region();
-        let tier = page.tier();
+    // The boot refresh of the old page (`refreshBannerChampion()`).
+    {
+        let (region, tier) = (page.region(), page.tier());
         let env = Env {
             assets,
             lang: page.lang,
@@ -254,15 +251,40 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
             tier: &tier,
             now_ms: page.now_ms,
             live_tab_visible: page.visible,
+            banner: BannerEnv::default(),
+        };
+        page.session.refresh_banner(&env);
+    }
+    let mut out = Vec::new();
+    for step in spec["steps"].as_array().into_iter().flatten() {
+        let mut record = Record::default();
+        let region = page.region();
+        let tier = page.tier();
+        let rec_pos = page.rec_pos.clone();
+        let browse_syn = page.browse_syn.clone();
+        let position = browse_position(&page);
+        let env = Env {
+            assets,
+            lang: page.lang,
+            region: &region,
+            tier: &tier,
+            now_ms: page.now_ms,
+            live_tab_visible: page.visible,
+            banner: BannerEnv {
+                rec_pos: &rec_pos,
+                browse_synergies: browse_syn.as_ref(),
+                browse_position: position.as_deref(),
+                ..BannerEnv::default()
+            },
         };
         let op = step["op"].as_str().unwrap_or_default();
         let outcome = match op {
             "phase" => page
                 .session
-                .gameflow(step["phase"].as_str().unwrap_or_default()),
+                .gameflow(step["phase"].as_str().unwrap_or_default(), &env),
             "select" => page.session.champ_select(&step["payload"], &env),
             "live" => {
-                page.session.live_snapshot(&step["payload"]);
+                page.session.live_snapshot(&step["payload"], &env);
                 Outcome::default()
             }
             "answer" => {
@@ -338,8 +360,20 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
                 Outcome::default()
             }
             "browse" => {
+                // The Champs page rendered its synergies (`renderSynergies`),
+                // which refreshes the banner's matchup.
                 page.browse_syn = step.get("syn").cloned().filter(|v| !v.is_null());
                 page.browse_rec = step.get("rec").cloned().filter(|v| !v.is_null());
+                let position = browse_position(&page);
+                let env = Env {
+                    banner: BannerEnv {
+                        browse_synergies: page.browse_syn.as_ref(),
+                        browse_position: position.as_deref(),
+                        ..env.banner
+                    },
+                    ..env
+                };
+                page.session.refresh_banner_matchup(&env);
                 Outcome::default()
             }
             "click" => {
@@ -362,7 +396,7 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
         out.push(ScriptStep {
             lang: page.lang,
             board: page.session.view(page.lang),
-            banner: banner_of(&page, assets),
+            banner: page.session.banner().clone(),
             invokes: record.invokes,
             writes: record.writes,
             logs: record.logs,
@@ -378,33 +412,11 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
     out
 }
 
-fn banner_of(page: &Page, assets: &Assets) -> BannerView {
-    let sources = banner_sources(&page.session, assets);
-    let champion = banner_champion(&sources, |id| {
-        assets
-            .champs
-            .as_ref()?
-            .get(&id)
-            .map(|champ| champ.name.clone())
-    });
-    let position = page
-        .browse_rec
+/// `lastRec?.position` of the Champs page.
+fn browse_position(page: &Page) -> Option<String> {
+    page.browse_rec
         .as_ref()
         .and_then(|rec| rec.get("position"))
-        .and_then(Value::as_str);
-    let inputs = BannerInputs {
-        assets,
-        lang: page.lang,
-        own_id: champion.as_ref().map(|(id, _)| *id),
-        rec_pos: &page.rec_pos,
-        browse_synergies: page.browse_syn.as_ref(),
-        browse_position: position,
-    };
-    let (vs, matchup) = banner_matchup(&page.session, &inputs);
-    BannerView {
-        champ: banner_text(champion.as_ref(), page.lang),
-        vs,
-        matchup,
-        phase: second_line(&page.session, Mode::Rift, page.lang),
-    }
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }

@@ -31505,7 +31505,7 @@
             "        <span class=\"mu-name\">",
             "          \"Yasuo\"",
             "<span class=\"banner-sub\" id=\"phase\">",
-            "  \"Summoner's Rift\""
+            "  \"Mid\""
           ],
           "invokes": [],
           "writes": [],
@@ -35193,7 +35193,7 @@
             "        <span class=\"mu-name\">",
             "          \"Yasuo\"",
             "<span class=\"banner-sub\" id=\"phase\">",
-            "  \"Summoner's Rift\""
+            "  \"Mid\""
           ],
           "invokes": [],
           "writes": [],
@@ -35345,7 +35345,7 @@
             "        <span class=\"mu-name\">",
             "          \"Yasuo\"",
             "<span class=\"banner-sub\" id=\"phase\">",
-            "  \"Summoner's Rift\""
+            "  \"Mid\""
           ],
           "invokes": [],
           "writes": [],
@@ -36458,7 +36458,7 @@
             "        <span class=\"mu-name\">",
             "          \"Yasuo\"",
             "<span class=\"banner-sub\" id=\"phase\">",
-            "  \"Mid\""
+            "  \"Champion select\""
           ],
           "invokes": [
             {
@@ -36671,7 +36671,7 @@
             "        <span class=\"mu-name\">",
             "          \"Yasuo\"",
             "<span class=\"banner-sub\" id=\"phase\">",
-            "  \"Mid\""
+            "  \"Champion select\""
           ],
           "invokes": [],
           "writes": [],
@@ -48108,6 +48108,1272 @@
           "selected": [],
           "waits": {
             "meta": 1,
+            "items": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "banner-a-lane-switch-shows-with-the-next-synergies",
+      "fn": "Date.__draftBoardOracle",
+      "args": [
+        {
+          "steps": [
+            {
+              "op": "phase",
+              "phase": "ChampSelect"
+            },
+            {
+              "op": "select",
+              "payload": {
+                "championId": 86,
+                "name": "Garen",
+                "mode": "RIFT",
+                "gameMode": "CLASSIC",
+                "queueId": 420,
+                "mapId": 11,
+                "role": "TOP",
+                "position": "TOP",
+                "enemies": [
+                  {
+                    "championId": 157,
+                    "name": "Yasuo"
+                  }
+                ],
+                "enemyPositions": [
+                  {
+                    "championId": 157,
+                    "name": "Yasuo",
+                    "position": "TOP"
+                  }
+                ],
+                "allies": []
+              }
+            },
+            {
+              "op": "pos",
+              "pos": "TOP"
+            },
+            {
+              "op": "browse",
+              "syn": {
+                "position": "TOP",
+                "synergies": [],
+                "favored": [
+                  {
+                    "championId": 86,
+                    "position": "TOP",
+                    "winRate": 0.552,
+                    "games": 8420
+                  },
+                  {
+                    "championId": 64,
+                    "position": "TOP",
+                    "winRate": 0.541,
+                    "games": 7350
+                  },
+                  {
+                    "championId": 157,
+                    "position": "TOP",
+                    "winRate": 0.536,
+                    "games": 6280
+                  },
+                  {
+                    "championId": 15,
+                    "position": "TOP",
+                    "winRate": 0.529,
+                    "games": 5190
+                  }
+                ],
+                "counters": [
+                  {
+                    "championId": 55,
+                    "position": "TOP",
+                    "winRate": 0.461,
+                    "games": 9140
+                  },
+                  {
+                    "championId": 51,
+                    "position": "TOP",
+                    "winRate": 0.468,
+                    "games": 8060
+                  },
+                  {
+                    "championId": 40,
+                    "position": "TOP",
+                    "winRate": 0.474,
+                    "games": 6970
+                  },
+                  {
+                    "championId": 222,
+                    "position": "TOP",
+                    "winRate": 0.481,
+                    "games": 5880
+                  }
+                ],
+                "matchups": [
+                  {
+                    "championId": 55,
+                    "position": "TOP",
+                    "winRate": 0.461,
+                    "games": 9140
+                  },
+                  {
+                    "championId": 86,
+                    "position": "TOP",
+                    "winRate": 0.552,
+                    "games": 8420
+                  },
+                  {
+                    "championId": 51,
+                    "position": "TOP",
+                    "winRate": 0.468,
+                    "games": 8060
+                  },
+                  {
+                    "championId": 64,
+                    "position": "TOP",
+                    "winRate": 0.541,
+                    "games": 7350
+                  },
+                  {
+                    "championId": 40,
+                    "position": "TOP",
+                    "winRate": 0.474,
+                    "games": 6970
+                  },
+                  {
+                    "championId": 157,
+                    "position": "TOP",
+                    "winRate": 0.536,
+                    "games": 6280
+                  },
+                  {
+                    "championId": 222,
+                    "position": "TOP",
+                    "winRate": 0.481,
+                    "games": 5880
+                  },
+                  {
+                    "championId": 15,
+                    "position": "TOP",
+                    "winRate": 0.529,
+                    "games": 5190
+                  },
+                  {
+                    "championId": 117,
+                    "position": "TOP",
+                    "winRate": 0.503,
+                    "games": 4110
+                  }
+                ]
+              },
+              "rec": {
+                "position": "TOP"
+              }
+            },
+            {
+              "op": "pos",
+              "pos": "AUTO"
+            },
+            {
+              "op": "browse",
+              "syn": null,
+              "rec": null
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:phase",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"No pick\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Champion select\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [
+            "gameflow: ChampSelect"
+          ],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 0,
+            "items": 0
+          }
+        },
+        {
+          "step": "1:select",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Top · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Garen\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Garen\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Garen\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Garen\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Garen\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Top\""
+          ],
+          "invokes": [
+            {
+              "command": "get_draft_intel",
+              "args": {
+                "myChampionId": 86,
+                "allyIds": [],
+                "enemyIds": [
+                  157
+                ]
+              }
+            }
+          ],
+          "writes": [
+            {
+              "key": "currentChamp",
+              "value": "{\"id\":86,\"name\":\"Garen\"}"
+            }
+          ],
+          "logs": [
+            "champ-select: Garen (86)",
+            "Gegner: Yasuo"
+          ],
+          "switched": [
+            "live"
+          ],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "2:pos",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Top · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Garen\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Garen\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Garen\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Garen\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Garen\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Top\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "3:browse",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Top · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Garen\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Garen\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Garen\"",
+            "<span class=\"champ-vs\" id=\"champ-vs\">",
+            "  \"· Top vs Yasuo\"",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Top\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "4:pos",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Top · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Garen\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Garen\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Garen\"",
+            "<span class=\"champ-vs\" id=\"champ-vs\">",
+            "  \"· Top vs Yasuo\"",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Top\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "5:browse",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Top · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Garen\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Garen\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Top\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Garen\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Garen\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Garen.png\" title=\"Garen\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Garen\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Top\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "banner-the-lane-stays-after-the-match-until-the-next-refresh",
+      "fn": "Date.__draftBoardOracle",
+      "args": [
+        {
+          "steps": [
+            {
+              "op": "phase",
+              "phase": "ChampSelect"
+            },
+            {
+              "op": "select",
+              "payload": {
+                "championId": 103,
+                "name": "Ahri",
+                "mode": "RIFT",
+                "gameMode": "CLASSIC",
+                "queueId": 420,
+                "mapId": 11,
+                "role": "MID",
+                "position": "MID",
+                "enemies": [
+                  {
+                    "championId": 157,
+                    "name": "Yasuo"
+                  }
+                ],
+                "enemyPositions": [
+                  {
+                    "championId": 157,
+                    "name": "Yasuo",
+                    "position": "MID"
+                  }
+                ],
+                "allies": []
+              }
+            },
+            {
+              "op": "phase",
+              "phase": "Lobby"
+            },
+            {
+              "op": "browse",
+              "syn": null,
+              "rec": null
+            },
+            {
+              "op": "lang",
+              "lang": "en"
+            },
+            {
+              "op": "phase",
+              "phase": "ChampSelect"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:phase",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"No pick\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Champion select\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [
+            "gameflow: ChampSelect"
+          ],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 0,
+            "items": 0
+          }
+        },
+        {
+          "step": "1:select",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Mid · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Ahri\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Ahri\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Ahri\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Ahri\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Mid\""
+          ],
+          "invokes": [
+            {
+              "command": "get_draft_intel",
+              "args": {
+                "myChampionId": 103,
+                "allyIds": [],
+                "enemyIds": [
+                  157
+                ]
+              }
+            }
+          ],
+          "writes": [
+            {
+              "key": "currentChamp",
+              "value": "{\"id\":103,\"name\":\"Ahri\"}"
+            }
+          ],
+          "logs": [
+            "champ-select: Ahri (103)",
+            "Gegner: Yasuo"
+          ],
+          "switched": [
+            "live"
+          ],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "2:phase",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Mid · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Ahri\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Ahri\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Ahri\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Ahri\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Mid\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [
+            "gameflow: Lobby"
+          ],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "3:browse",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Mid · Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" id=\"draft-lane\">",
+            "    <div class=\"draft-lane-side\">",
+            "      <img alt=\"Ahri\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Ahri\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "    <span class=\"draft-lane-vs\">",
+            "      \"vs\"",
+            "    <div class=\"draft-lane-side opp\">",
+            "      <img alt=\"Yasuo\" class=\"draft-lane-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"draft-lane-copy\">",
+            "        <strong class=\"draft-lane-name\">",
+            "          \"Yasuo\"",
+            "        <span class=\"draft-lane-role\">",
+            "          \"Mid\"",
+            "      <span class=\"draft-wr na\">",
+            "        <strong class=\"draft-wr-pct\">",
+            "          \"–\"",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Ahri\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Ahri\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Mid\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "4:lang",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" id=\"draft-enemies-wrap\">",
+            "    <span class=\"rec-sub\" data-i18n=\"rec.enemies\">",
+            "      \"Your enemies\"",
+            "    <div class=\"draft-enemies\" id=\"draft-enemies\">",
+            "      <div class=\"draft-enemy\">",
+            "        <img alt=\"Yasuo\" class=\"draft-enemy-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "        <span class=\"draft-enemy-name\">",
+            "          \"Yasuo\"",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Ahri\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Ahri\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Summoner's Rift\""
+          ],
+          "invokes": [],
+          "writes": [
+            {
+              "key": "uiLang_v1",
+              "value": "en"
+            }
+          ],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        },
+        {
+          "step": "5:phase",
+          "board": [
+            "<section class=\"card full-width draft-board\" id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "        \"Emerald+\"",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" id=\"draft-enemies-wrap\">",
+            "    <span class=\"rec-sub\" data-i18n=\"rec.enemies\">",
+            "      \"Your enemies\"",
+            "    <div class=\"draft-enemies\" id=\"draft-enemies\">",
+            "      <div class=\"draft-enemy\">",
+            "        <img alt=\"Yasuo\" class=\"draft-enemy-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "        <span class=\"draft-enemy-name\">",
+            "          \"Yasuo\"",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" id=\"banner-matchup\">",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Ahri\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png\" title=\"Ahri\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Ahri\"",
+            "  <span class=\"mu-vs\">",
+            "    \"VS\"",
+            "  <div class=\"mu-side\">",
+            "    <div class=\"mu-chip\">",
+            "      <img alt=\"Yasuo\" class=\"mu-icon\" src=\"https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Yasuo.png\" title=\"Yasuo\">",
+            "      <div class=\"mu-chip-text\">",
+            "        <span class=\"mu-name\">",
+            "          \"Yasuo\"",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Champion select\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [
+            "gameflow: ChampSelect"
+          ],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 1,
+            "items": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "banner-a-live-end-keeps-the-in-game-line-until-the-next-refresh",
+      "fn": "Date.__draftBoardOracle",
+      "args": [
+        {
+          "steps": [
+            {
+              "op": "live",
+              "payload": {
+                "inGame": true,
+                "champion": "Ahri",
+                "team": "ORDER",
+                "position": "MID",
+                "gameTime": 75,
+                "players": [
+                  {
+                    "champion": "Zed",
+                    "team": "CHAOS",
+                    "position": "MID"
+                  }
+                ]
+              }
+            },
+            {
+              "op": "live",
+              "payload": {
+                "inGame": false
+              }
+            },
+            {
+              "op": "phase",
+              "phase": "Lobby"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:live",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"Ahri\"",
+            "<span class=\"champ-vs\" id=\"champ-vs\">",
+            "  \"· Mid vs Zed\"",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Match · 1:15\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 0,
+            "items": 0
+          }
+        },
+        {
+          "step": "1:live",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"No pick\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Summoner's Rift\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 0,
+            "items": 0
+          }
+        },
+        {
+          "step": "2:phase",
+          "board": [
+            "<section class=\"card full-width draft-board\" hidden id=\"live-draft\">",
+            "  <div class=\"live-card-title-row\">",
+            "    <h2>",
+            "      <span data-i18n=\"draft.board\">",
+            "        \"Draft\"",
+            "      <span class=\"tag\" id=\"draft-board-tag\">",
+            "    <span class=\"draft-timer\" hidden id=\"draft-timer\">",
+            "    <span class=\"draft-unknown\" hidden id=\"draft-unknown\">",
+            "  <div hidden id=\"draft-waiting\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-pick-card\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-their-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-my-team\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-bans\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-spells\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-pick-advisor\">",
+            "  <div class=\"draft-lane\" hidden id=\"draft-lane\">",
+            "  <div class=\"draft-block\" hidden id=\"draft-enemies-wrap\">",
+            "  <div class=\"draft-columns\">",
+            "    <div class=\"draft-block\" hidden id=\"draft-comp\">",
+            "    <div class=\"draft-column\" hidden id=\"draft-lane-plan-col\">",
+            "  <div class=\"draft-block\" hidden id=\"sec-lobby-scout\">"
+          ],
+          "banner": [
+            "<strong id=\"champ\">",
+            "  \"No pick\"",
+            "<span class=\"champ-vs\" hidden id=\"champ-vs\">",
+            "<span class=\"topbar-matchup\" hidden id=\"banner-matchup\">",
+            "<span class=\"banner-sub\" id=\"phase\">",
+            "  \"Summoner's Rift\""
+          ],
+          "invokes": [],
+          "writes": [],
+          "logs": [
+            "gameflow: Lobby"
+          ],
+          "switched": [],
+          "selected": [],
+          "waits": {
+            "meta": 0,
             "items": 0
           }
         }

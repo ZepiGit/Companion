@@ -183,6 +183,8 @@ impl ChampionSelection {
         let pick = state.with_store(|store| select_champion(store, id, name, options));
         let mut banner = self.banner;
         banner.set(Some(pick.clone()));
+        // `updateBanner(id, name)`: the topbar names the pick.
+        state.live.select_banner(state, pick.id, &pick.name);
         let mut current = self.current;
         current.set(Some(pick));
         self.count_pick(true);
@@ -201,6 +203,7 @@ impl ChampionSelection {
         if let Some(pick) = pick {
             let mut banner = self.banner;
             banner.set(Some(pick.clone()));
+            state.live.select_banner(state, pick.id, &pick.name);
             let mut current = self.current;
             current.set(Some(pick));
             self.count_pick(false);

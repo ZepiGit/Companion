@@ -21,8 +21,8 @@
 // Each step records:
 //   board    the canonical lines of #live-draft (children of hidden elements
 //            are left out: what a hidden block still holds is not on screen)
-//   banner   the canonical lines of #champ, #champ-vs, #banner-matchup, #phase,
-//            as the banner draws itself from the state after the step
+//   banner   the canonical lines of #champ, #champ-vs, #banner-matchup, #phase
+//            as the page's own refreshes left them
 //   invokes  the commands issued by the step, with their arguments
 //   writes   the storage writes of the step
 //   logs, switched, selected   the recorders of log(), switchTab() and
@@ -238,12 +238,8 @@ function setLang(win, lang) {
   `);
 }
 
-// The banner as refreshBannerChampion() draws it from the state after the
-// step. The old page redraws it only at its next refresh (a gameflow event
-// redraws before it drops the match, so the lane stays until then); the new
-// topbar follows the state at once, so the state is what is recorded.
+// The banner as the page's own refreshes left it.
 function bannerLines(win) {
-  win.run("refreshBannerChampion();");
   return ["champ", "champ-vs", "banner-matchup", "phase"].flatMap((id) => lines(win.document.getElementById(id)));
 }
 
@@ -286,9 +282,9 @@ async function runSteps(spec) {
         case "tick": win.__now = NOW + step.ms; win.run("draftTimerTick();"); break;
         case "visible": win.run(`liveVisible = ${JSON.stringify(step.on)};`); break;
         case "store": win.AppStorage.setItem(step.key, step.value); break;
-        // A lane switch of the Champs page reloads its page, and the new
-        // synergies refresh the banner (renderSynergies).
-        case "pos": win.run(`recPos = ${JSON.stringify(step.pos)}; refreshBannerMatchup();`); break;
+        // A lane switch of the Champs page: the banner follows only at its
+        // next refresh (the `browse` step, renderSynergies).
+        case "pos": win.run(`recPos = ${JSON.stringify(step.pos)};`); break;
         case "browse":
           // The champions tab's last synergies and recommendation (lastSyn, lastRec).
           win.__browse = inWin(win, step);
@@ -650,6 +646,15 @@ const scenarios = [
     { op: "answer", call: 1, err: "late" }]],
   // The topbar.
   ["banner-in-champ-select-with-a-browse-lane", [CS, { op: "select", payload: AHRI() }, { op: "pos", pos: "MID" }, { op: "lang", lang: "de" }]],
+  ["banner-a-lane-switch-shows-with-the-next-synergies", [CS, { op: "select", payload: championSelect(86, "Garen", "top", [{ championId: 157, name: "Yasuo", position: "top" }]) },
+    { op: "pos", pos: "TOP" }, { op: "browse", syn: syn("TOP"), rec: { position: "TOP" } }, { op: "pos", pos: "AUTO" }, { op: "browse", syn: null, rec: null }]],
+  // The gameflow listener refreshes the banner before it drops the match: the
+  // lane stays in the second line until the next refresh.
+  ["banner-the-lane-stays-after-the-match-until-the-next-refresh", [CS, { op: "select", payload: AHRI() }, { op: "phase", phase: "Lobby" },
+    { op: "browse", syn: null, rec: null }, { op: "lang", lang: "en" }, CS]],
+  ["banner-a-live-end-keeps-the-in-game-line-until-the-next-refresh", [
+    { op: "live", payload: { inGame: true, champion: "Ahri", team: "ORDER", position: "MID", gameTime: 75, players: [{ champion: "Zed", team: "CHAOS", position: "MID" }] } },
+    { op: "live", payload: { inGame: false } }, { op: "phase", phase: "Lobby" }]],
   ["banner-in-champ-select-without-a-lane-shows-the-chips", [CS, { op: "select", payload: JINX() },
     { op: "browse", syn: syn("ADC"), rec: { position: "ADC" } }, { op: "pos", pos: "ADC" }, { op: "browse", syn: syn("ADC"), rec: { position: "ADC" } }]],
   ["banner-in-game", [{ op: "live", payload: { inGame: true, champion: "Jinx", team: "ORDER", position: "ADC", players: [

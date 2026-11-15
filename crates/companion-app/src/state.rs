@@ -329,6 +329,9 @@ impl AppState {
         // The start restore of main.js: the last pick comes back before the
         // first render of any tab surface.
         self.data.champion.restore(&self);
+        // The banner as the first translation pass draws it (`onI18nApply`).
+        self.live.refresh_banner_matchup(&self);
+        self.live.refresh_banner(&self);
         self.boot_ready.set(true);
 
         let mut events = std::pin::pin!(self.backend.subscribe());

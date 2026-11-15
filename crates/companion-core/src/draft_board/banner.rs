@@ -365,27 +365,68 @@ pub fn second_line(session: &DraftSession, mode: Mode, lang: Lang) -> String {
     }
 }
 
-/// The resolver input of `resolveBannerChampion` from the session: the live
-/// game, the match and the draft name, and the champ select pick.
-pub fn banner_sources<'a>(
-    session: &'a DraftSession,
+/// What the banner reads from the page around the session: the mode chip,
+/// the Champs page's lane tab, last synergies and recommendation lane
+/// (`recPos`, `lastSyn`, `lastRec?.position`), the stored last pick and the
+/// champion of the profile's most recent match.
+#[derive(Debug, Clone, Copy)]
+pub struct BannerEnv<'a> {
+    pub mode: Mode,
+    pub rec_pos: &'a str,
+    pub browse_synergies: Option<&'a Value>,
+    pub browse_position: Option<&'a str>,
+    pub last: Option<(i64, &'a str)>,
+    pub recent: Option<i64>,
+}
+
+impl Default for BannerEnv<'_> {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Rift,
+            rec_pos: "AUTO",
+            browse_synergies: None,
+            browse_position: None,
+            last: None,
+            recent: None,
+        }
+    }
+}
+
+impl BannerView {
+    /// The topbar of ui/index.html before the first refresh.
+    pub fn initial() -> Self {
+        Self {
+            champ: "No pick".to_owned(),
+            vs: None,
+            matchup: None,
+            phase: "–".to_owned(),
+        }
+    }
+}
+
+/// `resolveBannerChampion()`: the running game, the champ select, the banner
+/// pick, the last pick and the profile's most recent champion.
+pub fn resolve_champion(
+    session: &DraftSession,
     assets: &Assets,
-) -> crate::shell::BannerSources<'a> {
+    banner: &BannerEnv,
+) -> Option<(i64, String)> {
     let live = session
         .live()
         .filter(|_| session.in_game())
         .and_then(|live| live.get("champion").and_then(Value::as_str))
         .filter(|name| !name.is_empty());
-    let banner = session.banner_pick().and_then(|(id, name)| {
+    let pick = session.banner_pick().and_then(|(id, name)| {
         let id = id.as_f64().filter(|id| *id != 0.0)? as i64;
         Some((id, name.as_str().unwrap_or("")))
     });
-    crate::shell::BannerSources {
+    let sources = crate::shell::BannerSources {
         live: live.map(|name| (champ_id(assets, name), name)),
         match_context: session.context().map(|context| context.champion_id()),
         draft_name: session.draft_name(),
-        banner,
-        last: None,
-        recent: None,
-    }
+        banner: pick,
+        last: banner.last,
+        recent: banner.recent,
+    };
+    crate::shell::banner_champion(&sources, |id| catalog_name(assets, id))
 }

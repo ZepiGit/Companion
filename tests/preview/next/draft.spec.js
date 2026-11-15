@@ -263,3 +263,69 @@ test("a language switch redraws the board in the new language", async ({ page })
     await expect(page.locator(`#live-draft [data-i18n="${key}"]`).first()).toHaveText(tr(key, "de"));
   }
 });
+
+test("Enter and Space on an advisor row select its champion once, other keys nothing, and Space does not scroll", async ({ page }) => {
+  await page.goto("/?preview=champ-select-prepick");
+  const rows = page.locator(".pick-advisor-row");
+  await expect(rows).toHaveCount(3);
+  await page.evaluate(() => {
+    window.__keys = [];
+    window.addEventListener("keydown", (event) => window.__keys.push([event.key, event.defaultPrevented]));
+  });
+  // One activation is one selection: `selectChampion` stores the pick in
+  // lastChamp_v1 once.
+  const asked = (id) =>
+    page.evaluate((champion) => window.previewRuntime.invokeCalls
+      .filter((call) => call.command === "storage_set" && call.args.key === "lastChamp_v1" && JSON.parse(call.args.value).id === champion).length, id);
+  const scrolled = () => page.evaluate(() => document.getElementById("main").scrollTop);
+
+  await rows.nth(0).focus();
+  for (const key of ["a", "Escape", "Tab"]) await page.keyboard.press(key);
+  await page.waitForTimeout(300);
+  await expect(page.locator("#tab-live")).toBeVisible();
+  expect(await asked(103)).toBe(0);
+
+  await rows.nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#tab-recs")).toBeVisible();
+  await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
+  await expect.poll(() => asked(103)).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await asked(103)).toBe(1);
+
+  await page.locator('.tab[data-tab="live"]').click();
+  const top = await scrolled();
+  await rows.nth(1).focus();
+  await page.keyboard.press(" ");
+  await expect(page.locator("#tab-recs")).toBeVisible();
+  await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
+  await expect.poll(() => asked(222)).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await asked(222)).toBe(1);
+  await page.locator('.tab[data-tab="live"]').click();
+  expect(await scrolled()).toBe(top);
+  const keys = await page.evaluate(() => window.__keys);
+  expect(keys.filter(([key]) => key === "Enter")).toEqual([["Enter", true]]);
+  expect(keys.filter(([key]) => key === " ")).toEqual([[" ", true]]);
+  expect(keys.filter(([key]) => key === "a")).toEqual([["a", false]]);
+});
+
+test("a hidden document stops the clock and showing it catches up at once", async ({ page }) => {
+  await page.goto("/?preview=draft-active");
+  const clock = page.locator("#draft-timer .draft-timer-clock");
+  await expect(clock).toHaveText(/^\d+$/);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => window.__hidden === true });
+    window.__hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(200);
+  const hiddenAt = Number(await clock.textContent());
+  await page.waitForTimeout(2600);
+  expect(Number(await clock.textContent())).toBe(hiddenAt);
+  await page.evaluate(() => {
+    window.__hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(async () => Number(await clock.textContent()), { timeout: 250 }).toBeLessThanOrEqual(hiddenAt - 2);
+});

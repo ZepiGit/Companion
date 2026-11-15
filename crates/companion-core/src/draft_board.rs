@@ -18,7 +18,9 @@ pub mod script;
 pub mod session;
 pub mod view;
 
-pub use banner::{banner_matchup, banner_sources, second_line, BannerInputs, BannerView};
+pub use banner::{
+    banner_matchup, resolve_champion, second_line, BannerEnv, BannerInputs, BannerView,
+};
 pub use context::{recommendation_matches, MatchContext};
 pub use session::{champ_id, DraftSession, Effect, Env, Outcome, Request};
 pub use view::BoardView;

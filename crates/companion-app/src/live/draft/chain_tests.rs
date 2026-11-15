@@ -288,3 +288,50 @@ fn the_commands_carry_the_session_arguments_and_their_answers_are_checked() {
         ]
     );
 }
+
+#[test]
+fn a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once() {
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = state.live.clone();
+        let clock = |state: &AppState| {
+            state
+                .live
+                .session
+                .peek()
+                .view(Lang::En)
+                .timer
+                .expect("the timer shows")
+                .clock
+        };
+        draft.now_override.set(Some(0.0));
+        draft.gameflow(&state, "ChampSelect");
+        draft.champ_select(
+            &state,
+            &json!({
+                "seq": 1, "active": true, "championId": 0, "myTeam": [], "theirTeam": [],
+                "timer": { "phase": "BAN_PICK", "isFinished": false, "adjustedTimeLeftInPhase": 22000 },
+            }),
+        );
+        assert_eq!(clock(&state), "22");
+        // Hidden: the seconds pass, the clock stands.
+        draft.set_document_hidden(&state, true);
+        draft.now_override.set(Some(5000.0));
+        draft.tick(&state);
+        assert_eq!(clock(&state), "22");
+        // Visible again with the live tab active: it catches up at once.
+        draft.set_document_hidden(&state, false);
+        assert_eq!(clock(&state), "17");
+        // On another tab, showing the document catches nothing up.
+        state.switch_tab(companion_core::shell::TabId::Profile);
+        draft.set_document_hidden(&state, true);
+        draft.now_override.set(Some(9000.0));
+        draft.set_document_hidden(&state, false);
+        assert_eq!(clock(&state), "17");
+        draft.tick(&state);
+        assert_eq!(clock(&state), "17", "the tab is not the live tab");
+        state.switch_tab(companion_core::shell::TabId::Live);
+        draft.tick(&state);
+        assert_eq!(clock(&state), "13");
+    });
+}

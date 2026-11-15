@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::view::BoardView;
-use companion_core::draft_board::{DraftSession, Effect, Env, Outcome, Request};
+use companion_core::draft_board::{BannerEnv, DraftSession, Effect, Env, Outcome, Request};
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::TabId;
@@ -34,6 +34,7 @@ use crate::settings::log::DiagLog;
 use crate::state::{AppBackend, AppState};
 
 mod bans;
+pub mod bridges;
 mod comp;
 mod lane;
 mod lobby_scout;
@@ -138,6 +139,12 @@ struct Inputs {
     tier: String,
     now_ms: f64,
     live_tab_visible: bool,
+    mode: companion_core::shell::Mode,
+    rec_pos: String,
+    browse_synergies: Option<Value>,
+    browse_position: Option<String>,
+    last: Option<(i64, String)>,
+    recent: Option<i64>,
 }
 
 impl Inputs {
@@ -147,13 +154,56 @@ impl Inputs {
         assets.item_version = crate::champs::detail::asset_version(state);
         let prefs = state.prefs();
         let prefs = prefs.peek();
+        let (browse_synergies, browse_position) = {
+            let page = state.data.champs.detail.page.peek();
+            (
+                page.last_syn.clone(),
+                page.last_rec
+                    .as_ref()
+                    .and_then(|rec| rec.get("position"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            )
+        };
+        let recent = state
+            .profile
+            .state
+            .peek()
+            .displayed
+            .as_ref()
+            .and_then(|shown| {
+                shown
+                    .data
+                    .matches
+                    .as_ref()?
+                    .first()?
+                    .get("championId")?
+                    .as_i64()
+            });
+        #[cfg(test)]
+        let now_ms = state
+            .live
+            .now_override
+            .get()
+            .unwrap_or_else(|| crate::profile::now_ms() as f64);
+        #[cfg(not(test))]
+        let now_ms = crate::profile::now_ms() as f64;
         Self {
             assets,
             lang: state.lang_peek(),
             region: rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
             tier: rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
-            now_ms: crate::profile::now_ms() as f64,
-            live_tab_visible: *state.active_tab.peek() == TabId::Live,
+            now_ms,
+            // `liveTabVisible()`: the document shows and the live tab is active.
+            live_tab_visible: !state.live.document_hidden.get()
+                && *state.active_tab.peek() == TabId::Live,
+            mode: companion_core::shell::normalize_mode(prefs.get(PrefKeys::MODE_V1)),
+            rec_pos: state.data.champs.rec_pos.peek().clone(),
+            browse_synergies,
+            browse_position,
+            last: crate::data::champion::last_champ(&mut crate::data::Peek(&prefs))
+                .map(|pick| (pick.id, pick.name)),
+            recent,
         }
     }
 
@@ -165,6 +215,14 @@ impl Inputs {
             tier: &self.tier,
             now_ms: self.now_ms,
             live_tab_visible: self.live_tab_visible,
+            banner: BannerEnv {
+                mode: self.mode,
+                rec_pos: &self.rec_pos,
+                browse_synergies: self.browse_synergies.as_ref(),
+                browse_position: self.browse_position.as_deref(),
+                last: self.last.as_ref().map(|(id, name)| (*id, name.as_str())),
+                recent: self.recent,
+            },
         }
     }
 }
@@ -181,6 +239,11 @@ pub struct DraftHandle {
     log: Rc<Cell<Option<DiagLog>>>,
     /// Whether the one-second clock runs.
     ticking: Rc<Cell<bool>>,
+    /// `document.hidden`, as the visibility bridge reports it.
+    document_hidden: Rc<Cell<bool>>,
+    /// A clock the component tests set (`Date.now()`).
+    #[cfg(test)]
+    pub now_override: Rc<Cell<Option<f64>>>,
     /// The requests issued while no runtime runs them (the component tests).
     #[cfg(test)]
     pub issued: Rc<RefCell<Vec<Request>>>,
@@ -194,6 +257,9 @@ impl DraftHandle {
             waits: Signal::new(Waits::default()),
             log: Rc::new(Cell::new(None)),
             ticking: Rc::new(Cell::new(false)),
+            document_hidden: Rc::new(Cell::new(false)),
+            #[cfg(test)]
+            now_override: Rc::new(Cell::new(None)),
             #[cfg(test)]
             issued: Rc::new(RefCell::new(Vec::new())),
         }
@@ -216,7 +282,42 @@ impl DraftHandle {
 
     /// The `gameflow` event.
     pub fn gameflow(&self, state: &AppState, phase: &str) {
-        self.call(state, |session, _| session.gameflow(phase));
+        self.call(state, |session, env| session.gameflow(phase, env));
+    }
+
+    /// `refreshBannerChampion()` of a page event outside the champ select:
+    /// the boot, a mode switch.
+    pub fn refresh_banner(&self, state: &AppState) {
+        self.call(state, |session, env| {
+            session.refresh_banner(env);
+            Outcome::default()
+        });
+    }
+
+    /// `refreshBannerMatchup()` after the Champs page drew its synergies.
+    pub fn refresh_banner_matchup(&self, state: &AppState) {
+        self.call(state, |session, env| {
+            session.refresh_banner_matchup(env);
+            Outcome::default()
+        });
+    }
+
+    /// `updateBanner(id, name)` of a champion selection.
+    pub fn select_banner(&self, state: &AppState, id: i64, name: &str) {
+        self.call(state, |session, env| {
+            session.select_banner(id, name, env);
+            Outcome::default()
+        });
+    }
+
+    /// The document became hidden or visible. Back to visible with the live
+    /// tab active, the clock catches up at once (the `visibilitychange`
+    /// listener of ui/tab-router.js).
+    pub fn set_document_hidden(&self, state: &AppState, hidden: bool) {
+        self.document_hidden.set(hidden);
+        if !hidden && *state.active_tab.peek() == TabId::Live {
+            self.tick(state);
+        }
     }
 
     /// The `champ-select` event, already checked against the typed snapshot.
@@ -310,7 +411,11 @@ impl DraftHandle {
     /// banner, the selection rule of `selectChampion` and the overlay
     /// preview's item rules (`activeMatchContext || buildsDataContext()`).
     fn publish_context(&self, state: &AppState) {
-        let context = self.session.peek().context().map(|c| c.item_context());
+        let context = self
+            .session
+            .peek()
+            .effective_context()
+            .map(|context| context.item_context());
         state
             .overlay
             .set_facts(|facts| facts.match_context = context);
@@ -531,16 +636,29 @@ pub fn DraftBoardHost() -> Element {
             }
         });
     }
-    // Back on the live tab the clock catches up at once.
+    // A mode switch redraws the banner (`onAppModeChange`); the first run
+    // is the mount.
     {
         let state = state.clone();
         let draft = draft.clone();
+        let mode = use_memo({
+            let state = state.clone();
+            move || state.mode()
+        });
+        let last = use_hook(|| Rc::new(Cell::new(None)));
         use_effect(move || {
-            if *state.active_tab.read() == TabId::Live {
-                draft.tick(&state);
+            let mode = mode();
+            if last
+                .replace(Some(mode))
+                .is_some_and(|previous| previous != mode)
+            {
+                draft.refresh_banner(&state);
             }
         });
     }
+    // The advisor's keys and the document's visibility.
+    bridges::use_advisor_keys(&state);
+    bridges::use_document_visibility(&state);
     let lang = state.lang();
     let view = draft.session.read().view(lang);
     let pick = {

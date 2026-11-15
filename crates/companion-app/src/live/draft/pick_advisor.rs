@@ -30,13 +30,6 @@ fn Row(row: AdvisorRow, index: usize, on_pick: Callback<usize>) -> Element {
             role: "button",
             tabindex: "0",
             onclick: move |_| on_pick.call(index),
-            onkeydown: move |event: KeyboardEvent| {
-                let key = event.key();
-                if key == Key::Enter || key == Key::Character(" ".to_owned()) {
-                    event.prevent_default();
-                    on_pick.call(index);
-                }
-            },
             Img { img: row.icon.clone() }
             span { class: "pick-advisor-name", "{row.name}" }
             span { class: "pick-advisor-bar",

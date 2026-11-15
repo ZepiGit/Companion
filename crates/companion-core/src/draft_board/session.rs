@@ -24,6 +24,9 @@ use crate::format::{js_number_string, pct};
 use crate::i18n::{has_key, t, Lang};
 use crate::items::ItemDb;
 
+use super::banner::{
+    banner_matchup, resolve_champion, second_line, BannerEnv, BannerInputs, BannerView,
+};
 use super::context::{recommendation_matches, MatchContext};
 use super::view::*;
 
@@ -37,8 +40,11 @@ pub struct Env<'a> {
     pub tier: &'a str,
     /// `Date.now()`.
     pub now_ms: f64,
-    /// `liveTabVisible()`: the timer only ticks while the live tab shows.
+    /// `liveTabVisible()`: the timer only ticks while the document is
+    /// visible and the live tab shows.
     pub live_tab_visible: bool,
+    /// What the banner reads besides the session.
+    pub banner: BannerEnv<'a>,
 }
 
 impl Env<'_> {
@@ -185,8 +191,18 @@ pub struct DraftSession {
     enemies: Vec<Value>,
     enemy_positions: Value,
     draft_position: String,
-    /// `bannerChamp` from the champ select.
+    /// `bannerChamp`: the last champion the champ select or a selection named.
     banner_pick: Option<(Value, Value)>,
+    /// The topbar as its last refresh drew it, the champion of its portrait,
+    /// and the counts of `refreshBannerChampion` and of the chip rebuilds of
+    /// `renderBanner`.
+    banner: BannerView,
+    banner_icon: Option<i64>,
+    banner_refreshes: u64,
+    matchup_renders: u64,
+    /// The asset version that arrived for a match whose context was built
+    /// before the catalog knew one; the context keeps no version for it.
+    first_version: Option<String>,
     // The board blocks as their renderers left them.
     waiting: Option<String>,
     pick: Option<PickCardView>,
@@ -609,6 +625,11 @@ impl DraftSession {
             enemy_positions: Value::Array(Vec::new()),
             draft_position: String::new(),
             banner_pick: None,
+            banner: BannerView::initial(),
+            banner_icon: None,
+            banner_refreshes: 0,
+            matchup_renders: 0,
+            first_version: None,
             waiting: None,
             pick: None,
             their_team: None,
@@ -678,6 +699,73 @@ impl DraftSession {
         self.banner_pick.as_ref().map(|(id, name)| (id, name))
     }
 
+    /// The topbar nodes as the last refresh drew them.
+    pub fn banner(&self) -> &BannerView {
+        &self.banner
+    }
+
+    /// The champion of the banner portrait at the last refresh.
+    pub fn banner_icon(&self) -> Option<i64> {
+        self.banner_icon
+    }
+
+    /// How often the banner was refreshed (`refreshBannerChampion`) and how
+    /// often its chips were built anew (`renderBanner`).
+    pub fn banner_epochs(&self) -> (u64, u64) {
+        (self.banner_refreshes, self.matchup_renders)
+    }
+
+    /// The running match with the asset version it really has: the version
+    /// that arrived after the context was built counts for what the match
+    /// stores and for its item rules, not for its identity.
+    pub fn effective_context(&self) -> Option<MatchContext> {
+        let context = self.context.clone()?;
+        Some(match (&context.asset_version, &self.first_version) {
+            (None, Some(version)) => MatchContext {
+                asset_version: Some(version.clone()),
+                ..context
+            },
+            _ => context,
+        })
+    }
+
+    /// `refreshBannerChampion()`: `#champ`, the second line, the portrait,
+    /// then the matchup.
+    pub fn refresh_banner(&mut self, env: &Env) {
+        let resolved = resolve_champion(self, env.assets, &env.banner);
+        self.banner.champ = crate::shell::banner_text(resolved.as_ref(), env.lang);
+        self.banner.phase = second_line(self, env.banner.mode, env.lang);
+        self.banner_icon = resolved.map(|(id, _)| id);
+        self.banner_refreshes += 1;
+        self.refresh_banner_matchup(env);
+    }
+
+    /// `refreshBannerMatchup()`: the lane line and the chips, built anew.
+    pub fn refresh_banner_matchup(&mut self, env: &Env) {
+        let own_id = resolve_champion(self, env.assets, &env.banner).map(|(id, _)| id);
+        let inputs = BannerInputs {
+            assets: env.assets,
+            lang: env.lang,
+            own_id,
+            rec_pos: env.banner.rec_pos,
+            browse_synergies: env.banner.browse_synergies,
+            browse_position: env.banner.browse_position,
+        };
+        let (vs, matchup) = banner_matchup(self, &inputs);
+        self.banner.vs = vs;
+        self.banner.matchup = matchup;
+        self.matchup_renders += 1;
+    }
+
+    /// `updateBanner(championId, name)` of a selection outside the champ
+    /// select: the banner pick, then the refresh.
+    pub fn select_banner(&mut self, id: i64, name: &str, env: &Env) {
+        if id != 0 {
+            self.banner_pick = Some((Value::from(id), Value::from(name)));
+        }
+        self.refresh_banner(env);
+    }
+
     /// `lastLiveRec`: the running match's recommendation after the item check.
     pub fn live_recommendation(&self) -> Option<&Value> {
         self.rec.rec.as_ref()
@@ -728,10 +816,13 @@ impl DraftSession {
     // ---- events -------------------------------------------------------------------------
 
     /// The `gameflow` listener.
-    pub fn gameflow(&mut self, phase: &str) -> Outcome {
+    pub fn gameflow(&mut self, phase: &str, env: &Env) -> Outcome {
         let mut out = Outcome::default();
         self.phase = phase.to_owned();
         out.log(format!("gameflow: {phase}"));
+        // The banner is drawn before the match ends: a lane line stays until
+        // the next refresh, like on the old page.
+        self.refresh_banner(env);
         if phase != "ChampSelect" {
             self.clear_board();
         }
@@ -750,15 +841,17 @@ impl DraftSession {
         if self.context.take().is_some() {
             out.effects.push(Effect::MatchContext);
         }
+        self.first_version = None;
         self.rec.key.clear();
         self.rec.seq += 1;
         self.clear_live_recommendations();
     }
 
     /// The board-facing part of the `live` listener: the snapshot the banner
-    /// and the phase gate read.
-    pub fn live_snapshot(&mut self, payload: &Value) {
+    /// and the phase gate read, and the banner refresh of every snapshot.
+    pub fn live_snapshot(&mut self, payload: &Value, env: &Env) {
         self.live = Some(payload.clone());
+        self.refresh_banner(env);
     }
 
     /// The match lifecycle of the `live` listener: a running game takes the
@@ -766,7 +859,7 @@ impl DraftSession {
     /// the game drops it.
     pub fn live_match(&mut self, payload: &Value, env: &Env) -> Outcome {
         let mut out = Outcome::default();
-        self.live_snapshot(payload);
+        self.live_snapshot(payload, env);
         if truthy(payload.get("inGame")) {
             self.was_in_game = true;
             self.update_match_context(payload, env, &mut out);
@@ -793,6 +886,7 @@ impl DraftSession {
             if self.context.take().is_some() {
                 out.effects.push(Effect::MatchContext);
             }
+            self.first_version = None;
             self.rec.key.clear();
             self.rec.seq += 1;
             self.clear_live_recommendations();
@@ -846,6 +940,7 @@ impl DraftSession {
             let id = payload.get("championId").cloned().unwrap_or(Value::Null);
             let name = payload.get("name").cloned();
             self.banner_pick = Some((id.clone(), name.clone().unwrap_or(Value::Null)));
+            self.refresh_banner(env);
             out.effects.push(Effect::Pick { id, name });
             self.update_match_context(payload, env, &mut out);
             out.log(format!(
@@ -879,6 +974,12 @@ impl DraftSession {
                 template(duo.carry.get("name")),
                 template(duo.support.get("name"))
             ));
+        }
+        // `if (p.championId) refreshBannerChampion(); else refreshBannerMatchup();`
+        if picked {
+            self.refresh_banner(env);
+        } else {
+            self.refresh_banner_matchup(env);
         }
         self.render_matchups(env);
         if picked {
@@ -924,23 +1025,36 @@ impl DraftSession {
             env.asset_version(),
         );
         // The old page knows its asset version from the first snapshot on.
-        // Here the catalogs can still be loading then: the version that
-        // arrives for the same match is not a new context, or the running
-        // chain would start over and lose the analysis it waits for.
+        // Here the catalogs can still be loading then: the first version that
+        // arrives for the same match is no new context, or the running chain
+        // would start over and lose the analysis it waits for. It is kept
+        // aside; any later version is a new context, as on the old page.
         if let Some(previous) = self.context.as_ref().filter(|p| p.asset_version.is_none()) {
             let unversioned = MatchContext {
                 asset_version: None,
                 ..context.clone()
             };
             if &unversioned == previous {
-                context = unversioned;
+                match (&context.asset_version, &self.first_version) {
+                    (None, _) => {}
+                    (Some(version), None) => {
+                        self.first_version = Some(version.clone());
+                        context = unversioned;
+                    }
+                    (Some(version), Some(first)) if version == first => context = unversioned,
+                    (Some(_), Some(_)) => {}
+                }
             }
+        }
+        if self.context.as_ref() != Some(&context) {
+            self.first_version = None;
         }
         if self.context.as_ref() != Some(&context) {
             out.effects.push(Effect::MatchContext);
         }
         self.context = Some(context.clone());
         self.load_live_recommendations(&context, out);
+        self.refresh_banner(env);
     }
 
     // ---- the live recommendation --------------------------------------------------------
@@ -1108,7 +1222,7 @@ impl DraftSession {
                     data: json!({
                         "order": order,
                         "priority": priority.cloned().unwrap_or(Value::Null),
-                        "context": context.to_json(),
+                        "context": self.effective_context().unwrap_or(context.clone()).to_json(),
                     }),
                 });
             }
@@ -1991,8 +2105,8 @@ impl DraftSession {
     }
 
     /// The catalog arrived after rows that name champions were drawn: the
-    /// advisor and scout rows (drawn once, when their answer came) and the
-    /// lane and pick card take the names and portraits now. The old page has
+    /// advisor and scout rows (drawn once, when their answer came), the lane,
+    /// the pick card and the banner take the names and portraits now. The old page has
     /// its catalog before the champion select; here it can still be loading.
     pub fn catalog_arrived(&mut self, env: &Env) {
         if let (Some((answer, lang)), Some(AdvisorView::Rows(_))) =
@@ -2009,6 +2123,9 @@ impl DraftSession {
         if self.context.is_some() || !self.enemies.is_empty() {
             self.render_matchups(env);
         }
+        // The banner named its champion from the catalog of its last refresh
+        // too.
+        self.refresh_banner(env);
     }
 
     // ---- language -----------------------------------------------------------------------
@@ -2024,6 +2141,8 @@ impl DraftSession {
             self.render_trinket(&position, intel.enemy.as_ref(), env);
             self.maybe_render_level_plan(self.rec.seq, env.lang);
         }
+        self.refresh_banner_matchup(env);
+        self.refresh_banner(env);
     }
 
     // ---- the view -----------------------------------------------------------------------
@@ -2202,6 +2321,7 @@ mod tests {
             tier: "emerald",
             now_ms: 0.0,
             live_tab_visible: true,
+            banner: BannerEnv::default(),
         }
     }
 
@@ -2239,7 +2359,7 @@ mod tests {
             ..Assets::default()
         };
         let mut session = DraftSession::new();
-        session.gameflow("ChampSelect");
+        session.gameflow("ChampSelect", &env(&unversioned));
         let first = session.champ_select(&payload, &env(&unversioned));
         assert!(first.requests.contains(&Request::Meta { seq: 1 }));
         // The replay of the same snapshot once the catalog knows its version.
@@ -2261,10 +2381,86 @@ mod tests {
     }
 
     #[test]
+    fn a_later_version_in_the_same_match_starts_over_and_drops_the_old_chain() {
+        let unknown = crate::draft_board::script::oracle_assets();
+        let unknown = Assets {
+            version: None,
+            item_version: None,
+            meta_version: None,
+            ..unknown
+        };
+        let first = Assets {
+            version: Some("16.18.1".into()),
+            ..unknown.clone()
+        };
+        let next = Assets {
+            version: Some("16.19.1".into()),
+            ..unknown.clone()
+        };
+        let payload = json!({ "championId": 103, "name": "Ahri", "queueId": 420, "gameMode": "CLASSIC", "mapId": 11, "position": "MID", "enemies": [], "enemyPositions": [], "allies": [] });
+        let mut session = DraftSession::new();
+        session.gameflow("ChampSelect", &env(&unknown));
+        let out = session.champ_select(&payload, &env(&unknown));
+        assert!(out.requests.contains(&Request::Meta { seq: 1 }));
+        let out = session.settle_meta(1, Ok(()), &env(&unknown));
+        let (seq, key) = out
+            .requests
+            .iter()
+            .find_map(|request| match request {
+                Request::Recommendations { seq, key, .. } => Some((*seq, key.clone())),
+                _ => None,
+            })
+            .expect("the recommendation is asked for");
+        // The first version: the chain runs on, the version is kept aside.
+        assert!(session
+            .champ_select(&payload, &env(&first))
+            .requests
+            .is_empty());
+        assert_eq!(
+            session
+                .effective_context()
+                .and_then(|context| context.asset_version),
+            Some("16.18.1".to_owned())
+        );
+        assert!(
+            session
+                .champ_select(&payload, &env(&first))
+                .requests
+                .is_empty(),
+            "the same version again"
+        );
+        // A later version: a new context and a new chain.
+        let out = session.champ_select(&payload, &env(&next));
+        assert!(out.requests.contains(&Request::Meta { seq: 2 }));
+        assert_eq!(
+            session
+                .context()
+                .and_then(|context| context.asset_version.clone()),
+            Some("16.19.1".to_owned())
+        );
+        // The answers of the old chain change nothing, success or failure.
+        let rec = json!({ "championId": 103, "position": "MID", "context": { "queue": "SR" }, "skills": { "priority": ["Q"], "order": ["Q"] } });
+        assert_eq!(
+            session.settle_recommendation(seq, &key, Ok(rec)),
+            Outcome::default()
+        );
+        assert_eq!(
+            session.settle_recommendation(seq, &key, Err("late".into())),
+            Outcome::default()
+        );
+        assert!(!session.live_unavailable());
+        // The new version stays: the same version again starts nothing.
+        assert!(session
+            .champ_select(&payload, &env(&next))
+            .requests
+            .is_empty());
+    }
+
+    #[test]
     fn a_catalog_that_arrives_late_names_the_rows_drawn_before_it() {
         let empty = Assets::default();
         let mut session = DraftSession::new();
-        session.gameflow("ChampSelect");
+        session.gameflow("ChampSelect", &env(&empty));
         let payload = json!({ "championId": 222, "name": "Jinx", "queueId": 420, "gameMode": "CLASSIC", "mapId": 11,
             "enemies": [], "enemyPositions": [], "allies": [{ "championId": 412, "name": "Thresh", "puuid": "p" }] });
         let out = session.champ_select(&payload, &env(&empty));
@@ -2278,6 +2474,11 @@ mod tests {
             .expect("the scout asks");
         let profile = json!({ "ranked": { "solo": { "tier": "GOLD", "division": "II", "wins": 1, "losses": 1 } }, "mastery": [{ "championId": 412, "level": 7 }] });
         session.settle_profile(seq, row, Ok(profile), &env(&empty));
+        assert_eq!(
+            session.banner().champ,
+            "No pick",
+            "no name without the catalog"
+        );
         let before = session.view(Lang::En).scout.expect("the scout")[0].clone();
         assert_eq!(before.mastery.as_deref(), Some("Top mastery: Lv. 7"));
         assert_eq!(before.icon.src, None);
@@ -2294,6 +2495,11 @@ mod tests {
         );
         assert!(after.icon.src.is_some());
         assert_eq!(after.stat, "GOLD II · 50.0%");
+        assert_eq!(
+            session.banner().champ,
+            "Jinx",
+            "the banner names the pick now"
+        );
     }
 
     #[test]
