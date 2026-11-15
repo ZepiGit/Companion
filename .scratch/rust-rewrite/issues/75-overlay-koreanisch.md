@@ -1,5 +1,5 @@
 # 75 — Overlay: koreanische Glyphen
-Status: ready
+Status: resolved
 Blocked by: 35
 Phase: P3
 Type: bug
