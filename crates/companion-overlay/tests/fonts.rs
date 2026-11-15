@@ -16,7 +16,10 @@ use companion_overlay::theme::{
 };
 use egui::FontFamily;
 use egui_kittest::Harness;
-use hangul_font::{hangul_test_collection, hangul_test_font};
+use hangul_font::{
+    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
+    latin_test_font, ALL_DAMAGE,
+};
 
 /// TrueType outlines start with the sfnt version 1.0.
 const TRUETYPE_MAGIC: [u8; 4] = [0x00, 0x01, 0x00, 0x00];
@@ -300,7 +303,7 @@ fn without_any_hangul_face_the_families_stay_as_they_were_and_nothing_panics() {
 /// Non-empty files that are no font, as a damaged or replaced system file
 /// would be: text, a Windows executable's start, a valid font cut short, a
 /// valid header over nothing, and a long run of zeros.
-fn damaged_files() -> Vec<Vec<u8>> {
+fn junk_files() -> Vec<Vec<u8>> {
     let font = hangul_test_font();
     vec![
         b"this is not a font".to_vec(),
@@ -311,54 +314,67 @@ fn damaged_files() -> Vec<Vec<u8>> {
     ]
 }
 
+/// Hangul faces that are no good: the junk, and fonts that keep their
+/// directory and header tables and map the characters but cannot draw them.
+fn damaged_hangul() -> Vec<Vec<u8>> {
+    let mut files = junk_files();
+    files.extend(ALL_DAMAGE.map(damaged_hangul_font));
+    files
+}
+
+/// The same for Latin faces.
+fn damaged_latin() -> Vec<Vec<u8>> {
+    let mut files = junk_files();
+    files.extend(ALL_DAMAGE.map(damaged_latin_font));
+    files
+}
+
 #[test]
-fn a_damaged_system_face_is_left_out_and_the_overlay_still_draws() {
+fn a_damaged_latin_system_face_is_left_out_and_the_overlay_still_draws() {
     // epaint panics on first use of a family whose face does not parse, for
     // Latin text as well. Every face read from the machine is checked before
     // it is registered; a bad one is as good as absent, and text in every
     // family still lays out.
-    for damaged in damaged_files() {
-        let faces = |which: usize| {
-            let valid = || Some(FaceFile::from(hangul_test_font()));
-            let bad = || Some(FaceFile::from(damaged.clone()));
-            let mut faces = SystemFaces {
-                hangul: valid(),
-                hangul_bold: valid(),
-                mono_bold: Some(hangul_test_font()),
-                sans_bold: Some(hangul_test_font()),
-            };
-            match which {
-                0 => faces.mono_bold = Some(damaged.clone()),
-                1 => faces.sans_bold = Some(damaged.clone()),
-                2 => faces.hangul = bad(),
-                _ => faces.hangul_bold = bad(),
-            }
-            faces
-        };
-        let installed = installed_with_mono(Some(damaged.clone()), faces(0));
-        // Consolas and Consolas Bold damaged: neither is registered.
-        assert!(!installed.definitions.font_data.contains_key("SystemMono"));
-        assert!(!installed
-            .definitions
-            .font_data
-            .contains_key("SystemMonoBold"));
-        assert!(!fonts_of(&installed, CSS_MONO_FAMILY)
-            .iter()
-            .any(|font| font == "SystemMono"));
-        let installed = installed_with(faces(1));
-        assert!(!installed
-            .definitions
-            .font_data
-            .contains_key("SystemSansBold"));
-        assert_eq!(
-            fonts_of(&installed, CSS_SANS_BOLD_FAMILY)
-                .iter()
-                .filter(|font| font.starts_with("System"))
-                .collect::<Vec<_>>(),
-            ["SystemHangulBold"],
-            "Roboto/Arial damaged: only the Hangul face is added"
+    for damaged in damaged_latin() {
+        let installed = installed_with_mono(
+            Some(damaged.clone()),
+            SystemFaces {
+                mono_bold: Some(damaged.clone()),
+                sans_bold: Some(damaged),
+                ..SystemFaces::default()
+            },
         );
+        for name in ["SystemMono", "SystemMonoBold", "SystemSansBold"] {
+            assert!(
+                !installed.definitions.font_data.contains_key(name),
+                "{name}"
+            );
+        }
+        for name in REGULAR_FAMILIES.into_iter().chain(BOLD_FAMILIES) {
+            assert!(
+                !fonts_of(&installed, name)
+                    .iter()
+                    .any(|font| font.starts_with("System")),
+                "{name}"
+            );
+        }
+        // The text was laid out in all six families after the install.
+        assert_eq!(installed.digit_widths.len(), 6);
     }
+    // A good Latin face is registered, and the Hangul face of a Latin face
+    // is not: it cannot draw the probe letters.
+    let installed = installed_with_mono(
+        Some(latin_test_font()),
+        SystemFaces {
+            sans_bold: Some(hangul_test_font()),
+            ..SystemFaces::default()
+        },
+    );
+    assert!(installed.definitions.font_data.contains_key("SystemMono"));
+    assert!(!installed
+        .definitions
+        .font_data
+        .contains_key("SystemSansBold"));
     // The JetBrains faces of the process are checked the same way.
     let installed = installed_after(|ctx| {
         companion_overlay::theme::install_fonts(ctx, b"junk".to_vec(), b"junk".to_vec());
@@ -367,14 +383,13 @@ fn a_damaged_system_face_is_left_out_and_the_overlay_still_draws() {
         .definitions
         .font_data
         .contains_key("JetBrainsMono"));
-    // The text was laid out in all six families after the install.
     assert_eq!(installed.digit_widths.len(), 6);
 }
 
 #[test]
 fn a_damaged_regular_hangul_face_leaves_the_bold_one_for_the_bold_families() {
     let baseline = installed_with(SystemFaces::default());
-    for damaged in damaged_files() {
+    for damaged in damaged_hangul() {
         let installed = installed_with(SystemFaces {
             hangul: Some(damaged.into()),
             hangul_bold: Some(hangul_test_font().into()),
@@ -396,7 +411,7 @@ fn a_damaged_regular_hangul_face_leaves_the_bold_one_for_the_bold_families() {
 
 #[test]
 fn a_valid_regular_hangul_face_stands_in_for_a_damaged_bold_one() {
-    for damaged in damaged_files() {
+    for damaged in damaged_hangul() {
         let installed = installed_with(SystemFaces {
             hangul: Some(hangul_test_font().into()),
             hangul_bold: Some(damaged.into()),
@@ -422,7 +437,7 @@ fn a_valid_regular_hangul_face_stands_in_for_a_damaged_bold_one() {
 #[test]
 fn two_damaged_hangul_faces_leave_the_families_as_they_were() {
     let baseline = installed_with(SystemFaces::default());
-    for damaged in damaged_files() {
+    for damaged in damaged_hangul() {
         let installed = installed_with(SystemFaces {
             hangul: Some(damaged.clone().into()),
             hangul_bold: Some(damaged.into()),
@@ -443,8 +458,8 @@ fn a_face_of_a_collection_is_installed_by_its_index() {
     for index in [0, 1] {
         let installed = installed_with(SystemFaces {
             hangul: Some(FaceFile {
-                bytes: collection.clone(),
                 index,
+                ..FaceFile::from(collection.clone())
             }),
             ..SystemFaces::default()
         });
@@ -453,8 +468,8 @@ fn a_face_of_a_collection_is_installed_by_its_index() {
     }
     let installed = installed_with(SystemFaces {
         hangul: Some(FaceFile {
-            bytes: collection,
             index: 2,
+            ..FaceFile::from(collection)
         }),
         ..SystemFaces::default()
     });

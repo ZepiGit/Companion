@@ -9,7 +9,7 @@
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, Visuals};
 
 pub use crate::system_fonts::FaceFile;
-use crate::system_fonts::{usable, usable_face};
+use crate::system_fonts::{usable, usable_face, Script};
 
 /// Parses a `#rgb`, `#rrggbb` or `#rrggbbaa` colour the way the CSS files
 /// spell it. Anything else is black: the theme test fails on that loudly.
@@ -536,7 +536,10 @@ pub fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf 
 #[cfg(windows)]
 pub fn read_system_mono() -> Option<Vec<u8>> {
     let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"));
-    usable(std::fs::read(system_mono_path(windir.as_deref())).ok())
+    usable(
+        std::fs::read(system_mono_path(windir.as_deref())).ok(),
+        Script::Latin,
+    )
 }
 
 /// The Consolas file on Windows, `None` elsewhere or when it cannot be read.
@@ -566,13 +569,13 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
         bold,
         system_mono,
     } = files;
-    let (regular, bold) = (usable(regular), usable(bold));
-    let system_mono = usable(system_mono);
+    let (regular, bold) = (usable(regular, Script::Latin), usable(bold, Script::Latin));
+    let system_mono = usable(system_mono, Script::Latin);
     let faces = SystemFaces {
-        mono_bold: usable(faces.mono_bold),
-        sans_bold: usable(faces.sans_bold),
-        hangul: usable_face(faces.hangul),
-        hangul_bold: usable_face(faces.hangul_bold),
+        mono_bold: usable(faces.mono_bold, Script::Latin),
+        sans_bold: usable(faces.sans_bold, Script::Latin),
+        hangul: usable_face(faces.hangul, Script::Hangul),
+        hangul_bold: usable_face(faces.hangul_bold, Script::Hangul),
     };
     let mut definitions = egui::FontDefinitions::default();
     let generic = |definitions: &egui::FontDefinitions, family: FontFamily| {
@@ -663,8 +666,13 @@ fn append_hangul_fallback(
     bold: Option<FaceFile>,
 ) {
     let mut register = |name: &str, face: FaceFile| {
-        let mut data = egui::FontData::from_owned(face.bytes);
-        data.index = face.index;
+        let mut data = egui::FontData::from_blob(face.bytes, face.index);
+        // `VariationCoords::new` panics on a tag that is no OpenType tag.
+        data.tweak.coords = egui::epaint::text::VariationCoords::new(
+            face.coords
+                .iter()
+                .filter_map(|(tag, value)| Some((skrifa::Tag::new_checked(tag).ok()?, *value))),
+        );
         definitions
             .font_data
             .insert(name.to_owned(), std::sync::Arc::new(data));
@@ -817,7 +825,7 @@ pub fn read_system_faces_with(
     paths: &SystemFacePaths,
     lookup: impl FnMut(&str) -> Option<crate::system_fonts::FamilyFiles>,
 ) -> SystemFaces {
-    let read = |path: &std::path::Path| usable(std::fs::read(path).ok());
+    let read = |path: &std::path::Path| usable(std::fs::read(path).ok(), Script::Latin);
     let (hangul, hangul_bold) =
         crate::system_fonts::read_hangul(lookup, &paths.hangul, &paths.hangul_bold);
     SystemFaces {

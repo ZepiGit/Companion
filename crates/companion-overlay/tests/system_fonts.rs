@@ -8,11 +8,16 @@ mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use companion_overlay::system_fonts::{
-    first_available, is_usable, read_hangul, FaceFile, FaceLocation, FamilyFiles, HANGUL_FAMILIES,
+    coords_from_axis_values, first_available, is_usable, read_hangul, FaceFile, FaceLocation,
+    FamilyFiles, Script, HANGUL_FAMILIES,
 };
-use hangul_font::{hangul_test_collection, hangul_test_font};
+use hangul_font::{
+    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
+    latin_test_font, variable_hangul_font, Damage, ALL_DAMAGE,
+};
 
 #[test]
 fn the_candidates_are_chromiums_in_its_order() {
@@ -86,10 +91,7 @@ impl Folder {
     }
 
     fn font(&self, file: &str, tag: &str) -> FaceLocation {
-        FaceLocation {
-            path: self.put(file, &tagged(tag)),
-            index: 0,
-        }
+        FaceLocation::new(self.put(file, &tagged(tag)), 0)
     }
 
     fn path(&self, file: &str) -> PathBuf {
@@ -183,12 +185,11 @@ fn a_family_without_a_bold_face_has_no_bold_and_the_stock_bold_is_not_borrowed()
 }
 
 #[test]
-fn a_bold_that_is_the_regular_face_is_read_once_and_left_out() {
-    // A variable font lists its bold instance in the file of the regular one;
-    // egui draws the file's default instance either way.
-    let folder = Folder::new("variable");
+fn a_bold_that_is_the_very_face_of_the_regular_one_is_left_out() {
+    // The same file, face and axis values: egui would draw the same face twice.
+    let folder = Folder::new("same");
     let stock = stock(&folder);
-    let both = folder.font("NotoSansKR[wght].ttf", "variable");
+    let both = folder.font("NotoSansKR.ttf", "static");
     let table = BTreeMap::from([(
         "Noto Sans KR",
         FamilyFiles {
@@ -197,7 +198,68 @@ fn a_bold_that_is_the_regular_face_is_read_once_and_left_out() {
         },
     )]);
     let (regular, bold) = read(&table, &mut Vec::new(), &stock);
-    assert_eq!(regular, Some(face("variable")));
+    assert_eq!(regular, Some(face("static")));
+    assert_eq!(bold, None);
+}
+
+fn wght(value: f32) -> Vec<([u8; 4], f32)> {
+    vec![(*b"wght", value)]
+}
+
+#[test]
+fn the_instances_of_a_variable_font_keep_their_axis_values() {
+    // A variable font lists its regular and its bold in one file. They differ
+    // in the axis values DirectWrite reports, and egui can draw both from the
+    // one file through `FontTweak::coords`.
+    let folder = Folder::new("variable");
+    let stock = stock(&folder);
+    let path = folder.put("NotoSansKR[wght].ttf", &variable_hangul_font());
+    let instance = |value: f32| FaceLocation {
+        path: path.clone(),
+        index: 0,
+        coords: wght(value),
+    };
+    let table = BTreeMap::from([(
+        "Noto Sans KR",
+        FamilyFiles {
+            regular: instance(400.0),
+            bold: Some(instance(900.0)),
+        },
+    )]);
+    let (regular, bold) = read(&table, &mut Vec::new(), &stock);
+    let (regular, bold) = (regular.expect("regular"), bold.expect("bold instance"));
+    assert_eq!(regular.coords, wght(400.0));
+    assert_eq!(bold.coords, wght(900.0));
+    assert_eq!(bold.index, regular.index);
+    assert!(
+        Arc::ptr_eq(&regular.bytes, &bold.bytes),
+        "one file, read once"
+    );
+    assert_eq!(*regular.bytes, variable_hangul_font());
+}
+
+#[test]
+fn a_bold_that_cannot_draw_leaves_the_regular_one_alone() {
+    // The regular face is healthy; the family's bold is another file that maps
+    // Hangul and draws nothing.
+    let folder = Folder::new("badinstance");
+    let stock = stock(&folder);
+    let table = BTreeMap::from([(
+        "Noto Sans KR",
+        FamilyFiles {
+            regular: FaceLocation {
+                coords: wght(400.0),
+                ..folder.font("regular.ttf", "regular")
+            },
+            bold: Some(FaceLocation {
+                path: folder.put("bold.ttf", &damaged_hangul_font(Damage::EmptyOutline)),
+                index: 0,
+                coords: wght(700.0),
+            }),
+        },
+    )]);
+    let (regular, bold) = read(&table, &mut Vec::new(), &stock);
+    assert_eq!(regular.map(|r| r.coords), Some(wght(400.0)));
     assert_eq!(bold, None);
 }
 
@@ -210,10 +272,7 @@ fn a_damaged_or_missing_family_file_falls_through_to_the_next_family() {
             // Installed, but the file is damaged.
             "Noto Sans KR",
             FamilyFiles {
-                regular: FaceLocation {
-                    path: folder.put("broken.otf", b"not a font"),
-                    index: 0,
-                },
+                regular: FaceLocation::new(folder.put("broken.otf", b"not a font"), 0),
                 bold: None,
             },
         ),
@@ -221,10 +280,7 @@ fn a_damaged_or_missing_family_file_falls_through_to_the_next_family() {
             // Installed, but the file is gone.
             "Noto Sans CJK KR",
             FamilyFiles {
-                regular: FaceLocation {
-                    path: folder.path("gone.ttc"),
-                    index: 0,
-                },
+                regular: FaceLocation::new(folder.path("gone.ttc"), 0),
                 bold: None,
             },
         ),
@@ -244,6 +300,45 @@ fn a_damaged_or_missing_family_file_falls_through_to_the_next_family() {
 }
 
 #[test]
+fn a_family_whose_file_maps_hangul_but_cannot_draw_it_falls_through_too() {
+    // Every damage keeps a valid directory and the header tables. Such a face
+    // opens, maps U+AC00 and then rasterizes nothing, which is worse than no
+    // face: egui would pick it by its `cmap` and hide the character from the
+    // healthy family behind it.
+    for damage in ALL_DAMAGE {
+        let folder = Folder::new("candraw");
+        let stock = stock(&folder);
+        let table = BTreeMap::from([
+            (
+                "Noto Sans KR",
+                FamilyFiles {
+                    regular: FaceLocation::new(
+                        folder.put("noto.otf", &damaged_hangul_font(damage)),
+                        0,
+                    ),
+                    bold: None,
+                },
+            ),
+            (
+                "Noto Sans CJK KR",
+                FamilyFiles {
+                    regular: folder.font("cjk.ttc", "cjk"),
+                    bold: Some(FaceLocation::new(
+                        folder.put("cjk-bold.ttc", &damaged_hangul_font(damage)),
+                        0,
+                    )),
+                },
+            ),
+        ]);
+        let mut asked = Vec::new();
+        let (regular, bold) = read(&table, &mut asked, &stock);
+        assert_eq!(regular, Some(face("cjk")), "{damage:?}");
+        assert_eq!(bold, None, "{damage:?}: the damaged bold is left out");
+        assert_eq!(asked, ["Noto Sans KR", "Noto Sans CJK KR"], "{damage:?}");
+    }
+}
+
+#[test]
 fn a_damaged_bold_leaves_the_family_with_its_regular_face_alone() {
     let folder = Folder::new("badbold");
     let stock = stock(&folder);
@@ -251,10 +346,7 @@ fn a_damaged_bold_leaves_the_family_with_its_regular_face_alone() {
         "Noto Sans KR",
         FamilyFiles {
             regular: folder.font("regular.otf", "regular"),
-            bold: Some(FaceLocation {
-                path: folder.put("bold.otf", b"MZ junk"),
-                index: 0,
-            }),
+            bold: Some(FaceLocation::new(folder.put("bold.otf", b"MZ junk"), 0)),
         },
     )]);
     let (regular, bold) = read(&table, &mut Vec::new(), &stock);
@@ -282,6 +374,13 @@ fn damaged_or_missing_stock_files_are_no_faces() {
     folder.put("malgun.ttf", &tagged("regular"));
     let (r, b) = read_hangul(|_| None, &regular, Path::new(&bold));
     assert_eq!((r, b), (Some(face("regular")), None));
+    // Stock files that map Hangul and cannot draw it are no faces either.
+    for damage in ALL_DAMAGE {
+        folder.put("malgun.ttf", &damaged_hangul_font(damage));
+        folder.put("malgunbd.ttf", &damaged_hangul_font(damage));
+        let (r, b) = read_hangul(|_| None, &regular, &bold);
+        assert_eq!((r, b), (None, None), "{damage:?}");
+    }
 }
 
 #[test]
@@ -293,10 +392,7 @@ fn the_face_index_of_a_collection_is_carried_to_the_face() {
     let table = BTreeMap::from([(
         "Noto Sans CJK KR",
         FamilyFiles {
-            regular: FaceLocation {
-                path: collection.clone(),
-                index: 1,
-            },
+            regular: FaceLocation::new(collection.clone(), 1),
             bold: None,
         },
     )]);
@@ -304,8 +400,8 @@ fn the_face_index_of_a_collection_is_carried_to_the_face() {
     assert_eq!(
         regular,
         Some(FaceFile {
-            bytes: hangul_test_collection(),
-            index: 1
+            index: 1,
+            ..FaceFile::from(hangul_test_collection())
         })
     );
     // A face index past the end of the collection is no face: the next
@@ -313,10 +409,7 @@ fn the_face_index_of_a_collection_is_carried_to_the_face() {
     let table = BTreeMap::from([(
         "Noto Sans CJK KR",
         FamilyFiles {
-            regular: FaceLocation {
-                path: collection,
-                index: 9,
-            },
+            regular: FaceLocation::new(collection, 9),
             bold: None,
         },
     )]);
@@ -325,13 +418,88 @@ fn the_face_index_of_a_collection_is_carried_to_the_face() {
 }
 
 #[test]
-fn the_check_is_the_parse_of_epaint_and_the_tables_a_face_needs() {
+fn the_check_is_the_parse_of_epaint_and_what_it_takes_to_draw() {
     let font = hangul_test_font();
-    assert!(is_usable(&font, 0));
-    assert!(!is_usable(&font, 1), "a plain font has no second face");
-    assert!(is_usable(&hangul_test_collection(), 1));
-    assert!(!is_usable(&hangul_test_collection(), 2));
-    assert!(!is_usable(&[], 0));
-    assert!(!is_usable(b"not a font", 0));
-    assert!(!is_usable(&font[..40], 0), "a font cut short");
+    let usable = |bytes: &[u8], index: u32, script: Script| is_usable(bytes, index, &[], script);
+    assert!(usable(&font, 0, Script::Hangul));
+    assert!(
+        !usable(&font, 1, Script::Hangul),
+        "a plain font has no second face"
+    );
+    assert!(usable(&hangul_test_collection(), 1, Script::Hangul));
+    assert!(!usable(&hangul_test_collection(), 2, Script::Hangul));
+    assert!(!usable(&[], 0, Script::Hangul));
+    assert!(!usable(b"not a font", 0, Script::Hangul));
+    assert!(!usable(&font[..40], 0, Script::Hangul), "a font cut short");
+    // The probe glyphs are those of the script: a face has to draw the
+    // characters it will be asked for.
+    assert!(!usable(&font, 0, Script::Latin), "no 'A' in a Hangul face");
+    assert!(!usable(&latin_test_font(), 0, Script::Hangul), "no U+AC00");
+    assert!(usable(&latin_test_font(), 0, Script::Latin));
+}
+
+#[test]
+fn a_face_that_maps_a_character_but_cannot_draw_it_is_not_usable() {
+    // A valid directory and the four header tables; the damage is in what
+    // drawing needs. `skrifa` opens such a font and finds the glyph in the
+    // `cmap`, and so would epaint.
+    for damage in ALL_DAMAGE {
+        assert!(
+            !is_usable(&damaged_hangul_font(damage), 0, &[], Script::Hangul),
+            "Hangul face, {damage:?}"
+        );
+        assert!(
+            !is_usable(&damaged_latin_font(damage), 0, &[], Script::Latin),
+            "Latin face, {damage:?}"
+        );
+    }
+    // The damage is the only difference: the same fonts undamaged pass.
+    assert!(is_usable(&hangul_test_font(), 0, &[], Script::Hangul));
+    assert!(is_usable(&latin_test_font(), 0, &[], Script::Latin));
+}
+
+#[test]
+fn an_instance_of_a_variable_font_is_checked_at_its_own_axis_values() {
+    let font = variable_hangul_font();
+    for value in [100.0, 400.0, 900.0, 5000.0, f32::MAX] {
+        assert!(is_usable(&font, 0, &wght(value), Script::Hangul), "{value}");
+    }
+    // An axis the font does not have, or no axes at all, is ignored.
+    assert!(is_usable(&font, 0, &[(*b"wdth", 80.0)], Script::Hangul));
+    assert!(is_usable(
+        &hangul_test_font(),
+        0,
+        &wght(900.0),
+        Script::Hangul
+    ));
+}
+
+#[test]
+fn directwrite_axis_tags_become_variation_coordinates() {
+    // DirectWrite packs the four characters of a tag with the first one in
+    // the lowest byte: `wght` is 0x7468_6777.
+    let packed = |tag: &[u8; 4]| u32::from_le_bytes(*tag);
+    assert_eq!(packed(b"wght"), 0x7468_6777);
+    assert_eq!(
+        coords_from_axis_values([
+            (packed(b"wght"), 700.0),
+            (packed(b"wdth"), 100.0),
+            (packed(b"opsz"), 14.0)
+        ]),
+        [(*b"wght", 700.0), (*b"wdth", 100.0), (*b"opsz", 14.0)]
+    );
+    // What would make epaint panic or draw nonsense is dropped: a tag with a
+    // control character or a non-ASCII byte, and a value that is no number.
+    assert_eq!(
+        coords_from_axis_values([
+            (0x0000_0000, 1.0),
+            (u32::from_le_bytes([b'w', 0x01, b'h', b't']), 1.0),
+            (u32::from_le_bytes([b'w', 0xFF, b'h', b't']), 1.0),
+            (packed(b"wght"), f32::NAN),
+            (packed(b"wdth"), f32::INFINITY),
+            (packed(b"ital"), 1.0),
+        ]),
+        [(*b"ital", 1.0)]
+    );
+    assert!(coords_from_axis_values([]).is_empty());
 }

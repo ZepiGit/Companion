@@ -2,49 +2,195 @@
 //! to install, and where Windows keeps the Hangul fallback.
 //!
 //! epaint parses every face of a family the first time the family is used and
-//! panics when one does not parse, whatever text is being drawn. A system file
-//! the user can damage or replace must therefore be checked before it is
-//! registered, with the parser epaint itself uses.
+//! panics when one does not parse, whatever text is being drawn. And a face
+//! that parses but cannot draw is worse than none: epaint picks the face of a
+//! character by its `cmap` alone, so a face that maps a character and then
+//! rasterizes nothing hides the character although a healthy face behind it
+//! has the glyph. A system file the user can damage or replace must therefore
+//! be checked before it is registered, by loading and drawing a probe glyph
+//! with the parser epaint itself uses.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-/// A font file and the index of the face to use in it (`0` unless the file is
-/// a collection, `.ttc`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Variation coordinates: axis tag (`wght`) and value in the axis's own units.
+pub type Coords = Vec<([u8; 4], f32)>;
+
+/// A font file, the index of the face to use in it (`0` unless the file is a
+/// collection, `.ttc`) and, for an instance of a variable font, the axis
+/// values that select it. The bytes are shared so that two instances of one
+/// file (regular and bold of a variable font) are read and held once.
+#[derive(Clone, Debug, PartialEq)]
 pub struct FaceFile {
-    pub bytes: Vec<u8>,
+    pub bytes: Arc<Vec<u8>>,
     pub index: u32,
+    pub coords: Coords,
 }
 
 impl From<Vec<u8>> for FaceFile {
     fn from(bytes: Vec<u8>) -> Self {
-        Self { bytes, index: 0 }
+        Self {
+            bytes: Arc::new(bytes),
+            index: 0,
+            coords: Coords::new(),
+        }
     }
 }
 
-/// Whether epaint can install this face and the face can draw: the `skrifa`
-/// parse `epaint::FontFace::new` begins with (the one step of it that can
-/// fail, and the one epaint panics on), and then the tables every face needs
-/// to lay out and draw text. `skrifa` reads tables lazily, so a file cut short
-/// opens fine and only shows its damage when a table is asked for. Empty bytes
-/// never parse.
-pub fn is_usable(bytes: &[u8], index: u32) -> bool {
+/// The characters a face must draw to be of any use for a kind of text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Script {
+    /// The text of every panel: digits and Latin letters.
+    Latin,
+    /// Hangul syllables, the Hangul fallback.
+    Hangul,
+}
+
+impl Script {
+    fn probes(self) -> &'static [char] {
+        match self {
+            Self::Latin => &['A', '0'],
+            Self::Hangul => &['\u{ac00}'],
+        }
+    }
+}
+
+/// Collects the extent of a drawn outline.
+#[derive(Default)]
+struct ExtentPen {
+    commands: usize,
+    bounds: Option<[f32; 4]>,
+}
+
+impl ExtentPen {
+    fn point(&mut self, x: f32, y: f32) {
+        let [x0, y0, x1, y1] = self.bounds.unwrap_or([x, y, x, y]);
+        self.bounds = Some([x0.min(x), y0.min(y), x1.max(x), y1.max(y)]);
+    }
+
+    /// Whether the path has something to fill: commands and an extent in both
+    /// directions.
+    fn has_ink(&self) -> bool {
+        self.commands > 0
+            && self
+                .bounds
+                .is_some_and(|[x0, y0, x1, y1]| x1 > x0 && y1 > y0)
+    }
+}
+
+impl skrifa::outline::OutlinePen for ExtentPen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.commands += 1;
+        self.point(x, y);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.commands += 1;
+        self.point(x, y);
+    }
+
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        self.commands += 1;
+        self.point(cx0, cy0);
+        self.point(x, y);
+    }
+
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        self.commands += 1;
+        self.point(cx0, cy0);
+        self.point(cx1, cy1);
+        self.point(x, y);
+    }
+
+    fn close(&mut self) {}
+}
+
+/// Whether epaint can install this face and the face can draw `script`.
+///
+/// The parse is the one `epaint::FontFace::new` begins with (the one step of it
+/// that can fail, and the one epaint panics on). Then the face is asked for
+/// what epaint asks for when it draws: the header tables, `hmtx` with
+/// an advance above zero for each probe glyph (`skrifa` reads tables lazily,
+/// so a file cut short opens fine and only shows its damage when a table is
+/// asked for), the glyph through the `cmap`, and its outline through
+/// the `loca`/`glyf` or CFF source drawn at the instance `coords` select. An
+/// empty or degenerate outline fails: epaint caches the empty result, and the
+/// character stays invisible.
+pub fn is_usable(bytes: &[u8], index: u32, coords: &[([u8; 4], f32)], script: Script) -> bool {
+    use skrifa::instance::Size;
+    use skrifa::outline::DrawSettings;
     use skrifa::raw::TableProvider as _;
+    use skrifa::MetadataProvider as _;
 
     let Ok(font) = skrifa::FontRef::from_index(bytes, index) else {
         return false;
     };
-    font.head().is_ok() && font.maxp().is_ok() && font.hhea().is_ok() && font.cmap().is_ok()
+    let headers = font.head().is_ok_and(|head| head.units_per_em() > 0)
+        && font.maxp().is_ok_and(|maxp| maxp.num_glyphs() > 0)
+        && font.hhea().is_ok_and(|hhea| hhea.number_of_h_metrics() > 0)
+        && font.hmtx().is_ok()
+        && font.cmap().is_ok();
+    if !headers {
+        return false;
+    }
+    let location = font.axes().location(
+        coords
+            .iter()
+            .filter_map(|(tag, value)| Some((skrifa::Tag::new_checked(tag).ok()?, *value))),
+    );
+    let metrics = font.glyph_metrics(Size::unscaled(), &location);
+    let outlines = font.outline_glyphs();
+    let charmap = font.charmap();
+    script.probes().iter().all(|probe| {
+        let Some(glyph) = charmap.map(*probe) else {
+            return false;
+        };
+        if !metrics
+            .advance_width(glyph)
+            .is_some_and(|advance| advance > 0.0)
+        {
+            return false;
+        }
+        let Some(outline) = outlines.get(glyph) else {
+            return false;
+        };
+        let mut pen = ExtentPen::default();
+        outline
+            .draw(
+                DrawSettings::unhinted(Size::unscaled(), &location),
+                &mut pen,
+            )
+            .is_ok()
+            && pen.has_ink()
+    })
 }
 
-/// `bytes` when they are a font file epaint can install, else nothing.
-pub fn usable(bytes: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    bytes.filter(|bytes| is_usable(bytes, 0))
+/// `bytes` when they are a font file epaint can install and that draws
+/// `script`, else nothing.
+pub fn usable(bytes: Option<Vec<u8>>, script: Script) -> Option<Vec<u8>> {
+    bytes.filter(|bytes| is_usable(bytes, 0, &[], script))
 }
 
-/// `face` when epaint can install it, else nothing.
-pub fn usable_face(face: Option<FaceFile>) -> Option<FaceFile> {
-    face.filter(|face| is_usable(&face.bytes, face.index))
+/// `face` when epaint can install it and it draws `script`, else nothing.
+pub fn usable_face(face: Option<FaceFile>, script: Script) -> Option<FaceFile> {
+    face.filter(|face| is_usable(&face.bytes, face.index, &face.coords, script))
+}
+
+/// Axis tags and values as DirectWrite reports them to variation coordinates:
+/// a DirectWrite tag is the four characters packed first character lowest
+/// (`wght` is `0x7468_6777`). A tag that is no valid OpenType tag, and a value
+/// that is no number, would make epaint panic or draw nonsense, so they are
+/// dropped.
+pub fn coords_from_axis_values(values: impl IntoIterator<Item = (u32, f32)>) -> Coords {
+    values
+        .into_iter()
+        .filter(|(_, value)| value.is_finite())
+        .filter_map(|(tag, value)| {
+            let tag = tag.to_le_bytes();
+            skrifa::Tag::new_checked(&tag).ok()?;
+            Some((tag, value))
+        })
+        .collect()
 }
 
 /// The families Chromium tries for Hangul on Windows, in its order
@@ -65,40 +211,73 @@ pub fn first_available<'a, T>(
         .find_map(|name| resolve(name).map(|found| (*name, found)))
 }
 
-/// Where one face lives.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where one face lives: the file, the face in it and, for an instance of a
+/// variable font, the axis values that select the instance. Two locations are
+/// the same face only when all three agree.
+#[derive(Clone, Debug, PartialEq)]
 pub struct FaceLocation {
     pub path: PathBuf,
     pub index: u32,
+    pub coords: Coords,
+}
+
+impl FaceLocation {
+    /// A face at the default instance of a file.
+    pub fn new(path: PathBuf, index: u32) -> Self {
+        Self {
+            path,
+            index,
+            coords: Coords::new(),
+        }
+    }
 }
 
 /// The faces an installed family offers: the regular one and, when the family
 /// has a real bold one (weight 600 and up), that.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FamilyFiles {
     pub regular: FaceLocation,
     pub bold: Option<FaceLocation>,
 }
 
-/// The file of `location`, when it can be read and installed.
-pub fn read_face(location: &FaceLocation) -> Option<FaceFile> {
-    usable_face(std::fs::read(&location.path).ok().map(|bytes| FaceFile {
-        bytes,
-        index: location.index,
-    }))
+/// The file of `location`, when it can be read and draws `script`.
+pub fn read_face(location: &FaceLocation, script: Script) -> Option<FaceFile> {
+    usable_face(
+        std::fs::read(&location.path).ok().map(|bytes| FaceFile {
+            bytes: Arc::new(bytes),
+            index: location.index,
+            coords: location.coords.clone(),
+        }),
+        script,
+    )
 }
 
 /// The faces of a family. A bold face that is the very face of the regular one
-/// (a variable font lists its instances in one file) adds nothing egui could
-/// draw, so it is left out instead of being read twice; a bold file that cannot
-/// be installed leaves the regular one standing in for it.
+/// adds nothing and is left out. One that only differs in its axis values (the
+/// bold instance of a variable font, in the file of the regular one) shares the
+/// regular face's bytes. A bold face that cannot draw leaves the regular one
+/// standing in for it.
 fn read_family(files: &FamilyFiles) -> Option<(FaceFile, Option<FaceFile>)> {
-    let regular = read_face(&files.regular)?;
+    let script = Script::Hangul;
+    let regular = read_face(&files.regular, script)?;
     let bold = files
         .bold
         .as_ref()
         .filter(|bold| **bold != files.regular)
-        .and_then(read_face);
+        .and_then(|bold| {
+            if bold.path == files.regular.path && bold.index == files.regular.index {
+                usable_face(
+                    Some(FaceFile {
+                        bytes: Arc::clone(&regular.bytes),
+                        index: bold.index,
+                        coords: bold.coords.clone(),
+                    }),
+                    script,
+                )
+            } else {
+                read_face(bold, script)
+            }
+        });
     Some((regular, bold))
 }
 
@@ -117,12 +296,7 @@ pub fn read_hangul(
     if let Some((_, (regular, bold))) = found {
         return (Some(regular), bold);
     }
-    let stock = |path: &Path| {
-        read_face(&FaceLocation {
-            path: path.to_owned(),
-            index: 0,
-        })
-    };
+    let stock = |path: &Path| read_face(&FaceLocation::new(path.to_owned(), 0), Script::Hangul);
     (stock(stock_regular), stock(stock_bold))
 }
 
@@ -134,13 +308,13 @@ pub mod directwrite {
 
     use windows::core::{Interface as _, BOOL, PCWSTR};
     use windows::Win32::Graphics::DirectWrite::{
-        DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection, IDWriteFontFamily,
-        IDWriteFontFile, IDWriteLocalFontFileLoader, DWRITE_FACTORY_TYPE_SHARED,
-        DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-        DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL,
+        DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection, IDWriteFontFace5,
+        IDWriteFontFamily, IDWriteFontFile, IDWriteLocalFontFileLoader, DWRITE_FACTORY_TYPE_SHARED,
+        DWRITE_FONT_AXIS_VALUE, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+        DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL,
     };
 
-    use super::{FaceLocation, FamilyFiles};
+    use super::{coords_from_axis_values, FaceLocation, FamilyFiles};
 
     /// The first weight DirectWrite calls bold for this purpose: what a
     /// browser would not need to synthesize.
@@ -230,9 +404,34 @@ pub mod directwrite {
                 FaceLocation {
                     path,
                     index: face.GetIndex(),
+                    coords: axis_values(&face),
                 },
                 font.GetWeight(),
             ))
         }
+    }
+
+    /// The axis values of the instance a face of a variable font stands for
+    /// (`wght` 700 for its bold), none for a font without variations or on a
+    /// Windows too old to say: a variable font's named instances share one
+    /// file, and these values are what tells them apart.
+    ///
+    /// # Safety
+    /// `face` must be a live font face.
+    unsafe fn axis_values(
+        face: &windows::Win32::Graphics::DirectWrite::IDWriteFontFace,
+    ) -> super::Coords {
+        let Ok(face) = face.cast::<IDWriteFontFace5>() else {
+            return super::Coords::new();
+        };
+        if !face.HasVariations().as_bool() {
+            return super::Coords::new();
+        }
+        let mut values =
+            vec![DWRITE_FONT_AXIS_VALUE::default(); face.GetFontAxisValueCount() as usize];
+        if face.GetFontAxisValues(&mut values).is_err() {
+            return super::Coords::new();
+        }
+        coords_from_axis_values(values.iter().map(|axis| (axis.axisTag.0, axis.value)))
     }
 }

@@ -21,6 +21,7 @@ use companion_overlay::theme::{
     SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY,
 };
 use egui_kittest::Harness;
+use minimap_replay::hangul_font;
 use minimap_replay::{
     assert_close, case, install_test_fonts, layer_json, replay_all, repo_root, Replay, ShellRig,
 };
@@ -634,15 +635,17 @@ fn led_by(lead: &[(&str, Option<&[u8]>)], rest: &[String]) -> Vec<String> {
 #[test]
 fn the_overlay_install_puts_the_faces_of_a_windows_machine_first() {
     // `install_overlay_fonts` on Windows, with the files handed in: three
-    // real fonts that are not JetBrains Mono stand in for Consolas, Consolas
-    // Bold and Arial Bold, so their bytes tell them apart.
+    // real fonts with Latin glyphs stand in for Consolas, Consolas Bold and
+    // Arial Bold, so their bytes tell them apart.
     let stand_in = |name: &str| {
         AsRef::<[u8]>::as_ref(&*egui::FontDefinitions::default().font_data[name].font).to_vec()
     };
     let (consolas, consolas_bold, arial_bold) = (
         stand_in("Hack"),
         stand_in("Ubuntu-Light"),
-        stand_in("egui-icons"),
+        // JetBrains Mono, which is not what the stack of the test names, still
+        // tells the three apart by its bytes.
+        probe_face(),
     );
     let defaults = egui::FontDefinitions::default().families;
     let generic_mono = &defaults[&egui::FontFamily::Monospace];
@@ -827,14 +830,15 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     let tagged = |tag: &[u8]| [probe_face(), tag.to_vec()].concat();
     std::fs::write(at("arialbd.ttf"), tagged(b"arial")).expect("write");
     std::fs::write(at("consolab.ttf"), b"").expect("write");
-    std::fs::write(at("malgun.ttf"), tagged(b"malgun")).expect("write");
+    let hangul = |tag: &[u8]| [hangul_font::hangul_test_font(), tag.to_vec()].concat();
+    std::fs::write(at("malgun.ttf"), hangul(b"malgun")).expect("write");
     let paths = system_face_paths(Some(dir.as_os_str()), None);
     let faces = read_system_faces_from(&paths);
     assert_eq!(faces.sans_bold, Some(tagged(b"arial")));
     assert_eq!(faces.mono_bold, None);
     // Malgun Gothic Bold is optional on its own: the regular file alone is
     // read, the bold one is absent.
-    assert_eq!(faces.hangul, Some(tagged(b"malgun").into()));
+    assert_eq!(faces.hangul, Some(hangul(b"malgun").into()));
     assert_eq!(faces.hangul_bold, None);
     // A file that is no font is no face: the next candidate takes over, and
     // the rest is installed without it.
@@ -845,12 +849,12 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     assert_eq!(faces.mono_bold, None, "damaged Consolas Bold");
     std::fs::write(at("Roboto-Bold.ttf"), tagged(b"roboto")).expect("write");
     std::fs::write(at("consolab.ttf"), tagged(b"consolas")).expect("write");
-    std::fs::write(at("malgunbd.ttf"), tagged(b"malgun bold")).expect("write");
+    std::fs::write(at("malgunbd.ttf"), hangul(b"malgun bold")).expect("write");
     let faces = read_system_faces_from(&paths);
     std::fs::remove_dir_all(&dir).expect("temp folder goes");
     assert_eq!(faces.sans_bold, Some(tagged(b"roboto")));
     assert_eq!(faces.mono_bold, Some(tagged(b"consolas")));
-    assert_eq!(faces.hangul_bold, Some(tagged(b"malgun bold").into()));
+    assert_eq!(faces.hangul_bold, Some(hangul(b"malgun bold").into()));
 }
 
 #[test]
