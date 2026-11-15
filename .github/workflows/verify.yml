@@ -103,8 +103,9 @@ jobs:
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
       - name: Overlay self-test (glow)
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer glow
-      # The callouts' engine: one sentence synthesized through WinRT, nothing
-      # played; JSON report, exit 0.
+      # The callouts' engine: one sentence spoken by SAPI 5 into a memory
+      # stream, nothing played; JSON report, exit 0 (also when the runner has
+      # no voice installed, with a "skipped" line).
       - name: Overlay speech self-test
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest-speech
       # Ticket 09 answer: --smoke exits 0 five seconds after the first render.

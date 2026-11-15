@@ -4,10 +4,12 @@
 //! What is said, when and in which language is decided in
 //! `companion_core::overlay::callouts`; a speaker only takes an utterance and
 //! queues it behind the ones still speaking, as `speechSynthesis.speak` does.
-//! Nothing is cancelled. On Windows the speaker synthesizes through
-//! `Windows.Media.SpeechSynthesis` and plays each utterance on a
-//! `Windows.Media.Playback.MediaPlayer` of its own, on a thread of its own,
-//! in the order of [`playback::Queue`]; elsewhere there is no engine.
+//! Nothing is cancelled. On Windows the speaker is SAPI 5 (`ISpVoice`) on a
+//! thread of its own, set up the way the WebView's own engine was
+//! (Chromium content/browser/speech/tts_win.cc, see [`sapi`]), in the order
+//! of [`playback::Queue`]; elsewhere there is no engine. SAPI needs no
+//! package identity, which the WinRT speech classes do and this unpackaged
+//! process does not have.
 
 use std::fmt;
 use std::sync::Arc;
@@ -56,12 +58,12 @@ pub mod reason {
     pub const AUDIO_HARDWARE: &str = "audio-hardware";
 }
 
-/// The order of the speech thread: one utterance at a time, each on a player
-/// of its own, each player's reports tagged with the generation it was
-/// started under. A report that is not the current generation's (a player
-/// that ended or failed after it was given up) changes nothing, so it can
-/// neither end nor fail the utterance after it. Pure: the thread feeds it what
-/// arrives and carries out what it answers.
+/// The order of the speech thread: one utterance at a time, each spoken
+/// under a generation of its own, every report of the engine tagged with the
+/// generation it belongs to. A report that is not the current generation's
+/// (an utterance that ended or failed after it was given up) changes nothing,
+/// so it can neither end nor fail the utterance after it. Pure: the thread
+/// feeds it what arrives and carries out what it answers.
 pub mod playback {
     use std::collections::VecDeque;
     use std::time::Duration;
@@ -93,10 +95,10 @@ pub mod playback {
     /// What the speech thread does in answer, in this order.
     #[derive(Clone, Debug, PartialEq)]
     pub enum Command {
-        /// Synthesize the job and play it on a new player that reports under
+        /// Speak the job; whatever the engine reports about it reports under
         /// this generation.
         Start { generation: u64, job: Job },
-        /// Stop the player of this generation and let it go.
+        /// Stop what this generation still speaks, if anything.
         Close(u64),
         /// `utterance.onerror` with this reason.
         Report(String),
@@ -177,6 +179,192 @@ pub mod playback {
             out
         }
     }
+
+    /// How many streams the map remembers; older ones are forgotten, and a
+    /// report about one of them maps to no generation at all.
+    const REMEMBERED: usize = 16;
+
+    /// SAPI numbers every `Speak` with a stream; its events carry that
+    /// number. The map turns a stream back into the generation that spoke
+    /// it, so a late event of an earlier stream is that earlier generation's.
+    #[derive(Clone, Debug, Default)]
+    pub struct Streams {
+        /// Generation, stream and whether the engine still speaks it, newest
+        /// last.
+        known: VecDeque<(u64, u32, bool)>,
+    }
+
+    impl Streams {
+        /// `Speak` of `generation` returned `stream`.
+        pub fn started(&mut self, generation: u64, stream: u32) {
+            self.known.retain(|(_, known, _)| *known != stream);
+            self.known.push_back((generation, stream, true));
+            if self.known.len() > REMEMBERED {
+                self.known.pop_front();
+            }
+        }
+
+        /// The end of `stream` (`SPEI_END_INPUT_STREAM`): the generation it
+        /// belongs to, which no longer speaks.
+        pub fn ended(&mut self, stream: u32) -> Option<u64> {
+            let entry = self
+                .known
+                .iter_mut()
+                .find(|(_, known, _)| *known == stream)?;
+            entry.2 = false;
+            Some(entry.0)
+        }
+
+        /// Whether `generation` still speaks, so that closing it has to
+        /// purge the engine; it speaks no longer afterwards.
+        pub fn close(&mut self, generation: u64) -> bool {
+            match self
+                .known
+                .iter_mut()
+                .find(|(known, _, speaking)| *known == generation && *speaking)
+            {
+                Some(entry) => {
+                    entry.2 = false;
+                    true
+                }
+                None => false,
+            }
+        }
+    }
+}
+
+/// What the WebView's SAPI engine made of an utterance, as pure functions
+/// (Chromium content/browser/speech/tts_win.cc, `ProcessSpeech`, `GetVoices`,
+/// `SpGetDescription`, `SetVoiceFromName`; tts_win_utils.cc `RemoveXml`).
+pub mod sapi {
+    /// The Web Speech defaults of the parameters the page never sets
+    /// (`SpeechSynthesisUtterance.rate` and `.pitch`); Chromium hands every
+    /// one of them to the engine (speech_synthesis_impl.cc,
+    /// `SetContinuousParameters(utterance->rate, utterance->pitch,
+    /// utterance->volume)`).
+    pub const RATE: f64 = 1.0;
+    pub const PITCH: f64 = 1.0;
+
+    /// What `ISpVoice` is given for one utterance.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Speech {
+        /// The text with its pitch markup, for `Speak(text, SPF_ASYNC)`.
+        pub text: String,
+        /// `SetRate`, -10..=10; `None` leaves the voice's rate as it is.
+        pub rate: Option<i32>,
+        /// `SetVolume`, 0..=100; `None` leaves the volume as it is.
+        pub volume: Option<u16>,
+    }
+
+    /// `ProcessSpeech`: the rate on SAPI's linear scale
+    /// (`static_cast<int32_t>(10 * log10(rate))`), the pitch as
+    /// `<pitch absmiddle="…">` around the text (`params.pitch * 10 - 10`,
+    /// clamped to -10..=10, cast to int), the volume in percent
+    /// (`static_cast<uint16_t>(volume * 100)`). Each only when it is not
+    /// negative. The text's own `<` and `>` become spaces (`RemoveXml`).
+    pub fn speech(text: &str, rate: f64, pitch: f64, volume: f64) -> Speech {
+        let (prefix, suffix) = if pitch >= 0.0 {
+            let adjusted = (pitch * 10.0 - 10.0).clamp(-10.0, 10.0) as i32;
+            (
+                format!("<pitch absmiddle=\"{adjusted}\">"),
+                "</pitch>".to_owned(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+        let utterance: String = text
+            .chars()
+            .map(|c| if c == '<' || c == '>' { ' ' } else { c })
+            .collect();
+        Speech {
+            text: format!("{prefix}{utterance}{suffix}"),
+            rate: (rate >= 0.0).then(|| (10.0 * rate.log10()) as i32),
+            volume: (volume >= 0.0).then_some((volume * 100.0) as u16),
+        }
+    }
+
+    /// The registry value a voice token is described under in the user's UI
+    /// language (`SpGetDescription`: `StringPrintf("%04X", lang_id)`); the
+    /// token's default value is the fallback.
+    pub fn description_value(ui_language: u16) -> String {
+        format!("{ui_language:04X}")
+    }
+
+    /// The LCID of a voice's `Language` attribute: `base::HexStringToInt`
+    /// (best effort, the digits before the first other character, `0x`
+    /// allowed; `"409;9"` reads as 0x409), then `MAKELCID(…, SORT_DEFAULT)`,
+    /// which keeps the low 16 bits.
+    pub fn language_lcid(attribute: &str) -> u32 {
+        let text = attribute.trim_start();
+        let (negative, text) = match text.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, text.strip_prefix('+').unwrap_or(text)),
+        };
+        let text = text
+            .strip_prefix("0x")
+            .or_else(|| text.strip_prefix("0X"))
+            .unwrap_or(text);
+        let mut value: i64 = 0;
+        for digit in text.chars().map_while(|c| c.to_digit(16)) {
+            value = (value * 16 + i64::from(digit)).min(i64::from(i32::MAX) + 1);
+        }
+        let value = if negative { -value } else { value };
+        let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        u32::from(value as u16)
+    }
+
+    /// A voice token as SAPI listed it.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Token {
+        /// `SpGetDescription`; `None` when it failed.
+        pub description: Option<String>,
+        /// The `Attributes` key: `None` when the token has none, else its
+        /// `Language` value (`None` without one).
+        pub language: Option<Option<String>>,
+    }
+
+    /// A voice the WebView offered: its name, its language tag (empty when
+    /// it has none) and the token it came from.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Voice {
+        pub name: String,
+        pub lang: String,
+        pub token: usize,
+    }
+
+    /// `GetVoices`: every token with a description and an `Attributes` key,
+    /// in the system's order; the language through `locale(lcid)`
+    /// (`LCIDToLocaleName(lcid, …, 0)`), empty when that fails.
+    pub fn voices(tokens: &[Token], locale: impl Fn(u32) -> Option<String>) -> Vec<Voice> {
+        tokens
+            .iter()
+            .enumerate()
+            .filter_map(|(index, token)| {
+                let name = token.description.clone()?;
+                let language = token.language.as_ref()?;
+                let lang = language
+                    .as_deref()
+                    .and_then(|attribute| locale(language_lcid(attribute)))
+                    .unwrap_or_default();
+                Some(Voice {
+                    name,
+                    lang,
+                    token: index,
+                })
+            })
+            .collect()
+    }
+
+    /// `SetVoiceFromName`: the first token described with `name`, whether or
+    /// not it is among the voices.
+    pub fn token_named(tokens: &[Token], name: &str) -> Option<usize> {
+        if name.is_empty() {
+            return None;
+        }
+        tokens
+            .iter()
+            .position(|token| token.description.as_deref() == Some(name))
+    }
 }
 
 /// A locale name as `LCIDToLocaleName` wrote it: `written` UTF-16 units
@@ -199,17 +387,16 @@ pub enum Selftest {
 
 /// The self-test's decision. The engine must start and list its voices; an
 /// empty list, and only that, skips the synthesis. Every error fails.
-pub fn selftest_with<E, V>(
+pub fn selftest_with<E>(
     start: impl FnOnce() -> Result<E, String>,
-    voices: impl FnOnce(&E) -> Result<Vec<V>, String>,
-    synthesize: impl FnOnce(E, Vec<V>) -> Result<SelftestReport, String>,
+    voices: impl FnOnce(&mut E) -> Result<usize, String>,
+    synthesize: impl FnOnce(E) -> Result<SelftestReport, String>,
 ) -> Result<Selftest, String> {
-    let engine = start()?;
-    let voices = voices(&engine)?;
-    if voices.is_empty() {
+    let mut engine = start()?;
+    if voices(&mut engine)? == 0 {
         return Ok(Selftest::NoVoices);
     }
-    let report = synthesize(engine, voices)?;
+    let report = synthesize(engine)?;
     if report.bytes == 0 {
         return Err("the synthesized speech is empty".to_owned());
     }
@@ -255,7 +442,7 @@ pub fn selftest_output(result: Result<Selftest, String>) -> (Vec<String>, i32) {
 /// Windows). `errors` hears every utterance that fails after it was taken.
 #[cfg(windows)]
 pub fn system(errors: ErrorSink) -> Option<Arc<dyn Speaker>> {
-    match winrt::WinRtSpeaker::start(errors) {
+    match win::SapiSpeaker::start(errors) {
         Ok(speaker) => Some(Arc::new(speaker)),
         Err(error) => {
             eprintln!("speech synthesis unavailable: {error}");
@@ -285,7 +472,7 @@ pub struct SelftestReport {
 /// Synthesizes one callout to a stream and drops it unplayed.
 #[cfg(windows)]
 pub fn selftest() -> Result<Selftest, String> {
-    winrt::selftest()
+    win::selftest()
 }
 
 #[cfg(not(windows))]
@@ -294,40 +481,62 @@ pub fn selftest() -> Result<Selftest, String> {
 }
 
 #[cfg(windows)]
-mod winrt {
+mod win {
     use std::collections::VecDeque;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use companion_core::overlay::callouts::{app_locale, lang_tag, matching_voice, speech_text};
-    use windows::core::{IInspectable, HSTRING};
-    use windows::Foundation::TypedEventHandler;
-    use windows::Media::Core::MediaSource;
-    use windows::Media::Playback::{MediaPlayer, MediaPlayerFailedEventArgs};
-    use windows::Media::SpeechSynthesis::{
-        SpeechSynthesisStream, SpeechSynthesizer, VoiceInformation,
-    };
+    use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Foundation::HGLOBAL;
     use windows::Win32::Globalization::{
         GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES, MAX_LOCALE_NAME,
     };
+    use windows::Win32::Media::Audio::{WAVEFORMATEX, WAVE_FORMAT_PCM};
+    use windows::Win32::Media::Speech::{
+        IEnumSpObjectTokens, ISpObjectToken, ISpObjectTokenCategory, ISpStream, ISpVoice,
+        SpObjectTokenCategory, SpStream, SpVoice, SPCAT_VOICES, SPEI_END_INPUT_STREAM,
+        SPEI_RESERVED1, SPEI_RESERVED2, SPEVENT, SPF_ASYNC, SPF_DEFAULT, SPF_PURGEBEFORESPEAK,
+    };
+    use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+        STREAM_SEEK_END,
+    };
+    use windows::Win32::System::Threading::WaitForSingleObject;
 
-    use super::playback::{Command, Input, Job, Queue};
+    use super::playback::{Command, Input, Job, Queue, Streams};
+    use super::sapi::{self, Token, Voice};
     use super::{locale_name, reason, ErrorSink, Selftest, SelftestReport, Speaker};
 
-    /// Longer than any callout takes; a player that reports neither the end
-    /// nor a failure by then is given up.
+    /// Longer than any callout takes; an utterance whose end has not come by
+    /// then is given up.
     const PLAYBACK_LIMIT: Duration = Duration::from_secs(30);
 
+    /// The voice tokens of the OneCore voices, which Chromium lists in
+    /// place of the classic SAPI ones whenever this category opens
+    /// (tts_win.cc, `kSPCategoryOneCoreVoices`, `GetVoiceTokens`).
+    const ONECORE_VOICES: PCWSTR =
+        w!("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices");
+
+    /// `SPDFID_WaveFormatEx` of sapi.h, which the bindings do not carry.
+    const SPDFID_WAVE_FORMAT_EX: GUID = GUID::from_u128(0xc31adbae_527f_4ff5_a230_f62bb61ff70c);
+
+    /// `SPFEI(event)` of sapi.h: the event's bit and the two reserved check
+    /// bits SAPI expects in every interest mask.
+    fn spfei(event: i32) -> u64 {
+        (1u64 << event) | (1u64 << SPEI_RESERVED1.0) | (1u64 << SPEI_RESERVED2.0)
+    }
+
     /// The queue in front of the speech thread.
-    pub struct WinRtSpeaker {
+    pub struct SapiSpeaker {
         inputs: mpsc::Sender<Input>,
     }
 
-    impl WinRtSpeaker {
+    impl SapiSpeaker {
         /// Starts the speech thread and waits until its engine exists.
         pub fn start(errors: ErrorSink) -> Result<Self, String> {
             let (inputs, received) = mpsc::channel::<Input>();
-            let reports = inputs.clone();
             let (ready, started) = mpsc::sync_channel::<Result<(), String>>(1);
             std::thread::Builder::new()
                 .name("speech".to_owned())
@@ -342,7 +551,7 @@ mod winrt {
                             return;
                         }
                     };
-                    run(&engine, &received, &reports, &errors);
+                    run(engine, &received, &errors);
                 })
                 .map_err(|error| error.to_string())?;
             started
@@ -352,7 +561,7 @@ mod winrt {
         }
     }
 
-    impl Speaker for WinRtSpeaker {
+    impl Speaker for SapiSpeaker {
         fn say(&self, text: &str, lang: &str, volume: f32) -> Result<(), String> {
             self.inputs
                 .send(Input::Say(Job {
@@ -364,50 +573,56 @@ mod winrt {
         }
     }
 
-    /// The speech thread: every input through the queue, every answer
-    /// carried out. A player that cannot start reports back as its own
-    /// generation's failure.
-    fn run(
-        engine: &Engine,
-        received: &mpsc::Receiver<Input>,
-        reports: &mpsc::Sender<Input>,
-        errors: &ErrorSink,
-    ) {
+    /// The speech thread. Idle, it sleeps until `say` queues something.
+    /// While an utterance runs it waits on SAPI's Win32 notify event (set
+    /// when an event is queued; no window and no message pump needed) until
+    /// the utterance's limit, then hands the queue the ends SAPI reported,
+    /// mapped from stream to generation, everything `say` queued meanwhile,
+    /// and the clock.
+    fn run(mut engine: Engine, received: &mpsc::Receiver<Input>, errors: &ErrorSink) {
         let start = Instant::now();
         let mut queue = Queue::new(PLAYBACK_LIMIT);
-        let mut playing: Option<(u64, MediaPlayer)> = None;
+        let mut streams = Streams::default();
         loop {
-            let input = match queue.deadline() {
-                Some(deadline) => {
-                    let wait = deadline.saturating_sub(start.elapsed());
-                    match received.recv_timeout(wait) {
-                        Ok(input) => input,
-                        Err(mpsc::RecvTimeoutError::Timeout) => Input::Tick,
-                        Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                    }
-                }
+            let mut inputs = VecDeque::new();
+            match queue.deadline() {
                 None => match received.recv() {
-                    Ok(input) => input,
+                    Ok(input) => inputs.push_back(input),
                     Err(_) => return,
                 },
-            };
-            let mut inputs = VecDeque::from([input]);
+                Some(deadline) => {
+                    let wait = deadline.saturating_sub(start.elapsed());
+                    let millis = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+                    // SAFETY: the handle belongs to the voice, which outlives the wait.
+                    unsafe { WaitForSingleObject(engine.notify, millis) };
+                    for stream in engine.ended_streams() {
+                        if let Some(generation) = streams.ended(stream) {
+                            inputs.push_back(Input::Ended(generation));
+                        }
+                    }
+                    loop {
+                        match received.try_recv() {
+                            Ok(input) => inputs.push_back(input),
+                            Err(mpsc::TryRecvError::Empty) => break,
+                            Err(mpsc::TryRecvError::Disconnected) => return,
+                        }
+                    }
+                    inputs.push_back(Input::Tick);
+                }
+            }
             while let Some(input) = inputs.pop_front() {
                 for command in queue.handle(input, start.elapsed()) {
                     match command {
-                        Command::Start { generation, job } => {
-                            match engine.start(generation, &job, reports) {
-                                Ok(player) => playing = Some((generation, player)),
-                                Err(why) => inputs.push_back(Input::Failed(generation, why)),
-                            }
-                        }
+                        Command::Start { generation, job } => match engine.speak(&job) {
+                            Ok(stream) => streams.started(generation, stream),
+                            Err(()) => inputs.push_back(Input::Failed(
+                                generation,
+                                reason::SYNTHESIS_FAILED.to_owned(),
+                            )),
+                        },
                         Command::Close(generation) => {
-                            if playing.as_ref().is_some_and(|(at, _)| *at == generation) {
-                                if let Some((_, player)) = playing.take() {
-                                    // Stops a speech that is still running.
-                                    let _ = player.Pause();
-                                    let _ = player.Close();
-                                }
+                            if streams.close(generation) {
+                                engine.purge();
                             }
                         }
                         Command::Report(why) => errors(why),
@@ -417,88 +632,230 @@ mod winrt {
         }
     }
 
-    /// The synthesizer, the installed voices with their languages and the
-    /// application locale the voice is scored with.
+    /// The voice in the multithreaded apartment, its notify event, the
+    /// voices and their tokens, and the application locale.
     struct Engine {
-        synthesizer: SpeechSynthesizer,
-        voices: Vec<(VoiceInformation, String)>,
+        voice: ISpVoice,
+        notify: windows::Win32::Foundation::HANDLE,
+        tokens: Vec<ISpObjectToken>,
+        listed: Vec<Token>,
+        voices: Vec<Voice>,
         app_locale: String,
+        /// The voice set last (`last_voice_name_`).
+        last_voice: String,
     }
 
     impl Engine {
         fn new() -> windows::core::Result<Self> {
+            // Chromium keeps its ISpVoice in the COM MTA (its thread pool),
+            // never on an STA thread.
+            // SAFETY: called once on this thread before any COM use.
+            unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+            let voice = create_voice()?;
+            let end = spfei(SPEI_END_INPUT_STREAM.0);
+            // SAFETY: plain COM calls on the voice this thread created.
+            let notify = unsafe {
+                voice.SetInterest(end, end)?;
+                voice.SetNotifyWin32Event()?;
+                voice.GetNotifyEventHandle()
+            };
+            let (tokens, listed) = voice_tokens().unwrap_or_default();
+            let voices = sapi::voices(&listed, locale_of);
             Ok(Self {
-                synthesizer: SpeechSynthesizer::new()?,
-                voices: installed_voices().unwrap_or_default(),
+                voice,
+                notify,
+                tokens,
+                listed,
+                voices,
                 app_locale: app_locale(user_ui_language().as_deref()),
+                last_voice: String::new(),
             })
         }
 
-        /// Synthesizes the job in its voice and starts it on a player of its
-        /// own, whose end and failure report under `generation`.
-        fn start(
-            &self,
-            generation: u64,
-            job: &Job,
-            reports: &mpsc::Sender<Input>,
-        ) -> Result<MediaPlayer, String> {
-            let stream = synthesize(
-                &self.synthesizer,
+        /// `ProcessSpeech`: the voice the WebView would have picked, rate,
+        /// volume and the text with its pitch, spoken asynchronously; the
+        /// stream SAPI numbered it with.
+        fn speak(&mut self, job: &Job) -> Result<u32, ()> {
+            let speech = prepare(
+                &self.voice,
+                &self.tokens,
+                &self.listed,
                 &self.voices,
                 &self.app_locale,
+                &mut self.last_voice,
                 &job.text,
                 &job.lang,
                 job.volume,
-            )
-            .map_err(|_| reason::SYNTHESIS_FAILED.to_owned())?;
-            play(&stream, generation, reports).map_err(|_| reason::AUDIO_HARDWARE.to_owned())
+            );
+            let mut stream = 0u32;
+            // SAFETY: the text outlives the call; the stream number is written once.
+            unsafe {
+                self.voice.Speak(
+                    &HSTRING::from(speech.as_str()),
+                    SPF_ASYNC.0 as u32,
+                    Some(&raw mut stream),
+                )
+            }
+            .map(|()| stream)
+            .map_err(|_| ())
+        }
+
+        /// Stops what the voice still speaks (`StopSpeaking`: `Speak(nullptr,
+        /// SPF_PURGEBEFORESPEAK, nullptr)`).
+        fn purge(&self) {
+            // SAFETY: a null text with the purge flag is SAPI's stop.
+            let _ = unsafe {
+                self.voice
+                    .Speak(PCWSTR::null(), SPF_PURGEBEFORESPEAK.0 as u32, None)
+            };
+        }
+
+        /// The streams whose end SAPI queued since the last call.
+        fn ended_streams(&self) -> Vec<u32> {
+            let mut ended = Vec::new();
+            loop {
+                let mut event = SPEVENT::default();
+                let mut fetched = 0u32;
+                // SAFETY: one event into one slot.
+                let got = unsafe { self.voice.GetEvents(1, &mut event, &mut fetched) };
+                if got.is_err() || fetched == 0 {
+                    break;
+                }
+                // `eEventId` is the low 16 bits of the bitfield.
+                if (event._bitfield & 0xFFFF) == SPEI_END_INPUT_STREAM.0 {
+                    ended.push(event.ulStreamNum);
+                }
+            }
+            ended
         }
     }
 
-    fn play(
-        stream: &SpeechSynthesisStream,
-        generation: u64,
-        reports: &mpsc::Sender<Input>,
-    ) -> windows::core::Result<MediaPlayer> {
-        let player = MediaPlayer::new()?;
-        // The page's speech never showed up in the system's media controls;
-        // the player's commands stay off.
-        player.CommandManager()?.SetIsEnabled(false)?;
-        let ended = reports.clone();
-        player.MediaEnded(&TypedEventHandler::<MediaPlayer, IInspectable>::new(
-            move |_, _| {
-                let _ = ended.send(Input::Ended(generation));
-                Ok(())
-            },
-        ))?;
-        let failed = reports.clone();
-        player.MediaFailed(
-            &TypedEventHandler::<MediaPlayer, MediaPlayerFailedEventArgs>::new(move |_, _| {
-                let _ = failed.send(Input::Failed(generation, reason::AUDIO_HARDWARE.to_owned()));
-                Ok(())
-            }),
-        )?;
-        let source = MediaSource::CreateFromStream(stream, &stream.ContentType()?)?;
-        player.SetSource(&source)?;
-        player.Play()?;
-        Ok(player)
+    fn create_voice() -> windows::core::Result<ISpVoice> {
+        // SAFETY: COM is initialized on this thread.
+        unsafe { CoCreateInstance(&SpVoice, None, CLSCTX_ALL) }
     }
 
-    /// Every installed voice with its language tag, in the system's order.
-    fn installed_voices() -> windows::core::Result<Vec<(VoiceInformation, String)>> {
-        Ok(SpeechSynthesizer::AllVoices()?
-            .into_iter()
-            .filter_map(|voice| {
-                let lang = voice.Language().ok()?.to_string();
-                Some((voice, lang))
-            })
-            .collect())
+    /// The voice, rate and volume for one utterance, set on `voice`; the text
+    /// to speak.
+    #[allow(clippy::too_many_arguments)]
+    fn prepare(
+        voice: &ISpVoice,
+        tokens: &[ISpObjectToken],
+        listed: &[Token],
+        voices: &[Voice],
+        app_locale: &str,
+        last_voice: &mut String,
+        text: &str,
+        lang: &str,
+        volume: f32,
+    ) -> String {
+        let tags: Vec<&str> = voices.iter().map(|voice| voice.lang.as_str()).collect();
+        let name = matching_voice(lang, app_locale, &tags)
+            .map(|index| voices[index].name.clone())
+            .unwrap_or_default();
+        // `SetVoiceFromName`: only a new name changes the voice.
+        if !name.is_empty() && name != *last_voice {
+            *last_voice = name.clone();
+            if let Some(token) = sapi::token_named(listed, &name) {
+                // SAFETY: the token came from this thread's enumeration.
+                let _ = unsafe { voice.SetVoice(&tokens[token]) };
+            }
+        }
+        let speech = sapi::speech(text, sapi::RATE, sapi::PITCH, f64::from(volume));
+        // SAFETY: plain setters on this thread's voice.
+        unsafe {
+            if let Some(rate) = speech.rate {
+                let _ = voice.SetRate(rate);
+            }
+            if let Some(volume) = speech.volume {
+                let _ = voice.SetVolume(volume);
+            }
+        }
+        speech.text
+    }
+
+    /// `GetVoiceTokens`: the OneCore category if it opens, else
+    /// `SPCAT_VOICES`; every token with what `GetVoices` reads of it.
+    /// `Err` when neither category opens.
+    fn voice_tokens() -> windows::core::Result<(Vec<ISpObjectToken>, Vec<Token>)> {
+        let all = enum_tokens(ONECORE_VOICES).or_else(|_| enum_tokens(SPCAT_VOICES))?;
+        let mut count = 0u32;
+        // SAFETY: the count is written once.
+        unsafe { all.GetCount(&mut count)? };
+        let mut tokens = Vec::new();
+        let mut listed = Vec::new();
+        for _ in 0..count {
+            let mut token = None;
+            // SAFETY: one token into one slot.
+            if unsafe { all.Next(1, &mut token, None) }.is_err() {
+                break;
+            }
+            let Some(token) = token else { break };
+            listed.push(Token {
+                description: description(&token),
+                language: language(&token),
+            });
+            tokens.push(token);
+        }
+        Ok((tokens, listed))
+    }
+
+    /// `SpEnumTokens`: the tokens of a category.
+    fn enum_tokens(category_id: PCWSTR) -> windows::core::Result<IEnumSpObjectTokens> {
+        // SAFETY: COM is initialized on this thread; the id is a static string.
+        unsafe {
+            let category: ISpObjectTokenCategory =
+                CoCreateInstance(&SpObjectTokenCategory, None, CLSCTX_ALL)?;
+            category.SetId(category_id, false)?;
+            category.EnumTokens(PCWSTR::null(), PCWSTR::null())
+        }
+    }
+
+    /// A string SAPI allocated, copied and freed.
+    fn take(value: PWSTR) -> String {
+        // SAFETY: SAPI returned a valid string allocated with CoTaskMemAlloc.
+        unsafe {
+            let text = value.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(value.0 as _));
+            text
+        }
+    }
+
+    /// `SpGetDescription`: the description in the user's UI language, else
+    /// the token's default value.
+    fn description(token: &ISpObjectToken) -> Option<String> {
+        // SAFETY: plain registry reads through the token.
+        let ui = unsafe { GetUserDefaultUILanguage() };
+        let localized = HSTRING::from(sapi::description_value(ui));
+        unsafe {
+            token
+                .GetStringValue(&localized)
+                .or_else(|_| token.GetStringValue(PCWSTR::null()))
+                .ok()
+                .map(take)
+        }
+    }
+
+    /// The `Attributes` key and its `Language` value.
+    fn language(token: &ISpObjectToken) -> Option<Option<String>> {
+        // SAFETY: plain registry reads through the token.
+        unsafe {
+            let attributes = token.OpenKey(w!("Attributes")).ok()?;
+            Some(attributes.GetStringValue(w!("Language")).ok().map(take))
+        }
+    }
+
+    /// `LCIDToLocaleName(lcid, …, 0)` as Chromium calls it for a voice.
+    fn locale_of(lcid: u32) -> Option<String> {
+        let mut buffer = [0u16; MAX_LOCALE_NAME as usize];
+        // SAFETY: the buffer outlives the call and its length is passed with it.
+        let written = unsafe { LCIDToLocaleName(lcid, Some(&mut buffer), 0) };
+        locale_name(&buffer, written)
     }
 
     /// The user's default UI language as a locale name, the way the shell
     /// handed it to WebView2 (wry: `LCIDToLocaleName(GetUserDefaultUILanguage(),
-    /// LOCALE_ALLOW_NEUTRAL_NAMES)`). Plain Win32, so it needs no package
-    /// identity; `None` when the conversion fails.
+    /// LOCALE_ALLOW_NEUTRAL_NAMES)`); `None` when the conversion fails.
     fn user_ui_language() -> Option<String> {
         let mut buffer = [0u16; MAX_LOCALE_NAME as usize];
         // SAFETY: the buffer outlives the call and its length is passed with it.
@@ -512,67 +869,105 @@ mod winrt {
         locale_name(&buffer, written)
     }
 
-    /// The speech of `text` in the voice the WebView would have picked for
-    /// `lang`; with no voice installed the synthesizer keeps its default.
-    fn synthesize(
-        synthesizer: &SpeechSynthesizer,
-        voices: &[(VoiceInformation, String)],
-        app_locale: &str,
-        text: &str,
-        lang: &str,
-        volume: f32,
-    ) -> windows::core::Result<SpeechSynthesisStream> {
-        let tags: Vec<&str> = voices.iter().map(|(_, tag)| tag.as_str()).collect();
-        if let Some(index) = matching_voice(lang, app_locale, &tags) {
-            synthesizer.SetVoice(&voices[index].0)?;
+    /// 16 kHz, 16 bit, mono PCM: what the self-test's memory stream takes.
+    fn pcm_format() -> WAVEFORMATEX {
+        WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_PCM as u16,
+            nChannels: 1,
+            nSamplesPerSec: 16_000,
+            nAvgBytesPerSec: 32_000,
+            nBlockAlign: 2,
+            wBitsPerSample: 16,
+            cbSize: 0,
         }
-        synthesizer.Options()?.SetAudioVolume(f64::from(volume))?;
-        synthesizer
-            .SynthesizeTextToStreamAsync(&HSTRING::from(text))?
-            .get()
+    }
+
+    /// The self-test's engine: the voice and what it listed.
+    struct Probe {
+        voice: ISpVoice,
+        tokens: Vec<ISpObjectToken>,
+        listed: Vec<Token>,
+        voices: Vec<Voice>,
     }
 
     pub fn selftest() -> Result<Selftest, String> {
         let message = |error: windows::core::Error| error.message();
         super::selftest_with(
-            || SpeechSynthesizer::new().map_err(message),
-            |_| installed_voices().map_err(message),
-            |synthesizer, voices| {
+            || {
+                // SAFETY: called once on this thread before any COM use.
+                unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+                    .ok()
+                    .map_err(message)?;
+                Ok(Probe {
+                    voice: create_voice().map_err(message)?,
+                    tokens: Vec::new(),
+                    listed: Vec::new(),
+                    voices: Vec::new(),
+                })
+            },
+            |probe| {
+                let (tokens, listed) = voice_tokens().map_err(message)?;
+                probe.voices = sapi::voices(&listed, locale_of);
+                probe.tokens = tokens;
+                probe.listed = listed;
+                Ok(probe.voices.len())
+            },
+            |probe| {
+                let Probe {
+                    voice,
+                    tokens,
+                    listed,
+                    voices,
+                } = probe;
                 let app_locale = app_locale(user_ui_language().as_deref());
                 let lang = lang_tag("en");
-                let tags: Vec<&str> = voices.iter().map(|(_, tag)| tag.as_str()).collect();
-                let voice = matching_voice(lang, &app_locale, &tags)
-                    .and_then(|index| voices[index].0.DisplayName().ok())
-                    .map(|name| name.to_string());
                 let text = speech_text("Dragon Pit", "en");
-                let stream = synthesize(
-                    &synthesizer,
+                // The speech goes into memory, never to a device.
+                // SAFETY: COM objects of this thread; the format outlives the call.
+                let memory = unsafe {
+                    let memory =
+                        CreateStreamOnHGlobal(HGLOBAL::default(), true).map_err(message)?;
+                    let stream: ISpStream =
+                        CoCreateInstance(&SpStream, None, CLSCTX_ALL).map_err(message)?;
+                    let format = pcm_format();
+                    stream
+                        .SetBaseStream(&memory, &SPDFID_WAVE_FORMAT_EX, &format)
+                        .map_err(message)?;
+                    voice.SetOutput(&stream, true).map_err(message)?;
+                    memory
+                };
+                let mut last_voice = String::new();
+                let speech = prepare(
+                    &voice,
+                    &tokens,
+                    &listed,
                     &voices,
                     &app_locale,
+                    &mut last_voice,
                     &text,
                     lang,
                     companion_core::overlay::callouts::VOLUME,
-                )
-                .map_err(message)?;
+                );
+                let mut bytes = 0u64;
+                // SAFETY: a synchronous Speak into the memory stream, then its size.
+                unsafe {
+                    voice
+                        .Speak(&HSTRING::from(speech.as_str()), SPF_DEFAULT.0 as u32, None)
+                        .map_err(message)?;
+                    memory
+                        .Seek(0, STREAM_SEEK_END, Some(&raw mut bytes))
+                        .map_err(message)?;
+                }
                 Ok(SelftestReport {
                     voices: voices
                         .iter()
-                        .map(|(voice, tag)| {
-                            let name = voice
-                                .DisplayName()
-                                .map(|name| name.to_string())
-                                .unwrap_or_default();
-                            format!("{name} ({tag})")
-                        })
+                        .map(|voice| format!("{} ({})", voice.name, voice.lang))
                         .collect(),
-                    voice,
+                    voice: (!last_voice.is_empty()).then_some(last_voice),
                     app_locale,
                     text,
-                    content_type: stream
-                        .ContentType()
-                        .map(|content| content.to_string())
-                        .unwrap_or_default(),
-                    bytes: stream.Size().map_err(message)?,
+                    content_type: "audio/L16; rate=16000; channels=1".to_owned(),
+                    bytes,
                 })
             },
         )
