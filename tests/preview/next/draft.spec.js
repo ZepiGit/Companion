@@ -147,16 +147,27 @@ test("the draft scenarios boot their board states", async ({ page }) => {
   }
 });
 
-test("the phase clock counts down while the live tab shows and catches up on return", async ({ page }) => {
+test("the phase clock counts down while the live tab shows and catches up at once on return", async ({ page }) => {
+  await page.clock.install();
   await page.goto("/?preview=draft-active");
   const clock = page.locator("#draft-timer .draft-timer-clock");
+  const seconds = async () => Number(await clock.textContent());
   await expect(page.locator("#draft-timer .draft-timer-phase")).toHaveText(tr("draft.timer.ban_pick", "en"));
   await expect(clock).toHaveText(/^(22|21|20)$/);
-  await expect.poll(async () => Number(await clock.textContent())).toBeLessThan(20);
+  await expect.poll(seconds).toBeLessThan(20);
+  // From here no timer fires unless the test runs the clock, so only the
+  // switch itself can move the clock after the return.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  const before = await seconds();
   await page.locator('.tab[data-tab="profile"]').click();
-  await page.waitForTimeout(2200);
+  await expect(page.locator('.tab[data-tab="profile"]')).toHaveAttribute("aria-selected", "true");
+  // Five seconds on another tab: its interval ticks draw nothing.
+  await page.clock.runFor(5000);
+  expect(await seconds()).toBe(before);
   await page.locator('.tab[data-tab="live"]').click();
-  await expect.poll(async () => Number(await clock.textContent())).toBeLessThan(18);
+  await expect(page.locator('.tab[data-tab="live"]')).toHaveAttribute("aria-selected", "true");
+  // The last tick before the pause drew `before` up to a second early.
+  await expect(clock).toHaveText(new RegExp(`^(${before - 5}|${before - 6})$`), { timeout: 500 });
 });
 
 test("an older champ-select snapshot never overwrites a newer one", async ({ page }) => {

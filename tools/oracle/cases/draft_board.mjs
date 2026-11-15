@@ -9,10 +9,11 @@
 // live-matchup.js, and evaluates the regions of main.js under test, cut out
 // at their source markers: the banner, the gameflow and champ-select
 // listeners with every draft renderer and the pick advisor, the match context
-// with the live recommendation chain, and the team analysis down to the lobby
-// scout. A moved marker fails the import loudly. Only what the board reaches
-// outside these regions (the live board cards, the champion selection, the
-// tab switch) is replaced by recorders.
+// with the live recommendation chain, the team analysis down to the lobby
+// scout, and the whole `live` listener. A moved marker fails the import
+// loudly. Only what the board reaches outside these regions (the live board
+// cards, the build target, the champion selection, the tab switch) is
+// replaced by recorders.
 //
 // The commands are held: every invoke waits until a step answers it by its
 // index, and `LolData.loadMeta` / `LolData.load` of the live recommendation
@@ -23,8 +24,11 @@
 //            are left out: what a hidden block still holds is not on screen)
 //   banner   the canonical lines of #champ, #champ-vs, #banner-matchup, #phase
 //            as the page's own refreshes left them
+//   context  activeMatchContext after the step
 //   invokes  the commands issued by the step, with their arguments
-//   writes   the storage writes of the step
+//   writes   the storage writes of the step, without those of liveBoard
+//   liveBoard  the writes a `live` step makes for the live board's build
+//            target (LIVE_BOARD_KEYS)
 //   logs, switched, selected   the recorders of log(), switchTab() and
 //            selectChampion()
 
@@ -71,7 +75,16 @@ const SLICES = {
   // scout, loadDraftIntel and clearDraftIntel.
   comp: between(MAIN, "// Team-Comp-Block des Draft-Boards", "// Drag and drop: reorder live-tab cards"),
   lastChamp: between(MAIN, "function getLastChamp() {", "function getFavChamps() {"),
+  // wasInGame and the whole `live` listener: the banner refresh, the board's
+  // visibility, the match context of a running game and its end.
+  live: between(MAIN, "let wasInGame = false;", "// Global key edges are read only by the backend."),
 };
+
+// The storage keys the `live` listener writes for the live board's build
+// target (`LolData.clearSkips()` when a game starts, `LolData.setCurrentChamp`
+// from the running game). They are recorded apart from the board's writes:
+// the live board of the new app owns them, not the draft board.
+const LIVE_BOARD_KEYS = new Set(["skips_v1", "currentChamp", "flexTarget_v1", "targetMode_v1"]);
 
 const PAGE = INDEX_HTML.replace(/<script[\s\S]*?<\/script>/g, "");
 
@@ -171,6 +184,17 @@ async function makeWindow({ store = {}, lang = "en", recPos = "AUTO", catalog = 
     function liveTabVisible() { return liveVisible; }
     function setDashboardCardRuntimeVisible() {}
     function renderLivePanel() {}
+    // The live board cards, the build target and the overlay hint the live
+    // listener also drives.
+    function renderLiveMayhem() {}
+    function renderLiveAugments() {}
+    function renderBuild() {}
+    function updateGoldTarget() {}
+    function syncModeRadios() {}
+    function applyOverlayHintBadge() {}
+    var overlayHintShown = false;
+    var hotkeyTargetActive = false;
+    var ownedIds = [];
     var lastLive = null;
     var lastAugmentPicks = null;
     var lastObservedGameId = null;
@@ -188,6 +212,7 @@ async function makeWindow({ store = {}, lang = "en", recPos = "AUTO", catalog = 
   win.run(SLICES.banner);
   win.run(SLICES.draft);
   win.run(SLICES.comp);
+  win.run(SLICES.live);
   // The live recommendation chain waits for the catalogs like the page does.
   win.run(`
     LolData.loadMeta = () => new Promise((resolve, reject) => metaWaits.push({ resolve, reject }));
@@ -255,11 +280,7 @@ async function runSteps(spec) {
       switch (step.op) {
         case "phase": win.run(`handlers.gameflow({ payload: ${JSON.stringify({ phase: step.phase })} })`); break;
         case "select": win.__payload = inWin(win, step.payload); win.run("handlers['champ-select']({ payload: window.__payload })"); break;
-        case "live":
-          // The statements of the live listener that reach the board and the banner.
-          win.__payload = inWin(win, step.payload);
-          win.run("lastLive = window.__payload; refreshBannerChampion(); syncDraftBoardVisibility();");
-          break;
+        case "live": win.__payload = inWin(win, step.payload); win.run("handlers.live({ payload: window.__payload })"); break;
         case "answer": {
           const call = win.run("pending")[step.call];
           if (!call) throw new Error(`step ${label}: no invoke #${step.call}`);
@@ -304,12 +325,17 @@ async function runSteps(spec) {
       await flush();
       const invokes = plain(win.run("invokeLog")).slice(invokeMark).map((call) => ({ command: call.command, args: call.args }));
       invokeMark += invokes.length;
+      const writes = plain(win.__writes);
+      const liveBoard = step.op === "live" ? writes.filter((write) => LIVE_BOARD_KEYS.has(write.key)) : [];
       out.push({
         step: label,
         board: lines(win.document.getElementById("live-draft")),
         banner: bannerLines(win),
+        // activeMatchContext after the step.
+        context: plain(win.run("activeMatchContext")),
         invokes,
-        writes: plain(win.__writes),
+        writes: writes.filter((write) => !liveBoard.includes(write)),
+        liveBoard,
         logs: plain(win.run("logLines")),
         switched: plain(win.run("switched")),
         selected: plain(win.run("selected")),

@@ -854,18 +854,25 @@ impl DraftSession {
         self.refresh_banner(env);
     }
 
-    /// The match lifecycle of the `live` listener: a running game takes the
+    /// The match lifecycle of the `live` listener: the banner is refreshed
+    /// first, a game that starts opens the live tab, a running game takes the
     /// match context from the snapshot (`updateMatchContext(p)`), the end of
-    /// the game drops it.
+    /// the game drops it. The live board's build target (skips, the running
+    /// champion as `currentChamp`) is not the board's part of the listener.
     pub fn live_match(&mut self, payload: &Value, env: &Env) -> Outcome {
         let mut out = Outcome::default();
         self.live_snapshot(payload, env);
         if truthy(payload.get("inGame")) {
+            if !self.was_in_game {
+                out.log("Spiel erkannt".to_owned());
+                out.effects.push(Effect::SwitchToLive);
+            }
             self.was_in_game = true;
             self.update_match_context(payload, env, &mut out);
         } else if self.was_in_game {
             self.was_in_game = false;
             self.end_match(&mut out);
+            out.log("Spiel beendet".to_owned());
         }
         out
     }
@@ -1015,6 +1022,7 @@ impl DraftSession {
 
     /// `updateMatchContext(payload)`: the context and its live recommendation.
     fn update_match_context(&mut self, payload: &Value, env: &Env, out: &mut Outcome) {
+        let published = self.effective_context();
         let assets = env.assets;
         let champ_id_of = |name: &str| champ_id(assets, name);
         let mut context = MatchContext::from_payload(
@@ -1049,10 +1057,14 @@ impl DraftSession {
         if self.context.as_ref() != Some(&context) {
             self.first_version = None;
         }
-        if self.context.as_ref() != Some(&context) {
+        self.context = Some(context.clone());
+        // The old page writes the version into `activeMatchContext` on every
+        // update: the match the rest of the window reads changes whenever its
+        // effective form does, an adopted first version included, even though
+        // the chain keeps its identity.
+        if self.effective_context() != published {
             out.effects.push(Effect::MatchContext);
         }
-        self.context = Some(context.clone());
         self.load_live_recommendations(&context, out);
         self.refresh_banner(env);
     }
@@ -2331,7 +2343,15 @@ mod tests {
         let mut session = DraftSession::new();
         let live = json!({ "inGame": true, "championId": 103, "queueId": 420, "gameMode": "CLASSIC", "mapId": 11, "position": "MID", "sessionKey": "s1" });
         let out = session.live_match(&live, &env(&assets));
-        assert!(out.effects.contains(&Effect::MatchContext));
+        // The game that starts opens the live tab, then takes the match.
+        assert_eq!(
+            out.effects,
+            [
+                Effect::Log("Spiel erkannt".to_owned()),
+                Effect::SwitchToLive,
+                Effect::MatchContext
+            ]
+        );
         assert_eq!(
             session.context().and_then(MatchContext::champion_id),
             Some(103)
@@ -2346,7 +2366,13 @@ mod tests {
             .is_empty());
         // The end of the game drops the match.
         let out = session.live_match(&json!({ "inGame": false }), &env(&assets));
-        assert_eq!(out.effects, [Effect::MatchContext]);
+        assert_eq!(
+            out.effects,
+            [
+                Effect::MatchContext,
+                Effect::Log("Spiel beendet".to_owned())
+            ]
+        );
         assert!(session.context().is_none());
     }
 
@@ -2411,24 +2437,23 @@ mod tests {
                 _ => None,
             })
             .expect("the recommendation is asked for");
-        // The first version: the chain runs on, the version is kept aside.
-        assert!(session
-            .champ_select(&payload, &env(&first))
-            .requests
-            .is_empty());
+        // The first version: the chain runs on, the version is kept aside and
+        // the shared match gets it.
+        let out = session.champ_select(&payload, &env(&first));
+        assert!(out.requests.is_empty());
+        assert!(
+            out.effects.contains(&Effect::MatchContext),
+            "the effective match changed"
+        );
         assert_eq!(
             session
                 .effective_context()
                 .and_then(|context| context.asset_version),
             Some("16.18.1".to_owned())
         );
-        assert!(
-            session
-                .champ_select(&payload, &env(&first))
-                .requests
-                .is_empty(),
-            "the same version again"
-        );
+        let out = session.champ_select(&payload, &env(&first));
+        assert!(out.requests.is_empty(), "the same version again");
+        assert!(!out.effects.contains(&Effect::MatchContext));
         // A later version: a new context and a new chain.
         let out = session.champ_select(&payload, &env(&next));
         assert!(out.requests.contains(&Request::Meta { seq: 2 }));

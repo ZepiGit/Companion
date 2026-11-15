@@ -237,6 +237,13 @@ impl AppState {
         if tab == TabId::Profile {
             self.profile.note_activation();
         }
+        // The live tab skipped its clock ticks while it was inactive, and the
+        // next interval tick can be up to a second away: the draft timer
+        // catches up now (`draftTimerTick()` in switchTab). A hidden document
+        // still keeps it still.
+        if tab == TabId::Live {
+            self.live.tick(self);
+        }
     }
 
     /// `setMode` of tab-router.js: persists `mode_v1` and lets the signal

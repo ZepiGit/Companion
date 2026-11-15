@@ -283,10 +283,8 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
                 .session
                 .gameflow(step["phase"].as_str().unwrap_or_default(), &env),
             "select" => page.session.champ_select(&step["payload"], &env),
-            "live" => {
-                page.session.live_snapshot(&step["payload"], &env);
-                Outcome::default()
-            }
+            // The whole `live` listener, as the app runs it.
+            "live" => page.session.live_match(&step["payload"], &env),
             "answer" => {
                 let call = step["call"].as_u64().unwrap_or(u64::MAX) as usize;
                 let request = page.calls.get(call).cloned().expect("an issued command");

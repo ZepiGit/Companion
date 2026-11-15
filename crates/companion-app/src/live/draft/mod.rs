@@ -568,7 +568,8 @@ impl DraftHandle {
         }
     }
 
-    /// Advances the clock once (`draftTimerTick`), for a tab that comes back.
+    /// Advances the clock once (`draftTimerTick`): a switch to the live tab,
+    /// the document showing again.
     pub fn tick(&self, state: &AppState) {
         if !self.session.peek().timer_running() {
             return;

@@ -201,6 +201,71 @@ fn a_late_suggestion_after_the_pick_is_dropped_and_a_click_selects_the_champion(
     });
 }
 
+#[test]
+fn the_first_asset_version_reaches_the_shared_match_and_the_chain_runs_on() {
+    use crate::data::static_data::CatalogState;
+    use companion_core::assets_url::StaticMeta;
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = state.live.clone();
+        let shared = |state: &AppState| {
+            state
+                .overlay
+                .facts_peek()
+                .match_context
+                .clone()
+                .expect("the match is shared")
+        };
+        let waiting = |draft: &DraftHandle| -> Vec<u64> {
+            draft
+                .waits
+                .peek()
+                .meta
+                .iter()
+                .map(|(seq, _)| *seq)
+                .collect()
+        };
+        // The catalogs still load: the match has no version yet.
+        draft.gameflow(&state, "ChampSelect");
+        draft.champ_select(&state, &jinx(json!([])));
+        assert_eq!(shared(&state).champion_id, Some(222));
+        assert_eq!(shared(&state).asset_version, None);
+        assert_eq!(waiting(&draft), [1], "the chain waits for the meta");
+        let asked = issued(&draft).len();
+
+        // The meta arrives; the next snapshot of the same match carries it.
+        let mut catalogs = state.data.static_data.state;
+        let mut loaded = catalogs.peek().clone();
+        loaded.meta = CatalogState::Ready(StaticMeta {
+            version: "16.18.1".to_owned(),
+            champions: Default::default(),
+            runes: Default::default(),
+            spells: Default::default(),
+            rune_trees: None,
+        });
+        catalogs.set(loaded);
+        draft.champ_select(&state, &jinx(json!([])));
+        assert_eq!(
+            shared(&state).asset_version.as_deref(),
+            Some("16.18.1"),
+            "the shared match has the version"
+        );
+        assert_eq!(shared(&state).champion_id, Some(222));
+        // The chain did not start over: still the first wait, nothing asked.
+        assert_eq!(waiting(&draft), [1]);
+        assert_eq!(issued(&draft).len(), asked);
+        assert_eq!(
+            draft
+                .session
+                .peek()
+                .context()
+                .and_then(|context| context.asset_version.clone()),
+            None,
+            "the identity stays unversioned"
+        );
+    });
+}
+
 type Answer = Box<dyn Fn(CommandName, &Value) -> Result<Value, String>>;
 
 /// Answers every command with the value its function gives.
@@ -330,8 +395,55 @@ fn a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once() {
         assert_eq!(clock(&state), "17");
         draft.tick(&state);
         assert_eq!(clock(&state), "17", "the tab is not the live tab");
+        // Back on the live tab, it catches up at once, before the next tick.
         state.switch_tab(companion_core::shell::TabId::Live);
-        draft.tick(&state);
         assert_eq!(clock(&state), "13");
+    });
+}
+
+#[test]
+fn switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden() {
+    use companion_core::shell::TabId;
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = state.live.clone();
+        let clock = |state: &AppState| {
+            state
+                .live
+                .session
+                .peek()
+                .view(Lang::En)
+                .timer
+                .expect("the timer shows")
+                .clock
+        };
+        draft.now_override.set(Some(0.0));
+        draft.gameflow(&state, "ChampSelect");
+        draft.champ_select(
+            &state,
+            &json!({
+                "seq": 1, "active": true, "championId": 0, "myTeam": [], "theirTeam": [],
+                "timer": { "phase": "BAN_PICK", "isFinished": false, "adjustedTimeLeftInPhase": 30000 },
+            }),
+        );
+        assert_eq!(clock(&state), "30");
+        state.switch_tab(TabId::Profile);
+        draft.now_override.set(Some(4000.0));
+        draft.tick(&state);
+        assert_eq!(clock(&state), "30", "an inactive tab does not tick");
+        state.switch_tab(TabId::Live);
+        assert_eq!(clock(&state), "26", "the switch itself ticks");
+        // A switch to the live tab while the document is hidden stays still.
+        state.switch_tab(TabId::Profile);
+        draft.set_document_hidden(&state, true);
+        draft.now_override.set(Some(9000.0));
+        state.switch_tab(TabId::Live);
+        assert_eq!(clock(&state), "26", "the hidden document keeps the clock");
+        draft.set_document_hidden(&state, false);
+        assert_eq!(clock(&state), "21");
+        // A switch to another tab does not tick.
+        draft.now_override.set(Some(12000.0));
+        state.switch_tab(TabId::Recs);
+        assert_eq!(clock(&state), "21");
     });
 }

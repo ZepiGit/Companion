@@ -1170,6 +1170,15 @@ fn check_step(case: &GoldenCase, recorded: &Value, step: &ScriptStep) {
         &banner(&step.banner),
         &strings(&recorded["banner"]),
     );
+    // `activeMatchContext` after the step: the match the window shares, with
+    // the asset version it really has.
+    assert_eq!(
+        step.session
+            .effective_context()
+            .map_or(Value::Null, |context| context.to_json()),
+        recorded["context"],
+        "{id} {label}: match context"
+    );
     let invokes: Vec<Value> = step
         .invokes
         .iter()
