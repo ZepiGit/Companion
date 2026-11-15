@@ -650,7 +650,9 @@ pub fn sighting_strip(
 ) -> Option<Value> {
     let snapshot = snapshot?;
     let sighting = snapshot.get("sighting").filter(|s| !s.is_null())?;
-    if snapshot.get("sessionKey").is_none_or(|s| s.is_null()) {
+    // `!snapshot.sessionKey`: no key, null and the empty string have no strip.
+    let session = snapshot.get("sessionKey").and_then(Value::as_str);
+    if session.is_none_or(str::is_empty) {
         return None;
     }
     let received_at = received_at.filter(|n| n.is_finite())?;

@@ -8,7 +8,8 @@
 use std::path::PathBuf;
 
 use companion_core::overlay::callouts::{
-    lang_tag, matching_voice, speech_text, Callouts, Outcome, Utterance, MAX_AGE_MS, VOLUME,
+    app_locale, lang_tag, matching_voice, speech_text, Callouts, Outcome, Utterance,
+    FALLBACK_APP_LOCALE, MAX_AGE_MS, VOLUME,
 };
 use companion_core::overlay::jungler::validate_snapshot;
 use companion_core::overlay::jungler_page::{Source, Speech};
@@ -210,44 +211,96 @@ fn a_sighting_exactly_ten_seconds_old_is_spoken_and_one_a_millisecond_older_is_n
 #[test]
 fn the_voice_of_the_utterances_language_and_region_wins() {
     let voices = ["de-DE", "en-GB", "en-US", "es-ES"];
-    assert_eq!(matching_voice("en-US", Some("de-DE"), &voices), Some(2));
-    assert_eq!(matching_voice("es-ES", Some("en-US"), &voices), Some(3));
+    assert_eq!(matching_voice("en-US", "de-DE", &voices), Some(2));
+    assert_eq!(matching_voice("es-ES", "en-US", &voices), Some(3));
 }
 
 #[test]
 fn another_region_of_the_language_beats_the_application_language() {
     let voices = ["de-DE", "en-GB", "fr-CA"];
-    assert_eq!(matching_voice("en-US", Some("de-DE"), &voices), Some(1));
-    assert_eq!(matching_voice("fr-FR", Some("en-GB"), &voices), Some(2));
+    assert_eq!(matching_voice("en-US", "de-DE", &voices), Some(1));
+    assert_eq!(matching_voice("fr-FR", "en-GB", &voices), Some(2));
 }
 
 #[test]
 fn a_voice_without_a_region_beats_one_of_another_region() {
     let voices = ["en-GB", "en"];
-    assert_eq!(matching_voice("en-US", None, &voices), Some(1));
+    assert_eq!(matching_voice("en-US", "", &voices), Some(1));
 }
 
 #[test]
 fn without_a_voice_of_the_language_the_application_language_decides() {
     let voices = ["ko-KR", "de-DE", "ja-JP"];
-    assert_eq!(matching_voice("fr-FR", Some("de-AT"), &voices), Some(1));
-    assert_eq!(matching_voice("fr-FR", Some("ja-JP"), &voices), Some(2));
+    assert_eq!(matching_voice("fr-FR", "de-AT", &voices), Some(1));
+    assert_eq!(matching_voice("fr-FR", "ja-JP", &voices), Some(2));
 }
 
 #[test]
 fn with_nothing_to_match_the_first_voice_speaks_and_without_voices_none() {
     assert_eq!(
-        matching_voice("fr-FR", Some("pt-BR"), &["ko-KR", "de-DE"]),
+        matching_voice("fr-FR", "pt-BR", &["ko-KR", "de-DE"]),
         Some(0)
     );
-    assert_eq!(matching_voice("fr-FR", None, &[]), None);
-    assert_eq!(matching_voice("not a tag", None, &["de-DE"]), Some(0));
+    assert_eq!(matching_voice("fr-FR", "", &[]), None);
+    assert_eq!(matching_voice("not a tag", "", &["de-DE"]), Some(0));
 }
 
 #[test]
 fn the_first_of_equal_voices_wins_and_tags_compare_without_case_or_script() {
     let voices = ["EN_us", "en-US", "zh-Hans-CN", "zh-CN"];
-    assert_eq!(matching_voice("en-US", None, &voices), Some(0));
-    assert_eq!(matching_voice("zh-CN", None, &voices), Some(2));
-    assert_eq!(matching_voice("en", None, &["en-GB", "en-US"]), Some(0));
+    assert_eq!(matching_voice("en-US", "", &voices), Some(0));
+    assert_eq!(matching_voice("zh-CN", "", &voices), Some(2));
+    assert_eq!(matching_voice("en", "", &["en-GB", "en-US"]), Some(0));
+}
+
+// The application locale: what the shell handed WebView2 as its language.
+
+#[test]
+fn the_application_locale_is_the_user_default_ui_language() {
+    assert_eq!(app_locale(Some("de-DE")), "de-DE");
+    assert_eq!(app_locale(Some("fr")), "fr");
+    assert_eq!(app_locale(Some(" es-MX ")), "es-MX");
+}
+
+#[test]
+fn a_failed_lookup_falls_back_to_chromiums_en_us() {
+    assert_eq!(FALLBACK_APP_LOCALE, "en-US");
+    assert_eq!(app_locale(None), "en-US");
+    assert_eq!(app_locale(Some("")), "en-US");
+    assert_eq!(app_locale(Some("1234")), "en-US");
+}
+
+#[test]
+fn without_a_voice_of_the_utterances_language_the_user_ui_language_picks_among_the_others() {
+    // A French callout, no French voice: the German UI language decides.
+    let voices = ["ko-KR", "de-DE"];
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("de-DE")), &voices),
+        Some(1)
+    );
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("de")), &voices),
+        Some(1)
+    );
+    // Korean UI: the Korean voice.
+    assert_eq!(
+        matching_voice("fr-FR", &app_locale(Some("ko-KR")), &voices),
+        Some(0)
+    );
+}
+
+#[test]
+fn an_unavailable_lookup_scores_with_en_us_and_not_with_nothing() {
+    // No French voice; the fallback en-US prefers the English one over the
+    // first enumerated.
+    let voices = ["de-DE", "en-GB", "en-US"];
+    assert_eq!(matching_voice("fr-FR", &app_locale(None), &voices), Some(2));
+    assert_eq!(
+        matching_voice("fr-FR", "", &voices),
+        Some(0),
+        "without any locale the first voice speaks"
+    );
+    // Two equal voices for the utterance: the fallback decides between regions.
+    let english = ["en-GB", "en-US"];
+    assert_eq!(matching_voice("en", &app_locale(None), &english), Some(1));
 }

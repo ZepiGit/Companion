@@ -5559,6 +5559,84 @@
       "result": null
     },
     {
+      "id": "strip-empty-session",
+      "fn": "Date.__junglerOracle",
+      "args": [
+        "sightingStrip",
+        {
+          "schemaVersion": 1,
+          "revision": 1,
+          "sessionKey": "",
+          "gameTime": 600,
+          "status": "tracking",
+          "reason": null,
+          "config": {
+            "enabled": true,
+            "heatmapEnabled": true,
+            "calloutsEnabled": true,
+            "lostAfterSeconds": 15
+          },
+          "observedAtUnixMs": 1800000000000,
+          "geometry": {
+            "gameClientRectPx": {
+              "x": 100,
+              "y": 50,
+              "width": 1920,
+              "height": 1080
+            },
+            "minimapRectPx": {
+              "x": 1520,
+              "y": 680,
+              "width": 380,
+              "height": 380
+            }
+          },
+          "jungler": {
+            "champion": "Hecarim",
+            "championId": 120,
+            "isDead": false,
+            "respawnSeconds": null,
+            "location": null,
+            "region": null,
+            "lastKnownLocation": null,
+            "miaDuration": 0,
+            "isMia": false,
+            "lastSeenAtGameTime": null
+          },
+          "probability": {
+            "type": "jungler_probability",
+            "champion": "Hecarim",
+            "cells": [
+              {
+                "x": 0.5,
+                "y": 0.5,
+                "p": 0.4
+              },
+              {
+                "x": 0.25,
+                "y": 0.75,
+                "p": 0.1
+              }
+            ],
+            "unseen_s": 5,
+            "spread": 0.1,
+            "is_dead": false,
+            "respawn_in_s": null,
+            "game_time": 600,
+            "timestamp": 1800000000
+          },
+          "sighting": {
+            "type": "jungler_sighting",
+            "location": "Dragon Pit",
+            "reason": "appeared"
+          }
+        },
+        1800000000000,
+        1800000000000
+      ],
+      "result": null
+    },
+    {
       "id": "strip-none",
       "fn": "Date.__junglerOracle",
       "args": [

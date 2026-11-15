@@ -668,12 +668,30 @@ fn match_level(voice: Option<&(String, String)>, target: Option<&(String, String
     }
 }
 
+/// Chromium's last resort when no application locale resolves
+/// (`GetApplicationLocaleInternal` in ui/base/l10n/l10n_util.cc).
+pub const FALLBACK_APP_LOCALE: &str = "en-US";
+
+/// The application locale the WebView scored voices with. The shell handed
+/// WebView2 the user's default UI language as its `Language` (wry
+/// `src/webview2/mod.rs`: `LCIDToLocaleName(GetUserDefaultUILanguage(),
+/// LOCALE_ALLOW_NEUTRAL_NAMES)`), which Chromium takes as its application
+/// locale. `looked_up` is that name; a lookup that failed, or gave nothing
+/// that reads as a language tag, leaves Chromium's own fallback.
+pub fn app_locale(looked_up: Option<&str>) -> String {
+    looked_up
+        .map(str::trim)
+        .filter(|name| language_tag(name).is_some())
+        .unwrap_or(FALLBACK_APP_LOCALE)
+        .to_owned()
+}
+
 /// The voice the WebView speaks an utterance in `lang` with: an index into
 /// `voices` (their language tags, in the platform's order), `None` without
-/// any voice. `app_locale` is the application's language.
-pub fn matching_voice(lang: &str, app_locale: Option<&str>, voices: &[&str]) -> Option<usize> {
+/// any voice. `app_locale` is the application's language ([`app_locale`]).
+pub fn matching_voice(lang: &str, app_locale: &str, voices: &[&str]) -> Option<usize> {
     let utterance = language_tag(lang);
-    let app = app_locale.and_then(language_tag);
+    let app = language_tag(app_locale);
     let mut best: Option<(usize, u32)> = None;
     for (index, voice) in voices.iter().enumerate() {
         let voice = language_tag(voice);

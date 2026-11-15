@@ -206,38 +206,20 @@ fn main() -> eframe::Result<()> {
     )
 }
 
-/// Prints what `speech::selftest` found as JSON: 0 when a callout was
-/// synthesized, 1 when it failed. Without Windows there is nothing to probe.
+/// Prints what `speech::selftest` found: 0 when a callout was synthesized or
+/// the engine reports no installed voice, 1 on any error. Without Windows
+/// there is nothing to probe.
 fn selftest_speech() -> i32 {
     if !cfg!(windows) {
         println!("selftest requires Windows");
         return 0;
     }
-    match companion_overlay::speech::selftest() {
-        Ok(report) => {
-            let ok = report.bytes > 0;
-            println!(
-                "{}",
-                serde_json::json!({
-                    "ok": ok,
-                    "voices": report.voices,
-                    "voice": report.voice,
-                    "text": report.text,
-                    "contentType": report.content_type,
-                    "bytes": report.bytes,
-                })
-            );
-            if ok {
-                0
-            } else {
-                1
-            }
-        }
-        Err(error) => {
-            println!("{}", serde_json::json!({ "ok": false, "error": error }));
-            1
-        }
+    let (lines, code) =
+        companion_overlay::speech::selftest_output(companion_overlay::speech::selftest());
+    for line in lines {
+        println!("{line}");
     }
+    code
 }
 
 /// Development path: the recorded scenarios are test fixtures of
