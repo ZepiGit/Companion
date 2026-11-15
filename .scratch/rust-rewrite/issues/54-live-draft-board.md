@@ -1,5 +1,5 @@
 # 54 — Dioxus: Live-Tab, Draft-Board
-Status: claimed
+Status: resolved
 Blocked by: 52, 14
 Phase: P5
 Type: task
