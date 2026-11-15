@@ -38,6 +38,7 @@ use std::rc::Rc;
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::TabId;
+use companion_core::trends::chart::VIEW_WIDTH;
 use companion_core::trends::page::{Env, Request, Settled, Step, TrendsPage};
 use companion_core::trends::route::{parse_deep_link, DeepLink};
 use companion_core::trends::{position_for, TrendsChamp, TrendsNext};
@@ -89,6 +90,46 @@ window.addEventListener("hashchange", () => dioxus.send(window.location.hash), {
 await new Promise(() => {});
 "#;
 
+/// Reports the width the old page's responsive canvas would take in the
+/// trends host — the content box of the first `.trend-canvas-wrap`, rounded to
+/// a tenth and floored like Chart.js (`getMaximumSize`, then `retinaScale`) —
+/// whenever it changes: the host resizes (`ResizeObserver`, as the library
+/// watches the canvas container) or its content is rebuilt (a new page brings
+/// new containers). A zero width (a hidden panel) is not reported; the charts
+/// keep their last layout until they are shown again. A second install
+/// replaces the first.
+const WIDTH_SCRIPT: &str = r#"
+window.__companionTrendsWidth?.();
+let host = document.getElementById("champion-trends-content");
+while (!host) {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  host = document.getElementById("champion-trends-content");
+}
+{
+  let last = 0;
+  const measure = () => {
+    const wrap = host.querySelector(".trend-canvas-wrap");
+    if (!wrap) return;
+    const style = getComputedStyle(wrap);
+    const box = wrap.getBoundingClientRect().width
+      - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    const width = Math.floor(Math.round(box * 10) / 10);
+    if (width > 0 && width !== last) {
+      last = width;
+      dioxus.send(width);
+    }
+  };
+  const resize = new ResizeObserver(measure);
+  resize.observe(host);
+  const mutations = new MutationObserver(measure);
+  mutations.observe(host, { childList: true, subtree: true });
+  window.__companionTrendsWidth = () => { resize.disconnect(); mutations.disconnect(); };
+  measure();
+}
+await new Promise(() => {});
+"#;
+
 /// The trends view's state and its load chain.
 #[derive(Clone)]
 pub struct TrendsHandle {
@@ -100,6 +141,9 @@ pub struct TrendsHandle {
     link: Signal<Option<DeepLink>>,
     /// The language the content of a generation was painted in.
     painted: Rc<Cell<Option<(u64, Lang)>>>,
+    /// The width of the charts' container once measured (CSS pixels, as the
+    /// old canvas took it).
+    pub width: Signal<Option<f64>>,
 }
 
 impl TrendsHandle {
@@ -110,6 +154,7 @@ impl TrendsHandle {
             hash: Signal::new(String::new()),
             link: Signal::new(None),
             painted: Rc::new(Cell::new(None)),
+            width: Signal::new(None),
         }
     }
 
@@ -322,10 +367,18 @@ impl TrendsHandle {
         stored.set(hash);
     }
 
-    /// `restoreRoute` once the names are in: the champion and lane of the link
-    /// go to the champs tab, the trends view opens for them.
+    /// `restoreRoute` once the names are in, with the champion page's
+    /// hand-offs in the old order (`TrendsPage::restore_in_page`): the lane
+    /// and the champion of the link reach the champs tab and replace the
+    /// link's rank and region with the stored ones before the view opens and
+    /// loads. Every load a step asks for goes out in order; an earlier one is
+    /// stale by the time it answers.
     pub fn restore(&self, state: &AppState, link: DeepLink) {
-        let Some((handoff, step)) = self.run(state, |page, env| page.restore(&link, env)) else {
+        // `recChampId`: the champion the page shows.
+        let shown = state.data.champs.detail.page.peek().champion;
+        let Some((handoff, steps)) =
+            self.run(state, |page, env| page.restore_in_page(&link, env, shown))
+        else {
             return;
         };
         state.switch_tab(TabId::Recs);
@@ -334,13 +387,14 @@ impl TrendsHandle {
         rec_pos.set(handoff.role);
         let mut tab = state.data.champs.detail.tab;
         tab.set(DetailTab::Trends);
-        self.apply(state, step);
-        match handoff.select {
-            // The pick hands its context over when the champion page loads it.
-            Some((id, name)) => state.data.champion.select_keeping_view(state, id, &name),
-            // `setRecPos` hands the shown champion's context over with the new
-            // lane and the stored rank.
-            None => self.sync(state),
+        for step in steps {
+            self.apply(state, step);
+        }
+        // `selectChampion`: the champion page loads the linked champion. Its
+        // hand-off to the view already ran above; when the load starts it
+        // hands over the same context again, which changes nothing.
+        if let Some((id, name)) = handoff.select {
+            state.data.champion.select_keeping_view(state, id, &name);
         }
     }
 }
@@ -360,6 +414,23 @@ pub fn TrendsContent() -> Element {
                 let mut eval = dioxus::document::eval(HASH_SCRIPT);
                 while let Ok(hash) = eval.recv::<String>().await {
                     trends.hash_changed(hash);
+                }
+            });
+        });
+    }
+
+    // The charts lay out at the width of their container, like the old
+    // responsive canvas, again whenever it changes.
+    {
+        let trends = trends.clone();
+        use_hook(move || {
+            spawn(async move {
+                let mut eval = dioxus::document::eval(WIDTH_SCRIPT);
+                let mut width = trends.width;
+                while let Ok(measured) = eval.recv::<f64>().await {
+                    if *width.peek() != Some(measured) {
+                        width.set(Some(measured));
+                    }
                 }
             });
         });
@@ -394,6 +465,7 @@ pub fn TrendsContent() -> Element {
     drop(page);
     // Not `state.lang()`: a language switch alone does not paint the host again.
     let lang = trends.painted_lang(&state, generation);
+    let width = trends.width.read().unwrap_or(VIEW_WIDTH);
     let retry_state = state.clone();
     let retry_handle = trends.clone();
     rsx! {
@@ -402,6 +474,7 @@ pub fn TrendsContent() -> Element {
                 cards::TrendsBody {
                     content,
                     lang,
+                    width,
                     on_retry: move |_| retry_handle.retry(&retry_state),
                 }
             }

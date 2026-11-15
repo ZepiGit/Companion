@@ -1,13 +1,20 @@
 //! One trend chart as an SVG: grid, axis labels, the curve over its area, the
 //! points with their tooltip and the rank above them. The coordinates come
-//! from `companion_core::trends::chart`; colours come from the design tokens
-//! through `--series` (the stylesheet draws the rest).
+//! from `companion_core::trends::chart`, laid out like the old responsive
+//! canvas at the width of the container and 205px high; colours come from the
+//! design tokens through `--series` (the stylesheet draws the rest).
+//!
+//! Everything the chart shows is in the language of the render that built it,
+//! except the average line of a point's tooltip: the library reads its name
+//! at hover time, so the `<title>` follows the current language there.
 
-use companion_core::trends::chart::{
-    coord, ChartSpec, Geometry, POINT_RADIUS, VIEW_HEIGHT, VIEW_WIDTH,
-};
+use companion_core::i18n::Lang;
+use companion_core::trends::chart::{coord, ChartSpec, Geometry, POINT_RADIUS, VIEW_HEIGHT};
 use companion_core::trends::layout::{TICK_LENGTH, TICK_PADDING};
 use dioxus::prelude::*;
+
+use crate::i18n_ctx;
+use crate::state::AppState;
 
 /// The text of an SVG `<title>`: the characters that would open markup are
 /// escaped, the line breaks stay.
@@ -34,13 +41,24 @@ pub fn point_title_markup(text: &str) -> String {
     format!("<title>{}</title>", escape_text(text))
 }
 
-/// The SVG of `spec`, named `label` and described by the list with `described_by`.
+/// The SVG of `spec` on a canvas `width` wide, named `label` and described by
+/// the list with `described_by`. `painted` is the language of the render; the
+/// tooltips' average line takes the current one (the painted one where the
+/// chart is drawn outside the app, as in the markup tests).
 #[component]
-pub fn TrendChart(spec: ChartSpec, label: String, described_by: String) -> Element {
-    let geometry: Geometry = spec.geometry();
+pub fn TrendChart(
+    spec: ChartSpec,
+    label: String,
+    described_by: String,
+    width: f64,
+    painted: Lang,
+) -> Element {
+    let hover = try_use_context::<AppState>().map_or(painted, |state| state.lang());
+    let geometry: Geometry = spec.geometry_at(width);
     let plot = geometry.plot;
     let series = format!("--series: var({})", spec.style.token);
-    let view_box = format!("0 0 {} {}", coord(VIEW_WIDTH), coord(VIEW_HEIGHT));
+    let view_box = format!("0 0 {} {}", coord(width), coord(VIEW_HEIGHT));
+    let hover_text = |key: &str| i18n_ctx::tr(hover, key).into_owned();
     let radius = coord(POINT_RADIUS);
     let title_at = geometry.x_title;
     let axis_title = spec.x_title.clone();
@@ -48,6 +66,8 @@ pub fn TrendChart(spec: ChartSpec, label: String, described_by: String) -> Eleme
         svg {
             class: "trend-chart",
             view_box: "{view_box}",
+            width: "{coord(width)}",
+            height: "{coord(VIEW_HEIGHT)}",
             role: "img",
             "aria-label": "{label}",
             "aria-describedby": "{described_by}",
@@ -112,7 +132,7 @@ pub fn TrendChart(spec: ChartSpec, label: String, described_by: String) -> Eleme
                     cx: "{coord(dot.x)}",
                     cy: "{coord(dot.y)}",
                     r: "{radius}",
-                    dangerous_inner_html: "{point_title_markup(&dot.title)}",
+                    dangerous_inner_html: "{point_title_markup(&spec.tooltip_text(dot.index, &hover_text))}",
                 }
                 if let Some(marker) = dot.marker.clone() {
                     text {

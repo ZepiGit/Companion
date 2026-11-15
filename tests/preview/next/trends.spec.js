@@ -514,15 +514,39 @@ test("the route follows the Trends tab and the build view", async ({ page }) => 
 
 test("a trends link opens the champs tab, the champion, the lane and the Trends view", async ({ page }) => {
   await holdCommands(page, ["fetch_champion_trends"]);
-  await openChamps(page, "#/champions/103/trends/mid?region=global&tier=diamond");
+  await openChamps(page, "#/champions/103/trends/mid?region=kr&tier=diamond");
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
   await expect(page.locator("#champion-trends-panel")).toBeVisible();
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
   await expect(page.locator('.pos-tab[data-pos="MID"]')).toHaveClass(/active/);
   await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
-  // The link's rank is what the first load asks for.
-  expect((await held(page, "fetch_champion_trends"))[0]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "diamond", region: "GLOBAL" });
+  await page.waitForTimeout(500);
+  // `setRecPos` and `selectChampion` replace the link's rank and region with
+  // the stored ones before the view opens: the link's own never load.
+  expect(await held(page, "fetch_champion_trends")).toEqual([{ championId: 103, slug: "Ahri", position: "MID", tier: "emerald", region: "GLOBAL" }]);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=emerald");
+});
+
+test("a trends link while the view shows another champion asks in the old order and ends on the stored rank and region", async ({ page }) => {
+  await openHeldTrends(page);
+  // Ahri MID is open; a link names Jinx (222) with its own rank and region.
+  const id = 222;
+  await page.evaluate((target) => { location.hash = `#/champions/${target}/trends/adc?region=kr&tier=diamond`; }, id);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(4);
+  await page.waitForTimeout(300);
+  const asked = await held(page, "fetch_champion_trends");
+  expect(asked).toHaveLength(4);
+  // `setRecPos("ADC")` re-asks for the shown champion in the new lane (the panel is open),
+  // `selectChampion` asks for Jinx, `showBuild` closes and `openTrends` asks again.
+  expect(asked.slice(1).map(({ championId, position, tier, region }) => ({ championId, position, tier, region }))).toEqual([
+    { championId: 103, position: "ADC", tier: "emerald", region: "GLOBAL" },
+    { championId: id, position: "ADC", tier: "emerald", region: "GLOBAL" },
+    { championId: id, position: "ADC", tier: "emerald", region: "GLOBAL" },
+  ]);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#/champions/${id}/trends/adc?region=GLOBAL&tier=emerald`);
+  await expect(page.locator("#champion-trends-panel")).toBeVisible();
+  await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
 });
 
 test("a hash that is no trends link and a champion that does not exist change nothing", async ({ page }) => {
@@ -539,15 +563,29 @@ test("a language change keeps the drawn page until the next load draws it in the
   await openHeldTrends(page);
   await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
   await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].en);
-  const drawn = await content(page).innerHTML();
+  // The markup without the points' tooltips, and the tooltips on their own.
+  const drawnWithoutTitles = () => content(page).evaluate((host) => {
+    const copy = host.cloneNode(true);
+    copy.querySelectorAll("title").forEach((title) => title.remove());
+    return copy.innerHTML;
+  });
+  const lengthTitles = () => content(page).locator("svg.trend-chart").last().locator(".trend-dot > title").allTextContents();
+  const drawn = await drawnWithoutTitles();
+  const before = await lengthTitles();
+  expect(before[0]).toBe(`0-25\n${DICTIONARY["trends.winRate"].en}: 49.00% · 20th\n${DICTIONARY["trends.championAverage"].en}: 50.00%`);
   await storeFromOtherWindow(page, "uiLang_v1", "es");
   // The marked nodes around the panel follow at once (the tab that names the panel) …
   await expect(page.locator("#champion-view-trends")).toHaveText(DICTIONARY["champions.view.trends"].es);
   await expect(page.locator("#champion-trends-panel")).toHaveAccessibleName(DICTIONARY["champions.view.trends"].es);
-  // … the drawn page keeps the language it was drawn in, like the old page's plain text.
+  // … the drawn page keeps the language it was drawn in, like the old page's plain text …
   await page.waitForTimeout(300);
-  expect(await content(page).innerHTML()).toBe(drawn);
+  expect(await drawnWithoutTitles()).toBe(drawn);
   await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].en);
+  // … except the average line of a hover: the old tooltip reads its name when it shows,
+  // while the point's line keeps the metric name the chart was drawn with.
+  await expect.poll(lengthTitles).toEqual(before.map((title) =>
+    title.replace(`${DICTIONARY["trends.championAverage"].en}:`, `${DICTIONARY["trends.championAverage"].es}:`)));
+  expect((await lengthTitles())[0]).toContain(`\n${DICTIONARY["trends.winRate"].en}: 49.00%`);
 
   // The next load draws in the new language.
   await page.locator("#champion-view-build").click();
@@ -557,6 +595,37 @@ test("a language change keeps the drawn page until the next load draws it in the
   await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].es);
   await expect(content(page).locator(".trends-summary-value").first()).toContainText("52.00%");
   await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].es);
+});
+
+test("the charts lay out at the width of their container, 205px high, and follow a resize", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+  // What the old responsive canvas took: the container's content width, to a
+  // tenth, floored; the container's fixed 205px height.
+  const sizes = () => content(page).locator(".trend-canvas-wrap").evaluateAll((wraps) => wraps.map((wrap) => {
+    const svg = wrap.querySelector("svg");
+    const box = svg.getBoundingClientRect();
+    return {
+      canvas: Math.floor(Math.round(wrap.getBoundingClientRect().width * 10) / 10),
+      wrapHeight: wrap.getBoundingClientRect().height,
+      width: Number(svg.getAttribute("width")),
+      viewBox: svg.getAttribute("viewBox"),
+      drawn: [Math.round(box.width), Math.round(box.height)],
+    };
+  }));
+  const fits = (all) => all.every((size) => size.width === size.canvas && size.viewBox === `0 0 ${size.canvas} 205`
+    && size.drawn[0] === size.canvas && size.drawn[1] === 205 && size.wrapHeight === 205);
+  await expect.poll(async () => fits(await sizes())).toBe(true);
+  const wide = (await sizes())[0].canvas;
+
+  // A narrower column lays the charts out again at the new width.
+  await content(page).evaluate((host) => { host.style.width = "400px"; });
+  await expect.poll(async () => (await sizes())[0].width).toBeLessThan(wide);
+  await expect.poll(async () => fits(await sizes())).toBe(true);
+  const xLabels = await content(page).locator("svg.trend-chart").last().locator(".trend-axis-x").count();
+  expect(xLabels).toBe(5);
 });
 
 test("the charts keep their drawing", async ({ page }) => {

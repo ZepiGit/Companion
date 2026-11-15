@@ -78,9 +78,9 @@ function measureText(font, text) {
 }
 
 // A 2D context that measures text and draws nothing.
-function measuringCanvas() {
+function measuringCanvas(width) {
   const state = { font: "10px sans-serif" };
-  const canvas = { width: CHART_WIDTH, height: CHART_HEIGHT, style: {} };
+  const canvas = { width, height: CHART_HEIGHT, style: {} };
   const ctx = new Proxy(state, {
     get(target, name) {
       if (name === "measureText") return (text) => measureText(target.font, text);
@@ -95,9 +95,10 @@ function measuringCanvas() {
 }
 
 // The chart area and the ticks both axes keep, after the library's tick
-// generation and its auto-skip.
-function chartLayout(config) {
-  const chart = new ChartJs(measuringCanvas(), config);
+// generation and its auto-skip, on a canvas `width` wide (the responsive chart
+// takes the width of its container; the height stays 205).
+function chartLayout(config, width = CHART_WIDTH) {
+  const chart = new ChartJs(measuringCanvas(width), config);
   const { left, top, right, bottom } = chart.chartArea;
   const layout = {
     size: [chart.width, chart.height],
@@ -143,8 +144,11 @@ function recordingContext() {
 
 // What a Chart config carries, evaluated instead of copied: the tick labels the
 // y callback makes, the tooltip lines, the rank markers and the 50% line the
-// plugins draw.
-function describeChart(config) {
+// plugins draw. The tooltip runs at hover time, so its callbacks are called
+// again after a language switch (`hoverAfter`, `hoverLabel`): what they read
+// then is what a hover shows. `widths` lays the chart out at more container
+// widths than the base one.
+function describeChart(config, { widths = [], setLang }) {
   const [dataset] = config.data.datasets;
   const { x, y } = config.options.scales;
   const labels = Array.from(config.data.labels);
@@ -176,8 +180,15 @@ function describeChart(config) {
     label: callbacks.label({ dataIndex: index }),
     after: callbacks.afterLabel({ dataIndex: index }),
   }));
+  setLang("es");
+  const hover = labels.map((_, index) => ({
+    label: callbacks.label({ dataIndex: index }),
+    after: callbacks.afterLabel({ dataIndex: index }),
+  }));
+  setLang("en");
   // Last: the library takes the config over (it resolves the options in place).
   const layout = chartLayout(config);
+  const byWidth = Object.fromEntries(widths.map((width) => [String(width), chartLayout(config, width)]));
   return {
     type: config.type,
     labels,
@@ -202,7 +213,9 @@ function describeChart(config) {
     marker,
     baseline,
     tooltips,
+    hoverTooltips: hover,
     layout,
+    ...(widths.length ? { layoutsByWidth: byWidth } : {}),
   };
 }
 
@@ -214,6 +227,7 @@ async function runCase(spec) {
   const harness = makeHarness({
     storageSeed: spec.storageSeed || {},
     hash: spec.hash || "",
+    outer: spec.outer || null,
     invokeImpl: () => {
       if (answerNow) return spec.data;
       return new Promise((resolve, reject) => pending.push({ resolve, reject }));
@@ -230,6 +244,8 @@ async function runCase(spec) {
     tabSwitches: [...harness.tabSwitches],
     roleChanges: [...harness.roleChanges],
     championChanges: [...harness.championChanges],
+    // With the champion page around the view: the champions it started to load.
+    ...(spec.outer ? { recLoads: [...harness.recLoads] } : {}),
     content: content().children.map(serialize),
   });
   const frames = [];
@@ -257,7 +273,7 @@ async function runCase(spec) {
   }
   await settle();
   const live = harness.chartConfigs.slice(harness.destroyed());
-  return { frames, charts: live.map(describeChart) };
+  return { frames, charts: live.map((config) => describeChart(config, { widths: spec.widths, setLang: harness.setLang })) };
 }
 
 const held = (extra) => ({ held: true, ...extra });
@@ -375,6 +391,29 @@ const caseSpecs = [
   { id: "deep-link-upper-case-role", hash: "#/champions/266/trends/MID?tier=bogus&region=kr", steps: [], data: trendContract("MID", "emerald") },
   { id: "deep-link-after-start", steps: [{ hashchange: "#/champions/103/trends/support?tier=platinum" }], data: { ...trendContract("SUPPORT", "platinum"), championId: 103 } },
   { id: "deep-link-leaves-other-hashes-alone", steps: [{ hashchange: "#/profile" }], data: trendContract("ADC", "emerald") },
+
+  // Deep links with the champion page's real hand-offs around the view
+  // (`outer`): `setRecPos` and `selectChampion` replace the link's context
+  // from the stored rank and region before `openTrends` loads.
+  { id: "deep-link-takes-the-stored-rank-and-region", outer: {}, storageSeed: { recTier_v1: "emerald", recRegion_v1: "EUW" },
+    hash: "#/champions/266/trends/adc?region=kr&tier=diamond", steps: [], data: trendContract("ADC", "emerald") },
+  { id: "deep-link-while-another-champion-is-shown", outer: { shown: { id: 103, name: "Ahri" } }, storageSeed: { recTier_v1: "platinum" },
+    hash: "#/champions/266/trends/adc?tier=diamond&region=kr", steps: [], data: trendContract("ADC", "platinum") },
+  { id: "deep-link-for-the-shown-champion", outer: { shown: { id: 266, name: "Aatrox" } },
+    hash: "#/champions/266/trends/mid?tier=master", steps: [], data: trendContract("MID", "emerald") },
+  { id: "deep-link-while-trends-is-open", outer: { shown: { id: 103, name: "Ahri" } }, storageSeed: { recRegion_v1: "EUW" },
+    steps: [{ set: { championId: 103, position: "MID" } }, { open: true }, { hashchange: "#/champions/266/trends/adc?tier=diamond&region=kr" }],
+    data: trendContract("ADC", "emerald") },
+
+  // The responsive chart lays out at the width of its container: labels that
+  // fit at one width are thinned a pixel narrower.
+  { id: "sixteen-patches-around-the-skip-threshold", steps: [{ set: AATROX_ADC }, { open: true }], widths: [440, 459, 460, 461, 464, 465, 466, 520],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: Array.from({ length: 16 }, (_, i) => rate(`16.${i + 1}`, 50 + (i % 4) / 2, 6)), pickRate: [], banRate: [] } } },
+  { id: "thirty-days-at-container-widths", steps: [{ set: { championId: 266, position: "ARENA", tier: "all" } }, { open: true }], widths: [300, 400, 460, 465, 600, 800],
+    data: { ...DAILY_ARENA, metrics: { winRate: Array.from({ length: 30 }, (_, i) => ({ version: `2026-09-${String(i + 1).padStart(2, "0")}`, rate: 50 + (i % 5) / 2, rank: null })), pickRate: [], banRate: [] } } },
+  { id: "game-length-at-container-widths", steps: [{ set: AATROX_ADC }, { open: true }], widths: [200, 300, 465],
+    data: { ...trendContract("ADC", "emerald"), metrics: { winRate: [], pickRate: [], banRate: [] } } },
 ];
 
 const specs = [];

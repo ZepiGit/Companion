@@ -12,9 +12,11 @@ use super::chart::TrendChart;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 
-/// What the content host shows for the page's content, in `lang`.
+/// What the content host shows for the page's content, in `lang` (the
+/// language of the render that built it), with the charts laid out on a
+/// canvas `width` wide.
 #[component]
-pub fn TrendsBody(content: Content, lang: Lang, on_retry: EventHandler<()>) -> Element {
+pub fn TrendsBody(content: Content, lang: Lang, width: f64, on_retry: EventHandler<()>) -> Element {
     match content {
         Content::Blank => rsx! {},
         Content::Message(message) => rsx! {
@@ -23,7 +25,7 @@ pub fn TrendsBody(content: Content, lang: Lang, on_retry: EventHandler<()>) -> E
         Content::Data(shown) => {
             let view = shown.view(&|key: &str| i18n_ctx::tr(lang, key).into_owned());
             rsx! {
-                DataPage { view }
+                DataPage { view, lang, width }
             }
         }
     }
@@ -73,7 +75,7 @@ pub fn StateBox(message: Message, lang: Lang, on_retry: EventHandler<()>) -> Ele
 
 /// `renderTrends`.
 #[component]
-fn DataPage(view: DataView) -> Element {
+fn DataPage(view: DataView, lang: Lang, width: f64) -> Element {
     let icon = Some(view.icon.clone()).filter(|icon| !icon.is_empty());
     rsx! {
         header { class: "trends-header",
@@ -96,7 +98,7 @@ fn DataPage(view: DataView) -> Element {
             }
         }
         for (at , chart) in view.charts.iter().enumerate() {
-            ChartSection { key: "{at}", chart: chart.clone() }
+            ChartSection { key: "{at}", chart: chart.clone(), lang, width }
         }
     }
 }
@@ -124,7 +126,7 @@ fn Summary(card: SummaryCard) -> Element {
 /// `makeTrendChart`: the heading with the current rank and rate, the chart
 /// and the screen-reader list of the same values.
 #[component]
-fn ChartSection(chart: ChartCard) -> Element {
+fn ChartSection(chart: ChartCard, lang: Lang, width: f64) -> Element {
     rsx! {
         section { class: "trend-chart-card",
             div { class: "trend-chart-heading",
@@ -144,6 +146,8 @@ fn ChartSection(chart: ChartCard) -> Element {
                     spec: chart.spec.clone(),
                     label: chart.title.clone(),
                     described_by: chart.description_id.clone(),
+                    width,
+                    painted: lang,
                 }
             }
             ul { id: "{chart.description_id}", class: "trend-chart-data sr-only",

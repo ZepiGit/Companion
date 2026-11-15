@@ -317,9 +317,10 @@ fn chart_card(input: ChartInput<'_>, description_id: String, t: Translate<'_>) -
                     "{metric_label}: {}{rank}",
                     percent_of(member(point, "rate"))
                 ),
-                after: match member(point, "average") {
-                    Value::Null => String::new(),
-                    value => format!("{average_name}: {}", percent_of(value)),
+                // `afterLabel` reads the average's name at hover time.
+                average: match member(point, "average") {
+                    Value::Null => None,
+                    value => Some(percent_of(value)),
                 },
             }
         })

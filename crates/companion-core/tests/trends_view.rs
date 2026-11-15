@@ -230,7 +230,24 @@ fn content_tree_raw(page: &TrendsPage) -> Value {
 
 // ---- the chart config ---------------------------------------------------------
 
-fn described(spec: &ChartSpec) -> Value {
+/// The axes at canvas `width`, as the oracle records what Chart.js laid out.
+fn layout_at(spec: &ChartSpec, width: f64) -> Value {
+    let layout = spec.layout_at(width);
+    let area = layout.area;
+    json!({
+        "size": [width, VIEW_HEIGHT],
+        "area": [area.left, area.top, area.right, area.bottom],
+        "yTicks": layout.y_ticks.iter().map(|(value, label)| json!({ "value": value, "label": label })).collect::<Vec<_>>(),
+        "xTicks": layout.x_ticks.iter().map(|index| json!({ "index": index, "label": spec.labels[*index] })).collect::<Vec<_>>(),
+    })
+}
+
+/// The harness's other language: the key marked with the language code.
+fn spanish(key: &str) -> String {
+    format!("es:{key}")
+}
+
+fn described(spec: &ChartSpec, widths: &[f64]) -> Value {
     let markers: Vec<Value> = spec
         .markers
         .iter()
@@ -244,15 +261,8 @@ fn described(spec: &ChartSpec) -> Value {
         .iter()
         .map(|value| format!("{}%", companion_core::format::js_number_string(*value)))
         .collect();
-    let layout = spec.layout();
-    let area = layout.area;
-    json!({
-        "layout": {
-            "size": [VIEW_WIDTH, VIEW_HEIGHT],
-            "area": [area.left, area.top, area.right, area.bottom],
-            "yTicks": layout.y_ticks.iter().map(|(value, label)| json!({ "value": value, "label": label })).collect::<Vec<_>>(),
-            "xTicks": layout.x_ticks.iter().map(|index| json!({ "index": index, "label": spec.labels[*index] })).collect::<Vec<_>>(),
-        },
+    let mut out = json!({
+        "layout": layout_at(spec, VIEW_WIDTH),
         "type": "line",
         "labels": spec.labels,
         "data": spec.values,
@@ -274,8 +284,24 @@ fn described(spec: &ChartSpec) -> Value {
         "legend": false,
         "markers": markers,
         "baseline": spec.baseline.map(|at| json!({ "at": at })),
-        "tooltips": spec.tooltips.iter().map(|tip| json!({ "label": tip.label, "after": tip.after })).collect::<Vec<_>>(),
-    })
+        "tooltips": spec.tooltips.iter().map(|tip| json!({ "label": tip.label, "after": tip.after(&identity) })).collect::<Vec<_>>(),
+        // A hover after a switch to the harness's other language: the point's
+        // line stays, the average's name is read anew.
+        "hoverTooltips": spec.tooltips.iter().map(|tip| json!({ "label": tip.label, "after": tip.after(&spanish) })).collect::<Vec<_>>(),
+    });
+    if !widths.is_empty() {
+        out["layoutsByWidth"] = widths
+            .iter()
+            .map(|width| {
+                (
+                    companion_core::format::js_number_string(*width),
+                    layout_at(spec, *width),
+                )
+            })
+            .collect::<Map<String, Value>>()
+            .into();
+    }
+    out
 }
 
 /// The members of a recorded chart config this port draws from; the rest of
@@ -310,6 +336,15 @@ struct Replay {
     role_changes: Vec<Value>,
     champion_changes: Vec<Value>,
     answer_now: Option<Value>,
+    /// With the champion page around the view (`outer`): the champion it shows
+    /// (`recChampId`) and the champions it started to load.
+    outer: Option<Outer>,
+}
+
+#[derive(Default)]
+struct Outer {
+    shown: Option<i64>,
+    rec_loads: Vec<i64>,
 }
 
 /// The page around the controller, borrowed field by field so the page itself
@@ -341,10 +376,48 @@ impl Replay {
         }
     }
 
+    /// The steps of one call: the routes in order, the fetches out, and only
+    /// then the answers (the JS awaits them after the call returned), so a
+    /// load a later step of the same call replaced is stale when it answers.
+    fn apply_all(&mut self, steps: Vec<Step>) {
+        let mut asked = Vec::new();
+        for step in steps {
+            if let Some(route) = step.route {
+                self.hash = route;
+            }
+            if let Some(request) = step.fetch {
+                self.requests.push(request.clone());
+                asked.push(request);
+            }
+        }
+        if let Some(data) = self.answer_now.clone() {
+            for request in asked {
+                self.page.settled(&request, Ok(data.clone()), icon);
+            }
+        }
+    }
+
     fn restore(&mut self) {
         let Some(link) = parse_deep_link(&self.hash) else {
             return;
         };
+        if let Some(shown) = self.outer.as_ref().map(|outer| outer.shown) {
+            let restored = self.page.restore_in_page(&link, &env!(self), shown);
+            if let Some((handoff, steps)) = restored {
+                self.tab_switches.push(json!("recs"));
+                self.role_changes.push(json!([handoff.role, false]));
+                if let Some((id, name)) = handoff.select {
+                    self.champion_changes.push(json!([id, name]));
+                    // `selectChampion` loads the champion and names it in the search box.
+                    let outer = self.outer.as_mut().expect("the champion page");
+                    outer.shown = Some(id);
+                    outer.rec_loads.push(id);
+                    self.input = name;
+                }
+                self.apply_all(steps);
+            }
+            return;
+        }
         let restored = self.page.restore(&link, &env!(self));
         if let Some((handoff, step)) = restored {
             self.tab_switches.push(json!("recs"));
@@ -358,7 +431,7 @@ impl Replay {
     }
 
     fn frame(&self, step: &str) -> Value {
-        json!({
+        let mut frame = json!({
             "step": step,
             "hash": self.hash,
             "busy": if self.page.busy { "true" } else { "false" },
@@ -369,7 +442,11 @@ impl Replay {
             "roleChanges": self.role_changes,
             "championChanges": self.champion_changes,
             "content": content_tree(&self.page),
-        })
+        });
+        if let Some(outer) = &self.outer {
+            frame["recLoads"] = json!(outer.rec_loads);
+        }
+        frame
     }
 }
 
@@ -402,7 +479,17 @@ fn run(spec: &Value) -> Value {
         } else {
             spec.get("data").cloned()
         },
+        outer: spec.get("outer").map(|outer| Outer {
+            shown: outer["shown"]["id"].as_i64(),
+            rec_loads: Vec::new(),
+        }),
     };
+    if let Some(name) = spec
+        .get("outer")
+        .and_then(|outer| outer["shown"]["name"].as_str())
+    {
+        replay.input = name.to_owned();
+    }
     let mut frames = Vec::new();
     if spec.get("hash").is_some() {
         replay.restore();
@@ -455,6 +542,11 @@ fn run(spec: &Value) -> Value {
         }
         frames.push(replay.frame(&name));
     }
+    let widths: Vec<f64> = spec
+        .get("widths")
+        .and_then(Value::as_array)
+        .map(|widths| widths.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
     // The library's charts are destroyed when the build panel comes back; the
     // old page stays in the hidden panel without them.
     let charts: Vec<Value> = match &replay.page.content {
@@ -462,7 +554,7 @@ fn run(spec: &Value) -> Value {
             .view(&identity)
             .charts
             .iter()
-            .map(|chart| described(&chart.spec))
+            .map(|chart| described(&chart.spec, &widths))
             .collect(),
         _ => Vec::new(),
     };

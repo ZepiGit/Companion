@@ -283,9 +283,10 @@ impl TrendsPage {
         is_trends_route(hash).then(|| CHAMPIONS_ROUTE.to_owned())
     }
 
-    /// `restoreRoute` after the names loaded: the context of the link opens the
-    /// trends view. `None` when the champion is not in the table.
-    pub fn restore(&mut self, link: &DeepLink, env: &Env<'_>) -> Option<(Handoff, Step)> {
+    /// The first part of `restoreRoute` after the names loaded: the link's
+    /// context and what it hands to the champion page. `None` when the
+    /// champion is not in the table.
+    fn take_link(&mut self, link: &DeepLink, env: &Env<'_>) -> Option<Handoff> {
         let champ = env.champs.get(&link.champion_id)?;
         let next = TrendsNext {
             champion_id: Some(link.champion_id as f64),
@@ -295,12 +296,101 @@ impl TrendsPage {
             ..TrendsNext::default()
         };
         self.context = normalize_context(&next, Some(champ), env.stored_tier, env.stored_region);
-        let handoff = Handoff {
+        Some(Handoff {
             role: link.role.clone(),
             select: (env.input != champ.name).then(|| (link.champion_id, champ.name.clone())),
-        };
+        })
+    }
+
+    /// `restoreRoute` with hand-offs that leave the view alone (the recording
+    /// stubs of the oracle's bare harness): the link's context opens the view.
+    pub fn restore(&mut self, link: &DeepLink, env: &Env<'_>) -> Option<(Handoff, Step)> {
+        let handoff = self.take_link(link, env)?;
         let step = self.open(env, false);
         Some((handoff, step))
+    }
+
+    /// `restoreRoute` inside the champion page, in its order: the link's
+    /// context, then `setRecPos(role, false)` (the champion page hands the
+    /// champion it shows, `shown`, over with the link's lane and the stored
+    /// rank), then — when the search box names another champion —
+    /// `selectChampion(id, name)` (the linked champion with that lane and the
+    /// stored rank and region, then `showBuild("build")`), and only then
+    /// `openTrends()`. The link's own rank and region are thereby replaced
+    /// before the first load of the linked champion. Each call's step comes
+    /// back in order: an open panel loads at every changed context, and the
+    /// later loads make the earlier ones stale.
+    pub fn restore_in_page(
+        &mut self,
+        link: &DeepLink,
+        env: &Env<'_>,
+        shown: Option<i64>,
+    ) -> Option<(Handoff, Vec<Step>)> {
+        let handoff = self.take_link(link, env)?;
+        let stored = |value: Option<&str>, fallback: &str| {
+            value
+                .filter(|value| !value.is_empty())
+                .unwrap_or(fallback)
+                .to_owned()
+        };
+        // `recTier()` and `recRegion()`.
+        let tier = stored(env.stored_tier, "emerald");
+        let region = stored(env.stored_region, "GLOBAL");
+        let mut hash = env.hash.to_owned();
+        let mut steps = Vec::new();
+        let mut record = |step: Step, hash: &mut String| {
+            if let Some(route) = &step.route {
+                hash.clone_from(route);
+            }
+            steps.push(step);
+        };
+        if let Some(shown) = shown {
+            let next = TrendsNext {
+                champion_id: Some(shown as f64),
+                position: Some(handoff.role.clone()),
+                tier: Some(tier.clone()),
+                ..TrendsNext::default()
+            };
+            let step = self.set_context(
+                &next,
+                &Env {
+                    hash: &hash,
+                    ..*env
+                },
+            );
+            record(step, &mut hash);
+        }
+        if let Some((id, name)) = &handoff.select {
+            // `trendsPositionFor` is the lane `setRecPos` just set: a link
+            // never names AUTO.
+            let next = TrendsNext {
+                champion_id: Some(*id as f64),
+                name: Some(name.clone()),
+                position: Some(handoff.role.clone()),
+                tier: Some(tier.clone()),
+                region: Some(region.clone()),
+                ..TrendsNext::default()
+            };
+            let step = self.set_context(
+                &next,
+                &Env {
+                    hash: &hash,
+                    ..*env
+                },
+            );
+            record(step, &mut hash);
+            let route = self.show_build(&hash);
+            record(Step { fetch: None, route }, &mut hash);
+        }
+        let step = self.open(
+            &Env {
+                hash: &hash,
+                ..*env
+            },
+            false,
+        );
+        record(step, &mut hash);
+        Some((handoff, steps))
     }
 
     /// The answer of `request`: renders it, or drops it when it is not the

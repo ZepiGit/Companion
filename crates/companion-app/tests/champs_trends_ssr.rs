@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use companion_app::champs::trends::cards::TrendsBody;
 use companion_core::format::js_number_string;
 use companion_core::i18n::{t, Lang};
-use companion_core::trends::chart::{LENGTH_STYLE, METRICS};
+use companion_core::trends::chart::{LENGTH_STYLE, METRICS, VIEW_WIDTH};
 use companion_core::trends::page::{Content, Env, TrendsPage};
 use companion_core::trends::{TrendsChamp, TrendsNext};
 use dioxus::prelude::*;
@@ -26,7 +26,7 @@ fn render(content: Content, lang: Lang) -> String {
     let mut dom = VirtualDom::new_with_props(
         move |_| {
             rsx! {
-                TrendsBody { content: content.clone(), lang, on_retry: move |_| {} }
+                TrendsBody { content: content.clone(), lang, width: VIEW_WIDTH, on_retry: move |_| {} }
             }
         },
         (),

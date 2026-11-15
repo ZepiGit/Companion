@@ -113,9 +113,75 @@ export const RANK_TONE = (rank) => ({
   gameLength: [],
 });
 
+// ---- the champion page around the view (a slice of ui/main.js) -------------
+//
+// The functions of ui/main.js a trends link hands over to, cut out of the real
+// file at run time: `restoreRoute` calls `setRecPos(role, false)` and
+// `selectChampion(id, name)`, and those replace the view's context from the
+// stored rank and region (`syncChampionTrends`, `ChampionTrends.setContext`)
+// before the view opens. Their collaborators that do not touch the view are
+// no-ops; `loadRecommendations` is its synchronous prefix (the champion it
+// loads, the emptied recommendation), which is what the context reads.
+const MAIN_SLICE = ["recTier", "recRegion", "trendsPositionFor", "syncChampionTrends", "setRecPos", "selectChampion"];
+
+// The source of a top-level `function name(…) { … }` of `source`: the
+// parameter list and the body are matched bracket by bracket, strings and
+// line comments skipped.
+export function functionSource(source, name) {
+  const start = source.search(new RegExp(`^function ${name}\\(`, "m"));
+  if (start < 0) throw new Error(`ui/main.js has no function ${name}`);
+  let index = source.indexOf("(", start);
+  const skip = (open, close) => {
+    let depth = 0;
+    for (; index < source.length; index++) {
+      const char = source[index];
+      if (char === '"' || char === "'" || char === "`") {
+        for (index++; source[index] !== char; index++) if (source[index] === "\\") index++;
+      } else if (char === "/" && source[index + 1] === "/") {
+        index = source.indexOf("\n", index);
+      } else if (char === open) depth++;
+      else if (char === close && --depth === 0) return;
+    }
+    throw new Error(`unbalanced ${open}${close} in ${name}`);
+  };
+  skip("(", ")");
+  index = source.indexOf("{", index);
+  skip("{", "}");
+  return source.slice(start, index + 1);
+}
+
+function installMainSlice(sandbox, elements, shown, recLoads) {
+  const main = readFileSync(join(ROOT, "ui", "main.js"), "utf8");
+  Object.assign(sandbox, {
+    recPos: "AUTO",
+    recChampId: shown ? shown.id : null,
+    lastRec: null,
+    lastRecChampObj: null,
+    activeMatchContext: null,
+    uiScope: null,
+    loadRecommendations(championId) {
+      recLoads.push(championId);
+      sandbox.recChampId = championId;
+      sandbox.lastRec = null;
+      sandbox.lastRecChampObj = null;
+    },
+    updateBanner() {},
+    enableChampScope() {},
+    renderManager() {},
+    saveLastChamp() {},
+    refreshQuickPick() {},
+    updateRecChampionHead() {},
+  });
+  sandbox.LolData.setCurrentChamp = () => {};
+  if (shown) elements.get("rec-champ").value = shown.name;
+  vm.runInContext(MAIN_SLICE.map((name) => functionSource(main, name)).join("\n"), sandbox, { filename: "ui/main.js (slice)" });
+}
+
 // ---- harness (ported from ui/tests/trends.test.mjs) ------------------------
 
-export function makeHarness({ invokeImpl = null, storageSeed = {}, hash = "" } = {}) {
+// `outer`: run the champion page's real hand-off functions (see above) instead
+// of recording stubs; `outer.shown` is the champion the page shows already.
+export function makeHarness({ invokeImpl = null, storageSeed = {}, hash = "", outer = null } = {}) {
   const storage = new Map(Object.entries(storageSeed));
   const elements = new Map();
   for (const id of ["champion-trends-content", "champion-trends-panel", "champion-build-panel", "champion-overview-panel", "tab-recs", "rec-champ", "rec-runes", "rec-content", "sec-runes", "sec-matchups"]) {
@@ -165,7 +231,9 @@ export function makeHarness({ invokeImpl = null, storageSeed = {}, hash = "" } =
     setTimeout,
     clearTimeout,
     AppStorage: { getItem: (key) => storage.has(key) ? storage.get(key) : null, setItem: (key, value) => storage.set(key, String(value)) },
-    I18N: { t: (key) => key },
+    // The dictionary is the key itself; another language marks the key with
+    // its code, so a text read after a language switch shows when it was read.
+    I18N: { lang: "en", t(key) { return this.lang === "en" ? key : `${this.lang}:${key}`; } },
     LolData: {
       champs: { 103: { name: "Ahri", slug: "ahri" }, 266: { name: "Aatrox", slug: "aatrox" } },
       normalize: (value) => String(value).toLowerCase(),
@@ -206,10 +274,19 @@ export function makeHarness({ invokeImpl = null, storageSeed = {}, hash = "" } =
   );
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  const recLoads = [];
+  if (outer) {
+    installMainSlice(sandbox, elements, outer.shown || null, recLoads);
+    // The real hand-offs, recorded on the way in.
+    const { setRecPos, selectChampion } = sandbox;
+    sandbox.setRecPos = (position, reload) => { roleChanges.push([position, reload]); return setRecPos(position, reload); };
+    sandbox.selectChampion = (id, name, options) => { championChanges.push([id, name]); return selectChampion(id, name, options); };
+  }
   vm.runInContext(readFileSync(join(ROOT, "ui", "trends.js"), "utf8"), sandbox, { filename: "ui/trends.js" });
   return {
     api: sandbox.ChampionTrends, elements, invokes, chartConfigs, tabs, location, windowListeners,
-    tabSwitches, roleChanges, championChanges, destroyed: () => destroyed,
+    tabSwitches, roleChanges, championChanges, recLoads, destroyed: () => destroyed,
+    setLang: (lang) => { sandbox.I18N.lang = lang; },
   };
 }
 

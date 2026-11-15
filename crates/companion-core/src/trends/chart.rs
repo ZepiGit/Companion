@@ -5,18 +5,20 @@
 //! The spec is what the JS computes — labels, the rates with their gaps, the
 //! y bounds, the rank markers, the tooltip lines, the 50% line — and the golden
 //! pins it to the recorded Chart.js config. The geometry is what the library
-//! made of that config at draw time on the old canvas: the chart area, the y
-//! ticks and the x labels it keeps come from [`super::layout`] (the golden pins
-//! them to what the bundled Chart.js computed), the points sit where its scales
-//! put them, and the curve follows its `splineCurve` with the dataset tension.
+//! makes of that config at draw time on a responsive canvas as wide as its
+//! container and 205px high: the chart area, the y ticks and the x labels it
+//! keeps come from [`super::layout`] (the golden pins them to what the bundled
+//! Chart.js computed, at several widths), the points sit where its scales put
+//! them, and the curve follows its `splineCurve` with the dataset tension.
 
 use super::layout::{line_height, Input, TICK_LENGTH, TICK_PADDING, TITLE_PADDING};
+use super::view::Translate;
 use crate::format::js_number_string;
 
-/// The width of the view box: the width of the old canvas at the 1080x720
-/// window. The SVG scales to its container.
+/// The canvas width before the container is measured: the old canvas at the
+/// 1080x720 window. Once measured, the chart lays out at the container's width.
 pub const VIEW_WIDTH: f64 = 460.0;
-/// The height of the view box (`.trend-canvas-wrap` is 205px high).
+/// The canvas height (`.trend-canvas-wrap` is 205px high).
 pub const VIEW_HEIGHT: f64 = 205.0;
 /// `tension` of the dataset.
 pub const TENSION: f64 = 0.28;
@@ -72,11 +74,26 @@ pub const LENGTH_STYLE: MetricStyle = MetricStyle {
     fallback: "#9b7cff",
 };
 
-/// One tooltip: the line of the point and the average line below it.
+/// One tooltip: the line of the point and the average below it.
+///
+/// The library calls the tooltip callbacks at hover time. The point's line is
+/// built from the metric label `makeTrendChart` captured at render; the
+/// average line reads its name (`trends.championAverage`) at hover, in the
+/// language of that moment, so only the rate of the average is kept here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tooltip {
     pub label: String,
-    pub after: String,
+    /// The champion average as a percent text, when the point has one.
+    pub average: Option<String>,
+}
+
+impl Tooltip {
+    /// `afterLabel` at hover time, with `t` translating in the current language.
+    pub fn after(&self, t: Translate<'_>) -> String {
+        self.average.as_ref().map_or(String::new(), |rate| {
+            format!("{}: {rate}", t("trends.championAverage"))
+        })
+    }
 }
 
 /// What `makeTrendChart` gives the chart library.
@@ -128,14 +145,13 @@ pub struct XLabel {
     pub text: String,
 }
 
-/// One drawn point: its position, the text of its `<title>` and the rank label
-/// above it.
+/// One drawn point: its position and the rank label above it. The text of its
+/// `<title>` is the tooltip at hover time ([`ChartSpec::tooltip_text`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dot {
     pub index: usize,
     pub x: f64,
     pub y: f64,
-    pub title: String,
     pub marker: Option<String>,
 }
 
@@ -267,10 +283,10 @@ fn segment_paths(plot: &Rect, points: &[(f64, f64)]) -> Segment {
 }
 
 impl ChartSpec {
-    /// What the library lays out for this chart on the old canvas.
-    pub fn layout(&self) -> super::layout::Layout {
+    /// What the library lays out for this chart on a canvas `width` wide.
+    pub fn layout_at(&self, width: f64) -> super::layout::Layout {
         Input {
-            width: VIEW_WIDTH,
+            width,
             height: VIEW_HEIGHT,
             padding_top: self.padding_top,
             padding_right: PADDING_RIGHT,
@@ -283,9 +299,19 @@ impl ChartSpec {
         .layout()
     }
 
-    /// The coordinates of this chart in the view box.
+    /// What the library lays out for this chart before its container is measured.
+    pub fn layout(&self) -> super::layout::Layout {
+        self.layout_at(VIEW_WIDTH)
+    }
+
+    /// The coordinates of this chart before its container is measured.
     pub fn geometry(&self) -> Geometry {
-        let layout = self.layout();
+        self.geometry_at(VIEW_WIDTH)
+    }
+
+    /// The coordinates of this chart on a canvas `width` wide.
+    pub fn geometry_at(&self, width: f64) -> Geometry {
+        let layout = self.layout_at(width);
         let plot = layout.area;
         let count = self.labels.len();
         let x_of = |index: usize| x_position(&plot, count, index);
@@ -323,7 +349,6 @@ impl ChartSpec {
                         index,
                         x,
                         y,
-                        title: self.tooltip_text(index),
                         marker: self.markers.get(index).cloned().flatten(),
                     });
                 }
@@ -358,16 +383,16 @@ impl ChartSpec {
         }
     }
 
-    /// The native tooltip of a point, as the library shows it: the axis label
-    /// as the title, then the point's line and, when there is one, the average
-    /// line.
-    pub fn tooltip_text(&self, index: usize) -> String {
+    /// The native tooltip of a point, as the library shows it at hover time:
+    /// the axis label as the title, then the point's line and, when there is
+    /// one, the average line in the language `t` translates into.
+    pub fn tooltip_text(&self, index: usize, t: Translate<'_>) -> String {
         let title = self.labels.get(index).cloned().unwrap_or_default();
         match self.tooltips.get(index) {
-            Some(tip) if !tip.after.is_empty() => {
-                format!("{title}\n{}\n{}", tip.label, tip.after)
-            }
-            Some(tip) => format!("{title}\n{}", tip.label),
+            Some(tip) => match tip.after(t) {
+                after if after.is_empty() => format!("{title}\n{}", tip.label),
+                after => format!("{title}\n{}\n{after}", tip.label),
+            },
             None => title,
         }
     }
@@ -387,7 +412,7 @@ mod tests {
                 .iter()
                 .map(|label| Tooltip {
                     label: format!("{label} line"),
-                    after: String::new(),
+                    average: None,
                 })
                 .collect(),
             labels,
@@ -542,13 +567,34 @@ mod tests {
     #[test]
     fn a_point_names_its_label_and_its_lines_in_its_title() {
         let mut chart = spec(vec![Some(50.0), Some(51.0)], 49.0, 52.0);
-        chart.tooltips[1].after = "Champion average: 50.00%".to_owned();
-        let geometry = chart.geometry();
-        assert_eq!(geometry.dots[0].title, "16.0\n16.0 line");
+        chart.tooltips[1].average = Some("50.00%".to_owned());
+        let english = |key: &str| {
+            assert_eq!(key, "trends.championAverage");
+            "Champion average".to_owned()
+        };
+        assert_eq!(chart.tooltip_text(0, &english), "16.0\n16.0 line");
         assert_eq!(
-            geometry.dots[1].title,
+            chart.tooltip_text(1, &english),
             "16.1\n16.1 line\nChampion average: 50.00%"
         );
+        // The average's name is read at hover time; the point's line was built
+        // at render.
+        let spanish = |_: &str| "Promedio".to_owned();
+        assert_eq!(
+            chart.tooltip_text(1, &spanish),
+            "16.1\n16.1 line\nPromedio: 50.00%"
+        );
+    }
+
+    #[test]
+    fn the_layout_follows_the_canvas_width() {
+        let chart = spec(vec![Some(50.0); 16], 48.0, 53.0);
+        let narrow = chart.geometry_at(464.0);
+        let wide = chart.geometry_at(465.0);
+        assert_eq!(narrow.x_labels.len(), 8, "every second label at 464");
+        assert_eq!(wide.x_labels.len(), 16, "all labels at 465");
+        assert!(wide.plot.right > narrow.plot.left);
+        assert_eq!(chart.geometry(), chart.geometry_at(VIEW_WIDTH));
     }
 
     #[test]

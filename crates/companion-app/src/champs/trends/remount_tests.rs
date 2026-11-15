@@ -38,7 +38,24 @@ fn meta() -> StaticMeta {
 }
 
 fn series(base: f64) -> Value {
-    json!([{ "version": "16.14", "rate": base - 0.2, "rank": 12 }, { "version": "16.15", "rate": base, "rank": 10 }])
+    json!([
+        { "version": "16.14", "rate": base - 0.2, "rank": 12 },
+        { "version": "16.15", "rate": base, "rank": 10, "average": base - 1.0 },
+    ])
+}
+
+/// The markup without the points' `<title>`s (their average line follows the
+/// current language at hover).
+fn without_titles(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(start) = rest.find("<title>") {
+        out.push_str(&rest[..start]);
+        let end = rest[start..].find("</title>").expect("the title closes") + start;
+        rest = &rest[end + "</title>".len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn answer() -> Value {
@@ -175,15 +192,29 @@ fn a_language_change_keeps_the_shown_page_and_the_next_render_takes_it() {
     let english = page.html();
     assert!(english.contains(">Win rate<"));
 
+    let average = |lang: Lang| {
+        format!(
+            "{}: 51.00%</title>",
+            companion_core::i18n::t("trends.championAverage", lang)
+        )
+    };
+    assert!(english.contains(&average(Lang::En)), "{english}");
+
     let state = slot.borrow().clone().expect("the page mounted");
     page.update(|| remote(&state, PrefKeys::UI_LANG_V1, "de"));
     page.run_effects();
     let html = page.html();
     assert_eq!(
-        html, english,
+        without_titles(&html),
+        without_titles(&english),
         "the painted page keeps the language it was painted in"
     );
     assert_eq!(page.listener_count("error"), before, "nothing was rebuilt");
+    // A hover reads the average's name now: the titles say it in German, the
+    // point's own line stays as it was painted.
+    assert!(html.contains(&average(Lang::De)), "{html}");
+    assert!(!html.contains(&average(Lang::En)), "{html}");
+    assert!(html.contains("\nWin rate: 52.00% · 10th\n"), "{html}");
 
     // The next render is in the language of its moment.
     let german = companion_core::i18n::t("trends.winRate", Lang::De).into_owned();
@@ -540,6 +571,129 @@ fn a_trends_link_opens_the_view_after_the_champion_it_names() {
     assert!(
         matches!(shown.content, Content::Message(_)),
         "the view loads or has failed"
+    );
+    // The champion page replaced the link's rank with the stored one before
+    // the view loaded.
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/266/trends/adc?region=GLOBAL&tier=emerald"
+    );
+}
+
+#[test]
+fn a_link_takes_the_stored_rank_and_region_of_the_champion_page() {
+    let slot: Slot = Rc::default();
+    let mut page = mounted_column(slot.clone());
+    page.settle();
+    let state = slot.borrow().clone().expect("the column mounted");
+    let trends = state.data.champs.trends.clone();
+    page.update(|| {
+        remote(&state, PrefKeys::REC_TIER_V1, "platinum");
+        remote(&state, PrefKeys::REC_REGION_V1, "EUW");
+    });
+    // The page shows Ahri; the link names Aatrox with its own rank and region.
+    page.update_in_app(|| state.data.champs.detail.select(&state, 103, false));
+    let before = trends.page.peek().seq();
+    // The restore itself, before the champion page loads the pick: the view
+    // asks once, already for the stored rank and region.
+    let link = companion_core::trends::route::parse_deep_link(
+        "#/champions/266/trends/adc?region=kr&tier=diamond",
+    )
+    .expect("a trends link");
+    page.update_in_app(|| trends.restore(&state, link));
+    let asked = trends.page.peek().context().cloned().expect("a context");
+    assert_eq!(
+        (asked.tier.as_deref(), asked.region.as_deref()),
+        (Some("platinum"), Some("EUW"))
+    );
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/266/trends/adc?region=EUW&tier=platinum"
+    );
+    assert_eq!(
+        trends.page.peek().seq(),
+        before + 2,
+        "`showBuild` of the pick and one load"
+    );
+    assert!(trends.page.peek().is_active());
+
+    // The champion page then loads the pick and hands over the same context.
+    page.run_effects();
+    let shown = trends.page.peek().context().cloned().expect("a context");
+    assert_eq!(
+        (
+            shown.champion_id,
+            shown.position.as_str(),
+            shown.tier.as_deref(),
+            shown.region.as_deref()
+        ),
+        (266, "ADC", Some("platinum"), Some("EUW"))
+    );
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/266/trends/adc?region=EUW&tier=platinum"
+    );
+    // One load: the panel was closed while the hand-offs moved the context
+    // (the `showBuild` of the pick counts once), and the champion page's own
+    // load of the pick hands over the same context.
+    assert_eq!(trends.page.peek().seq(), before + 2);
+    assert_eq!(state.data.champs.detail.page.peek().champion, Some(266));
+}
+
+#[test]
+fn the_charts_lay_out_at_the_measured_width() {
+    let sixteen = json!({
+        "status": "available", "mode": "RIFT", "position": "ADC", "championId": 266,
+        "patch": "16.16", "population": 44,
+        "metrics": {
+            "winRate": (1..=16).map(|at| json!({ "version": format!("16.{at}"), "rate": 50.0 + f64::from(at % 4) / 2.0, "rank": 6 })).collect::<Vec<_>>(),
+            "pickRate": [], "banRate": [],
+        },
+        "gameLength": [],
+    });
+    let slot: Slot = Rc::default();
+    let mut page = Page::new({
+        let slot = slot.clone();
+        let sixteen = sixteen.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            let sixteen = sixteen.clone();
+            use_hook(|| {
+                seed_meta(&state);
+                let next = TrendsNext {
+                    champion_id: Some(266.0),
+                    position: Some("ADC".to_owned()),
+                    ..TrendsNext::default()
+                };
+                state.data.champs.trends.run(&state, |page, env| {
+                    page.set_context(&next, env);
+                    let request = page.open(env, true).fetch.expect("a request");
+                    page.settled(&request, Ok(sixteen), |_| String::new());
+                });
+                slot.replace(Some(state.clone()));
+            });
+            rsx! { TrendsContent {} }
+        }
+    });
+    page.settle();
+    let labels = |html: &str| html.matches("trend-axis-label trend-axis-x").count();
+    // Before the container is measured: the canvas of the 1080x720 window.
+    assert_eq!(labels(&page.html()), 8, "460 wide: every second label");
+    assert!(page.html().contains(r#"viewBox="0 0 460 205""#));
+
+    let state = slot.borrow().clone().expect("the page mounted");
+    let mut width = state.data.champs.trends.width;
+    page.update(|| width.set(Some(465.0)));
+    let html = page.html();
+    assert_eq!(labels(&html), 16, "465 wide: every label fits");
+    assert!(html.contains(r#"viewBox="0 0 465 205""#), "{html}");
+    assert!(html.contains(r#"width="465""#) && html.contains(r#"height="205""#));
+    page.update(|| width.set(Some(464.0)));
+    assert_eq!(
+        labels(&page.html()),
+        8,
+        "464 wide: every second label again"
     );
 }
 

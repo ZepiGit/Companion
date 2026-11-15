@@ -3676,11 +3676,13 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .trend-rank.bad { color: var(--danger); }
 .trend-current-rate { color: var(--text); font-size: 12px; margin-left: 5px; }
 .trend-canvas-wrap { position: relative; height: 205px; width: 100%; }
-/* The chart as an SVG scales with its width; the canvas needs the fixed height. */
-.trend-canvas-wrap:has(> svg) { height: auto; }
-/* The axes are laid out in the metrics of the canvas font the old charts used
-   (the library's default family), so the SVG draws its text in that font too. */
-.trend-chart { display: block; width: 100%; height: auto; overflow: visible; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+/* The SVG chart takes the size the responsive canvas took: the container's
+   width (measured, its own width/height attributes) and the fixed 205px. The
+   axes are laid out in the metrics of the canvas font the old charts used (the
+   library's default family), so the SVG draws its text in that font too.
+   `max-width` keeps the drawn width from holding a shrinking column open; the
+   next measurement lays the chart out at the new width. */
+.trend-chart { display: block; max-width: 100%; overflow: visible; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .trend-grid { stroke: var(--line-soft); stroke-width: 1; }
 .trend-baseline { stroke: var(--text); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 4 4; }
 .trend-axis-label { fill: var(--muted); font-size: 10px; }
