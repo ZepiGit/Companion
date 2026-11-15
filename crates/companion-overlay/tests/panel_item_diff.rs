@@ -1455,7 +1455,6 @@ fn the_shell_paints_the_korean_panel() {
     // The Hangul words of the panel reach a face behind CssMono instead of a
     // missing glyph (ui/i18n.js `overlay.panel.itemdiff` and
     // `overlay.itemdiff.*`).
-    let _hangul = hangul_font::enable();
     let mut korean = shell_rig(&spec_of("w2-base"), &[("uiLang_v1", "ko")]);
     korean.harness.run_steps(3);
     for label in ["아이템 차이", "아군", "적군", "킬"] {

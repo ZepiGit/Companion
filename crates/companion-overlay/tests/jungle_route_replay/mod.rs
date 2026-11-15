@@ -25,7 +25,7 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 
-pub use minimap_replay::{assert_close, event, hangul_font, install_test_fonts, HandClock};
+pub use minimap_replay::{assert_close, event, install_test_fonts, HandClock};
 
 /// The host side: records the route requests.
 #[derive(Default)]

@@ -632,8 +632,8 @@ pub fn assert_close(actual: &Value, expected: &Value, path: &str) {
 #[path = "../common/hangul_font.rs"]
 pub mod hangul_font;
 
-/// The fonts the overlay process installs, for a bare harness; a test that
-/// paints Korean asks for the Hangul face first (`hangul_font::enable`).
+/// The fonts the overlay process installs, for a bare harness, with the
+/// Hangul face behind them as on Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");

@@ -12,37 +12,11 @@
 // Every test file that includes this module uses a part of it.
 #![allow(dead_code)]
 
-use std::cell::Cell;
-
 use companion_overlay::theme::{install_fonts_and_faces, FontFiles, SystemFaces};
 
-thread_local! {
-    /// Whether the test on this thread asked for the Hangul face. Tests run
-    /// one per thread and a harness builds its fonts on the test's thread.
-    static ENABLED: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Ends [`enable`] when it drops.
-#[must_use = "the Hangul face is only there while the guard lives"]
-pub struct Enabled;
-
-impl Drop for Enabled {
-    fn drop(&mut self) {
-        ENABLED.set(false);
-    }
-}
-
-/// Puts the Hangul face behind the fonts the harnesses of this test build.
-/// Only the tests that paint Korean ask for it: a snapshot test keeps the
-/// fonts it was recorded with, so a font added to the chain cannot move one.
-pub fn enable() -> Enabled {
-    ENABLED.set(true);
-    Enabled
-}
-
-/// `install_fonts` of the panel tests: the JetBrains Mono faces and, where
-/// the test asked for it ([`enable`]), the Hangul face behind every family,
-/// as `install_overlay_fonts_from` puts Malgun Gothic there.
+/// `install_fonts` of the panel tests: the JetBrains Mono faces and the Hangul
+/// face behind every family, as `install_overlay_fonts_from` puts the system's
+/// there on Windows.
 pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
     install_files(
         ctx,
@@ -56,12 +30,11 @@ pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
 
 /// [`install_fonts`] for any set of font files.
 pub fn install_files(ctx: &egui::Context, files: FontFiles) {
-    let hangul = ENABLED.get().then(hangul_test_font);
     install_fonts_and_faces(
         ctx,
         files,
         SystemFaces {
-            hangul,
+            hangul: Some(hangul_test_font().into()),
             ..SystemFaces::default()
         },
     );
@@ -80,6 +53,28 @@ const GLYPH_COUNT: u16 = 2;
 /// The font file: a TrueType font whose every covered character is a hollow
 /// box one em wide.
 pub fn hangul_test_font() -> Vec<u8> {
+    font_at(0)
+}
+
+/// A font collection (`.ttc`) of two of these fonts: face 0 and face 1 are the
+/// same font, so only the face index tells a reader that it was honoured, and
+/// an index past 1 does not parse.
+pub fn hangul_test_collection() -> Vec<u8> {
+    let first = 12 + 4 * 2;
+    let second = first + hangul_test_font().len();
+    let mut out = b"ttcf".to_vec();
+    out.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    out.extend_from_slice(&2u32.to_be_bytes());
+    out.extend_from_slice(&(first as u32).to_be_bytes());
+    out.extend_from_slice(&(second as u32).to_be_bytes());
+    out.extend(font_at(first));
+    out.extend(font_at(second));
+    out
+}
+
+/// The font as it is laid out when it starts `base` bytes into a file: table
+/// offsets count from the start of the file, which a collection shifts.
+fn font_at(base: usize) -> Vec<u8> {
     let tables: Vec<([u8; 4], Vec<u8>)> = vec![
         (*b"OS/2", os2()),
         (*b"cmap", cmap()),
@@ -100,7 +95,7 @@ pub fn hangul_test_font() -> Vec<u8> {
     out.extend_from_slice(&128u16.to_be_bytes());
     out.extend_from_slice(&3u16.to_be_bytes());
     out.extend_from_slice(&(count * 16 - 128).to_be_bytes());
-    let mut offset = 12 + 16 * tables.len();
+    let mut offset = base + 12 + 16 * tables.len();
     for (tag, bytes) in &tables {
         out.extend_from_slice(tag);
         out.extend_from_slice(&checksum(bytes).to_be_bytes());

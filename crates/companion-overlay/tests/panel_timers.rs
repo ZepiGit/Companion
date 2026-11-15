@@ -678,7 +678,6 @@ fn the_panel_paints_every_text_of_the_axis() {
 fn the_panel_paints_its_korean_texts() {
     // The Hangul labels of the axis reach a face behind the plate's
     // monospace instead of a missing glyph.
-    let _hangul = hangul_font::enable();
     let state = play(
         "ingame-mid",
         with_prefs(&[("uiLang_v1", "ko")]),

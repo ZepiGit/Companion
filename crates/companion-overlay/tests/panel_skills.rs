@@ -634,7 +634,6 @@ fn the_texts_of_the_panel_follow_the_language() {
 fn the_panel_paints_its_korean_texts() {
     // The Hangul title, line and "all skills maxed" reach a face behind the
     // plate's monospace instead of a missing glyph.
-    let _hangul = hangul_font::enable();
     let model = model_of(&scenario("ingame-early"), Lang::Ko);
     let (title, line) = {
         let skills = shown(&model);

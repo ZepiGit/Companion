@@ -461,8 +461,8 @@ pub fn finished_until(case: &Case, index: usize) -> usize {
         .sum()
 }
 
-/// The fonts of the panel tests; a test that paints Korean asks for the
-/// Hangul face first (`hangul_font::enable`).
+/// The fonts of the panel tests, with the Hangul face behind them as on
+/// Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");

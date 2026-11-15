@@ -432,7 +432,6 @@ fn an_empty_card_shows_its_name_in_move_mode() {
 
 #[test]
 fn the_language_is_validated_like_the_pages() {
-    let _hangul = jungler_replay::hangul_font::enable();
     let golden = case("the-language-of-the-texts-is-the-pages");
     let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
     rig.play(&golden.ops[0]);

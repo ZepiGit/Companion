@@ -544,7 +544,6 @@ fn the_plate_measures_what_the_css_lays_out() {
 fn the_panel_paints_its_korean_texts() {
     // The Hangul title and hint reach a face behind the plate's monospace
     // instead of a missing glyph.
-    let _hangul = hangul_font::enable();
     let model = model_in(&running_game(), Lang::Ko, &Tables::none()).expect("shown");
     let (title, hint) = (model.title.clone(), model.hint.clone());
     assert_ne!(title, "Control wards used", "the title is Korean");

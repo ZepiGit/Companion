@@ -119,7 +119,6 @@ fn the_tool_opens_in_move_mode_only() {
 
 #[test]
 fn the_tool_paints_its_korean_texts() {
-    let _hangul = minimap_replay::hangul_font::enable();
     let golden = case("tool-master-off-hides-everything");
     let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
     rig.play(&golden.ops[0]);

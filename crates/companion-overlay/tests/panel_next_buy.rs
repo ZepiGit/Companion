@@ -734,7 +734,6 @@ fn the_panel_paints_names_gold_texts_and_one_bar_per_row() {
 fn the_panel_paints_its_korean_texts() {
     // The Hangul "buy now" and the note reach a face behind the plate's
     // monospace instead of a missing glyph.
-    let _hangul = hangul_font::enable();
     let is_hangul = |text: &str| text.chars().any(|c| ('\u{ac00}'..='\u{d7a3}').contains(&c));
     let model = model_of(&scenario("ingame-early"), Lang::Ko);
     let shown = texts(&model);

@@ -732,8 +732,8 @@ fn the_overlay_install_takes_the_faces_this_machine_has() {
     let mono = system_mono.as_deref();
     let mono_bold = faces.mono_bold.as_deref();
     let sans_bold = faces.sans_bold.as_deref();
-    let hangul = faces.hangul.as_deref();
-    let hangul_bold = faces.hangul_bold.as_deref();
+    let hangul = faces.hangul.as_ref().map(|face| face.bytes.as_slice());
+    let hangul_bold = faces.hangul_bold.as_ref().map(|face| face.bytes.as_slice());
     // Malgun Gothic comes last, behind the generic families; the bold
     // families take the regular face where there is no bold one.
     let behind = |mut fonts: Vec<String>, tail: &[(&str, Option<&[u8]>)]| {
@@ -822,25 +822,35 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     let dir = std::env::temp_dir().join(format!("overlay-faces-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("Fonts")).expect("temp folder");
     let at = |name: &str| dir.join("Fonts").join(name);
-    std::fs::write(at("arialbd.ttf"), b"arial").expect("write");
+    // A real font file with a tag behind its tables, so that the files differ
+    // and every one of them parses.
+    let tagged = |tag: &[u8]| [probe_face(), tag.to_vec()].concat();
+    std::fs::write(at("arialbd.ttf"), tagged(b"arial")).expect("write");
     std::fs::write(at("consolab.ttf"), b"").expect("write");
-    std::fs::write(at("malgun.ttf"), b"malgun").expect("write");
+    std::fs::write(at("malgun.ttf"), tagged(b"malgun")).expect("write");
     let paths = system_face_paths(Some(dir.as_os_str()), None);
     let faces = read_system_faces_from(&paths);
-    assert_eq!(faces.sans_bold.as_deref(), Some(&b"arial"[..]));
+    assert_eq!(faces.sans_bold, Some(tagged(b"arial")));
     assert_eq!(faces.mono_bold, None);
     // Malgun Gothic Bold is optional on its own: the regular file alone is
     // read, the bold one is absent.
-    assert_eq!(faces.hangul.as_deref(), Some(&b"malgun"[..]));
+    assert_eq!(faces.hangul, Some(tagged(b"malgun").into()));
     assert_eq!(faces.hangul_bold, None);
-    std::fs::write(at("Roboto-Bold.ttf"), b"roboto").expect("write");
-    std::fs::write(at("consolab.ttf"), b"consolas").expect("write");
-    std::fs::write(at("malgunbd.ttf"), b"malgun bold").expect("write");
+    // A file that is no font is no face: the next candidate takes over, and
+    // the rest is installed without it.
+    std::fs::write(at("Roboto-Bold.ttf"), b"not a font, but not empty").expect("write");
+    std::fs::write(at("consolab.ttf"), b"MZ\x90\x00 junk").expect("write");
+    let faces = read_system_faces_from(&paths);
+    assert_eq!(faces.sans_bold, Some(tagged(b"arial")), "damaged Roboto");
+    assert_eq!(faces.mono_bold, None, "damaged Consolas Bold");
+    std::fs::write(at("Roboto-Bold.ttf"), tagged(b"roboto")).expect("write");
+    std::fs::write(at("consolab.ttf"), tagged(b"consolas")).expect("write");
+    std::fs::write(at("malgunbd.ttf"), tagged(b"malgun bold")).expect("write");
     let faces = read_system_faces_from(&paths);
     std::fs::remove_dir_all(&dir).expect("temp folder goes");
-    assert_eq!(faces.sans_bold.as_deref(), Some(&b"roboto"[..]));
-    assert_eq!(faces.mono_bold.as_deref(), Some(&b"consolas"[..]));
-    assert_eq!(faces.hangul_bold.as_deref(), Some(&b"malgun bold"[..]));
+    assert_eq!(faces.sans_bold, Some(tagged(b"roboto")));
+    assert_eq!(faces.mono_bold, Some(tagged(b"consolas")));
+    assert_eq!(faces.hangul_bold, Some(tagged(b"malgun bold").into()));
 }
 
 #[test]

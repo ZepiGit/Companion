@@ -1596,7 +1596,6 @@ fn the_plates_paint_their_korean_texts() {
     // The Hangul words of the badges reach a face behind the plate's
     // monospace instead of a missing glyph (`overlay.augments.*` of
     // ui/i18n.js).
-    let _hangul = hangul_font::enable();
     let mut korean = Rig::with_prefs(egui::vec2(1920.0, 1080.0), 1.0, &[("uiLang_v1", "ko")]);
     korean.offer(revision(3));
     korean.frame();

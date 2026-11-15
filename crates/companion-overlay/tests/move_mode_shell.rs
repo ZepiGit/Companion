@@ -22,7 +22,7 @@ use companion_ipc::events::{AppEvent, EventName};
 use companion_overlay::app::{OverlayApp, Shell};
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::preview::Scenario;
-use companion_overlay::store::OverlayState;
+use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
@@ -115,11 +115,24 @@ fn play(scenario: &str, prefs: BTreeMap<String, String>) -> OverlayState {
         .join(format!("{scenario}.json"));
     let text = std::fs::read_to_string(&path).expect("scenario exists");
     let scenario = Scenario::parse(scenario, &text).expect("the scenario parses");
-    let mut state = OverlayState::new();
+    // Both clocks stand still. The live evidence the placeholder of the live
+    // stream lives on is fresh for 1.2 s from its receipt, and the real
+    // clocks go on while a test builds its window and installs its fonts, so a
+    // slow setup would age the fixture past that and drop the placeholder from
+    // the frame and from the snapshot.
+    let mut state = OverlayState::new()
+        .with_page_clock(PageClock::from_fn(|| RECEIVED.as_secs_f64()))
+        .with_wall_clock(WallClock::from_fn(|| WALL_MS));
     state.apply_storage_snapshot(prefs);
-    scenario.play_into(&mut state, Duration::ZERO);
+    scenario.play_into(&mut state, RECEIVED);
     state
 }
+
+/// The moment of the stopped page clock: every event is received at it.
+const RECEIVED: Duration = Duration::from_secs(1);
+
+/// The stopped wall clock of the store, in Unix milliseconds.
+const WALL_MS: f64 = 1_800_000_000_000.0;
 
 /// Keeps the storage writes the shell hands to its host.
 #[derive(Default)]
@@ -202,7 +215,7 @@ impl Rig {
         self.shared
             .lock()
             .expect("state")
-            .apply(&event(name, payload), Duration::from_millis(100));
+            .apply(&event(name, payload), RECEIVED);
     }
 
     fn move_mode(&mut self, on: bool) {
@@ -265,7 +278,6 @@ fn an_empty_panel_shows_its_name_in_move_mode() {
 fn the_placeholders_paint_their_names_in_korean() {
     // The Hangul names reach a face behind the plate's monospace instead of
     // a missing glyph.
-    let _hangul = hangul_font::enable();
     let mut prefs = prefs("always");
     prefs.insert("uiLang_v1".to_owned(), "ko".to_owned());
     let mut rig = Rig::new(play("overlay-hidden", prefs), WINDOW);
