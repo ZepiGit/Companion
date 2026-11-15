@@ -3678,17 +3678,20 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .trend-canvas-wrap { position: relative; height: 205px; width: 100%; }
 /* The chart as an SVG scales with its width; the canvas needs the fixed height. */
 .trend-canvas-wrap:has(> svg) { height: auto; }
-.trend-chart { display: block; width: 100%; height: auto; overflow: visible; }
+/* The axes are laid out in the metrics of the canvas font the old charts used
+   (the library's default family), so the SVG draws its text in that font too. */
+.trend-chart { display: block; width: 100%; height: auto; overflow: visible; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .trend-grid { stroke: var(--line-soft); stroke-width: 1; }
 .trend-baseline { stroke: var(--text); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 4 4; }
 .trend-axis-label { fill: var(--muted); font-size: 10px; }
 .trend-axis-y { text-anchor: end; dominant-baseline: middle; }
-.trend-axis-x, .trend-axis-title { text-anchor: middle; }
+.trend-axis-x { text-anchor: middle; dominant-baseline: text-before-edge; }
+.trend-axis-title { text-anchor: middle; dominant-baseline: middle; font-size: 12px; }
 .trend-area { fill: var(--series); fill-opacity: .125; stroke: none; }
 .trend-line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .trend-dot { fill: var(--series); }
 .trend-dot:hover { r: 5.5px; }
-.trend-marker { fill: var(--muted); font-size: 10px; font-weight: 600; text-anchor: middle; }
+.trend-marker { fill: var(--muted); font-size: 10px; font-weight: 600; text-anchor: middle; dominant-baseline: text-after-edge; }
 .trends-state {
   display: flex;
   flex-direction: column;

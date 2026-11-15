@@ -228,6 +228,68 @@ fn the_markup_has_what_the_recorded_page_has() {
     );
 }
 
+/// The texts of the elements with `class`, in document order.
+fn texts_of(html: &str, class: &str) -> Vec<String> {
+    let marker = format!(r#"class="{class}""#);
+    html.match_indices(&marker)
+        .map(|(at, _)| {
+            let rest = &html[at..];
+            let start = rest.find('>').expect("the tag closes") + 1;
+            let end = rest[start..].find('<').expect("the text ends") + start;
+            rest[start..end].to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn the_axes_carry_the_ticks_the_library_computed() {
+    let mut compared = 0;
+    for case in golden_cases() {
+        let spec = &case["args"][1];
+        let charts = case["result"]["charts"].as_array().expect("charts");
+        // The replay drives the steps that answer at once.
+        let replayable = spec["steps"].as_array().expect("steps").iter().all(|step| {
+            step.get("answer").is_none()
+                && step.get("retry").is_none()
+                && step.get("hashchange").is_none()
+        });
+        if charts.is_empty()
+            || !replayable
+            || spec.get("held").and_then(Value::as_bool) == Some(true)
+            || spec.get("hash").is_some()
+        {
+            continue;
+        }
+        let id = case["id"].as_str().expect("an id");
+        let html = render(replay(spec).content, Lang::En);
+        let recorded = |axis: &str| -> Vec<String> {
+            charts
+                .iter()
+                .flat_map(|chart| {
+                    chart["layout"][axis]
+                        .as_array()
+                        .expect("ticks")
+                        .iter()
+                        .map(|tick| tick["label"].as_str().expect("a label").to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        };
+        assert_eq!(
+            texts_of(&html, "trend-axis-label trend-axis-y"),
+            recorded("yTicks"),
+            "{id}: the y ticks"
+        );
+        assert_eq!(
+            texts_of(&html, "trend-axis-label trend-axis-x"),
+            recorded("xTicks"),
+            "{id}: the x labels"
+        );
+        compared += 1;
+    }
+    assert!(compared >= 25, "charts compared: {compared}");
+}
+
 fn ok_page() -> TrendsPage {
     let case = golden_cases()
         .into_iter()
@@ -330,8 +392,11 @@ fn the_y_axis_shows_the_recorded_bounds() {
     assert_eq!(html.matches(r#"class="trend-baseline""#).count(), 1);
 }
 
+/// The body paints in the language it is handed (the host hands it the
+/// language of the render that built the content) and the numbers do not
+/// depend on it.
 #[test]
-fn a_language_change_repaints_the_texts_and_keeps_the_numbers() {
+fn the_body_paints_in_the_language_it_is_handed() {
     let page = ok_page();
     let english = render(page.content.clone(), Lang::En);
     let german = render(page.content.clone(), Lang::De);

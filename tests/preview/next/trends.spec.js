@@ -103,6 +103,24 @@ const storeFromOtherWindow = (page, key, value) =>
     { key, value }
   );
 
+// The rank dropdown of the champs tab: its handler stores the rank, hands it
+// to the trends view and reloads the champion page.
+async function chooseRank(page, label) {
+  await page.locator("#rec-tier .dd-btn").click();
+  await page.locator("#rec-tier-list .dd-opt").filter({ hasText: label }).click();
+  await expect(page.locator("#rec-tier .dd-btn .dd-btn-label")).toHaveText(label);
+}
+
+// The region select of the settings, in the order of the rank's handler; the
+// champs tab is shown again afterwards.
+async function chooseRegion(page, value) {
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-app").click();
+  await page.locator("#rec-region").selectOption(value);
+  await page.locator('.tab[data-tab="recs"]').click();
+  await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+}
+
 const content = (page) => page.locator("#champion-trends-content");
 const openTrends = async (page) => {
   await page.locator("#champion-view-trends").click();
@@ -233,13 +251,62 @@ test("a lane that is not resolved waits; an equal context does not ask again; a 
   expect((await calls(page, "fetch_champion_trends"))[0]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "emerald", region: "GLOBAL" });
 
   // The same rank again is no new context.
-  await storeFromOtherWindow(page, "recTier_v1", "emerald");
+  await chooseRank(page, "Emerald+");
   await page.waitForTimeout(300);
   expect(await calls(page, "fetch_champion_trends")).toHaveLength(1);
 
-  await storeFromOtherWindow(page, "recTier_v1", "diamond");
+  await chooseRank(page, "Diamond+");
   await expect.poll(async () => (await calls(page, "fetch_champion_trends")).length).toBe(2);
   expect((await calls(page, "fetch_champion_trends"))[1].tier).toBe("diamond");
+
+  // A rank another window stored reaches no handler here: nothing asks.
+  await storeFromOtherWindow(page, "recTier_v1", "master");
+  await page.waitForTimeout(300);
+  expect(await calls(page, "fetch_champion_trends")).toHaveLength(2);
+});
+
+// Settles every held request of `command` that is still open with the mock's
+// own answer (the live panel of the scenario asks for recommendations too).
+async function releaseAll(page, command) {
+  await page.evaluate(async (name) => {
+    for (const entry of window.__hold.pending.filter((candidate) => candidate.command === name && !candidate.released)) {
+      entry.released = true;
+      entry.resolve(await entry.answer());
+    }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, command);
+}
+
+test("a new rank asks for the lane AUTO resolved to at once, even while the recommendation is held and fails", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends", "fetch_recommendations"]);
+  await openChamps(page);
+  await pick(page, "Ahri");
+  // The provider resolves AUTO to MID.
+  await expect.poll(async () => (await held(page, "fetch_recommendations")).some((args) => args.championId === 103)).toBe(true);
+  await releaseAll(page, "fetch_recommendations");
+  await expect(page.locator("#rec-content")).toBeVisible();
+  await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(1);
+  expect((await held(page, "fetch_champion_trends"))[0].position).toBe("MID");
+
+  await chooseRank(page, "Diamond+");
+  // The reload of the champion page waits for its recommendation; the view asks at once.
+  await expect.poll(async () => (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond")).toBeGreaterThan(-1);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+  expect((await held(page, "fetch_champion_trends"))[1]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "diamond", region: "GLOBAL" });
+  // The panel sits in #rec-content, which the reload hides as the old page does;
+  // the view itself loads.
+  await expect(content(page).locator(".trends-state.loading")).toHaveCount(1);
+
+  const reload = (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond");
+  await answer(page, "fetch_recommendations", reload, { err: "provider down" });
+  await expect(page.locator("#rec-empty .state-card--error")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await heldCount(page, "fetch_champion_trends")).toBe(2);
+  await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "diamond", { patch: "16.19" }) });
+  await expect(content(page).locator(".trends-context")).toContainText("16.19");
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=diamond");
 });
 
 test("an alternate mode asks for its own series", async ({ page }) => {
@@ -258,9 +325,9 @@ test("an alternate mode asks for its own series", async ({ page }) => {
 for (const late of ["ok", "err"]) {
   test(`a late answer of an earlier rank never renders (${late})`, async ({ page }) => {
     await openHeldTrends(page);
-    await storeFromOtherWindow(page, "recTier_v1", "diamond");
+    await chooseRank(page, "Diamond+");
     await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
-    expect((await held(page, "fetch_champion_trends"))[1].tier).toBe("diamond");
+    expect((await held(page, "fetch_champion_trends"))[1]).toMatchObject({ position: "MID", tier: "diamond" });
 
     await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "diamond", { patch: "16.19" }) });
     await expect(content(page).locator(".trends-context")).toContainText("16.19");
@@ -285,9 +352,9 @@ for (const late of ["ok", "err"]) {
 
   test(`a late answer after a region change never renders (${late})`, async ({ page }) => {
     await openHeldTrends(page);
-    await storeFromOtherWindow(page, "recRegion_v1", "KR");
+    await chooseRegion(page, "KR");
     await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
-    expect((await held(page, "fetch_champion_trends"))[1].region).toBe("KR");
+    expect((await held(page, "fetch_champion_trends"))[1]).toMatchObject({ position: "MID", region: "KR" });
 
     await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "emerald", { region: "KR", patch: "16.22" }) });
     await expect(content(page).locator(".trends-context")).toContainText("KR");
@@ -435,7 +502,7 @@ test("a low pick rate is drawn on an axis that resolves it, without a negative r
 test("the route follows the Trends tab and the build view", async ({ page }) => {
   await openHeldTrends(page);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=emerald");
-  await storeFromOtherWindow(page, "recTier_v1", "diamond");
+  await chooseRank(page, "Diamond+");
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=diamond");
   await page.locator("#champion-view-runes").click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
@@ -468,15 +535,28 @@ test("a hash that is no trends link and a champion that does not exist change no
   expect(await heldCount(page, "fetch_champion_trends")).toBe(0);
 });
 
-test("a language change repaints the page and keeps its numbers", async ({ page }) => {
+test("a language change keeps the drawn page until the next load draws it in the new language", async ({ page }) => {
   await openHeldTrends(page);
   await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
   await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].en);
-  await storeFromOtherWindow(page, "uiLang_v1", "de");
-  await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].de);
+  const drawn = await content(page).innerHTML();
+  await storeFromOtherWindow(page, "uiLang_v1", "es");
+  // The marked nodes around the panel follow at once (the tab that names the panel) …
+  await expect(page.locator("#champion-view-trends")).toHaveText(DICTIONARY["champions.view.trends"].es);
+  await expect(page.locator("#champion-trends-panel")).toHaveAccessibleName(DICTIONARY["champions.view.trends"].es);
+  // … the drawn page keeps the language it was drawn in, like the old page's plain text.
+  await page.waitForTimeout(300);
+  expect(await content(page).innerHTML()).toBe(drawn);
+  await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].en);
+
+  // The next load draws in the new language.
+  await page.locator("#champion-view-build").click();
+  await openTrends(page);
+  await expect(content(page).locator(".trends-state.loading")).toHaveText(DICTIONARY["trends.loading"].es);
+  await answer(page, "fetch_champion_trends", 1, { ok: contract("MID") });
+  await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].es);
   await expect(content(page).locator(".trends-summary-value").first()).toContainText("52.00%");
-  await expect(content(page).locator("svg.trend-chart").first()).toHaveAttribute("aria-label", /^Mid Ahri /);
-  await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].de);
+  await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].es);
 });
 
 test("the charts keep their drawing", async ({ page }) => {

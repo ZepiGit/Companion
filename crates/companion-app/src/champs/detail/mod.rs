@@ -279,10 +279,13 @@ impl DetailHandle {
         }
     }
 
-    /// `selectChampion`: the load, the head without a recommendation and, on
-    /// a pick (not the start restore), the build view.
+    /// `selectChampion`: the load, the trends view's new context (after the
+    /// load emptied the recommendation, so AUTO is AUTO again), the head
+    /// without a recommendation and, on a pick (not the start restore), the
+    /// build view.
     pub fn select(&self, state: &AppState, champion: i64, show_build: bool) {
         self.load(state, champion);
+        state.data.champs.trends.sync(state);
         self.with_page_inputs(state, |page, inputs| page.update_head(None, inputs));
         if show_build {
             let mut tab = self.tab;
@@ -474,6 +477,9 @@ impl DetailHandle {
         });
         match outcome {
             AfterItems::Rendered { syn } => {
+                // `renderRecommendations` hands the trends view the lane the
+                // provider resolved.
+                state.data.champs.trends.sync(state);
                 if let Some(syn) = syn {
                     self.spawn_syn(state, syn);
                 }

@@ -1,16 +1,20 @@
 //! The trends page in a mounted column: a new page is a new DOM in the old UI
 //! (`renderTrends` empties the host and builds again), so the champion icon
-//! starts over with a fresh attempt; a language change repaints the texts and
-//! rebuilds nothing; the view's context follows the champion page and a trends
-//! link opens the view after the champion it names.
+//! starts over with a fresh attempt; a language change leaves what is shown as
+//! it was painted and the next render takes the new language; the view's
+//! context follows the champion page's controls in the old handlers' order
+//! (a rank or region change keeps the lane AUTO resolved to, even while the
+//! reload it starts fails) and a trends link opens the view after the champion
+//! it names.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use companion_core::assets_url::StaticMeta;
+use companion_core::assets_url::{ChampionAsset, StaticMeta};
+use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::prefs::RemoteChange;
-use companion_core::rec_model::browse_context;
+use companion_core::rec_model::{browse_context, AfterMeta, AfterRec, EmptyBox};
 use companion_core::shell::{Mode, TabId};
 use companion_core::trends::page::Content;
 use companion_core::trends::TrendsNext;
@@ -161,29 +165,86 @@ fn a_new_page_gives_the_champion_icon_a_fresh_attempt() {
 }
 
 #[test]
-fn a_language_change_repaints_the_texts_and_rebuilds_nothing() {
+fn a_language_change_keeps_the_shown_page_and_the_next_render_takes_it() {
     let slot: Slot = Rc::default();
     let mut page = mounted_content(slot.clone());
     page.settle();
     give_up(&mut page);
     let before = page.listener_count("error");
     assert_eq!(missing(&page.html()), 1);
-    assert!(page.html().contains("Win rate"));
+    let english = page.html();
+    assert!(english.contains(">Win rate<"));
 
     let state = slot.borrow().clone().expect("the page mounted");
     page.update(|| remote(&state, PrefKeys::UI_LANG_V1, "de"));
+    page.run_effects();
     let html = page.html();
-    assert!(
-        !html.contains(">Win rate<"),
-        "the labels are translated: {html}"
-    );
-    assert!(html.contains("52.00%"), "the numbers stay: {html}");
     assert_eq!(
-        missing(&html),
-        1,
-        "nothing was rebuilt: the icon stays as it was"
+        html, english,
+        "the painted page keeps the language it was painted in"
     );
-    assert_eq!(page.listener_count("error"), before);
+    assert_eq!(page.listener_count("error"), before, "nothing was rebuilt");
+
+    // The next render is in the language of its moment.
+    let german = companion_core::i18n::t("trends.winRate", Lang::De).into_owned();
+    page.update(|| {
+        let icon = state
+            .data
+            .static_data
+            .state
+            .peek()
+            .assets()
+            .champ_icon_url(266)
+            .expect("the icon url");
+        state.data.champs.trends.run(&state, |trends, env| {
+            let request = trends.load(env).expect("a request");
+            trends.settled(&request, Ok(answer()), |_| icon);
+        });
+    });
+    let html = page.html();
+    assert!(html.contains(&format!(">{german}<")), "{html}");
+    assert!(!html.contains(">Win rate<"), "{html}");
+    assert!(
+        html.contains("52.00%"),
+        "the numbers are the answer's: {html}"
+    );
+}
+
+#[test]
+fn a_state_box_keeps_its_language_too() {
+    let slot: Slot = Rc::default();
+    let mut page = Page::new({
+        let slot = slot.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            use_hook(|| {
+                seed_meta(&state);
+                let next = TrendsNext {
+                    champion_id: Some(266.0),
+                    position: Some("ADC".to_owned()),
+                    ..TrendsNext::default()
+                };
+                state.data.champs.trends.run(&state, |page, env| {
+                    page.set_context(&next, env);
+                    page.open(env, true);
+                });
+                slot.replace(Some(state.clone()));
+            });
+            rsx! { TrendsContent {} }
+        }
+    });
+    page.settle();
+    let loading = companion_core::i18n::t("trends.loading", Lang::En).into_owned();
+    assert!(page.html().contains(&loading));
+    let state = slot.borrow().clone().expect("the page mounted");
+    page.update(|| remote(&state, PrefKeys::UI_LANG_V1, "es"));
+    page.run_effects();
+    assert!(
+        page.html().contains(&loading),
+        "the loading line stays: {}",
+        page.html()
+    );
 }
 
 fn mounted_column(slot: Slot) -> Page {
@@ -211,8 +272,42 @@ fn begin(state: &AppState, champion: i64) {
     page.write().begin(champion, now);
 }
 
+/// The champion page of `champion` after a recommendation that resolved the
+/// lane tab AUTO to `lane`.
+fn resolved(state: &AppState, champion: i64, slug: &str, lane: &str) {
+    begin(state, champion);
+    let mut page = state.data.champs.detail.page;
+    let mut page = page.write();
+    page.last_rec = Some(json!({ "position": lane, "championId": champion }));
+    page.last_champ = Some(
+        serde_json::from_value::<ChampionAsset>(json!({ "slug": slug, "name": slug }))
+            .expect("a champion row"),
+    );
+}
+
+/// The recommendation load the page waits for fails: its meta half settles,
+/// then the provider answer is a rejection.
+fn fail_the_held_recommendation(state: &AppState) {
+    let mut page = state.data.champs.detail.page;
+    let now = page.peek().requested().cloned().expect("a load is running");
+    let seq = page.peek().seq();
+    let champ: ChampionAsset =
+        serde_json::from_value(json!({ "slug": "Ahri", "name": "Ahri" })).expect("a champion row");
+    let rec = match page
+        .write()
+        .meta_settled(seq, Ok(()), &now, Some(&champ), Lang::En)
+    {
+        AfterMeta::Proceed { rec, .. } => rec,
+        other => panic!("the held load reaches its provider call: {other:?}"),
+    };
+    let after = page
+        .write()
+        .rec_settled(rec.seq, Err("provider down".to_owned()), &now, Lang::En);
+    assert!(matches!(after, AfterRec::Failed), "{after:?}");
+}
+
 #[test]
-fn the_context_follows_the_champion_page() {
+fn the_context_follows_the_champion_pages_controls() {
     let slot: Slot = Rc::default();
     let mut page = mounted_column(slot.clone());
     page.settle();
@@ -224,8 +319,8 @@ fn the_context_follows_the_champion_page() {
     page.run_effects();
     assert!(context().is_none());
 
-    page.update(|| begin(&state, 103));
-    page.run_effects();
+    // A pick: the reload emptied the recommendation, AUTO stays AUTO.
+    page.update_in_app(|| state.data.champs.detail.select(&state, 103, false));
     let shown = context().expect("a context for Ahri");
     assert_eq!(
         (
@@ -242,21 +337,38 @@ fn the_context_follows_the_champion_page() {
         "a closed panel loads nothing"
     );
 
-    page.update(|| state.data.champs.rec_pos.clone().set("MID".to_owned()));
-    page.run_effects();
+    // A lane tab.
+    page.update_in_app(|| state.data.champs.set_rec_pos(&state, "MID"));
     assert_eq!(context().expect("a context").position, "MID");
 
-    page.update(|| remote(&state, PrefKeys::REC_TIER_V1, "diamond"));
-    page.update(|| remote(&state, PrefKeys::REC_REGION_V1, "EUW"));
-    page.run_effects();
-    let shown = context().expect("a context");
-    assert_eq!(shown.tier.as_deref(), Some("diamond"));
-    assert_eq!(shown.region.as_deref(), Some("EUW"));
+    // The rank and the region controls. (The stub backend refuses the
+    // writes, so the store rolls each one back afterwards; the view took the
+    // value the handler stored.)
+    page.update_in_app(|| state.data.champs.choose_rank(&state, "diamond"));
+    assert_eq!(
+        context().expect("a context").tier.as_deref(),
+        Some("diamond")
+    );
+    page.update_in_app(|| state.data.champs.choose_region(&state, "EUW"));
+    assert_eq!(context().expect("a context").region.as_deref(), Some("EUW"));
     assert_eq!(
         trends.page.peek().seq(),
         0,
         "still no load: the panel is closed"
     );
+
+    // A setting another window stored reaches no handler of this page: the
+    // old page's view keeps its context (nothing calls `syncChampionTrends`).
+    let triple = |context: companion_core::trends::TrendsContext| {
+        (context.position, context.tier, context.region)
+    };
+    let before = triple(context().expect("a context"));
+    page.update(|| remote(&state, PrefKeys::REC_TIER_V1, "gold"));
+    page.update(|| remote(&state, PrefKeys::REC_REGION_V1, "KR"));
+    page.update(|| state.data.champs.rec_pos.clone().set("TOP".to_owned()));
+    page.run_effects();
+    assert_eq!(triple(context().expect("a context")), before);
+    assert_eq!(before.0, "MID");
 }
 
 #[test]
@@ -267,16 +379,13 @@ fn an_open_panel_loads_again_when_the_rank_changes() {
     let state = slot.borrow().clone().expect("the column mounted");
     let trends = state.data.champs.trends.clone();
     page.update(|| state.data.champs.rec_pos.clone().set("ADC".to_owned()));
-    page.update(|| begin(&state, 266));
-    page.run_effects();
+    page.update_in_app(|| state.data.champs.detail.select(&state, 266, false));
     page.update_in_app(|| trends.open(&state));
-    page.run_effects();
     let seq = trends.page.peek().seq();
     assert!(seq >= 1);
     assert!(trends.page.peek().is_active());
 
-    page.update(|| remote(&state, PrefKeys::REC_TIER_V1, "diamond"));
-    page.run_effects();
+    page.update_in_app(|| state.data.champs.choose_rank(&state, "diamond"));
     assert!(
         trends.page.peek().seq() > seq,
         "a new rank is a new load of the open panel"
@@ -284,6 +393,109 @@ fn an_open_panel_loads_again_when_the_rank_changes() {
     assert_eq!(
         trends.hash.peek().as_str(),
         "#/champions/266/trends/adc?region=GLOBAL&tier=diamond"
+    );
+}
+
+#[test]
+fn auto_keeps_its_resolved_lane_when_the_rank_changes_and_the_reload_fails() {
+    let slot: Slot = Rc::default();
+    let mut page = mounted_column(slot.clone());
+    page.settle();
+    let state = slot.borrow().clone().expect("the column mounted");
+    let trends = state.data.champs.trends.clone();
+
+    // Ahri's recommendation resolved the lane tab AUTO to MID; Trends is open.
+    page.update(|| resolved(&state, 103, "Ahri", "MID"));
+    page.update_in_app(|| {
+        trends.sync(&state);
+        trends.open(&state);
+    });
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/103/trends/mid?region=GLOBAL&tier=emerald"
+    );
+    let seq = trends.page.peek().seq();
+
+    // A new rank: the reload empties the recommendation and waits for it, the
+    // view already asks for MID in the new rank.
+    page.update_in_app(|| state.data.champs.choose_rank(&state, "diamond"));
+    assert!(
+        state.data.champs.detail.page.peek().last_rec.is_none(),
+        "the reload emptied the recommendation"
+    );
+    let asked = trends.page.peek().context().cloned().expect("a context");
+    assert_eq!(
+        (asked.position.as_str(), asked.tier.as_deref()),
+        ("MID", Some("diamond"))
+    );
+    assert!(trends.page.peek().seq() > seq, "a new load");
+    // The load went out (the stub backend fails it at once); the view does
+    // not wait for a lane.
+    assert!(
+        matches!(&trends.page.peek().content, Content::Message(message)
+            if message.key == "trends.loading" || message.key == "trends.failed"),
+        "the view loads: {:?}",
+        trends.page.peek().content
+    );
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/103/trends/mid?region=GLOBAL&tier=diamond"
+    );
+    let seq = trends.page.peek().seq();
+
+    // The held recommendation fails: the view keeps its context and its load.
+    page.update(|| fail_the_held_recommendation(&state));
+    page.run_effects();
+    assert!(matches!(
+        state.data.champs.detail.page.peek().empty,
+        EmptyBox::Card { .. }
+    ));
+    let kept = trends.page.peek().context().cloned().expect("a context");
+    assert_eq!(
+        (kept.position.as_str(), kept.tier.as_deref()),
+        ("MID", Some("diamond"))
+    );
+    assert_eq!(trends.page.peek().seq(), seq, "nothing asked again");
+
+    // The next rank change has no resolved lane any more, like the old page.
+    page.update_in_app(|| state.data.champs.choose_rank(&state, "master"));
+    assert_eq!(
+        trends
+            .page
+            .peek()
+            .context()
+            .map(|context| context.position.clone()),
+        Some("AUTO".to_owned())
+    );
+}
+
+#[test]
+fn auto_keeps_its_resolved_lane_when_the_region_changes() {
+    let slot: Slot = Rc::default();
+    let mut page = mounted_column(slot.clone());
+    page.settle();
+    let state = slot.borrow().clone().expect("the column mounted");
+    let trends = state.data.champs.trends.clone();
+    page.update(|| resolved(&state, 103, "Ahri", "MID"));
+    page.update_in_app(|| {
+        trends.sync(&state);
+        trends.open(&state);
+    });
+    page.update_in_app(|| state.data.champs.choose_region(&state, "KR"));
+    assert_eq!(
+        trends.hash.peek().as_str(),
+        "#/champions/103/trends/mid?region=KR&tier=emerald"
+    );
+
+    // A pick of another champion is AUTO again (the pick reloads first).
+    page.update_in_app(|| state.data.champs.detail.select(&state, 266, false));
+    assert_eq!(
+        trends
+            .page
+            .peek()
+            .context()
+            .map(|context| (context.champion_id, context.position.clone())),
+        Some((266, "AUTO".to_owned()))
     );
 }
 

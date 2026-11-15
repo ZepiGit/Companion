@@ -4,7 +4,8 @@
 //! route, the fetches and the deep-link hand-offs must be the ones the JS
 //! left. The charts are compared with what the recorded Chart.js config
 //! carries (labels, rates with their gaps, y bounds, rank markers, tooltip
-//! lines, the 50% line).
+//! lines, the 50% line) and with the axes the bundled Chart.js computed from it
+//! on the old canvas (chart area, the y ticks and the x labels it keeps).
 
 #[allow(dead_code)]
 mod common;
@@ -14,6 +15,7 @@ use std::collections::BTreeMap;
 use common::{assert_json_close, load_golden};
 use companion_core::trends::chart::{
     ChartSpec, LINE_WIDTH, PADDING_LEFT, PADDING_RIGHT, POINT_HOVER_RADIUS, POINT_RADIUS, TENSION,
+    VIEW_HEIGHT, VIEW_WIDTH,
 };
 use companion_core::trends::page::{Content, Diagnostic, Env, Request, Settled, Step, TrendsPage};
 use companion_core::trends::route::parse_deep_link;
@@ -242,7 +244,15 @@ fn described(spec: &ChartSpec) -> Value {
         .iter()
         .map(|value| format!("{}%", companion_core::format::js_number_string(*value)))
         .collect();
+    let layout = spec.layout();
+    let area = layout.area;
     json!({
+        "layout": {
+            "size": [VIEW_WIDTH, VIEW_HEIGHT],
+            "area": [area.left, area.top, area.right, area.bottom],
+            "yTicks": layout.y_ticks.iter().map(|(value, label)| json!({ "value": value, "label": label })).collect::<Vec<_>>(),
+            "xTicks": layout.x_ticks.iter().map(|index| json!({ "index": index, "label": spec.labels[*index] })).collect::<Vec<_>>(),
+        },
         "type": "line",
         "labels": spec.labels,
         "data": spec.values,

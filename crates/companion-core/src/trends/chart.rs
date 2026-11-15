@@ -4,16 +4,19 @@
 //!
 //! The spec is what the JS computes — labels, the rates with their gaps, the
 //! y bounds, the rank markers, the tooltip lines, the 50% line — and the golden
-//! pins it to the recorded Chart.js config. The geometry is this port's own:
-//! Chart.js lays the canvas out at draw time, so the axes, the grid, the
-//! curve (`splineCurve` with the dataset tension) and the point positions are
-//! derived here over a fixed view box.
+//! pins it to the recorded Chart.js config. The geometry is what the library
+//! made of that config at draw time on the old canvas: the chart area, the y
+//! ticks and the x labels it keeps come from [`super::layout`] (the golden pins
+//! them to what the bundled Chart.js computed), the points sit where its scales
+//! put them, and the curve follows its `splineCurve` with the dataset tension.
 
+use super::layout::{line_height, Input, TICK_LENGTH, TICK_PADDING, TITLE_PADDING};
 use crate::format::js_number_string;
 
-/// The width of the view box; the SVG scales to its container.
-pub const VIEW_WIDTH: f64 = 560.0;
-/// The height of the view box (the `205` of the canvas).
+/// The width of the view box: the width of the old canvas at the 1080x720
+/// window. The SVG scales to its container.
+pub const VIEW_WIDTH: f64 = 460.0;
+/// The height of the view box (`.trend-canvas-wrap` is 205px high).
 pub const VIEW_HEIGHT: f64 = 205.0;
 /// `tension` of the dataset.
 pub const TENSION: f64 = 0.28;
@@ -26,9 +29,6 @@ pub const LINE_WIDTH: f64 = 2.0;
 /// `layout.padding` right and left.
 pub const PADDING_RIGHT: f64 = 8.0;
 pub const PADDING_LEFT: f64 = 2.0;
-/// The first and the last point sit this far inside the plot: the rank label
-/// above a point is wider than the point and must not run over the axis labels.
-pub const POINT_INSET: f64 = 16.0;
 
 /// The look of one series: its colour comes from a design token, the hex value
 /// is the colour the old canvas drew (the fallback when the token is missing).
@@ -150,10 +150,13 @@ pub struct Segment {
 /// The coordinates of one chart in the view box.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Geometry {
+    /// The chart area.
     pub plot: Rect,
     pub y_ticks: Vec<YTick>,
     pub x_labels: Vec<XLabel>,
-    /// The x position and baseline of the axis title.
+    /// The top edge of the x labels.
+    pub x_label_top: f64,
+    /// The centre of the axis title.
     pub x_title: Option<(f64, f64)>,
     pub baseline_y: Option<f64>,
     pub segments: Vec<Segment>,
@@ -166,34 +169,22 @@ pub fn y_bounds(values: &[Option<f64>], game_length: bool) -> (f64, f64) {
     super::axis_bounds(values, game_length)
 }
 
-/// The y value on the axis of a plot: `min` at the bottom, `max` at the top.
+/// The y value on the axis of a plot: `min` at the bottom, `max` at the top
+/// (the linear scale's `getPixelForValue` on a vertical axis).
 pub fn y_position(plot: &Rect, y_min: f64, y_max: f64, value: f64) -> f64 {
     let span = y_max - y_min;
     if span <= 0.0 {
         return plot.bottom;
     }
-    plot.bottom - (value - y_min) / span * (plot.bottom - plot.top)
+    plot.top + (1.0 - (value - y_min) / span) * (plot.bottom - plot.top)
 }
 
-/// Grid values of the y axis: the multiples of a 1, 2 or 5 step inside the
-/// bounds, at most six intervals.
-pub fn y_tick_values(y_min: f64, y_max: f64) -> Vec<f64> {
-    let span = y_max - y_min;
-    if span <= 0.0 {
-        return vec![y_min];
-    }
-    let raw = span / 5.0;
-    let magnitude = 10f64.powf(raw.log10().floor());
-    let step = [1.0, 2.0, 5.0, 10.0]
-        .iter()
-        .map(|factor| factor * magnitude)
-        .find(|step| *step >= raw - 1e-12)
-        .unwrap_or(magnitude * 10.0);
-    let first = (y_min / step - 1e-9).ceil() as i64;
-    let last = (y_max / step + 1e-9).floor() as i64;
-    (first..=last)
-        .map(|k| ((k as f64) * step * 1e6).round() / 1e6)
-        .collect()
+/// The x value of label `index` of `count` (the category scale's
+/// `getPixelForValue`: the first label on the left edge, the last on the right
+/// one, a lone label on the left edge).
+pub fn x_position(plot: &Rect, count: usize, index: usize) -> f64 {
+    let range = (count.saturating_sub(1) as f64).max(1.0);
+    plot.left + index as f64 / range * (plot.right - plot.left)
 }
 
 /// A number for an SVG attribute: two decimals at most, no trailing zeros.
@@ -275,64 +266,44 @@ fn segment_paths(plot: &Rect, points: &[(f64, f64)]) -> Segment {
     Segment { line, area }
 }
 
-/// How many labels to skip so the kept ones do not touch: every `step`-th,
-/// counted from the last point (the newest patch always shows).
-fn label_step(labels: &[String], plot_width: f64) -> usize {
-    if labels.len() < 2 {
-        return 1;
-    }
-    let widest = labels
-        .iter()
-        .map(|label| label.chars().count() as f64 * 5.6)
-        .fold(0.0, f64::max);
-    let spacing = plot_width / (labels.len() - 1) as f64;
-    ((widest + 8.0) / spacing).ceil().max(1.0) as usize
-}
-
 impl ChartSpec {
+    /// What the library lays out for this chart on the old canvas.
+    pub fn layout(&self) -> super::layout::Layout {
+        Input {
+            width: VIEW_WIDTH,
+            height: VIEW_HEIGHT,
+            padding_top: self.padding_top,
+            padding_right: PADDING_RIGHT,
+            padding_left: PADDING_LEFT,
+            labels: &self.labels,
+            y_min: self.y_min,
+            y_max: self.y_max,
+            x_title: self.x_title_shown,
+        }
+        .layout()
+    }
+
     /// The coordinates of this chart in the view box.
     pub fn geometry(&self) -> Geometry {
-        let tick_values = y_tick_values(self.y_min, self.y_max);
-        let tick_labels: Vec<String> = tick_values
-            .iter()
-            .map(|value| format!("{}%", js_number_string(*value)))
-            .collect();
-        let widest_tick = tick_labels
-            .iter()
-            .map(|label| label.chars().count())
-            .max()
-            .unwrap_or(2) as f64;
-        let bottom_reserved = 18.0 + if self.x_title_shown { 15.0 } else { 0.0 };
-        let plot = Rect {
-            left: PADDING_LEFT + widest_tick * 6.0 + 6.0,
-            top: self.padding_top,
-            right: VIEW_WIDTH - PADDING_RIGHT,
-            bottom: VIEW_HEIGHT - bottom_reserved,
-        };
+        let layout = self.layout();
+        let plot = layout.area;
         let count = self.labels.len();
-        let (first, last) = (plot.left + POINT_INSET, plot.right - POINT_INSET);
-        let x_of = |index: usize| {
-            if count < 2 {
-                (plot.left + plot.right) / 2.0
-            } else {
-                first + (last - first) * index as f64 / (count - 1) as f64
-            }
-        };
+        let x_of = |index: usize| x_position(&plot, count, index);
         let y_of = |value: f64| y_position(&plot, self.y_min, self.y_max, value);
 
-        let y_ticks = tick_values
-            .iter()
-            .zip(tick_labels)
+        let y_ticks = layout
+            .y_ticks
+            .into_iter()
             .map(|(value, label)| YTick {
-                value: *value,
-                y: y_of(*value),
+                value,
+                y: y_of(value),
                 label,
             })
             .collect();
 
-        let step = label_step(&self.labels, last - first);
-        let x_labels = (0..count)
-            .filter(|index| (count - 1 - index).is_multiple_of(step))
+        let x_labels = layout
+            .x_ticks
+            .into_iter()
             .map(|index| XLabel {
                 index,
                 x: x_of(index),
@@ -372,9 +343,15 @@ impl ChartSpec {
             plot,
             y_ticks,
             x_labels,
-            x_title: self
-                .x_title_shown
-                .then(|| ((plot.left + plot.right) / 2.0, VIEW_HEIGHT - 3.0)),
+            x_label_top: plot.bottom + TICK_LENGTH + TICK_PADDING,
+            // The x box ends at the bottom of the canvas; the title sits in the
+            // middle of its line above the title padding.
+            x_title: self.x_title_shown.then(|| {
+                (
+                    (plot.left + plot.right) / 2.0,
+                    VIEW_HEIGHT - TITLE_PADDING - line_height(super::layout::TITLE_FONT_SIZE) / 2.0,
+                )
+            }),
             baseline_y: self.baseline.map(y_of),
             segments,
             dots,
@@ -440,23 +417,17 @@ mod tests {
     }
 
     #[test]
-    fn the_grid_steps_in_one_two_or_five() {
-        assert_eq!(
-            y_tick_values(49.0, 54.0),
-            vec![49.0, 50.0, 51.0, 52.0, 53.0, 54.0]
-        );
-        assert_eq!(
-            y_tick_values(0.0, 100.0),
-            vec![0.0, 20.0, 40.0, 60.0, 80.0, 100.0]
-        );
-        assert_eq!(y_tick_values(0.0, 4.0), vec![0.0, 1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(y_tick_values(0.0, 2.0), vec![0.0, 0.5, 1.0, 1.5, 2.0]);
-        assert_eq!(y_tick_values(30.0, 44.0), vec![30.0, 35.0, 40.0]);
-        for (low, high) in [(0.0, 7.0), (12.0, 40.0), (97.0, 100.0), (0.0, 0.3)] {
-            let ticks = y_tick_values(low, high);
-            assert!(ticks.len() <= 7, "{low}..{high}: {ticks:?}");
-            assert!(ticks.iter().all(|tick| (low..=high).contains(tick)));
-        }
+    fn the_grid_has_the_ticks_of_the_library() {
+        let geometry = spec(vec![Some(51.8), Some(52.0)], 49.0, 54.0).geometry();
+        let labels: Vec<&str> = geometry
+            .y_ticks
+            .iter()
+            .map(|tick| tick.label.as_str())
+            .collect();
+        assert_eq!(labels, ["49%", "50%", "51%", "52%", "53%", "54%"]);
+        // Bottom to top, the first one on the bottom line, the last on the top one.
+        assert!((geometry.y_ticks[0].y - geometry.plot.bottom).abs() < 1e-9);
+        assert!((geometry.y_ticks[5].y - geometry.plot.top).abs() < 1e-9);
     }
 
     #[test]
@@ -470,8 +441,8 @@ mod tests {
         assert!((mid.y - (geometry.plot.top + span / 2.0)).abs() < 1e-9);
         // The points follow the labels from the left edge to the right edge.
         assert!(low.x < high.x && high.x < mid.x);
-        assert_eq!(low.x, geometry.plot.left + POINT_INSET);
-        assert_eq!(mid.x, geometry.plot.right - POINT_INSET);
+        assert_eq!(low.x, geometry.plot.left);
+        assert!((mid.x - geometry.plot.right).abs() < 1e-9);
     }
 
     #[test]
@@ -524,12 +495,12 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_label_always_shows_and_crowded_labels_thin_out() {
+    fn crowded_labels_thin_out_from_the_first_one() {
         let few = spec(vec![Some(50.0); 3], 49.0, 55.0).geometry();
         assert_eq!(few.x_labels.len(), 3);
         let many = spec(vec![Some(50.0); 40], 49.0, 55.0).geometry();
         assert!(many.x_labels.len() < 40);
-        assert_eq!(many.x_labels.last().map(|label| label.index), Some(39));
+        assert_eq!(many.x_labels.first().map(|label| label.index), Some(0));
         let gaps: Vec<usize> = many
             .x_labels
             .windows(2)
@@ -539,13 +510,16 @@ mod tests {
             gaps.iter().all(|gap| *gap == gaps[0]),
             "evenly thinned: {gaps:?}"
         );
+        // A kept label sits on its point.
+        let at = &many.x_labels[1];
+        assert_eq!(at.x, x_position(&many.plot, 40, at.index));
     }
 
     #[test]
-    fn a_single_point_is_centered() {
+    fn a_single_point_sits_on_the_left_edge() {
         let geometry = spec(vec![Some(50.0)], 49.0, 52.0).geometry();
         let plot = geometry.plot;
-        assert_eq!(geometry.dots[0].x, (plot.left + plot.right) / 2.0);
+        assert_eq!(geometry.dots[0].x, plot.left);
         assert!(geometry.segments[0].line.is_empty());
     }
 

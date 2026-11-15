@@ -10,6 +10,18 @@
 //! catalog; the components paint what the page holds. A rebuild of the content
 //! mounts it anew (`crate::remount::Remount` over the page's generation), so
 //! the champion icon of a new page starts over.
+//!
+//! The context reaches the view where the old page called
+//! `syncChampionTrends` / `ChampionTrends.setContext`, in the same order
+//! against the recommendation load: the rank and the region hand it over
+//! before the champion page reloads (so a lane AUTO resolved to stays), a
+//! champion pick and a lane tab after the reload started, and a rendered
+//! recommendation with the lane it resolved. Nothing else moves it — not a
+//! reload of its own, not a setting another window stored.
+//!
+//! What a render wrote stays in the language of that render: the old page
+//! writes plain text into the host (no `data-i18n`, nothing in
+//! `onI18nApply`), so a language switch changes it only with the next render.
 
 pub mod cards;
 pub mod chart;
@@ -19,9 +31,11 @@ mod chain_tests;
 #[cfg(test)]
 mod remount_tests;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::TabId;
 use companion_core::trends::page::{Env, Request, Settled, Step, TrendsPage};
@@ -84,6 +98,8 @@ pub struct TrendsHandle {
     pub hash: Signal<String>,
     /// A deep link that waits for the names.
     link: Signal<Option<DeepLink>>,
+    /// The language the content of a generation was painted in.
+    painted: Rc<Cell<Option<(u64, Lang)>>>,
 }
 
 impl TrendsHandle {
@@ -93,7 +109,27 @@ impl TrendsHandle {
             page: Signal::new(TrendsPage::new()),
             hash: Signal::new(String::new()),
             link: Signal::new(None),
+            painted: Rc::new(Cell::new(None)),
         }
+    }
+
+    /// The language the content of `generation` is painted in: the language of
+    /// the moment it was built, the current one for a content not painted yet.
+    pub fn painted_lang(&self, state: &AppState, generation: u64) -> Lang {
+        match self.painted.get() {
+            Some((painted, lang)) if painted == generation => lang,
+            _ => {
+                let lang = state.lang_peek();
+                self.painted.set(Some((generation, lang)));
+                lang
+            }
+        }
+    }
+
+    /// Notes the language of a content the page just built.
+    fn note_painted(&self, state: &AppState) {
+        let generation = self.page.peek().generation;
+        self.painted_lang(state, generation);
     }
 
     /// `LolData.champs` as the view reads it.
@@ -143,7 +179,9 @@ impl TrendsHandle {
             stored_region: region.as_deref(),
             hash: &hash,
         };
-        self.page.with_state(|page| apply(page, &env))
+        let result = self.page.with_state(|page| apply(page, &env));
+        self.note_painted(state);
+        result
     }
 
     /// What a step asks for: the route is written, the fetch goes out.
@@ -186,12 +224,15 @@ impl TrendsHandle {
                     .unwrap_or_default()
             })
             .await;
+            this.note_painted(&state);
         });
     }
 
     /// `syncChampionTrends`: the champion page's context goes to the view —
     /// the shown champion, its lane (the lane the provider resolved while the
-    /// tab says AUTO), the rank and the region.
+    /// tab says AUTO), the rank and the region, as the page holds them at this
+    /// moment. The callers run it where the old page did: a reload empties the
+    /// resolved lane, so the rank and the region call it before they reload.
     pub fn sync(&self, state: &AppState) {
         let detail = &state.data.champs.detail;
         let (champion, recommended_slug, recommended_position) = {
@@ -291,17 +332,21 @@ impl TrendsHandle {
         // `setRecPos(role, false)`: the lane tab moves, nothing reloads.
         let mut rec_pos = state.data.champs.rec_pos;
         rec_pos.set(handoff.role);
-        if let Some((id, name)) = handoff.select {
-            state.data.champion.select_keeping_view(state, id, &name);
-        }
         let mut tab = state.data.champs.detail.tab;
         tab.set(DetailTab::Trends);
         self.apply(state, step);
+        match handoff.select {
+            // The pick hands its context over when the champion page loads it.
+            Some((id, name)) => state.data.champion.select_keeping_view(state, id, &name),
+            // `setRecPos` hands the shown champion's context over with the new
+            // lane and the stored rank.
+            None => self.sync(state),
+        }
     }
 }
 
-/// The content of the trends panel: it keeps the view's context in step with
-/// the champion page, restores a trends link and paints what the page holds.
+/// The content of the trends panel: it restores a trends link and paints what
+/// the page holds, in the language of the render that built it.
 #[component]
 pub fn TrendsContent() -> Element {
     let state = use_context::<AppState>();
@@ -317,22 +362,6 @@ pub fn TrendsContent() -> Element {
                     trends.hash_changed(hash);
                 }
             });
-        });
-    }
-
-    // The context follows the champion page: champion, lane, rank, region and
-    // the names the champion is looked up in.
-    {
-        let state = state.clone();
-        let trends = trends.clone();
-        use_effect(move || {
-            let _page = state.data.champs.detail.page.read();
-            let _lane = state.data.champs.rec_pos.read();
-            let prefs = state.prefs();
-            let _prefs = prefs.read();
-            let _catalog = state.data.static_data.state.read();
-            drop((_page, _lane, _prefs, _catalog));
-            trends.sync(&state);
         });
     }
 
@@ -359,11 +388,12 @@ pub fn TrendsContent() -> Element {
         });
     }
 
-    let lang = state.lang();
     let page = trends.page.read();
     let generation = page.generation;
     let content = page.content.clone();
     drop(page);
+    // Not `state.lang()`: a language switch alone does not paint the host again.
+    let lang = trends.painted_lang(&state, generation);
     let retry_state = state.clone();
     let retry_handle = trends.clone();
     rsx! {

@@ -9,6 +9,7 @@
 //! shape, and a `queueId` on the input is out of scope here.
 
 pub mod chart;
+pub mod layout;
 pub mod page;
 pub mod route;
 pub mod view;

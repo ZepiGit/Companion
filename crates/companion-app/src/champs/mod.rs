@@ -178,11 +178,29 @@ impl ChampsState {
         }
     }
 
-    /// `setRecPos(pos)`: the lane scope moves and the shown champion loads
-    /// for it.
+    /// `setRecPos(pos)`: the lane scope moves, the shown champion loads for it
+    /// and the trends view takes the new lane.
     pub fn set_rec_pos(&self, state: &AppState, pos: &str) {
         let mut rec_pos = self.rec_pos;
         rec_pos.set(pos.to_owned());
+        self.detail.reload(state);
+        self.trends.sync(state);
+    }
+
+    /// The rank dropdown's handler: the rank is stored, the trends view takes
+    /// it — with the lane the champion page resolved so far, because the old
+    /// handler runs `syncChampionTrends()` before `loadRecommendations` empties
+    /// the recommendation — and the champion page loads for it.
+    pub fn choose_rank(&self, state: &AppState, tier: &str) {
+        state.set_pref(PrefKeys::REC_TIER_V1, tier);
+        self.trends.sync(state);
+        self.detail.reload(state);
+    }
+
+    /// The region select's handler, in the order of the rank's.
+    pub fn choose_region(&self, state: &AppState, region: &str) {
+        state.store_set(PrefKeys::REC_REGION_V1, region);
+        self.trends.sync(state);
         self.detail.reload(state);
     }
 
@@ -689,8 +707,12 @@ pub fn ChampsTab() -> Element {
                 rec_pos.set(next.to_owned());
             }
             champs.close_drawer();
-            // `onAppModeChange`: the champion page follows the mode.
+            // `onAppModeChange`: the champion page follows the mode; a moved
+            // lane scope reaches the trends view like `setRecPos` hands it on.
             champs.detail.mode_changed(&state);
+            if next.is_some() {
+                champs.trends.sync(&state);
+            }
         });
     }
 

@@ -6,6 +6,7 @@
 use companion_core::trends::chart::{
     coord, ChartSpec, Geometry, POINT_RADIUS, VIEW_HEIGHT, VIEW_WIDTH,
 };
+use companion_core::trends::layout::{TICK_LENGTH, TICK_PADDING};
 use dioxus::prelude::*;
 
 /// The text of an SVG `<title>`: the characters that would open markup are
@@ -51,18 +52,20 @@ pub fn TrendChart(spec: ChartSpec, label: String, described_by: String) -> Eleme
             "aria-label": "{label}",
             "aria-describedby": "{described_by}",
             style: "{series}",
+            // A grid line per tick, with the tick mark left of the area and the
+            // label right-aligned before it, as the library draws them.
             for tick in geometry.y_ticks.iter() {
                 g { key: "y{tick.label}",
                     line {
                         class: "trend-grid",
-                        x1: "{coord(plot.left)}",
+                        x1: "{coord(plot.left - TICK_LENGTH)}",
                         x2: "{coord(plot.right)}",
                         y1: "{coord(tick.y)}",
                         y2: "{coord(tick.y)}",
                     }
                     text {
                         class: "trend-axis-label trend-axis-y",
-                        x: "{coord(plot.left - 6.0)}",
+                        x: "{coord(plot.left - TICK_LENGTH - TICK_PADDING)}",
                         y: "{coord(tick.y)}",
                         "{tick.label}"
                     }
@@ -82,7 +85,7 @@ pub fn TrendChart(spec: ChartSpec, label: String, described_by: String) -> Eleme
                     key: "x{label.index}",
                     class: "trend-axis-label trend-axis-x",
                     x: "{coord(label.x)}",
-                    y: "{coord(plot.bottom + 13.0)}",
+                    y: "{coord(geometry.x_label_top)}",
                     "{label.text}"
                 }
             }

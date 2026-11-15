@@ -23,10 +23,91 @@
 // `held: true` answers only through `answer` steps; a case with neither never
 // answers (the loading state).
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import vm from "node:vm";
 import { FixedDate } from "../load-ui.mjs";
 import {
   DAILY_ARENA, LOW_PICKRATE, RANK_TONE, makeHarness, settle, trendContract,
 } from "./_trends_env.mjs";
+
+// ---- the bundled Chart.js -----------------------------------------------------
+//
+// The axes are what ui/chart.umd.js computes for a recorded config, not a
+// guess: the library runs in its own context (no window, so it takes its basic
+// platform and lays out synchronously) on a canvas of the size the old page
+// gave it. `.trend-canvas-wrap` is 205px high and, at the 1080x720 window,
+// 460px wide (measured in the running old UI; 465px at 1568x1029, where the
+// column stops growing). Text is measured with the advance widths of
+// Helvetica, the first family of Chart.js's default font; Arial and the Linux
+// fallbacks are metric-compatible with it, and the widths reproduce the chart
+// areas the browser computed.
+
+const CHART_WIDTH = 460;
+const CHART_HEIGHT = 205;
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const ChartJs = (() => {
+  const context = vm.createContext({});
+  vm.runInContext(readFileSync(join(ROOT, "ui", "chart.umd.js"), "utf8"), context, { filename: "ui/chart.umd.js" });
+  // The layout does not depend on the animation; without it nothing waits for a frame.
+  context.Chart.defaults.animation = false;
+  return context.Chart;
+})();
+
+// Helvetica advance widths in 1/1000 em (the AFM of the standard font).
+const HELVETICA = (() => {
+  const widths = {};
+  const rows = [
+    [" !\"#$%&'()*+,-./", [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278]],
+    ["0123456789:;<=>?@", [556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015]],
+    ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611]],
+    ["[\\]^_`", [278, 278, 278, 469, 556, 333]],
+    ["abcdefghijklmnopqrstuvwxyz", [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500]],
+    ["{|}~", [334, 260, 334, 584]],
+  ];
+  for (const [chars, values] of rows) [...chars].forEach((char, index) => { widths[char] = values[index]; });
+  return widths;
+})();
+
+function measureText(font, text) {
+  const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] || 10);
+  let width = 0;
+  for (const char of String(text)) width += (HELVETICA[char] ?? 556) * size / 1000;
+  return { width };
+}
+
+// A 2D context that measures text and draws nothing.
+function measuringCanvas() {
+  const state = { font: "10px sans-serif" };
+  const canvas = { width: CHART_WIDTH, height: CHART_HEIGHT, style: {} };
+  const ctx = new Proxy(state, {
+    get(target, name) {
+      if (name === "measureText") return (text) => measureText(target.font, text);
+      if (name === "canvas") return canvas;
+      if (name in target) return target[name];
+      return () => {};
+    },
+    set(target, name, value) { target[name] = value; return true; },
+  });
+  canvas.getContext = () => ctx;
+  return canvas;
+}
+
+// The chart area and the ticks both axes keep, after the library's tick
+// generation and its auto-skip.
+function chartLayout(config) {
+  const chart = new ChartJs(measuringCanvas(), config);
+  const { left, top, right, bottom } = chart.chartArea;
+  const layout = {
+    size: [chart.width, chart.height],
+    area: [left, top, right, bottom],
+    yTicks: chart.scales.y.ticks.map((tick) => ({ value: tick.value, label: tick.label })),
+    xTicks: chart.scales.x.ticks.map((tick) => ({ index: tick.value, label: tick.label })),
+  };
+  chart.destroy();
+  return layout;
+}
 
 const OWN_PROPS = ["id", "src", "alt", "title", "type", "open", "height"];
 
@@ -91,6 +172,12 @@ function describeChart(config) {
     }
     : null;
   const { callbacks } = config.options.plugins.tooltip;
+  const tooltips = labels.map((_, index) => ({
+    label: callbacks.label({ dataIndex: index }),
+    after: callbacks.afterLabel({ dataIndex: index }),
+  }));
+  // Last: the library takes the config over (it resolves the options in place).
+  const layout = chartLayout(config);
   return {
     type: config.type,
     labels,
@@ -114,10 +201,8 @@ function describeChart(config) {
     markers,
     marker,
     baseline,
-    tooltips: labels.map((_, index) => ({
-      label: callbacks.label({ dataIndex: index }),
-      after: callbacks.afterLabel({ dataIndex: index }),
-    })),
+    tooltips,
+    layout,
   };
 }
 
@@ -222,6 +307,16 @@ const caseSpecs = [
       gameLength: [{ game_length: 0, rate: 49 }, { game_length: "25", rate: 50, average: null, rank: 3 }, { game_length: 42, rate: 52.5, average: 50, rank: 2 }, { game_length: null, rate: 51 }, { rate: 48 }] } },
   { id: "metrics-without-game-length-list", steps: [{ set: AATROX_ADC }, { open: true }],
     data: { ...trendContract("ADC", "emerald"), gameLength: undefined } },
+  // Axes the library thins: more patches or days than labels fit, and a rate
+  // range with more grid steps than the axis height holds.
+  { id: "many-patches-thin-the-x-axis", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: Array.from({ length: 40 }, (_, i) => rate(`16.${i + 1}`, i === 17 ? null : 50 + (i % 7) / 3, 5 + (i % 4))), pickRate: [], banRate: [] } } },
+  { id: "thirty-days-thin-the-x-axis", steps: [{ set: { championId: 266, position: "ARENA", tier: "all" } }, { open: true }],
+    data: { ...DAILY_ARENA, metrics: { winRate: Array.from({ length: 30 }, (_, i) => ({ version: `2026-09-${String(i + 1).padStart(2, "0")}`, rate: 50 + (i % 5) / 2, rank: null })), pickRate: [], banRate: [] } } },
+  { id: "wide-rate-range-thins-the-y-axis", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: [rate("16.14", 40, 3), rate("16.15", 54, 2)], pickRate: [rate("16.14", 0.05, 30), rate("16.15", 0.4, 29)], banRate: [rate("16.14", 12.25, 9), rate("16.15", 27.75, 8)] } } },
 
   // States that are not data.
   { id: "auto-waits-for-a-role", steps: [{ set: { championId: 266, position: "AUTO", tier: "emerald" } }, { open: true }] },
