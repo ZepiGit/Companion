@@ -24,6 +24,7 @@
 //! are `Field`s, so a key that is absent stays absent and a `null` stays
 //! `null` when a payload is written again.
 
+use companion_core::catalog_loads::ManifestFailure;
 use companion_core::item_status::{FailureReport, ItemReport, ManifestNews};
 use companion_core::meta_chain::MetaResult;
 use serde::{Deserialize, Serialize};
@@ -47,17 +48,50 @@ pub fn status_args(locale: Option<&str>) -> Value {
     }
 }
 
-/// [`status_args`] of a caller that `holds` a catalog already: only a cold
-/// start may take the manifest's predecessor (`!this.itemVersion`,
-/// `!this.metaVersion`, ui/shared.js:354-355, 500-501), so a warm request asks
-/// with `allowFallback: false` and the newest patch's failure is its answer
-/// at once.
-pub fn load_args(locale: Option<&str>, holds: bool) -> Value {
+/// The argument that names the patch to load.
+pub const VERSION: &str = "version";
+
+/// [`status_args`] of a load whose key names the patch `version` (what the
+/// manifest call told) and that may take the manifest's predecessor only when
+/// `cold`: only a load begun without a catalog in use may
+/// (`!this.itemVersion`, `!this.metaVersion`, ui/shared.js:354-355, 500-501),
+/// so a warm load asks with `allowFallback: false` and the newest patch's
+/// failure is its answer at once.
+pub fn load_args(locale: Option<&str>, version: Option<&str>, cold: bool) -> Value {
     let mut args = status_args(locale);
-    if holds {
+    if !cold {
         args[ALLOW_FALLBACK] = Value::Bool(false);
     }
+    if let Some(version) = version {
+        args[VERSION] = Value::from(version);
+    }
     args
+}
+
+/// The answer of `get_data_dragon_version` as the manifest step reads it:
+/// what the manifest said, or why it failed (a JSON error text, or any other
+/// text, which says nothing about the window).
+pub fn manifest_answer_of(answer: Result<Value, String>) -> Result<ManifestNews, ManifestFailure> {
+    match answer {
+        Ok(value) => serde_json::from_value::<ManifestStatus>(value)
+            .ok()
+            .and_then(|status| status.news())
+            .filter(|news| news.version.is_some())
+            .ok_or_else(|| ManifestFailure {
+                error: "get_data_dragon_version answered no patch".to_owned(),
+                retry_after_ms: None,
+                recheck_after_ms: None,
+            }),
+        Err(text) => {
+            let failure = StaticLoadFailure::from_error_text(&text);
+            let report = failure.report();
+            Err(ManifestFailure {
+                error: failure.error,
+                retry_after_ms: report.retry_after_ms,
+                recheck_after_ms: report.manifest.and_then(|news| news.recheck_after_ms),
+            })
+        }
+    }
 }
 
 /// The manifest a load asked (`LolData.version`, `versionStatus`,

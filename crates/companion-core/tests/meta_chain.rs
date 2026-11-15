@@ -448,27 +448,22 @@ fn key(version: &str, locale: &str) -> MetaKey {
     MetaKey::new(Some(version), locale)
 }
 
-/// Completes `chain`, whose answer named `heard`, with the manifest at
-/// `version_now` once that answer was heard.
+/// Completes `load` with the manifest at `version_now`.
 fn answer(
     chain: &mut MetaChain,
     load: u64,
     result: Result<(), String>,
-    heard: &str,
     version_now: &str,
     now: u64,
 ) -> Applied {
-    chain.complete_heard(load, result, Some(heard), Some(version_now), now)
+    chain.complete_result(load, result.into(), Some(version_now), now)
 }
 
 #[test]
 fn a_catalog_meets_the_request_of_its_patch_and_language_only() {
     let mut chain = MetaChain::default();
     let load = begin(&mut chain, key(V1, A), T0);
-    assert_eq!(
-        answer(&mut chain, load, Ok(()), V1, V1, T0),
-        Applied::Install
-    );
+    assert_eq!(answer(&mut chain, load, Ok(()), V1, T0), Applied::Install);
     assert_eq!(chain.ask(key(V1, A), T0), MetaAsk::Loaded);
     assert_eq!(
         chain.ask(key(V2, A), T0),
@@ -478,64 +473,38 @@ fn a_catalog_meets_the_request_of_its_patch_and_language_only() {
 }
 
 #[test]
-fn the_answer_names_the_patch_of_its_load_and_of_the_desired_key() {
-    // The request is keyed with the patch the caller knew; the host had moved
-    // on, and the answer says so.
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, key(V1, A), T0);
-    assert_eq!(
-        answer(&mut chain, load, Ok(()), V2, V2, T0),
-        Applied::Install
-    );
-    assert_eq!(chain.installed(), Some(&key(V2, A)));
-    assert!(chain.is_desired(key(V2, A)));
-    assert_eq!(chain.ask(key(V2, A), T0), MetaAsk::Loaded);
-    assert_eq!(chain.ask(key(V1, A), T0), MetaAsk::Begin);
-}
-
-#[test]
-fn a_joined_load_corrects_the_desired_key_of_the_request_that_joined_it() {
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, key(V1, A), T0);
-    assert_eq!(chain.request(key(V1, A), T0).start, MetaStart::Chain(load));
-    answer(&mut chain, load, Ok(()), V2, V2, T0);
-    assert!(chain.is_desired(key(V2, A)));
-}
-
-#[test]
-fn a_load_of_the_old_patch_failing_after_the_new_patch_was_heard_is_overtaken() {
-    // The counterexample of the review: A on V1 with a surface joined, B after
-    // the manifest moved, back to A, whose V2 load succeeds; then the old A/V1
-    // load fails. `loadMeta` resolves it (`this.version === version` fails).
+fn a_load_of_the_old_patch_failing_after_the_new_patch_was_named_is_overtaken() {
+    // A on V1 with a surface joined, B after the manifest moved, back to A,
+    // whose V2 load succeeds; then the old A/V1 load fails. `loadMeta`
+    // resolves it (`_metaDesiredKey !== key`, `this.version === version`).
     let mut chain = MetaChain::default();
     let old = begin(&mut chain, key(V1, A), T0);
-    let joined = chain.request(key(V1, A), T0).start;
-    assert_eq!(joined, MetaStart::Chain(old));
-    let b = begin(&mut chain, key(V1, B), T0 + 1);
-    let new = begin(&mut chain, key(V1, A), T0 + 2);
+    assert_eq!(chain.request(key(V1, A), T0).start, MetaStart::Chain(old));
+    let b = begin(&mut chain, key(V2, B), T0 + 1);
+    let new = begin(&mut chain, key(V2, A), T0 + 2);
     assert_eq!(
-        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        answer(&mut chain, new, Ok(()), V2, T0 + 3),
         Applied::Install
     );
     assert_eq!(
-        answer(&mut chain, old, down(), V1, V2, T0 + 4),
+        answer(&mut chain, old, down(), V2, T0 + 4),
         Applied::Keep,
         "the old patch's failure changes nothing"
     );
     assert_eq!(chain.outcome(old), Some(Ok(())), "its surface is met");
     assert_eq!(chain.ask(key(V2, A), T0 + 5), MetaAsk::Loaded, "no lock");
-    assert_eq!(answer(&mut chain, b, Ok(()), V2, V2, T0 + 6), Applied::Keep);
+    assert_eq!(answer(&mut chain, b, Ok(()), V2, T0 + 6), Applied::Keep);
     assert_eq!(chain.outcome(b), Some(Ok(())));
 }
 
 #[test]
-fn a_load_of_the_desired_language_counts_only_while_its_patch_is_the_newest() {
+fn a_load_of_the_desired_key_counts_only_while_its_patch_is_the_newest() {
     for result in [Ok(()), down()] {
         let mut chain = MetaChain::default();
         let load = begin(&mut chain, key(V1, A), T0);
-        // An item answer told the newer patch meanwhile.
+        // An item load's manifest call named the newer patch meanwhile.
         assert_eq!(
-            answer(&mut chain, load, result.clone(), V1, V2, T0 + 1),
+            answer(&mut chain, load, result.clone(), V2, T0 + 1),
             Applied::Keep,
             "{result:?}"
         );
@@ -546,27 +515,10 @@ fn a_load_of_the_desired_language_counts_only_while_its_patch_is_the_newest() {
 }
 
 #[test]
-fn a_late_success_of_the_old_patch_installs_nothing() {
-    let mut chain = MetaChain::default();
-    let old = begin(&mut chain, key(V1, A), T0);
-    begin(&mut chain, key(V1, B), T0);
-    let new = begin(&mut chain, key(V1, A), T0);
-    answer(&mut chain, new, Ok(()), V2, V2, T0 + 1);
-    assert_eq!(
-        answer(&mut chain, old, Ok(()), V1, V2, T0 + 2),
-        Applied::Keep
-    );
-    assert_eq!(chain.installed(), Some(&key(V2, A)));
-}
-
-#[test]
 fn the_lock_of_the_old_patch_does_not_refuse_the_new_one() {
     let mut chain = MetaChain::default();
     let failed = begin(&mut chain, key(V1, A), T0);
-    assert_eq!(
-        answer(&mut chain, failed, down(), V1, V1, T0),
-        Applied::Fail
-    );
+    assert_eq!(answer(&mut chain, failed, down(), V1, T0), Applied::Fail);
     assert_eq!(chain.ask(key(V1, A), T0 + 1), refused());
     assert_eq!(chain.ask(key(V2, A), T0 + 1), MetaAsk::Begin);
 }
@@ -577,10 +529,10 @@ fn a_locked_key_is_met_by_a_catalog_of_its_language_of_another_patch() {
     // loc) return;` inside the lock.
     let mut chain = MetaChain::default();
     let held = begin(&mut chain, key(V1, A), T0);
-    answer(&mut chain, held, Ok(()), V1, V1, T0);
+    answer(&mut chain, held, Ok(()), V1, T0);
     let new = begin(&mut chain, key(V2, A), T0 + 1);
     assert_eq!(
-        answer(&mut chain, new, down(), V2, V2, T0 + 2),
+        answer(&mut chain, new, down(), V2, T0 + 2),
         Applied::Fail,
         "the newest load failed, the held catalog is of another key"
     );
@@ -592,205 +544,176 @@ fn a_locked_key_is_met_by_a_catalog_of_its_language_of_another_patch() {
     // A catalog of another language does not meet it.
     let mut chain = MetaChain::default();
     let other = begin(&mut chain, key(V1, B), T0);
-    answer(&mut chain, other, Ok(()), V1, V1, T0);
+    answer(&mut chain, other, Ok(()), V1, T0);
     let failed = begin(&mut chain, key(V2, A), T0 + 1);
-    answer(&mut chain, failed, down(), V2, V2, T0 + 2);
+    answer(&mut chain, failed, down(), V2, T0 + 2);
     assert_eq!(chain.ask(key(V2, A), T0 + 3), refused());
 }
 
 #[test]
-fn while_the_manifest_is_due_only_a_running_load_answers_without_the_host() {
+fn a_request_that_waits_for_the_manifest_is_decided_when_it_answers() {
+    // `loadMeta` awaits `loadVersion()` before it builds its key
+    // (ui/shared.js:484-487): the attempt waits under its own number, and the
+    // load it begins keeps that number.
     let mut chain = MetaChain::default();
-    let held = begin(&mut chain, key(V1, A), T0);
-    answer(&mut chain, held, Ok(()), V1, V1, T0);
-    let failed = begin(&mut chain, key(V1, B), T0 + 1);
-    answer(&mut chain, failed, down(), V1, V1, T0 + 1);
-    // Due: the patch may have moved, so neither the catalog nor the lock
-    // answers in place of the host.
-    assert_eq!(chain.ask_due(key(V1, A), true, T0 + 2), MetaAsk::Begin);
-    assert_eq!(chain.ask_due(key(V1, B), true, T0 + 2), MetaAsk::Begin);
-    let open = chain.request_due(key(V1, A), true, T0 + 2);
-    let running = open.began.expect("the host is asked");
+    let attempt = chain.start_attempt(A);
+    assert_eq!(chain.outcome(attempt), None, "it waits");
+    assert_eq!(chain.resolve_attempt(attempt, Some(V1), T0), Some(attempt));
+    assert!(chain.is_desired(key(V1, A)));
+    assert_eq!(chain.load_of(attempt), Some((Some(V1), true)));
     assert_eq!(
-        chain.ask_due(key(V1, A), true, T0 + 3),
-        MetaAsk::Join(running),
-        "a load on its way is joined"
-    );
-    // Not due: the books answer as before.
-    assert_eq!(chain.ask(key(V1, B), T0 + 3), refused());
-}
-
-#[test]
-fn an_answer_that_names_no_patch_keeps_the_key_of_the_request() {
-    // An older host: the key guard alone, as before the patches.
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, key(V1, A), T0);
-    assert_eq!(
-        chain.complete_heard(load, Ok(()), None, Some(V1), T0),
+        answer(&mut chain, attempt, Ok(()), V1, T0 + 1),
         Applied::Install
     );
-    assert_eq!(chain.installed(), Some(&key(V1, A)));
-    let load = begin(&mut chain, A, T0);
-    assert_eq!(
-        chain.complete_heard(load, Ok(()), None, None, T0),
-        Applied::Install
-    );
-    assert_eq!(chain.installed(), Some(&MetaKey::from(A)));
+    assert_eq!(chain.outcome(attempt), Some(Ok(())));
+    // A second attempt of the same key is met, one of a running key joins it.
+    let met = chain.start_attempt(A);
+    assert_eq!(chain.resolve_attempt(met, Some(V1), T0 + 2), None);
+    assert_eq!(chain.outcome(met), Some(Ok(())));
+    let other = chain.start_attempt(B);
+    let load = chain
+        .resolve_attempt(other, Some(V1), T0 + 3)
+        .expect("B loads");
+    let joining = chain.start_attempt(B);
+    assert_eq!(chain.resolve_attempt(joining, Some(V1), T0 + 4), None);
+    assert_eq!(chain.outcome(joining), None, "it follows the running load");
+    answer(&mut chain, load, down(), V1, T0 + 5);
+    assert_eq!(chain.outcome(joining), Some(down()));
 }
 
 #[test]
-fn a_failure_that_names_no_patch_is_of_the_patch_asked_for_or_the_one_learned_meanwhile() {
-    // The boot: the meta load starts before any patch is known, the item
-    // answer names V1 meanwhile, and the meta load fails with a text that
-    // names no patch (a transport error). Its failure counts and locks V1.
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, A, T0);
-    assert_eq!(
-        chain.complete_heard(load, down(), None, Some(V1), T0),
-        Applied::Fail
-    );
-    assert_eq!(chain.outcome(load), Some(down()));
-    assert_eq!(chain.ask(key(V1, A), T0 + 1), refused());
-
-    // A load asked for V1 that fails that way after V2 was heard stays a V1
-    // load: overtaken, no lock.
+fn until_the_manifest_resolves_the_desired_key_is_the_old_one_and_the_old_load_keeps_its_outcome() {
+    // While `loadVersion()` of a new request is on its way, `_metaDesiredKey`
+    // is still the old key; only the requested language moved
+    // (ui/shared.js:484-487). An old load that answers then counts: its
+    // success installs, its failure fails the attempt that joined it.
     let mut chain = MetaChain::default();
     let old = begin(&mut chain, key(V1, A), T0);
-    begin(&mut chain, key(V2, A), T0 + 1);
-    assert_eq!(
-        chain.complete_heard(old, down(), None, Some(V2), T0 + 2),
-        Applied::Keep
-    );
-    assert_eq!(chain.outcome(old), Some(Ok(())));
-    assert_eq!(chain.ask(key(V1, A), T0 + 3), MetaAsk::Begin);
-}
-
-#[test]
-fn a_request_after_the_manifest_window_begins_its_own_load() {
-    // `loadMeta` resolves `loadVersion()` before it builds the key
-    // (ui/shared.js:484-486, 492): the request after the window does not join
-    // the load asked before it.
-    let mut chain = MetaChain::default();
-    let old = begin(&mut chain, key(V1, A), T0);
-    let open = chain.request_due(key(V1, A), true, T0 + 1);
-    let new = open.began.expect("the request asks the host itself");
-    assert_ne!(new, old);
-    assert_eq!(open.start, MetaStart::Chain(new));
-}
-
-#[test]
-fn until_the_manifest_is_resolved_the_old_load_keeps_its_own_outcome() {
-    // `_metaDesiredKey` changes only once `loadVersion()` resolved
-    // (ui/shared.js:484-487): an old load that answers before the due
-    // request's answer named the patch counts as before. A success installs,
-    // a failure fails the attempt that joined it and locks its key
-    // (ui/shared.js:608, 614), and the new patch installs after.
-    let mut chain = MetaChain::default();
-    let old = begin(&mut chain, key(V1, A), T0);
-    let new = chain
-        .request_due(key(V1, A), true, T0 + 1)
-        .began
-        .expect("a load of its own");
+    let attempt = chain.start_attempt(A);
     assert!(
-        !chain.is_desired(key(V2, A)),
-        "the patch is not resolved yet"
+        chain.is_desired(key(V1, A)),
+        "the old key is still the desired one"
     );
     assert_eq!(
-        answer(&mut chain, old, Ok(()), V1, V1, T0 + 2),
+        answer(&mut chain, old, Ok(()), V1, T0 + 1),
         Applied::Install
     );
-    assert!(chain.counted(old));
     assert_eq!(chain.installed(), Some(&key(V1, A)));
+    let new = chain
+        .resolve_attempt(attempt, Some(V2), T0 + 2)
+        .expect("the new patch loads");
     assert_eq!(
-        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        chain.load_of(new),
+        Some((Some(V2), false)),
+        "a catalog is held: no fallback"
+    );
+    assert_eq!(
+        answer(&mut chain, new, Ok(()), V2, T0 + 3),
         Applied::Install
     );
     assert_eq!(chain.installed(), Some(&key(V2, A)));
-    assert!(chain.is_desired(key(V2, A)));
 
     let mut chain = MetaChain::default();
     let old = begin(&mut chain, key(V1, A), T0);
-    let new = chain
-        .request_due(key(V1, A), true, T0 + 1)
-        .began
-        .expect("a load of its own");
-    assert_eq!(
-        answer(&mut chain, old, down(), V1, V1, T0 + 2),
-        Applied::Keep
-    );
+    let attempt = chain.start_attempt(A);
+    assert_eq!(answer(&mut chain, old, down(), V1, T0 + 1), Applied::Fail);
     assert_eq!(chain.outcome(old), Some(down()), "its attempt fails");
-    assert!(chain.counted(old), "its failure counts");
+    let new = chain
+        .resolve_attempt(attempt, Some(V2), T0 + 2)
+        .expect("the new patch loads");
     assert_eq!(
-        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        answer(&mut chain, new, Ok(()), V2, T0 + 3),
         Applied::Install
     );
-    assert_eq!(chain.installed(), Some(&key(V2, A)));
     assert_eq!(chain.ask(key(V2, A), T0 + 4), MetaAsk::Loaded);
 }
 
 #[test]
-fn once_the_manifest_is_resolved_the_old_load_counts_no_more() {
-    // After the due request's answer named V2, the old V1 load answers: its
-    // key is no longer the desired one (ui/shared.js:587, 608, 614).
-    for result in [Ok(()), down()] {
-        let mut chain = MetaChain::default();
-        let old = begin(&mut chain, key(V1, A), T0);
-        let new = chain
-            .request_due(key(V1, A), true, T0 + 1)
-            .began
-            .expect("a load of its own");
-        assert_eq!(
-            answer(&mut chain, new, Ok(()), V2, V2, T0 + 2),
-            Applied::Install
-        );
-        assert_eq!(
-            answer(&mut chain, old, result.clone(), V1, V2, T0 + 3),
-            Applied::Keep,
-            "{result:?}"
-        );
-        assert_eq!(chain.outcome(old), Some(Ok(())), "{result:?}");
-        assert!(!chain.counted(old));
-        assert_eq!(chain.installed(), Some(&key(V2, A)));
-        assert_eq!(chain.ask(key(V2, A), T0 + 4), MetaAsk::Loaded);
+fn once_the_manifest_resolved_the_old_load_counts_no_more() {
+    // The manifest named V2 for the new request; the old V1 load answers
+    // before or after the new catalog: its key is no longer the desired one
+    // (ui/shared.js:587, 608, 614).
+    for new_first in [false, true] {
+        for result in [Ok(()), down()] {
+            let mut chain = MetaChain::default();
+            let old = begin(&mut chain, key(V1, A), T0);
+            let attempt = chain.start_attempt(A);
+            let new = chain
+                .resolve_attempt(attempt, Some(V2), T0 + 1)
+                .expect("the new patch loads");
+            if new_first {
+                assert_eq!(
+                    answer(&mut chain, new, Ok(()), V2, T0 + 2),
+                    Applied::Install
+                );
+            }
+            assert_eq!(
+                answer(&mut chain, old, result.clone(), V2, T0 + 3),
+                Applied::Keep,
+                "{result:?}"
+            );
+            assert_eq!(chain.outcome(old), Some(Ok(())), "{result:?}");
+            assert!(!chain.counted(old));
+            if !new_first {
+                assert_eq!(chain.installed(), None);
+                assert_eq!(
+                    answer(&mut chain, new, Ok(()), V2, T0 + 4),
+                    Applied::Install
+                );
+            }
+            assert_eq!(chain.installed(), Some(&key(V2, A)));
+        }
     }
 }
 
 #[test]
-fn a_language_switch_while_the_manifest_is_due_drops_the_old_language_at_once() {
-    // `this.requestedLocale() !== loc` (ui/shared.js:587): the language of
-    // the newest request counts at once, only its patch waits for the answer.
+fn a_language_switch_that_waits_for_the_manifest_drops_the_old_language_at_once() {
+    // `this.requestedLocale() !== loc` (ui/shared.js:587): the language of the
+    // newest request counts at once, only its key waits for the manifest.
     let mut chain = MetaChain::default();
     let old = begin(&mut chain, key(V1, A), T0);
-    let other = chain
-        .request_due(key(V1, B), true, T0 + 1)
-        .began
-        .expect("a load of the other language");
-    assert_eq!(
-        answer(&mut chain, old, Ok(()), V1, V1, T0 + 2),
-        Applied::Keep
-    );
+    let attempt = chain.start_attempt(B);
+    assert_eq!(answer(&mut chain, old, Ok(()), V1, T0 + 1), Applied::Keep);
     assert_eq!(chain.outcome(old), Some(Ok(())));
     assert_eq!(chain.installed(), None);
+    // An attempt of a language asked for before another one resolves without
+    // effect.
+    let earlier = chain.start_attempt(A);
+    let later = chain.start_attempt(B);
     assert_eq!(
-        answer(&mut chain, other, Ok(()), V2, V2, T0 + 3),
+        chain.resolve_attempt(attempt, Some(V2), T0 + 2),
+        Some(attempt)
+    );
+    assert_eq!(chain.resolve_attempt(earlier, Some(V2), T0 + 2), None);
+    assert_eq!(chain.outcome(earlier), Some(Ok(())));
+    assert_eq!(
+        chain.resolve_attempt(later, Some(V2), T0 + 2),
+        None,
+        "joins B's load"
+    );
+    assert_eq!(
+        answer(&mut chain, attempt, Ok(()), V2, T0 + 3),
         Applied::Install
     );
     assert_eq!(chain.installed(), Some(&key(V2, B)));
+    assert_eq!(chain.outcome(later), Some(Ok(())));
 }
 
 #[test]
-fn requests_while_the_manifest_is_due_share_their_load_and_a_later_known_one_joins_it() {
+fn a_failed_manifest_rejects_the_waiting_attempt_without_a_lock() {
+    // `loadMeta` has no catch around `await this.loadVersion()`.
     let mut chain = MetaChain::default();
-    let due = chain
-        .request_due(key(V1, A), true, T0)
-        .began
-        .expect("a load");
-    assert_eq!(chain.ask_due(key(V1, A), true, T0 + 1), MetaAsk::Join(due));
-    assert_eq!(chain.ask(key(V1, A), T0 + 1), MetaAsk::Join(due));
-    // When the window answers with the same patch, the load counts.
+    let attempt = chain.start_attempt(A);
+    chain.fail_attempt(attempt, "versions down".to_owned());
     assert_eq!(
-        answer(&mut chain, due, Ok(()), V1, V1, T0 + 2),
-        Applied::Install
+        chain.outcome(attempt),
+        Some(Err("versions down".to_owned()))
+    );
+    assert_eq!(chain.ask(MetaKey::from(A), T0), MetaAsk::Begin, "no lock");
+    assert_eq!(
+        chain.resolve_attempt(attempt, Some(V1), T0),
+        None,
+        "it was decided"
     );
 }
 
@@ -808,7 +731,6 @@ fn a_cold_fallback_is_held_under_its_own_patch_and_locks_the_newest_key() {
                 retry_after_ms: None,
             },
             Some(V2),
-            Some(V2),
             T0,
         ),
         Applied::Install
@@ -823,20 +745,21 @@ fn a_cold_fallback_is_held_under_its_own_patch_and_locks_the_newest_key() {
     assert_eq!(chain.ask(key(V2, A), T0 + FAILURE_LOCK_MS), MetaAsk::Begin);
     let retry = begin(&mut chain, key(V2, A), T0 + FAILURE_LOCK_MS);
     assert_eq!(
-        answer(&mut chain, retry, Ok(()), V2, V2, T0 + FAILURE_LOCK_MS),
+        answer(&mut chain, retry, Ok(()), V2, T0 + FAILURE_LOCK_MS),
         Applied::Install
     );
     assert_eq!(chain.installed(), Some(&key(V2, A)));
 }
 
 #[test]
-fn a_fallback_while_a_catalog_is_held_is_a_failure_of_the_newest_patch() {
-    // Only a cold start tries the predecessor (`!this.metaVersion`,
+fn a_fallback_of_a_load_begun_with_a_catalog_held_is_a_failure_of_the_newest_patch() {
+    // Only a load begun cold tries the predecessor (`!this.metaVersion`,
     // ui/shared.js:500-501).
     let mut chain = MetaChain::default();
     let held = begin(&mut chain, key(V2, B), T0);
-    answer(&mut chain, held, Ok(()), V2, V2, T0);
+    answer(&mut chain, held, Ok(()), V2, T0);
     let load = begin(&mut chain, key(V2, A), T0 + 1);
+    assert_eq!(chain.load_of(load), Some((Some(V2), false)));
     assert_eq!(
         chain.complete_result(
             load,
@@ -845,7 +768,6 @@ fn a_fallback_while_a_catalog_is_held_is_a_failure_of_the_newest_patch() {
                 error: "CDN down".to_owned(),
                 retry_after_ms: None,
             },
-            Some(V2),
             Some(V2),
             T0 + 2,
         ),
@@ -867,34 +789,19 @@ fn a_fallback_while_a_catalog_is_held_is_a_failure_of_the_newest_patch() {
 #[test]
 fn a_retry_after_longer_than_the_backoff_holds_the_lock() {
     // `Math.max(Date.now() + REVALIDATE_BACKOFF_MS, error.retryAt || 0)`.
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, key(V1, A), T0);
-    chain.complete_result(
-        load,
-        MetaResult::Failed {
-            error: "CDN down".to_owned(),
-            retry_after_ms: Some(300_000),
-        },
-        Some(V1),
-        Some(V1),
-        T0,
-    );
-    assert_eq!(chain.ask(key(V1, A), T0 + FAILURE_LOCK_MS), refused());
-    assert_eq!(chain.ask(key(V1, A), T0 + 299_999), refused());
-    assert_eq!(chain.ask(key(V1, A), T0 + 300_000), MetaAsk::Begin);
-    // A shorter wait leaves the backoff.
-    let mut chain = MetaChain::default();
-    let load = begin(&mut chain, key(V1, A), T0);
-    chain.complete_result(
-        load,
-        MetaResult::Failed {
-            error: "CDN down".to_owned(),
-            retry_after_ms: Some(5_000),
-        },
-        Some(V1),
-        Some(V1),
-        T0,
-    );
-    assert_eq!(chain.ask(key(V1, A), T0 + FAILURE_LOCK_MS - 1), refused());
-    assert_eq!(chain.ask(key(V1, A), T0 + FAILURE_LOCK_MS), MetaAsk::Begin);
+    for (wait, end) in [(300_000, 300_000), (5_000, FAILURE_LOCK_MS)] {
+        let mut chain = MetaChain::default();
+        let load = begin(&mut chain, key(V1, A), T0);
+        chain.complete_result(
+            load,
+            MetaResult::Failed {
+                error: "CDN down".to_owned(),
+                retry_after_ms: Some(wait),
+            },
+            Some(V1),
+            T0,
+        );
+        assert_eq!(chain.ask(key(V1, A), T0 + end - 1), refused());
+        assert_eq!(chain.ask(key(V1, A), T0 + end), MetaAsk::Begin);
+    }
 }

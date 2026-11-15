@@ -1100,16 +1100,17 @@ async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() 
     assert_eq!(load.db.version(), Some("16.19.1"));
     assert_eq!(load.db.item_version(), Some(VERSION));
 
-    // The consumer's books: stale, asked again a minute later.
+    // The consumer's books, the manifest asked first: stale, asked again a
+    // minute later.
     let mut books = companion_core::item_status::ItemLoads::<String>::default();
     let mut known = companion_core::item_status::Manifest::default();
+    let order = known.call();
+    known.hear(order, manifest, 0);
     let companion_core::item_status::ItemAsk::Begin(generation) =
         books.request(LOCALE.to_owned(), &known, 0)
     else {
         panic!("the first request loads");
     };
-    let order = known.call();
-    known.hear(order, manifest, 0);
     assert!(books
         .installed(generation, &load.report, &known, 0)
         .is_table());
@@ -1136,6 +1137,48 @@ async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() 
         "`items` is the answer of a caller without `withStatus`"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_now() {
+    // The reader keyed its load after `get_data_dragon_version` (`version +
+    // ":" + locale`); the fetch is of that patch (ui/shared.js:359), also
+    // when the host's manifest names a newer one by then.
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("named-patch");
+    let fetch = FakeFetch::new(rollout_files(&fixture));
+    let manifest = static_data::manifest_answer(&fetch, Instant::now)
+        .await
+        .expect("the manifest answers");
+    assert_eq!(manifest["manifestVersion"], "16.19.1");
+    assert_eq!(manifest["manifestStale"], false);
+    let load =
+        static_data::item_db_load_with(&fetch, &dir, LOCALE, Instant::now, false, Some(VERSION))
+            .await
+            .expect("the named patch serves");
+    assert_eq!(load.report.version.as_deref(), Some(VERSION));
+    assert_eq!(load.db.item_version(), Some(VERSION));
+    assert!(
+        !fetch.hits().iter().any(|url| url.contains("/16.19.1/")),
+        "the newest patch is not asked for: {:?}",
+        fetch.hits()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_manifest_step_without_any_list_is_a_json_error_without_a_patch() {
+    let _serial = serial().await;
+    fresh();
+    let fetch = FakeFetch::new(HashMap::new());
+    let text = static_data::manifest_answer(&fetch, Instant::now)
+        .await
+        .expect_err("no list, no manifest");
+    let error: Value = serde_json::from_str(&text).expect("a JSON error text");
+    assert_eq!(error["manifestVersion"], Value::Null);
+    assert!(error["error"].as_str().is_some_and(|text| !text.is_empty()));
 }
 
 #[tokio::test]
@@ -1418,7 +1461,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     }
     let fetch = FakeFetch::new(files);
     let t0 = Instant::now();
-    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false, true)
+    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false, true, None)
         .await
         .expect("the table");
     let db = static_data::item_db(&fetch, &dir, LOCALE, move || t0)
@@ -1426,7 +1469,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         .expect("loads");
     assert_eq!(table, serde_json::to_value(db.items()).unwrap());
     assert!(table.get("items").is_none() && table.get("manifestVersion").is_none());
-    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false, true)
+    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false, true, None)
         .await
         .expect("the meta");
     let parsed = static_data::static_meta(&fetch, &dir, LOCALE, move || t0)
@@ -1436,13 +1479,14 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     assert!(meta.get("manifestVersion").is_none());
 
     // With it, the same table travels in the envelope.
-    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true, true)
+    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true, true, None)
         .await
         .expect("the envelope");
     assert_eq!(envelope["items"], table);
-    let meta_status = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true, true)
-        .await
-        .expect("the meta with status");
+    let meta_status =
+        static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true, true, None)
+            .await
+            .expect("the meta with status");
     for (key, value) in meta.as_object().unwrap() {
         assert_eq!(&meta_status[key], value, "{key}");
     }
@@ -1462,6 +1506,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         Instant::now,
         false,
         true,
+        None,
     )
     .await
     .expect_err("no German table");
@@ -1473,6 +1518,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         Instant::now,
         true,
         true,
+        None,
     )
     .await
     .expect_err("no German table");
@@ -1486,6 +1532,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         Instant::now,
         false,
         true,
+        None,
     )
     .await
     .expect_err("no meta");

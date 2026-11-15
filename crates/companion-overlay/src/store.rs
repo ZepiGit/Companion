@@ -14,16 +14,26 @@ use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
 use companion_core::overlay::augments::Controller;
+use companion_core::overlay::jungle_route::{
+    Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
+    RouteRequest, Snapshot as RouteSnapshot,
+};
+use companion_core::overlay::jungler_page::{
+    Clocks as JunglerClocks, Env as JunglerEnv, HydrationId, IconLookup, Page as JunglerPage,
+    Speech, CLOCK_RESOLUTION_MS,
+};
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
-use companion_core::overlay::minimap_layer::{BridgePublisher, Calibrations, MinimapController};
+use companion_core::overlay::minimap_layer::{
+    BridgePublisher, Calibrations, MinimapController, Origin,
+};
 use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
-use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
+use companion_core::prefs::{keys, Mutation, OverlayHold, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
@@ -31,6 +41,8 @@ use companion_ipc::payloads::{
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::app::lang_of;
+use crate::gate::{Panel, PanelGate};
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
 /// A moment at which the page drew: on the monotonic clock, which orders draws,
@@ -278,6 +290,23 @@ pub struct OverlayState {
     /// When the next render of the minimap view is due without an event:
     /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
     minimap_expiry: Option<Duration>,
+    /// The static jungle route: asked for once per session, observed at every
+    /// `live` tick, whatever the window shows.
+    jungle_route: RouteController,
+    /// Routes the controller wants from the host and nobody has taken yet.
+    route_requests: Vec<RouteRequest>,
+    /// The enemy jungler: the tracker's snapshots, the card and the layer
+    /// the page keeps, rendered at the page's own moments.
+    jungler: JunglerPage,
+    /// Where the window sits on the desktop, as the frames report it.
+    window_origin: Option<Origin>,
+    /// The system asks for reduced motion.
+    system_reduced_motion: bool,
+    /// The engine behind the voice callouts.
+    speech: Speech,
+    /// The catalogue's champion icons, as the page asks for them when it
+    /// builds the card.
+    icon_lookup: IconLookup,
 }
 
 impl Default for OverlayState {
@@ -320,6 +349,13 @@ impl OverlayState {
             minimap_tool: CalibrationTool::new(),
             minimap_publisher: BridgePublisher::default(),
             minimap_expiry: None,
+            jungle_route: RouteController::new(),
+            route_requests: Vec::new(),
+            jungler: JunglerPage::new(),
+            window_origin: None,
+            system_reduced_motion: false,
+            speech: Speech::Ready,
+            icon_lookup: IconLookup::default(),
         }
     }
 
@@ -386,12 +422,26 @@ impl OverlayState {
                 self.observe_wards(&raw);
                 self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // Observation runs before any gate, so the session, the
+                // switches and a master change are handled while the window
+                // is hidden too (ui/overlay.js:751).
+                self.observe_jungle_route(now);
+                // `renderAllPanels`, which a hidden window skips
+                // (ui/overlay.js:766).
+                if self.window_visible {
+                    self.render_jungler(now);
+                }
             }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
             }
             EventName::RelicTimers => self.apply_relic_timers(raw, now),
             EventName::JungleTracker => {
+                // The controller takes a snapshot of a newer revision and the
+                // page renders for it (`controller.onChange(renderJungle)`).
+                let env = self.jungler_env();
+                let clocks = self.jungler_clocks(now);
+                self.jungler.accept(&raw, &env, clocks);
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AugmentSelection => {
@@ -407,6 +457,10 @@ impl OverlayState {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
                 // The handler re-reads the window's origin, which draws.
                 self.redraw_augments();
+                // Entering the mode renders the jungler once, which hides the
+                // layer and stops the card's timers; leaving it renders
+                // every panel again (ui/overlay.js:244-277).
+                self.render_jungler(now);
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
@@ -454,9 +508,199 @@ impl OverlayState {
             // tells the augment consumer; only a known state is authoritative.
             self.augments
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            // A master change clears the route and its generation at once;
+            // switching on starts without a live tick (ui/overlay.js:923).
+            self.observe_jungle_route(self.evidence_now());
+            // `renderAllPanels` and `applyHoldVisibility` of the handler.
+            self.render_jungler(self.evidence_now());
             self.redraw_augments();
         }
         accepted
+    }
+
+    /// What the page reads when it renders the jungler: the master switch,
+    /// the panel's hold (`data-holdhidden`), move mode, the window's origin,
+    /// whether animations run and the speech engine.
+    fn jungler_env(&self) -> JunglerEnv {
+        let hold = self
+            .prefs
+            .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
+            .unwrap_or_default();
+        let config = PanelGate::hold_for(&hold, Panel::Jungler);
+        JunglerEnv {
+            lang: lang_of(&self.language()),
+            allowed: self.overlays_allowed(),
+            hold_open: PanelGate::hold_allows(&config, &self.down_keys),
+            moving: self.moving(),
+            origin: self.window_origin,
+            animates: self.animates(),
+            speech: self.speech.clone(),
+            icon: self.icon_lookup.clone(),
+        }
+    }
+
+    /// Whether animations run: `html.no-anim` is not set (`uiAnim_v1` is not
+    /// `"0"`) and the system does not ask for reduced motion.
+    pub fn animates(&self) -> bool {
+        self.prefs.get(keys::UI_ANIM_V1) != Some("0") && !self.system_reduced_motion
+    }
+
+    fn jungler_clocks(&self, now: Duration) -> JunglerClocks {
+        JunglerClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// `renderJungle()`: the card and the layer, as the page does at the
+    /// events that render them.
+    fn render_jungler(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.render(&env, clocks);
+    }
+
+    /// `junglePanel.render()`, which `applyHoldVisibility` calls and the
+    /// move-mode handler does not.
+    fn render_jungler_panel(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.render_panel(&env, clocks);
+    }
+
+    /// The enemy jungler as the page keeps it.
+    pub fn jungler(&self) -> &JunglerPage {
+        &self.jungler
+    }
+
+    /// A frame of the window: the timers of the card and the layer that are
+    /// due run, each at its own moment, and a fade that is due draws.
+    pub fn run_jungler(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.run_timers(&env, clocks);
+        if self
+            .jungler
+            .next_frame_ms(clocks.mono_ms)
+            .is_some_and(|due| due <= clocks.mono_ms + CLOCK_RESOLUTION_MS)
+        {
+            self.jungler.frame(clocks.mono_ms);
+        }
+    }
+
+    /// When the jungler next has something to do without an event. The frame
+    /// is asked for a millisecond after the moment: a frame that lands a hair
+    /// before it finds nothing due and would only ask again.
+    pub fn jungler_wake(&self, now: Duration) -> Option<Duration> {
+        let now_ms = millis(now);
+        let timer = self.jungler.next_timer_ms();
+        let frame = self.jungler.next_frame_ms(now_ms);
+        let due = [timer, frame].into_iter().flatten().reduce(f64::min)?;
+        Some(Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0) + WAKE_MARGIN)
+    }
+
+    /// How the catalogue names the icon of a champion. The page asks when it
+    /// builds the card, and the card keeps the answer until its next render
+    /// (a catalogue that completes later does not render this panel).
+    pub fn set_icon_lookup(&mut self, lookup: IconLookup) {
+        self.icon_lookup = lookup;
+    }
+
+    /// The tracker starts listening and wants its snapshot from the host.
+    pub fn connect_jungler(&mut self) {
+        self.jungler.connect();
+    }
+
+    /// The snapshot requests the tracker wants sent, oldest first.
+    #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
+    pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
+        self.jungler.take_request().into_iter().collect()
+    }
+
+    /// The host's answer to a snapshot request; an error text is a failed call.
+    pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(self.evidence_now());
+        self.jungler
+            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks);
+    }
+
+    /// Records the canvas commands of the layer from now on, for tests.
+    pub fn jungler_record(&mut self, on: bool) {
+        self.jungler.record(on);
+    }
+
+    /// The canvas commands recorded since the last call, oldest first.
+    pub fn jungler_take_draws(&mut self) -> Vec<companion_core::overlay::jungler_page::Draw> {
+        self.jungler.take_draws()
+    }
+
+    /// The window moved or changed its scale: the page reads its origin again
+    /// and renders (`refreshOverlayOrigin`, ui/overlay.js:811).
+    pub fn set_window_origin(&mut self, origin: Option<Origin>) {
+        let origin = origin.filter(Origin::valid);
+        if self.window_origin != origin {
+            self.window_origin = origin;
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// The system's reduced-motion preference.
+    pub fn set_system_reduced_motion(&mut self, reduced: bool) {
+        self.system_reduced_motion = reduced;
+    }
+
+    /// The speech engine's state changed (`speech.onState(renderJungle)`).
+    pub fn set_speech(&mut self, speech: Speech) {
+        if self.speech != speech {
+            self.speech = speech;
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// `jungleRoute.observe(lastLive, { enabled, masterEnabled })`
+    /// (ui/overlay.js:47). A request the controller makes waits in the
+    /// outbox for [`take_route_requests`](Self::take_route_requests).
+    fn observe_jungle_route(&mut self, now: Duration) {
+        let gates = RouteGates {
+            enabled: self.prefs.get(keys::JUNGLE_ROUTE_V1) == Some("1"),
+            master_enabled: self.overlays_allowed(),
+        };
+        let clocks = self.route_clocks(now);
+        let live = self.live.as_ref().map(|live| &live.value.raw);
+        if let Some(request) = self.jungle_route.observe(live, gates, clocks) {
+            self.route_requests.push(request);
+        }
+    }
+
+    /// The two clocks the route judges its evidence on: the wall clock and
+    /// the monotonic line of the store at `now`.
+    fn route_clocks(&self, now: Duration) -> RouteClocks {
+        RouteClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// The route requests `observe` made since the last call, oldest first.
+    /// The caller sends each as `get_jungle_route` and reports the answer to
+    /// [`commit_jungle_route`](Self::commit_jungle_route) under its id.
+    #[must_use = "a request that is not sent leaves the route loading"]
+    pub fn take_route_requests(&mut self) -> Vec<RouteRequest> {
+        std::mem::take(&mut self.route_requests)
+    }
+
+    /// The host's answer to a route request; an error text is a failed call.
+    /// The controller drops an answer of a request that is no longer the
+    /// newest, whichever way it went.
+    pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        let clocks = self.route_clocks(self.evidence_now());
+        self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
+    }
+
+    /// `jungleRoute.get()` at `now`.
+    pub fn jungle_route(&self, now: Duration) -> RouteSnapshot {
+        self.jungle_route.get(self.route_clocks(now))
     }
 
     /// The page draws the augment plates now: the plates are rated as of this
@@ -595,6 +839,11 @@ impl OverlayState {
             } else {
                 self.down_keys.remove(&key);
             }
+            // `applyHoldVisibility` renders the card (ui/overlay.js:219); it
+            // does nothing while move mode is on.
+            if !self.moving() {
+                self.render_jungler_panel(now);
+            }
         }
         self.global_key = Some(received(parsed, now));
         writes
@@ -615,6 +864,14 @@ impl OverlayState {
             if renders {
                 self.render_loadscreen();
             }
+            // ui/overlay.js:786 — the opt-in was confirmed in the main
+            // window: observe first, then draw.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
+            {
+                self.observe_jungle_route(self.evidence_now());
+            }
             // ui/overlay.js:905 and the language handler (`onI18nApply`):
             // the Mayhem switch and the UI language draw the plates again.
             if changed.as_ref().is_some_and(|changed| {
@@ -627,6 +884,11 @@ impl OverlayState {
             }
             if resets_keys {
                 self.down_keys.clear();
+                // ui/overlay.js:232-236 — and the hold gating is applied
+                // again, which renders the card.
+                if !self.moving() {
+                    self.render_jungler_panel(now);
+                }
             }
         }
         self.app_storage_changed = Some(received(parsed, now));
@@ -671,6 +933,10 @@ impl OverlayState {
         if self.window_visible != visible {
             self.window_visible = visible;
             self.redraw_augments();
+            // The page renders every panel when it shows again and renders
+            // the jungler once the origin has been read, shown or hidden
+            // (ui/overlay.js:772, 909).
+            self.render_jungler(self.evidence_now());
         }
     }
 
@@ -815,6 +1081,9 @@ fn renders_loadscreen(key: &str) -> bool {
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
 }
+
+/// Added to the moment the jungler asks the shell to wake for.
+const WAKE_MARGIN: Duration = Duration::from_millis(1);
 
 /// A point on the monotonic clock in the milliseconds the augment consumer
 /// counts in.

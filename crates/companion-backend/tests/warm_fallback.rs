@@ -70,7 +70,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let items = Rollout::default();
     let answer = tokio::time::timeout(
         SETTLES,
-        static_data::item_db_answer(&items, &dir, "en_US", Instant::now, true, false),
+        static_data::item_db_answer(&items, &dir, "en_US", Instant::now, true, false, None),
     )
     .await
     .expect("the warm item request settles at once")
@@ -85,7 +85,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let meta = Rollout::default();
     let answer = tokio::time::timeout(
         SETTLES,
-        static_data::static_meta_answer(&meta, &dir, "en_US", Instant::now, true, false),
+        static_data::static_meta_answer(&meta, &dir, "en_US", Instant::now, true, false, None),
     )
     .await
     .expect("the warm meta request settles at once")
@@ -99,7 +99,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let cold = Rollout::default();
     let waited = tokio::time::timeout(
         HELD,
-        static_data::item_db_answer(&cold, &dir, "en_US", Instant::now, true, true),
+        static_data::item_db_answer(&cold, &dir, "en_US", Instant::now, true, true, None),
     )
     .await;
     assert!(
@@ -110,7 +110,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let cold = Rollout::default();
     let waited = tokio::time::timeout(
         HELD,
-        static_data::static_meta_answer(&cold, &dir, "en_US", Instant::now, true, true),
+        static_data::static_meta_answer(&cold, &dir, "en_US", Instant::now, true, true, None),
     )
     .await;
     assert!(

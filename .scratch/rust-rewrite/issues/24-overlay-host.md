@@ -1,5 +1,5 @@
 # 24 — Overlay-Host in `src-tauri`
-Status: ready
+Status: resolved
 Blocked by: 21, 23, 08
 Phase: P2
 Type: task

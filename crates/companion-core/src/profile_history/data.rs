@@ -26,7 +26,7 @@ use crate::profile::MatchRow;
 
 /// An `f64` that is written without a fraction when it is integral, the way
 /// `JSON.stringify` writes it.
-mod num {
+pub(crate) mod num {
     use serde::{Deserializer, Serializer};
 
     use super::Field;
@@ -95,7 +95,7 @@ pub(crate) mod text {
 }
 
 /// A JSON boolean (`typeof m.win === "boolean"`); anything else is no result.
-mod flag {
+pub(crate) mod flag {
     use serde::{Deserializer, Serializer};
 
     use super::Field;

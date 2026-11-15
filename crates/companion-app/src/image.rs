@@ -193,6 +193,11 @@ pub fn FallbackImg(
     alt: Option<String>,
     primary: Option<String>,
     fallback: Option<String>,
+    /// An inline style the old renderer sets on the element.
+    style: Option<String>,
+    /// `loading="lazy"` of the long grids: the browser fetches the image when
+    /// it comes near the viewport.
+    loading: Option<String>,
     on_load: Option<EventHandler<()>>,
     on_error: Option<EventHandler<()>>,
 ) -> Element {
@@ -248,6 +253,8 @@ pub fn FallbackImg(
             title: if title.is_empty() { None } else { Some(title.clone()) },
             alt: alt.unwrap_or_else(|| title.clone()),
             decoding: "async",
+            style,
+            loading,
             src,
             hidden,
             onload: loaded,
@@ -258,7 +265,7 @@ pub fn FallbackImg(
 
 /// A timer through the document: the web view of the desktop shell and the
 /// browser both have `setTimeout`, so no timer crate is needed.
-async fn sleep_ms(ms: u64) {
+pub(crate) async fn sleep_ms(ms: u64) {
     let _ = dioxus::document::eval(&format!(
         "await new Promise((resolve) => setTimeout(resolve, {ms})); return 0;"
     ))

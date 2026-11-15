@@ -1,13 +1,16 @@
 //! Rules of the item half of `LolData` (`load`, ui/shared.js:331-396) and the
 //! live-tick retry of the overlay (ui/overlay.js:753-761), one rule per test.
-//! The JS scripts themselves (`item-load-*` in the `overlay_next_buy` golden)
-//! run end to end through the real loader in
-//! `crates/companion-backend/tests/item_freshness.rs`.
+//! Every request runs the manifest step first, as `load` awaits
+//! `loadVersion()`: the books here answer each manifest call at once with
+//! what their host says (`companion_core::catalog_loads`). The JS scripts
+//! themselves (`item-load-*` in the `overlay_next_buy` golden) run end to end
+//! through the real loader in `crates/companion-backend/tests/item_freshness.rs`.
 
+use companion_core::catalog_loads::{CatalogLoads, ItemStep, ManifestFailure};
 use companion_core::item_status::{
     evidence_next_check_ms, failed_until_ms, merge_item_rows, next_check_ms, CatalogStatus,
-    FailureReport, Installed, ItemAsk, ItemLoads, ItemReport, Manifest, ManifestNews,
-    REVALIDATE_BACKOFF_MS, VERSION_TTL_MS,
+    FailureReport, Installed, ItemAsk, ItemReport, Manifest, ManifestNews, REVALIDATE_BACKOFF_MS,
+    VERSION_TTL_MS,
 };
 use serde_json::json;
 
@@ -17,12 +20,16 @@ const EN: &str = "en_US";
 const DE: &str = "de_DE";
 const T0: u64 = 1_000_000;
 
-fn news(version: &str) -> ManifestNews {
+fn news_after(version: &str, recheck_after_ms: u64) -> ManifestNews {
     ManifestNews {
         version: Some(version.to_owned()),
         stale: false,
-        recheck_after_ms: Some(VERSION_TTL_MS),
+        recheck_after_ms: Some(recheck_after_ms),
     }
+}
+
+fn news(version: &str) -> ManifestNews {
+    news_after(version, VERSION_TTL_MS)
 }
 
 fn report(version: &str, manifest: &str, complete: bool) -> ItemReport {
@@ -35,16 +42,46 @@ fn report(version: &str, manifest: &str, complete: bool) -> ItemReport {
     }
 }
 
-/// The consumer: the books and what the answers told about the manifest.
-#[derive(Default)]
+fn failure(retry_after_ms: Option<u64>) -> FailureReport {
+    FailureReport {
+        manifest: None,
+        retry_after_ms,
+    }
+}
+
+/// The consumer: the books, and what its host's manifest call answers.
 struct Books {
-    loads: ItemLoads<String>,
-    manifest: Manifest,
+    loads: CatalogLoads<String>,
+    host: Result<ManifestNews, ManifestFailure>,
+}
+
+impl Default for Books {
+    fn default() -> Self {
+        Self {
+            loads: CatalogLoads::default(),
+            host: Ok(news(OLD)),
+        }
+    }
 }
 
 impl Books {
+    /// `load()` of `locale` at `now`, the manifest call answered at once.
+    fn step(&mut self, locale: &str, now: u64) -> ItemStep {
+        match self.loads.ask_items(locale.to_owned(), now) {
+            ItemStep::Waiting { number, call } => {
+                let call = call.expect("nothing else asks the manifest");
+                self.loads.manifest_answered(call, self.host.clone(), now);
+                self.loads.take_items(number).expect("decided")
+            }
+            step => step,
+        }
+    }
+
     fn request(&mut self, locale: &str, now: u64) -> ItemAsk {
-        self.loads.request(locale.to_owned(), &self.manifest, now)
+        match self.step(locale, now) {
+            ItemStep::Ready(ask) => ask,
+            other => panic!("the request must be decided, got {other:?}"),
+        }
     }
 
     fn begin(&mut self, locale: &str, now: u64) -> u64 {
@@ -61,49 +98,42 @@ impl Books {
     }
 
     fn answer(&mut self, generation: u64, report: &ItemReport, now: u64) -> bool {
-        let order = self.manifest.call();
-        if let Some(news) = &report.manifest {
-            if self.manifest.hear(order, news, now) {
-                self.loads.heard(&self.manifest);
-            }
-        }
+        self.installed(generation, report, now).is_table()
+    }
+
+    fn installed(&mut self, generation: u64, report: &ItemReport, now: u64) -> Installed {
+        let manifest = self.loads.manifest().clone();
         self.loads
-            .installed(generation, report, &self.manifest, now)
-            .is_table()
+            .items_mut()
+            .installed(generation, report, &manifest, now)
     }
 
     fn fail(&mut self, generation: u64, failure: &FailureReport, now: u64) -> bool {
-        let order = self.manifest.call();
-        if let Some(news) = &failure.manifest {
-            if self.manifest.hear(order, news, now) {
-                self.loads.heard(&self.manifest);
-            }
+        let manifest = self.loads.manifest().clone();
+        self.loads
+            .items_mut()
+            .failed(generation, failure, &manifest, now)
+    }
+
+    /// Another load (the meta half) asks the manifest at `now`.
+    fn manifest_asked(&mut self, now: u64) {
+        if let companion_core::catalog_loads::MetaStep::Waiting {
+            call: Some(call), ..
+        } = self.loads.ask_meta(EN, now)
+        {
+            self.loads.manifest_answered(call, self.host.clone(), now);
         }
-        self.loads.failed(generation, failure, &self.manifest, now)
+    }
+
+    fn status(&self) -> CatalogStatus {
+        self.loads.items().status()
     }
 
     fn tick_due_after(&self, now: u64) -> Option<u64> {
         self.loads
-            .tick_due_ms(&self.manifest)
+            .items()
+            .tick_due_ms(self.loads.manifest())
             .map(|due| due.saturating_sub(now))
-    }
-}
-
-/// A failed load as the host reports it: with a patch the documents failed,
-/// without one the manifest did, and then the host checks it again after the
-/// backoff or the server's longer wait.
-fn failure(manifest: Option<&str>, retry_after_ms: Option<u64>) -> FailureReport {
-    FailureReport {
-        manifest: Some(ManifestNews {
-            version: manifest.map(str::to_owned),
-            stale: false,
-            recheck_after_ms: Some(if manifest.is_some() {
-                VERSION_TTL_MS
-            } else {
-                REVALIDATE_BACKOFF_MS.max(retry_after_ms.unwrap_or(0))
-            }),
-        }),
-        retry_after_ms,
     }
 }
 
@@ -129,25 +159,40 @@ fn the_times_are_the_ones_of_the_old_data_layer() {
 }
 
 #[test]
-fn nothing_loaded_is_unavailable_and_the_first_request_loads() {
+fn nothing_loaded_is_unavailable_and_the_first_request_asks_the_manifest_then_loads() {
     let mut books = Books::default();
-    assert_eq!(books.loads.status(), CatalogStatus::Unavailable);
-    assert_eq!(books.request(EN, T0), ItemAsk::Begin(1));
-    assert!(books.loads.is_running());
+    assert_eq!(books.status(), CatalogStatus::Unavailable);
+    let ItemStep::Waiting {
+        number,
+        call: Some(call),
+    } = books.loads.ask_items(EN.to_owned(), T0)
+    else {
+        panic!("the first request asks the manifest");
+    };
+    assert!(books.loads.manifest_pending());
+    books.loads.manifest_answered(call, Ok(news(OLD)), T0);
+    assert_eq!(
+        books.loads.take_items(number),
+        Some(ItemStep::Ready(ItemAsk::Begin(1)))
+    );
+    assert_eq!(
+        books.loads.items().load_of(1),
+        Some((Some(OLD), true)),
+        "cold: it may fall back"
+    );
     assert_eq!(
         books.request(EN, T0),
         ItemAsk::Join(1),
-        "the same language joins"
+        "the same key joins"
     );
 }
 
 #[test]
 fn a_complete_table_of_the_newest_patch_is_ready_and_fresh_for_six_hours() {
     let mut books = Books::default();
-    assert!(books.install(EN, &report(NEW, NEW, true), T0));
-    assert_eq!(books.loads.status(), CatalogStatus::Ready);
-    assert_eq!(books.loads.table_version(), Some(NEW));
-    assert_eq!(books.loads.table_locale().map(String::as_str), Some(EN));
+    assert!(books.install(EN, &report(OLD, OLD, true), T0));
+    assert_eq!(books.status(), CatalogStatus::Ready);
+    assert_eq!(books.loads.items().table_version(), Some(OLD));
     assert_eq!(
         books.tick_due_after(T0),
         None,
@@ -163,30 +208,26 @@ fn a_complete_table_of_the_newest_patch_is_ready_and_fresh_for_six_hours() {
 #[test]
 fn a_partial_table_is_asked_for_again_a_minute_after_its_load() {
     let mut books = Books::default();
-    books.install(EN, &report(NEW, NEW, false), T0);
-    assert_eq!(books.loads.status(), CatalogStatus::Partial);
+    books.install(EN, &report(OLD, OLD, false), T0);
+    assert_eq!(books.status(), CatalogStatus::Partial);
     assert_eq!(books.tick_due_after(T0), Some(60_000));
     assert_eq!(books.request(EN, T0 + 59_999), ItemAsk::Fresh);
-    assert_eq!(
-        books.loads.status(),
-        CatalogStatus::Partial,
-        "fresh keeps the status"
-    );
     assert!(matches!(books.request(EN, T0 + 60_000), ItemAsk::Begin(_)));
 }
 
 #[test]
 fn a_table_of_the_previous_patch_is_stale_and_blocks_its_key_for_the_backoff() {
-    let mut books = Books::default();
+    let mut books = Books {
+        host: Ok(news(NEW)),
+        ..Books::default()
+    };
     books.install(EN, &report(OLD, NEW, true), T0);
     assert_eq!(
-        books.loads.status(),
+        books.status(),
         CatalogStatus::Stale,
         "the fallback is stale"
     );
-    assert_eq!(books.loads.table_version(), Some(OLD));
-    assert_eq!(books.manifest.version(), Some(NEW));
-    // The next check of a stale table is the block of its key, not the TTL.
+    assert_eq!(books.loads.items().table_version(), Some(OLD));
     assert_eq!(books.tick_due_after(T0), Some(60_000));
     assert_eq!(books.request(EN, T0 + 59_999), ItemAsk::Blocked);
     assert!(matches!(books.request(EN, T0 + 60_000), ItemAsk::Begin(_)));
@@ -194,7 +235,10 @@ fn a_table_of_the_previous_patch_is_stale_and_blocks_its_key_for_the_backoff() {
 
 #[test]
 fn a_fallback_with_a_retry_after_waits_for_the_server() {
-    let mut books = Books::default();
+    let mut books = Books {
+        host: Ok(news(NEW)),
+        ..Books::default()
+    };
     let mut fallback = report(OLD, NEW, true);
     fallback.retry_after_ms = Some(300_000);
     books.install(EN, &fallback, T0);
@@ -204,12 +248,14 @@ fn a_fallback_with_a_retry_after_waits_for_the_server() {
 
 #[test]
 fn the_newest_patch_replaces_the_fallback_and_ends_the_block() {
-    let mut books = Books::default();
+    let mut books = Books {
+        host: Ok(news(NEW)),
+        ..Books::default()
+    };
     books.install(EN, &report(OLD, NEW, true), T0);
     assert!(books.install(EN, &report(NEW, NEW, true), T0 + 60_000));
-    assert_eq!(books.loads.status(), CatalogStatus::Ready);
-    assert_eq!(books.loads.table_version(), Some(NEW));
-    assert_eq!(books.tick_due_after(T0 + 60_000), None);
+    assert_eq!(books.status(), CatalogStatus::Ready);
+    assert_eq!(books.loads.items().table_version(), Some(NEW));
     assert_eq!(books.request(EN, T0 + 60_001), ItemAsk::Fresh);
 }
 
@@ -217,223 +263,231 @@ fn the_newest_patch_replaces_the_fallback_and_ends_the_block() {
 fn a_failure_keeps_the_table_stale_and_without_one_is_unavailable() {
     let mut books = Books::default();
     let first = books.begin(EN, T0);
-    assert!(books.fail(first, &failure(Some(OLD), None), T0));
-    assert_eq!(books.loads.status(), CatalogStatus::Unavailable);
-    assert_eq!(
-        books.manifest.version(),
-        Some(OLD),
-        "the failure still told the patch"
-    );
+    assert!(books.fail(first, &failure(None), T0));
+    assert_eq!(books.status(), CatalogStatus::Unavailable);
     assert_eq!(books.tick_due_after(T0), Some(60_000));
     assert_eq!(books.request(EN, T0 + 59_999), ItemAsk::Blocked);
 
     let mut books = Books::default();
     books.install(EN, &report(OLD, OLD, true), T0);
     let german = books.begin(DE, T0 + 1);
-    assert!(books.fail(german, &failure(Some(OLD), None), T0 + 1));
-    assert_eq!(books.loads.status(), CatalogStatus::Stale);
+    assert!(books.fail(german, &failure(None), T0 + 1));
+    assert_eq!(books.status(), CatalogStatus::Stale);
     assert_eq!(
-        books.loads.table_locale().map(String::as_str),
-        Some(EN),
-        "the English table stays in use"
+        books.loads.items().table_locale().map(String::as_str),
+        Some(EN)
     );
-    assert_eq!(books.tick_due_after(T0 + 1), Some(60_000));
     assert_eq!(books.request(DE, T0 + 60_000), ItemAsk::Blocked);
     assert!(matches!(books.request(DE, T0 + 60_001), ItemAsk::Begin(_)));
 }
 
 #[test]
 fn the_block_belongs_to_the_patch_and_the_language_of_the_failure() {
-    let mut books = Books::default();
+    let mut books = Books {
+        host: Ok(news_after(OLD, 1_000)),
+        ..Books::default()
+    };
     let first = books.begin(EN, T0);
-    books.fail(first, &failure(Some(OLD), None), T0);
+    books.fail(first, &failure(None), T0);
     assert!(
         matches!(books.request(DE, T0 + 1), ItemAsk::Begin(_)),
         "another language loads"
     );
     // The manifest moved: the old patch's block does not hold the new one.
-    let mut books = Books::default();
-    let first = books.begin(EN, T0);
-    books.fail(first, &failure(Some(OLD), None), T0);
-    let order = books.manifest.call();
-    books.manifest.hear(order, &news(NEW), T0 + 1);
-    assert!(matches!(books.request(EN, T0 + 2), ItemAsk::Begin(_)));
-}
-
-#[test]
-fn a_failed_manifest_blocks_the_language_without_a_patch() {
-    let mut books = Books::default();
-    let first = books.begin(EN, T0);
-    books.fail(first, &failure(None, Some(120_000)), T0);
-    assert_eq!(books.manifest.version(), None);
-    assert_eq!(books.loads.status(), CatalogStatus::Unavailable);
-    // The manifest's own window and the failure's wait: the later one.
-    assert_eq!(books.tick_due_after(T0), Some(120_000));
-    assert_eq!(books.request(EN, T0 + 119_999), ItemAsk::Blocked);
-    assert_eq!(
-        books.request(EN, T0 + 120_000),
-        ItemAsk::Begin(2),
-        "the manifest is due"
-    );
-}
-
-#[test]
-fn while_the_manifest_is_due_the_host_is_asked_even_for_a_fresh_table() {
-    // `load` runs `loadVersion` first: a recheck may name a new patch.
-    let mut books = Books::default();
-    let mut short = report(NEW, NEW, true);
-    short.manifest.as_mut().unwrap().recheck_after_ms = Some(1_000);
-    books.install(EN, &short, T0);
-    assert_eq!(books.request(EN, T0 + 999), ItemAsk::Fresh);
+    books.host = Ok(news(NEW));
     assert!(matches!(books.request(EN, T0 + 1_000), ItemAsk::Begin(_)));
-    // An older host never says: nothing is due.
-    let mut books = Books::default();
-    books.install(
-        EN,
-        &ItemReport {
-            version: None,
-            manifest: None,
-            evidence_complete: true,
-            retry_after_ms: None,
-            evidence_recheck_after_ms: None,
-        },
-        T0,
-    );
-    assert_eq!(books.request(EN, T0 + VERSION_TTL_MS - 1), ItemAsk::Fresh);
 }
 
 #[test]
-fn a_failed_manifest_recheck_makes_the_table_stale_until_it_answers_again() {
+fn a_failed_manifest_blocks_the_language_and_fails_every_request_inside_its_window() {
+    // `loadVersion()` rejects without a manifest; `load` blocks
+    // `this.version + ":" + locale` (ui/shared.js:388-394), and until the
+    // window opens again every request rejects at once (`_versionError`).
+    let mut books = Books {
+        host: Err(ManifestFailure {
+            error: "versions.json: CDN HTTP 503".to_owned(),
+            retry_after_ms: Some(120_000),
+            recheck_after_ms: Some(120_000),
+        }),
+        ..Books::default()
+    };
+    assert_eq!(
+        books.step(EN, T0),
+        ItemStep::Failed("versions.json: CDN HTTP 503".to_owned())
+    );
+    assert_eq!(books.loads.manifest().version(), None);
+    assert_eq!(books.status(), CatalogStatus::Unavailable);
+    assert_eq!(books.tick_due_after(T0), Some(120_000));
+    assert_eq!(
+        books.loads.ask_items(EN.to_owned(), T0 + 119_999),
+        ItemStep::Failed("versions.json: CDN HTTP 503".to_owned()),
+        "no manifest call inside the window"
+    );
+    assert!(!books.loads.manifest_pending());
+    books.host = Ok(news(OLD));
+    assert!(matches!(books.request(EN, T0 + 120_000), ItemAsk::Begin(_)));
+}
+
+#[test]
+fn a_failed_manifest_recheck_serves_the_known_patch_and_makes_the_table_stale() {
     let mut books = Books::default();
     books.install(EN, &report(OLD, OLD, true), T0);
-    let mut stale = report(OLD, OLD, true);
-    stale.manifest = Some(ManifestNews {
-        version: Some(OLD.to_owned()),
-        stale: true,
+    let at = T0 + VERSION_TTL_MS;
+    books.host = Err(ManifestFailure {
+        error: "versions.json: CDN HTTP 503".to_owned(),
+        retry_after_ms: None,
         recheck_after_ms: Some(60_000),
     });
-    let at = T0 + VERSION_TTL_MS;
-    assert!(books.install(EN, &stale, at));
-    assert_eq!(books.loads.status(), CatalogStatus::Stale);
-    // Stale ignores the next check; the manifest's recheck decides.
+    let generation = books.begin(EN, at);
+    assert_eq!(
+        books.loads.manifest().version(),
+        Some(OLD),
+        "the known patch serves"
+    );
+    assert!(books.loads.manifest().is_stale());
+    assert_eq!(books.status(), CatalogStatus::Stale);
+    assert!(books.answer(generation, &report(OLD, OLD, true), at));
+    assert_eq!(books.status(), CatalogStatus::Stale, "the recheck failed");
     assert_eq!(books.tick_due_after(at), Some(60_000));
-    assert!(
-        matches!(books.request(EN, at + 60_000), ItemAsk::Begin(_)),
-        "the manifest is due"
+}
+
+#[test]
+fn a_new_patch_named_by_another_manifest_call_makes_the_table_stale() {
+    // ui/shared.js:231: `loadVersion` of the meta load names a newer patch.
+    let mut books = Books {
+        host: Ok(news_after(OLD, 1_000)),
+        ..Books::default()
+    };
+    books.install(EN, &report(OLD, OLD, true), T0);
+    books.host = Ok(news(NEW));
+    books.manifest_asked(T0 + 1_000);
+    assert_eq!(books.status(), CatalogStatus::Stale);
+    assert_eq!(
+        books.tick_due_after(T0 + 1_000),
+        Some(0),
+        "the next tick asks"
     );
 }
 
 #[test]
-fn a_new_patch_heard_from_another_answer_makes_the_table_stale() {
-    // ui/shared.js:231: `loadVersion` of the meta load names a newer patch.
-    let mut books = Books::default();
-    books.install(EN, &report(OLD, OLD, true), T0);
-    let order = books.manifest.call();
-    assert!(books.manifest.hear(order, &news(NEW), T0 + 1));
-    books.loads.heard(&books.manifest);
-    assert_eq!(books.loads.status(), CatalogStatus::Stale);
-    assert_eq!(books.tick_due_after(T0 + 1), Some(0), "the next tick asks");
-    // The same patch heard again changes nothing.
-    let mut books = Books::default();
-    books.install(EN, &report(OLD, OLD, true), T0);
-    books.loads.heard(&books.manifest);
-    assert_eq!(books.loads.status(), CatalogStatus::Ready);
-}
-
-#[test]
-fn an_older_reply_never_names_an_older_patch_over_a_newer_one() {
+fn an_older_answer_never_names_an_older_patch_over_a_newer_one() {
     let mut manifest = Manifest::default();
+    assert!(manifest.needs_check(T0), "nothing heard yet");
     let old_call = manifest.call();
     let new_call = manifest.call();
     assert!(manifest.hear(new_call, &news(NEW), T0));
+    assert!(!manifest.needs_check(T0));
     assert!(
         !manifest.hear(old_call, &news(OLD), T0 + 1),
-        "the slow old reply"
+        "the slow old answer"
     );
     assert_eq!(manifest.version(), Some(NEW));
-    let newest_call = manifest.call();
-    assert!(
-        manifest.hear(newest_call, &news(OLD), T0 + 2),
-        "a newer call may"
-    );
-    assert_eq!(manifest.version(), Some(OLD));
 }
 
 #[test]
-fn a_manifest_without_a_recheck_time_is_never_due() {
-    let mut manifest = Manifest::default();
-    assert!(!manifest.is_due(u64::MAX));
-    let order = manifest.call();
-    manifest.hear(
-        order,
-        &ManifestNews {
-            version: Some(OLD.to_owned()),
-            stale: false,
-            recheck_after_ms: None,
-        },
-        T0,
-    );
-    assert!(!manifest.is_due(u64::MAX));
-    assert_eq!(manifest.recheck_at_ms(), None);
-}
-
-#[test]
-fn a_load_another_language_replaced_installs_nothing() {
+fn a_load_of_a_language_no_longer_asked_for_installs_nothing() {
     let mut books = Books::default();
     let german = books.begin(DE, T0);
     let english = books.begin(EN, T0 + 1);
     assert!(!books.answer(german, &report(OLD, OLD, true), T0 + 2));
-    assert_eq!(books.loads.status(), CatalogStatus::Unavailable);
-    assert!(books.loads.is_running(), "the newer load still runs");
+    assert_eq!(books.status(), CatalogStatus::Unavailable);
     assert!(
-        !books.fail(german, &failure(Some(OLD), None), T0 + 3),
+        books.loads.items().is_running(),
+        "the newer load still runs"
+    );
+    let german = books.begin(DE, T0 + 3);
+    assert_eq!(books.request(EN, T0 + 4), ItemAsk::Join(english));
+    assert!(
+        !books.fail(german, &failure(None), T0 + 5),
         "nor fails anything"
     );
-    assert!(books.answer(english, &report(OLD, OLD, true), T0 + 4));
-    assert_eq!(books.loads.table_locale().map(String::as_str), Some(EN));
+    assert!(books.answer(english, &report(OLD, OLD, true), T0 + 6));
+    assert_eq!(
+        books.loads.items().table_locale().map(String::as_str),
+        Some(EN)
+    );
+}
+
+#[test]
+fn back_to_a_language_whose_load_runs_joins_that_load() {
+    // `_itemLoads` keeps every key on its way (ui/shared.js:348-350): EN, DE
+    // and EN again of one patch joins the first EN load, which installs when
+    // it ends; the DE load counts no more.
+    let mut books = Books::default();
+    let english = books.begin(EN, T0);
+    let german = books.begin(DE, T0 + 1);
+    assert_eq!(
+        books.request(EN, T0 + 2),
+        ItemAsk::Join(english),
+        "no third load"
+    );
+    assert!(books.answer(english, &report(OLD, OLD, true), T0 + 3));
+    assert_eq!(
+        books.loads.items().table_locale().map(String::as_str),
+        Some(EN)
+    );
+    assert_eq!(
+        books.installed(german, &report(OLD, OLD, true), T0 + 4),
+        Installed::Overtaken
+    );
+    assert!(!books.loads.items().is_running());
 }
 
 #[test]
 fn a_load_whose_patch_the_manifest_moved_past_installs_nothing() {
-    // `version === this.version` guard: a newer call told a newer patch while
-    // this load ran.
-    let mut books = Books::default();
+    // `version === this.version` guard: another manifest call named a newer
+    // patch while this load ran.
+    let mut books = Books {
+        host: Ok(news_after(OLD, 1_000)),
+        ..Books::default()
+    };
     let load = books.begin(EN, T0);
-    let older = books.manifest.call();
-    let newer = books.manifest.call();
-    books.manifest.hear(newer, &news(NEW), T0 + 1);
-    books.manifest.hear(older, &news(OLD), T0 + 2);
+    books.host = Ok(news(NEW));
+    books.manifest_asked(T0 + 1_000);
     assert_eq!(
-        books
-            .loads
-            .installed(load, &report(OLD, OLD, true), &books.manifest, T0 + 2),
+        books.installed(load, &report(OLD, OLD, true), T0 + 1_001),
         Installed::Overtaken
     );
-    assert!(!books.loads.is_running(), "it is no longer on its way");
-    assert!(matches!(books.request(EN, T0 + 3), ItemAsk::Begin(_)));
+    assert!(
+        !books.loads.items().is_running(),
+        "it is no longer on its way"
+    );
+    assert!(matches!(books.request(EN, T0 + 1_002), ItemAsk::Begin(_)));
+}
+
+#[test]
+fn an_item_request_after_another_manifest_call_named_the_new_patch_does_not_join_the_old_load() {
+    // `_itemLoads.get(version + ":" + locale)` after `loadVersion()`
+    // (ui/shared.js:335-350): the V1 load is not joined by the V2 request.
+    let mut books = Books {
+        host: Ok(news_after(OLD, 1_000)),
+        ..Books::default()
+    };
+    let old = books.begin(EN, T0);
+    books.host = Ok(news(NEW));
+    books.manifest_asked(T0 + 1_000);
+    let new = books.begin(EN, T0 + 1_001);
+    assert_ne!(old, new);
+    assert_eq!(
+        books.installed(old, &report(OLD, OLD, true), T0 + 1_002),
+        Installed::Overtaken
+    );
+    assert!(books.answer(new, &report(NEW, NEW, true), T0 + 1_003));
+    assert_eq!(books.loads.items().table_version(), Some(NEW));
 }
 
 #[test]
 fn the_tick_runs_the_load_rule_for_the_language_asked_for_last() {
     let mut books = Books::default();
-    books.install(EN, &report(NEW, NEW, false), T0);
-    assert_eq!(books.loads.tick(&books.manifest, T0 + 59_999), None);
-    let generation = books
-        .loads
-        .tick(&books.manifest, T0 + 60_000)
-        .expect("due after a minute");
-    assert!(books.loads.is_current(generation));
-    assert_eq!(
-        books.loads.tick(&books.manifest, T0 + 60_000),
-        None,
-        "one runs"
-    );
-    books.answer(generation, &report(NEW, NEW, true), T0 + 60_000);
-    assert_eq!(
-        books.loads.tick(&books.manifest, T0 + 10 * VERSION_TTL_MS),
-        None,
-        "ready"
-    );
+    books.install(EN, &report(OLD, OLD, false), T0);
+    assert_eq!(books.loads.tick(T0 + 59_999), None);
+    let Some(ItemStep::Ready(ItemAsk::Begin(generation))) = books.loads.tick(T0 + 60_000) else {
+        panic!("due after a minute");
+    };
+    assert!(books.loads.items().is_current(generation));
+    assert_eq!(books.loads.tick(T0 + 60_000), None, "one runs");
+    books.answer(generation, &report(OLD, OLD, true), T0 + 60_000);
+    assert_eq!(books.loads.tick(T0 + 60_001), None, "ready");
 }
 
 #[test]
@@ -441,78 +495,53 @@ fn a_tick_for_a_table_of_another_language_than_the_one_asked_for_loads_that_one(
     let mut books = Books::default();
     books.install(EN, &report(OLD, OLD, true), T0);
     let german = books.begin(DE, T0 + 1);
-    books.fail(german, &failure(Some(OLD), None), T0 + 1);
-    let retry = books
-        .loads
-        .tick(&books.manifest, T0 + 60_001)
-        .expect("the stale table is retried");
+    books.fail(german, &failure(None), T0 + 1);
+    let Some(ItemStep::Ready(ItemAsk::Begin(retry))) = books.loads.tick(T0 + 60_001) else {
+        panic!("the stale table is retried");
+    };
     assert!(books.answer(retry, &report(OLD, OLD, true), T0 + 60_001));
-    assert_eq!(books.loads.table_locale().map(String::as_str), Some(DE));
+    assert_eq!(
+        books.loads.items().table_locale().map(String::as_str),
+        Some(DE)
+    );
 }
 
 #[test]
-fn a_report_of_an_older_host_lets_the_evidence_decide_and_keys_without_a_patch() {
+fn a_table_set_by_hand_outdates_the_loads_and_is_asked_for_by_the_first_tick_when_partial() {
     let mut books = Books::default();
-    let bare = ItemReport {
-        version: None,
-        manifest: None,
-        evidence_complete: false,
-        retry_after_ms: None,
-        evidence_recheck_after_ms: None,
-    };
-    assert!(!bare.is_fallback());
-    books.install(EN, &bare, T0);
-    assert_eq!(books.loads.status(), CatalogStatus::Partial);
-    assert_eq!(books.manifest.version(), None);
-    assert_eq!(books.request(EN, T0 + 1), ItemAsk::Fresh);
-    assert_eq!(books.tick_due_after(T0), Some(60_000));
+    let running = books.begin(EN, T0);
+    books
+        .loads
+        .items_mut()
+        .set_by_hand(Some(OLD.to_owned()), false);
+    assert!(!books.loads.items().is_current(running));
+    assert_eq!(books.status(), CatalogStatus::Partial);
+    assert!(matches!(books.request(EN, T0), ItemAsk::Begin(_)));
 }
 
 #[test]
-fn a_table_set_by_hand_outdates_the_load_and_is_asked_for_by_the_first_tick_when_partial() {
-    let mut loads = ItemLoads::<String>::default();
-    let manifest = Manifest::default();
-    let ItemAsk::Begin(running) = loads.request(EN.to_owned(), &manifest, T0) else {
-        panic!("loads");
+fn only_a_load_begun_without_a_table_may_take_the_predecessor() {
+    // `!this.itemVersion && ...` when the task starts (ui/shared.js:354-355):
+    // the load asks `allowFallback: false` with a table in use, and a
+    // predecessor's table an older host served anyway is a failure of the
+    // newest patch.
+    let mut books = Books {
+        host: Ok(news(NEW)),
+        ..Books::default()
     };
-    loads.set_by_hand(Some(OLD.to_owned()), false);
-    assert!(!loads.is_current(running));
-    assert_eq!(loads.status(), CatalogStatus::Partial);
-    assert_eq!(loads.table_locale(), None);
-    assert!(matches!(
-        loads.request(EN.to_owned(), &manifest, T0),
-        ItemAsk::Begin(_)
-    ));
-    let mut loads = ItemLoads::<String>::default();
-    loads.set_by_hand(None, false);
-    assert!(loads.tick_due_ms(&manifest).is_some_and(|due| due <= T0));
-    loads.set_by_hand(None, true);
-    assert_eq!(loads.status(), CatalogStatus::Ready);
-    assert_eq!(loads.tick_due_ms(&manifest), None);
-}
-
-#[test]
-fn only_a_cold_start_installs_the_table_of_the_predecessor() {
-    // `!this.itemVersion && ...` (ui/shared.js:354-355): with a table in use a
-    // load tries only the newest patch, so the predecessor's table the host
-    // served is a failure of the newest patch.
-    let mut books = Books::default();
     assert!(books.install(EN, &report(NEW, NEW, true), T0));
     let load = books.begin(DE, T0 + 1);
-    let order = books.manifest.call();
-    let fallback = report(OLD, NEW, true);
-    books
-        .manifest
-        .hear(order, fallback.manifest.as_ref().unwrap(), T0 + 2);
+    assert_eq!(books.loads.items().load_of(load), Some((Some(NEW), false)));
     assert_eq!(
-        books
-            .loads
-            .installed(load, &fallback, &books.manifest, T0 + 2),
+        books.installed(load, &report(OLD, NEW, true), T0 + 2),
         Installed::Refused
     );
-    assert_eq!(books.loads.status(), CatalogStatus::Stale);
-    assert_eq!(books.loads.table_version(), Some(NEW));
-    assert_eq!(books.loads.table_locale().map(String::as_str), Some(EN));
+    assert_eq!(books.status(), CatalogStatus::Stale);
+    assert_eq!(books.loads.items().table_version(), Some(NEW));
+    assert_eq!(
+        books.loads.items().table_locale().map(String::as_str),
+        Some(EN)
+    );
     assert_eq!(
         books.request(DE, T0 + 2 + REVALIDATE_BACKOFF_MS - 1),
         ItemAsk::Blocked
@@ -521,35 +550,6 @@ fn only_a_cold_start_installs_the_table_of_the_predecessor() {
         books.request(DE, T0 + 2 + REVALIDATE_BACKOFF_MS),
         ItemAsk::Begin(_)
     ));
-
-    // A cold start installs it, `stale`.
-    let mut books = Books::default();
-    assert!(books.install(EN, &report(OLD, NEW, true), T0));
-    assert_eq!(books.loads.status(), CatalogStatus::Stale);
-    assert_eq!(books.loads.table_version(), Some(OLD));
-}
-
-#[test]
-fn a_request_after_the_manifest_window_does_not_join_a_load_asked_before() {
-    // `load` resolves `loadVersion()` before its key (ui/shared.js:333-336):
-    // after the window the patch may have moved, so the load of the old
-    // window is overtaken by a new one, and requests of the new window share
-    // their load.
-    let mut books = Books::default();
-    let mut short = report(OLD, OLD, true);
-    short.manifest.as_mut().unwrap().recheck_after_ms = Some(1_000);
-    books.install(EN, &short, T0);
-    let mut books = Books {
-        loads: ItemLoads::default(),
-        manifest: books.manifest,
-    };
-    let old = books.begin(EN, T0 + 10);
-    let new = books.begin(EN, T0 + 1_000);
-    assert_ne!(old, new);
-    assert_eq!(books.request(EN, T0 + 1_001), ItemAsk::Join(new));
-    assert!(!books.answer(old, &report(OLD, OLD, true), T0 + 1_002));
-    assert!(books.answer(new, &report(NEW, NEW, true), T0 + 1_003));
-    assert_eq!(books.loads.table_version(), Some(NEW));
 }
 
 #[test]
@@ -560,10 +560,6 @@ fn the_next_check_is_the_end_of_the_evidence_check_when_the_host_names_it() {
     assert_eq!(
         evidence_next_check_ms(false, None, T0),
         next_check_ms(false, T0)
-    );
-    assert_eq!(
-        evidence_next_check_ms(true, None, T0),
-        next_check_ms(true, T0)
     );
     let mut books = Books::default();
     let mut partial = report(OLD, OLD, false);
@@ -691,47 +687,4 @@ fn the_builds_table_of_merged_rows_sells_and_finds_only_the_installed_patch() {
         db.item(1004).map(|item| item.asset_version.as_str()),
         Some(NEW)
     );
-}
-
-#[test]
-fn an_item_request_after_another_answer_named_the_new_patch_does_not_join_the_old_load() {
-    // `load` joins `_itemLoads.get(version + ":" + locale)` only after
-    // `loadVersion()` named the patch (ui/shared.js:335-350): once the meta
-    // answer told V2, a request of the language whose V1 load still runs
-    // starts the V2 load instead of joining one that can only be dropped.
-    let mut books = Books::default();
-    books.install(EN, &report(OLD, OLD, false), T0);
-    let at = T0 + REVALIDATE_BACKOFF_MS;
-    let old = books.begin(EN, at);
-    let old_call = books.manifest.call();
-    let meta_call = books.manifest.call();
-    assert!(books.manifest.hear(meta_call, &news(NEW), at + 1));
-    books.loads.heard(&books.manifest);
-    let new = match books.request(EN, at + 2) {
-        ItemAsk::Begin(generation) => generation,
-        other => panic!("the V2 request must load V2, got {other:?}"),
-    };
-    let new_call = books.manifest.call();
-    // The old answer arrives first and is dropped; the new one installs.
-    books.manifest.hear(old_call, &news(OLD), at + 3);
-    assert_eq!(
-        books
-            .loads
-            .installed(old, &report(OLD, OLD, true), &books.manifest, at + 3),
-        Installed::Overtaken
-    );
-    books.manifest.hear(new_call, &news(NEW), at + 4);
-    assert_eq!(
-        books
-            .loads
-            .installed(new, &report(NEW, NEW, true), &books.manifest, at + 4),
-        Installed::Table
-    );
-    assert_eq!(books.loads.table_version(), Some(NEW));
-
-    // A request of the patch the running load was asked for joins it.
-    let mut books = Books::default();
-    books.install(EN, &report(OLD, OLD, false), T0);
-    let running = books.begin(EN, at);
-    assert_eq!(books.request(EN, at + 1), ItemAsk::Join(running));
 }

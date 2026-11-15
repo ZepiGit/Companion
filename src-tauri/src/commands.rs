@@ -568,6 +568,7 @@ pub async fn get_item_db(
     locale: Option<String>,
     with_status: Option<bool>,
     allow_fallback: Option<bool>,
+    version: Option<String>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -578,6 +579,7 @@ pub async fn get_item_db(
         std::time::Instant::now,
         with_status == Some(true),
         allow_fallback != Some(false),
+        version.as_deref(),
     )
     .await
 }
@@ -590,6 +592,7 @@ pub async fn get_static_meta(
     locale: Option<String>,
     with_status: Option<bool>,
     allow_fallback: Option<bool>,
+    version: Option<String>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -600,8 +603,19 @@ pub async fn get_static_meta(
         std::time::Instant::now,
         with_status == Some(true),
         allow_fallback != Some(false),
+        version.as_deref(),
     )
     .await
+}
+
+/// `LolData.loadVersion()`: the newest patch of the Data Dragon manifest, its
+/// state and when it is checked again (`companion_ipc::payloads::catalog`).
+/// App and overlay ask it before a catalog load and name the patch to load
+/// (`version`), as `load` and `loadMeta` await it before they build their
+/// key.
+#[tauri::command]
+pub async fn get_data_dragon_version() -> Result<Value, String> {
+    static_data::manifest_answer(http(), std::time::Instant::now).await
 }
 
 /// Image bytes for an allowlisted https URL, standard base64. A foreign host

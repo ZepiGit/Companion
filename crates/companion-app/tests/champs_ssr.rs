@@ -149,9 +149,10 @@ fn ssr_renders_the_customize_switches_hidden() {
     let html = render(|| rsx! { App {} });
     assert!(html.contains(r#"id="champs-customize-btn""#));
     assert!(html.contains(r#"aria-expanded="false""#));
-    // Other tabs render switches of their own: the customize grid is the one
-    // that carries `data-elem`.
-    assert_eq!(count(&html, r#"data-elem=""#), 8);
+    // Other tabs render switches of their own, and the sections of the
+    // champion page carry `data-elem` too: the customize grid holds the
+    // switches that do.
+    assert_eq!(count(&html, r#"role="switch" data-elem=""#), 8);
     for elem in [
         "runes",
         "spells",
@@ -901,11 +902,19 @@ fn ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_faile
                     tier.apply(seq, Ok(payload));
                     // The language switch reloads the meta, and that load fails.
                     let mut data = state.data.static_data.state;
+                    data.write().manifest_told(
+                        companion_core::item_status::ManifestNews {
+                            version: Some("16.18.1".to_owned()),
+                            stale: false,
+                            recheck_after_ms: Some(21_600_000),
+                        },
+                        0,
+                    );
                     let chain = data
                         .write()
                         .start("de_DE", 0)
                         .meta
-                        .began
+                        .began()
                         .expect("a meta load of its own");
                     if failed {
                         data.write()

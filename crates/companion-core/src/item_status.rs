@@ -6,17 +6,13 @@
 //! checked again (`_itemNextCheck`), how long a failure blocks its key
 //! (`_itemFailedKey`, `_itemFailedUntil`), and when a tick asks the host again.
 //!
-//! The host resolves the manifest, so the patch of a load is known when its
-//! reply arrives, not when it starts as in `loadVersion`. What the replies tell
-//! about the manifest is kept in [`Manifest`]: the patch of the newest call
-//! that answered, whether its recheck failed, and when the host checks it
-//! again. While that time is due, no request is answered from what is known
-//! (fresh table, failure lock): the host may name a new patch, and only a load
-//! asks it, the way every `load` runs `loadVersion` first.
+//! Every `load` runs `loadVersion()` first; the caller does the same with the
+//! host's manifest call (`get_data_dragon_version`) and keeps what it said in
+//! [`Manifest`]: the patch, whether its recheck failed, and when the host
+//! checks it again. [`ItemLoads`] then takes the request with the manifest
+//! known (`companion_core::catalog_loads` runs both steps in order).
 //!
-//! The caller owns the clock (milliseconds), the host and the table; a host
-//! that reports nothing about the manifest (an older one) leaves the keys
-//! without a patch, and the evidence of the table alone decides its status.
+//! The caller owns the clock (milliseconds), the host and the table.
 
 use crate::items::ItemDb;
 
@@ -164,8 +160,7 @@ pub fn failed_until_ms(now_ms: u64, retry_after_ms: Option<u64>) -> u64 {
     now_ms.saturating_add(REVALIDATE_BACKOFF_MS.max(retry_after_ms.unwrap_or(0)))
 }
 
-/// What one reply of the host said about the manifest its call used (what
-/// `loadVersion` resolved for that call).
+/// What the host said about the manifest (what one `loadVersion` resolved).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManifestNews {
     /// The newest patch of the manifest; `None` when the manifest failed and
@@ -180,17 +175,16 @@ pub struct ManifestNews {
     pub recheck_after_ms: Option<u64>,
 }
 
-/// `LolData.version`, `versionStatus` and `_versionNextCheck` as the replies
-/// told them. Every call to the host takes an order number when it starts;
-/// only the reply of a call that started after the one heard last changes
-/// what is known, so a slow old reply never names an older patch over a newer
-/// one (the host's manifest only moves forward between the calls).
+/// `LolData.version`, `versionStatus` and `_versionNextCheck` as the
+/// manifest calls told them. Every call takes an order number when it starts;
+/// only the answer of a call that started after the one heard last changes
+/// what is known, so a slow old answer never names an older patch over a
+/// newer one (the host's manifest only moves forward between the calls).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     version: Option<String>,
     stale: bool,
-    /// `None` until a reply names a recheck time: then nothing is ever due
-    /// (an older host that reports no manifest).
+    /// `None` until an answer names a recheck time.
     recheck_at_ms: Option<u64>,
     heard_from: u64,
     calls: u64,
@@ -217,6 +211,13 @@ impl Manifest {
     /// so nothing known may answer such a request in place of the host.
     pub fn is_due(&self, now_ms: u64) -> bool {
         self.recheck_at_ms.is_some_and(|at| now_ms >= at)
+    }
+
+    /// Whether a load must ask the manifest at `now_ms` before it builds its
+    /// key: nothing was heard yet, or the window is over
+    /// (`Date.now() >= _versionNextCheck`).
+    pub fn needs_check(&self, now_ms: u64) -> bool {
+        self.heard_from == 0 || self.is_due(now_ms)
     }
 
     /// A new call to the host starts: its order number.
@@ -280,18 +281,30 @@ pub struct FailureReport {
     pub retry_after_ms: Option<u64>,
 }
 
-/// What a request for a language does.
+/// What a request for a language does once the manifest is known (the part
+/// of `load` after `await this.loadVersion()`, ui/shared.js:336-350).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemAsk {
-    /// The table of that language is fresh (ui/shared.js:339-343).
+    /// The table of that language and patch is fresh (ui/shared.js:339-343).
     Fresh,
-    /// That language failed and its block is on (ui/shared.js:344-347).
+    /// That key failed and its block is on (ui/shared.js:344-347).
     Blocked,
     /// The load with this generation, of that language and patch, runs
-    /// (`_itemLoads`): the request joins it.
+    /// (`_itemLoads.get(key)`): the request joins it.
     Join(u64),
     /// A new load starts, with this generation.
     Begin(u64),
+    /// Another language was asked for while the manifest was asked
+    /// (`if (locale !== this.requestedLocale()) return;`): nothing happens.
+    Overtaken,
+}
+
+/// The key of a load (`version + ":" + locale`): the patch the manifest
+/// named when the load was asked, and the language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Key<L> {
+    version: Option<String>,
+    locale: L,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -305,20 +318,18 @@ struct Table<L> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Failed<L> {
-    version: Option<String>,
-    locale: L,
+    key: Key<L>,
     until_ms: u64,
 }
 
-/// The load on its way and its key (`version + ":" + locale`): its language,
-/// the patch known when it was asked, and whether the manifest was due then,
-/// so its reply resolves the patch anew and the patch it was asked with is a
-/// guess.
+/// A load on its way (an entry of `_itemLoads`): its generation, its key, and
+/// whether it may take the manifest's predecessor (`!this.itemVersion` when
+/// the task started, ui/shared.js:354-355).
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Running<L> {
-    locale: L,
-    version: Option<String>,
-    due: bool,
+struct InFlight<L> {
+    generation: u64,
+    key: Key<L>,
+    cold: bool,
 }
 
 /// What an item reply did to the table in use.
@@ -326,9 +337,10 @@ struct Running<L> {
 pub enum Installed {
     /// Its table is the one in use now.
     Table,
-    /// A table of the manifest's predecessor while a table is in use: only a
-    /// cold start falls back (`!this.itemVersion`, ui/shared.js:354-355), so
-    /// it counts as a failure of the newest patch, the table in use stays and
+    /// A table of the manifest's predecessor from a load that was not allowed
+    /// to fall back (an older host that ignores `allowFallback`): only a cold
+    /// start falls back (`!this.itemVersion`, ui/shared.js:354-355), so it
+    /// counts as a failure of the newest patch, the table in use stays and
     /// turns `Stale`, and the newest key is blocked.
     Refused,
     /// The load no longer counts; nothing changed.
@@ -342,15 +354,20 @@ impl Installed {
     }
 }
 
-/// The item loads of one window: the table in use, its status and times, the
-/// language asked for last and the load on its way. `L` is the caller's
-/// language value (the host's own default included). Every load takes a
-/// generation when it starts and counts only while it is the newest.
+/// The item loads of one window, after `LolData.load`: the table in use, its
+/// status and times, the language asked for last (`requestedLocale()`), the
+/// key asked for last (`_itemDesiredKey`), the block after a failure and the
+/// loads on their way by key (`_itemLoads`). `L` is the caller's language
+/// value (the host's own default included). Every load takes a generation
+/// when it starts; it counts when it ends while its key is the one asked for
+/// last, its language the requested one and its patch the newest known
+/// (ui/shared.js:371), whichever loads started since.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemLoads<L> {
     generation: u64,
-    desired: Option<L>,
-    running: Option<Running<L>>,
+    requested: Option<L>,
+    desired: Option<Key<L>>,
+    in_flight: Vec<InFlight<L>>,
     table: Option<Table<L>>,
     status: CatalogStatus,
     next_check_ms: u64,
@@ -361,8 +378,9 @@ impl<L> Default for ItemLoads<L> {
     fn default() -> Self {
         Self {
             generation: 0,
+            requested: None,
             desired: None,
-            running: None,
+            in_flight: Vec::new(),
             table: None,
             status: CatalogStatus::Unavailable,
             next_check_ms: 0,
@@ -396,48 +414,70 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         self.table.as_ref()?.locale.as_ref()
     }
 
-    /// The language asked for last.
-    pub fn desired(&self) -> Option<&L> {
-        self.desired.as_ref()
+    /// The language asked for last (`requestedLocale()`).
+    pub fn requested(&self) -> Option<&L> {
+        self.requested.as_ref()
+    }
+
+    /// How many loads are on their way (`_itemLoads.size`).
+    pub fn loads_in_flight(&self) -> usize {
+        self.in_flight.len()
     }
 
     /// Whether a load is on its way.
     pub fn is_running(&self) -> bool {
-        self.running.is_some()
+        !self.in_flight.is_empty()
     }
 
-    /// Whether `generation` is the newest load and still on its way.
+    /// Whether the load `generation` is still on its way.
     pub fn is_current(&self, generation: u64) -> bool {
-        self.running.is_some() && generation == self.generation
+        self.in_flight
+            .iter()
+            .any(|load| load.generation == generation)
     }
 
-    /// `LolData.load()` for `locale` at `now_ms` (ui/shared.js:336-350): the
-    /// language becomes the one asked for, a load of another language on its
-    /// way no longer counts, and the request is answered by a fresh table of
-    /// that language, by the block after its failure, by the load of it on its
-    /// way, or by a new load. While the manifest is due the host is asked
-    /// whatever is known: it may name a new patch, the way `load` resolves
-    /// `loadVersion()` before it builds its key (ui/shared.js:333-336). A
-    /// running load is joined only under the key the request is made with
-    /// (`_itemLoads.get(version + ":" + locale)`): the same language and
-    /// patch, and, while the manifest is due, only a load asked while it was
-    /// due as well; any other running load is overtaken by a new one, so a
-    /// request after another answer named a new patch loads that patch.
+    /// The patch the load `generation` asks for and whether it may take the
+    /// manifest's predecessor, while it is on its way.
+    pub fn load_of(&self, generation: u64) -> Option<(Option<&str>, bool)> {
+        self.in_flight
+            .iter()
+            .find(|load| load.generation == generation)
+            .map(|load| (load.key.version.as_deref(), load.cold))
+    }
+
+    /// A `load()` for `locale` starts (`const locale =
+    /// this.requestedLocale()`): it is the language asked for now, before the
+    /// manifest is asked.
+    pub fn note_requested(&mut self, locale: L) {
+        self.requested = Some(locale);
+    }
+
+    /// `LolData.load()` for `locale` at `now_ms` with the manifest known:
+    /// [`note_requested`](Self::note_requested), then
+    /// [`resolve`](Self::resolve).
     pub fn request(&mut self, locale: L, manifest: &Manifest, now_ms: u64) -> ItemAsk {
-        self.desired = Some(locale.clone());
-        let due = manifest.is_due(now_ms);
-        if self.running.as_ref().is_some_and(|running| {
-            running.locale != locale
-                || running.version.as_deref() != manifest.version()
-                || (due && !running.due)
-        }) {
-            self.outdate();
+        self.note_requested(locale.clone());
+        self.resolve(locale, manifest, now_ms)
+    }
+
+    /// The part of `load()` for `locale` after `loadVersion()` named
+    /// `manifest` (ui/shared.js:336-350): a request whose language is no
+    /// longer the requested one does nothing; else its key is the one asked
+    /// for, and it is answered by a fresh table of that key, by the block
+    /// after its failure, by the load of that key on its way, or by a new load
+    /// of it, which may take the predecessor only without a table in use.
+    pub fn resolve(&mut self, locale: L, manifest: &Manifest, now_ms: u64) -> ItemAsk {
+        if self.requested.as_ref() != Some(&locale) {
+            return ItemAsk::Overtaken;
         }
-        let known = !due;
-        if known && now_ms < self.next_check_ms {
+        let key = Key {
+            version: manifest.version().map(str::to_owned),
+            locale,
+        };
+        self.desired = Some(key.clone());
+        if now_ms < self.next_check_ms {
             if let Some(table) = self.table.as_ref().filter(|table| {
-                table.locale.as_ref() == Some(&locale)
-                    && table.version.as_deref() == manifest.version()
+                table.locale.as_ref() == Some(&key.locale) && table.version == key.version
             }) {
                 self.status = if manifest.is_stale() {
                     CatalogStatus::Stale
@@ -449,34 +489,51 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
                 return ItemAsk::Fresh;
             }
         }
-        if known && self.blocks(&locale, manifest, now_ms) {
+        if self
+            .failed
+            .as_ref()
+            .is_some_and(|failed| failed.key == key && now_ms < failed.until_ms)
+        {
             return ItemAsk::Blocked;
         }
-        if self.running.is_some() {
-            return ItemAsk::Join(self.generation);
+        if let Some(load) = self.in_flight.iter().find(|load| load.key == key) {
+            return ItemAsk::Join(load.generation);
         }
-        let version = manifest.version().map(str::to_owned);
-        ItemAsk::Begin(self.begin(locale, version, due))
+        self.generation += 1;
+        self.in_flight.push(InFlight {
+            generation: self.generation,
+            key,
+            cold: self.table.is_none(),
+        });
+        ItemAsk::Begin(self.generation)
     }
 
-    /// The live tick of ui/overlay.js:753-761 at `now_ms`: when the table
-    /// needs evidence, no load is on its way and the time is up (the
+    /// `loadVersion()` threw for the `load()` of `locale` at `now_ms`: no
+    /// manifest is known (ui/shared.js:388-394). Unless another language was
+    /// asked for meanwhile, the key of the patch known (none) is blocked for
+    /// the backoff or the server's longer wait, and the table in use turns
+    /// `Stale`, or the catalog is `Unavailable`. `false` when nothing changed.
+    pub fn manifest_failed(
+        &mut self,
+        locale: L,
+        retry_after_ms: Option<u64>,
+        manifest: &Manifest,
+        now_ms: u64,
+    ) -> bool {
+        if self.requested.as_ref() != Some(&locale) {
+            return false;
+        }
+        self.block(locale, retry_after_ms, manifest, now_ms);
+        true
+    }
+
+    /// Whether the live tick of ui/overlay.js:753-761 asks at `now_ms`: the
+    /// table needs evidence, no load is on its way and the time is up (the
     /// manifest's recheck while its patch is unknown or stale, the next check
     /// of a table that is not stale, the block of the language asked for
-    /// last), the tick runs `LolData.load()` for that language. The generation
-    /// of the load it starts, if any.
-    pub fn tick(&mut self, manifest: &Manifest, now_ms: u64) -> Option<u64>
-    where
-        L: Default,
-    {
-        if self.running.is_some() || now_ms < self.tick_due_ms(manifest)? {
-            return None;
-        }
-        let locale = self.desired.clone().unwrap_or_default();
-        match self.request(locale, manifest, now_ms) {
-            ItemAsk::Begin(generation) => Some(generation),
-            _ => None,
-        }
+    /// last). The tick then runs `LolData.load()` for the requested language.
+    pub fn tick_due(&self, manifest: &Manifest, now_ms: u64) -> bool {
+        self.in_flight.is_empty() && self.tick_due_ms(manifest).is_some_and(|due| now_ms >= due)
     }
 
     /// When a live tick asks again (`Math.max(nextAttempt, ...)` of
@@ -501,20 +558,20 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             .failed
             .as_ref()
             .filter(|failed| {
-                failed.version.as_deref() == manifest.version()
-                    && self.desired.as_ref() == Some(&failed.locale)
+                failed.key.version.as_deref() == manifest.version()
+                    && self.requested.as_ref() == Some(&failed.key.locale)
             })
             .map_or(0, |failed| failed.until_ms);
         Some(manifest_due.max(next_check).max(failed))
     }
 
     /// The load `generation` answered with a table at `now_ms` with `report`
-    /// (ui/shared.js:372-382), `manifest` being what is known once its reply
-    /// was heard. [`Installed::Overtaken`] when the load no longer counts: a
-    /// newer one started, or the manifest moved past the patch it asked for
-    /// (`version === this.version` guard); then nothing changes but that it
-    /// is no longer on its way. A table of the manifest's predecessor installs
-    /// only on a cold start; with a table in use it is
+    /// (ui/shared.js:371-382), `manifest` being what is known now. It counts
+    /// while its key is the one asked for last, its language the requested
+    /// one and its patch the newest known; else [`Installed::Overtaken`], and
+    /// nothing changes but that it is no longer on its way. A table of another
+    /// patch than its key's is the predecessor's: `stale`, its key blocked;
+    /// from a load that was not allowed to fall back it is
     /// [`Installed::Refused`], a failure of the newest patch.
     pub fn installed(
         &mut self,
@@ -523,28 +580,29 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         manifest: &Manifest,
         now_ms: u64,
     ) -> Installed {
-        let Some(locale) = self.finish(generation, report.manifest.as_ref(), manifest) else {
+        let Some(load) = self.finish(generation) else {
             return Installed::Overtaken;
         };
-        let fallback = report.is_fallback();
-        let newest = || {
-            report
-                .manifest
-                .as_ref()
-                .and_then(|news| news.version.clone())
+        let counts = self.desired.as_ref() == Some(&load.key)
+            && self.requested.as_ref() == Some(&load.key.locale)
+            && load.key.version.as_deref() == manifest.version();
+        if !counts {
+            return Installed::Overtaken;
+        }
+        let fallback = match (&load.key.version, &report.version) {
+            (Some(asked), Some(loaded)) => asked != loaded,
+            _ => report.is_fallback(),
         };
-        if fallback && self.table.is_some() {
+        if fallback && !load.cold {
             // The catch of a warm load (ui/shared.js:388-394).
             self.failed = Some(Failed {
-                version: newest(),
-                locale,
+                key: load.key,
                 until_ms: failed_until_ms(now_ms, report.retry_after_ms),
             });
             self.status = CatalogStatus::Stale;
             return Installed::Refused;
         }
-        let stale = fallback || report.manifest.as_ref().is_some_and(|news| news.stale);
-        self.status = if stale {
+        self.status = if fallback || manifest.is_stale() {
             CatalogStatus::Stale
         } else if report.evidence_complete {
             CatalogStatus::Ready
@@ -557,22 +615,23 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             now_ms,
         );
         self.failed = fallback.then(|| Failed {
-            version: newest(),
-            locale: locale.clone(),
+            key: load.key.clone(),
             until_ms: failed_until_ms(now_ms, report.retry_after_ms),
         });
         self.table = Some(Table {
-            version: report.version.clone(),
-            locale: Some(locale),
+            version: report.version.clone().or(load.key.version),
+            locale: Some(load.key.locale),
             evidence_complete: report.evidence_complete,
         });
         Installed::Table
     }
 
-    /// The load `generation` failed at `now_ms` (ui/shared.js:388-394): its
-    /// key is blocked for the backoff (or the server's longer wait), the table
-    /// in use stays and turns `Stale`, or the catalog is `Unavailable`
-    /// without one. `false` when the load no longer counts.
+    /// The load `generation` failed at `now_ms` (the catch of ui/shared.js:
+    /// 387-394): unless another language was asked for meanwhile, or the
+    /// manifest moved past its patch, the key of the newest patch is blocked
+    /// for the backoff (or the server's longer wait), and the table in use
+    /// stays and turns `Stale`, or the catalog is `Unavailable` without one.
+    /// `false` when the load no longer counts.
     pub fn failed(
         &mut self,
         generation: u64,
@@ -580,20 +639,15 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         manifest: &Manifest,
         now_ms: u64,
     ) -> bool {
-        let Some(locale) = self.finish(generation, report.manifest.as_ref(), manifest) else {
+        let Some(load) = self.finish(generation) else {
             return false;
         };
-        self.failed = Some(Failed {
-            // `_itemFailedKey = this.version + ":" + locale`.
-            version: manifest.version().map(str::to_owned),
-            locale,
-            until_ms: failed_until_ms(now_ms, report.retry_after_ms),
-        });
-        self.status = if self.table.is_some() {
-            CatalogStatus::Stale
-        } else {
-            CatalogStatus::Unavailable
-        };
+        let counts = self.requested.as_ref() == Some(&load.key.locale)
+            && (load.key.version.is_none() || load.key.version.as_deref() == manifest.version());
+        if !counts {
+            return false;
+        }
+        self.block(load.key.locale, report.retry_after_ms, manifest, now_ms);
         true
     }
 
@@ -613,7 +667,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         }
     }
 
-    /// A table set by hand (tests and previews): the load on its way is
+    /// A table set by hand (tests and previews): the loads on their way are
     /// outdated, the next request loads even for the language asked for
     /// before, and no load time is known, so a partial table is asked for by
     /// the first tick.
@@ -634,44 +688,29 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         };
     }
 
-    fn blocks(&self, locale: &L, manifest: &Manifest, now_ms: u64) -> bool {
-        self.failed.as_ref().is_some_and(|failed| {
-            failed.locale == *locale
-                && failed.version.as_deref() == manifest.version()
-                && now_ms < failed.until_ms
-        })
-    }
-
-    fn begin(&mut self, locale: L, version: Option<String>, due: bool) -> u64 {
-        self.generation += 1;
-        self.running = Some(Running {
-            locale,
-            version,
-            due,
+    /// `_itemFailedKey = this.version + ":" + locale` with its end.
+    fn block(&mut self, locale: L, retry_after_ms: Option<u64>, manifest: &Manifest, now_ms: u64) {
+        self.failed = Some(Failed {
+            key: Key {
+                version: manifest.version().map(str::to_owned),
+                locale,
+            },
+            until_ms: failed_until_ms(now_ms, retry_after_ms),
         });
-        self.generation
+        self.status = if self.table.is_some() {
+            CatalogStatus::Stale
+        } else {
+            CatalogStatus::Unavailable
+        };
     }
 
-    /// The load on its way is no longer wanted: its answer installs nothing.
-    fn outdate(&mut self) {
-        self.generation += 1;
-        self.running = None;
-    }
-
-    /// Ends the load `generation` and hands back its language when it still
-    /// counts: it is the newest, and the patch its reply names is the newest
-    /// known.
-    fn finish(
-        &mut self,
-        generation: u64,
-        news: Option<&ManifestNews>,
-        manifest: &Manifest,
-    ) -> Option<L> {
-        if !self.is_current(generation) {
-            return None;
-        }
-        let locale = self.running.take()?.locale;
-        let overtaken = news.is_some_and(|news| news.version.as_deref() != manifest.version());
-        (!overtaken).then_some(locale)
+    /// Ends the load `generation` (`_itemLoads.delete(key)`) and hands it
+    /// back, `None` when it is not on its way.
+    fn finish(&mut self, generation: u64) -> Option<InFlight<L>> {
+        let index = self
+            .in_flight
+            .iter()
+            .position(|load| load.generation == generation)?;
+        Some(self.in_flight.remove(index))
     }
 }

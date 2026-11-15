@@ -439,6 +439,8 @@ fn a_fully_bought_build_hides_the_panel() {
     // preview.spec.js:466 — `#panel` is hidden once the build is complete.
     let model = model_of(&scenario("ingame-full-build"), Lang::En);
     assert!(matches!(model.view, View::Hidden), "{:?}", model.view);
+    // The one hiding that empties the panel (overlay.js:397-401).
+    assert!(model.emptied);
 }
 
 #[test]
@@ -446,6 +448,15 @@ fn outside_a_game_the_panel_is_hidden() {
     // preview.spec.js:469 and overlay.js:358 — `!p.inGame`.
     let model = model_of(&scenario("overlay-hidden"), Lang::En);
     assert!(matches!(model.view, View::Hidden), "{:?}", model.view);
+    // Only hidden: `panel.hidden = true` keeps the children (:358-361).
+    assert!(!model.emptied);
+    let early = scenario("ingame-early");
+    let no_catalog = NextBuyModel::build(
+        early.live().map(|live| &live.value.raw),
+        None,
+        early.prefs(),
+    );
+    assert!(!no_catalog.emptied);
 }
 
 #[test]
@@ -1770,9 +1781,12 @@ fn a_dragged_panel_is_clamped_with_its_real_size_and_stays_on_screen() {
         saved["x"].as_f64().expect("x"),
         saved["y"].as_f64().expect("y"),
     );
+    // In move mode `min-width: 90px` replaces the plate's 320 px content
+    // minimum (ui/overlay.html:74-80): the box is as wide as its rows, 223 px
+    // in the page's measurement, and the clamp parks it flush with the edge.
     assert!(
-        x <= 1920.0 - 340.0,
-        "the plate is at least 340 px wide, but the drop left x = {x}"
+        (1920.0 - 224.0..=1920.0 - 222.0).contains(&x),
+        "the plate is about 223 px wide in move mode, but the drop left x = {x}"
     );
     assert!(x > 1500.0, "the drop is clamped, not thrown back: x = {x}");
     assert!(
@@ -1842,6 +1856,9 @@ impl companion_overlay::writes::WriteHost for SwitchingHost {
         _args: Value,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>> {
         let reply = match command {
+            "get_data_dragon_version" => {
+                manifest_like(&Ok(self.items.lock().expect("items").clone()))
+            }
             "get_item_db" => Ok(self.items.lock().expect("items").clone()),
             _ => Err("no champions here".to_owned()),
         };
@@ -1924,4 +1941,17 @@ fn after_the_recovery_the_panel_names_the_newest_patch_without_a_restart() {
             .is_none(),
         "the predecessor's table is gone from the panel"
     );
+}
+
+/// The answer of `get_data_dragon_version` of a host whose item answer is
+/// `items`: the manifest it names, else 16.18.1.
+fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
+    let named = items
+        .as_ref()
+        .ok()
+        .and_then(|reply| reply["manifestVersion"].as_str())
+        .unwrap_or("16.18.1");
+    Ok(serde_json::json!({
+        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+    }))
 }

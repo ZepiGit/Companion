@@ -1,5 +1,5 @@
 # 26 — Overlay-Shell: Zustand, Theme, Pipe-Anbindung
-Status: ready
+Status: resolved
 Blocked by: 19, 23, 08
 Phase: P3
 Type: task

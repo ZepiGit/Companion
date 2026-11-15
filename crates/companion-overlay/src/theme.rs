@@ -83,6 +83,169 @@ pub struct Theme {
     pub tier_mayhem: [Color32; 5],
     /// The minimap layer and its calibration tool.
     pub minimap: MinimapPalette,
+    /// The static jungle route: its list and its path on the minimap.
+    pub jungle_route: JungleRoutePalette,
+    /// The enemy jungler: its status card and the layer over the minimap.
+    pub jungler: JunglerPalette,
+}
+
+/// One level of the status card (`.ov-jungler--<level>`): its border, the
+/// vertical gradient that tints its top, and its chip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JunglerLevelPalette {
+    pub border: Color32,
+    /// `linear-gradient(top, bottom)`; the bottom is the card's own
+    /// background.
+    pub top: Color32,
+    pub bottom: Color32,
+    pub chip: Color32,
+    pub chip_border: Color32,
+}
+
+/// The colours of `ui/jungle-tracker.css` as the overlay document computes
+/// them (`tests/golden/overlay_theme.json`, the `jungler.*` elements): the
+/// plate, the card in each level, the strip, the notes and the layer's tag and
+/// respawn chip. Levels that name a theme colour (`var(--warn)`) carry its
+/// value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JunglerPalette {
+    /// `#jungler`'s border; the plate itself is [`Theme::plate`].
+    pub plate_border: Color32,
+    /// `.op-title` and the rule under it.
+    pub title: Color32,
+    pub title_rule: Color32,
+    /// `.ov-jungler__icon`'s border.
+    pub icon_border: Color32,
+    pub name: Color32,
+    /// `.ov-jungler__detail`, `.ov-jungler__none` and the estimate note.
+    pub detail: Color32,
+    pub none: Color32,
+    pub note: Color32,
+    /// `.ov-jungler__note--error`.
+    pub note_error: Color32,
+    /// `.gank-sighting`: its rule, its text and the age at its end.
+    pub strip_rule: Color32,
+    pub strip: Color32,
+    pub strip_ago: Color32,
+    pub warning: JunglerLevelPalette,
+    pub danger: JunglerLevelPalette,
+    pub info: JunglerLevelPalette,
+    pub safe: JunglerLevelPalette,
+    /// `.ov-jungler` without a level tint, and `--muted`'s text.
+    pub muted_border: Color32,
+    pub muted_background: Color32,
+    pub muted_text: Color32,
+    /// The glow of a danger card (`box-shadow` of its `::after`), at full
+    /// opacity of the animation.
+    pub glow: Color32,
+    /// The strip's pulse at its brightest, `rgba(245, 196, 81, .18)`.
+    pub strip_pulse: Color32,
+    /// `.ov-jungler-heatmap__tag` and `__respawn-chip`: fill and text.
+    pub heat_tag_fill: Color32,
+    pub heat_tag: Color32,
+    pub heat_chip_fill: Color32,
+    pub heat_chip: Color32,
+}
+
+impl JunglerPalette {
+    /// The values of ui/jungle-tracker.css.
+    pub fn overlay() -> Self {
+        let bottom = css_color("#0a0b0de6");
+        Self {
+            plate_border: css_color("#262626"),
+            title: css_color("#8c8c8c"),
+            title_rule: css_color("#1c1c1c"),
+            icon_border: css_color("#3a3a3a"),
+            name: css_color("#ffffff"),
+            detail: css_color("#a9a9a9"),
+            none: css_color("#a9a9a9"),
+            note: css_color("#a9a9a9"),
+            note_error: css_color("#f5c451"),
+            strip_rule: css_color("#262626"),
+            strip: css_color("#f5c451"),
+            strip_ago: css_color("#a9a9a9"),
+            warning: JunglerLevelPalette {
+                border: css_color("#f5c451"),
+                top: css_color("#ffb84d29"),
+                bottom,
+                chip: css_color("#f5c451"),
+                chip_border: css_color("#f5c451"),
+            },
+            danger: JunglerLevelPalette {
+                border: css_color("#ffb3b3"),
+                top: css_color("#ff3b472e"),
+                bottom,
+                chip: css_color("#ffb3b3"),
+                chip_border: css_color("#ffb3b3"),
+            },
+            info: JunglerLevelPalette {
+                border: css_color("#6e7bff"),
+                top: css_color("#38bdf81f"),
+                bottom,
+                chip: css_color("#9fd6ff"),
+                chip_border: css_color("#6e7bff"),
+            },
+            safe: JunglerLevelPalette {
+                border: css_color("#52e39c"),
+                top: css_color("#33e0a124"),
+                bottom,
+                chip: css_color("#52e39c"),
+                chip_border: css_color("#52e39c"),
+            },
+            muted_border: css_color("#2a2a2a"),
+            muted_background: bottom,
+            muted_text: css_color("#a9a9a9"),
+            glow: css_color("#ff3b4773"),
+            strip_pulse: css_color("#f5c4512e"),
+            heat_tag_fill: css_color("#0a0b0d99"),
+            heat_tag: css_color("#d0d0d0"),
+            heat_chip_fill: css_color("#0a0b0d8c"),
+            heat_chip: css_color("#f5c451"),
+        }
+    }
+}
+
+/// The colours of `ui/jungle-route.css` and of the shapes
+/// `ui/jungle-route.js` draws that are not theme tokens: plain hex values in
+/// the stylesheet and the two translucent tones of the path. The plate's
+/// border and rules are `--line` ([`Theme::line`]), the notice is `--warn`
+/// and the camp names are the plate's text colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JungleRoutePalette {
+    /// `.jungle-route__title`.
+    pub title: Color32,
+    /// `.jungle-route__static`.
+    pub static_line: Color32,
+    /// `.jungle-route__num`.
+    pub number: Color32,
+    /// `.jungle-route__time`.
+    pub time: Color32,
+    /// `.jungle-route__meta`.
+    pub meta: Color32,
+    /// The first target's line, dot and ring: `rgba(255,148,23,120/255)`.
+    pub first: Color32,
+    /// Every other line and dot: `rgba(255,255,255,120/255)`.
+    pub other: Color32,
+    /// `.jungle-route__digit` fill and its outline.
+    pub digit: Color32,
+    pub digit_outline: Color32,
+}
+
+impl JungleRoutePalette {
+    /// The values of ui/jungle-route.css and ui/jungle-route.js.
+    pub fn overlay() -> Self {
+        Self {
+            title: css_color("#fff"),
+            static_line: css_color("#c8c8c8"),
+            number: css_color("#fff"),
+            time: css_color("#c8c8c8"),
+            meta: css_color("#a9a9a9"),
+            first: Color32::from_rgba_unmultiplied(255, 148, 23, 120),
+            other: Color32::from_rgba_unmultiplied(255, 255, 255, 120),
+            digit: css_color("#fff"),
+            digit_outline: css_color("#000"),
+        }
+    }
 }
 
 /// The colours of the minimap layer and its calibration tool: the inline
@@ -191,6 +354,8 @@ impl Theme {
                 css_color("#ef5b52"),
             ],
             minimap: MinimapPalette::overlay(),
+            jungle_route: JungleRoutePalette::overlay(),
+            jungler: JunglerPalette::overlay(),
         }
     }
 

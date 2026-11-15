@@ -27,6 +27,7 @@ use super::teammates::TeammatesCard;
 use super::AssetsMemo;
 use crate::data::static_data::CatalogState;
 use crate::dom_tests::Page;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 /// What the test keeps of the page: the catalog signal and the app state.
@@ -128,8 +129,8 @@ fn profile_with_icon() -> ProfilePayload {
 }
 
 /// The hero of a profile whose icon id the test can change. A new profile
-/// render starts a fresh hero (`ProfileContent` is keyed by the render), which
-/// the key stands for here.
+/// render starts a fresh hero (`ProfileContent` is mounted under the render
+/// number), which the epoch stands for here.
 fn hero_over(initial: Assets) -> (Page, Catalog) {
     page_over(
         initial,
@@ -140,8 +141,8 @@ fn hero_over(initial: Assets) -> (Page, Catalog) {
             let mut data = profile_with_icon();
             data.profile_icon_id = Some(icon());
             rsx! {
-                for icon in [icon()] {
-                    Hero { key: "{icon}", data: data.clone(), lang: Lang::En }
+                Remount { epoch: icon(),
+                    Hero { data: data.clone(), lang: Lang::En }
                 }
             }
         },
@@ -674,8 +675,26 @@ fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload
         let chain = Rc::clone(&chain);
         move || {
             let mut data = app.data.static_data.state;
-            let open = data.write().start("de_DE", 0).meta;
-            chain.set(open.began.expect("a meta load of its own"));
+            let mut state = data.write();
+            // The manifest step of the reload: the patch stays.
+            let step = state.start("de_DE", 0).meta;
+            let companion_core::catalog_loads::MetaStep::Waiting { attempt, .. } = step else {
+                panic!("the first load asks the manifest");
+            };
+            state.manifest_told(
+                companion_core::item_status::ManifestNews {
+                    version: Some("16.1.1".to_owned()),
+                    stale: false,
+                    recheck_after_ms: Some(21_600_000),
+                },
+                0,
+            );
+            chain.set(
+                state
+                    .take_meta(attempt)
+                    .flatten()
+                    .expect("a meta load of its own"),
+            );
         }
     });
     // The summoner's icon arrives while the catalog reloads.
@@ -698,6 +717,32 @@ fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload
         count(&page.html(), "/cdn/16.1.1/img/profileicon/30.png"),
         1,
         "{}",
+        page.html()
+    );
+}
+
+/// The click listener of the match row: the second of the page, after the
+/// recap tile.
+const ROW_CLICK: usize = 1;
+
+#[test]
+fn a_new_selection_builds_its_rows_closed_and_a_late_catalog_leaves_them_open() {
+    // `matchesSection` builds the rows of a selection, closed; the row of the
+    // old selection that is open does not survive into the new one. A render
+    // that is not a new selection (the catalog arrives) keeps it open.
+    let (mut page, catalog) = history_page(versioned("16.1.1"));
+    page.click(ROW_CLICK);
+    assert!(page.html().contains(r#"aria-expanded="true""#));
+    replace_catalog(&mut page, &catalog, with_catalog("16.1.1"));
+    assert!(
+        page.html().contains(r#"aria-expanded="true""#),
+        "the same selection keeps its open row"
+    );
+    let app = handle_app(&catalog);
+    page.update(|| show_selection(&app, 2));
+    assert!(
+        !page.html().contains(r#"aria-expanded="true""#),
+        "a new selection is built closed: {}",
         page.html()
     );
 }

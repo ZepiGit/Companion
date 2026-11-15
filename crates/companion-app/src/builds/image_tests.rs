@@ -95,6 +95,8 @@ fn pro_page() -> Page {
                 now_ms: 1_700_000_000_000u64,
                 lang: companion_core::i18n::Lang::En,
                 assets: Shared(Rc::new(assets)),
+                detail_assets: move |_| Shared(Rc::new(Assets::from_catalogs(None, Some(meta())))),
+                generation: 0,
                 expanded: false,
                 open: None,
                 on_toggle: move |_: usize| {},
@@ -148,6 +150,137 @@ fn a_pro_row_item_that_fails_twice_hides_itself() {
     assert!(
         !html.contains("6653.png"),
         "the missing image carries no src: {html}"
+    );
+}
+
+/// A catalog whose keystone rune carries `name`.
+fn rune_catalog(name: &str) -> Assets {
+    let mut meta = meta();
+    meta.runes.insert(
+        8112,
+        companion_core::assets_url::RuneAsset {
+            icon: "perk-images/Styles/Domination/Electrocute/Electrocute.png".to_owned(),
+            name: name.to_owned(),
+            tree: Some(8100),
+        },
+    );
+    Assets::from_catalogs(None, Some(meta))
+}
+
+type Handles =
+    Rc<std::cell::Cell<Option<(Signal<Option<usize>>, Signal<Shared<Assets>>, Signal<u64>)>>>;
+
+/// One pro row with runes, its open row, the catalog of the moment and the
+/// list's generation all driven from outside. The rows are built with the
+/// catalog the page starts with.
+fn detail_page() -> (Page, Handles) {
+    let handles: Handles = Rc::default();
+    let matches: Vec<ProMatch> = serde_json::from_value::<ProBuildsResponse>(json!({
+        "matches": [{
+            "name": "Pro0",
+            "win": true,
+            "finalBuild": [6653],
+            "runes": { "primary": [8112], "secondary": [], "shards": [] },
+            "timestamp": 1_699_000_000_000u64,
+        }]
+    }))
+    .expect("the match parses")
+    .matches;
+    let page = Page::new({
+        let handles = handles.clone();
+        move || {
+            let open = use_signal(|| None);
+            let catalog = use_signal(|| Shared(Rc::new(rune_catalog("Electrocute"))));
+            let generation = use_signal(|| 0_u64);
+            let rows = use_hook(|| catalog.peek().clone());
+            handles.set(Some((open, catalog, generation)));
+            rsx! {
+                ProList {
+                    matches: matches.clone(),
+                    now_ms: 1_700_000_000_000u64,
+                    lang: companion_core::i18n::Lang::En,
+                    assets: rows.clone(),
+                    detail_assets: move |_| catalog.peek().clone(),
+                    generation: generation(),
+                    expanded: false,
+                    open: open(),
+                    on_toggle: move |_: usize| {},
+                    on_favorite: move |_: usize| {},
+                }
+            }
+        }
+    });
+    (page, handles)
+}
+
+/// The detail of a pro row is built on its first opening, with the catalog
+/// of that moment (`buildProDetail` reads `LolData` then), not with the one
+/// the rows were built with.
+#[test]
+fn a_pro_detail_takes_the_catalog_of_its_first_opening() {
+    let (mut page, handles) = detail_page();
+    let (mut open, mut catalog, _) = handles.get().expect("the page rendered");
+    assert!(
+        !page.html().contains("rune-icon"),
+        "no detail before the first opening"
+    );
+    page.update(|| catalog.set(Shared(Rc::new(rune_catalog("Renamed keystone")))));
+    page.update(|| open.set(Some(0)));
+    let html = page.html();
+    assert!(
+        img_tag(&html, "rune-icon keystone").contains(r#"title="Renamed keystone""#),
+        "the detail reads the catalog of its first opening: {html}"
+    );
+    // A later catalog does not rebuild a detail that exists.
+    page.update(|| open.set(None));
+    page.update(|| catalog.set(Shared(Rc::new(rune_catalog("Third name")))));
+    page.update(|| open.set(Some(0)));
+    assert!(img_tag(&page.html(), "rune-icon keystone").contains(r#"title="Renamed keystone""#));
+}
+
+/// Collapsing only hides the detail, like `row._collapse()`: its elements and
+/// what their images went through stay until the list is built anew.
+#[test]
+fn a_collapsed_pro_detail_keeps_its_elements_and_image_attempts() {
+    let (mut page, handles) = detail_page();
+    let (mut open, _, mut generation) = handles.get().expect("the page rendered");
+    page.update(|| open.set(Some(0)));
+    let html = page.html();
+    let index = image_index(&html, "rune-icon keystone");
+    page.fire_image("error", index);
+    page.fire_image("error", index);
+    assert!(
+        page.html().contains("rune-icon keystone img-missing"),
+        "{}",
+        page.html()
+    );
+
+    page.update(|| open.set(None));
+    let closed = page.html();
+    assert!(
+        closed.contains("rune-icon keystone img-missing"),
+        "the collapsed detail stays in the document: {closed}"
+    );
+    assert!(closed.contains(r#"class="pb-detail" hidden"#), "{closed}");
+    page.update(|| open.set(Some(0)));
+    assert!(
+        page.html().contains("rune-icon keystone img-missing"),
+        "reopening shows the same elements, no new attempt: {}",
+        page.html()
+    );
+
+    // A new list builds new rows and details.
+    page.update(|| open.set(None));
+    page.update(|| generation.set(1));
+    assert!(
+        !page.html().contains("rune-icon"),
+        "the new rows have no detail yet"
+    );
+    page.update(|| open.set(Some(0)));
+    let fresh = page.html();
+    assert!(
+        fresh.contains("rune-icon keystone") && !fresh.contains("img-missing"),
+        "the new detail starts over: {fresh}"
     );
 }
 

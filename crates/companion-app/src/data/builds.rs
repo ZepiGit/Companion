@@ -264,6 +264,29 @@ pub fn current_flex_target(state: &AppState) -> Option<Value> {
     flex_target(&mut Peek(&prefs))
 }
 
+/// Applies one action to the stored document and saves it when it changed. A
+/// refused action saves nothing.
+pub fn dispatch(state: &AppState, action: companion_core::builds_model::BuildAction) {
+    use companion_core::build::BuildData;
+    // The old handlers call `renderManager()` after a build-level action
+    // whether or not it changed the document.
+    if action.redraws_manager() {
+        let mut redraws = state.data.builds_redraws;
+        redraws += 1;
+    }
+    state.with_store(|store| {
+        let Ok(before) = serde_json::from_value::<BuildData>(get_builds(store)) else {
+            return;
+        };
+        let after = companion_core::builds_model::apply(before.clone(), action);
+        if after != before {
+            if let Ok(value) = serde_json::to_value(&after) {
+                save_builds(store, &value);
+            }
+        }
+    });
+}
+
 /// `saveBuilds` through the app state's storage.
 pub fn save(state: &AppState, builds: &Value) {
     state.with_store(|store| save_builds(store, builds));

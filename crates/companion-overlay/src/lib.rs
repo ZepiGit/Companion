@@ -11,10 +11,20 @@ pub mod bridge_frame;
 pub mod catalog;
 pub mod drag;
 pub mod gate;
+/// How the primary button's presses are read from a frame's input events.
+pub mod gesture;
+/// The tracker's snapshot answer, applied after the events queued before it.
+pub mod hydration;
 pub mod icons;
+/// The shell side of the static jungle route: its gates and the ring's clock.
+pub mod jungle_route;
+/// The shell side of the enemy jungler: the clock of the card's animations.
+pub mod jungler;
 pub mod layout;
 /// The shell side of the minimap layer and its calibration tool.
 pub mod minimap;
+/// The box a panel has in move mode.
+pub mod move_mode;
 pub mod panels;
 pub mod preview;
 pub mod store;

@@ -41,6 +41,7 @@ use crate::i18n_ctx;
 use crate::profile::recap::Recap;
 use crate::profile::state::ProfileHost;
 use crate::profile::{host_of, lang_code, use_snapshot_assets};
+use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -182,7 +183,11 @@ pub fn HistoryView(lang: Lang) -> Element {
                     // A new list is a new selection (`matchesSection` builds the chart,
                     // the recap and the rows anew): everything below it starts fresh
                     // and takes a new catalog snapshot.
-                    HistoryBody::Matches { rows, .. } => rsx! { MatchesSection { key: "{generation}", rows, generation, lang } },
+                    HistoryBody::Matches { rows, .. } => rsx! {
+                        Remount { epoch: generation,
+                            MatchesSection { rows, lang }
+                        }
+                    },
                 }
             }
         }
@@ -193,7 +198,7 @@ pub fn HistoryView(lang: Lang) -> Element {
 /// match selection. The list is a focusable region that scrolls on its own, so
 /// the wheel and the keyboard stay inside it.
 #[component]
-pub fn MatchesSection(rows: Vec<HistoryRow>, generation: u64, lang: Lang) -> Element {
+pub fn MatchesSection(rows: Vec<HistoryRow>, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let chart = perf_chart(&rows, &assets, lang_code(lang), &t);
@@ -213,7 +218,7 @@ pub fn MatchesSection(rows: Vec<HistoryRow>, generation: u64, lang: Lang) -> Ele
                 role: "region",
                 aria_label: t("profile.matches"),
                 for (index, row) in rows.into_iter().enumerate() {
-                    MatchEntry { key: "{generation}-{index}", row, lang }
+                    MatchEntry { key: "{index}", row, lang }
                 }
             }
         }

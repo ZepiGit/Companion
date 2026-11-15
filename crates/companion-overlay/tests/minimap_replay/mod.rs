@@ -51,6 +51,12 @@ impl HandClock {
         self.unix_ms.fetch_add(ms, Ordering::SeqCst);
     }
 
+    /// Only the monotonic clock moves: evidence arrives later than its
+    /// source time says.
+    pub fn advance_mono(&self, ms: u64) {
+        self.monotonic_ms.fetch_add(ms, Ordering::SeqCst);
+    }
+
     pub fn unix_now(&self) -> u64 {
         self.unix_ms.load(Ordering::SeqCst)
     }

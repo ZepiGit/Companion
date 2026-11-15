@@ -132,6 +132,8 @@ impl HtmlEventConverter for ImageEvents {
 pub struct Page {
     dom: VirtualDom,
     listeners: Vec<(String, ElementId)>,
+    /// How many listeners each batch of mutations created, oldest first.
+    batches: Vec<usize>,
 }
 
 impl Page {
@@ -142,16 +144,21 @@ impl Page {
         let mut page = Self {
             dom,
             listeners: Vec::new(),
+            batches: Vec::new(),
         };
         page.remember_listeners(mutations.edits);
         page
     }
 
     fn remember_listeners(&mut self, edits: Vec<Mutation>) {
+        let before = self.listeners.len();
         for edit in edits {
             if let Mutation::NewEventListener { name, id } = edit {
                 self.listeners.push((name, id));
             }
+        }
+        if self.listeners.len() > before {
+            self.batches.push(self.listeners.len() - before);
         }
     }
 
@@ -165,10 +172,35 @@ impl Page {
         self.remember_listeners(mutations.edits);
     }
 
+    /// How many listeners of that name the page has created so far. An element
+    /// that is built again creates its listeners again, so the count moves by a
+    /// remount and by nothing else.
+    pub fn listener_count(&self, name: &str) -> usize {
+        self.listeners
+            .iter()
+            .filter(|(listener, _)| listener == name)
+            .count()
+    }
+
+    /// Lets the effects and the tasks of the page run, as the event loop of a
+    /// renderer would between two renders, and renders what they changed.
+    pub fn run_effects(&mut self) {
+        for _ in 0..4 {
+            self.dom.process_events();
+            self.settle();
+        }
+    }
+
     /// Changes a signal of the page from outside, as a parent would.
     pub fn update(&mut self, change: impl FnOnce()) {
-        self.dom.in_runtime(change);
+        self.update_with(change);
+    }
+
+    /// Like [`Page::update`], handing back what the change returned.
+    pub fn update_with<R>(&mut self, change: impl FnOnce() -> R) -> R {
+        let result = self.dom.in_runtime(change);
         self.settle();
+        result
     }
 
     /// The `nth` image event of that name, in the order the elements were
@@ -187,6 +219,34 @@ impl Page {
             .runtime()
             .handle_event(name, Event::new(event, false), id);
         self.settle();
+    }
+
+    /// Fires every listener of that name among the newest batch that created
+    /// one: what the last render built, whatever older elements were before.
+    pub fn fire_latest_images(&mut self, name: &str) {
+        let mut end = self.listeners.len();
+        let mut found = Vec::new();
+        for size in self.batches.iter().rev() {
+            let batch = &self.listeners[end - size..end];
+            found = batch
+                .iter()
+                .filter(|(listener, _)| listener == name)
+                .map(|(_, id)| *id)
+                .collect();
+            if !found.is_empty() {
+                break;
+            }
+            end -= size;
+        }
+        assert!(!found.is_empty(), "no `{name}` listener in a batch");
+        for id in found {
+            let outcome = ImageOutcome { load_error: false };
+            let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(outcome)));
+            self.dom
+                .runtime()
+                .handle_event(name, Event::new(event, false), id);
+            self.settle();
+        }
     }
 
     /// The `nth` `click` listener, in the order the elements were created.

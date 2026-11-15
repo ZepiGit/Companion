@@ -3,7 +3,10 @@
 //! name, so the snapshot test can find it.
 
 pub mod augment_badges;
+pub mod heatmap;
 pub mod item_diff;
+pub mod jungle_route;
+pub mod jungler;
 pub mod loadscreen;
 pub mod minimap_layer;
 pub mod minimap_tool;

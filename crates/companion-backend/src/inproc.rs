@@ -557,6 +557,7 @@ impl InProcBackend {
                     std::time::Instant::now,
                     a.with_status == Some(true),
                     a.allow_fallback != Some(false),
+                    a.version.as_deref(),
                 )
                 .await
             }
@@ -569,8 +570,12 @@ impl InProcBackend {
                     std::time::Instant::now,
                     a.with_status == Some(true),
                     a.allow_fallback != Some(false),
+                    a.version.as_deref(),
                 )
                 .await
+            }
+            Call::GetDataDragonVersion => {
+                static_data::manifest_answer(http(), std::time::Instant::now).await
             }
             Call::GetImage(a) => {
                 let bytes = image_cache::get(http(), &self.data_dir()?, &a.url)

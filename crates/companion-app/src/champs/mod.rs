@@ -5,6 +5,7 @@
 //! the load chains below carry one sequence number each, so only the newest
 //! answer renders — a stale `Ok` and a stale `Err` are both dropped.
 
+pub mod detail;
 pub mod escape;
 pub mod mayhem_hub;
 pub mod name_order;
@@ -147,12 +148,14 @@ pub struct ChampsState {
     pub drawer: Signal<DrawerState>,
     /// The customize switch of the left controls (`champs-edit-mode`).
     pub editing: Signal<bool>,
+    /// The right column: the champion page and its load chain.
+    pub detail: detail::DetailHandle,
 }
 
 impl ChampsState {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
-            backend,
+            backend: backend.clone(),
             rec_pos: Signal::new("AUTO".to_owned()),
             rec_input: Signal::new(String::new()),
             tier: Signal::new(TierListState::new()),
@@ -167,7 +170,16 @@ impl ChampsState {
             name_ranks: Signal::new(NameRanks::default()),
             drawer: Signal::new(DrawerState::closed()),
             editing: Signal::new(false),
+            detail: detail::DetailHandle::new(backend),
         }
+    }
+
+    /// `setRecPos(pos)`: the lane scope moves and the shown champion loads
+    /// for it.
+    pub fn set_rec_pos(&self, state: &AppState, pos: &str) {
+        let mut rec_pos = self.rec_pos;
+        rec_pos.set(pos.to_owned());
+        self.detail.reload(state);
     }
 
     /// `loadTierList`: the selection comes from the queue and role rows and
@@ -673,6 +685,8 @@ pub fn ChampsTab() -> Element {
                 rec_pos.set(next.to_owned());
             }
             champs.close_drawer();
+            // `onAppModeChange`: the champion page follows the mode.
+            champs.detail.mode_changed(&state);
         });
     }
 
@@ -787,9 +801,8 @@ pub fn ChampsTab() -> Element {
                     mayhem_hub::MayhemHubHost {}
                 }
             }
-            // The right column (champion head, detail tabs, build panel) is
-            // its own surface; the hull keeps the two-column grid intact.
-            div { class: "champs-right" }
+            // The right column: champion head, detail tabs, champion page.
+            detail::DetailColumn {}
         }
     }
 }
@@ -997,7 +1010,7 @@ mod tests {
     fn start_meta(meta: &mut StaticDataState, locale: &str) -> u64 {
         meta.start(locale, NOW)
             .meta
-            .began
+            .began()
             .expect("the load began a meta load of its own")
     }
 
@@ -1051,7 +1064,7 @@ mod tests {
                         Err("offline".to_owned())
                     };
                     let backend = Scripted::new(true, move |_, _| answer.clone());
-                    let mut meta = StaticDataState::default();
+                    let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
                     let chain = start_meta(&mut meta, "de_DE");
                     let cell = RefCell::new(TierListState::new());
                     let selection = selection(TierQueue::Sr);
@@ -1059,7 +1072,7 @@ mod tests {
                         &cell,
                         &backend,
                         &selection,
-                        meta.open_meta("de_DE", NOW).start,
+                        meta.open_meta("de_DE", NOW).start(),
                     );
                     assert!(
                         matches!(cell.borrow().shown(), TierShown::Loading),
@@ -1116,7 +1129,7 @@ mod tests {
         // The catalog is loaded and the ARAM fetch is out; a locale reload then
         // fails; the answer arrives afterwards.
         let backend = Scripted::new(true, |_, _| Ok(tier_json("ARAM", 157)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let first = start_meta(&mut meta, "de_DE");
         meta.apply_meta(first, meta_result(true), NOW);
         let cell = RefCell::new(TierListState::new());
@@ -1125,7 +1138,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
 
         let reload = start_meta(&mut meta, "es_ES");
@@ -1141,7 +1154,7 @@ mod tests {
     #[test]
     fn a_later_meta_recovery_does_not_revive_a_failed_attempt() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let chain = start_meta(&mut meta, "de_DE");
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
@@ -1149,7 +1162,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
 
         meta.apply_meta(chain, meta_result(false), NOW);
@@ -1178,7 +1191,7 @@ mod tests {
     fn an_overtaken_meta_chain_meets_the_half_only_when_it_really_completes() {
         for old_answer in [true, false] {
             let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-            let mut meta = StaticDataState::default();
+            let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
             let old = start_meta(&mut meta, "de_DE");
             let cell = RefCell::new(TierListState::new());
             let selection = selection(TierQueue::Sr);
@@ -1186,7 +1199,7 @@ mod tests {
                 &cell,
                 &backend,
                 &selection,
-                meta.open_meta("de_DE", NOW).start,
+                meta.open_meta("de_DE", NOW).start(),
             );
 
             // A language switch starts the next load before the first one
@@ -1223,7 +1236,7 @@ mod tests {
     #[test]
     fn the_failure_of_a_newer_load_is_not_the_failure_of_the_overtaken_one() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let old = start_meta(&mut meta, "de_DE");
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
@@ -1231,7 +1244,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
 
         // The next load takes over and fails; the attempt waited for the first.
@@ -1253,7 +1266,7 @@ mod tests {
     #[test]
     fn a_failure_that_newer_loads_follow_and_finish_before_the_attempt_looks_still_fails_it() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let chain = start_meta(&mut meta, "de_DE");
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
@@ -1261,7 +1274,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
 
         meta.apply_meta(chain, meta_result(false), NOW);
@@ -1282,7 +1295,7 @@ mod tests {
     #[test]
     fn a_failure_that_a_newer_load_follows_at_once_still_fails_the_attempt() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let chain = start_meta(&mut meta, "de_DE");
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
@@ -1290,7 +1303,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
 
         // The failure and the next load land before the attempt looks.
@@ -1313,7 +1326,7 @@ mod tests {
         // A starts and the attempt joins it, B starts, and the language goes
         // back to A while both loads are still out.
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let first = start_meta(&mut meta, "de_DE");
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
@@ -1321,7 +1334,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
         assert_eq!(cell.borrow().waiting_on_meta(), Some(first));
         let second = start_meta(&mut meta, "es_ES");
@@ -1359,7 +1372,7 @@ mod tests {
         // An attempt that joined the B load while A was requested again: the
         // B load is overtaken, so it resolves, whatever it got.
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         start_meta(&mut meta, "de_DE");
         let second = start_meta(&mut meta, "es_ES");
         let cell = RefCell::new(TierListState::new());
@@ -1368,7 +1381,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("es_ES", NOW).start,
+            meta.open_meta("es_ES", NOW).start(),
         );
         assert_eq!(cell.borrow().waiting_on_meta(), Some(second));
         start_meta(&mut meta, "de_DE");
@@ -1387,14 +1400,14 @@ mod tests {
     #[test]
     fn an_attempt_before_the_first_meta_load_joins_that_load() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let cell = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
         let held = held_fetch(
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
         assert!(!settle_meta_half(&cell, &meta), "no load has settled");
 
@@ -1409,7 +1422,7 @@ mod tests {
     #[test]
     fn a_start_on_a_failed_meta_fails_the_attempt_at_once() {
         let backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let chain = start_meta(&mut meta, "de_DE");
         meta.apply_meta(chain, meta_result(false), NOW);
         let cell = RefCell::new(TierListState::new());
@@ -1418,7 +1431,7 @@ mod tests {
             &cell,
             &backend,
             &selection,
-            meta.open_meta("de_DE", NOW).start,
+            meta.open_meta("de_DE", NOW).start(),
         );
         assert!(matches!(
             cell.borrow().shown(),
@@ -1499,7 +1512,7 @@ mod tests {
         };
         let tier_backend = Scripted::new(true, |_, _| Ok(tier_json("SR", 103)));
         let clock = Moved::default();
-        let meta = RefCell::new(StaticDataState::default());
+        let meta = RefCell::new(StaticDataState::knowing_manifest("16.18.1", 0));
         let tier = RefCell::new(TierListState::new());
         let selection = selection(TierQueue::Sr);
 
@@ -1512,8 +1525,8 @@ mod tests {
         let open = meta
             .borrow_mut()
             .open_meta("de_DE", NOW + FAILURE_LOCK_MS - 1);
-        assert_eq!(open.began, None);
-        let held = held_fetch(&tier, &tier_backend, &selection, open.start);
+        assert_eq!(open.began(), None);
+        let held = held_fetch(&tier, &tier_backend, &selection, open.start());
         assert!(matches!(
             tier.borrow().shown(),
             TierShown::Failed("CDN down")
@@ -1528,10 +1541,10 @@ mod tests {
         // Once the lock is over the next attempt starts the load on the spot
         // and joins it; the held meta answer decides it.
         let open = meta.borrow_mut().open_meta("de_DE", NOW + FAILURE_LOCK_MS);
-        let restarted = open.began.expect("the ask began a new meta load");
-        assert_eq!(open.start, MetaStart::Chain(restarted));
+        let restarted = open.began().expect("the ask began a new meta load");
+        assert_eq!(open.start(), MetaStart::Chain(restarted));
         tier_backend.park_first.set(true);
-        let held = held_fetch(&tier, &tier_backend, &selection, open.start);
+        let held = held_fetch(&tier, &tier_backend, &selection, open.start());
         let mut meta_run = std::pin::pin!(run_meta_chain(
             &meta,
             &meta_backend,
@@ -1589,7 +1602,7 @@ mod tests {
 
     #[test]
     fn a_retry_inside_the_lock_fails_again_at_once_with_the_same_error() {
-        let mut meta = StaticDataState::default();
+        let mut meta = StaticDataState::knowing_manifest("16.18.1", 0);
         let chain = start_meta(&mut meta, "de_DE");
         meta.apply_meta(chain, meta_result(false), NOW);
         let backend = Scripted::new(false, |_, _| Ok(tier_json("SR", 103)));
@@ -1598,9 +1611,9 @@ mod tests {
         for retry in 0..3 {
             let key = selection.cache_key();
             let open = meta.open_meta("de_DE", NOW + 1_000 * retry);
-            assert_eq!(open.began, None, "retry {retry}");
+            assert_eq!(open.began(), None, "retry {retry}");
             let TierRequest::Fetch { seq } =
-                tier.with_state(|state| state.request(&key, true, open.start))
+                tier.with_state(|state| state.request(&key, true, open.start()))
             else {
                 panic!("a forced load fetches");
             };

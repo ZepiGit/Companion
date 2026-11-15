@@ -49,8 +49,8 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
   const itemCalls = await callsOf(page, "get_item_db");
   const metaCalls = await callsOf(page, "get_static_meta");
   expect(itemCalls).toHaveLength(before + 1);
-  expect(itemCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false });
-  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false });
+  expect(itemCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false, version: "16.18.1" });
+  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false, version: "16.18.1" });
 
   // The same locale again does not start another load: the table and the
   // meta of that language are fresh.

@@ -10,6 +10,9 @@
 //! Every chain carries a sequence number; an answer whose chain was overtaken
 //! — `Ok` and `Err` alike — is dropped without touching the state.
 
+use std::rc::Rc;
+
+use companion_core::assets_url::Assets;
 use companion_core::profile::{seed_rank_history_from_ranked, LpHistory, LpPoint};
 use companion_core::profile_overview::accounts::{self, OwnAccount};
 use companion_core::profile_overview::ranks::SeasonRank;
@@ -26,6 +29,7 @@ use futures_util::future::{join, join3};
 use serde_json::{json, Value};
 
 use crate::data::StoreAccess;
+use crate::profile::collection_state::{CollectionState, WardImages};
 use crate::profile::history::state::HistoryState;
 
 /// What the tab shows (`profileView` of ui/profile-view.js): nothing yet or
@@ -155,6 +159,8 @@ pub struct ProfileState {
     pub search_busy: bool,
     pub subtab: Subtab,
     pub aggregates: Aggregates,
+    /// Counts the renders of the sub-view (`renderSubview`).
+    pub subview_epoch: u64,
     pub chip: Option<ProfileChip>,
 }
 
@@ -179,6 +185,27 @@ impl ProfileState {
             foreign,
             cached,
         }
+    }
+
+    /// `renderSubview()`: the sub-view on the page is cleared and the active
+    /// one is built anew, so its controls, its snapshots of the catalog and its
+    /// image attempts start over. The old UI does it for a click on a sub-tab
+    /// (also on the one that is active) and when the aggregates arrive.
+    fn render_subview(&mut self) {
+        self.subview_epoch += 1;
+    }
+
+    /// A click on a sub-tab button (`switchTo`).
+    pub fn select_subtab(&mut self, tab: Subtab) {
+        self.subtab = tab;
+        self.render_subview();
+    }
+
+    /// The sidebar aggregates arrived, or failed (`statsLoaded = true;
+    /// renderSubview()` after the `try` and the `catch` alike).
+    pub fn set_aggregates(&mut self, aggregates: Aggregates) {
+        self.aggregates = aggregates;
+        self.render_subview();
     }
 
     pub fn show_skeleton(&mut self) {
@@ -221,6 +248,14 @@ pub trait ProfileHost {
     /// The match history of the overview: its list, note and caches live
     /// next to the tab state, so a history answer never rebuilds the tab.
     fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R;
+    /// The collection sub-tab: its open page and the session cache of its
+    /// answers.
+    fn with_collection<R>(&self, apply: impl FnOnce(&mut CollectionState) -> R) -> R;
+    /// The ward emblems that arrived as data URIs.
+    fn with_wards<R>(&self, apply: impl FnOnce(&mut WardImages) -> R) -> R;
+    /// The champion catalog as it is now: what a render that starts at this
+    /// moment builds its image sources from.
+    fn live_assets(&self) -> Rc<Assets>;
     /// The storage mirror; writes are flushed by the host after the closure.
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R;
     /// `Date.now()`.
@@ -488,6 +523,24 @@ pub fn on_summoner(host: &impl ProfileHost, payload: &SummonerPayload) -> bool {
     reload
 }
 
+/// A language change: `onI18nApply` calls `renderProfile(displayedProfileData,
+/// displayedProfileForeign)`, which replaces the whole profile — new render, the
+/// overview sub-tab, the detail chains started again. Nothing on display, nothing
+/// to render. (The old call passes no cache flag, so a stored copy would lose its
+/// notice; the port keeps the mark, as the back row does.)
+pub fn on_language_change(host: &impl ProfileHost) {
+    let shown = host.with_state(|state| {
+        if state.view == ProfileView::None || state.body != Body::Profile {
+            return None;
+        }
+        let displayed = state.displayed.clone()?;
+        Some(state.show_profile(displayed.data, displayed.foreign, displayed.cached))
+    });
+    if let Some(shown) = shown {
+        host.start_details(shown);
+    }
+}
+
 /// `resetProfileTab`: the client disconnected. Pending requests are
 /// invalidated, never the confirmed local identity.
 pub fn on_lcu_disconnected(host: &impl ProfileHost) {
@@ -644,7 +697,7 @@ async fn load_aggregates(host: &impl ProfileHost, backend: &impl Backend, shown:
             .map_or(Value::Null, |ranked| {
                 serde_json::to_value(ranked).expect("ranks serialize")
             });
-        state.aggregates = match (stats, solo, flex) {
+        let aggregates = match (stats, solo, flex) {
             (Ok(stats), Ok(solo), Ok(flex)) => {
                 let series = LpHistory {
                     solo: points(solo),
@@ -660,5 +713,6 @@ async fn load_aggregates(host: &impl ProfileHost, backend: &impl Backend, shown:
                 history: seed_rank_history_from_ranked(None, &ranked, now / 1000),
             },
         };
+        state.set_aggregates(aggregates);
     });
 }

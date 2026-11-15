@@ -1,5 +1,5 @@
 # 45 — `recommendations.rs` aufteilen, HTTP-Fabrik, reqwest 0.13, Datei-I/O aus async
-Status: ready
+Status: resolved
 Blocked by: 44
 Phase: P4
 Type: task

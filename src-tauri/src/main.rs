@@ -140,8 +140,8 @@ fn replay_runtime_snapshot(app: AppHandle) -> Result<(), String> {
     companion_backend::host::replay_runtime_snapshot(&host::handle(&app))
 }
 
-/// The fifteen commands the overlay process may call (`contract.md` section 3).
-const OVERLAY_COMMANDS: [&str; 15] = [
+/// The sixteen commands the overlay process may call (`contract.md` section 3).
+const OVERLAY_COMMANDS: [&str; 16] = [
     "get_overlay_control",
     "set_overlay_move_mode",
     "publish_native_overlay_minimap",
@@ -157,11 +157,12 @@ const OVERLAY_COMMANDS: [&str; 15] = [
     "get_item_db",
     "get_static_meta",
     "get_image",
+    "get_data_dragon_version",
 ];
 
 /// Runs one overlay command against the managed state and returns its JSON.
 ///
-/// A command outside the overlay's fifteen is refused. The functions called here
+/// A command outside the overlay's sixteen is refused. The functions called here
 /// are the same ones the webview calls; only the `State` extraction differs,
 /// because the pipe session has no Tauri invoke context. The body stays in this
 /// module: the command functions are private, and the `tauri::command` macro
@@ -262,6 +263,7 @@ async fn dispatch_overlay(
                 call.locale,
                 call.with_status,
                 call.allow_fallback,
+                call.version,
             )
             .await?)
         }
@@ -272,9 +274,11 @@ async fn dispatch_overlay(
                 call.locale,
                 call.with_status,
                 call.allow_fallback,
+                call.version,
             )
             .await?)
         }
+        "get_data_dragon_version" => Ok(commands::get_data_dragon_version().await?),
         "get_image" => {
             let url = arg(&args, "url")?;
             Ok(Value::String(commands::get_image(app.clone(), url).await?))
@@ -528,6 +532,7 @@ fn main() {
             commands::import_settings,
             commands::get_item_db,
             commands::get_static_meta,
+            commands::get_data_dragon_version,
             commands::get_image
         ])
         .setup(|app| {

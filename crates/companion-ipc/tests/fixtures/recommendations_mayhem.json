@@ -1,0 +1,204 @@
+{
+  "provider": "blitz.gg",
+  "championId": 131,
+  "position": "MAYHEM",
+  "positions": [
+    "MAYHEM"
+  ],
+  "patch": "16.18",
+  "itemRecommendations": [
+    {
+      "id": 1058,
+      "tier": "S",
+      "sourceTier": 1,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 2502,
+      "tier": "S",
+      "sourceTier": 1,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 2510,
+      "tier": "S",
+      "sourceTier": 1,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 3020,
+      "tier": "S",
+      "sourceTier": 1,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 1001,
+      "tier": "A",
+      "sourceTier": 2,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 1029,
+      "tier": "B",
+      "sourceTier": 3,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 1033,
+      "tier": "C",
+      "sourceTier": 4,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    },
+    {
+      "id": 1006,
+      "tier": "D",
+      "sourceTier": 5,
+      "metric": "provider-tier",
+      "source": "blitz:aram_mayhem_champion",
+      "patch": "16.18",
+      "championId": 131,
+      "mode": "MAYHEM"
+    }
+  ],
+  "itemPopularity": [],
+  "core": [],
+  "starter": [],
+  "boots": [],
+  "late": [],
+  "runePages": [],
+  "spells": [],
+  "skills": null,
+  "metadata": {
+    "queue_actual": "MAYHEM",
+    "modeVariant": null,
+    "region_actual": "GLOBAL",
+    "tier_actual": "all",
+    "population": "champion-item-tiers",
+    "statisticsScope": "provider-tier",
+    "sourceDate": "2026-09-22",
+    "endpoint": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion"
+  },
+  "context": {
+    "championId": 131,
+    "mode": "MAYHEM",
+    "modeVariant": null,
+    "queue": "MAYHEM",
+    "position": null,
+    "role": null,
+    "region": "GLOBAL",
+    "tier": "all",
+    "patch": "16.18",
+    "population": "champion-item-tiers",
+    "sourcePatch": "16.18"
+  },
+  "fetchedAt": 1794664329,
+  "stale": false,
+  "requestedContext": {
+    "championId": 131,
+    "mode": "MAYHEM",
+    "modeVariant": null,
+    "role": null,
+    "position": "MAYHEM",
+    "queue": "MAYHEM",
+    "tier": "all",
+    "region": "GLOBAL"
+  },
+  "patchStatus": "current",
+  "provenance": {
+    "itemRecommendations": {
+      "championId": 131,
+      "mode": "MAYHEM",
+      "modeVariant": null,
+      "queue": "MAYHEM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "champion-item-tiers",
+      "sourcePatch": "16.18",
+      "provider": "blitz.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    }
+  },
+  "partial": true,
+  "sections": {
+    "runePages": {
+      "status": "not-applicable",
+      "reason": "mode-has-no-section"
+    },
+    "spells": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "skills": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "starter": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "boots": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "core": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "late": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "itemPopularity": {
+      "status": "unavailable",
+      "reason": "no_item_statistics"
+    },
+    "itemRecommendations": {
+      "status": "available"
+    },
+    "trends": {
+      "status": "unavailable",
+      "reason": "mode-trends-unavailable"
+    }
+  },
+  "region": "GLOBAL",
+  "tier": "all",
+  "queue": "MAYHEM",
+  "selection": {
+    "strategy": "automatic",
+    "candidates": 1
+  },
+  "diagnostics": [],
+  "resolvedAt": 1794664329
+}

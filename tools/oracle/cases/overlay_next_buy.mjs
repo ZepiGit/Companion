@@ -40,10 +40,17 @@
 //              `evidence` "<major.minor>" -> { plugin, catalog } answers; an
 //              answer is "ok"/"full", "missing" (404), "empty", "thin", an
 //              HTTP status, or { status, retryAfter } in seconds; `removed`
-//              "<patch>" -> the ids its item.json lacks) and the steps: "load" (`LolData.load()`), "advance" (ms), "network"
-//              (merged into the network), "locale" (stores locale_v1)
+//              "<patch>" -> the ids its item.json lacks; `held`
+//              ["<patch>:<locale>" or "versions"] item.json or versions.json
+//              answers that wait for their release) and the steps: "load"
+//              (`LolData.load()`), "start" (`LolData.load()` without waiting
+//              for it), "release" (the held answers of `key`), "advance"
+//              (ms), "network" (merged into the network, `held` added),
+//              "locale" (stores locale_v1)
 //   probe      itemLoad cases: an id whose row and shop verdict every step
 //              records as well
+//   countLoads itemLoad cases: every step records how many item loads are on
+//              their way (`_itemLoads.size`)
 //
 // The item table is the preview catalog the Playwright overlay specs use
 // (ui/tests/fixtures/items-preview-16.18.1.json), normalized by the real
@@ -397,6 +404,7 @@ function routeOf(network, url) {
 // throttle `nextItemCheck`), and the URLs the step fetched.
 async function itemLoadOp(spec) {
   const network = structuredClone(spec.network);
+  const heldFetches = {};
   let now = 1700000000000;
   let fetched = [];
   const MovingDate = class extends FixedDate {
@@ -415,6 +423,13 @@ async function itemLoadOp(spec) {
     fetch: async (url) => {
       const route = routeOf(network, url);
       fetched.push(route.label);
+      // An item.json of a held "<patch>:<locale>", and versions.json while
+      // "versions" is held, wait for their release.
+      const held = /\/cdn\/([^/]+)\/data\/([^/]+)\/item\.json$/.exec(url);
+      const key = url === `${DD}/api/versions.json` ? "versions" : held && `${held[1]}:${held[2]}`;
+      if (key && (network.held ?? []).includes(key)) {
+        return new Promise((resolve) => (heldFetches[key] ||= []).push(() => resolve(route.response)));
+      }
       return route.response;
     },
     // The retry waits of fetchJson pass at once; the clock stands still.
@@ -428,12 +443,25 @@ async function itemLoadOp(spec) {
   vm.runInContext(SHARED, sandbox, { filename: "ui/shared.js" });
   vm.runInContext(`function __tick() { ${TICK_SOURCE} return { needsEvidence, nextAttempt }; }`, sandbox, { filename: "ui/overlay.js" });
   const out = [];
+  const flush = async () => {
+    for (let round = 0; round < 50; round += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
   for (const [index, step] of spec.steps.entries()) {
     fetched = [];
     if (step.op === "load") await vm.runInContext("LolData.load()", sandbox);
+    else if (step.op === "start") {
+      vm.runInContext("LolData.load()", sandbox);
+      await flush();
+    } else if (step.op === "release") {
+      network.held = (network.held ?? []).filter((key) => key !== step.key);
+      for (const resolve of heldFetches[step.key] ?? []) resolve();
+      delete heldFetches[step.key];
+      await flush();
+    }
     else if (step.op === "advance") now += step.ms;
     else if (step.op === "network") {
       if ("versions" in step) network.versions = step.versions;
+      network.held = [...(network.held ?? []), ...(step.held ?? [])];
       network.items = { ...(network.items ?? {}), ...(step.items ?? {}) };
       network.evidence = { ...(network.evidence ?? {}), ...(step.evidence ?? {}) };
     } else if (step.op === "locale") store.locale_v1 = step.value;
@@ -456,6 +484,8 @@ async function itemLoadOp(spec) {
       tickDueAfterMs: tick.needsEvidence ? Math.max(0, tick.nextAttempt - now) : null,
       fetched,
     });
+    // How many item loads are on their way (`_itemLoads`).
+    if (spec.countLoads) out[out.length - 1].loadsInFlight = vm.runInContext("LolData._itemLoads?.size ?? 0", sandbox);
     // The row of one id as the table keeps it, and whether the shop of the
     // Rift may sell it (`itemAvailability`, ui/shared.js:688-717).
     if (spec.probe !== undefined) {
@@ -707,6 +737,7 @@ const cases = [
 function itemLoadCases() {
   const NEW = "16.19.1";
   const OLD = V;
+  const PREV = "16.17.1";
   const both = [NEW, OLD];
   const load = { op: "load" };
   const advance = (ms) => ({ op: "advance", ms });
@@ -758,6 +789,22 @@ function itemLoadCases() {
     // Historic ids stay readable after a new patch removed them (`this.items =
     // { ...this.items, ...next.items }`) with the patch they came from, and
     // the shop rules never sell them.
+    // `_itemLoads` keeps every key on its way (ui/shared.js:348-350): EN, DE
+    // and EN again of one patch joins the first EN load, which installs when
+    // it ends; the DE load ends later and counts no more.
+    itemLoad("back-to-a-language-whose-load-runs-joins-that-load", { versions: [OLD], held: [`${OLD}:en_US`, `${OLD}:de_DE`] },
+      [{ op: "start" }, { op: "locale", value: "de_DE" }, { op: "start" }, { op: "locale", value: "en_US" }, { op: "start" },
+        { op: "release", key: `${OLD}:en_US` }, { op: "release", key: `${OLD}:de_DE` }], { countLoads: true }),
+    // `previous = !this.itemVersion && ...` is read when the task starts,
+    // after `loadVersion()` (ui/shared.js:335, 354): the cold load of the old
+    // patch installs its predecessor while the next manifest call is held, so
+    // the load of the new patch is warm and never asks for the predecessor,
+    // whose item.json would never answer.
+    itemLoad("a-load-decides-after-the-manifest-whether-it-may-fall-back",
+      { versions: [OLD, PREV], items: { [OLD]: "missing", [PREV]: "ok" }, held: [`${PREV}:en_US`] },
+      [{ op: "start" }, advance(6 * 3600 * 1000),
+        { op: "network", versions: [NEW, OLD], items: { [NEW]: "missing", [OLD]: "ok" }, held: ["versions", `${OLD}:en_US`] },
+        { op: "start" }, { op: "release", key: `${PREV}:en_US` }, { op: "release", key: "versions" }], { countLoads: true }),
     itemLoad("new-patch-without-an-id-keeps-its-old-row-out-of-the-shop", { versions: [OLD], removed: { [NEW]: ["1001"] } },
       [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load], { probe: 1001 }),
   ];

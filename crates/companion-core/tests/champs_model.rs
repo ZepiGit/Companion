@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use common::{assert_json_close, load_golden, GoldenCase};
+use companion_core::catalog_loads::{CatalogLoads, MetaStep};
 use companion_core::champs_model::{
     augment_source, champ_by_name, deep_dive_content, filter_champs, quick_pick_all_ids,
     quick_pick_ids, replace_tokens, tier_meta_keys, tier_source_note, tier_table, AugmentCard,
@@ -21,8 +22,7 @@ use companion_core::champs_model::{
     TierSelection, TierShown, TIER_COLLAPSED_ROWS,
 };
 use companion_core::i18n::{t, Lang};
-use companion_core::item_status::{Manifest, ManifestNews, VERSION_TTL_MS};
-use companion_core::meta_chain::{MetaChain, MetaKey};
+use companion_core::item_status::ManifestNews;
 use companion_core::shell::normalize_mode;
 use serde_json::{json, Value};
 
@@ -553,33 +553,25 @@ enum Pending {
 /// lock reads, `version.set` moves the manifest to another patch, and
 /// `version.hold`/`version.release` hold the window's `loadVersion` back.
 ///
-/// The host plays the oracle's `loadVersion`: a load is of the patch the
-/// manifest named when it began, and its answer says so. The model learns a
-/// patch only from answers, so a `version.set` is the end of the host's
-/// manifest window: what the model knows is due from then on, until an answer
-/// of a load begun after it names the new patch.
+/// Every request runs the manifest step first, like `loadMeta`: the host
+/// answers the manifest call with the patch it names now, at once unless the
+/// manifest is held, then every waiting request is decided at the release.
+/// The oracle's `loadVersion` has no window, so neither has the host here
+/// (every answer is due again at once).
 struct Chain {
-    meta: MetaChain,
-    /// What the answers told about the manifest, as the app keeps it.
-    manifest: Manifest,
-    /// The order of the call heard last, to end its window at a `version.set`.
-    heard_order: u64,
+    loads: CatalogLoads<String>,
     /// The patch the manifest names now.
     patch: String,
-    /// Per load number: the patch the manifest named when it began, its call
-    /// order, and whether a `version.set` came after it began.
-    load_patches: BTreeMap<u64, (String, u64, bool)>,
+    /// The manifest call on its way while `version.hold` is on.
+    held_call: Option<u64>,
+    /// The meta requests waiting for the manifest call.
+    waiting: Vec<u64>,
+    held: bool,
+    /// The loads begun since the case began, in the order their fetches
+    /// started, like the fetch triples the window counts.
+    fetches: Vec<u64>,
     /// The requested language: what a tier attempt asks the meta for.
     locale: String,
-    /// The loads started since the case began, like the fetch triples the
-    /// window counts. The harness's own boot load has the number 1 in `meta`,
-    /// so load `n` of the oracle is number `n + 2`.
-    meta_loads: u64,
-    /// `version.hold` is on: the window's `loadVersion` waits, so its fetches
-    /// start at the release. The host resolves the manifest inside the call,
-    /// so the model begins its loads at once and counts them at the release.
-    held: bool,
-    held_loads: u64,
     now: u64,
     champs: Vec<ChampRef>,
     mode: String,
@@ -606,25 +598,27 @@ impl Chain {
             })
             .unwrap_or_default();
         let patch = "16.18.1".to_owned();
-        let mut meta = MetaChain::default();
-        let mut manifest = Manifest::default();
-        let boot = meta
-            .request(MetaKey::new(None, "en_US"), 0)
-            .began
-            .expect("the boot load begins");
-        let order = manifest.call();
-        manifest.hear(order, &news_of(&patch, false), 0);
-        meta.complete_heard(boot, Ok(()), Some(&patch), manifest.version(), 0);
+        let mut loads = CatalogLoads::<String>::default();
+        let MetaStep::Waiting {
+            attempt: boot,
+            call: Some(call),
+        } = loads.ask_meta("en_US", 0)
+        else {
+            panic!("the boot asks the manifest");
+        };
+        loads.manifest_answered(call, Ok(news_of(&patch)), 0);
+        assert_eq!(loads.take_meta(boot), Some(Some(boot)));
+        loads
+            .meta_mut()
+            .complete_result(boot, Ok(()).into(), Some(&patch), 0);
         Self {
-            meta,
-            manifest,
-            heard_order: order,
+            loads,
             patch,
-            load_patches: BTreeMap::new(),
-            locale: "en_US".to_owned(),
-            meta_loads: 0,
+            held_call: None,
+            waiting: Vec::new(),
             held: false,
-            held_loads: 0,
+            fetches: Vec::new(),
+            locale: "en_US".to_owned(),
             now: 0,
             champs: roster(spec),
             mode: spec["mode"].as_str().unwrap_or("rift").to_owned(),
@@ -679,66 +673,83 @@ impl Chain {
         self.request_meta();
     }
 
-    /// A request for the names in the requested language, keyed with the
-    /// patch the model knows, the way the app asks (`StaticData::open_meta`).
+    /// A request for the names in the requested language, after the manifest
+    /// step, the way the app asks (`StaticData::open_meta`).
     fn request_meta(&mut self) -> MetaStart {
-        let key = MetaKey::new(self.manifest.version(), &self.locale);
-        let due = self.manifest.is_due(self.now);
-        let open = self.meta.request_due(key, due, self.now);
-        if let Some(chain) = open.began {
-            if self.held {
-                self.held_loads += 1;
-            } else {
-                self.meta_loads += 1;
+        match self.loads.ask_meta(&self.locale.clone(), self.now) {
+            MetaStep::Ready(open) => {
+                if let Some(load) = open.began {
+                    self.fetches.push(load);
+                }
+                open.start
             }
-            let order = self.manifest.call();
-            self.load_patches
-                .insert(chain, (self.patch.clone(), order, false));
+            MetaStep::Waiting { attempt, call } => {
+                self.waiting.push(attempt);
+                if let Some(call) = call {
+                    self.held_call = Some(call);
+                }
+                if !self.held {
+                    self.answer_manifest();
+                }
+                self.start_of(attempt)
+            }
         }
-        open.start
     }
 
-    /// The manifest names another patch: the window of what the model heard
-    /// is over, and loads begun before it keep theirs.
+    /// The host answers the manifest call with the patch it names now; the
+    /// waiting requests are decided and begin their loads in order.
+    fn answer_manifest(&mut self) {
+        let Some(call) = self.held_call.take() else {
+            return;
+        };
+        self.loads
+            .manifest_answered(call, Ok(news_of(&self.patch)), self.now);
+        for attempt in std::mem::take(&mut self.waiting) {
+            if let Some(Some(load)) = self.loads.take_meta(attempt) {
+                self.fetches.push(load);
+            }
+        }
+        self.settle_tier();
+    }
+
+    /// The surface's meta half for an attempt: decided already, or bound to
+    /// it.
+    fn start_of(&self, attempt: u64) -> MetaStart {
+        match self.loads.meta().outcome(attempt) {
+            Some(Ok(())) => MetaStart::Loaded,
+            Some(Err(error)) => MetaStart::Failed(error),
+            None => MetaStart::Chain(attempt),
+        }
+    }
+
     fn set_patch(&mut self, step: &Value) {
         self.patch = step["value"].as_str().unwrap().to_owned();
-        for (_, _, outdated) in self.load_patches.values_mut() {
-            *outdated = true;
-        }
-        let known = ManifestNews {
-            version: self.manifest.version().map(str::to_owned),
-            stale: false,
-            recheck_after_ms: Some(0),
-        };
-        self.manifest.hear(self.heard_order, &known, self.now);
     }
 
     fn respond_meta(&mut self, step: &Value) {
-        let number = step["load"].as_u64().unwrap() + 2;
+        let index = step["load"].as_u64().unwrap() as usize;
         let result = match step.get("err") {
             Some(error) => Err(error.as_str().unwrap().to_owned()),
             None => Ok(()),
         };
-        assert!(
-            number <= self.meta_loads + 1,
-            "the oracle answers a load that started"
-        );
-        // The answer names the patch its load began with; a load begun before
-        // a `version.set` reports a window that is over.
-        let (patch, order, outdated) = self.load_patches[&number].clone();
-        self.manifest
-            .hear(order, &news_of(&patch, outdated), self.now);
-        self.heard_order = self.heard_order.max(order);
-        self.meta.complete_heard(
+        let number = *self
+            .fetches
+            .get(index)
+            .expect("the oracle answers a load that started");
+        let version_now = self.loads.manifest().version().map(str::to_owned);
+        self.loads.meta_mut().complete_result(
             number,
-            result,
-            Some(&patch),
-            self.manifest.version(),
+            result.into(),
+            version_now.as_deref(),
             self.now,
         );
-        // What the app's effect does after every change of the meta state.
+        self.settle_tier();
+    }
+
+    /// What the app's effect does after every change of the meta state.
+    fn settle_tier(&mut self) {
         if let Some(waiting) = self.tier.waiting_on_meta() {
-            if let Some(outcome) = self.meta.outcome(waiting) {
+            if let Some(outcome) = self.loads.meta().outcome(waiting) {
                 self.tier.meta_settled(waiting, outcome);
             }
         }
@@ -779,7 +790,7 @@ impl Chain {
             "version.hold" => self.held = true,
             "version.release" => {
                 self.held = false;
-                self.meta_loads += std::mem::take(&mut self.held_loads);
+                self.answer_manifest();
             }
             "hub.refresh" => {
                 let seq = self.hub.begin_pool();
@@ -875,13 +886,13 @@ impl Chain {
     }
 }
 
-/// What the host's answer says about the manifest of a load: its patch, and
-/// a window that is over for a load begun before the manifest moved.
-fn news_of(patch: &str, outdated: bool) -> ManifestNews {
+/// The host's answer to a manifest call: its patch, due again at once (the
+/// oracle's `loadVersion` has no window).
+fn news_of(patch: &str) -> ManifestNews {
     ManifestNews {
         version: Some(patch.to_owned()),
         stale: false,
-        recheck_after_ms: Some(if outdated { 0 } else { VERSION_TTL_MS }),
+        recheck_after_ms: Some(0),
     }
 }
 
@@ -894,7 +905,7 @@ fn run_chain(spec: &Value) -> Value {
             "step": format!("{index}:{}", step["op"].as_str().unwrap()),
             "tier": chain.tier_summary(),
             "hub": chain.hub_summary(),
-            "metaLoads": chain.meta_loads,
+            "metaLoads": chain.fetches.len(),
             "invokes": chain.invokes,
         }));
     }

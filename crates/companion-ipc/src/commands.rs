@@ -81,11 +81,12 @@ pub enum CommandName {
     GetItemDb,
     GetStaticMeta,
     GetImage,
+    GetDataDragonVersion,
 }
 
 impl CommandName {
-    /// All 62 commands, in `contract.md` table order.
-    pub const ALL: [CommandName; 62] = [
+    /// All 63 commands, in `contract.md` table order.
+    pub const ALL: [CommandName; 63] = [
         Self::GetOverlayControl,
         Self::SetOverlayControl,
         Self::SetOverlayMoveMode,
@@ -148,6 +149,7 @@ impl CommandName {
         Self::GetItemDb,
         Self::GetStaticMeta,
         Self::GetImage,
+        Self::GetDataDragonVersion,
     ];
 
     /// The exact wire spelling of the command.
@@ -215,6 +217,7 @@ impl CommandName {
             Self::GetItemDb => "get_item_db",
             Self::GetStaticMeta => "get_static_meta",
             Self::GetImage => "get_image",
+            Self::GetDataDragonVersion => "get_data_dragon_version",
         }
     }
 }

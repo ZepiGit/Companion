@@ -1,8 +1,9 @@
 //! The profile tab: identity header, the current and past season ranks with
 //! the LP history, the recurring teammates, the account switcher with its
 //! search, and the match history with its performance chart, recap and
-//! expandable details ([`history`]) — the overview of ui/profile-view.js. The
-//! champion pool and the collection fill their sub-view hulls later.
+//! expandable details ([`history`]) — the overview of ui/profile-view.js —
+//! and the two other sub-tabs: the champion pool ([`pool`]) and the collection
+//! ([`collection`]) with its splash lightbox ([`lightbox`]).
 //!
 //! The decisions are `companion_core::profile_overview` and
 //! `companion_core::profile_history`; the load chains with
@@ -11,10 +12,14 @@
 //! storage goes through [`LiveHost`], so the chains run headless in the tests.
 
 pub mod accounts;
+pub mod collection;
+pub mod collection_state;
 pub mod history;
 pub mod identity;
+pub mod lightbox;
 pub mod local_time;
 pub mod lp_chart;
+pub mod pool;
 pub mod ranks;
 pub mod recap;
 pub mod search;
@@ -27,15 +32,23 @@ mod web_hooks;
 #[cfg(test)]
 mod chain_tests;
 #[cfg(test)]
+mod collection_ssr_tests;
+#[cfg(test)]
+mod collection_tests;
+#[cfg(test)]
 mod late_assets_tests;
+#[cfg(test)]
+mod lifecycle_tests;
 #[cfg(test)]
 mod ssr_tests;
 #[cfg(test)]
 mod test_support;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
+use companion_core::champs_model::NameRanks;
 use companion_core::i18n::Lang;
 use companion_core::profile::fmt_compact;
 use companion_core::profile_history::data::HistoryRow;
@@ -49,17 +62,22 @@ use crate::data::StoreAccess;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::accounts::{BackRow, CacheNotice, Favorites, Welcome};
+use crate::profile::collection::CollectionTab;
+use crate::profile::collection_state::{CollectionState, WardImages};
 use crate::profile::history::state::HistoryState;
 use crate::profile::history::{HistorySection, MatchesSection};
 use crate::profile::identity::Hero;
+use crate::profile::lightbox::OpenLightbox;
+use crate::profile::pool::PoolSubtab;
 use crate::profile::ranks::RankCard;
 use crate::profile::recap::MostPlayedCard;
 use crate::profile::state::{
-    load_details, load_own, on_lcu_disconnected, on_summoner, open_foreign, submit_search,
-    Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView, SearchOutcome, Shown,
-    Subtab,
+    load_details, load_own, on_language_change, on_lcu_disconnected, on_summoner, open_foreign,
+    submit_search, Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView,
+    SearchOutcome, Shown, Subtab,
 };
 use crate::profile::teammates::TeammatesCard;
+use crate::remount::Remount;
 use crate::state::{AppBackend, AppState};
 use crate::state_card::StateCard;
 
@@ -93,6 +111,17 @@ pub struct ProfileHandle {
     /// The match history of the overview: its list, note and caches. A
     /// signal of its own, so a history answer never re-renders the tab.
     pub history: Signal<HistoryState>,
+    /// The collection sub-tab: its open page and the session cache of its
+    /// answers.
+    pub collection: Signal<CollectionState>,
+    /// The ward emblems that arrived as data URIs; a signal of its own, so an
+    /// emblem arriving re-renders its card and not the page.
+    pub wards: Signal<WardImages>,
+    /// The open splash lightbox, mounted by the shell above every tab.
+    pub lightbox: Signal<Option<OpenLightbox>>,
+    /// The name order of the WebView's own collation, for the collection's
+    /// sorted names (see `champs::name_order`).
+    pub name_ranks: Signal<NameRanks>,
     /// Bumped by every switch to the profile tab; the panel reloads the own
     /// profile on it (unless a foreign one is open).
     pub activation: Signal<u64>,
@@ -104,6 +133,10 @@ impl ProfileHandle {
         Self {
             state: Signal::new(ProfileState::default()),
             history: Signal::new(HistoryState::default()),
+            collection: Signal::new(CollectionState::default()),
+            wards: Signal::new(WardImages::default()),
+            lightbox: Signal::new(None),
+            name_ranks: Signal::new(NameRanks::default()),
             activation: Signal::new(0),
             backend,
         }
@@ -162,6 +195,22 @@ impl ProfileHost for LiveHost {
         let mut signal = self.app.profile.history;
         let mut guard = signal.write();
         apply(&mut guard)
+    }
+
+    fn with_collection<R>(&self, apply: impl FnOnce(&mut CollectionState) -> R) -> R {
+        let mut signal = self.app.profile.collection;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn with_wards<R>(&self, apply: impl FnOnce(&mut WardImages) -> R) -> R {
+        let mut signal = self.app.profile.wards;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn live_assets(&self) -> Rc<Assets> {
+        Rc::new(self.app.data.static_data.state.peek().assets())
     }
 
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
@@ -257,6 +306,23 @@ pub fn ProfilePanel() -> Element {
     #[cfg(target_arch = "wasm32")]
     web_hooks::use_web_hooks(&state);
 
+    // A language change replaces the whole profile (`onI18nApply` calls
+    // `renderProfile`): a new render, the overview sub-tab, the detail chains
+    // started again. The language is the validated one (`I18N.getLang()`), so a
+    // code the window does not know changes nothing. The first run only records
+    // the language the window starts with.
+    let shown_language = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
+    use_effect({
+        let (state, shown_language) = (state.clone(), shown_language.clone());
+        move || {
+            let lang = state.lang();
+            let previous = shown_language.replace(Some(lang));
+            if previous.is_some_and(|previous| previous != lang) {
+                on_language_change(&host_of(&state));
+            }
+        }
+    });
+
     let profile = state.profile.state.read().clone();
     rsx! {
         section { class: "card profile-panel",
@@ -276,13 +342,17 @@ pub fn ProfilePanel() -> Element {
                     Body::Welcome => rsx! { Welcome { lang } },
                     Body::Note(key) => rsx! { div { class: "profile-note", {i18n_ctx::tr(lang, key).as_ref()} } },
                     Body::Profile => match profile.displayed.clone() {
+                        // A new render of the profile starts a fresh component
+                        // (`renderProfile` clears the body).
                         Some(displayed) => rsx! {
-                            ProfileContent {
-                                key: "{profile.render_seq.current()}",
-                                displayed,
-                                subtab: profile.subtab,
-                                aggregates: profile.aggregates.clone(),
-                                lang,
+                            Remount { epoch: profile.render_seq.current(),
+                                ProfileContent {
+                                    displayed: displayed.clone(),
+                                    subtab: profile.subtab,
+                                    aggregates: profile.aggregates.clone(),
+                                    subview_epoch: profile.subview_epoch,
+                                    lang,
+                                }
                             }
                         },
                         None => rsx! {},
@@ -294,13 +364,14 @@ pub fn ProfilePanel() -> Element {
 }
 
 /// One rendered profile: the notice and back row, the hero, then the foreign
-/// column or the own sub-tabs. A new render starts a fresh component (the
-/// key), like `renderProfile` rebuilds its DOM.
+/// column or the own sub-tabs. A new render starts a fresh component
+/// ([`Remount`]), like `renderProfile` rebuilds its DOM.
 #[component]
 fn ProfileContent(
     displayed: Displayed,
     subtab: Subtab,
     aggregates: Aggregates,
+    subview_epoch: u64,
     lang: Lang,
 ) -> Element {
     rsx! {
@@ -318,10 +389,23 @@ fn ProfileContent(
             Favorites { lang }
             div { class: "profile-subview",
                 match subtab {
-                    Subtab::Overview => rsx! { Overview { displayed: displayed.clone(), aggregates, lang } },
-                    // The champion pool and the collection render into these hulls.
-                    Subtab::Pool => rsx! { div { id: "profile-pool-slot" } },
-                    Subtab::Collection => rsx! { div { id: "profile-collection-slot" } },
+                    // Each render of the sub-view builds the active one anew
+                    // (`renderSubview()`).
+                    Subtab::Overview => rsx! {
+                        Remount { epoch: subview_epoch,
+                            Overview { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        }
+                    },
+                    Subtab::Pool => rsx! {
+                        Remount { epoch: subview_epoch,
+                            PoolSubtab { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        }
+                    },
+                    Subtab::Collection => rsx! {
+                        Remount { epoch: subview_epoch,
+                            CollectionTab { puuid: displayed.data.puuid.clone(), lang }
+                        }
+                    },
                 }
             }
         }
@@ -385,7 +469,7 @@ fn SubTabs(active: Subtab, lang: Lang) -> Element {
 
 fn set_subtab(app: &AppState, tab: Subtab) {
     let mut signal = app.profile.state;
-    signal.write().subtab = tab;
+    signal.write().select_subtab(tab);
 }
 
 /// The own overview: ranks with their LP history, most played and teammates
@@ -481,7 +565,7 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
         }
         // The client's window of that player: no local store, no filter bar.
         if !matches.is_empty() {
-            MatchesSection { rows: matches, generation: 0, lang }
+            MatchesSection { rows: matches, lang }
         }
     }
 }

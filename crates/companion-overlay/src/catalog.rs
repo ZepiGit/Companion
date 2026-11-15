@@ -32,9 +32,13 @@
 //!   failure, and meet the request of their language meanwhile); else a load.
 //!   The ticks never ask for them.
 //!
-//! While the manifest is due for a recheck the host is asked whatever is known:
-//! it may name a new patch, the way every load runs `loadVersion` first, and a
-//! load asked before is not joined.
+//! Every load asks the manifest first, as `load` and `loadMeta` await
+//! `loadVersion()`: while the manifest is known the event is decided at once,
+//! else the ticket waits for the manifest call (`get_data_dragon_version`),
+//! one call for every request that waits, and the requests are decided in the
+//! order of their events once it answered (`companion_core::catalog_loads`).
+//! The catalog calls then name the patch the key holds (`version`), and
+//! `allowFallback` only for a load begun without a table in use.
 //!
 //! An event for another language than the one a part is loading drops that
 //! load, whether or not it starts a new one (the answer is checked against the
@@ -75,17 +79,18 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use companion_core::catalog_loads::{CatalogLoads, ItemStep, MetaStep};
 use companion_core::item_status::{
-    evidence_complete_of, FailureReport, Installed, ItemAsk, ItemLoads, ItemReport, Manifest,
-    ManifestNews,
+    evidence_complete_of, FailureReport, Installed, ItemAsk, ItemReport, ManifestNews,
 };
 use companion_core::items::ItemDb;
-use companion_core::meta_chain::{Applied, MetaChain, MetaKey, MetaResult};
-use companion_core::overlay::item_diff::view::AssetVersions;
+use companion_core::meta_chain::{Applied, MetaChain, MetaResult};
+use companion_core::overlay::item_diff::view::{champion_icon_url, AssetVersions};
+use companion_core::overlay::jungler_page::IconLookup;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
 use companion_core::overlay::skills::ChampionTable;
 use companion_ipc::payloads::catalog::{
-    load_args, status_args, ItemDbPayload, ManifestStatus, MetaStatus, StaticLoadFailure,
+    load_args, manifest_answer_of, status_args, ItemDbPayload, MetaStatus, StaticLoadFailure,
 };
 use serde_json::Value;
 
@@ -120,81 +125,84 @@ fn ms(time: Duration) -> u64 {
     u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// What the champion side knows: `LolData.loadMeta` with the fields it keeps,
-/// as `companion_core::meta_chain` keeps them. A table set by hand starts a
-/// new chain; the epoch tells the chains apart, so a ticket of an old chain
-/// never claims a load of the new one.
-#[derive(Default)]
-struct MetaLoad {
-    epoch: u64,
-    chain: MetaChain,
-}
-
-impl MetaLoad {
-    /// The rule of `LolData.loadMeta` for an event of `locale` at `now`: the
-    /// number of the load it starts, `None` when it starts none.
-    fn on_event(
-        &mut self,
-        locale: Option<&str>,
-        manifest: &Manifest,
-        now: Duration,
-    ) -> Option<u64> {
-        let now = ms(now);
-        let key = MetaKey::new(manifest.version(), locale.unwrap_or_default());
-        self.chain.request_due(key, manifest.is_due(now), now).began
-    }
-
-    /// A table set by hand: the load running is outdated, and the next
-    /// request loads even for the language asked for before.
-    fn hand_set(&mut self) {
-        *self = Self {
-            epoch: self.epoch + 1,
-            chain: MetaChain::default(),
-        };
-    }
-}
-
 #[derive(Default)]
 struct Inner {
     db: Option<Arc<ItemDb>>,
     /// The champions of the newest `get_static_meta` answer that installed.
     /// It stays when a later load fails, like `LolData.champs`.
     champions: Option<Arc<ChampionTable>>,
-    /// The item loads and the status of the table in use.
-    items: ItemLoads<Locale>,
-    meta: MetaLoad,
-    /// What the answers told about the manifest (`LolData.version`).
-    manifest: Manifest,
+    /// The manifest step and both halves (`LolData.version`, `load`,
+    /// `loadMeta`).
+    loads: CatalogLoads<Locale>,
+    /// Counts the champion chains: a table set by hand starts a new one, so a
+    /// ticket of an old chain never claims a load of the new one.
+    epoch: u64,
     /// The patches told so far, whatever became of the tables (see "Asset
     /// patches" below).
     patches: AssetVersions,
+    /// The order of the newest manifest call a task has made: the tickets
+    /// that wait for one call share it, and the first of their tasks to run
+    /// makes it, whichever event came first.
+    manifest_made: u64,
 }
 
 /// The item table the shell paints from. Until the first load finishes the
 /// panel has nothing to show, like the JS before `LolData.items`.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ItemCatalog {
     inner: Arc<Mutex<Inner>>,
+    /// The order of the newest manifest call that answered, for the tickets
+    /// that wait for it.
+    answered: Arc<tokio::sync::watch::Sender<u64>>,
+}
+
+impl Default for ItemCatalog {
+    fn default() -> Self {
+        Self {
+            inner: Arc::default(),
+            answered: Arc::new(tokio::sync::watch::channel(0).0),
+        }
+    }
+}
+
+/// The item half of a ticket: a load begun, or a request that waits for the
+/// manifest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ItemPart {
+    Load(u64),
+    Waiting(u64),
+}
+
+/// The champion half of a ticket, in the chain of its epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MetaPart {
+    Load(u64),
+    Waiting(u64),
 }
 
 /// One load, handed out by [`ItemCatalog::request`] when the event arrives.
-/// It carries the generation of each part it asks for and the order of its
-/// calls to the host, so the answers tell the manifest in the order the calls
-/// began.
+/// It carries what each part asks for, and the manifest call it waits for, so
+/// the requests are decided in the order of the events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadTicket {
     locale: Locale,
-    items: Option<u64>,
-    /// The epoch of the champion chain and the number of the load.
-    meta: Option<(u64, u64)>,
-    item_call: Option<u64>,
-    meta_call: Option<u64>,
+    items: Option<ItemPart>,
+    /// The epoch of the champion chain and the champion part.
+    meta: Option<(u64, MetaPart)>,
+    /// The order of the manifest call its waiting parts are decided by.
+    manifest: Option<u64>,
 }
 
 impl LoadTicket {
     /// The locale this load asks the host for.
     pub fn locale(&self) -> Option<&str> {
         self.locale.as_deref()
+    }
+
+    /// Whether the ticket waits for the manifest before its parts are
+    /// decided.
+    pub fn waits_for_the_manifest(&self) -> bool {
+        self.manifest.is_some()
     }
 }
 
@@ -232,9 +240,12 @@ impl Claim<'_> {
     /// predecessor while a table is in use: then nothing is installed.
     pub fn install_reported(mut self, db: ItemDb, report: &ItemReport, now: Duration) -> Installed {
         let inner = &mut *self.inner;
-        let installed = inner
-            .items
-            .installed(self.generation, report, &inner.manifest, ms(now));
+        let manifest = inner.loads.manifest().clone();
+        let installed =
+            inner
+                .loads
+                .items_mut()
+                .installed(self.generation, report, &manifest, ms(now));
         if !installed.is_table() {
             return installed;
         }
@@ -262,9 +273,11 @@ impl Claim<'_> {
     /// server's longer wait blocks the key for that long.
     pub fn fail_reported(mut self, report: &FailureReport, now: Duration) {
         let inner = &mut *self.inner;
+        let manifest = inner.loads.manifest().clone();
         inner
-            .items
-            .failed(self.generation, report, &inner.manifest, ms(now));
+            .loads
+            .items_mut()
+            .failed(self.generation, report, &manifest, ms(now));
     }
 }
 
@@ -275,8 +288,8 @@ pub struct ChampionClaim<'a> {
 }
 
 impl ChampionClaim<'_> {
-    /// Ends the champion load with the host's `reply`, which arrived at `now`
-    /// and told `news` about the manifest. The rules of `loadMeta` decide
+    /// Ends the champion load with the host's `reply`, which arrived at `now`.
+    /// The rules of `loadMeta` decide
     /// (`companion_core::meta_chain`): a load whose key is no longer the one
     /// asked for last, or whose patch the manifest moved past, ends without
     /// effect and tells no patch; one that counts installs its champions (the
@@ -286,12 +299,7 @@ impl ChampionClaim<'_> {
     /// counts even when no table comes out of it. `Ok(true)` when the
     /// champions were installed, `Ok(false)` when the load no longer counted,
     /// the error when it failed.
-    pub fn finish(
-        mut self,
-        reply: Result<Value, String>,
-        news: Option<&ManifestNews>,
-        now: Duration,
-    ) -> Result<bool, String> {
+    pub fn finish(mut self, reply: Result<Value, String>, now: Duration) -> Result<bool, String> {
         let heard = asset_versions_of_replies(reply.as_ref().ok());
         let status = reply.as_ref().map(MetaStatus::of_reply).unwrap_or_default();
         let (champions, retry_after_ms) = match reply {
@@ -313,14 +321,14 @@ impl ChampionClaim<'_> {
             },
         };
         let inner = &mut *self.inner;
-        let applied = inner.meta.chain.complete_result(
+        let version_now = inner.loads.manifest().version().map(str::to_owned);
+        let applied = inner.loads.meta_mut().complete_result(
             self.chain,
             result,
-            news.and_then(|news| news.version.as_deref()),
-            inner.manifest.version(),
+            version_now.as_deref(),
             ms(now),
         );
-        if !inner.meta.chain.counted(self.chain) {
+        if !inner.loads.meta().counted(self.chain) {
             return Ok(false);
         }
         match (applied, champions) {
@@ -333,7 +341,7 @@ impl ChampionClaim<'_> {
                 inner.note_patches(&heard);
                 Err(error)
             }
-            (_, Ok(_)) => match inner.meta.chain.outcome(self.chain) {
+            (_, Ok(_)) => match inner.loads.meta().outcome(self.chain) {
                 // The predecessor's champions while champions are in use.
                 Some(Err(error)) => Err(error),
                 _ => Ok(false),
@@ -354,20 +362,79 @@ impl Inner {
         self.champions = Some(Arc::new(champions));
     }
 
-    /// What the answer of call `order` told about the manifest at `now`.
-    fn hear(&mut self, order: u64, news: &ManifestNews, now: Duration) {
-        if self.manifest.hear(order, news, ms(now)) {
-            self.items.heard(&self.manifest);
-        }
+    /// The manifest call `call` answered at `now`: what it told is known,
+    /// the newest patch names the images, and the requests that waited are
+    /// decided.
+    fn manifest_answered(
+        &mut self,
+        call: u64,
+        answer: Result<ManifestNews, companion_core::catalog_loads::ManifestFailure>,
+        now: Duration,
+    ) {
+        self.loads.manifest_answered(call, answer, ms(now));
         let latest = AssetVersions {
-            version: self.manifest.version().map(str::to_owned),
+            version: self.loads.manifest().version().map(str::to_owned),
             ..AssetVersions::default()
         };
         self.note_patches(&latest);
     }
+
+    /// The parts of a ticket for the steps the two halves got.
+    fn ticket_of(
+        &mut self,
+        locale: Locale,
+        items: Option<ItemStep>,
+        meta: Option<MetaStep>,
+    ) -> Option<LoadTicket> {
+        let mut call = None;
+        let mut waits = false;
+        let items = match items {
+            Some(ItemStep::Ready(ItemAsk::Begin(generation))) => Some(ItemPart::Load(generation)),
+            Some(ItemStep::Waiting { number, call: own }) => {
+                call = call.or(own);
+                waits = true;
+                Some(ItemPart::Waiting(number))
+            }
+            _ => None,
+        };
+        let meta = match meta {
+            Some(MetaStep::Ready(open)) => open.began.map(MetaPart::Load),
+            Some(MetaStep::Waiting { attempt, call: own }) => {
+                call = call.or(own);
+                waits = true;
+                Some(MetaPart::Waiting(attempt))
+            }
+            None => None,
+        }
+        .map(|part| (self.epoch, part));
+        let manifest = match (call, waits) {
+            (Some(call), _) => Some(call),
+            (None, true) => self.loads.manifest_call(),
+            (None, false) => None,
+        };
+        (items.is_some() || meta.is_some()).then_some(LoadTicket {
+            locale,
+            items,
+            meta,
+            manifest,
+        })
+    }
 }
 
 impl ItemCatalog {
+    /// `LolData.champIconUrl` over this catalogue, as it is whenever it is
+    /// asked: the enemy jungler's card asks when the page builds it.
+    pub fn champion_icon_lookup(&self) -> IconLookup {
+        let catalog = self.clone();
+        IconLookup::new(move |champion_id| {
+            champion_icon_url(
+                champion_id,
+                catalog.champions().as_deref(),
+                &catalog.asset_versions(),
+            )
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -385,7 +452,10 @@ impl ItemCatalog {
     pub fn set(&self, db: ItemDb) {
         let mut inner = self.lock();
         let version = db.item_version().map(str::to_owned);
-        inner.items.set_by_hand(version, evidence_complete_of(&db));
+        inner
+            .loads
+            .items_mut()
+            .set_by_hand(version, evidence_complete_of(&db));
         inner.note_patches(&asset_versions_of(&db));
         inner.db = Some(Arc::new(db));
     }
@@ -394,7 +464,8 @@ impl ItemCatalog {
     /// and outdates the champion load still running.
     pub fn set_champions(&self, champions: ChampionTable) {
         let mut inner = self.lock();
-        inner.meta.hand_set();
+        inner.epoch += 1;
+        *inner.loads.meta_mut() = MetaChain::default();
         inner.adopt_champions(champions);
     }
 
@@ -410,38 +481,22 @@ impl ItemCatalog {
 
     /// The status of the table in use, as `LolData.itemStatus.state` has it.
     pub fn status(&self) -> CatalogStatus {
-        self.lock().items.status()
+        self.lock().loads.items().status()
     }
 
     /// Registers the event for `locale` at `now`, at the moment it arrives: the
     /// order of the requests is the order of the events, whichever task
     /// fetches first. Each part decides on its own whether the event makes it
-    /// load (see the module documentation); a part that loads outdates the
-    /// load of its own that was running, however late that answer comes, and a
-    /// part that does not leaves the other alone. `None` when neither loads.
+    /// load (see the module documentation), after the manifest step; a part
+    /// that waits for the manifest is decided when the ticket's load runs it.
+    /// `None` when neither part loads or waits.
     pub fn request(&self, locale: Option<String>, now: Duration) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let inner = &mut *inner;
-        let items = match inner
-            .items
-            .request(locale.clone(), &inner.manifest, ms(now))
-        {
-            ItemAsk::Begin(generation) => Some(generation),
-            ItemAsk::Fresh | ItemAsk::Blocked | ItemAsk::Join(_) => None,
-        };
+        let items = inner.loads.ask_items(locale.clone(), ms(now));
         let meta = inner
-            .meta
-            .on_event(locale.as_deref(), &inner.manifest, now)
-            .map(|chain| (inner.meta.epoch, chain));
-        let item_call = items.map(|_| inner.manifest.call());
-        let meta_call = meta.map(|_| inner.manifest.call());
-        (items.is_some() || meta.is_some()).then_some(LoadTicket {
-            locale,
-            items,
-            meta,
-            item_call,
-            meta_call,
-        })
+            .loads
+            .ask_meta(locale.as_deref().unwrap_or_default(), ms(now));
+        inner.ticket_of(locale, Some(items), Some(meta))
     }
 
     /// The tick-driven retry of ui/overlay.js:753-761, for a tick of a game
@@ -454,38 +509,35 @@ impl ItemCatalog {
     /// them. `None` otherwise, so the host is never asked on every tick.
     pub fn retry(&self, now: Duration) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let inner = &mut *inner;
-        let generation = inner.items.tick(&inner.manifest, ms(now))?;
-        let locale = inner.items.desired().cloned().flatten();
-        let item_call = Some(inner.manifest.call());
-        Some(LoadTicket {
-            locale,
-            items: Some(generation),
-            meta: None,
-            item_call,
-            meta_call: None,
-        })
+        let step = inner.loads.tick(ms(now))?;
+        let locale = inner.loads.items().requested().cloned().flatten();
+        inner.ticket_of(locale, Some(step), None)
     }
 
     /// The claim to install the item answer of `ticket`'s load, `None` when the
-    /// ticket does not ask for the items or a newer request or table has
-    /// outdated it.
+    /// ticket does not ask for the items, still waits for the manifest, or a
+    /// newer request or table has outdated it.
     pub fn claim(&self, ticket: &LoadTicket) -> Option<Claim<'_>> {
-        let generation = ticket.items?;
+        let Some(ItemPart::Load(generation)) = ticket.items else {
+            return None;
+        };
         let inner = self.lock();
         inner
-            .items
+            .loads
+            .items()
             .is_current(generation)
             .then_some(Claim { inner, generation })
     }
 
     /// The claim to end the champion load of `ticket`, `None` when the ticket
-    /// does not ask for the champions or a table set by hand started a new
-    /// chain since.
+    /// does not ask for the champions, still waits for the manifest, or a
+    /// table set by hand started a new chain since.
     pub fn claim_champions(&self, ticket: &LoadTicket) -> Option<ChampionClaim<'_>> {
-        let (epoch, chain) = ticket.meta?;
+        let (epoch, MetaPart::Load(chain)) = ticket.meta? else {
+            return None;
+        };
         let inner = self.lock();
-        (inner.meta.epoch == epoch).then_some(ChampionClaim { inner, chain })
+        (inner.epoch == epoch).then_some(ChampionClaim { inner, chain })
     }
 
     /// Installs the item answer of `ticket`'s load, which arrived at `now`,
@@ -506,12 +558,110 @@ impl ItemCatalog {
         }
     }
 
-    /// What the answer of the call `order` told about the manifest, heard at
-    /// `now`, whether or not its load still counts: `loadVersion` sets
-    /// `LolData.version` for every load. Only an answer of a call that began
-    /// after the one heard last changes what is known.
-    pub fn hear(&self, order: u64, news: &ManifestNews, now: Duration) {
-        self.lock().hear(order, news, now);
+    /// The manifest named `news` at `now` without a ticket that waits for it
+    /// (the shell's own knowledge, tests): the call on its way, or a call of
+    /// its own, is answered with it.
+    pub fn manifest_told(&self, news: ManifestNews, now: Duration) {
+        let mut inner = self.lock();
+        let call = match inner.loads.manifest_call() {
+            Some(call) => call,
+            None => inner.loads.call_manifest(),
+        };
+        inner.manifest_answered(call, Ok(news), now);
+        drop(inner);
+        self.answered.send_replace(call);
+    }
+
+    /// Whether the task of a ticket that waits for manifest call `call` makes
+    /// it: the first task to ask does, the others wait for its answer. JS
+    /// shares the promise (`_versionLoading`); here the first task to run
+    /// holds it, so no task waits for one that has not started.
+    fn makes_manifest_call(&self, call: u64) -> bool {
+        let mut inner = self.lock();
+        if *self.answered.borrow() >= call || inner.manifest_made >= call {
+            return false;
+        }
+        inner.manifest_made = call;
+        true
+    }
+
+    /// The manifest call `call` answered with `answer` at `now`.
+    fn manifest_call_answered(&self, call: u64, answer: Result<Value, String>, now: Duration) {
+        self.lock()
+            .manifest_answered(call, manifest_answer_of(answer), now);
+        self.answered.send_replace(call);
+    }
+
+    /// The manifest step of `ticket` once its call has answered: its waiting
+    /// parts are decided. The ticket of what was decided, the error of a
+    /// failed manifest the item part got, and whether a part that waited
+    /// was overtaken meanwhile.
+    async fn decide(&self, ticket: &LoadTicket) -> (LoadTicket, Option<String>, bool) {
+        if let Some(call) = ticket.manifest {
+            let mut answered = self.answered.subscribe();
+            let _ = answered.wait_for(|done| *done >= call).await;
+        }
+        let mut inner = self.lock();
+        let mut failure = None;
+        let mut overtaken = false;
+        let items = match ticket.items {
+            Some(ItemPart::Waiting(number)) => match inner.loads.take_items(number) {
+                Some(ItemStep::Ready(ItemAsk::Begin(generation))) => {
+                    Some(ItemPart::Load(generation))
+                }
+                Some(ItemStep::Failed(error)) => {
+                    failure = Some(error);
+                    None
+                }
+                Some(ItemStep::Ready(ItemAsk::Overtaken)) => {
+                    overtaken = true;
+                    None
+                }
+                _ => None,
+            },
+            part => part,
+        };
+        let meta = match ticket.meta {
+            Some((epoch, MetaPart::Waiting(attempt))) => {
+                let chain = inner.loads.take_meta(attempt).flatten();
+                // `if (loc !== this.requestedLocale()) return;`
+                if chain.is_none() && inner.loads.items().requested() != Some(&ticket.locale) {
+                    overtaken = true;
+                }
+                chain.map(|chain| (epoch, MetaPart::Load(chain)))
+            }
+            part => part,
+        };
+        (
+            LoadTicket {
+                locale: ticket.locale.clone(),
+                items,
+                meta,
+                manifest: None,
+            },
+            failure,
+            overtaken,
+        )
+    }
+
+    /// The patch a part's load asks for and whether it may take the
+    /// predecessor.
+    fn item_load_of(&self, generation: u64) -> (Option<String>, bool) {
+        self.lock()
+            .loads
+            .items()
+            .load_of(generation)
+            .map(|(version, cold)| (version.map(str::to_owned), cold))
+            .unwrap_or((None, false))
+    }
+
+    fn meta_load_of(&self, chain: u64) -> (Option<String>, bool) {
+        self.lock()
+            .loads
+            .meta()
+            .load_of(chain)
+            .map(|(version, cold)| (version.map(str::to_owned), cold))
+            .unwrap_or((None, false))
     }
 }
 
@@ -544,10 +694,10 @@ fn merged_patches(known: &AssetVersions, told: &AssetVersions) -> AssetVersions 
 impl Inner {
     fn note_patches(&mut self, told: &AssetVersions) {
         let mut told = told.clone();
-        // The newest patch is the manifest's once an answer named it; a table
-        // of the predecessor does not move it back.
-        if self.manifest.version().is_some() {
-            told.version = self.manifest.version().map(str::to_owned);
+        // The newest patch is the manifest's once it is known; a table of the
+        // predecessor does not move it back.
+        if let Some(version) = self.loads.manifest().version() {
+            told.version = Some(version.to_owned());
         }
         self.patches = merged_patches(&self.patches, &told);
     }
@@ -615,13 +765,6 @@ pub fn item_db_of_reply(
         .clone()
         .or_else(|| db.item_version().map(str::to_owned));
     Ok((db.with_versions(latest, installed), report))
-}
-
-/// What a `get_static_meta` reply says about the manifest, if it says it.
-fn manifest_of_meta(meta: &Value) -> Option<ManifestNews> {
-    serde_json::from_value::<ManifestStatus>(meta.clone())
-        .ok()
-        .and_then(|status| status.news())
 }
 
 /// What a finished load brought: the table, and why the champion table is
@@ -715,18 +858,36 @@ impl CatalogSync {
     }
 
     /// Fetches what `ticket` asked for and installs each answer as it arrives,
-    /// unless a newer request of its part has come by then: the champion table
-    /// does not wait for the items, the skill panel needs it when the item
-    /// table is still on its way, failed, or came back empty. A failed or
-    /// partial item load, and a table of the manifest's predecessor, is tried
-    /// again by an event for the same locale and by a live tick once its time
-    /// is up ([`on_live`](Self::on_live)). Failed champions are asked for again
-    /// by an event for the same locale once their own backoff has passed
+    /// unless a newer request of its part has come by then: the manifest step
+    /// first when the ticket waits for it, then the champion table does not
+    /// wait for the items, the skill panel needs it when the item table is
+    /// still on its way, failed, or came back empty. A failed or partial item
+    /// load, and a table of the manifest's predecessor, is tried again by an
+    /// event for the same locale and by a live tick once its time is up
+    /// ([`on_live`](Self::on_live)). Failed champions are asked for again by
+    /// an event for the same locale once their own backoff has passed
     /// ([`request`](Self::request)). A failure answers with the error text of
     /// the host, without the status it carried.
     pub async fn load(&self, ticket: &LoadTicket) -> Result<Followed, String> {
-        let (items, champions) = tokio::join!(self.load_items(ticket), self.load_champions(ticket));
+        let waited = ticket.manifest.is_some();
+        if let Some(call) = ticket.manifest {
+            if self.catalog.makes_manifest_call(call) {
+                let answer = self
+                    .host
+                    .invoke("get_data_dragon_version", serde_json::json!({}))
+                    .await;
+                self.catalog
+                    .manifest_call_answered(call, answer, self.clock.now());
+            }
+        }
+        let (ticket, failure, overtaken) = self.catalog.decide(ticket).await;
+        let (items, champions) =
+            tokio::join!(self.load_items(&ticket), self.load_champions(&ticket));
+        let items = items.or_else(|| failure.map(Err));
         match (items, champions) {
+            (None, None) if overtaken => Ok(Followed::Outdated),
+            // Once the manifest was known, neither part had a reason to load.
+            (None, None) if waited => Ok(Followed::Unchanged),
             (Some(Err(error)), _) => Err(error),
             (Some(Ok(false)), _) | (_, Some(Ok(false))) => Ok(Followed::Outdated),
             (_, champions) => Ok(Followed::Installed {
@@ -738,12 +899,16 @@ impl CatalogSync {
     /// The item side of a load: `None` when the ticket does not ask for it,
     /// else whether the table installed, or why it failed.
     async fn load_items(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
-        ticket.items?;
-        // Only a cold start may take the predecessor's table.
-        let holds = self.catalog.lock().items.has_table();
+        let Some(ItemPart::Load(generation)) = ticket.items else {
+            return None;
+        };
+        let (version, cold) = self.catalog.item_load_of(generation);
         let reply = self
             .host
-            .invoke("get_item_db", load_args(ticket.locale(), holds))
+            .invoke(
+                "get_item_db",
+                load_args(ticket.locale(), version.as_deref(), cold),
+            )
             .await;
         let now = self.clock.now();
         let fallback_error = reply
@@ -763,13 +928,6 @@ impl CatalogSync {
                 Err((failure.error, report))
             }
         };
-        let news = match &loaded {
-            Ok((_, report)) => report.manifest.clone(),
-            Err((_, report)) => report.manifest.clone(),
-        };
-        if let (Some(news), Some(order)) = (news, ticket.item_call) {
-            self.catalog.hear(order, &news, now);
-        }
         let Some(claim) = self.catalog.claim(ticket) else {
             return Some(loaded.map(|_| false).map_err(|(error, _)| error));
         };
@@ -789,24 +947,22 @@ impl CatalogSync {
     /// The champion side of a load: `None` when the ticket does not ask for
     /// it, else whether the table installed, or why `get_static_meta` failed.
     async fn load_champions(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
-        ticket.meta?;
-        let holds = self.catalog.lock().meta.chain.installed().is_some();
+        let Some((_, MetaPart::Load(chain))) = ticket.meta else {
+            return None;
+        };
+        let (version, cold) = self.catalog.meta_load_of(chain);
         let reply = self
             .host
-            .invoke("get_static_meta", load_args(ticket.locale(), holds))
+            .invoke(
+                "get_static_meta",
+                load_args(ticket.locale(), version.as_deref(), cold),
+            )
             .await;
         let now = self.clock.now();
-        let news = match &reply {
-            Ok(meta) => manifest_of_meta(meta),
-            Err(text) => StaticLoadFailure::from_error_text(text).report().manifest,
-        };
-        if let (Some(news), Some(order)) = (&news, ticket.meta_call) {
-            self.catalog.hear(order, news, now);
-        }
         let Some(claim) = self.catalog.claim_champions(ticket) else {
             return Some(Ok(false));
         };
-        Some(claim.finish(reply, news.as_ref(), now))
+        Some(claim.finish(reply, now))
     }
 
     /// [`request`](Self::request) and [`load`](Self::load) in one call, for a

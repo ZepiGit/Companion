@@ -285,12 +285,14 @@ args!(ImportSettingsArgs {
     mode: String = "mode"
 });
 // The catalog commands: the locale, whether the caller asks for the load
-// status next to the catalog, and whether a failure of the newest patch may
-// fall back to its predecessor (`companion_ipc::payloads::catalog`).
+// status next to the catalog, whether a failure of the newest patch may fall
+// back to its predecessor, and the patch to load
+// (`companion_ipc::payloads::catalog`).
 args!(CatalogArgs {
     locale: Option<String> = "locale",
     with_status: Option<bool> = "withStatus",
     allow_fallback: Option<bool> = "allowFallback",
+    version: Option<String> = "version",
 });
 
 /// The arguments of a catalog command, bound.
@@ -299,6 +301,7 @@ pub struct CatalogCall {
     pub locale: Option<String>,
     pub with_status: Option<bool>,
     pub allow_fallback: Option<bool>,
+    pub version: Option<String>,
 }
 
 /// The arguments of a catalog command (`get_item_db`, `get_static_meta`)
@@ -314,6 +317,7 @@ pub fn catalog_args(cmd: CommandName, args: &Value) -> Result<CatalogCall, Strin
         locale: bound.locale,
         with_status: bound.with_status,
         allow_fallback: bound.allow_fallback,
+        version: bound.version,
     })
 }
 
@@ -412,4 +416,5 @@ calls! {
     GetItemDb(CatalogArgs),
     GetStaticMeta(CatalogArgs),
     GetImage(UrlArgs),
+    GetDataDragonVersion,
 }

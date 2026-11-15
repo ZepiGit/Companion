@@ -791,7 +791,7 @@ test("a failed meta load keeps the list's names, an attempt and a retry inside t
   expect((await callsOf(page, "fetch_tier_list")).length).toBe(listCalls + 1);
   expect(await page.evaluate(() => window.__meta.calls)).toBe(2);
   const metaCalls = await callsOf(page, "get_static_meta");
-  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false });
+  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false, version: "16.18.1" });
 });
 
 test("a failed restart locks the next attempts again, counted from its own failure", async ({ page }) => {
@@ -861,7 +861,7 @@ test("going back to a language whose meta load failed fails at once while the ot
   await card.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
   expect(await page.evaluate(() => window.__meta.calls)).toBe(3);
-  expect((await callsOf(page, "get_static_meta")).at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false });
+  expect((await callsOf(page, "get_static_meta")).at(-1)).toEqual({ locale: "de_DE", withStatus: true, allowFallback: false, version: "16.18.1" });
 });
 
 test("an attempt waits for the meta load it joined even when a newer load overtakes it", async ({ page }) => {

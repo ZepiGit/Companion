@@ -739,12 +739,18 @@ const chainCases = [
   // the old load's answer, success or failure, resolves without effect.
   ["tier-attempt-after-the-manifest-moved-does-not-join-the-old-patch-load", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_OK(1)] }],
   ["tier-old-patch-failure-of-the-same-language-does-not-fail-the-new-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_ERR(0), META_OK(1)] }],
-  ["tier-language-again-after-the-manifest-moved-loads-the-new-patch", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(1), META_ERR(0), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  ["tier-language-again-after-the-manifest-moved-loads-the-new-patch", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  ["tier-language-again-after-the-manifest-moved-new-patch-answers-first", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(1), META_ERR(0), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   // While `loadVersion()` of the new attempt is on its way, `_metaDesiredKey`
   // is still the old key (ui/shared.js:484-487): the old load keeps its own
   // outcome. Its success installs the old patch's names (and meets the new
   // key's lock later), its failure fails the attempt that joined it.
   ["tier-old-patch-success-before-the-manifest-resolves-still-installs", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), RELEASE, META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  // Once `loadVersion()` resolved, `_metaDesiredKey` is the new key: an old
+  // answer that arrives after the release and before the new catalog's
+  // resolves without effect, success or failure.
+  ["tier-old-patch-success-after-the-manifest-resolved-before-the-new-catalog-installs-nothing", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, RELEASE, META_OK(0), META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  ["tier-old-patch-failure-after-the-manifest-resolved-before-the-new-catalog-does-not-fail-its-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, RELEASE, META_ERR(0), META_OK(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["tier-old-patch-failure-before-the-manifest-resolves-fails-its-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_ERR(0), RELEASE, META_OK(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["overview-follows-the-mode-queue", { ...CHAIN_BASE, mode: "aram", steps: [{ op: "tier.overview" }, { op: "settle", call: 0, ok: { queue: "ARAM", champions: [tierEntry(103, "S")] } }] }],
   ["overview-in-mayhem-keeps-the-queue-and-loads-nothing", { ...CHAIN_BASE, mode: "mayhem", steps: [{ op: "tier.overview" }] }],

@@ -539,23 +539,28 @@
       // Ticket 25. The preview has no Rust loader, so the handlers answer from
       // the fixtures the page already ships. The JS still loads Data Dragon
       // itself; these commands exist so a caller can ask the backend shape.
+      // The rows the backend answers for the preview documents: its parser over the Data
+      // Dragon items and the CommunityDragon evidence of the preview catalog (written and
+      // checked by crates/companion-core/tests/preview_item_db.rs). With the evidence the
+      // Mayhem and Arena items are proven, as in the real backend.
       case "get_item_db": {
-        const metadata = await itemMetadata();
-        const data = metadata.dataDragon;
-        const items = {};
-        for (const [id, raw] of Object.entries(data.data || {})) {
-          items[id] = {
-            name: raw.name, gold: raw.gold?.total, image: raw.image?.full,
-            maps: { ...(raw.maps || {}) }, sr: raw.maps?.["11"] === true,
-            from: (raw.from || []).map(Number), tags: raw.tags || [],
-          };
-        }
+        const response = await originalFetch("/tests/fixtures/item-db-preview-16.18.1.json");
+        if (!response.ok) throw new Error("Preview item table unavailable");
+        const items = await response.json();
         // `withStatus` asks for the load status next to the table, the envelope
         // the backend answers with: the fixture's patch is the newest one.
         if (args?.withStatus !== true) return items;
+        const metadata = await itemMetadata();
+        const version = metadata.dataDragon.version;
         const evidenceComplete = metadata.evidence?.complete === true;
         // The check of the fixture's evidence ends with the window the backend gives it.
-        return { items, version: data.version, ...previewManifest(data.version), evidenceComplete, evidenceRecheckAfterMs: evidenceComplete ? 6 * 60 * 60 * 1000 : 60 * 1000 };
+        return { items, version, ...previewManifest(version), evidenceComplete, evidenceRecheckAfterMs: evidenceComplete ? 6 * 60 * 60 * 1000 : 60 * 1000 };
+      }
+      // `loadVersion()`: the fixture's patch is the newest one, checked again
+      // in six hours like the backend's.
+      case "get_data_dragon_version": {
+        const metadata = await itemMetadata();
+        return previewManifest(metadata.dataDragon.version);
       }
       case "get_static_meta": {
         const metadata = await itemMetadata();

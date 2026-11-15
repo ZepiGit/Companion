@@ -161,34 +161,33 @@ pub async fn item_db_load<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
-    item_db_load_with(fetch, cache_dir, locale, clock, true).await
+    item_db_load_with(fetch, cache_dir, locale, clock, true, None).await
 }
 
-/// [`item_db_load`] that tries the predecessor only with `allow_fallback`.
-/// The JS tries it on a cold start alone (`!this.itemVersion`,
+/// [`item_db_load`] that tries the predecessor only with `allow_fallback`
+/// and loads the patch `version` when the caller names it. The JS tries the
+/// predecessor on a cold start alone (`!this.itemVersion`,
 /// ui/shared.js:354-355): a caller that holds a table asks without, and a
 /// failure of the newest patch is then its answer at once, with no
-/// predecessor work in front of it.
+/// predecessor work in front of it. A caller that asked the manifest first
+/// (`get_data_dragon_version`, like `load` awaits `loadVersion()`) names the
+/// patch its key holds, and the load is of that patch, whatever the manifest
+/// says by the time the call runs; the answer names it as the manifest's.
 pub async fn item_db_load_with<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
     locale: &str,
     clock: C,
     allow_fallback: bool,
+    version: Option<&str>,
 ) -> Result<ItemDbLoad, LoadFailure>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     let locale = map_locale(locale);
-    let manifest = versions_cache().manifest(fetch, &clock).await;
-    let manifest = match manifest {
-        Ok(manifest) => manifest,
-        Err(failed) => return Err(failed.into_load_failure()),
-    };
-    let (version, previous) = match candidates(&manifest.versions) {
-        Ok(candidates) => candidates,
-        Err(error) => return Err(manifest.failure(error, None, &clock)),
-    };
+    let plan = plan_of(fetch, &clock, version).await?;
+    let manifest = &plan;
+    let (version, previous) = (plan.version.as_str(), plan.previous.as_deref());
     let current = match load_items(fetch, cache_dir, version, version, locale, &clock).await {
         Ok(loaded) => {
             return Ok(ItemDbLoad {
@@ -238,32 +237,27 @@ pub async fn static_meta_load<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
-    static_meta_load_with(fetch, cache_dir, locale, clock, true).await
+    static_meta_load_with(fetch, cache_dir, locale, clock, true, None).await
 }
 
 /// [`static_meta_load`] that tries the predecessor only with
-/// `allow_fallback` (`!this.metaVersion`, ui/shared.js:500-501), like
-/// [`item_db_load_with`].
+/// `allow_fallback` (`!this.metaVersion`, ui/shared.js:500-501) and loads the
+/// patch `version` when the caller names it, like [`item_db_load_with`].
 pub async fn static_meta_load_with<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
     locale: &str,
     clock: C,
     allow_fallback: bool,
+    version: Option<&str>,
 ) -> Result<StaticMetaLoad, LoadFailure>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     let locale = map_locale(locale);
-    let manifest = versions_cache().manifest(fetch, &clock).await;
-    let manifest = match manifest {
-        Ok(manifest) => manifest,
-        Err(failed) => return Err(failed.into_load_failure()),
-    };
-    let (version, previous) = match candidates(&manifest.versions) {
-        Ok(candidates) => candidates,
-        Err(error) => return Err(manifest.failure(error, None, &clock)),
-    };
+    let plan = plan_of(fetch, &clock, version).await?;
+    let manifest = &plan;
+    let (version, previous) = (plan.version.as_str(), plan.previous.as_deref());
     let current = match load_meta(fetch, cache_dir, version, locale).await {
         Ok(meta) => {
             return Ok(StaticMetaLoad {
@@ -294,7 +288,9 @@ where
 /// it always was, the item table keyed by id or the plain error text; with it,
 /// the envelope of [`item_db_reply`] or the JSON error of [`failure_text`].
 /// `allow_fallback` (the `allowFallback` argument, `true` when absent) lets a
-/// failure of the newest patch fall back to its predecessor.
+/// failure of the newest patch fall back to its predecessor; `version` (the
+/// `version` argument) is the patch to load, the manifest's newest when
+/// absent.
 pub async fn item_db_answer<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -302,12 +298,13 @@ pub async fn item_db_answer<F: Fetch, C>(
     clock: C,
     with_status: bool,
     allow_fallback: bool,
+    version: Option<&str>,
 ) -> Result<Value, String>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     match (
-        item_db_load_with(fetch, cache_dir, locale, clock, allow_fallback).await,
+        item_db_load_with(fetch, cache_dir, locale, clock, allow_fallback, version).await,
         with_status,
     ) {
         (Ok(load), true) => Ok(item_db_reply(&load)),
@@ -328,12 +325,13 @@ pub async fn static_meta_answer<F: Fetch, C>(
     clock: C,
     with_status: bool,
     allow_fallback: bool,
+    version: Option<&str>,
 ) -> Result<Value, String>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     match (
-        static_meta_load_with(fetch, cache_dir, locale, clock, allow_fallback).await,
+        static_meta_load_with(fetch, cache_dir, locale, clock, allow_fallback, version).await,
         with_status,
     ) {
         (Ok(load), true) => Ok(static_meta_reply(&load)),
@@ -422,6 +420,107 @@ fn retry_after_ms_of(error: &anyhow::Error) -> Option<u64> {
 /// Whole milliseconds, rounded up: a wait is never cut short.
 fn ceil_ms(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros().div_ceil(1000)).unwrap_or(u64::MAX)
+}
+
+/// What a load works with: the manifest as the host knows it, the patch to
+/// load and its predecessor (`this.versions?.find(candidate => candidate !==
+/// version)`, ui/shared.js:355, 501).
+struct Plan {
+    manifest: Option<ManifestView>,
+    version: String,
+    previous: Option<String>,
+}
+
+impl Plan {
+    /// What the load tells about the manifest: the patch it loads as the
+    /// manifest's, with the host's own state of the list.
+    fn news<C: Fn() -> Instant>(&self, clock: &C) -> ManifestNews {
+        let (stale, recheck_after_ms) = match &self.manifest {
+            Some(view) => (view.stale, Some(remaining_ms(view.next_check, clock()))),
+            None => (false, None),
+        };
+        ManifestNews {
+            version: Some(self.version.clone()),
+            stale,
+            recheck_after_ms,
+        }
+    }
+
+    fn failure<C: Fn() -> Instant>(
+        &self,
+        error: anyhow::Error,
+        retry_after_ms: Option<u64>,
+        clock: &C,
+    ) -> LoadFailure {
+        LoadFailure {
+            error,
+            report: FailureReport {
+                manifest: Some(self.news(clock)),
+                retry_after_ms,
+            },
+        }
+    }
+}
+
+/// The patch a load loads and its predecessor: the one the caller names, or
+/// the manifest's newest. A named patch loads also when the manifest fails.
+async fn plan_of<F: Fetch, C>(
+    fetch: &F,
+    clock: &C,
+    asked: Option<&str>,
+) -> Result<Plan, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    let manifest = versions_cache().manifest(fetch, clock).await;
+    match (manifest, asked) {
+        (Ok(view), None) => {
+            let (version, previous) = match candidates(&view.versions) {
+                Ok((version, previous)) => (version.to_owned(), previous.map(str::to_owned)),
+                Err(error) => return Err(view.failure(error, None, clock)),
+            };
+            Ok(Plan {
+                manifest: Some(view),
+                version,
+                previous,
+            })
+        }
+        (Ok(view), Some(asked)) => {
+            let previous = view
+                .versions
+                .iter()
+                .find(|candidate| *candidate != asked && is_patch(candidate))
+                .cloned();
+            Ok(Plan {
+                manifest: Some(view),
+                version: asked.to_owned(),
+                previous,
+            })
+        }
+        (Err(failed), None) => Err(failed.into_load_failure()),
+        (Err(_), Some(asked)) => Ok(Plan {
+            manifest: None,
+            version: asked.to_owned(),
+            previous: None,
+        }),
+    }
+}
+
+/// The answer of the `get_data_dragon_version` command (`loadVersion()`):
+/// the newest patch of the manifest, whether it is the stale list of a failed
+/// recheck, and when the host checks it again; without any list a JSON error
+/// like the catalog commands', with `manifestVersion: null`.
+pub async fn manifest_answer<F: Fetch, C>(fetch: &F, clock: C) -> Result<Value, String>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    match versions_cache().manifest(fetch, &clock).await {
+        Ok(view) => {
+            let news = view.news(&clock);
+            serde_json::to_value(ManifestStatus::of(&news)).map_err(|error| error.to_string())
+        }
+        Err(failed) => Err(failure_text(&failed.into_load_failure())),
+    }
 }
 
 /// Latest version, and the direct predecessor only when the manifest lists

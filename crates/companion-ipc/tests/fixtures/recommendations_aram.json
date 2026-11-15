@@ -1,0 +1,605 @@
+{
+  "provider": "op.gg",
+  "championId": 131,
+  "patch": "16.19",
+  "position": "ARAM",
+  "positions": [
+    "ARAM"
+  ],
+  "runePages": [
+    {
+      "runes": [
+        8010,
+        9111,
+        9105,
+        8299
+      ],
+      "secondary": [
+        8135,
+        8143
+      ],
+      "shards": [
+        5008,
+        5008,
+        5001
+      ],
+      "pickRate": 0.4324,
+      "winRate": 0.5625,
+      "games": 16
+    },
+    {
+      "runes": [
+        8128,
+        8143,
+        8140,
+        8106
+      ],
+      "secondary": [
+        8009,
+        8014
+      ],
+      "shards": [
+        5008,
+        5008,
+        5001
+      ],
+      "pickRate": 0.3243,
+      "winRate": 0.4166666666666667,
+      "games": 12
+    }
+  ],
+  "spells": [
+    {
+      "ids": [
+        4,
+        32
+      ],
+      "pickRate": 0.8649,
+      "winRate": 0.46875,
+      "games": 32
+    },
+    {
+      "ids": [
+        3,
+        4
+      ],
+      "pickRate": 0.0811,
+      "winRate": 0.6666666666666666,
+      "games": 3
+    }
+  ],
+  "skills": {
+    "priority": [
+      "Q",
+      "W",
+      "E"
+    ],
+    "order": [
+      "Q",
+      "W",
+      "E",
+      "Q",
+      "Q",
+      "R",
+      "Q",
+      "W",
+      "Q",
+      "W",
+      "R",
+      "W",
+      "W",
+      "E",
+      "E"
+    ],
+    "pickRate": 0.7333,
+    "winRate": 0.5909090909090909
+  },
+  "starter": [
+    {
+      "ids": [
+        1001,
+        3145
+      ],
+      "pickRate": 0.3429,
+      "winRate": 0.4166666666666667,
+      "games": 12
+    },
+    {
+      "ids": [
+        2031,
+        3802
+      ],
+      "pickRate": 0.0857,
+      "winRate": 0.0,
+      "games": 3
+    }
+  ],
+  "boots": [
+    {
+      "ids": [
+        3020
+      ],
+      "pickRate": 0.6875,
+      "winRate": 0.4090909090909091,
+      "games": 22
+    },
+    {
+      "ids": [
+        3111
+      ],
+      "pickRate": 0.25,
+      "winRate": 0.5,
+      "games": 8
+    }
+  ],
+  "core": [
+    {
+      "ids": [
+        3152,
+        2510,
+        6653
+      ],
+      "games": 2,
+      "pickRate": 0.0645,
+      "winRate": 0.0
+    },
+    {
+      "ids": [
+        4646,
+        4645,
+        3157
+      ],
+      "games": 2,
+      "pickRate": 0.0645,
+      "winRate": 0.5
+    },
+    {
+      "ids": [
+        2510,
+        6653,
+        3157
+      ],
+      "games": 1,
+      "pickRate": 0.0323,
+      "winRate": 1.0
+    }
+  ],
+  "prism": [],
+  "late": [
+    4645,
+    4646,
+    3157
+  ],
+  "itemPopularity": [
+    {
+      "id": 4645,
+      "pickRate": 0.5,
+      "games": 19,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    },
+    {
+      "id": 4646,
+      "pickRate": 0.4474,
+      "games": 17,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    },
+    {
+      "id": 3157,
+      "pickRate": 0.4211,
+      "games": 16,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    }
+  ],
+  "trends": {
+    "status": "available",
+    "source": "op.gg",
+    "championId": 131,
+    "mode": "ARAM",
+    "position": null,
+    "patch": "16.19",
+    "seriesKind": "patch",
+    "rateUnit": "percent",
+    "summary": {
+      "winRate": 48.480000000000004,
+      "pickRate": 3.71,
+      "banRate": 0.0
+    },
+    "metrics": {
+      "winRate": [
+        {
+          "version": "16.10",
+          "rate": 51.459999999999994,
+          "rank": 103
+        },
+        {
+          "version": "16.11",
+          "rate": 49.980000000000004,
+          "rank": 132
+        },
+        {
+          "version": "16.12",
+          "rate": 50.739999999999995,
+          "rank": 127
+        },
+        {
+          "version": "16.13",
+          "rate": 49.29,
+          "rank": 147
+        },
+        {
+          "version": "16.14",
+          "rate": 50.3,
+          "rank": 132
+        },
+        {
+          "version": "16.15",
+          "rate": 49.53,
+          "rank": 145
+        },
+        {
+          "version": "16.16",
+          "rate": 48.76,
+          "rank": 156
+        },
+        {
+          "version": "16.17",
+          "rate": 47.54,
+          "rank": 164
+        },
+        {
+          "version": "16.18",
+          "rate": 50.07,
+          "rank": 125
+        },
+        {
+          "version": "16.19",
+          "rate": 48.480000000000004,
+          "rank": 111
+        }
+      ],
+      "pickRate": [
+        {
+          "version": "16.10",
+          "rate": 4.3999999999999995,
+          "rank": 110
+        },
+        {
+          "version": "16.11",
+          "rate": 4.9,
+          "rank": 97
+        },
+        {
+          "version": "16.12",
+          "rate": 4.9399999999999995,
+          "rank": 94
+        },
+        {
+          "version": "16.13",
+          "rate": 4.63,
+          "rank": 100
+        },
+        {
+          "version": "16.14",
+          "rate": 4.67,
+          "rank": 96
+        },
+        {
+          "version": "16.15",
+          "rate": 4.49,
+          "rank": 102
+        },
+        {
+          "version": "16.16",
+          "rate": 4.41,
+          "rank": 109
+        },
+        {
+          "version": "16.17",
+          "rate": 4.5,
+          "rank": 106
+        },
+        {
+          "version": "16.18",
+          "rate": 4.05,
+          "rank": 115
+        },
+        {
+          "version": "16.19",
+          "rate": 3.71,
+          "rank": 122
+        }
+      ],
+      "banRate": [
+        {
+          "version": "16.10",
+          "rate": 0.0,
+          "rank": 104
+        },
+        {
+          "version": "16.11",
+          "rate": 0.0,
+          "rank": 132
+        },
+        {
+          "version": "16.12",
+          "rate": 0.0,
+          "rank": 120
+        },
+        {
+          "version": "16.13",
+          "rate": 0.0,
+          "rank": 146
+        },
+        {
+          "version": "16.14",
+          "rate": 0.0,
+          "rank": 132
+        },
+        {
+          "version": "16.15",
+          "rate": 0.0,
+          "rank": 148
+        },
+        {
+          "version": "16.16",
+          "rate": 0.0,
+          "rank": 154
+        },
+        {
+          "version": "16.17",
+          "rate": 0.0,
+          "rank": 164
+        },
+        {
+          "version": "16.18",
+          "rate": 0.0,
+          "rank": 126
+        },
+        {
+          "version": "16.19",
+          "rate": 0.0,
+          "rank": 108
+        }
+      ]
+    },
+    "gameLength": [
+      {
+        "game_length": 0,
+        "rate": 50.0,
+        "average": 50.0,
+        "rank": 107
+      },
+      {
+        "game_length": 30,
+        "rate": 0.0,
+        "average": 50.0,
+        "rank": 64
+      }
+    ],
+    "population": 173,
+    "sections": {
+      "trends": {
+        "status": "available"
+      }
+    }
+  },
+  "context": {
+    "championId": 131,
+    "mode": "ARAM",
+    "modeVariant": null,
+    "queue": "ARAM",
+    "position": null,
+    "role": null,
+    "region": "GLOBAL",
+    "tier": "emerald",
+    "patch": "16.19",
+    "population": "ARAM",
+    "sourcePatch": "16.19"
+  },
+  "itemRecommendations": null,
+  "fetchedAt": 1794664329,
+  "stale": false,
+  "requestedContext": {
+    "championId": 131,
+    "mode": "ARAM",
+    "modeVariant": null,
+    "role": null,
+    "position": "ARAM",
+    "queue": "ARAM",
+    "tier": "emerald",
+    "region": "GLOBAL"
+  },
+  "patchStatus": "unknown",
+  "provenance": {
+    "runePages": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "spells": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "skills": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "starter": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "boots": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "core": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "late": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "itemPopularity": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "trends": {
+      "championId": 131,
+      "mode": "ARAM",
+      "modeVariant": null,
+      "queue": "ARAM",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "emerald",
+      "patch": "16.19",
+      "population": "ARAM",
+      "sourcePatch": "16.19",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    }
+  },
+  "partial": false,
+  "sections": {
+    "runePages": {
+      "status": "available"
+    },
+    "spells": {
+      "status": "available"
+    },
+    "skills": {
+      "status": "available"
+    },
+    "starter": {
+      "status": "available"
+    },
+    "boots": {
+      "status": "available"
+    },
+    "core": {
+      "status": "available"
+    },
+    "late": {
+      "status": "available"
+    },
+    "itemPopularity": {
+      "status": "available"
+    },
+    "itemRecommendations": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "trends": {
+      "status": "available"
+    }
+  },
+  "region": "GLOBAL",
+  "tier": "emerald",
+  "queue": "ARAM",
+  "selection": {
+    "strategy": "automatic",
+    "candidates": 1
+  },
+  "diagnostics": [],
+  "resolvedAt": 1794664329
+}
