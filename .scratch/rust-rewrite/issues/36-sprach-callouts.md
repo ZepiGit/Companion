@@ -1,5 +1,5 @@
 # 36 — Sprach-Callouts des Jungle-Trackers
-Status: ready
+Status: resolved
 Blocked by: 35
 Phase: P3
 Type: task
