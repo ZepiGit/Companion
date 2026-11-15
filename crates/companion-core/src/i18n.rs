@@ -163,6 +163,11 @@ pub fn t(key: &str, lang: Lang) -> Cow<'_, str> {
     catalog().t(key, lang)
 }
 
+/// `I18N.DICT[key]`: whether the embedded dictionary has an entry.
+pub fn has_key(key: &str) -> bool {
+    catalog().entries.contains_key(key)
+}
+
 /// Number of dictionary keys, for the golden count test against the DICT.
 pub fn key_count() -> usize {
     catalog().len()

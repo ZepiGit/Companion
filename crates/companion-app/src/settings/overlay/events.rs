@@ -3,8 +3,6 @@
 //! the live snapshots. They reach the model in the order the pump delivers
 //! them; the model's own revision rules decide which of them count.
 
-use companion_core::context::normalize_context;
-use companion_core::items::ItemContext;
 use companion_core::minimap::{layout_key, Live};
 use companion_core::overlay_cards::jungle::{ClientRect, LiveContext};
 use companion_core::overlay_cards::model::OverlayModel;
@@ -40,42 +38,15 @@ fn live_context(live: &Value) -> LiveContext {
     }
 }
 
-/// The rule context of the running match, derived from the snapshot alone. The
-/// asset version is pinned from the item table where the preview reads it. A
-/// snapshot without a champion id takes the pick of the champions tab.
-///
-/// This is the seam of the Live-tab lifecycle: `updateMatchContext` of
-/// ui/main.js (also from champion select) belongs to that tab and is not
-/// ported here. When it is, it writes `Facts::match_context` (and the pick,
-/// `skips_v1`, `flexTarget_v1`, `targetMode_v1` in the store) and this
-/// derivation is dropped; the preview reads only those slots.
-fn match_context(live: &Value, state: &AppState) -> ItemContext {
-    let mut payload = live.clone();
-    let champion = live["championId"]
-        .as_i64()
-        .filter(|id| *id > 0)
-        .or_else(|| {
-            state
-                .data
-                .champion
-                .current
-                .peek()
-                .as_ref()
-                .map(|pick| pick.id)
-        });
-    payload["championId"] = champion.map_or(Value::Null, Value::from);
-    ItemContext::from(&normalize_context(&payload))
-}
-
 /// A `live` event: the game facts the calibration reads, the tick that ages
 /// the relic status, and the end of the fullscreen hint of the last match when
-/// a new game starts.
+/// a new game starts. The match context the preview reads is the live tab's
+/// (`updateMatchContext`, written before this runs).
 pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
     let overlay: &OverlayHandle = &state.overlay;
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     // The gold stays as it was when the game ends, like `lastGold`.
     let gold = in_game.then(|| value["gold"].as_f64().unwrap_or(0.0));
-    let match_context = in_game.then(|| match_context(&value, state));
     overlay.set_facts(|facts| {
         facts.live = in_game.then(|| live_context(&value));
         facts.ticks += 1;
@@ -86,7 +57,6 @@ pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
             facts.gold = gold;
             facts.live_renders += 1;
         }
-        facts.match_context = match_context;
         facts.live_champion = in_game
             .then(|| value["champion"].as_str().map(str::to_owned))
             .flatten();

@@ -1,0 +1,44 @@
+{
+  "heuristic": true,
+  "ally": {
+    "engage": 1,
+    "frontline": 1,
+    "peel": 0,
+    "scaling": 1,
+    "burst": 2,
+    "physical": 3,
+    "magic": 0,
+    "hybrid": 1,
+    "known": 4,
+    "unknown": 0
+  },
+  "enemy": {
+    "engage": 0,
+    "frontline": 0,
+    "peel": 0,
+    "scaling": 0,
+    "burst": 2,
+    "physical": 2,
+    "magic": 0,
+    "hybrid": 0,
+    "known": 2,
+    "unknown": 1
+  },
+  "matchups": [
+    {
+      "championId": 157,
+      "name": "Yasuo",
+      "verdict": "EVEN",
+      "early": 0,
+      "late": 0
+    },
+    {
+      "championId": 238,
+      "name": "Zed",
+      "verdict": "EVEN",
+      "early": 0,
+      "late": 0
+    }
+  ],
+  "warnings": []
+}

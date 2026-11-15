@@ -1,0 +1,29 @@
+{
+  "heuristic": true,
+  "ally": {
+    "engage": 0,
+    "frontline": 0,
+    "peel": 0,
+    "scaling": 0,
+    "burst": 0,
+    "physical": 0,
+    "magic": 0,
+    "hybrid": 0,
+    "known": 0,
+    "unknown": 0
+  },
+  "enemy": {
+    "engage": 0,
+    "frontline": 0,
+    "peel": 0,
+    "scaling": 0,
+    "burst": 0,
+    "physical": 0,
+    "magic": 0,
+    "hybrid": 0,
+    "known": 0,
+    "unknown": 0
+  },
+  "matchups": [],
+  "warnings": []
+}

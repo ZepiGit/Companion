@@ -396,7 +396,9 @@ test("reset layout removes the saved order and the hidden widgets", async ({ pag
 });
 
 test("the technical-details log opens and starts empty", async ({ page }) => {
-  await openSettings(page, "app");
+  // A scenario without a gameflow event: like the old page, the app logs
+  // every gameflow phase it hears (`gameflow: MainMenu`).
+  await openSettings(page, "app", "overlay-hidden");
   await expect(page.locator("#app-log-details")).not.toHaveAttribute("open", "");
   await expect(page.locator("#log")).toHaveText("");
 });

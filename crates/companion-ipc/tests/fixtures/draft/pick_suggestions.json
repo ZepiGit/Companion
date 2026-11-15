@@ -1,0 +1,33 @@
+{
+  "suggestions": [
+    {
+      "championId": 103,
+      "name": "Ahri",
+      "score": 0.567,
+      "ownWinRate": 0.667,
+      "ownGames": 3,
+      "ownWins": 2,
+      "heuristic": "UNKNOWN"
+    },
+    {
+      "championId": 84,
+      "name": "Akali",
+      "score": 0.5,
+      "ownWinRate": 0.0,
+      "ownGames": 1,
+      "ownWins": 0,
+      "heuristic": "UNKNOWN"
+    },
+    {
+      "championId": 222,
+      "name": "Jinx",
+      "score": 0.5,
+      "ownWinRate": 1.0,
+      "ownGames": 1,
+      "ownWins": 1,
+      "heuristic": "UNKNOWN"
+    }
+  ],
+  "enemyKnown": false,
+  "poolSize": 3
+}
