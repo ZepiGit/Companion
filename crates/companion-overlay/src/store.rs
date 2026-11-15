@@ -44,6 +44,7 @@ use serde_json::Value;
 
 use crate::app::lang_of;
 use crate::gate::{Panel, PanelGate};
+use crate::hydration::Snapshot;
 use crate::speech::{Silent, Speaker, SpeakerHandle};
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
@@ -241,11 +242,20 @@ pub struct OverlayState {
     relic_timers: Option<Received<Parsed<RawPayload>>>,
     /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
     relic_highwater: Option<u64>,
+    /// The number of the newest `get_relic_timers_snapshot` call once the
+    /// relic consumer listens (`relicHydration`); only its answer counts.
+    relic_hydration: Option<u64>,
+    /// The snapshot calls the consumers want sent, oldest first.
+    snapshot_requests: Vec<Snapshot>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
     /// The latest snapshot the augment consumer accepted, with its receipt.
     /// One it dropped (an older revision, an ended generation) leaves both
     /// as they were, like the deadlines the script keeps.
     augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// How long that snapshot was in transit before it was received: zero
+    /// for an event, the time the call took for the answer of
+    /// `get_augment_selection_snapshot`. Its lifetimes are shorter by it.
+    augment_transport: Duration,
     /// The consumer of that stream: the offer on screen and its ratings.
     augments: Controller,
     /// The last event after which the page draws the augment plates again.
@@ -329,8 +339,11 @@ impl OverlayState {
             locale: None,
             relic_timers: None,
             relic_highwater: None,
+            relic_hydration: None,
+            snapshot_requests: Vec::new(),
             jungle_tracker: None,
             augment_selection: None,
+            augment_transport: Duration::ZERO,
             // `create({ enabled: overlaysAllowed() })` before the master
             // switch is known (ui/overlay.js:807).
             augments: Controller::new(false),
@@ -460,6 +473,7 @@ impl OverlayState {
                 // receipt is only renewed by a snapshot the consumer takes.
                 if self.augments.accept(&raw, millis(now), 0.0) {
                     self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.augment_transport = Duration::ZERO;
                     self.redraw_augments();
                 }
             }
@@ -639,6 +653,81 @@ impl OverlayState {
             // The start snapshot is remembered and never spoken.
             self.consider_callout(JunglerSource::Snapshot, now);
         }
+    }
+
+    /// The relic consumer listens and asks the host for its snapshot
+    /// (ui/overlay.js:1039-1046): the host replays no `relic-timers` event.
+    pub fn connect_relics(&mut self) {
+        if self.relic_hydration.is_none() {
+            self.relic_hydration = Some(0);
+            self.refresh_relics();
+        }
+    }
+
+    /// `refreshRelicSnapshot`: a new call, which outdates the answer of every
+    /// earlier one. Nothing before the consumer listens.
+    fn refresh_relics(&mut self) {
+        if let Some(latest) = &mut self.relic_hydration {
+            *latest += 1;
+            self.snapshot_requests.push(Snapshot::Relics(*latest));
+        }
+    }
+
+    /// The augment consumer listens and asks the host for the selection it
+    /// holds (`augmentSelection.connect`, ui/overlay.js:901-904): the host
+    /// replays no `augment-selection` event.
+    pub fn connect_augments(&mut self) {
+        let now = self.evidence_now();
+        self.snapshot_requests.push(Snapshot::Augments(now));
+    }
+
+    /// The snapshot calls the consumers want sent, oldest first.
+    #[must_use = "a request that is not sent leaves its consumer without a snapshot"]
+    pub fn take_snapshot_requests(&mut self) -> Vec<Snapshot> {
+        std::mem::take(&mut self.snapshot_requests)
+    }
+
+    /// The host's answer to a snapshot call; an error text is a failed call.
+    /// The relic answer goes through the same acceptance as the event, if no
+    /// later call outdated it; a failed call leaves the state unknown. The
+    /// augment answer is taken with the time the call took as its transport
+    /// age, and a failed one draws the plates once while nothing is known.
+    pub fn commit_snapshot(&mut self, request: Snapshot, answer: Result<Value, String>) {
+        let now = self.evidence_now();
+        match request {
+            Snapshot::Relics(call) => {
+                if self.relic_hydration == Some(call) {
+                    if let Ok(snapshot) = answer {
+                        self.apply_relic_timers(snapshot, now);
+                    }
+                }
+            }
+            Snapshot::Augments(sent) => {
+                let transport = now.saturating_sub(sent);
+                match answer {
+                    Ok(snapshot) => {
+                        if self
+                            .augments
+                            .accept(&snapshot, millis(now), millis(transport))
+                        {
+                            self.augment_selection =
+                                Some(received(Parsed::<RawPayload>::parse(snapshot), now));
+                            self.augment_transport = transport;
+                            self.redraw_augments();
+                        }
+                    }
+                    // `catch { if (!current) emit(); }`
+                    Err(_) if self.augments.get(millis(now)).is_none() => self.redraw_augments(),
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+
+    /// How long the accepted augment snapshot was in transit before it was
+    /// received.
+    pub fn augment_transport(&self) -> Duration {
+        self.augment_transport
     }
 
     /// Records the canvas commands of the layer from now on, for tests.
@@ -929,6 +1018,14 @@ impl OverlayState {
                 .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
             {
                 self.observe_jungle_route(self.evidence_now());
+            }
+            // ui/overlay.js:789 — the backend owns this value; its change
+            // only says that the snapshot is to be asked for again.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::RELIC_TRACKER_V1)
+            {
+                self.refresh_relics();
             }
             // ui/overlay.js:905 and the language handler (`onI18nApply`):
             // the Mayhem switch and the UI language draw the plates again.

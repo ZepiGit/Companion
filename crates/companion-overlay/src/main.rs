@@ -16,8 +16,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
-use companion_overlay::preview::{self, Scenario};
-use companion_overlay::store::OverlayState;
+use companion_overlay::preview;
+use companion_overlay::store::{OverlayState, WallClock};
 use eframe::egui;
 
 #[cfg(windows)]
@@ -233,14 +233,32 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
             .join("../companion-core/tests/fixtures/scenarios")
             .as_path(),
     );
-    let loaded = Scenario::load(&dir, scenario).unwrap_or_else(|error| {
+    // The browser preview's round of the scenario, when it was recorded; the
+    // scenario file alone otherwise.
+    let runtime = match preview::PreviewRuntime::load(&dir) {
+        Ok(runtime) => Some(runtime),
+        Err(error) => {
+            eprintln!("{error}; playing the scenario file alone");
+            None
+        }
+    };
+    // The recorded events carry stamps of the wall clock the browser preview
+    // ran on, and the ratings in them were fresh then: the store's wall clock
+    // starts there and runs on.
+    let started = std::time::Instant::now();
+    let state = match &runtime {
+        Some(runtime) => {
+            let base = runtime.wall_clock_ms();
+            OverlayState::new().with_wall_clock(WallClock::from_fn(move || {
+                base + started.elapsed().as_secs_f64() * 1000.0
+            }))
+        }
+        None => OverlayState::new(),
+    };
+    preview::preview_app(&dir, runtime.as_ref(), scenario, state).unwrap_or_else(|error| {
         eprintln!("{error}");
         std::process::exit(2);
-    });
-    let mut state = OverlayState::new();
-    let now = state.evidence_now();
-    loaded.play_into(&mut state, now);
-    OverlayApp::new(state, true)
+    })
 }
 
 /// The pipe connect is Windows-only. On any other target there is no main
@@ -298,6 +316,8 @@ struct PipeShell {
     /// The answers to the tracker's snapshot requests, which the event loop
     /// commits after the events that were queued before them.
     answers: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Answer>,
+    /// The answers to the relic and augment snapshot calls, likewise.
+    hydrated: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Hydrated>,
 }
 
 #[cfg(windows)]
@@ -386,6 +406,17 @@ impl Shell for PipeShell {
             self.answers.clone(),
         );
     }
+
+    fn fetch_snapshot(&self, request: companion_overlay::hydration::Snapshot) {
+        // A failed call leaves the relic state unknown and lets the augment
+        // consumer draw once; the page asks again only on its own triggers.
+        companion_overlay::hydration::fetch(
+            self.session.clone(),
+            &self.runtime,
+            request,
+            self.hydrated.clone(),
+        );
+    }
 }
 
 /// The shell commands reach the session only after the pipe connect, but the
@@ -431,6 +462,12 @@ impl Shell for LateShell {
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
         if let Some(shell) = self.inner.get() {
             shell.fetch_jungler_snapshot(id);
+        }
+    }
+
+    fn fetch_snapshot(&self, request: companion_overlay::hydration::Snapshot) {
+        if let Some(shell) = self.inner.get() {
+            shell.fetch_snapshot(request);
         }
     }
 }
@@ -558,6 +595,7 @@ fn spawn_pipe_app() -> OverlayApp {
                 },
             );
             let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel();
+            let (hydrated_tx, mut hydrated) = tokio::sync::mpsc::unbounded_channel();
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
@@ -565,6 +603,7 @@ fn spawn_pipe_app() -> OverlayApp {
                 minimap: minimap_tx,
                 shared: Arc::clone(&shared),
                 answers: answers_tx,
+                hydrated: hydrated_tx,
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same
@@ -588,19 +627,17 @@ fn spawn_pipe_app() -> OverlayApp {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => return,
             };
-            // The tracker listens now and asks the host for the snapshot it
-            // holds: the host replays no `jungle-tracker` event, so without
-            // this a game that is already running shows nothing until the next
-            // publication (`connect` of ui/jungle-tracker.js:491-501).
-            let requests = {
+            // The consumers listen now and ask the host for the snapshots it
+            // holds: the host replays no `jungle-tracker`, `augment-selection`
+            // or `relic-timers` event, so without this a game that is already
+            // running shows nothing of them until the next publication. The
+            // calls leave from tasks of their own, so the lock is released
+            // before an answer can come back.
+            {
                 let mut state = shared
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state.connect_jungler();
-                state.take_jungler_requests()
-            };
-            for id in requests {
-                shell.fetch_jungler_snapshot(id);
+                companion_overlay::app::connect_consumers(&mut state, shell);
             }
             // The latest `Window` message per window, retried until that
             // window exists.
@@ -657,6 +694,25 @@ fn spawn_pipe_app() -> OverlayApp {
                                     .lock()
                                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                                     .commit_jungler_snapshot(id, answer);
+                            },
+                        );
+                        if settled == companion_overlay::hydration::Settled::Ended {
+                            break;
+                        }
+                    },
+                    // The relic and augment answers, the same way.
+                    Some(answer) = hydrated.recv() => {
+                        let settled = companion_overlay::hydration::settle_hydrated(
+                            &mut events,
+                            answer,
+                            &mut handle_event,
+                            |request, answer| {
+                                let mut state = shared
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                companion_overlay::app::commit_snapshot(
+                                    &mut state, request, answer, shell,
+                                );
                             },
                         );
                         if settled == companion_overlay::hydration::Settled::Ended {
