@@ -12,6 +12,7 @@ pub mod name_order;
 pub mod picker;
 pub mod quick_pick;
 pub mod tier_lists;
+pub mod trends;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -150,6 +151,8 @@ pub struct ChampsState {
     pub editing: Signal<bool>,
     /// The right column: the champion page and its load chain.
     pub detail: detail::DetailHandle,
+    /// The trends view of the champion page.
+    pub trends: trends::TrendsHandle,
 }
 
 impl ChampsState {
@@ -170,15 +173,34 @@ impl ChampsState {
             name_ranks: Signal::new(NameRanks::default()),
             drawer: Signal::new(DrawerState::closed()),
             editing: Signal::new(false),
-            detail: detail::DetailHandle::new(backend),
+            detail: detail::DetailHandle::new(backend.clone()),
+            trends: trends::TrendsHandle::new(backend),
         }
     }
 
-    /// `setRecPos(pos)`: the lane scope moves and the shown champion loads
-    /// for it.
+    /// `setRecPos(pos)`: the lane scope moves, the shown champion loads for it
+    /// and the trends view takes the new lane.
     pub fn set_rec_pos(&self, state: &AppState, pos: &str) {
         let mut rec_pos = self.rec_pos;
         rec_pos.set(pos.to_owned());
+        self.detail.reload(state);
+        self.trends.sync(state);
+    }
+
+    /// The rank dropdown's handler: the rank is stored, the trends view takes
+    /// it — with the lane the champion page resolved so far, because the old
+    /// handler runs `syncChampionTrends()` before `loadRecommendations` empties
+    /// the recommendation — and the champion page loads for it.
+    pub fn choose_rank(&self, state: &AppState, tier: &str) {
+        state.set_pref(PrefKeys::REC_TIER_V1, tier);
+        self.trends.sync(state);
+        self.detail.reload(state);
+    }
+
+    /// The region select's handler, in the order of the rank's.
+    pub fn choose_region(&self, state: &AppState, region: &str) {
+        state.store_set(PrefKeys::REC_REGION_V1, region);
+        self.trends.sync(state);
         self.detail.reload(state);
     }
 
@@ -685,8 +707,12 @@ pub fn ChampsTab() -> Element {
                 rec_pos.set(next.to_owned());
             }
             champs.close_drawer();
-            // `onAppModeChange`: the champion page follows the mode.
+            // `onAppModeChange`: the champion page follows the mode; a moved
+            // lane scope reaches the trends view like `setRecPos` hands it on.
             champs.detail.mode_changed(&state);
+            if next.is_some() {
+                champs.trends.sync(&state);
+            }
         });
     }
 
