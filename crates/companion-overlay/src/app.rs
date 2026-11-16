@@ -906,6 +906,20 @@ pub fn commit_snapshot(
     }
 }
 
+/// The answer to any snapshot call, committed at the place the event loop
+/// met it among the events.
+pub fn commit_call(
+    state: &mut OverlayState,
+    call: crate::hydration::Call,
+    answer: Result<serde_json::Value, String>,
+    shell: &dyn Shell,
+) {
+    match call {
+        crate::hydration::Call::Jungler(id) => state.commit_jungler_snapshot(id, answer),
+        crate::hydration::Call::Snapshot(request) => commit_snapshot(state, request, answer, shell),
+    }
+}
+
 /// An event the pipe loop has just received: stamped with the store's own
 /// clock and applied by [`apply_event`]. The frame judges the age of that
 /// stamp on the same clock, and the loop and the tests share this entry, so

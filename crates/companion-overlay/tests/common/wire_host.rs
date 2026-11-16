@@ -9,10 +9,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use companion_ipc::events::EventName;
+use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::protocol::codec::encode;
 use companion_ipc::protocol::message::{Message, PROTOCOL};
-use companion_ipc::protocol::session::ClientSession;
+use companion_ipc::protocol::session::{ClientSession, EventStream, Ordered};
+use companion_overlay::hydration::{Call, OpenCalls};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
@@ -22,6 +23,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 pub struct Reply {
     pub before: Vec<(EventName, Value)>,
     pub answer: Result<Value, String>,
+    /// Events published right behind the answer, in the same write.
+    pub behind: Vec<(EventName, Value)>,
+    /// The host hangs up after this write.
+    pub hang_up: bool,
 }
 
 impl Reply {
@@ -29,6 +34,8 @@ impl Reply {
         Self {
             before: Vec::new(),
             answer: Ok(answer),
+            behind: Vec::new(),
+            hang_up: false,
         }
     }
 
@@ -36,6 +43,8 @@ impl Reply {
         Self {
             before: Vec::new(),
             answer: Err(message.to_owned()),
+            behind: Vec::new(),
+            hang_up: false,
         }
     }
 
@@ -44,10 +53,61 @@ impl Reply {
         self.before.push((name, payload));
         self
     }
+
+    /// The same reply, and the host hangs up behind it.
+    pub fn and_hang_up(mut self) -> Self {
+        self.hang_up = true;
+        self
+    }
+
+    /// The same reply, with `event` published right behind it.
+    pub fn then(mut self, name: EventName, payload: Value) -> Self {
+        self.behind.push((name, payload));
+        self
+    }
 }
 
 /// The commands the host received, in order.
 pub type Received = Arc<Mutex<Vec<String>>>;
+
+/// What the pipe loop met, in order: `"event"` or `"answer"`.
+pub type Met = Vec<&'static str>;
+
+/// Plays the event queue the way the pipe loop does: events through `event`,
+/// the answers of the open calls through `answer`, one after the other in the
+/// order the host sent them, until every open call is answered and nothing
+/// else arrives for 100 ms.
+pub async fn play_queue(
+    events: &mut EventStream,
+    open: &OpenCalls,
+    mut event: impl FnMut(AppEvent),
+    mut answer: impl FnMut(Call, Result<Value, String>),
+) -> Met {
+    let mut met = Met::new();
+    loop {
+        let wait = if open.is_empty() {
+            std::time::Duration::from_millis(100)
+        } else {
+            std::time::Duration::from_secs(5)
+        };
+        match tokio::time::timeout(wait, events.next_ordered()).await {
+            Ok(Some(Ok(Ordered::Event(item)))) => {
+                met.push("event");
+                event(item);
+            }
+            Ok(Some(Ok(Ordered::Response { id, outcome }))) => {
+                if let Some((call, outcome)) = open.answered(id, outcome) {
+                    met.push("answer");
+                    answer(call, outcome);
+                }
+            }
+            Ok(_) => break,
+            Err(_) if open.is_empty() => break,
+            Err(_) => panic!("an open call was never answered"),
+        }
+    }
+    met
+}
 
 /// Opens a session with a host that answers by `script` (a command without an
 /// entry gets `null`), and the log of the commands it read.
@@ -94,7 +154,13 @@ pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<Duplex
                 Err(message) => (None, Some(message)),
             };
             out.push_str(&encode(&Message::Response { id, ok, err }));
-            if peer_write.write_all(out.as_bytes()).await.is_err() {
+            for (name, payload) in reply.behind {
+                out.push_str(&encode(&Message::Event {
+                    name,
+                    payload: serde_json::value::to_raw_value(&payload).expect("raw"),
+                }));
+            }
+            if peer_write.write_all(out.as_bytes()).await.is_err() || reply.hang_up {
                 break;
             }
         }

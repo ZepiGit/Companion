@@ -52,6 +52,7 @@ fn event(name: EventName, payload: &Value) -> AppEvent {
 /// shell of the binary does, and drops the answers.
 struct SessionShell {
     session: ClientSession<DuplexStream>,
+    open: hydration::OpenCalls,
 }
 
 impl Shell for SessionShell {
@@ -60,22 +61,20 @@ impl Shell for SessionShell {
     fn finish_move_mode(&self) {}
 
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        hydration::fetch_snapshot(
-            self.session.clone(),
+        hydration::send(
+            &self.session,
             &tokio::runtime::Handle::current(),
-            id,
-            tx,
+            &self.open,
+            hydration::Call::Jungler(id),
         );
     }
 
     fn fetch_snapshot(&self, request: Snapshot) {
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        hydration::fetch(
-            self.session.clone(),
+        hydration::send(
+            &self.session,
             &tokio::runtime::Handle::current(),
-            request,
-            tx,
+            &self.open,
+            hydration::Call::Snapshot(request),
         );
     }
 }
@@ -99,6 +98,7 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
         .expect("the stream is taken before the consumers ask");
     let shell = SessionShell {
         session: session.clone(),
+        open: hydration::OpenCalls::default(),
     };
     connect_consumers(&mut state, &shell);
     let expected: Vec<String> = STARTUP_COMMANDS

@@ -38,7 +38,7 @@ use companion_ipc::events::EventName;
 #[cfg(windows)]
 use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
-use companion_ipc::protocol::session::{ClientSession, WindowMessage};
+use companion_ipc::protocol::session::{ClientSession, Ordered, WindowMessage};
 #[cfg(windows)]
 use companion_overlay::app::{receive_event, Shell};
 #[cfg(windows)]
@@ -313,11 +313,9 @@ struct PipeShell {
     minimap: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
     /// The store a route answer is committed to.
     shared: Arc<std::sync::Mutex<OverlayState>>,
-    /// The answers to the tracker's snapshot requests, which the event loop
-    /// commits after the events that were queued before them.
-    answers: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Answer>,
-    /// The answers to the relic and augment snapshot calls, likewise.
-    hydrated: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Hydrated>,
+    /// The snapshot calls whose answers the event loop meets in the event
+    /// queue, at the place the host sent them.
+    open: companion_overlay::hydration::OpenCalls,
 }
 
 #[cfg(windows)]
@@ -399,22 +397,22 @@ impl Shell for PipeShell {
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
         // The event loop never waits for the answer, and a failed call is the
         // tracker's to ask again after its retry time.
-        companion_overlay::hydration::fetch_snapshot(
-            self.session.clone(),
+        companion_overlay::hydration::send(
+            &self.session,
             &self.runtime,
-            id,
-            self.answers.clone(),
+            &self.open,
+            companion_overlay::hydration::Call::Jungler(id),
         );
     }
 
     fn fetch_snapshot(&self, request: companion_overlay::hydration::Snapshot) {
         // A failed call leaves the relic state unknown and lets the augment
         // consumer draw once; the page asks again only on its own triggers.
-        companion_overlay::hydration::fetch(
-            self.session.clone(),
+        companion_overlay::hydration::send(
+            &self.session,
             &self.runtime,
-            request,
-            self.hydrated.clone(),
+            &self.open,
+            companion_overlay::hydration::Call::Snapshot(request),
         );
     }
 }
@@ -594,16 +592,14 @@ fn spawn_pipe_app() -> OverlayApp {
                         .rejected();
                 },
             );
-            let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel();
-            let (hydrated_tx, mut hydrated) = tokio::sync::mpsc::unbounded_channel();
+            let open_calls = companion_overlay::hydration::OpenCalls::default();
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
                 runtime: handle,
                 minimap: minimap_tx,
                 shared: Arc::clone(&shared),
-                answers: answers_tx,
-                hydrated: hydrated_tx,
+                open: open_calls.clone(),
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same
@@ -648,7 +644,7 @@ fn spawn_pipe_app() -> OverlayApp {
             // events arrive and under the store's lock: the hotkeys against
             // the table of this moment (main.js:5889), their writes into the
             // chain, and the load tickets.
-            let mut handle_event = |event: companion_ipc::events::AppEvent| {
+            let handle_event = |event: companion_ipc::events::AppEvent| {
                 let ticket = {
                     let mut state = shared
                         .lock()
@@ -677,47 +673,20 @@ fn spawn_pipe_app() -> OverlayApp {
             };
             loop {
                 tokio::select! {
-                    item = events.next() => match item {
-                        Some(Ok(event)) => handle_event(event),
-                        _ => break,
-                    },
-                    // The tracker's snapshot answer reaches the store here
-                    // and nowhere else: the events that were queued before it
-                    // are applied first, as the page applies them.
-                    Some(answer) = answers.recv() => {
-                        let settled = companion_overlay::hydration::settle(
-                            &mut events,
-                            answer,
-                            &mut handle_event,
-                            |id, answer| {
-                                shared
-                                    .lock()
-                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                    .commit_jungler_snapshot(id, answer);
-                            },
-                        );
-                        if settled == companion_overlay::hydration::Settled::Ended {
-                            break;
-                        }
-                    },
-                    // The relic and augment answers, the same way.
-                    Some(answer) = hydrated.recv() => {
-                        let settled = companion_overlay::hydration::settle_hydrated(
-                            &mut events,
-                            answer,
-                            &mut handle_event,
-                            |request, answer| {
+                    // Events and the answers of the snapshot calls come from
+                    // one queue, in the order the host sent them, as the page
+                    // meets them.
+                    item = events.next_ordered() => match item {
+                        Some(Ok(Ordered::Event(event))) => handle_event(event),
+                        Some(Ok(Ordered::Response { id, outcome })) => {
+                            if let Some((call, answer)) = open_calls.answered(id, outcome) {
                                 let mut state = shared
                                     .lock()
                                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                                companion_overlay::app::commit_snapshot(
-                                    &mut state, request, answer, shell,
-                                );
-                            },
-                        );
-                        if settled == companion_overlay::hydration::Settled::Ended {
-                            break;
+                                companion_overlay::app::commit_call(&mut state, call, answer, shell);
+                            }
                         }
+                        _ => break,
                     },
                     item = windows.next() => match item {
                         Some(Ok(window)) => match window.target {

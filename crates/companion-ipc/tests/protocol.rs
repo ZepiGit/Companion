@@ -790,3 +790,145 @@ async fn broken_json_ends_the_session_with_an_error_not_a_panic() {
         "later invokes report the same error, got {error:?}"
     );
 }
+
+/// A peer that answers the client's handshake, then answers the first
+/// request it reads with an event, the response and another event, all in one
+/// write: the order on the wire is event, response, event.
+fn peer_answering_between_two_events(
+    server_io: tokio::io::DuplexStream,
+) -> tokio::task::JoinHandle<tokio::io::DuplexStream> {
+    tokio::spawn(async move {
+        let mut server_io = server_io;
+        let hello = read_line(&mut server_io).await.expect("client hello");
+        assert!(hello.contains(r#""t":"hello""#), "{hello}");
+        write_line(
+            &mut server_io,
+            &encode(&Message::Hello {
+                protocol: PROTOCOL,
+                role: Role::Host,
+                pid: 1,
+                hwnds: Vec::new(),
+            }),
+        )
+        .await;
+        let request = read_line(&mut server_io).await.expect("a request");
+        let request: Value = serde_json::from_str(&request).expect("JSON");
+        let id = request["id"].as_u64().expect("an id");
+        let event = |down: bool| {
+            encode(&Message::Event {
+                name: EventName::GlobalKey,
+                payload: raw(&format!(r#"{{"key":"Tab","down":{down}}}"#)),
+            })
+        };
+        let response = encode(&Message::Response {
+            id,
+            ok: Some(json!({ "answer": id })),
+            err: None,
+        });
+        write_line(
+            &mut server_io,
+            &format!("{}{response}{}", event(true), event(false)),
+        )
+        .await;
+        server_io
+    })
+}
+
+fn key_down(event: &AppEvent) -> bool {
+    serde_json::from_str::<Value>(event.payload.get()).expect("JSON")["down"]
+        .as_bool()
+        .expect("down")
+}
+
+/// An ordered request's response takes its place between the events: the
+/// event stream yields event, response, event, as the host sent them.
+#[tokio::test]
+async fn an_ordered_response_arrives_between_the_events_it_was_sent_between() {
+    use companion_ipc::protocol::Ordered;
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let peer = peer_answering_between_two_events(server_io);
+    let session = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+    let mut events = session.events().expect("the event stream");
+    let id = session.reserve_ordered();
+    session
+        .send_ordered(id, "get_augment_selection_snapshot", json!({}))
+        .await;
+
+    let mut met = Vec::new();
+    for _ in 0..3 {
+        match events
+            .next_ordered()
+            .await
+            .expect("an item")
+            .expect("no error")
+        {
+            Ordered::Event(event) => met.push(format!("event down={}", key_down(&event))),
+            Ordered::Response {
+                id: answered,
+                outcome,
+            } => {
+                assert_eq!(answered, id);
+                assert_eq!(outcome.expect("an answer"), json!({ "answer": id }));
+                met.push("response".to_owned());
+            }
+        }
+    }
+    assert_eq!(met, ["event down=true", "response", "event down=false"]);
+    drop(peer);
+}
+
+/// Read as a plain event stream, the events still come in order and the
+/// ordered response waits for `next_ordered` instead of getting lost.
+#[tokio::test]
+async fn a_plain_reader_keeps_an_ordered_response_for_later() {
+    use companion_ipc::protocol::Ordered;
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let peer = peer_answering_between_two_events(server_io);
+    let session = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+    let mut events = session.events().expect("the event stream");
+    let id = session.reserve_ordered();
+    session
+        .send_ordered(id, "get_relic_timers_snapshot", json!({}))
+        .await;
+
+    let first = events.next().await.expect("an event").expect("no error");
+    let second = events.next().await.expect("an event").expect("no error");
+    assert!(key_down(&first) && !key_down(&second));
+    match events
+        .next_ordered()
+        .await
+        .expect("an item")
+        .expect("no error")
+    {
+        Ordered::Response { id: answered, .. } => assert_eq!(answered, id),
+        Ordered::Event(_) => panic!("the response was kept, not an event"),
+    }
+    drop(peer);
+}
+
+/// A plain `invoke` keeps its waiter: its response never enters the stream.
+#[tokio::test]
+async fn a_plain_invoke_is_answered_to_its_waiter_not_into_the_stream() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let peer = peer_answering_between_two_events(server_io);
+    let session = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+    let mut events = session.events().expect("the event stream");
+    let answer = session
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("the invoke is answered");
+    assert_eq!(answer["answer"], json!(1));
+    for down in [true, false] {
+        let event = events.next().await.expect("an event").expect("no error");
+        assert_eq!(key_down(&event), down);
+    }
+    let nothing = tokio::time::timeout(Duration::from_millis(100), events.next_ordered()).await;
+    assert!(nothing.is_err(), "no response in the stream");
+    drop(peer);
+}

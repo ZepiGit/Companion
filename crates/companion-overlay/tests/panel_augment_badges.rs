@@ -267,6 +267,17 @@ fn painted_shapes(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<egui::Shap
 
 /// [`painted_shapes`] with the clip rect each shape was painted under.
 fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Rect, egui::Shape)> {
+    painted_in(theme, plates, scale, egui::vec2(1920.0, 1080.0), 1.0)
+}
+
+/// [`painted_clipped`] in a window of `size` points at `pixels_per_point`.
+fn painted_in(
+    theme: &Theme,
+    plates: &[Badge],
+    scale: f32,
+    size: egui::Vec2,
+    pixels_per_point: f32,
+) -> Vec<(egui::Rect, egui::Shape)> {
     fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
         match shape {
             egui::Shape::Vec(shapes) => shapes
@@ -277,26 +288,29 @@ fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Re
     }
     let ctx = egui::Context::default();
     install_test_fonts(&ctx);
-    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
+    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
     let mut shapes = Vec::new();
     // The fonts take effect on the second pass.
     for _ in 0..2 {
         shapes.clear();
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(canvas),
-                ..egui::RawInput::default()
-            },
-            |ui| {
-                theme.apply(ui.ctx());
-                let panel = PanelCtx {
-                    theme,
-                    language: "en",
-                    scale,
-                };
-                augment_badges::paint(ui, plates, &panel);
-            },
-        );
+        let mut input = egui::RawInput {
+            screen_rect: Some(canvas),
+            ..egui::RawInput::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(pixels_per_point);
+        let mut output = ctx.run_ui(input, |ui| {
+            theme.apply(ui.ctx());
+            let panel = PanelCtx {
+                theme,
+                language: "en",
+                scale,
+            };
+            augment_badges::paint(ui, plates, &panel);
+        });
         let drawn = std::mem::take(&mut output.shapes);
         // Nothing here renders, so the texture deltas have no taker.
         output.drop_without_applying_deltas();
@@ -1617,6 +1631,291 @@ fn the_frame_comes_back_when_the_plates_are_due_to_leave() {
         .state()
         .repaint_after(Duration::from_millis(6_000));
     assert_eq!(after, Duration::from_millis(201));
+}
+
+// ---------------------------------------------------------------------------
+// Small clients: the layout of tests/preview/preview.spec.js "augment badge
+// client layout at 1080 / 1568", a window of CSS px at a device pixel ratio
+// over a game client of the same physical size, the capture still 1920 x 1080.
+// ---------------------------------------------------------------------------
+
+/// `Math.round`: half up, also for the ties `f64::round` takes away from zero.
+fn js_round(value: f64) -> f64 {
+    (value + 0.5).floor()
+}
+
+fn round2(value: f64) -> f64 {
+    js_round(value * 100.0) / 100.0
+}
+
+/// What `augmentExpected` of the spec computes for one card, from the
+/// formula and not from the model.
+#[derive(Debug)]
+struct Expected {
+    min_width: f64,
+    max_width: f64,
+    height: f64,
+    tier_font: f64,
+    padding: f64,
+    icon: f64,
+    card_left: f64,
+    card_right: f64,
+    card_bottom: f64,
+    client_bottom: f64,
+    desc_bottom: f64,
+}
+
+fn expected_plate(
+    client: (f64, f64),
+    card: &Value,
+    scale: f64,
+    viewport: (f64, f64),
+    capture: (f64, f64),
+) -> Expected {
+    let f = |key: &str| card[key].as_f64().expect("a card coordinate");
+    let s = (0.5 * (client.0 / 3840.0 + client.1 / 2400.0)).clamp(0.4, 1.0);
+    let icon = round2((50.0 * s).trunc() / scale);
+    let tier_font = icon;
+    let text_height = round2(0.7 * tier_font);
+    let padding = round2(0.7 * text_height);
+    let gap = round2(0.5 * text_height);
+    let context_font = round2((text_height / 2.0).max(10.0));
+    let context_line = round2(context_font * 14.0 / 12.0);
+    let source_font = round2((text_height * 11.0 / 24.0).max(10.0));
+    let source_line = round2(source_font * 12.0 / 11.0);
+    let min_width = round2(icon + 2.0 * padding + 3.0);
+    let compact_threshold = round2(min_width + gap + 65.0 * context_font / 12.0);
+    let card_width = f("width") * client.0 / capture.0 / scale;
+    let card_height = f("height") * client.1 / capture.1 / scale;
+    let card_top = f("y") * client.1 / capture.1 / scale;
+    let card_centre = (f("x") + f("width") / 2.0) * client.0 / capture.0 / scale;
+    let first = (card_centre - card_width / 2.0 + 8.0).max(8.0);
+    let last = (card_centre + card_width / 2.0 - 8.0).min(viewport.0 - 8.0);
+    let max_width = round2(last - first);
+    assert!(
+        max_width >= compact_threshold,
+        "the spec's cards are not compact"
+    );
+    let content = icon.max(round2(context_line + source_line));
+    let height = round2(content + 2.0 * padding + 2.0);
+    Expected {
+        min_width,
+        max_width,
+        height,
+        tier_font,
+        padding,
+        icon,
+        card_left: card_centre - card_width / 2.0,
+        card_right: card_centre + card_width / 2.0,
+        card_bottom: card_top + card_height,
+        client_bottom: client.1 / scale,
+        desc_bottom: card_top + 0.85 * card_height,
+    }
+}
+
+/// One painted text: what it reads, where it starts, its size, whether it was
+/// cut with an ellipsis, and its font size.
+#[derive(Debug)]
+struct Painted {
+    text: String,
+    pos: egui::Pos2,
+    size: egui::Vec2,
+    elided: bool,
+    font: f32,
+}
+
+fn texts_inside(shapes: &[(egui::Rect, egui::Shape)], plate: egui::Rect) -> Vec<Painted> {
+    shapes
+        .iter()
+        .filter_map(|(_, shape)| match shape {
+            egui::Shape::Text(text) if plate.contains(text.pos) => Some(Painted {
+                text: text.galley.text().to_owned(),
+                pos: text.pos,
+                size: text.galley.size(),
+                elided: text.galley.elided,
+                font: text.galley.job.sections[0].format.font_id.size,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// preview.spec.js:587-613 for one window size, ratio and language: three
+/// readable plates, apart, inside the client and their cards, at the place
+/// and in the size of the formula, every text whole.
+fn small_client_layout(viewport: (f64, f64), dpr: f64, language: &str) {
+    let lang = companion_core::i18n::Lang::from_code(language).expect("a language");
+    let (context_of, source_of, general) = match lang {
+        companion_core::i18n::Lang::De => {
+            ("Blitz \u{b7} F\u{fc}r Ahri", "Pickrate 9.59%", "Allgemein")
+        }
+        _ => ("Blitz \u{b7} For Ahri", "Pick Rate 9.59%", "General"),
+    };
+    // The game client in physical pixels, `round(inner * devicePixelRatio)`.
+    let client = (js_round(viewport.0 * dpr), js_round(viewport.1 * dpr));
+    let mut snapshot = revision(50);
+    snapshot["geometry"]["gameClientRectPx"] =
+        json!({ "x": 0, "y": 0, "width": client.0 as u64, "height": client.1 as u64 });
+    let geometry = &snapshot["geometry"];
+    let capture = (
+        geometry["captureWidthPx"].as_f64().expect("capture width"),
+        geometry["captureHeightPx"]
+            .as_f64()
+            .expect("capture height"),
+    );
+    let env = Env {
+        origin: Origin::new(0.0, 0.0, dpr),
+        viewport,
+        lang,
+        ..env_1080p()
+    };
+    let plates = plates_of(&snapshot, &env);
+    assert_eq!(
+        plates.iter().map(|p| p.tier).collect::<Vec<_>>(),
+        ["S", "B", "A"]
+    );
+
+    let theme = Theme::overlay();
+    let size = egui::vec2(viewport.0 as f32, viewport.1 as f32);
+    let shapes = painted_in(&theme, &plates, 1.0, size, dpr as f32);
+    let rects = rects_filled_with(
+        &shapes
+            .iter()
+            .map(|(_, shape)| shape.clone())
+            .collect::<Vec<_>>(),
+        augment_badges::Colors::from_theme(&theme).background,
+    );
+    assert_eq!(rects.len(), 3, "one plate per card");
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
+    for (index, (rect, plate)) in rects.iter().zip(&plates).enumerate() {
+        let e = expected_plate(
+            client,
+            &snapshot["choices"][index]["cardRectPx"],
+            dpr,
+            viewport,
+            capture,
+        );
+        let at = format!("{language} {viewport:?} plate {index}: {rect:?} {e:?}");
+        let (left, right, top, bottom) = (
+            f64::from(rect.left()),
+            f64::from(rect.right()),
+            f64::from(rect.top()),
+            f64::from(rect.bottom()),
+        );
+        assert!(!plate.compact, "{at}");
+        assert!(rect.width() > 0.0, "{at}");
+        assert!(f64::from(rect.width()) <= e.max_width + 0.5, "{at}");
+        assert!(f64::from(rect.width()) >= e.min_width - 0.5, "{at}");
+        // Inside the client.
+        assert!(left >= 0.0 && right <= client.0 / dpr, "{at}");
+        assert!(top >= 0.0 && bottom <= e.client_bottom, "{at}");
+        // At the place and in the height of the formula.
+        close(top, e.desc_bottom - 0.2 * e.height, &at);
+        close(f64::from(rect.height()), e.height, &at);
+        // Inside the card, and above the client's lower edge.
+        assert!(
+            left >= e.card_left + 7.9 && right <= e.card_right - 7.9,
+            "{at}"
+        );
+        assert!(bottom <= e.card_bottom - 7.9, "{at}");
+        assert!(
+            bottom <= viewport.1.min(e.client_bottom) - 8.0 + 0.5,
+            "{at}"
+        );
+        let centre = f64::from(rect.center().x);
+        assert!(
+            (centre - (e.card_left + e.card_right) / 2.0).abs() <= 1.0,
+            "{at}"
+        );
+        // Apart from the plate before it.
+        if index > 0 {
+            assert!(rects[index - 1].right() <= rect.left(), "{at}");
+        }
+
+        // The tier letter, the context line and the source line, whole and
+        // inside the plate's content box.
+        let (context, source) = if index == 1 {
+            (general, "Blitz")
+        } else {
+            (context_of, source_of)
+        };
+        let texts = texts_inside(&shapes, *rect);
+        assert_eq!(
+            texts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
+            [plate.tier, context, source],
+            "{at}"
+        );
+        // `textFits`: `scrollWidth <= clientWidth + 1`; the text sits on the
+        // physical pixel grid, a fraction of a point off the unrounded edge.
+        let content_right = rect.right() - 1.0 - e.padding as f32;
+        for text in &texts {
+            assert!(!text.elided, "{at}: {text:?} is cut");
+            assert!(
+                text.pos.x + text.size.x <= content_right + 1.0,
+                "{at}: {text:?} overflows"
+            );
+            assert!(text.pos.x >= rect.left(), "{at}: {text:?}");
+        }
+        let tier = &texts[0];
+        assert!(
+            tier.size.x <= e.icon as f32 + 0.01,
+            "{at}: {tier:?} leaves its cell"
+        );
+        assert!(
+            (f64::from(tier.font) - e.tier_font).abs() < 0.05,
+            "{at}: {tier:?}"
+        );
+    }
+
+    // The shell at the same window, ratio and language draws its plates in
+    // those places: every tier letter and every line lies inside a plate.
+    let mut rig = Rig::with_prefs(size, dpr as f32, &[("uiLang_v1", language)]);
+    rig.offer(snapshot.clone());
+    rig.frame();
+    let inside_a_plate = |label: egui::Rect| {
+        rects
+            .iter()
+            .any(|plate| plate.expand(0.5).contains_rect(label))
+    };
+    for (index, tier) in ["S", "B", "A"].into_iter().enumerate() {
+        let label = rig.harness.get_by_label(tier).rect();
+        assert!(
+            rects[index].expand(0.5).contains_rect(label),
+            "{tier}: {label:?}"
+        );
+    }
+    for (text, count) in [(context_of, 2), (source_of, 2), (general, 1), ("Blitz", 1)] {
+        let labels: Vec<egui::Rect> = rig
+            .harness
+            .query_all_by_label(text)
+            .map(|node| node.rect())
+            .collect();
+        assert_eq!(labels.len(), count, "{text}");
+        assert!(
+            labels.iter().all(|label| inside_a_plate(*label)),
+            "{text}: {labels:?}"
+        );
+    }
+}
+
+#[test]
+fn a_1080_by_720_window_at_1_25_keeps_three_whole_plates_apart_inside_the_client_in_english() {
+    small_client_layout((1080.0, 720.0), 1.25, "en");
+}
+
+#[test]
+fn a_1080_by_720_window_at_1_25_keeps_three_whole_plates_apart_inside_the_client_in_german() {
+    small_client_layout((1080.0, 720.0), 1.25, "de");
+}
+
+#[test]
+fn a_1568_by_1029_window_at_1_5_keeps_three_whole_plates_apart_inside_the_client_in_english() {
+    small_client_layout((1568.0, 1029.0), 1.5, "en");
+}
+
+#[test]
+fn a_1568_by_1029_window_at_1_5_keeps_three_whole_plates_apart_inside_the_client_in_german() {
+    small_client_layout((1568.0, 1029.0), 1.5, "de");
 }
 
 // ---------------------------------------------------------------------------

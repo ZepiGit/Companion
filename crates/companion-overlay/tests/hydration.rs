@@ -31,18 +31,15 @@ use companion_core::overlay::jungler_page::HydrationId;
 use companion_core::prefs::Mutation;
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::protocol::session::{ClientSession, EventStream};
-use companion_overlay::app::{
-    commit_snapshot, connect_consumers, receive_event, OverlayApp, Shell,
-};
+use companion_overlay::app::{commit_call, connect_consumers, receive_event, OverlayApp, Shell};
 use companion_overlay::backend_pipe::PipeBackend;
-use companion_overlay::hydration::{fetch, settle_hydrated, Hydrated, Settled, Snapshot};
+use companion_overlay::hydration::{send, Call, OpenCalls, Snapshot};
 use companion_overlay::preview::{FixturesDir, PreviewRuntime};
 use companion_overlay::store::{millis, OverlayState, PageClock, WallClock};
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 use tokio::io::DuplexStream;
-use tokio::sync::mpsc::unbounded_channel;
-use wire_host::{host, Reply};
+use wire_host::{host, play_queue, Met, Reply};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -160,33 +157,37 @@ fn started_after(
     state
 }
 
-/// Calls the host for `request` the way the pipe shell does and settles the
-/// answer against the stream the way the event loop does.
+/// Calls the host for `request` the way the pipe shell does and plays the
+/// event queue the way the event loop does: events and the answer in the
+/// order the host sent them. `late` is how long the loop was busy before it
+/// got to the queue: the time the call took, for the transport age.
 async fn hydrate(
     session: &ClientSession<DuplexStream>,
     events: &mut EventStream,
     state: &mut OverlayState,
     request: Snapshot,
     shell: &Calls,
-) -> Settled {
-    let (tx, mut rx) = unbounded_channel::<Hydrated>();
-    fetch(
-        session.clone(),
+    late: impl FnOnce(),
+) -> Met {
+    let open = OpenCalls::default();
+    send(
+        session,
         &tokio::runtime::Handle::current(),
-        request,
-        tx,
+        &open,
+        Call::Snapshot(request),
     );
-    let answer = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-        .await
-        .expect("the answer arrives")
-        .expect("the channel is open");
+    // The host has answered by the time the loop looks: everything it sent
+    // is in the queue.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    late();
     let state = RefCell::new(state);
-    settle_hydrated(
+    play_queue(
         events,
-        answer,
+        &open,
         |queued| receive_event(&mut state.borrow_mut(), &queued, None, shell),
-        |request, answer| commit_snapshot(&mut state.borrow_mut(), request, answer, shell),
+        |call, answer| commit_call(&mut state.borrow_mut(), call, answer, shell),
     )
+    .await
 }
 
 /// What the whole shell paints of `state` in a full-HD window at the
@@ -342,7 +343,7 @@ async fn an_offer_open_before_the_start_shows_its_plates_without_a_new_publicati
     )]))
     .await;
     let mut events = session.events().expect("the event stream");
-    hydrate(&session, &mut events, &mut state, augments, &shell).await;
+    hydrate(&session, &mut events, &mut state, augments, &shell, || {}).await;
 
     assert_eq!(
         *received.lock().expect("log"),
@@ -392,54 +393,154 @@ fn the_time_the_augment_call_took_is_taken_off_the_life_of_its_answer() {
     );
 }
 
-#[tokio::test]
-async fn an_augment_event_queued_before_the_answer_is_taken_and_the_answer_is_its_repeat() {
+/// The augment offer of the scenario, played against a host that sends its
+/// answer and the event of the same revision in the order `reply` says; the
+/// loop gets to the queue 300 ms after the call went out. Returns the store,
+/// the order the loop met them in, and the moment it met them.
+async fn augment_round(reply: impl FnOnce(Value) -> Reply) -> (OverlayState, Met, Duration, Clock) {
     let clock = Clock::new();
     let shell = Calls::default();
     let offer = payload_of("ingame-augment-choice", EventName::AugmentSelection);
-    for (queued, transport) in [(true, Duration::ZERO), (false, Duration::from_millis(300))] {
-        let mut state = started_after(
-            "ingame-augment-choice",
-            &[EventName::AugmentSelection],
-            &clock,
-            &shell,
-        );
-        state.connect_augments();
-        let request = state.take_snapshot_requests()[0];
-        let reply = if queued {
-            Reply::ok(offer.clone()).after(EventName::AugmentSelection, offer.clone())
-        } else {
-            Reply::ok(offer.clone())
-        };
-        let (session, _) = host(HashMap::from([("get_augment_selection_snapshot", reply)])).await;
-        let mut events = session.events().expect("the event stream");
-        // The loop is busy for 300 ms before it gets to the answer.
-        let (tx, mut rx) = unbounded_channel::<Hydrated>();
-        fetch(
-            session.clone(),
-            &tokio::runtime::Handle::current(),
-            request,
-            tx,
-        );
-        let answer = rx.recv().await.expect("the answer arrives");
-        clock.advance(300);
-        let state_cell = RefCell::new(&mut state);
-        settle_hydrated(
-            &mut events,
-            answer,
-            |queued| receive_event(&mut state_cell.borrow_mut(), &queued, None, &shell),
-            |request, answer| {
-                commit_snapshot(&mut state_cell.borrow_mut(), request, answer, &shell)
-            },
-        );
+    let mut state = started_after(
+        "ingame-augment-choice",
+        &[EventName::AugmentSelection],
+        &clock,
+        &shell,
+    );
+    state.connect_augments();
+    let request = state.take_snapshot_requests()[0];
+    let (session, _) = host(HashMap::from([(
+        "get_augment_selection_snapshot",
+        reply(offer),
+    )]))
+    .await;
+    let mut events = session.events().expect("the event stream");
+    let busy = clock.clone();
+    let met = hydrate(
+        &session,
+        &mut events,
+        &mut state,
+        request,
+        &shell,
+        move || busy.advance(300),
+    )
+    .await;
+    let arrived = state.evidence_now();
+    (state, met, arrived, clock)
+}
 
-        assert!(state.augment_selection().is_some());
-        assert_eq!(
-            state.augment_transport(),
-            transport,
-            "queued event first: {queued}"
-        );
-    }
+/// Whether the shell paints the plates `after` the arrival.
+fn plates_at(state: &OverlayState, clock: &Clock, arrived: Duration, after: u64) -> bool {
+    let now = state.evidence_now();
+    let target = arrived + Duration::from_millis(after);
+    clock.advance(millis(target.saturating_sub(now)) as u64);
+    painted(state.clone()).contains(&"augment-badges")
+}
+
+#[tokio::test]
+async fn an_augment_event_before_the_answer_is_taken_and_the_answer_is_its_repeat() {
+    // ui/augment-selection.js:223-224: the event of revision R comes first
+    // and is taken with no transport age; the answer of R behind it is a
+    // repeat and changes nothing.
+    let (state, met, arrived, clock) =
+        augment_round(|offer| Reply::ok(offer.clone()).after(EventName::AugmentSelection, offer))
+            .await;
+    assert_eq!(met, ["event", "answer"]);
+    assert!(state.augment_selection().is_some());
+    assert_eq!(state.augment_transport(), Duration::ZERO, "the event's");
+    let at = millis(arrived);
+    assert!(state.augments().is_visible(at + 1199.0));
+    assert!(!state.augments().is_visible(at + 1200.0));
+    assert!(plates_at(&state, &clock, arrived, 1199));
+    assert!(!plates_at(&state, &clock, arrived, 1200));
+}
+
+#[tokio::test]
+async fn an_augment_answer_before_the_event_is_taken_with_its_transport_age() {
+    // ui/augment-selection.js:253-254, 273-274: the answer of revision R comes
+    // first and is taken with the 300 ms the call took deducted from its
+    // lifetimes; the event of R behind it is a repeat.
+    let (state, met, arrived, clock) =
+        augment_round(|offer| Reply::ok(offer.clone()).then(EventName::AugmentSelection, offer))
+            .await;
+    assert_eq!(met, ["answer", "event"]);
+    assert!(state.augment_selection().is_some());
+    assert_eq!(
+        state.augment_transport(),
+        Duration::from_millis(300),
+        "the answer's"
+    );
+    let at = millis(arrived);
+    assert!(state.augments().is_visible(at + 899.0));
+    assert!(!state.augments().is_visible(at + 900.0));
+    assert!(plates_at(&state, &clock, arrived, 899));
+    assert!(!plates_at(&state, &clock, arrived, 900));
+}
+
+/// The relic snapshot of the scenario at `revision`, told apart by the
+/// spawn time of its first relic.
+fn relic(revision: u64, next_spawn: f64) -> Value {
+    let mut snapshot = payload_of("overlay-w2-relic", EventName::RelicTimers);
+    snapshot["revision"] = json!(revision);
+    snapshot["relics"][0]["nextSpawnGameTime"] = json!(next_spawn);
+    snapshot
+}
+
+/// The relic round against a host that sends its answer and an event in the
+/// order `reply` says. Returns the store, the order met, and the moment.
+async fn relic_round(reply: Reply) -> (OverlayState, Met, Duration) {
+    let clock = Clock::new();
+    let shell = Calls::default();
+    let mut state = started_after(
+        "overlay-w2-relic",
+        &[EventName::RelicTimers],
+        &clock,
+        &shell,
+    );
+    state.connect_relics();
+    let request = state.take_snapshot_requests()[0];
+    let (session, _) = host(HashMap::from([("get_relic_timers_snapshot", reply)])).await;
+    let mut events = session.events().expect("the event stream");
+    let busy = clock.clone();
+    let met = hydrate(
+        &session,
+        &mut events,
+        &mut state,
+        request,
+        &shell,
+        move || busy.advance(300),
+    )
+    .await;
+    let arrived = state.evidence_now();
+    (state, met, arrived)
+}
+
+fn held_spawn(state: &OverlayState) -> f64 {
+    state.relic_timers().expect("a snapshot is held").value.raw["relics"][0]["nextSpawnGameTime"]
+        .as_f64()
+        .expect("a spawn time")
+}
+
+#[tokio::test]
+async fn a_relic_event_before_the_answer_of_its_revision_is_the_one_held() {
+    // ui/overlay.js:1022-1029: the first of two equal revisions is accepted;
+    // the page keeps no transport age for relics, the receipt is the moment
+    // it is met.
+    let (state, met, arrived) =
+        relic_round(Reply::ok(relic(8, 300.0)).after(EventName::RelicTimers, relic(8, 400.0)))
+            .await;
+    assert_eq!(met, ["event", "answer"]);
+    assert_eq!(held_spawn(&state), 400.0, "the event's");
+    assert_eq!(state.relic_timers().expect("held").received_at(), arrived);
+}
+
+#[tokio::test]
+async fn a_relic_answer_before_the_event_of_its_revision_is_the_one_held() {
+    let (state, met, arrived) =
+        relic_round(Reply::ok(relic(8, 300.0)).then(EventName::RelicTimers, relic(8, 400.0))).await;
+    assert_eq!(met, ["answer", "event"]);
+    assert_eq!(held_spawn(&state), 300.0, "the answer's");
+    assert_eq!(state.relic_timers().expect("held").received_at(), arrived);
 }
 
 #[tokio::test]
@@ -467,7 +568,7 @@ async fn heal_numbers_counting_before_the_start_show_without_a_new_publication()
     )]))
     .await;
     let mut events = session.events().expect("the event stream");
-    hydrate(&session, &mut events, &mut state, relics, &shell).await;
+    hydrate(&session, &mut events, &mut state, relics, &shell, || {}).await;
 
     assert_eq!(
         *received.lock().expect("log"),
@@ -543,7 +644,7 @@ async fn a_relic_event_queued_before_an_older_answer_stays() {
     )]))
     .await;
     let mut events = session.events().expect("the event stream");
-    hydrate(&session, &mut events, &mut state, request, &shell).await;
+    hydrate(&session, &mut events, &mut state, request, &shell, || {}).await;
 
     assert_eq!(
         state.relic_timers().expect("accepted").value.raw["revision"],
