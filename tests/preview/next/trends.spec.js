@@ -230,6 +230,23 @@ test("the Trends tab asks for the resolved lane and draws the series as SVG char
   await expect(content(page).locator(".trend-chart-current").first()).toContainText("/ 44");
 });
 
+// Settles every held request of `command` that is still open and whose
+// arguments `matches` accepts, with the mock's answer changed by `patch`.
+async function answerWhere(page, command, matches, patch) {
+  await page.evaluate(
+    async ({ name, matches, patch }) => {
+      const accept = new Function("args", `return (${matches})(args);`);
+      const change = new Function("value", `return (${patch})(value);`);
+      for (const entry of window.__hold.pending.filter((candidate) => candidate.command === name && !candidate.released && accept(candidate.args))) {
+        entry.released = true;
+        entry.resolve(change(structuredClone(await entry.answer())));
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    },
+    { name: command, matches: matches.toString(), patch: patch.toString() }
+  );
+}
+
 test("a lane that is not resolved waits; an equal context does not ask again; a new rank asks once", async ({ page }) => {
   // The provider names no lane: the page shows the recommendation, the lane stays AUTO.
   await holdCommands(page, ["fetch_recommendations"]);
@@ -238,8 +255,15 @@ test("a lane that is not resolved waits; an equal context does not ask again; a 
   await page.locator("#rec-champ").fill("Ahri");
   await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Ahri" }).first().click();
   await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
-  await answer(page, "fetch_recommendations", 0, { patch: (rec) => ({ ...rec, position: null }) });
-  await expect(page.locator("#rec-content")).toBeVisible();
+  // The champ select of the scenario has the live panel ask for its own
+  // recommendation first (the lane the draft names, MID — `loadLiveRecommendations`,
+  // like the old page); the champion page's loads are the ones in the AUTO scope.
+  // Each of them is answered without a lane, however many there are by now.
+  await expect.poll(async () => {
+    await answerWhere(page, "fetch_recommendations", (args) => args.position === "AUTO", (rec) => ({ ...rec, position: null }));
+    return page.locator("#rec-content").isVisible();
+  }).toBe(true);
+  await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
   await openTrends(page);
   await expect(content(page).locator(".trends-state.empty")).toContainText(DICTIONARY["trends.notRanked"].en);
   await expect(content(page).locator(".trends-state")).toHaveAttribute("role", "status");
