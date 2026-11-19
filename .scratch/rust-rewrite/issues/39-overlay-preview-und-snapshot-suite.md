@@ -128,6 +128,15 @@ Tests in beiden Reihenfolgen je Strom: Augments `hydration.rs::an_augment_event_
 
 **3. Kleine Clients der Augment-Plaketten.** `panel_augment_badges.rs`: `a_1080_by_720_window_at_1_25_keeps_three_whole_plates_apart_inside_the_client_in_{english,german}` und `a_1568_by_1029_window_at_1_5_…_in_{english,german}`. Je Fall: Client `round(inner × DPR)` (1350×900 bzw. 2352×1544), Capture 1920×1080, Erwartung nach der Formel `augmentExpected` der Spec im Test nachgerechnet (nicht aus dem Modell); gemalt in einem Fenster der Viewport-Größe bei diesem `pixels_per_point`; geprüft je Plakette: Breite in [minWidth−0,5, maxWidth+0,5], im Client, Oberkante ≈ descBottom − 0,2·Höhe und Höhe ≈ Formel (±0,05), in der Karte ±7,9, Unterkante ≤ min(Viewport, Client) − 8 + 0,5, zentriert ±1, Abstand zur vorigen; Texte genau `S/B/A`, `Blitz · For Ahri`/`Blitz · Für Ahri`, `Pick Rate 9.59%`/`Pickrate 9.59%`, `General`/`Allgemein`, `Blitz`, keiner elidiert, rechts im Inhaltskasten (`textFits`: +1 wie `scrollWidth ≤ clientWidth + 1`), Tier-Schrift = tierFont; zusätzlich die Shell (`Rig`) bei derselben Fenstergröße, Skala und Sprache: jede Tier-Zeile und jede Textzeile liegt in der gemalten Plakette. Zeilen 65–68 von `OVERLAY_TESTS.md` zeigen jetzt auf diese vier (neben dem Golden). Mutationsprobe: Abstand Tier → Text ×3 im Painter → alle vier rot.
 
+**`jungle-pulse.spec.js` — das Rennen steckte im Test, nicht in `ui/`.** `pulse()` löste den Locator auf und las `getComputedStyle` erst danach; `renderJungle` ersetzt die Karte etwa alle 0,5 s, und ein schon ersetzter Knoten liefert `""`. Behoben, ohne die Erwartungen zu ändern: ein `page.evaluate` holt `.ov-jungler--danger` und liest die Styles in derselben Aufgabe. Gemessen (Chromium-Projekt der Live-Suite, `VITE_PORT=6239`, `--retries=0`):
+
+| Lauf | :29 (bzw. :35) | :46 (bzw. :52) | :57 (bzw. :63) |
+|---|---|---|---|
+| geänderte Spec, `--repeat-each=20` | 20/20 grün | 20/20 grün | 20/20 grün |
+| unveränderte `pulse()` aus `deaf7ed`, Wegwerf-Spec, `--repeat-each=20` | 8/20 rot | 6/20 rot | 11/20 rot |
+
+Alle 25 roten Läufe der alten Fassung erwarteten einen Stilwert und bekamen `""` — dasselbe Rennen, auch bei `:57` (11/20, nicht eine andere Ursache). Die Zeile in `baseline.md` bleibt deshalb entfernt; der frühere Nachtrag „0 rot bei 2 × `--repeat-each=20`" war nicht belegt und ist dort durch diese Zahlen ersetzt. Im anschließenden `live`-Lauf waren alle drei Fälle grün.
+
 **Zurückgestellte Hauptfenster-Fälle** stehen jetzt als Schritte in den Tickets: Ticket 56 Schritt 5 (`jungle-pulse.spec.js` › „main window status card shares the pulse and shows no glow under .no-anim"), Ticket 63 Schritt 7 (`minimap-timers.spec.js` › „the settings entry opens and closes only Companion timer mode").
 
 **Mutationsproben der Runde 1** (je eine Stelle, danach aus der Sicherung zurückgeschrieben):
@@ -141,5 +150,6 @@ Tests in beiden Reihenfolgen je Strom: Augments `hydration.rs::an_augment_event_
 **Gates der Runde 1** (Worktree-Wurzel):
 - `rust` Exit 0: fmt, clippy `-D warnings`, 2577 Tests, 0 fehlgeschlagen.
 - `win` Exit 0 (im ersten Lauf ein `unused_mut` in der Windows-Schleife von `main.rs`, behoben).
-- `js` Exit 0: 720/720, `oracle:check` inkl. `overlay-test-inventory ok (79 old cases, 79 rows)`.
+- `js` Exit 0: 720/720, `oracle:check` inkl. `overlay-test-inventory ok (79 old cases, 79 rows)`. Nachprüfung nach der `pulse()`-Korrektur: `scripts/gates.sh js` Exit 0, wieder 720/720 und `overlay-test-inventory ok (79 old cases, 79 rows)`.
 - `live` (`VITE_PORT=6239`) Exit 1: HMR-Smoke grün, Playwright 174/183; rot nur die 8 Screenshot-Fälle ohne Linux-Baseline (champ-detail:63, preview 15/267/365/443/456, settings-previews:29 ×2) und `settings-previews.spec.js:315` (Timeout unter Last). `jungle-pulse.spec.js` und die vier Kleiner-Client-Fälle von `preview.spec.js` waren grün. Artefakte gelöscht.
+- Nachprüfung nach der `pulse()`-Korrektur: `scripts/gates.sh live` (`VITE_PORT=6239`) Exit 1. HMR-Smoke grün (Port 41999). Playwright 154/183, 29 rot; `jungle-pulse.spec.js:35`, `:52` und `:63` grün. Die 29 sind keine neue `pulse()`-Ursache: 26 sind Test-Timeouts (30 s, einmal 180 s bei `preview.spec.js:809`) unter der Last dieses Laufs (Platte zwischenzeitlich auf 11 GB), dazu `minimap-timers.spec.js:99` (`Cannot read properties of null (reading 'x')`), `overlay-control.spec.js:57` (`#panel` nicht verborgen) und `pet-bond.spec.js:92` (`toBeLessThan`). Davon stehen `preview.spec.js:267` und `settings-previews.spec.js:29` (×2) und `:315` schon in `baseline.md`; der Rest ist über die dort geführten Referenzroten hinaus und unter dieser Last aufgetreten, nicht durch die Spec-Änderung (die nur `pulse()` anfasst). Artefakte dieses Laufs gelöscht.
