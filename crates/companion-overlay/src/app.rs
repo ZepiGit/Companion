@@ -1109,8 +1109,9 @@ impl eframe::App for OverlayApp {
         }
         // The preview has no real game window. Pin its origin so the minimap
         // layers use the same (0, 0) the browser mock uses. The live overlay
-        // keeps the position the host reports.
-        if self.opaque {
+        // and the tests keep the position they report; only the preview sets
+        // the inline loadscreen.
+        if self.inline_loadscreen {
             let size = ui.ctx().content_rect().size();
             ui.ctx().input_mut(|input| {
                 if let Some(viewport) = input.raw.viewports.get_mut(&egui::ViewportId::ROOT) {
