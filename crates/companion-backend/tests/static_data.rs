@@ -1154,16 +1154,187 @@ async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_n
         .expect("the manifest answers");
     assert_eq!(manifest["manifestVersion"], "16.19.1");
     assert_eq!(manifest["manifestStale"], false);
-    let load =
-        static_data::item_db_load_with(&fetch, &dir, LOCALE, Instant::now, false, Some(VERSION))
-            .await
-            .expect("the named patch serves");
+    let load = static_data::item_db_load_with(
+        &fetch,
+        &dir,
+        LOCALE,
+        Instant::now,
+        false,
+        static_data::LoadPatch::of(Some(VERSION), None),
+    )
+    .await
+    .expect("the named patch serves");
     assert_eq!(load.report.version.as_deref(), Some(VERSION));
     assert_eq!(load.db.item_version(), Some(VERSION));
     assert!(
         !fetch.hits().iter().any(|url| url.contains("/16.19.1/")),
         "the newest patch is not asked for: {:?}",
         fetch.hits()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
+
+fn versions_file(list: &[&str]) -> (String, Result<Vec<u8>, u16>) {
+    (
+        VERSIONS_URL.to_owned(),
+        Ok(serde_json::to_vec(&json!(list)).unwrap()),
+    )
+}
+
+/// The reader's manifest step at `t0` names 16.19.1 with VERSION as its
+/// predecessor; the predecessor named by that step, `LoadPatch`.
+async fn manifest_step_at(t0: Instant, files: HashMap<String, Result<Vec<u8>, u16>>) -> Value {
+    let step = FakeFetch::new(files);
+    static_data::manifest_answer(&step, move || t0)
+        .await
+        .expect("the manifest answers")
+}
+
+#[tokio::test]
+async fn a_cold_item_load_takes_the_predecessor_its_manifest_step_named() {
+    // `previous` and `candidates` are read when the task begins, right after
+    // `loadVersion()` (ui/shared.js:354-356): a newer manifest by the time
+    // the host runs the load does not change them, and the load does not
+    // ask the manifest again.
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("pinned-items");
+    let t0 = Instant::now();
+    let mut files = catalog(&fixture);
+    files.extend([versions_file(&["16.19.1", VERSION])]);
+    let step = manifest_step_at(t0, files).await;
+    assert_eq!(step["manifestVersion"], "16.19.1");
+    assert_eq!(step["manifestPrevious"], VERSION);
+
+    // Six hours later the host's manifest lists a newer patch. The primary
+    // (16.19.1) has no documents. Re-reading the new list would take its first
+    // other patch, 16.20.1, which serves a different table from the predecessor
+    // the original step named (VERSION).
+    let primary = "16.19.1";
+    let advanced = "16.20.1";
+    let (item_url, _, _, _) = item_urls(&fixture);
+    let mut files = catalog(&fixture);
+    files.extend([versions_file(&[advanced, primary, VERSION])]);
+    files.insert(
+        item_url.replace(VERSION, advanced),
+        Ok(serde_json::to_vec(&json!({
+            "type": "item", "version": advanced,
+            "data": { "9999": { "name": "Newer Predecessor", "gold": { "total": 1, "base": 1, "sell": 1, "purchasable": true } } }
+        }))
+        .unwrap()),
+    );
+    let later = t0 + Duration::from_secs(6 * 3600 + 1);
+    let fetch = FakeFetch::new(files);
+    let load = static_data::item_db_load_with(
+        &fetch,
+        &dir,
+        LOCALE,
+        move || later,
+        true,
+        static_data::LoadPatch::of(Some(primary), Some(VERSION)),
+    )
+    .await
+    .expect("the predecessor of the manifest step serves");
+    assert_eq!(load.report.version.as_deref(), Some(VERSION));
+    assert!(
+        load.db.item(1053).is_some(),
+        "the original predecessor's table, not the newer list's"
+    );
+    assert!(load.db.item(9999).is_none());
+    let manifest = load.report.manifest.as_ref().expect("the manifest is told");
+    assert_eq!(manifest.version.as_deref(), Some(primary));
+    let hits = fetch.hits();
+    assert!(
+        !hits.iter().any(|url| url == VERSIONS_URL),
+        "no second manifest step: {hits:?}"
+    );
+    assert!(
+        hits.iter().any(|url| url.contains(&format!("/{primary}/"))),
+        "the primary is tried and fails: {hits:?}"
+    );
+    assert!(
+        !hits
+            .iter()
+            .any(|url| url.contains(&format!("/{advanced}/"))),
+        "the newer list's predecessor is not the candidate: {hits:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_cold_meta_load_takes_the_predecessor_its_manifest_step_named() {
+    let _serial = serial().await;
+    fresh();
+    let dir = temp_dir("pinned-meta");
+    let t0 = Instant::now();
+    let step = manifest_step_at(t0, HashMap::from([versions_file(&["16.19.1", VERSION])])).await;
+    assert_eq!(step["manifestPrevious"], VERSION);
+
+    // The primary has no documents. The predecessor a re-read of the new list
+    // would pick (16.20.1) serves a different catalog from the one the original
+    // step named (VERSION).
+    let primary = "16.19.1";
+    let advanced = "16.20.1";
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> =
+        HashMap::from([versions_file(&[advanced, primary, VERSION])]);
+    files.extend(meta_files(advanced, "Newer Predecessor", Ok(())));
+    files.extend(meta_files(VERSION, "Original Predecessor", Ok(())));
+    let later = t0 + Duration::from_secs(6 * 3600 + 1);
+    let fetch = FakeFetch::new(files);
+    let load = static_data::static_meta_load_with(
+        &fetch,
+        &dir,
+        LOCALE,
+        move || later,
+        true,
+        static_data::LoadPatch::of(Some(primary), Some(VERSION)),
+    )
+    .await
+    .expect("the predecessor of the manifest step serves");
+    assert_eq!(load.meta.version, VERSION);
+    assert_eq!(
+        load.meta.champions["131"]["name"], "Original Predecessor",
+        "the original predecessor, not the newer list's"
+    );
+    assert_eq!(load.manifest.version.as_deref(), Some(primary));
+    assert!(load.fallback_error.is_some());
+    let hits = fetch.hits();
+    assert!(
+        !hits.iter().any(|url| url == VERSIONS_URL),
+        "no second manifest step: {hits:?}"
+    );
+    assert!(
+        hits.iter().any(|url| url.contains(&format!("/{primary}/"))),
+        "the primary is tried and fails: {hits:?}"
+    );
+    assert!(
+        !hits
+            .iter()
+            .any(|url| url.contains(&format!("/{advanced}/"))),
+        "the newer list's predecessor is not the candidate: {hits:?}"
+    );
+
+    // Without a predecessor named, a failed patch is the answer.
+    let failure = static_data::static_meta_load_with(
+        &fetch,
+        &temp_dir("pinned-meta-none"),
+        LOCALE,
+        move || later,
+        true,
+        static_data::LoadPatch::of(Some("16.19.1"), None),
+    )
+    .await
+    .expect_err("no predecessor to take");
+    assert_eq!(
+        failure
+            .report
+            .manifest
+            .and_then(|news| news.version)
+            .as_deref(),
+        Some("16.19.1")
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

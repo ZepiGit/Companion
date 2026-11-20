@@ -557,7 +557,7 @@ impl InProcBackend {
                     std::time::Instant::now,
                     a.with_status == Some(true),
                     a.allow_fallback != Some(false),
-                    a.version.as_deref(),
+                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
                 )
                 .await
             }
@@ -570,7 +570,7 @@ impl InProcBackend {
                     std::time::Instant::now,
                     a.with_status == Some(true),
                     a.allow_fallback != Some(false),
-                    a.version.as_deref(),
+                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
                 )
                 .await
             }

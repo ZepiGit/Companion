@@ -189,6 +189,16 @@ impl ItemDb {
             .filter(|version| !version.is_empty())
     }
 
+    /// The patch the rules of this table judge with: `LolData.itemVersion ||
+    /// LolData.version` (ui/main.js:1406-1411). A table that names neither
+    /// (built from bare rows) takes the patch most of its rows name, never
+    /// that of a kept historic row only because it sorts first.
+    pub fn rules_patch(&self) -> Option<&str> {
+        self.item_version()
+            .or_else(|| self.version())
+            .or_else(|| majority_patch(self.items.values()))
+    }
+
     /// `LolData.metaVersion`, `None` while unset or empty.
     pub fn meta_version(&self) -> Option<&str> {
         self.meta_version
@@ -399,4 +409,25 @@ impl ItemDb {
         }
         Ok(Self::from_parts(items, name_index))
     }
+}
+
+/// The patch most of `items` name (the first of equals in their order);
+/// `None` when none names one.
+pub fn majority_patch<'a>(items: impl Iterator<Item = &'a Item>) -> Option<&'a str> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for item in items {
+        let patch = item.asset_version.as_str();
+        if patch.is_empty() {
+            continue;
+        }
+        match counts.iter_mut().find(|(known, _)| *known == patch) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((patch, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max()?;
+    counts
+        .into_iter()
+        .find(|(_, count)| *count == most)
+        .map(|(patch, _)| patch)
 }

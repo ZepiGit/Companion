@@ -198,6 +198,7 @@ impl StaticDataState {
                 version: Some(version.to_owned()),
                 stale: false,
                 recheck_after_ms: Some(companion_core::item_status::VERSION_TTL_MS),
+                previous: None,
             },
             now_ms,
         );
@@ -293,6 +294,20 @@ impl StaticDataState {
             .items()
             .load_of(generation)
             .map(|(version, cold)| (version.map(str::to_owned), cold))
+    }
+
+    /// The predecessor the cold item load `generation` takes, fixed when it
+    /// began.
+    pub fn item_fallback(&self, generation: u64) -> Option<String> {
+        self.loads
+            .items()
+            .fallback_of(generation)
+            .map(str::to_owned)
+    }
+
+    /// The same for the meta load `chain`.
+    pub fn meta_fallback(&self, chain: u64) -> Option<String> {
+        self.loads.meta().fallback_of(chain).map(str::to_owned)
     }
 
     /// The same for the meta load `chain`.
@@ -611,10 +626,14 @@ pub fn meta_reply_of(result: Result<Value, String>) -> MetaReply {
 /// The futures that wait for something on its way, by its number: the
 /// surfaces that joined an item load (`_itemLoads.get(key)`) wait for that
 /// load's end, the requests that wait for the manifest for the end of its
-/// call (`_versionLoading`). The end of another one lets them wait on.
+/// call (`_versionLoading`). The end of another one lets them wait on. An end
+/// is kept, like a settled promise: a wait for a number that ended already
+/// is over at once, so a surface whose join was decided before the load
+/// ended but that resumes only after it still goes on.
 #[derive(Default)]
 pub struct Waiters {
     slots: RefCell<Vec<(u64, Rc<RefCell<WaitSlot>>)>>,
+    ended: RefCell<std::collections::BTreeSet<u64>>,
 }
 
 /// The waiters of the item loads, by generation.
@@ -627,10 +646,16 @@ struct WaitSlot {
 }
 
 impl Waiters {
-    /// Resolves when `number` ended.
+    /// Resolves when `number` ended, at once when it ended already. The
+    /// check and the registration happen in this call, before any await.
     pub fn wait(&self, number: u64) -> impl std::future::Future<Output = ()> {
-        let slot = Rc::new(RefCell::new(WaitSlot::default()));
-        self.slots.borrow_mut().push((number, Rc::clone(&slot)));
+        let slot = Rc::new(RefCell::new(WaitSlot {
+            done: self.ended.borrow().contains(&number),
+            waker: None,
+        }));
+        if !slot.borrow().done {
+            self.slots.borrow_mut().push((number, Rc::clone(&slot)));
+        }
         std::future::poll_fn(move |cx| {
             let mut slot = slot.borrow_mut();
             if slot.done {
@@ -642,8 +667,20 @@ impl Waiters {
         })
     }
 
-    /// `number` ended: every future waiting for it goes on.
+    /// `number` ended: every future waiting for it goes on, and every later
+    /// wait for it is over at once.
     pub fn release(&self, number: u64) {
+        self.ended.borrow_mut().insert(number);
+        self.wake(number);
+    }
+
+    /// Lets every future waiting for `number` now go on, without keeping
+    /// the end: for a signal that fires again ([`META_SETTLED`]).
+    pub fn pulse(&self, number: u64) {
+        self.wake(number);
+    }
+
+    fn wake(&self, number: u64) {
         let slots = {
             let mut all = self.slots.borrow_mut();
             let (ended, waiting) = std::mem::take(&mut *all)
@@ -663,8 +700,9 @@ impl Waiters {
 }
 
 /// The waiters of one window: of the item loads, of the manifest call and of
-/// the meta outcomes (released under [`META_SETTLED`] whenever a meta load
-/// ends or a waiting attempt is decided).
+/// the meta outcomes (pulsed under [`META_SETTLED`] whenever a meta load
+/// ends or a waiting attempt is decided; the waiter checks the outcome and
+/// registers in the same step, so no pulse is missed).
 #[derive(Default)]
 pub struct Gates {
     pub items: Waiters,
@@ -771,10 +809,10 @@ pub async fn reload_with(
     };
     let meta = async {
         let began = decided_meta(cell, backend, clock, gates, start.meta).await;
-        gates.meta.release(META_SETTLED);
+        gates.meta.pulse(META_SETTLED);
         if let Some(chain) = began {
             run_meta_chain(cell, backend, clock, locale, chain).await;
-            gates.meta.release(META_SETTLED);
+            gates.meta.pulse(META_SETTLED);
         }
     };
     futures_util::join!(items, meta);
@@ -820,13 +858,16 @@ pub async fn run_item_load(
     locale: &str,
     generation: u64,
 ) {
-    let (version, cold) = cell
-        .with_state(|state| state.item_load(generation))
-        .unwrap_or((None, false));
+    let ((version, cold), fallback) = cell.with_state(|state| {
+        (
+            state.item_load(generation).unwrap_or((None, false)),
+            state.item_fallback(generation),
+        )
+    });
     let reply = backend
         .invoke(
             CommandName::GetItemDb,
-            load_args(Some(locale), version.as_deref(), cold),
+            load_args(Some(locale), version.as_deref(), cold, fallback.as_deref()),
         )
         .await;
     let reply = item_reply_of(reply);
@@ -847,13 +888,16 @@ pub async fn run_meta_chain(
     locale: &str,
     seq: u64,
 ) {
-    let (version, cold) = cell
-        .with_state(|state| state.meta_load(seq))
-        .unwrap_or((None, false));
+    let ((version, cold), fallback) = cell.with_state(|state| {
+        (
+            state.meta_load(seq).unwrap_or((None, false)),
+            state.meta_fallback(seq),
+        )
+    });
     let meta = backend
         .invoke(
             CommandName::GetStaticMeta,
-            load_args(Some(locale), version.as_deref(), cold),
+            load_args(Some(locale), version.as_deref(), cold, fallback.as_deref()),
         )
         .await;
     let reply = meta_reply_of(meta);
@@ -955,10 +999,10 @@ impl StaticData {
                 let backend = this.backend.as_ref();
                 let began =
                     decided_meta(&this.state, backend, &SystemClock, &this.gates, step).await;
-                this.gates.meta.release(META_SETTLED);
+                this.gates.meta.pulse(META_SETTLED);
                 if let Some(seq) = began {
                     run_meta_chain(&this.state, backend, &SystemClock, &locale, seq).await;
-                    this.gates.meta.release(META_SETTLED);
+                    this.gates.meta.pulse(META_SETTLED);
                 }
                 this.publish_loaded_hook(&locale).await;
             });
@@ -2359,6 +2403,7 @@ mod tests {
             version: Some(OLD.to_owned()),
             stale: false,
             recheck_after_ms: Some(21_600_000),
+            previous: None,
         };
         let news_v2 = ManifestNews {
             version: Some(NEW.to_owned()),
@@ -2455,6 +2500,7 @@ mod tests {
             version: Some(version.to_owned()),
             stale: false,
             recheck_after_ms: Some(recheck_after_ms),
+            previous: None,
         }
     }
 
@@ -2835,6 +2881,101 @@ mod tests {
         assert!(matches!(&state.borrow().items, CatalogState::Ready(_)));
     }
 
+    /// [`QueueBackend`] whose first manifest answer is parked for one poll,
+    /// and whose item answer is parked until [`HeldBackend::release`].
+    struct HeldBackend {
+        inner: QueueBackend,
+        manifest_parked: Cell<bool>,
+        /// The item answer stays pending until this is set.
+        hold_items: Rc<Cell<bool>>,
+    }
+
+    impl HeldBackend {
+        fn new(items: impl IntoIterator<Item = Result<Value, String>>) -> Self {
+            Self {
+                inner: QueueBackend::new(items, []),
+                manifest_parked: Cell::new(false),
+                hold_items: Rc::new(Cell::new(true)),
+            }
+        }
+
+        fn release(&self) {
+            self.hold_items.set(false);
+        }
+    }
+
+    impl Backend for HeldBackend {
+        async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+            let answer = self.inner.invoke(cmd, args).await;
+            if cmd == CommandName::GetDataDragonVersion && !self.manifest_parked.replace(true) {
+                park_once().await;
+            }
+            if cmd == CommandName::GetItemDb {
+                let hold = Rc::clone(&self.hold_items);
+                std::future::poll_fn(move |_| {
+                    if hold.get() {
+                        Poll::Pending
+                    } else {
+                        Poll::Ready(())
+                    }
+                })
+                .await;
+            }
+            answer
+        }
+
+        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+            futures_util::stream::empty()
+        }
+    }
+
+    #[test]
+    fn a_surface_that_joined_a_load_that_ended_before_it_resumed_goes_on() {
+        // `_itemLoads.get(key)` hands out the task promise, and awaiting a
+        // settled promise resolves (ui/shared.js:348-386). The join is decided
+        // when the manifest answers; the load then ends before the joining
+        // continuation is polled again, so `gates.items.wait(G)` runs only
+        // after `release(G)`. A waiter that remembers nothing of a generation
+        // that already ended stays pending forever.
+        let backend = HeldBackend::new([Ok(item_envelope(OLD, OLD, "Hydra"))]);
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        let gates = Gates::default();
+        let mut first = std::pin::pin!(load_items_for(&state, &backend, &clock, "en_US", &gates));
+        let mut joiner = std::pin::pin!(load_items_for(&state, &backend, &clock, "en_US", &gates));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(
+            first.as_mut().poll(&mut cx).is_pending(),
+            "the manifest call is parked"
+        );
+        assert!(
+            joiner.as_mut().poll(&mut cx).is_pending(),
+            "the joiner waits for it"
+        );
+        // The first surface resumes through the manifest answer. Both
+        // requests are decided (Begin, Join) and the item fetch is held, so
+        // the joiner has registered for the manifest but not yet for G.
+        assert!(
+            first.as_mut().poll(&mut cx).is_pending(),
+            "the item fetch is held"
+        );
+        assert_eq!(backend.inner.count("get_item_db"), 1);
+        // G completes. The joiner is not polled, so it has not called
+        // `wait(G)` yet.
+        backend.release();
+        assert_eq!(first.as_mut().poll(&mut cx), Poll::Ready(true));
+        // Only now does the joiner resume, after the end of its load.
+        let mut resumed = Poll::Pending;
+        for _ in 0..4 {
+            resumed = joiner.as_mut().poll(&mut cx);
+            if resumed.is_ready() {
+                break;
+            }
+        }
+        assert_eq!(resumed, Poll::Ready(false), "the joiner goes on");
+        assert_eq!(backend.inner.count("get_item_db"), 1, "no second load");
+    }
+
     #[test]
     fn a_surface_waits_for_the_load_it_joined_not_for_an_older_one() {
         // The `await` of `LolData.load()` is the task of the key it joined
@@ -2944,6 +3085,12 @@ mod tests {
             ],
             [Ok(meta_envelope(NEW, NEW)), Err(failure_text(Some(NEW)))],
         );
+        // The manifest names the predecessor a cold load may take; the cold
+        // loads name it to the host, the warm ones do not.
+        *backend.manifest.borrow_mut() = Ok(serde_json::json!({
+            "manifestVersion": NEW, "manifestStale": false,
+            "manifestRecheckAfterMs": 21_600_000, "manifestPrevious": OLD,
+        }));
         let clock = TestClock::default();
         let state = RefCell::new(StaticDataState::default());
         wait_immediate(reload(&state, &backend, &clock, "en_US"));
@@ -2957,8 +3104,8 @@ mod tests {
         assert_eq!(
             args,
             [
-                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW }),
-                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW }),
+                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
+                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
                 &serde_json::json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
                 &serde_json::json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
             ]

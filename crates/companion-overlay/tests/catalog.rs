@@ -135,6 +135,7 @@ fn knowing_at(version: &str, now: Duration) -> ItemCatalog {
             version: Some(version.to_owned()),
             stale: false,
             recheck_after_ms: Some(6 * 3600 * 1000),
+            previous: None,
         },
         now,
     );
@@ -808,6 +809,46 @@ async fn the_requests_that_wait_for_the_manifest_share_one_call_whichever_task_r
         item_calls(&host),
         1,
         "the overtaken German request fetched nothing"
+    );
+}
+
+#[tokio::test]
+async fn a_waiting_ticket_finds_its_decision_after_the_call_already_completed() {
+    // The decisions are recorded when the manifest answers, and they stay
+    // until the ticket reads them: a task that resumes only after the call
+    // completed still finds the load it was given (ui/shared.js keeps the
+    // task promise, so awaiting it after settlement still resolves).
+    let host = FakeHost::new();
+    host.answers("de_DE", german_items());
+    host.answers("en_US", preview_items());
+    let gate = Arc::new(Notify::new());
+    *host.manifest_gate.lock().expect("manifest gate") = Some(Arc::clone(&gate));
+    let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
+    let first = sync.request(Some("de_DE".to_owned())).expect("loads");
+    let second = sync.request(Some("en_US".to_owned())).expect("loads");
+    assert!(second.waits_for_the_manifest());
+    let running = tokio::spawn({
+        let sync = sync.clone();
+        async move { sync.load(&first).await }
+    });
+    host.until_asked("get_data_dragon_version", "").await;
+    gate.notify_one();
+    assert_eq!(
+        running.await.expect("task"),
+        Ok(Followed::Outdated),
+        "the first language was overtaken once the manifest named the patch"
+    );
+    // The English decision was recorded with the answer. Only now does its
+    // task look it up.
+    assert_eq!(
+        sync.load(&second).await,
+        Ok(Followed::Installed { meta_error: None })
+    );
+    assert_eq!(target_name(sync.catalog()), "Liandry's Torment");
+    assert_eq!(
+        item_calls(&host),
+        1,
+        "the overtaken language fetched nothing"
     );
 }
 
@@ -1971,6 +2012,11 @@ async fn a_warm_load_asks_the_host_not_to_fall_back() {
     host.answers("en_US", envelope(newest_patch_items(), NEW, NEW, true));
     host.answers("de_DE", envelope(newest_patch_items(), NEW, NEW, true));
     *host.meta.lock().expect("meta") = Some(Ok(meta_answer(NEW, NEW)));
+    // The manifest names the predecessor a cold load may take.
+    *host.manifest.lock().expect("manifest") = Some(Ok(json!({
+        "manifestVersion": NEW, "manifestStale": false,
+        "manifestRecheckAfterMs": 21_600_000, "manifestPrevious": OLD,
+    })));
     let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
     sync.follow(Some("en_US".to_owned()))
         .await
@@ -1983,8 +2029,8 @@ async fn a_warm_load_asks_the_host_not_to_fall_back() {
         args,
         [
             json!({}),
-            json!({ "locale": "en_US", "withStatus": true, "version": NEW }),
-            json!({ "locale": "en_US", "withStatus": true, "version": NEW }),
+            json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
+            json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
             json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
             json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
         ]

@@ -25,6 +25,7 @@ fn news_after(version: &str, recheck_after_ms: u64) -> ManifestNews {
         version: Some(version.to_owned()),
         stale: false,
         recheck_after_ms: Some(recheck_after_ms),
+        previous: None,
     }
 }
 
@@ -687,4 +688,27 @@ fn the_builds_table_of_merged_rows_sells_and_finds_only_the_installed_patch() {
         db.item(1004).map(|item| item.asset_version.as_str()),
         Some(NEW)
     );
+}
+
+#[test]
+fn rows_without_an_installed_patch_are_judged_by_the_patch_most_of_them_name() {
+    // A historic row that sorts first does not pin the table to its patch.
+    use companion_core::builds_model::item_db_from_catalog_at;
+    let mut rows = serde_json::to_value(fixture_table(NEW).items()).expect("rows");
+    let first = rows
+        .as_object()
+        .expect("a table")
+        .values()
+        .next()
+        .cloned()
+        .expect("a row");
+    let mut historic = first;
+    historic["assetVersion"] = json!(OLD);
+    rows.as_object_mut()
+        .expect("a table")
+        .insert("1".to_owned(), historic);
+    let db = item_db_from_catalog_at(&rows, NEW, None, Default::default()).expect("a table");
+    assert_eq!(db.items().keys().next(), Some(&1));
+    assert_eq!(db.item_version(), Some(NEW));
+    assert_eq!(db.rules_patch(), Some(NEW));
 }

@@ -20,6 +20,7 @@ fn news(version: &str) -> ManifestNews {
         version: Some(version.to_owned()),
         stale: false,
         recheck_after_ms: Some(VERSION_TTL_MS),
+        previous: None,
     }
 }
 
@@ -299,4 +300,69 @@ fn an_item_load_decides_after_the_manifest_whether_it_may_fall_back() {
         Some((Some(V2), false)),
         "warm: no fallback"
     );
+}
+
+fn news_with_previous(version: &str, previous: &str) -> ManifestNews {
+    ManifestNews {
+        previous: Some(previous.to_owned()),
+        ..news(version)
+    }
+}
+
+#[test]
+fn a_cold_load_keeps_the_predecessor_its_manifest_call_named() {
+    // `previous = !this.itemVersion && this.versions?.find(...)` is read
+    // when the task begins (ui/shared.js:354-355, 500-501): a later manifest
+    // call that names another list does not change the load's candidates.
+    const V0: &str = "16.17.1";
+    let mut loads = CatalogLoads::<String>::default();
+    let ItemStep::Waiting {
+        number,
+        call: Some(call),
+    } = loads.ask_items(EN.to_owned(), T0)
+    else {
+        panic!("waits");
+    };
+    let MetaStep::Waiting { attempt, .. } = loads.ask_meta(EN, T0) else {
+        panic!("waits");
+    };
+    loads.manifest_answered(call, Ok(news_with_previous(V1, V0)), T0 + 1);
+    let Some(ItemStep::Ready(ItemAsk::Begin(items))) = loads.take_items(number) else {
+        panic!("the items load");
+    };
+    let meta = loads.take_meta(attempt).flatten().expect("the meta loads");
+    assert_eq!(loads.items().fallback_of(items), Some(V0));
+    assert_eq!(loads.meta().fallback_of(meta), Some(V0));
+    // The manifest moves on while both loads run.
+    let later = loads.call_manifest();
+    loads.manifest_answered(later, Ok(news_with_previous(V2, V1)), T0 + 2);
+    assert_eq!(loads.items().fallback_of(items), Some(V0));
+    assert_eq!(loads.meta().fallback_of(meta), Some(V0));
+}
+
+#[test]
+fn a_warm_load_takes_no_predecessor() {
+    let mut loads = CatalogLoads::<String>::default();
+    let call = loads.call_manifest();
+    loads.manifest_answered(call, Ok(news_with_previous(V1, "16.17.1")), T0);
+    let ItemStep::Ready(ItemAsk::Begin(first)) = loads.ask_items(EN.to_owned(), T0) else {
+        panic!("loads");
+    };
+    let manifest = loads.manifest().clone();
+    let report = companion_core::item_status::ItemReport {
+        version: Some(V1.to_owned()),
+        manifest: Some(news(V1)),
+        evidence_complete: true,
+        retry_after_ms: None,
+        evidence_recheck_after_ms: None,
+    };
+    assert!(loads
+        .items_mut()
+        .installed(first, &report, &manifest, T0 + 1)
+        .is_table());
+    let ItemStep::Ready(ItemAsk::Begin(second)) = loads.ask_items(DE.to_owned(), T0 + 2) else {
+        panic!("loads");
+    };
+    assert_eq!(loads.items().load_of(second), Some((Some(V1), false)));
+    assert_eq!(loads.items().fallback_of(second), None);
 }

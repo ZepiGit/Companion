@@ -36,8 +36,8 @@ pub fn item_db_from_catalog(
 /// (`LolData.itemVersion`), so a row of another patch is never sold
 /// (ui/shared.js:700-701), and only the rows of that patch are found by name
 /// (`this.nameIndex = next.nameIndex`). A narrow row names its own patch when
-/// it carries `assetVersion`. Without `item_version` the first row's patch is
-/// the installed one.
+/// it carries `assetVersion`. Without `item_version` the patch most rows name
+/// is the installed one.
 pub fn item_db_from_catalog_at(
     rows: &Value,
     version: &str,
@@ -73,7 +73,7 @@ pub fn item_db_from_catalog_at(
     }
     let item_version = item_version
         .map(str::to_owned)
-        .or_else(|| items.values().next().map(|item| item.asset_version.clone()));
+        .or_else(|| crate::items::majority_patch(items.values()).map(str::to_owned));
     let mut name_index: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for (id, item) in &items {
         if item_version

@@ -686,6 +686,7 @@ fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload
                     version: Some("16.1.1".to_owned()),
                     stale: false,
                     recheck_after_ms: Some(21_600_000),
+                    previous: None,
                 },
                 0,
             );

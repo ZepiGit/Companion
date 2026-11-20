@@ -42,6 +42,7 @@ fn the_item_envelope_of_the_real_loader_roundtrips_and_tells_the_fallback() {
             version: Some("16.19.1".to_owned()),
             stale: false,
             recheck_after_ms: Some(6 * 3600 * 1000),
+            previous: None,
         })
     );
     assert!(report.evidence_complete);
@@ -93,6 +94,7 @@ fn an_explicit_null_manifest_patch_is_a_failed_manifest_not_an_older_host() {
             version: None,
             stale: false,
             recheck_after_ms: Some(60_000),
+            previous: None,
         })
     );
 }
@@ -144,6 +146,7 @@ fn a_failed_manifest_is_told_as_null() {
             version: None,
             stale: false,
             recheck_after_ms: Some(60_000),
+            previous: None,
         })
     );
     assert_eq!(report.retry_after_ms, Some(300_000));

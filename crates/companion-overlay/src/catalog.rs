@@ -644,24 +644,21 @@ impl ItemCatalog {
         )
     }
 
-    /// The patch a part's load asks for and whether it may take the
-    /// predecessor.
-    fn item_load_of(&self, generation: u64) -> (Option<String>, bool) {
-        self.lock()
-            .loads
-            .items()
-            .load_of(generation)
-            .map(|(version, cold)| (version.map(str::to_owned), cold))
-            .unwrap_or((None, false))
+    /// The arguments of the item load `generation`: its patch, whether it
+    /// may take the predecessor, and the predecessor its manifest named.
+    fn item_load_args(&self, locale: Option<&str>, generation: u64) -> Value {
+        let inner = self.lock();
+        let items = inner.loads.items();
+        let (version, cold) = items.load_of(generation).unwrap_or((None, false));
+        load_args(locale, version, cold, items.fallback_of(generation))
     }
 
-    fn meta_load_of(&self, chain: u64) -> (Option<String>, bool) {
-        self.lock()
-            .loads
-            .meta()
-            .load_of(chain)
-            .map(|(version, cold)| (version.map(str::to_owned), cold))
-            .unwrap_or((None, false))
+    /// The same for the champion load `chain`.
+    fn meta_load_args(&self, locale: Option<&str>, chain: u64) -> Value {
+        let inner = self.lock();
+        let meta = inner.loads.meta();
+        let (version, cold) = meta.load_of(chain).unwrap_or((None, false));
+        load_args(locale, version, cold, meta.fallback_of(chain))
     }
 }
 
@@ -902,14 +899,8 @@ impl CatalogSync {
         let Some(ItemPart::Load(generation)) = ticket.items else {
             return None;
         };
-        let (version, cold) = self.catalog.item_load_of(generation);
-        let reply = self
-            .host
-            .invoke(
-                "get_item_db",
-                load_args(ticket.locale(), version.as_deref(), cold),
-            )
-            .await;
+        let args = self.catalog.item_load_args(ticket.locale(), generation);
+        let reply = self.host.invoke("get_item_db", args).await;
         let now = self.clock.now();
         let fallback_error = reply
             .as_ref()
@@ -950,14 +941,8 @@ impl CatalogSync {
         let Some((_, MetaPart::Load(chain))) = ticket.meta else {
             return None;
         };
-        let (version, cold) = self.catalog.meta_load_of(chain);
-        let reply = self
-            .host
-            .invoke(
-                "get_static_meta",
-                load_args(ticket.locale(), version.as_deref(), cold),
-            )
-            .await;
+        let args = self.catalog.meta_load_args(ticket.locale(), chain);
+        let reply = self.host.invoke("get_static_meta", args).await;
         let now = self.clock.now();
         let Some(claim) = self.catalog.claim_champions(ticket) else {
             return Some(Ok(false));

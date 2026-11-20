@@ -355,6 +355,11 @@ impl Consumer {
             .load_of(generation)
             .map(|(version, cold)| (version.map(str::to_owned), cold))
             .expect("the load is on its way");
+        let fallback = self
+            .loads
+            .items()
+            .fallback_of(generation)
+            .map(str::to_owned);
         let key = format!("{}:{locale}", version.clone().unwrap_or_default());
         let (network, dir, locale) = (Arc::clone(network), dir.to_path_buf(), locale.to_owned());
         let loader_clock = clock.clone();
@@ -365,7 +370,7 @@ impl Consumer {
                 &locale,
                 move || loader_clock.instant(),
                 cold,
-                version.as_deref(),
+                static_data::LoadPatch::of(version.as_deref(), fallback.as_deref()),
             )
             .await
         });

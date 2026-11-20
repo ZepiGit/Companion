@@ -51,19 +51,33 @@ pub fn status_args(locale: Option<&str>) -> Value {
 /// The argument that names the patch to load.
 pub const VERSION: &str = "version";
 
+/// The argument that names the predecessor a cold load of `version` takes.
+pub const FALLBACK_VERSION: &str = "fallbackVersion";
+
 /// [`status_args`] of a load whose key names the patch `version` (what the
 /// manifest call told) and that may take the manifest's predecessor only when
 /// `cold`: only a load begun without a catalog in use may
 /// (`!this.itemVersion`, `!this.metaVersion`, ui/shared.js:354-355, 500-501),
 /// so a warm load asks with `allowFallback: false` and the newest patch's
-/// failure is its answer at once.
-pub fn load_args(locale: Option<&str>, version: Option<&str>, cold: bool) -> Value {
+/// failure is its answer at once. A cold load names the predecessor its
+/// manifest call named (`fallback`), so the host tries exactly that one
+/// (`candidates = previous ? [version, previous] : [version]`,
+/// ui/shared.js:355-356), not the predecessor of a list it learned later.
+pub fn load_args(
+    locale: Option<&str>,
+    version: Option<&str>,
+    cold: bool,
+    fallback: Option<&str>,
+) -> Value {
     let mut args = status_args(locale);
     if !cold {
         args[ALLOW_FALLBACK] = Value::Bool(false);
     }
     if let Some(version) = version {
         args[VERSION] = Value::from(version);
+        if let Some(fallback) = fallback.filter(|_| cold) {
+            args[FALLBACK_VERSION] = Value::from(fallback);
+        }
     }
     args
 }
@@ -109,6 +123,10 @@ pub struct ManifestStatus {
     /// Milliseconds after the reply until the host checks the manifest again.
     #[serde(default, skip_serializing_if = "Field::is_absent")]
     pub manifest_recheck_after_ms: Field<u64>,
+    /// The predecessor of the newest patch in the manifest list, which a cold
+    /// load falls back to (`get_data_dragon_version` only).
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub manifest_previous: Field<String>,
 }
 
 impl ManifestStatus {
@@ -122,6 +140,7 @@ impl ManifestStatus {
             version: self.manifest_version.value().cloned(),
             stale: self.manifest_stale.copied().unwrap_or(false),
             recheck_after_ms: self.manifest_recheck_after_ms.copied(),
+            previous: self.manifest_previous.value().cloned(),
         })
     }
 
@@ -131,6 +150,7 @@ impl ManifestStatus {
             manifest_version: news.version.clone().map_or(Field::Null, Field::Value),
             manifest_stale: Field::Value(news.stale),
             manifest_recheck_after_ms: news.recheck_after_ms.map_or(Field::Absent, Field::Value),
+            manifest_previous: news.previous.clone().map_or(Field::Absent, Field::Value),
         }
     }
 }

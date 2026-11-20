@@ -907,6 +907,7 @@ fn ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_faile
                             version: Some("16.18.1".to_owned()),
                             stale: false,
                             recheck_after_ms: Some(21_600_000),
+                            previous: None,
                         },
                         0,
                     );

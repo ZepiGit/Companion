@@ -569,6 +569,7 @@ pub async fn get_item_db(
     with_status: Option<bool>,
     allow_fallback: Option<bool>,
     version: Option<String>,
+    fallback_version: Option<String>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -579,7 +580,7 @@ pub async fn get_item_db(
         std::time::Instant::now,
         with_status == Some(true),
         allow_fallback != Some(false),
-        version.as_deref(),
+        static_data::LoadPatch::of(version.as_deref(), fallback_version.as_deref()),
     )
     .await
 }
@@ -593,6 +594,7 @@ pub async fn get_static_meta(
     with_status: Option<bool>,
     allow_fallback: Option<bool>,
     version: Option<String>,
+    fallback_version: Option<String>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -603,7 +605,7 @@ pub async fn get_static_meta(
         std::time::Instant::now,
         with_status == Some(true),
         allow_fallback != Some(false),
-        version.as_deref(),
+        static_data::LoadPatch::of(version.as_deref(), fallback_version.as_deref()),
     )
     .await
 }

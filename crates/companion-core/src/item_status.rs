@@ -173,6 +173,11 @@ pub struct ManifestNews {
     /// (`_versionNextCheck`); `None` when the host does not say, and then no
     /// request ever waits for it.
     pub recheck_after_ms: Option<u64>,
+    /// The patch a cold load falls back to: the first other patch of the
+    /// list (`this.versions?.find(candidate => candidate !== version)`,
+    /// ui/shared.js:355, 501); `None` when the list names none or the host
+    /// does not say.
+    pub previous: Option<String>,
 }
 
 /// `LolData.version`, `versionStatus` and `_versionNextCheck` as the
@@ -183,6 +188,7 @@ pub struct ManifestNews {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     version: Option<String>,
+    previous: Option<String>,
     stale: bool,
     /// `None` until an answer names a recheck time.
     recheck_at_ms: Option<u64>,
@@ -194,6 +200,12 @@ impl Manifest {
     /// The newest patch known (`LolData.version`).
     pub fn version(&self) -> Option<&str> {
         self.version.as_deref()
+    }
+
+    /// The predecessor the list of the newest patch names (`LolData.versions`
+    /// read by a cold load).
+    pub fn previous(&self) -> Option<&str> {
+        self.previous.as_deref()
     }
 
     /// Whether the last recheck failed (`versionStatus.state === "stale"`).
@@ -236,6 +248,7 @@ impl Manifest {
         let before = self.clone();
         self.heard_from = order;
         self.version = news.version.clone();
+        self.previous = news.previous.clone();
         self.stale = news.stale;
         self.recheck_at_ms = news
             .recheck_after_ms
@@ -330,6 +343,9 @@ struct InFlight<L> {
     generation: u64,
     key: Key<L>,
     cold: bool,
+    /// The predecessor a cold load may take, as the manifest named it when
+    /// the load began.
+    fallback: Option<String>,
 }
 
 /// What an item reply did to the table in use.
@@ -445,6 +461,18 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             .map(|load| (load.key.version.as_deref(), load.cold))
     }
 
+    /// The patch the cold load `generation` falls back to, fixed when it
+    /// began (`candidates = previous ? [version, previous] : [version]`,
+    /// ui/shared.js:355-356); `None` for a warm load or when the manifest
+    /// named no predecessor.
+    pub fn fallback_of(&self, generation: u64) -> Option<&str> {
+        self.in_flight
+            .iter()
+            .find(|load| load.generation == generation)?
+            .fallback
+            .as_deref()
+    }
+
     /// A `load()` for `locale` starts (`const locale =
     /// this.requestedLocale()`): it is the language asked for now, before the
     /// manifest is asked.
@@ -500,10 +528,16 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             return ItemAsk::Join(load.generation);
         }
         self.generation += 1;
+        let cold = self.table.is_none();
+        let fallback = manifest
+            .previous()
+            .filter(|previous| cold && Some(*previous) != key.version.as_deref())
+            .map(str::to_owned);
         self.in_flight.push(InFlight {
             generation: self.generation,
             key,
-            cold: self.table.is_none(),
+            cold,
+            fallback,
         });
         ItemAsk::Begin(self.generation)
     }

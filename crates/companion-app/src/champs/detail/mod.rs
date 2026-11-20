@@ -50,7 +50,7 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use super::StateCell;
-use crate::data::static_data::CatalogState;
+use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
 use crate::remount::Remount;
 use crate::state::{log_info, AppBackend, AppState};
@@ -107,28 +107,19 @@ pub fn context_of(state: &AppState, champion: Option<i64>) -> BrowseContext {
     )
 }
 
-/// `LolData.itemVersion || LolData.version`: the asset version the loaded
-/// item rows carry (the first row by id, like the item table's snapshot), or
-/// the patch of the loaded meta.
+/// `LolData.itemVersion || LolData.version` (ui/main.js:1406-1411): the
+/// patch of the item table in use, else the newest patch known.
 pub fn asset_version(state: &AppState) -> Option<String> {
-    let loaded = state.data.static_data.state.peek();
-    let from_rows = loaded
-        .item_rows
-        .as_ref()
-        .and_then(Value::as_object)
-        .and_then(|rows| {
-            rows.iter()
-                .filter_map(|(id, row)| Some((id.parse::<i64>().ok()?, row)))
-                .min_by_key(|(id, _)| *id)
-                .and_then(|(_, row)| row.get("assetVersion")?.as_str().map(str::to_owned))
-        })
-        .filter(|version| !version.is_empty());
-    from_rows.or_else(|| match &loaded.meta {
-        CatalogState::Ready(meta) => {
-            Some(meta.version.clone()).filter(|version| !version.is_empty())
-        }
-        _ => None,
-    })
+    asset_version_of(&state.data.static_data.state.peek())
+}
+
+/// [`asset_version`] over the catalogs in use.
+pub fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
+    loaded
+        .item_version()
+        .map(str::to_owned)
+        .or_else(|| loaded.latest_patch())
+        .filter(|version| !version.is_empty())
 }
 
 /// The item table with the shop rules, built from the loaded rows.

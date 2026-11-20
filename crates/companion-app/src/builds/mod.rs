@@ -44,6 +44,8 @@ pub mod search;
 mod image_tests;
 #[cfg(test)]
 mod lane_tests;
+#[cfg(test)]
+mod patch_tests;
 
 use import_export::ImportBox;
 use list::{BuildChips, BuildOrder, TagRow};
@@ -161,14 +163,11 @@ pub fn item_context_of(
     }
 }
 
-/// The snapshot version the item rows were published for, which pins the
-/// asset version of the item context (`LolData.itemVersion`).
+/// The patch the item rules judge with, which pins the asset version of the
+/// item context: `LolData.itemVersion || LolData.version` (ui/main.js:
+/// 1406-1411), see [`ItemDb::rules_patch`].
 pub fn item_version(db: Option<&ItemDb>) -> Option<String> {
-    db?.items()
-        .values()
-        .next()
-        .map(|item| item.asset_version.clone())
-        .filter(|version| !version.is_empty())
+    db?.rules_patch().map(str::to_owned)
 }
 
 const EMPTY_DOCUMENT: &str =

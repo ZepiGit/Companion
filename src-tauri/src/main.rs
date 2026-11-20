@@ -264,6 +264,7 @@ async fn dispatch_overlay(
                 call.with_status,
                 call.allow_fallback,
                 call.version,
+                call.fallback_version,
             )
             .await?)
         }
@@ -275,6 +276,7 @@ async fn dispatch_overlay(
                 call.with_status,
                 call.allow_fallback,
                 call.version,
+                call.fallback_version,
             )
             .await?)
         }

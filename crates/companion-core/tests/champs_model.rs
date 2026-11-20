@@ -893,6 +893,7 @@ fn news_of(patch: &str) -> ManifestNews {
         version: Some(patch.to_owned()),
         stale: false,
         recheck_after_ms: Some(0),
+        previous: None,
     }
 }
 

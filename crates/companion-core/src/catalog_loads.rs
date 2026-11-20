@@ -198,6 +198,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
         match self.manifest_step(now_ms) {
             ManifestStep::Known => {
                 let key = MetaKey::new(self.manifest.version(), locale);
+                self.meta.set_predecessor(self.manifest.previous());
                 MetaStep::Ready(self.meta.request(key, now_ms))
             }
             ManifestStep::Failed(error, _) => {
@@ -269,6 +270,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
                     stale: known.is_some(),
                     version: known,
                     recheck_after_ms: failure.recheck_after_ms,
+                    previous: self.manifest.previous().map(str::to_owned),
                 };
                 self.manifest.hear(order, &news, now_ms)
             }
@@ -276,6 +278,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
         if heard {
             self.items.heard(&self.manifest);
         }
+        self.meta.set_predecessor(self.manifest.previous());
         let failed = match (self.manifest.version(), &self.manifest_error) {
             (None, Some((error, retry))) => Some((error.clone(), *retry)),
             _ => None,

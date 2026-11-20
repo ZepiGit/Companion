@@ -164,6 +164,8 @@ struct Load {
     key: MetaKey,
     /// Begun without a catalog held: it may take the predecessor.
     cold: bool,
+    /// The predecessor a cold load may take, fixed when it began.
+    fallback: Option<String>,
     /// How the load ended for the surface that joined it; `None` while it runs.
     outcome: Option<Result<(), String>>,
     /// The load passed the guards when it ended.
@@ -209,6 +211,9 @@ pub struct MetaChain {
     loads: BTreeMap<u64, Load>,
     /// The attempts that waited for the manifest and did not begin a load.
     attempts: BTreeMap<u64, Attempt>,
+    /// The predecessor the manifest known now names, for the loads that
+    /// begin from now on.
+    predecessor: Option<String>,
 }
 
 impl MetaChain {
@@ -333,6 +338,19 @@ impl MetaChain {
     /// is of.
     pub fn installed(&self) -> Option<&MetaKey> {
         self.installed.as_ref().map(|(key, _)| key)
+    }
+
+    /// The predecessor the manifest names now (`LolData.versions` as a cold
+    /// load reads it when it begins); the caller tells it whenever the
+    /// manifest it knows changes.
+    pub fn set_predecessor(&mut self, previous: Option<&str>) {
+        self.predecessor = previous.map(str::to_owned);
+    }
+
+    /// The patch the cold load `chain` falls back to, fixed when it began;
+    /// `None` for a warm load or when the manifest named no predecessor.
+    pub fn fallback_of(&self, chain: u64) -> Option<&str> {
+        self.loads.get(&chain)?.fallback.as_deref()
     }
 
     /// The patch the load `chain` asks for and whether it may take the
@@ -518,11 +536,17 @@ impl MetaChain {
 
     fn begin(&mut self, key: MetaKey, chain: u64) {
         self.latest = chain;
+        let cold = self.installed.is_none();
+        let fallback = self
+            .predecessor
+            .clone()
+            .filter(|previous| cold && Some(previous.as_str()) != key.version.as_deref());
         self.loads.insert(
             chain,
             Load {
                 key: key.clone(),
-                cold: self.installed.is_none(),
+                cold,
+                fallback,
                 outcome: None,
                 counted: false,
             },
