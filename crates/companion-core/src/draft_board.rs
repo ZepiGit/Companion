@@ -22,5 +22,5 @@ pub use banner::{
     banner_matchup, resolve_champion, second_line, BannerEnv, BannerInputs, BannerView,
 };
 pub use context::{recommendation_matches, MatchContext};
-pub use session::{champ_id, DraftSession, Effect, Env, Outcome, Request};
+pub use session::{champ_id, DraftSession, Effect, Env, LiveSignal, Outcome, Request};
 pub use view::BoardView;

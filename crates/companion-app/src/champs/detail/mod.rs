@@ -459,6 +459,8 @@ impl DetailHandle {
         });
         match outcome {
             AfterItems::Rendered { syn } => {
+                // `renderLivePanel(rec, champ)` follows the page's render.
+                state.board.browse_rendered(state);
                 if let Some(syn) = syn {
                     self.spawn_syn(state, syn);
                 }
@@ -488,8 +490,10 @@ impl DetailHandle {
             if let (Some(error), true) = (failure, current) {
                 log_info(&format!("Synergien: {error}"));
             }
-            // `renderSynergies` ends with `refreshBannerMatchup()`.
+            // `renderSynergies` draws the live matchups and ends with
+            // `refreshBannerMatchup()`.
             if rendered {
+                state.board.matchups_input_changed(&state);
                 state.live.refresh_banner_matchup(&state);
             }
         });
@@ -500,6 +504,8 @@ impl DetailHandle {
         self.with_page_inputs(state, |page, inputs| {
             page.apply_visibility(inputs.mode, inputs.rec_pos, inputs.on);
         });
+        // The live matchups follow the switch at once.
+        state.board.matchups_input_changed(state);
     }
 
     /// `onAppModeChange`: the visibility follows the mode at once and the

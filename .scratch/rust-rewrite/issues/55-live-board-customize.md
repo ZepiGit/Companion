@@ -1,5 +1,5 @@
 # 55 — Dioxus: Live-Tab, Live-Board und Customize-Drawer
-Status: ready
+Status: claimed
 Blocked by: 54, 13
 Phase: P5
 Type: task
@@ -41,3 +41,56 @@ Im Spiel zeigt der Live-Tab Runen, Skill-Reihenfolge, Matchups, Next-Buy mit Kom
 Keine Werte, die die Live-Client-API nicht liefert (DECISIONS D-04).
 
 ## Answer
+
+**Ergebnis:** Im Spiel zeigt der Live-Tab Runen, Skill-Reihenfolge, Matchups, Next-Buy mit Komponenten und `scaleX`-Goldbalken, Spells, Power-Spikes und die Mayhem-Karte. Der Customize-Drawer ordnet und versteckt Widgets; Reihenfolge und Verstecke bleiben in `liveLayout_v1` und `liveHidden_v1`. Der `live`-Listener schreibt Champion, Skips und das manuelle Ziel in den gemeinsamen Zustand, bevor das Goldziel rechnet.
+
+**Schritte**
+1. Der 1-s-Stream schreibt `owned_items` nur bei geänderter Inventur (`state.rs`). Matchups zeichnen nur bei neuer Signatur (`syn`, Rolle, Sprache, Tier). Runen, Skills, Spells und Power-Spikes hängen an der Empfehlung, nicht am Tick; Gold und Hosts folgen dem Snapshot, weil sich Gold und Zeit jede Sekunde ändern.
+2. Next-Buy über `companion_core::build` (dieselben Funktionen wie das Overlay). Fortschritt als `transform: scaleX()`.
+3. Drawer: Drag, Tastatur, Verstecken, Zurücksetzen, Undo-Toast. Persistenz über `companion_core::layout`-Keys in `live_board::dashboard`.
+4. Mayhem-Karte aus `augment-picks` und Tiers, nur Picks des beobachteten Spiels.
+5. `#live-empty` mit Sprung zu Champions und Builds.
+6. Echte `live`-Events: laufender Champion ersetzt den gespeicherten Pick vor dem Goldziel, Matchbeginn leert `skips_v1`, Kauf des manuellen Ziels (auch über den Rezeptbaum) setzt `flexTarget_v1`/`targetMode_v1` zurück.
+
+**Zuordnung `ui/tests/customize.test.mjs`** (zwei statische Fälle, Zeilen 251 und 331; kein dritter)
+| Alter Fall | Neu |
+|---|---|
+| „Customize-Zyklus öffnet, versteckt, fügt zurück, sortiert, schließt und setzt zurück“ (`:251`) | Golden `customize-open-hide-restore-close`, `customize-keyboard-moves`, `customize-drag-across-columns`, `customize-reset-from-the-settings`; SSR `the_live_board_renders_the_dom_of_the_old_page_after_every_step`; Playwright `customize opens, hides, restores, moves by keyboard and closes with the focus given back` |
+| „Customize initialisiert Handler idempotent und referenziert keine tote populateLayout-Funktion“ (`:331`) | prüft JS-Quelltext (`populateLayout`, eine `setupDashboard`, kein `const customizeBtn`). Entfällt mit `ui/*.js`. Die Brücke installiert sich je Mount und gibt ihre Listener frei (`bridges::tests`). |
+
+**Zuordnung `ingame-*` in `tests/preview/preview.spec.js`**
+| Alter Fall | Neu |
+|---|---|
+| „in-game Jinx fixture renders the live tab in the tight Terminal look“ (`ingame-jinx`, Manifest) | `next/live.spec.js` „the running game fills the board…“ plus der registrierte Preview-Fall |
+| „live augment offers require a positive matching current game identity“ (`ingame-augment-choice`, Manifest) | Golden `the_mayhem_card_takes_only_the_picks_of_the_game_it_observed`; Playwright-Fall bleibt im Manifest |
+| „live retains hidden augment choices…“, beide EOG-Fälle, „continuous live connection…“, „EOG never substitutes…“ (`ingame-aram-mayhem`, Manifest) | Mayhem-Golden und die registrierten Preview-Fälle; keine Abschwächung |
+| „overlay fixtures render visible, gold-short, full-build, and hidden states“ (`ingame-gold-short`, `ingame-full-build`) | Overlay-Fenster, nicht das Live-Board. Unverändert in den Overlay-Tickets |
+| „augment tiers sit inside three detected cards…“, „three readable augment badges…“ (`ingame-augment-choice` auf `overlay.html`) | Overlay-Badges (Ticket 37), nicht dieses Board |
+
+**Mutationsprobe** (rot, danach `cmp` byte-gleich)
+- Stelle: `dashboard.rs` `save()`, DOM-Reihenfolge durch `LAYOUT_DEFAULT` ersetzt.
+- Rot: `the_live_board_reproduces_the_old_page_after_every_step`, `customize-keyboard-moves 2:click: storage writes` (`liveLayout_v1` blieb die Default-Reihenfolge, Golden erwartete `live-power-card` vor `live-spells-card`).
+- Zurück: Kopie vor der Probe, `cp` zurück, `cmp` ohne Ausgabe (`BYTE_EQUAL`).
+
+**Toast (J1)**
+`showDashboardToast` schreibt den Text in der Sprache des Augenblicks und setzt `data-i18n`; ein Sprachwechsel zieht den Text nach. Der gemeinsame Slot ersetzt die alte `document::eval`-Füllung. `lang` am Aufruf wird nicht mehr gebraucht, die Signatur bleibt, damit die Aufrufer in Builds und Champs unverändert bleiben. Fehlt der App-Kontext, passiert nichts — dieselbe Stelle wie `if (!host) return` in `ui/main.js:3599`. Im gemounteten Shell ist der Kontext da. Abweichung: der Toast lebt im Signal statt im einmaligen Skript, damit Undo und Sprachwechsel denselben Slot treffen.
+
+**Weitere Dateien**
+`toast.rs`, `builds/mod.rs` (ein Slot für Builds- und Layout-Toasts), `champs/detail/{matchups,skills}.rs` (Sichtbarkeit für die Live-Karten), `overlay/augments.rs` (`expiry()` für die Mayhem-Karte), `tests/common/dom_lines.rs` (SSR-Zeilen). Keine neue Dependency.
+
+**Offen bis Push**
+- WebView2: Drag, Fokus nach Tastatur-Umordnung und der 5-s-Toast sind nur im Web-Build belegt.
+- Item-Katalog aus Ticket 67: die Live-Empfehlung wartet auf `StaticData`, sobald 67 gemergt ist. Kein zweiter Adapter hier.
+
+**Next:** `/tmp/t55-gate-next.log`, `EXIT=0`; **337/337**.
+
+**JavaScript:** `/tmp/t55-gate-js.log`, `EXIT=0`; **720/720** plus `oracle:check`.
+
+**Formatierung und Rust:** `/tmp/t55-gate-fmt.log` und `/tmp/t55-gate-rust.log`, jeweils `EXIT=0`; Rust **2546/0**.
+
+**Windows-Cross-Clippy:** `/tmp/t55-gate-win.log`, `EXIT=0`. Das prüft die Windows-Laufzeit nicht.
+
+**Orchestrator-Stichprobe:** `PLAYWRIGHT_NEXT=1`, Port 5255, `--project=next:next/live.spec.js`, **10/10**, `EXIT=0` (`/tmp/t55-live-sample.log`). Das ist keine vollständige Gate-Abnahme.
+
+CHANGELOG-Zeile: - **Live-Tab, Live-Board (Ticket 55):** Im Spiel zeigt der Live-Tab der Dioxus-App Runen, Skill-Reihenfolge, Matchups, Next-Buy mit Komponenten und Goldbalken, Spells, Power-Spikes und die Mayhem-Karte; ohne Spiel die zwei Sprungknöpfe. Der Customize-Drawer ordnet die Karten per Ziehen und Tastatur, versteckt sie und setzt sie zurück; Reihenfolge und Verstecke bleiben in `liveLayout_v1` und `liveHidden_v1`, der Toast bietet ein Undo. Der `live`-Listener schreibt den laufenden Champion, leert die Skips des letzten Matches und setzt ein gekauftes manuelles Ziel zurück, bevor das Goldziel rechnet. Die reine Logik liegt in `companion_core::live_board` (Golden aus dem laufenden JS); gleiche Werte bauen die Karten nicht jede Sekunde neu.
+

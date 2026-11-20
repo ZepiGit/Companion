@@ -270,6 +270,30 @@ impl DraftHandle {
         self.log.set(Some(log));
     }
 
+    /// `document.hidden`, as the visibility bridge reported it last.
+    pub fn document_hidden(&self) -> bool {
+        self.document_hidden.get()
+    }
+
+    /// Runs `apply` over the session with the inputs of this moment; the
+    /// caller carries out what it returns.
+    pub(crate) fn with_session<R>(
+        &self,
+        state: &AppState,
+        apply: impl FnOnce(&mut DraftSession, &Env) -> R,
+    ) -> R {
+        let inputs = Inputs::of(state);
+        let env = inputs.env();
+        let mut session = self.session;
+        let result = apply(&mut session.write(), &env);
+        result
+    }
+
+    /// Carries out a session outcome the caller produced.
+    pub(crate) fn carry_out_outcome(&self, state: &AppState, outcome: Outcome) {
+        self.carry_out(state, outcome);
+    }
+
     /// Runs one session call with the inputs of this moment and carries out
     /// what it asked for.
     fn call(&self, state: &AppState, apply: impl FnOnce(&mut DraftSession, &Env) -> Outcome) {
@@ -316,6 +340,8 @@ impl DraftHandle {
     pub fn set_document_hidden(&self, state: &AppState, hidden: bool) {
         self.document_hidden.set(hidden);
         if !hidden && *state.active_tab.peek() == TabId::Live {
+            // The live board's skipped ticks catch up first, then the clock.
+            state.board.document_shown(state);
             self.tick(state);
         }
     }
@@ -327,7 +353,8 @@ impl DraftHandle {
 
     /// The `live` event: the banner's snapshot and the match lifecycle.
     pub fn live(&self, state: &AppState, payload: &Value) {
-        self.call(state, |session, env| session.live_match(payload, env));
+        // The whole listener runs over the session and the live board.
+        state.board.live(state, payload);
     }
 
     /// A language switch (`onI18nApply`).
@@ -369,6 +396,9 @@ impl DraftHandle {
     }
 
     fn carry_out(&self, state: &AppState, outcome: Outcome) {
+        // The live board's renderers of the same calls, then the draft
+        // board's visibility hides the no-game hint.
+        state.board.after_draft(state, &outcome.live);
         for effect in outcome.effects {
             match effect {
                 Effect::Log(line) => self.log_line(&line),

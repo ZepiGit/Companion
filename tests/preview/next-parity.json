@@ -22,7 +22,9 @@
       "Nautilus Skill-Order lädt alle vier manifestierten Ability-Icons",
       "Pick-Advisor erscheint vor dem eigenen Pick und lädt den Klick-Champion",
       "Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lobby-Scout",
-      "Live-Board bleibt frei von WCAG-Verstößen"
+      "Live-Board bleibt frei von WCAG-Verstößen",
+      "Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab",
+      "Draft-Board bleibt außerhalb des Champ Selects unsichtbar"
     ],
     "versions.spec.js": [
       "Settings shows the version the running preview runtime serves (not a stale literal)",
@@ -34,7 +36,17 @@
       "main navigation fits the minimum Tauri viewport",
       "main navigation fits the native Tauri viewport",
       "dashboard DOM contains no unexpected duplicate element ids",
-      "champ-select surfaces the enemy bot duo before the game starts"
+      "champ-select surfaces the enemy bot duo before the game starts",
+      "in-game Jinx fixture renders the live tab in the tight Terminal look",
+      "live augment offers require a positive matching current game identity",
+      "live retains hidden augment choices until explicit resolution or game end",
+      "EOG shows confirmed local picks for the completed observed Mayhem game",
+      "EOG from game A cannot leak into same-champion same-mode game B",
+      "continuous live connection cannot carry game A EOG into unidentified game B",
+      "EOG never substitutes a non-local player for the local Mayhem picks",
+      "browse champion and mode remain separate from the authoritative live pick",
+      "champion-select fixtures render Ahri and Jinx recommendations",
+      "main preview boots without Tauri and exposes navigation"
     ],
     "next/champs-left.spec.js": "all",
     "next/champs-detail.spec.js": "all",
@@ -62,6 +74,7 @@
       "off invalidates a delayed set_overlay_move_mode response"
     ],
     "next/overlay.spec.js": "all",
-    "next/draft.spec.js": "all"
+    "next/draft.spec.js": "all",
+    "next/live.spec.js": "all"
   }
 }

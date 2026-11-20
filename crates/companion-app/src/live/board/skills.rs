@@ -1,0 +1,48 @@
+//! The skill card (`renderSkillsInto($("live-skills"), rec, champ,
+//! $("live-skill-head"))`): the statistics chip and the priority sentence in
+//! the title row, the chain and the 18 × 4 grid, or the no-data card.
+
+use companion_core::i18n::Lang;
+use companion_core::live_board::{PanelView, SkillsHost};
+use dioxus::prelude::*;
+
+use crate::champs::detail::skills::SkillGrid;
+use crate::champs::detail::CardPaint;
+use crate::i18n_ctx;
+use crate::remount::Remount;
+
+#[component]
+pub fn SkillsCard(panel: PanelView, lang: Lang) -> Element {
+    let epoch = panel.renders;
+    rsx! {
+        div { class: "live-card-title-row",
+            h2 { "data-i18n": "live.abilityOrder", {i18n_ctx::tr(lang, "live.abilityOrder").as_ref()} }
+            span { id: "live-skill-head", class: "skill-head-slot",
+                Remount { epoch,
+                    if let SkillsHost::Grid(skills) = panel.skills.clone() {
+                        if let Some((wr, games)) = skills.head.chip.clone() {
+                            div { class: "loadout-chip",
+                                if let Some(wr) = wr {
+                                    span { class: "wr", "{wr}" }
+                                }
+                                if let Some(games) = games {
+                                    span { class: "games", "{games}" }
+                                }
+                            }
+                        }
+                        div { class: "skill-expl", "{skills.head.expl}" }
+                    }
+                }
+            }
+        }
+        div { id: "live-skills",
+            Remount { epoch,
+                match panel.skills.clone() {
+                    SkillsHost::Grid(skills) => rsx! { SkillGrid { skills } },
+                    SkillsHost::Card(card) => rsx! { CardPaint { card, lang } },
+                    SkillsHost::Empty => rsx! {},
+                }
+            }
+        }
+    }
+}

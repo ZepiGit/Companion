@@ -46,11 +46,14 @@ pub use import::{
     RunesImport, SpellsImport, RUNES_INCOMPLETE_LOG,
 };
 pub use js::{finite, locale_number};
-pub use matchups::{matchups_view, MatchupRow, MatchupSide, MatchupsView, SIDE_ROWS};
+pub use matchups::{
+    matchups_view, matchups_view_for_role, MatchupRow, MatchupSide, MatchupsView, SIDE_ROWS,
+};
 pub use render::{
-    render_recommendation, BodyText, CardView, CompletedView, Diagnostic, HiddenSections, HostView,
-    IconPart, Img, OptionRow, RecView, RenderCtx, SpellRow, Stat, Sticky, TierGroup, TierItem,
-    TiersView, VariantCard, VariantsView, HOSTS,
+    icon_row_of, item_options_for, render_recommendation, stat_tag_of, BodyText, CardView,
+    CompletedView, Diagnostic, HiddenSections, HostView, IconPart, Img, OptionRow, RecView,
+    RenderCtx, SpellRow, Stat, Sticky, TierGroup, TierItem, TiersView, VariantCard, VariantsView,
+    HOSTS,
 };
 pub use runes::{
     build_rune_page, rune_tabs, runes_view, RuneBoard, RuneColumn, RuneOptionView, RunePageView,

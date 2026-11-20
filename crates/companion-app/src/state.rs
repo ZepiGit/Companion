@@ -75,6 +75,10 @@ pub struct AppState {
     pub overlay: OverlayHandle,
     /// The champion select of the live tab and the running match.
     pub live: crate::live::DraftHandle,
+    /// The live board of the live tab and its customize mode.
+    pub board: crate::live::LiveBoardHandle,
+    /// The dashboard toast every surface shares.
+    pub toast: Signal<companion_core::live_board::Toast>,
 }
 
 impl Default for AppState {
@@ -134,6 +138,11 @@ impl AppState {
             data: DataLayer::new(backend.clone()),
             profile: ProfileHandle::new(backend.clone()),
             live: crate::live::DraftHandle::new(backend.clone()),
+            board: crate::live::LiveBoardHandle::new(backend.clone()),
+            toast: Signal::new(companion_core::live_board::Toast {
+                hidden: true,
+                ..companion_core::live_board::Toast::default()
+            }),
             overlay,
             backend,
             writes: WriteQueue::new(send, settle, spawn),
@@ -227,11 +236,21 @@ impl AppState {
         *self.boot_ready.read()
     }
 
+    /// Makes `tab` the active tab without the catch-up of `switchTab`: the
+    /// caller ran it already.
+    pub fn activate_tab(&self, tab: TabId) {
+        let mut active_tab = self.active_tab;
+        active_tab.set(tab);
+    }
+
     /// `switchTab`: activates a rail tab for the session. Signals are Copy
     /// handles; the mutation goes through a `mut` copy of the handle.
     pub fn switch_tab(&self, tab: TabId) {
         let mut active_tab = self.active_tab;
         active_tab.set(tab);
+        // The live board catches up on the live tab and leaves the edit mode
+        // on every other one.
+        self.board.tab_switched(self, tab);
         // The profile tab reloads the own profile on every switch to it
         // (switchTab in tab-router.js); the panel acts on the counter.
         if tab == TabId::Profile {
@@ -284,6 +303,14 @@ impl AppState {
             self.flush_mutation(mutation);
         }
         result
+    }
+
+    /// The storage writes of a surface that changed the store itself, in
+    /// order, through the write queue.
+    pub fn apply_mutations(&self, mutations: Vec<Mutation>) {
+        for mutation in mutations {
+            self.flush_mutation(mutation);
+        }
     }
 
     fn flush_mutation(&self, mutation: Mutation) {
@@ -339,6 +366,8 @@ impl AppState {
         // The banner as the first translation pass draws it (`onI18nApply`).
         self.live.refresh_banner_matchup(&self);
         self.live.refresh_banner(&self);
+        // The live board over the stored layout (`setupDashboard`).
+        self.board.setup(&self);
         self.boot_ready.set(true);
 
         let mut events = std::pin::pin!(self.backend.subscribe());
@@ -350,7 +379,7 @@ impl AppState {
     /// One event on the seam into one signal move. The events the shell does
     /// not consume yet stay untouched — their tab content comes with the
     /// dedicated tab surfaces.
-    fn apply_event(&self, event: AppEvent) {
+    pub(crate) fn apply_event(&self, event: AppEvent) {
         let payload = event.payload.get();
         // Signals are Copy handles: every mutation goes through a `mut` copy.
         match event.name {
@@ -407,10 +436,10 @@ impl AppState {
                 let mut in_game_signal = self.in_game;
                 let was_in_game = *in_game_signal.peek();
                 in_game_signal.set(in_game);
-                // The running match follows the game (`updateMatchContext`)
-                // before the overlay facts read it.
+                // The whole listener: the live board and the running match
+                // (`updateMatchContext`), before the overlay facts read it.
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {
-                    self.live.live(self, &value);
+                    self.board.live(self, &value);
                 }
                 crate::settings::overlay::events::live(self, payload, was_in_game, in_game);
             }
@@ -420,7 +449,15 @@ impl AppState {
                 }
             }
             EventName::MatchHistory => crate::profile::history::handle_match_history(self),
+            EventName::AugmentSelection => {
+                if let Ok(value) = serde_json::from_str::<Value>(payload) {
+                    self.board.selection(self, &value, 0.0);
+                }
+            }
+            EventName::AugmentPicks => self.board.picks(self, payload),
             EventName::Locale => {
+                // The game's language draws the matchup labels anew.
+                self.board.locale_changed();
                 if let Ok(payload) = serde_json::from_str::<LocalePayload>(payload) {
                     // `LolData.setLocale` stores the raw client locale before
                     // it reloads the catalogs.

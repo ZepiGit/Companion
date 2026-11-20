@@ -376,7 +376,6 @@ fn LogCard(hidden: bool) -> Element {
 fn ResetLayoutCard(hidden: bool) -> Element {
     let state = use_context::<AppState>();
     let signals = use_context::<SettingsSignals>();
-    let log = use_context::<DiagLog>();
     let lang = state.lang();
     let notice = if *signals.layout_reset_done.read() {
         text(lang, "customize.resetToast").into_owned()
@@ -391,11 +390,10 @@ fn ResetLayoutCard(hidden: bool) -> Element {
                 id: "layout-reset",
                 "data-i18n": "settings.resetLayout",
                 onclick: move |_| {
-                    state.with_store(|store| {
-                        store.remove_item(PrefKeys::LIVE_LAYOUT_V1);
-                        store.remove_item(PrefKeys::LIVE_HIDDEN_V1);
-                    });
-                    log.push("Layout zurückgesetzt.");
+                    // `resetLayout()`: the live board drops the saved order
+                    // and the hidden widgets, shows the default layout and
+                    // offers the undo.
+                    state.board.reset_layout(&state);
                     let mut done = signals.layout_reset_done;
                     done.set(true);
                 },

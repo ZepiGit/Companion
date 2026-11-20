@@ -402,6 +402,22 @@ fn item_options(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<Opti
         .collect()
 }
 
+/// `renderItemOptions(host, options, rec)` for the other hosts of the page
+/// (the live board's item groups); `arena` drops the win rates.
+pub fn item_options_for(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<OptionRow> {
+    item_options(ctx, options, arena)
+}
+
+/// `statTag(row, { rich })`.
+pub fn stat_tag_of(row: &Value, rich: bool, lang: Lang) -> Stat {
+    stat_tag(row, rich, lang)
+}
+
+/// `itemIconRow(ids, withArrow)`.
+pub fn icon_row_of(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> Vec<IconPart> {
+    icon_row(ctx, ids, with_arrow)
+}
+
 /// `renderSpellsInto(container, rec)`.
 fn spell_rows(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<SpellRow> {
     list(rec, "spells")

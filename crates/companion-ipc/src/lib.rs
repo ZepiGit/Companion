@@ -41,6 +41,7 @@ pub use payloads::{
     TierEntry, TierListPayload,
 };
 // The collection commands (profile tab).
+pub use payloads::augments::{AugmentPicksPayload, AugmentPicksPlayer};
 pub use payloads::collection::{
     Collection, GetCollectionArgs, GetCollectionAssetArgs, InventoryEntry, InventoryItem, SkinEntry,
 };

@@ -807,6 +807,12 @@ impl Controller {
         }
     }
 
+    /// When the script's timer fires: the earlier deadline of the cards that
+    /// were on screen when the offer was taken; `None` without such cards.
+    pub fn expiry(&self) -> Option<f64> {
+        self.expiry
+    }
+
     /// `isOpen()`: an offer is held, whether or not its cards are on screen.
     pub fn is_open(&self) -> bool {
         self.open()

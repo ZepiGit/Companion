@@ -1,0 +1,161 @@
+//! The next-buy card (`updateGoldTarget`): the target with its price, the
+//! gold still missing and the progress bar (`transform: scaleX()`), the
+//! component rows, the targets after it, and the runtime hosts of the
+//! running game. Every pass builds the component and the follow-up rows
+//! anew; the target's icon keeps a loaded image and gives a failed one a
+//! fresh attempt (`setImgSrc`).
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use companion_core::i18n::Lang;
+use companion_core::live_board::{Hosts, NextBuyView};
+use dioxus::prelude::*;
+
+use super::CardAction;
+use crate::champs::detail::items::ViewImg;
+use crate::i18n_ctx;
+use crate::image::FallbackImg;
+use crate::remount::Remount;
+
+#[component]
+pub fn NextBuyCard(
+    view: NextBuyView,
+    hosts: Hosts,
+    lang: Lang,
+    on_action: EventHandler<CardAction>,
+) -> Element {
+    rsx! {
+        div { class: "live-card-title-row",
+            h2 {
+                span { "data-i18n": "live.nextBuy", {i18n_ctx::tr(lang, "live.nextBuy").as_ref()} }
+                " "
+                span { id: "live-build-tag", class: "tag", "{view.tag}" }
+            }
+            button {
+                id: "next-skip",
+                class: "mini",
+                "data-i18n": "live.haveIt",
+                title: "Schritt als erledigt markieren",
+                onclick: move |_| on_action.call(CardAction::Skip),
+                {i18n_ctx::tr(lang, "live.haveIt").as_ref()}
+            }
+        }
+        span { id: "live-champ", hidden: true, "{hosts.champ}" }
+        span { id: "live-time", hidden: true, "{hosts.time}" }
+        span { id: "live-gold", hidden: true, "{hosts.gold}" }
+        div { class: "live-buy-target", id: "next-row", hidden: view.row_hidden,
+            TargetIcon { src: view.icon.clone(), alt: view.icon_alt.clone(), sets: view.icon_sets }
+            div { class: "live-buy-main",
+                div { class: "live-buy-name-row",
+                    strong { id: "next-name", "{view.name}" }
+                    strong { id: "next-total", "{view.total}" }
+                }
+                // The track becomes a progress bar with the first target and
+                // stays one.
+                div {
+                    class: "live-gold-track",
+                    "aria-hidden": if view.track.is_none() { Some("true") } else { None },
+                    role: view.track.as_ref().map(|_| "progressbar"),
+                    "aria-label": view.track.as_ref().map(|track| track.label.clone()),
+                    "aria-valuemin": view.track.as_ref().map(|_| "0"),
+                    "aria-valuemax": view.track.as_ref().map(|_| "100"),
+                    "aria-valuenow": view.track.as_ref().map(|track| track.now.clone()),
+                    span { id: "next-progress", style: view.progress.clone() }
+                }
+                span { id: "next-gold", class: "live-buy-missing", "{view.gold}" }
+            }
+        }
+        div { class: "live-components", id: "next-components-wrap", hidden: view.components_hidden,
+            div { class: "live-components-head",
+                span { "data-i18n": "live.components", {i18n_ctx::tr(lang, "live.components").as_ref()} }
+                span { id: "next-held", "{view.held}" }
+            }
+            div { id: "next-components", class: "live-component-row",
+                Remount { epoch: view.renders,
+                    for row in view.components.clone() {
+                        div { class: if row.affordable { "live-component affordable" } else { "live-component" },
+                            ViewImg { img: row.img.clone() }
+                            div { class: "component-copy",
+                                div { class: "component-head",
+                                    span { class: "component-name", "{row.name}" }
+                                    span { class: "component-missing", "{row.text}" }
+                                }
+                                div {
+                                    class: "component-gold-track",
+                                    role: "progressbar",
+                                    "aria-label": "{row.label}",
+                                    "aria-valuemin": "0",
+                                    "aria-valuemax": "100",
+                                    "aria-valuenow": "{row.now}",
+                                    span { style: "{row.width}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        div { class: "live-then", id: "next-then-wrap", hidden: view.then_hidden,
+            span { "data-i18n": "live.then", {i18n_ctx::tr(lang, "live.then").as_ref()} }
+            div { id: "next-then", class: "live-then-items",
+                Remount { epoch: view.renders,
+                    for img in view.then.clone() {
+                        ViewImg { img }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `#next-icon`: every pass sets its source again. A loaded image stays; one
+/// that failed starts over.
+#[component]
+fn TargetIcon(src: Option<String>, alt: String, sets: u64) -> Element {
+    // (failed since the last set, the sets seen, the epoch of the element)
+    let seen = use_hook(|| Rc::new(Cell::new((false, 0u64, 0u64))));
+    let epoch = {
+        let (failed, last, epoch) = seen.get();
+        if sets != last {
+            let epoch = if failed { epoch + 1 } else { epoch };
+            seen.set((false, sets, epoch));
+            epoch
+        } else {
+            epoch
+        }
+    };
+    let failed = {
+        let seen = seen.clone();
+        move |_| {
+            let (_, last, epoch) = seen.get();
+            seen.set((true, last, epoch));
+        }
+    };
+    let loaded = {
+        let seen = seen.clone();
+        move |_| {
+            let (_, last, epoch) = seen.get();
+            seen.set((false, last, epoch));
+        }
+    };
+    if sets == 0 {
+        // The markup's image, before any target named a source.
+        return rsx! {
+            img { id: "next-icon", class: "live-buy-icon", alt: "" }
+        };
+    }
+    rsx! {
+        Remount { epoch,
+            FallbackImg {
+                id: Some("next-icon".to_owned()),
+                class: "live-buy-icon".to_owned(),
+                title: String::new(),
+                alt: Some(alt.clone()),
+                primary: src.clone(),
+                on_error: Some(EventHandler::new(failed)),
+                on_load: Some(EventHandler::new(loaded)),
+            }
+        }
+    }
+}

@@ -17,6 +17,7 @@ pub mod format;
 pub mod i18n;
 pub mod items;
 pub mod layout;
+pub mod live_board;
 pub mod meta_chain;
 pub mod minimap;
 pub mod overlay;

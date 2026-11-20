@@ -1,0 +1,259 @@
+//! The lifecycle of the `live` listener over real events of the seam
+//! (`AppState::apply_event`): what it writes into the shared state the
+//! overlay preview and the overlay process read — the running champion as
+//! `currentChamp`, the skips of the last match cleared when a match starts,
+//! the manual target returned to the build order once it (or a finished item
+//! built from it) is carried — and the Mayhem card that only takes the picks
+//! of the game it observed.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use companion_core::items::ItemDb;
+use companion_core::prefs::keys as K;
+use companion_ipc::{AppEvent, EventName};
+use dioxus::prelude::*;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+
+use crate::state::AppState;
+
+fn item_db() -> Rc<ItemDb> {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../ui/tests/fixtures/items-preview-16.18.1.json"
+    ))
+    .expect("the item fixture parses");
+    Rc::new(
+        ItemDb::from_data_dragon(
+            &fixture["dataDragon"],
+            Some(&fixture["evidence"]),
+            "16.18.1",
+            "en_US",
+        )
+        .expect("the fixture normalizes")
+        .with_versions(Some("16.18.1".to_owned()), Some("16.18.1".to_owned())),
+    )
+}
+
+/// The recorded in-game snapshot of a Rift Ahri game.
+fn ahri(over: Value) -> Value {
+    let scenario: Vec<(String, Value)> = serde_json::from_str(include_str!(
+        "../../../../companion-core/tests/fixtures/scenarios/ingame-gold-short.json"
+    ))
+    .expect("the scenario parses");
+    let mut live = scenario
+        .into_iter()
+        .find(|(name, payload)| name == "live" && payload["inGame"] == json!(true))
+        .map(|(_, payload)| payload)
+        .expect("an in-game snapshot");
+    for (key, value) in over.as_object().cloned().unwrap_or_default() {
+        live[key] = value;
+    }
+    live
+}
+
+fn event(name: EventName, payload: &Value) -> AppEvent {
+    AppEvent {
+        name,
+        payload: RawValue::from_string(payload.to_string()).expect("valid JSON"),
+    }
+}
+
+/// An app state inside a runtime, with the stored values and the item table.
+fn with_state(stored: &[(&str, Value)], check: impl FnOnce(&AppState) + 'static) {
+    type Slot = Rc<RefCell<Option<Box<dyn FnOnce(&AppState)>>>>;
+    let slot: Slot = Rc::new(RefCell::new(Some(Box::new(check))));
+    let stored: Vec<(String, String)> = stored
+        .iter()
+        .map(|(key, value)| {
+            let text = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            ((*key).to_owned(), text)
+        })
+        .collect();
+    let outcome: Rc<RefCell<Option<std::thread::Result<()>>>> = Rc::default();
+    let result = outcome.clone();
+    let mut dom = VirtualDom::new_with_props(
+        move |_| {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            if let Some(check) = slot.borrow_mut().take() {
+                {
+                    let mut prefs = state.prefs();
+                    let mut store = prefs.write();
+                    for (key, value) in &stored {
+                        store.set_item(key, value);
+                    }
+                }
+                state.board.set_item_db(Some(item_db()));
+                state.board.setup(&state);
+                let state = state.clone();
+                *result.borrow_mut() = Some(std::panic::catch_unwind(
+                    std::panic::AssertUnwindSafe(move || check(&state)),
+                ));
+            }
+            rsx! {}
+        },
+        (),
+    );
+    dom.rebuild_in_place();
+    let taken = outcome.borrow_mut().take();
+    match taken {
+        Some(Ok(())) => {}
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        None => panic!("the check never ran"),
+    }
+}
+
+fn stored(state: &AppState, key: &str) -> Option<String> {
+    state.prefs().peek().get(key).map(str::to_owned)
+}
+
+fn builds() -> Value {
+    json!({
+        "default": { "builds": [{ "name": "Preview Build", "items": [6653, 3020, 3089], "off": [] }], "active": 0 },
+        "perChamp": { "103": { "builds": [{ "name": "Preview Build", "items": [6653, 3020, 3089], "off": [], "fav": true }], "active": 0 } },
+    })
+}
+
+#[test]
+fn the_running_champion_becomes_the_stored_pick_before_the_gold_target() {
+    with_state(
+        &[
+            (K::BUILDS_V2, builds()),
+            (K::CURRENT_CHAMP, json!({ "id": 222, "name": "Jinx" })),
+        ],
+        |state| {
+            state.apply_event(event(EventName::Live, &ahri(json!({}))));
+            assert_eq!(
+                stored(state, K::CURRENT_CHAMP).as_deref(),
+                Some(r#"{"id":103,"name":"Ahri"}"#),
+                "the live champion replaces the champ select's pick"
+            );
+            // The gold target was computed with the new pick: Ahri's build.
+            let board = state.board.board.peek();
+            assert!(!board.next.row_hidden);
+            assert_eq!(board.next.name, "Liandry's Torment");
+            assert_eq!(board.next.tag, "\u{2605} Preview Build");
+            assert_eq!(board.hosts.champ, "Ahri");
+        },
+    );
+}
+
+#[test]
+fn a_new_match_clears_the_skips_of_the_last_one() {
+    with_state(
+        &[(K::BUILDS_V2, builds()), (K::SKIPS_V1, json!([6653]))],
+        |state| {
+            state.apply_event(event(EventName::Live, &ahri(json!({}))));
+            assert_eq!(
+                stored(state, K::SKIPS_V1),
+                None,
+                "the start of the match clears them"
+            );
+            // A skip of this match survives its next tick.
+            state.board.act(state, super::CardAction::Skip);
+            assert_eq!(stored(state, K::SKIPS_V1).as_deref(), Some("[6653]"));
+            state.apply_event(event(EventName::Live, &ahri(json!({ "gameTime": 70 }))));
+            assert_eq!(stored(state, K::SKIPS_V1).as_deref(), Some("[6653]"));
+            let next = state.board.board.peek().next.name.clone();
+            assert_eq!(next, "Sorcerer's Shoes", "the skipped item is no target");
+            // The next match starts without them.
+            state.apply_event(event(EventName::Live, &json!({ "inGame": false })));
+            state.apply_event(event(EventName::Live, &ahri(json!({ "sessionKey": "s2" }))));
+            assert_eq!(stored(state, K::SKIPS_V1), None);
+        },
+    );
+}
+
+#[test]
+fn buying_the_manual_target_returns_to_the_build_order() {
+    with_state(
+        &[
+            (K::BUILDS_V2, builds()),
+            (K::TARGET_MODE_V1, json!("manual")),
+            (K::FLEX_TARGET_V1, json!(3089)),
+        ],
+        |state| {
+            state.apply_event(event(EventName::Live, &ahri(json!({ "items": [] }))));
+            assert_eq!(state.board.board.peek().next.name, "Rabadon's Deathcap");
+            assert_eq!(stored(state, K::TARGET_MODE_V1).as_deref(), Some("manual"));
+            state.apply_event(event(EventName::Live, &ahri(json!({ "items": [3089] }))));
+            assert_eq!(stored(state, K::FLEX_TARGET_V1), None);
+            assert_eq!(stored(state, K::TARGET_MODE_V1).as_deref(), Some("build"));
+            assert_eq!(state.board.board.peek().next.name, "Liandry's Torment");
+        },
+    );
+}
+
+#[test]
+fn a_finished_item_credits_its_recipe_tree_for_the_manual_target() {
+    with_state(
+        &[
+            (K::BUILDS_V2, builds()),
+            (K::TARGET_MODE_V1, json!("manual")),
+            (K::FLEX_TARGET_V1, json!(1052)),
+        ],
+        |state| {
+            state.apply_event(event(EventName::Live, &ahri(json!({ "items": [] }))));
+            assert_eq!(stored(state, K::TARGET_MODE_V1).as_deref(), Some("manual"));
+            // Liandry's Torment is built from the Amplifying Tome.
+            state.apply_event(event(EventName::Live, &ahri(json!({ "items": [6653] }))));
+            assert_eq!(stored(state, K::FLEX_TARGET_V1), None);
+            assert_eq!(stored(state, K::TARGET_MODE_V1).as_deref(), Some("build"));
+        },
+    );
+}
+
+#[test]
+fn the_mayhem_card_takes_only_the_picks_of_the_game_it_observed() {
+    with_state(&[(K::MAYHEM_TIER_V1, json!("1"))], |state| {
+        let game = json!({
+            "inGame": true, "mode": "MAYHEM", "gameMode": "KIWI", "queueId": 2400, "mapId": 12,
+            "championId": 103, "champion": "Ahri", "gold": 900.0, "items": [], "gameId": 101,
+            "sessionKey": "s1", "contextGeneration": 1,
+        });
+        state.apply_event(event(EventName::Live, &game));
+        state.apply_event(event(EventName::Live, &json!({ "inGame": false })));
+        let picks = |game_id: i64, name: &str| {
+            json!({ "mode": "mayhem", "gameId": game_id, "players": [
+                { "name": "Zeptarus", "champion": "Ahri", "championId": 103, "local": true, "ids": [1041], "names": [name] }
+            ] })
+        };
+        state.apply_event(event(EventName::AugmentPicks, &picks(99, "Another game")));
+        assert!(state.board.board.peek().dashboard.is_hidden("live-mayhem"));
+        state.apply_event(event(EventName::AugmentPicks, &picks(101, "Game A")));
+        let board = state.board.board.peek();
+        assert!(!board.dashboard.is_hidden("live-mayhem"));
+        assert_eq!(
+            board.mayhem.rows.last(),
+            Some(&companion_core::live_board::MayhemRow::Picked(
+                "Game A".to_owned()
+            ))
+        );
+        drop(board);
+        // A late answer of another game neither replaces nor hides them.
+        state.apply_event(event(EventName::AugmentPicks, &picks(99, "Another game")));
+        assert!(!state.board.board.peek().dashboard.is_hidden("live-mayhem"));
+        state
+            .board
+            .tab_switched(state, companion_core::shell::TabId::Live);
+        let board = state.board.board.peek();
+        assert_eq!(
+            board.mayhem.rows.last(),
+            Some(&companion_core::live_board::MayhemRow::Picked(
+                "Game A".to_owned()
+            )),
+            "the card draws the observed game's picks again"
+        );
+        drop(board);
+        // A payload of the wrong shape is dropped at the seam.
+        state.apply_event(event(
+            EventName::AugmentPicks,
+            &json!({ "mode": "mayhem", "gameId": "101" }),
+        ));
+        assert_eq!(state.board.board.peek().mayhem.renders, 2);
+    });
+}

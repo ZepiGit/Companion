@@ -68,6 +68,15 @@ pub fn Topbar() -> Element {
             icon_state.set((false, seen, epoch));
         }
     };
+    // The customize button as the edit mode's last sync left it.
+    let customize = {
+        let board = state.board.board.read();
+        (board.dashboard.button_key, board.dashboard.button_pressed)
+    };
+    let customize_click = {
+        let state = state.clone();
+        Callback::new(move |_: ()| state.board.toggle_customize(&state))
+    };
     // The click handlers need their own copies of the Copy signal handles.
     let set_mode_state = state.clone();
 
@@ -150,16 +159,12 @@ pub fn Topbar() -> Element {
             div { class: "badges",
                 // Customize belongs to the live tab's edit mode and hides on
                 // every other tab (switchTab in tab-router.js).
-                button {
-                    id: "customize-btn",
-                    class: "mini",
-                    "data-mode": "both",
-                    "data-i18n": "customize.button",
-                    title: "Customize dashboard layout - drag widgets to reorder, hide unwanted sections",
-                    aria_label: "Customize dashboard layout",
-                    aria_pressed: "false",
+                crate::live::customize::CustomizeButton {
+                    key_name: customize.0,
+                    pressed: customize.1,
                     hidden: active_tab != TabId::Live,
-                    {i18n_ctx::tr(lang, "customize.button").as_ref()}
+                    lang,
+                    on_click: customize_click,
                 }
                 span {
                     id: "badge-lcu",

@@ -67,7 +67,7 @@ pub fn MatchupsSection(lang: Lang) -> Element {
 }
 
 #[component]
-fn Side(side: MatchupSide) -> Element {
+pub fn Side(side: MatchupSide) -> Element {
     rsx! {
         div { class: "live-matchup-list",
             for row in side.rows {

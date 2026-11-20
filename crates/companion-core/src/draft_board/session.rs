@@ -116,11 +116,30 @@ pub enum Effect {
     MatchContext,
 }
 
+/// What the live board of the same page does inside a session call: the
+/// renderers of the live recommendation the old page calls from the same
+/// functions, in their order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveSignal {
+    /// `clearLiveRecommendations()`: the recommendation cards lose their data.
+    Clear,
+    /// `#live-rec-meta` says the live recommendation is unavailable.
+    Unavailable,
+    /// `renderLivePanel(rec, champ)` with the kept live recommendation.
+    Panel,
+    /// `renderLiveMatchups()` after the live synergies arrived.
+    Matchups,
+    /// `lastAugmentPicks = null; lastObservedGameId = null` — on entering the
+    /// champ select the Mayhem card also loses its runtime data (`hide`).
+    AugmentReset { hide: bool },
+}
+
 /// What one call asks the page to do.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
     pub requests: Vec<Request>,
     pub effects: Vec<Effect>,
+    pub live: Vec<LiveSignal>,
 }
 
 impl Outcome {
@@ -818,7 +837,11 @@ impl DraftSession {
     /// The `gameflow` listener.
     pub fn gameflow(&mut self, phase: &str, env: &Env) -> Outcome {
         let mut out = Outcome::default();
+        let entered_select = phase == "ChampSelect" && self.phase != "ChampSelect";
         self.phase = phase.to_owned();
+        if entered_select {
+            out.live.push(LiveSignal::AugmentReset { hide: true });
+        }
         out.log(format!("gameflow: {phase}"));
         // The banner is drawn before the match ends: a lane line stays until
         // the next refresh, like on the old page.
@@ -844,7 +867,7 @@ impl DraftSession {
         self.first_version = None;
         self.rec.key.clear();
         self.rec.seq += 1;
-        self.clear_live_recommendations();
+        self.clear_live_recommendations(out);
     }
 
     /// The board-facing part of the `live` listener: the snapshot the banner
@@ -857,19 +880,50 @@ impl DraftSession {
     /// The match lifecycle of the `live` listener: the banner is refreshed
     /// first, a game that starts opens the live tab, a running game takes the
     /// match context from the snapshot (`updateMatchContext(p)`), the end of
-    /// the game drops it. The live board's build target (skips, the running
-    /// champion as `currentChamp`) is not the board's part of the listener.
+    /// the game drops it. The live board's part of the listener runs in
+    /// between (`live_board::live_event`); this is the order without it.
     pub fn live_match(&mut self, payload: &Value, env: &Env) -> Outcome {
-        let mut out = Outcome::default();
         self.live_snapshot(payload, env);
         if truthy(payload.get("inGame")) {
-            if !self.was_in_game {
-                out.log("Spiel erkannt".to_owned());
-                out.effects.push(Effect::SwitchToLive);
-            }
-            self.was_in_game = true;
-            self.update_match_context(payload, env, &mut out);
-        } else if self.was_in_game {
+            let mut out = self.live_start();
+            let context = self.live_context(payload, env);
+            out.requests.extend(context.requests);
+            out.effects.extend(context.effects);
+            out.live.extend(context.live);
+            out
+        } else {
+            self.live_end()
+        }
+    }
+
+    /// A running game's snapshot: when the game just started, the log line
+    /// and the switch to the live tab.
+    pub fn live_start(&mut self) -> Outcome {
+        let mut out = Outcome::default();
+        if !self.was_in_game {
+            out.log("Spiel erkannt".to_owned());
+            out.effects.push(Effect::SwitchToLive);
+        }
+        self.was_in_game = true;
+        out
+    }
+
+    /// Whether the last snapshot belonged to a running game (`wasInGame`).
+    pub fn was_in_game(&self) -> bool {
+        self.was_in_game
+    }
+
+    /// A running game's snapshot: `updateMatchContext(p)`.
+    pub fn live_context(&mut self, payload: &Value, env: &Env) -> Outcome {
+        let mut out = Outcome::default();
+        self.update_match_context(payload, env, &mut out);
+        out
+    }
+
+    /// The "no game" snapshot after a game: the match ends.
+    pub fn live_end(&mut self) -> Outcome {
+        let mut out = Outcome::default();
+        if self.was_in_game {
             self.was_in_game = false;
             self.end_match(&mut out);
             out.log("Spiel beendet".to_owned());
@@ -896,7 +950,8 @@ impl DraftSession {
             self.first_version = None;
             self.rec.key.clear();
             self.rec.seq += 1;
-            self.clear_live_recommendations();
+            self.clear_live_recommendations(&mut out);
+            out.live.push(LiveSignal::AugmentReset { hide: false });
         } else {
             self.update_match_context(payload, env, &mut out);
         }
@@ -1057,6 +1112,18 @@ impl DraftSession {
         if self.context.as_ref() != Some(&context) {
             self.first_version = None;
         }
+        // Another champion, mode or session drops the augment picks of the
+        // last one.
+        if let Some(previous) = self.context.as_ref() {
+            if previous.champion_id() != context.champion_id()
+                || previous.mode() != context.mode()
+                || previous.session_key != context.session_key
+                || previous.generation != context.generation
+                || previous.game_id != context.game_id
+            {
+                out.live.push(LiveSignal::AugmentReset { hide: false });
+            }
+        }
         self.context = Some(context.clone());
         // The old page writes the version into `activeMatchContext` on every
         // update: the match the rest of the window reads changes whenever its
@@ -1072,13 +1139,20 @@ impl DraftSession {
     // ---- the live recommendation --------------------------------------------------------
 
     /// `clearLiveRecommendations()` (the parts the board reads).
-    fn clear_live_recommendations(&mut self) {
+    fn clear_live_recommendations(&mut self, out: &mut Outcome) {
         self.rec.rec = None;
         self.rec.syn = None;
         self.rec.plan_skill = None;
         self.rec.plan_adv = None;
         self.rec.unavailable = false;
         self.plan = None;
+        out.live.push(LiveSignal::Clear);
+    }
+
+    /// `$("live-rec-meta").textContent = I18N.t("rec.liveUnavailable")`.
+    fn mark_unavailable(&mut self, out: &mut Outcome) {
+        self.rec.unavailable = true;
+        out.live.push(LiveSignal::Unavailable);
     }
 
     /// `loadLiveRecommendations(context)` up to its first wait.
@@ -1090,7 +1164,7 @@ impl DraftSession {
         self.rec.key = key;
         self.rec.seq += 1;
         let seq = self.rec.seq;
-        self.clear_live_recommendations();
+        self.clear_live_recommendations(out);
         if context.champion_id().is_none() || context.mode() == "UNKNOWN" {
             return;
         }
@@ -1104,7 +1178,7 @@ impl DraftSession {
             return out;
         }
         if let Err(error) = result {
-            self.rec.unavailable = true;
+            self.mark_unavailable(&mut out);
             out.log(format!("Live recommendation: {error}"));
             return out;
         }
@@ -1163,7 +1237,7 @@ impl DraftSession {
                     return out;
                 }
                 if rec.get("status").and_then(Value::as_str) == Some("unavailable") {
-                    self.rec.unavailable = true;
+                    self.mark_unavailable(&mut out);
                     return out;
                 }
                 out.requests.push(Request::Items {
@@ -1176,7 +1250,7 @@ impl DraftSession {
                 if seq != self.rec.seq {
                     return out;
                 }
-                self.rec.unavailable = true;
+                self.mark_unavailable(&mut out);
                 out.log(format!("Live recommendation: {error}"));
             }
         }
@@ -1197,7 +1271,7 @@ impl DraftSession {
         let mut out = Outcome::default();
         if let Err(error) = result {
             if seq == self.rec.seq {
-                self.rec.unavailable = true;
+                self.mark_unavailable(&mut out);
                 out.log(format!("Live recommendation: {error}"));
             }
             return out;
@@ -1241,6 +1315,7 @@ impl DraftSession {
             self.rec.plan_skill = Some((seq, order));
             self.maybe_render_level_plan(seq, env.lang);
         }
+        out.live.push(LiveSignal::Panel);
         if context.mode() == "RIFT" {
             let slug = context
                 .champion_id()
@@ -1281,6 +1356,7 @@ impl DraftSession {
                     return out;
                 }
                 self.rec.syn = Some(syn);
+                out.live.push(LiveSignal::Matchups);
                 self.render_matchups(env);
             }
             Err(error) => {
