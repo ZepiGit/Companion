@@ -11,19 +11,29 @@
 //! snapshots) are `null` there. [`PreviewRuntime`] holds the round the browser
 //! preview really sends, with the storage and the master switch the page
 //! boots with, so the overlay scenarios show what the page shows.
+//!
+//! The round is not played while the window is being built. Both clocks and
+//! the receipt start at the first frame, the moment the page can paint. The
+//! CLI plays that one round and then stands still: it is the browser preview
+//! with `&liveFrozen` / `&jungleFrozen`, not the mock's one-second ticks. The
+//! 1.2 s evidence lifetime and the 3.5 s heatmap lifetime are therefore
+//! measured from that first frame. A later frame only reads them. No timer,
+//! thread or renewed evidence is added for the preview.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use companion_core::overlay::jungle_route::{RouteRequest, Side};
 use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
+use companion_ipc::commands::{GetJungleRouteArgs, JungleRouteSide};
 use companion_ipc::events::{AppEvent, EventName};
 use serde_json::Value;
 
 use crate::app::{apply_event, OverlayApp, Shell};
 use crate::catalog::ItemCatalog;
-use crate::store::OverlayState;
+use crate::store::{OverlayState, PageClock, WallClock};
 
 /// Where the scenario files live. The binary passes this from `--fixtures`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -299,7 +309,8 @@ impl PreviewRuntime {
     }
 
     /// `get_jungle_route` of the mock: the fixture's route for the champion
-    /// and side, `unavailable` for every other champion.
+    /// and side, `unavailable` for every other champion. Every answer is its
+    /// own value, so a caller that mutates one does not change the next.
     pub fn jungle_route(&self, champion_key: &str, side: Side) -> Value {
         let side = match side {
             Side::Blue => "blue",
@@ -311,24 +322,33 @@ impl PreviewRuntime {
             .and_then(|routes| routes.get(side))
         {
             Some(route) => route.clone(),
-            None => serde_json::json!({
-                "status": "unavailable", "source": "blitz-junglePaths",
-                "fetchedAtUnixMs": null, "steps": [],
-            }),
+            None => unavailable_route(),
         }
     }
 
-    /// The store of the page after the first round of `name`: the storage
-    /// and the master switch it booted with, every event in the order the
-    /// mock emitted it, received at `now`, and the jungle routes the round
-    /// asked for, answered. `state` brings the clocks.
-    pub fn play(
+    /// The typed command the preview answers. A champion key or a side the
+    /// wire type rejects never reaches the fixture; every string that does,
+    /// known or not, gets its own copy of an answer.
+    pub fn answer_jungle_route(&self, args: &GetJungleRouteArgs) -> Value {
+        let side = match args.side {
+            JungleRouteSide::Blue => Side::Blue,
+            JungleRouteSide::Red => Side::Red,
+        };
+        self.jungle_route(&args.champion_key, side)
+    }
+
+    /// Plays the first round of `name` into `state`: the storage and the master
+    /// switch the page booted with, every event in the order the mock emitted
+    /// it, received at `now`, and the jungle routes the round asked for,
+    /// answered from this runtime. `catalog` is the table already installed
+    /// on the shell; the round does not build another.
+    pub fn play_into(
         &self,
         name: &str,
-        mut state: OverlayState,
+        state: &mut OverlayState,
         catalog: &ItemCatalog,
         now: Duration,
-    ) -> Result<OverlayState, String> {
+    ) -> Result<Vec<RouteRequest>, String> {
         let scenario = self
             .scenario(name)
             .ok_or_else(|| format!("{RUNTIME_FILE} has no scenario {name}"))?;
@@ -337,29 +357,52 @@ impl PreviewRuntime {
         let items = catalog.get();
         let asks = Asks::default();
         for event in &scenario.events {
-            apply_event(&mut state, event, now, items.as_deref(), &asks);
+            apply_event(state, event, now, items.as_deref(), &asks);
         }
         // The mock answers after the round, before anything else happens.
-        let requests = std::mem::take(
-            &mut *asks
-                .routes
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
-        for request in requests {
-            let answer = self.jungle_route(&request.champion_key, request.side);
-            state.commit_jungle_route(request.id, Ok(answer));
-        }
-        Ok(state)
+        // The returned list is the one `Asks` collected, so the count, the
+        // champion and the side are this round's and not a second play.
+        Ok(asks.take_answered(self, state))
     }
+}
+
+/// The fixture's answer when the champion has no recorded route.
+fn unavailable_route() -> Value {
+    serde_json::json!({
+        "status": "unavailable", "source": "blitz-junglePaths",
+        "fetchedAtUnixMs": null, "steps": [],
+    })
 }
 
 /// The host of a played round: nothing is sent while the events are applied;
 /// the routes the round asks for are kept, and the runtime answers them
-/// afterwards.
+/// afterwards. The count is this list's length, not a second counter: a
+/// replay that asked twice would answer twice.
 #[derive(Default)]
 struct Asks {
     routes: std::sync::Mutex<Vec<RouteRequest>>,
+}
+
+impl Asks {
+    /// Answers the requests this round collected, oldest first, and returns
+    /// that list. Nothing stays behind to be answered a second time.
+    fn take_answered(
+        &self,
+        runtime: &PreviewRuntime,
+        state: &mut OverlayState,
+    ) -> Vec<RouteRequest> {
+        let requests = std::mem::take(
+            &mut *self
+                .routes
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        for request in &requests {
+            let answer = runtime.jungle_route(&request.champion_key, request.side);
+            state.commit_jungle_route(request.id, Ok(answer));
+        }
+        requests
+    }
 }
 
 impl Shell for Asks {
@@ -375,29 +418,243 @@ impl Shell for Asks {
     }
 }
 
-/// The preview of `name`: the runtime's round played into `state`, the
-/// catalog installed, painted in a normal window. A name the runtime does not
-/// know is played from its scenario file alone, the way the preview did
-/// before the runtime was recorded.
+/// One round waiting for the first frame: the scenario file, or the recorded
+/// browser round, plus the clock source the first frame samples. Playing it
+/// while the window is built would start both clocks and the evidence
+/// lifetime before anything can be painted.
+pub(crate) struct PendingRound {
+    kind: PendingKind,
+    monotonic: Box<dyn Fn() -> Instant + Send + Sync>,
+    wall_ms: Box<dyn Fn() -> f64 + Send + Sync>,
+}
+
+enum PendingKind {
+    /// The browser preview's recorded round of this scenario.
+    Runtime {
+        runtime: Arc<PreviewRuntime>,
+        name: String,
+    },
+    /// A name the runtime does not know, read from its scenario file.
+    File(Scenario),
+}
+
+/// The preview of `name`, ready for the window but not yet played. The
+/// catalog of a recorded round is installed; the round itself, both clocks
+/// and the receipt wait for the first frame. A name the runtime does not know
+/// is held as its scenario file, the way the preview did before the runtime
+/// was recorded.
 pub fn preview_app(
     dir: &FixturesDir,
     runtime: Option<&PreviewRuntime>,
     name: &str,
     state: OverlayState,
 ) -> Result<OverlayApp, String> {
-    let now = state.evidence_now();
-    match runtime.filter(|runtime| runtime.scenario(name).is_some()) {
+    preview_app_at(dir, runtime, name, state, Instant::now)
+}
+
+/// [`preview_app`] on a monotonic source the caller moves. The source is not
+/// read while the window is built. The first frame samples it, and that
+/// sample is the origin of the page clock, the wall clock and the receipt.
+/// A harness can advance the source by two seconds between this call and the
+/// first frame and still see both clocks at that frame's origin.
+///
+/// The wall origin is not injectable. A recorded runtime already carries
+/// historical Unix stamps, so its origin is `runtime.wall_clock_ms()` at the
+/// first frame; the system clock would expire that evidence immediately. A
+/// scenario file has no such stamps: its events are stamped from the system
+/// clock at the first frame, which is the contract `play_into` already had.
+pub fn preview_app_at<M>(
+    dir: &FixturesDir,
+    runtime: Option<&PreviewRuntime>,
+    name: &str,
+    state: OverlayState,
+    monotonic: M,
+) -> Result<OverlayApp, String>
+where
+    M: Fn() -> Instant + Send + Sync + 'static,
+{
+    let known = runtime.filter(|runtime| runtime.scenario(name).is_some());
+    let (kind, wall_ms) = match known {
         Some(runtime) => {
-            let catalog = runtime.catalog()?;
-            let state = runtime.play(name, state, &catalog, now)?;
-            Ok(OverlayApp::new(state, true)
-                .with_catalog(catalog)
-                .with_inline_loadscreen())
+            let baseline = runtime.wall_clock_ms();
+            (
+                PendingKind::Runtime {
+                    runtime: Arc::new(runtime.clone()),
+                    name: name.to_owned(),
+                },
+                Box::new(move || baseline) as Box<dyn Fn() -> f64 + Send + Sync>,
+            )
         }
-        None => {
-            let mut state = state;
-            Scenario::load(dir, name)?.play_into(&mut state, now);
-            Ok(OverlayApp::new(state, true))
+        None => (
+            PendingKind::File(Scenario::load(dir, name)?),
+            Box::new(system_wall_ms) as Box<dyn Fn() -> f64 + Send + Sync>,
+        ),
+    };
+    // Clocks already on `state` are replaced at the first frame. Installing
+    // them here would start the evidence lifetime while the window is built.
+    let mut app = OverlayApp::new(state, true).with_pending_round(PendingRound {
+        kind,
+        monotonic: Box::new(monotonic),
+        wall_ms,
+    });
+    if let Some(runtime) = known {
+        app = app
+            .with_catalog(runtime.catalog()?)
+            .with_inline_loadscreen();
+    } else if name == "loadscreen" {
+        app = app.with_inline_loadscreen();
+    }
+    Ok(app)
+}
+
+/// Installs both clocks from the round's source and plays the round. The
+/// first frame calls this before it paints. The anchor's first sample is
+/// that call, so a delay between building the window and the frame is not
+/// part of either clock, and the receipt shares the sample.
+pub(crate) fn begin_preview_round(
+    app: &mut OverlayApp,
+    pending: PendingRound,
+) -> Result<(), String> {
+    let PendingRound {
+        kind,
+        monotonic,
+        wall_ms,
+    } = pending;
+    let anchor = crate::store::FrameAnchor::new(monotonic);
+    app.state_mut().set_clocks(
+        PageClock::anchored(anchor.clone()),
+        WallClock::anchored(anchor, wall_ms),
+    );
+    let now = app.state().evidence_now();
+    match kind {
+        PendingKind::Runtime { runtime, name } => {
+            let catalog = app.catalog().clone();
+            // The first frame's own asks. The preview answers them and does
+            // not ask again; the count is what this call collected.
+            let _asks = runtime.play_into(&name, app.state_mut(), &catalog, now)?;
+        }
+        PendingKind::File(scenario) => {
+            let state = app.state_mut();
+            if scenario.name == "loadscreen" {
+                state.apply_control_snapshot(&serde_json::json!({"enabled": true, "revision": 0}));
+            }
+            scenario.play_into(state, now);
+        }
+    }
+    Ok(())
+}
+
+/// Milliseconds since the Unix epoch. The preview binary uses this when a
+/// scenario has no recorded runtime wall time.
+pub fn system_wall_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_millis() as f64)
+}
+
+#[cfg(test)]
+mod route_contract {
+    use super::*;
+
+    use companion_core::overlay::jungle_route::Status;
+
+    /// Keys `runtime-contract.spec.js` requires on the active live payload.
+    const LIVE_KEYS: [&str; 17] = [
+        "inGame",
+        "mode",
+        "gameMode",
+        "queueId",
+        "mapId",
+        "mapNumber",
+        "mapTerrain",
+        "gameId",
+        "sessionKey",
+        "gameTime",
+        "players",
+        "events",
+        "observedAtUnixMs",
+        "evidenceBinding",
+        "hud",
+        "abilities",
+        "inventory",
+    ];
+
+    fn fixtures() -> FixturesDir {
+        FixturesDir::new(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../companion-core/tests/fixtures/scenarios"),
+        )
+    }
+
+    /// The production first round: one `play_into`, which is what the first
+    /// frame calls. The requests are the ones that call collected and answered.
+    fn first_round(runtime: &PreviewRuntime, name: &str) -> (OverlayState, Vec<RouteRequest>) {
+        let catalog = runtime.catalog().expect("preview catalog");
+        let wall_ms = runtime.wall_clock_ms();
+        let mut state = OverlayState::new()
+            .with_page_clock(PageClock::from_fn(|| 1.0))
+            .with_wall_clock(WallClock::from_fn(move || wall_ms));
+        let requests = runtime
+            .play_into(name, &mut state, &catalog, Duration::from_millis(1_000))
+            .expect("the first round plays");
+        (state, requests)
+    }
+
+    #[test]
+    fn one_route_preview_asks_once_for_the_local_player() {
+        let runtime = PreviewRuntime::load(&fixtures()).expect("recorded runtime");
+        for (name, side, camps) in [
+            ("ingame-jungle-route", Side::Blue, [4_i32, 3, 13]),
+            ("ingame-jungle-route-red", Side::Red, [10, 9, 14]),
+        ] {
+            let (state, requests) = first_round(&runtime, name);
+            let event = runtime
+                .scenario(name)
+                .expect("recorded scenario")
+                .events()
+                .iter()
+                .find(|event| event.name == EventName::Live)
+                .expect("recorded live event");
+            let live: Value =
+                serde_json::from_str(event.payload.get()).expect("recorded live payload");
+            assert_eq!(
+                requests.len(),
+                1,
+                "{name} asked more than once: {requests:?}"
+            );
+            let request = &requests[0];
+            assert_eq!(request.champion_key, "LeeSin", "{name}");
+            assert_eq!(request.side, side, "{name}");
+
+            let snapshot = state.jungle_route(Duration::from_millis(1_000));
+            assert_eq!(snapshot.status, Status::Ready, "{name}");
+            assert_eq!(
+                snapshot
+                    .steps
+                    .iter()
+                    .map(|step| step.camp_id)
+                    .collect::<Vec<_>>(),
+                camps,
+                "{name}"
+            );
+
+            for key in LIVE_KEYS {
+                assert!(live.get(key).is_some(), "{name} live missing {key}");
+            }
+            assert_eq!(live["mapNumber"], 11, "{name}");
+            assert_eq!(live["mapId"], 11, "{name}");
+            let local = live["players"]
+                .as_array()
+                .expect("players")
+                .iter()
+                .filter(|player| player["isMe"] == true)
+                .collect::<Vec<_>>();
+            assert_eq!(local.len(), 1, "{name}");
+            assert_eq!(local[0]["championKey"], "LeeSin", "{name}");
+            assert_eq!(
+                local[0]["team"],
+                if side == Side::Blue { "ORDER" } else { "CHAOS" }
+            );
         }
     }
 }

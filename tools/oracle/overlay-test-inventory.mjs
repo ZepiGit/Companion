@@ -10,10 +10,10 @@
 // case it ran. Loops and describe blocks therefore count as the runners count
 // them.
 //
-// Scope: every case of the overlay spec and test files below, and of the two
-// mixed Playwright files only the cases that open an overlay page
-// (`overlay.html` or `loadscreen.html`), either in their own body or through a
-// module-level constant their body names.
+// Scope: every case of the overlay specs below. Mixed specs contribute only
+// cases that open `overlay.html` or `loadscreen.html` (own body or a named
+// module constant). The shared axe scan is split to those two routes; cases
+// that also boot the main window, and source-contract cases, stay out.
 
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -30,7 +30,13 @@ const WHOLE_SPECS = [
   "jungle-pulse.spec.js",
   "overlay-control.spec.js",
 ];
-const MIXED_SPECS = ["preview.spec.js", "responsive.spec.js"];
+const MIXED_SPECS = [
+  "preview.spec.js",
+  "responsive.spec.js",
+  "augment-source.spec.js",
+  "runtime-contract.spec.js",
+  "interaction-contract.spec.js",
+];
 const NODE_FILES = [
   "overlay-w2-integration.test.mjs",
   "overlay-w3-integration.test.mjs",
@@ -103,14 +109,14 @@ function caseBody(text, line) {
   return text.slice(start, end + 1).join("\n");
 }
 
-// Whether the Playwright case at `line` opens an overlay page.
+// Whether the Playwright case at `line` opens an overlay page, and nothing else.
+// A body that also names a main-window route (`/?preview=`) is a main-window
+// case that happens to visit an overlay page; it is not an overlay case.
 function opensOverlayPage(source, line) {
   const body = caseBody(source.split("\n"), line);
-  if (OVERLAY_PAGE.test(body)) return true;
-  for (const [name, declaration] of moduleConstants(source)) {
-    if (new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`).test(body) && OVERLAY_PAGE.test(declaration)) return true;
-  }
-  return false;
+  const named = [...moduleConstants(source)].filter(([name]) => new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`).test(body));
+  const scope = [body, ...named.map(([, declaration]) => declaration)].join("\n");
+  return OVERLAY_PAGE.test(scope) && !/\b\/\?preview=/.test(scope);
 }
 
 const decode = (text) => text

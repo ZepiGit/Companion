@@ -1,7 +1,8 @@
 //! Every overlay scenario of the browser preview, painted by the whole shell.
 //!
-//! A scenario whose name starts with `overlay-`, `ingame-` or `loading-` is
-//! played the way `companion-overlay --preview <scenario>` plays it: the
+//! A scenario whose name starts with `overlay-`, `ingame-` or `loading-`, and
+//! the exact name `loadscreen`, is played the way `companion-overlay
+//! --preview <scenario>` plays it: the
 //! storage and the master switch the browser preview boots the page with, the
 //! first round of events its mock emits, the routes it answers and the item
 //! catalog of the preview (`tests/fixtures/preview-runtime.json`, recorded by
@@ -19,11 +20,12 @@ mod hangul_font;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, FixturesDir, PreviewRuntime};
-use companion_overlay::store::{OverlayState, PageClock, WallClock};
+use companion_overlay::store::OverlayState;
 use egui_kittest::{kittest::Queryable, Harness};
 
 fn repo_root() -> PathBuf {
@@ -38,9 +40,31 @@ fn runtime() -> PreviewRuntime {
     PreviewRuntime::load(&fixtures()).expect("the preview runtime is recorded")
 }
 
-/// The moment of the stopped page clock: every event of the round is received
-/// at it, and every frame is drawn at it.
-const RECEIVED: Duration = Duration::from_secs(1);
+/// The production build clock, moved by hand. `now()` is an origin plus the
+/// elapsed time under the lock, so advancing between the build and the first
+/// frame is the 2,000 ms the window spends being built.
+#[derive(Clone)]
+struct ManualClock {
+    elapsed: Arc<Mutex<Duration>>,
+    origin: Instant,
+}
+
+impl ManualClock {
+    fn new() -> Self {
+        Self {
+            elapsed: Arc::new(Mutex::new(Duration::ZERO)),
+            origin: Instant::now(),
+        }
+    }
+
+    fn now(&self) -> Instant {
+        self.origin + *self.elapsed.lock().expect("build clock")
+    }
+
+    fn advance(&self, by: Duration) {
+        *self.elapsed.lock().expect("build clock") += by;
+    }
+}
 
 fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
@@ -49,37 +73,63 @@ fn install_test_fonts(ctx: &egui::Context) {
     hangul_font::install_fonts(ctx, regular, bold);
 }
 
-/// The preview of `name` in a window of `size`, three frames in.
-fn painted(name: &str, size: (f32, f32)) -> Harness<'static, OverlayApp> {
-    let runtime = runtime();
-    let wall = runtime.wall_clock_ms();
-    // Both clocks stand still: the real ones go on while the window is built
-    // and the fonts install, and a 1.2 s lifetime would end on a slow machine.
-    let state = OverlayState::new()
-        .with_page_clock(PageClock::from_fn(|| RECEIVED.as_secs_f64()))
-        .with_wall_clock(WallClock::from_fn(move || wall));
-    let app = preview::preview_app(&fixtures(), Some(&runtime), name, state)
-        .expect("the scenario plays")
-        .with_reduced_motion(false);
-    let mut harness = Harness::builder()
+/// The preview of `name`, built, then advanced two seconds before the harness
+/// reads the production clock.
+fn built(name: &str, size: (f32, f32)) -> (Harness<'static, OverlayApp>, ManualClock) {
+    built_from(Some(&runtime()), name, size)
+}
+
+/// Same construction as [`built`], with an optional recorded runtime.
+/// `None` is the file-only path: no `preview-runtime.json` export.
+fn built_from(
+    runtime: Option<&PreviewRuntime>,
+    name: &str,
+    size: (f32, f32),
+) -> (Harness<'static, OverlayApp>, ManualClock) {
+    let clock = ManualClock::new();
+    let read = clock.clone();
+    let app = preview::preview_app_at(&fixtures(), runtime, name, OverlayState::new(), move || {
+        read.now()
+    })
+    .expect("the scenario is ready")
+    .with_reduced_motion(false);
+    clock.advance(Duration::from_secs(2));
+    let harness = Harness::builder()
         .with_size(egui::vec2(size.0, size.1))
         .with_step_dt(0.05)
         .build_eframe(move |cc| {
             install_test_fonts(&cc.egui_ctx);
+            // The builder's RawInput never carries inner_rect, and the harness
+            // copies that input into InputState before the app runs. The page
+            // reads the window origin from InputState.raw (`minimap::origin_of`),
+            // so the first frame would see no window. This callback runs on the
+            // root Ui before the app, which is the first moment the frame's
+            // input exists.
+            cc.egui_ctx.on_begin_pass(
+                "preview viewport origin",
+                Arc::new(move |ui| {
+                    ui.ctx().input_mut(|input| {
+                        input
+                            .raw
+                            .viewports
+                            .get_mut(&egui::ViewportId::ROOT)
+                            .expect("root viewport")
+                            .inner_rect = Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(size.0, size.1),
+                        ));
+                    });
+                }),
+            );
             app
         });
-    // The window sits at the desktop's origin, where the browser preview
-    // reports it (`innerPosition` of the mock).
-    harness
-        .input_mut()
-        .viewports
-        .get_mut(&egui::ViewportId::ROOT)
-        .expect("root viewport")
-        .inner_rect = Some(egui::Rect::from_min_size(
-        egui::Pos2::ZERO,
-        egui::vec2(size.0, size.1),
-    ));
-    harness.run_steps(3);
+    (harness, clock)
+}
+
+/// The same preview after two frames of the production clock.
+fn painted(name: &str, size: (f32, f32)) -> Harness<'static, OverlayApp> {
+    let (mut harness, _) = built(name, size);
+    harness.run_steps(2);
     harness
 }
 
@@ -131,6 +181,71 @@ fn check(name: &str, size: (f32, f32)) {
 
 const FULL_HD: (f32, f32) = (1920.0, 1080.0);
 const QHD: (f32, f32) = (2560.0, 1440.0);
+
+/// The first frame of `build_eframe` already ran on the production clock,
+/// two seconds after the window started being built. The route and the
+/// loadscreen must be on that frame, not only after a later `run_steps`.
+#[test]
+fn the_frozen_route_evidence_starts_at_the_first_frame() {
+    for name in ["ingame-jungle-route", "ingame-jungle-route-red"] {
+        let (mut harness, clock) = built(name, FULL_HD);
+        assert!(
+            harness.state().painted().contains("jungle-route"),
+            "{name}: the route is on the first frame"
+        );
+
+        clock.advance(Duration::from_millis(1000));
+        harness.run_steps(2);
+        let painted = harness.state().painted();
+        assert!(
+            painted.contains("jungle-route"),
+            "{name}: still showing at +1s"
+        );
+        assert!(
+            painted.contains("jungle-route-minimap"),
+            "{name}: the minimap path is on the frame after the origin is set"
+        );
+
+        clock.advance(Duration::from_millis(500));
+        harness.run_steps(2);
+        let painted = harness.state().painted();
+        assert!(
+            !painted.contains("jungle-route"),
+            "{name}: the route is gone half a second later"
+        );
+        assert!(
+            !painted.contains("jungle-route-minimap"),
+            "{name}: the minimap path is gone with it"
+        );
+    }
+
+    let (harness, _) = built("loadscreen", FULL_HD);
+    assert!(
+        harness.state().painted().contains("loadscreen"),
+        "the loadscreen is on the first frame"
+    );
+    assert_eq!(
+        harness.query_all_by_label_contains("loadscreen:").count(),
+        10,
+        "the loadscreen's ten tracks are on the first frame"
+    );
+}
+
+/// The loadscreen fixture paints without `preview-runtime.json`. The file
+/// path still inlines the tracks, so the first frame already has them.
+#[test]
+fn the_loadscreen_fixture_works_without_the_runtime_export() {
+    let (harness, _) = built_from(None, "loadscreen", FULL_HD);
+    assert!(
+        harness.state().painted().contains("loadscreen"),
+        "the loadscreen is on the first frame without the runtime export"
+    );
+    assert_eq!(
+        harness.query_all_by_label_contains("loadscreen:").count(),
+        10,
+        "the loadscreen's ten tracks are on the first frame without the runtime export"
+    );
+}
 
 /// Two tests per scenario, one per window size.
 macro_rules! scenarios {
@@ -186,10 +301,11 @@ fn overlay_scenarios_on_disk() -> BTreeSet<String> {
         .filter_map(|entry| {
             let name = entry.ok()?.file_name().into_string().ok()?;
             let name = name.strip_suffix(".json")?.to_owned();
-            ["overlay-", "ingame-", "loading-"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
-                .then_some(name)
+            (name == "loadscreen"
+                || ["overlay-", "ingame-", "loading-"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix)))
+            .then_some(name)
         })
         .collect()
 }
@@ -197,46 +313,130 @@ fn overlay_scenarios_on_disk() -> BTreeSet<String> {
 #[test]
 fn every_overlay_scenario_is_painted_and_recorded() {
     let on_disk = overlay_scenarios_on_disk();
-    let covered: BTreeSet<String> = COVERED.iter().map(|name| (*name).to_owned()).collect();
+    let mut covered: BTreeSet<String> = COVERED.iter().map(|name| (*name).to_owned()).collect();
+    covered.insert("loadscreen".to_owned());
     assert_eq!(covered, on_disk, "a test per overlay scenario");
     let recorded: BTreeSet<String> = runtime().scenario_names().map(str::to_owned).collect();
     assert_eq!(
         recorded, on_disk,
         "the runtime records every overlay scenario"
     );
+    // The loadscreen keeps its dedicated first-frame test. Every recorded
+    // runtime scenario, including it, is built here and compared on the frame
+    // `build_eframe` already painted — before any later `run_steps`.
+    for name in &recorded {
+        let (harness, _) = built(name, FULL_HD);
+        let surfaces: BTreeSet<String> = harness
+            .state()
+            .painted()
+            .iter()
+            .map(|surface| (*surface).to_owned())
+            .collect();
+        assert_eq!(
+            surfaces,
+            expected(name),
+            "{name}: the surfaces on the first frame"
+        );
+        if name.starts_with("loading-") || name == "loadscreen" {
+            let tracks = runtime()
+                .scenario(name)
+                .and_then(|scenario| scenario.loadscreen_tracks());
+            assert_eq!(
+                harness.query_all_by_label_contains("loadscreen:").count(),
+                tracks.unwrap_or_else(|| panic!("{name}: a loading page records its track count")),
+                "{name}: the tracks of the loadscreen page on the first frame"
+            );
+        }
+    }
 }
 
 #[test]
 fn the_preview_answers_routes_like_the_mock() {
     // overlay-w3-integration.test.mjs:496 — Lee Sin's two sides in their own
-    // camps, every other champion `unavailable`.
+    // camps, every other champion `unavailable`, and each answer its own copy.
     use companion_core::overlay::jungle_route::Side;
+    use companion_ipc::commands::{GetJungleRouteArgs, JungleRouteSide};
     let runtime = runtime();
-    let camps = |route: &serde_json::Value| -> Vec<u64> {
-        route["steps"]
+    let unavailable = serde_json::json!({
+        "status": "unavailable", "source": "blitz-junglePaths",
+        "fetchedAtUnixMs": null, "steps": []
+    });
+    let blue = runtime.jungle_route("LeeSin", Side::Blue);
+    assert_eq!(
+        blue,
+        serde_json::json!({
+            "status": "ok",
+            "source": "blitz-junglePaths",
+            "fetchedAtUnixMs": 1_792_108_800_000_u64,
+            "steps": [
+                { "campId": 4, "expectedTime": 105 },
+                { "campId": 3, "expectedTime": 119 },
+                { "campId": 13, "expectedTime": 152 }
+            ]
+        })
+    );
+    let red = runtime.jungle_route("LeeSin", Side::Red);
+    assert_eq!(red["status"], "ok");
+    assert_eq!(
+        red["steps"]
             .as_array()
             .expect("steps")
             .iter()
             .map(|step| step["campId"].as_u64().expect("camp"))
-            .collect()
-    };
-    let blue = runtime.jungle_route("LeeSin", Side::Blue);
-    assert_eq!(blue["status"], "ok");
-    assert_eq!(blue["fetchedAtUnixMs"], 1_792_108_800_000_u64);
-    assert_eq!(camps(&blue), [4, 3, 13]);
-    assert_eq!(
-        camps(&runtime.jungle_route("LeeSin", Side::Red)),
+            .collect::<Vec<_>>(),
         [10, 9, 14]
     );
-    for champion in ["Diana", "leesin", ""] {
-        let answer = runtime.jungle_route(champion, Side::Blue);
+    for champion in ["leesin", "Lee Sin", "Lee-Sin", "", &"A".repeat(65), "Diana"] {
         assert_eq!(
-            answer,
-            serde_json::json!({ "status": "unavailable", "source": "blitz-junglePaths",
-                "fetchedAtUnixMs": null, "steps": [] }),
+            runtime.jungle_route(champion, Side::Blue),
+            unavailable,
             "{champion:?}"
         );
     }
+    // The wire type is `championKey: String` and `side: "blue" | "red"`.
+    // Non-strings and any other side never become arguments. The JS mock also
+    // rejects those sides by name before the fixture; that check is not part
+    // of this typed entry.
+    for raw in [
+        serde_json::json!({ "championKey": 7, "side": "blue" }),
+        serde_json::json!({ "championKey": null, "side": "blue" }),
+        serde_json::json!({ "side": "blue" }),
+        serde_json::json!({ "championKey": "LeeSin", "side": "Blue" }),
+        serde_json::json!({ "championKey": "LeeSin", "side": "ORDER" }),
+        serde_json::json!({ "championKey": "LeeSin", "side": "100" }),
+        serde_json::json!({ "championKey": "LeeSin", "side": "" }),
+        serde_json::json!({ "championKey": "LeeSin", "side": null }),
+        serde_json::json!({ "championKey": "LeeSin" }),
+    ] {
+        assert!(
+            serde_json::from_value::<GetJungleRouteArgs>(raw.clone()).is_err(),
+            "{raw}"
+        );
+    }
+    for (champion_key, side) in [
+        ("LeeSin", JungleRouteSide::Blue),
+        ("LeeSin", JungleRouteSide::Red),
+        ("Diana", JungleRouteSide::Blue),
+    ] {
+        let answer = runtime.answer_jungle_route(&GetJungleRouteArgs {
+            champion_key: champion_key.to_owned(),
+            side,
+        });
+        let expected = match side {
+            JungleRouteSide::Blue => runtime.jungle_route(champion_key, Side::Blue),
+            JungleRouteSide::Red => runtime.jungle_route(champion_key, Side::Red),
+        };
+        assert_eq!(answer, expected, "{champion_key} {side:?}");
+    }
+    let mut first = runtime.jungle_route("LeeSin", Side::Blue);
+    first["steps"].as_array_mut().expect("steps").clear();
+    assert_eq!(
+        runtime.jungle_route("LeeSin", Side::Blue)["steps"]
+            .as_array()
+            .expect("steps")
+            .len(),
+        3
+    );
 }
 
 #[test]

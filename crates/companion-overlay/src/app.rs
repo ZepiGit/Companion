@@ -192,6 +192,10 @@ pub struct OverlayApp {
     /// The preview paints the loadscreen's tracks into its own window: there
     /// is no host to show the loadscreen viewport.
     inline_loadscreen: bool,
+    /// A `--preview` round waiting for the first frame. Playing it while the
+    /// window is built would start both clocks before anything is painted.
+    /// The round carries the monotonic source; the first `ui` samples it.
+    pending_round: Option<crate::preview::PendingRound>,
     /// The surfaces the last frame painted something on, by the id of their
     /// host in `ui/overlay.html` (`panel`, `inhibitor-timers`, …), and
     /// `loadscreen` for the tracks of the loadscreen.
@@ -221,6 +225,7 @@ impl OverlayApp {
             retained: RetainedNodes::default(),
             frozen: None,
             inline_loadscreen: false,
+            pending_round: None,
             painted: std::collections::BTreeSet::new(),
         }
     }
@@ -229,6 +234,14 @@ impl OverlayApp {
     /// viewport of their own: the preview has no host that would show one.
     pub fn with_inline_loadscreen(mut self) -> Self {
         self.inline_loadscreen = true;
+        self
+    }
+
+    /// Keeps `round` until the first frame. The frame starts both clocks and
+    /// plays it before it paints, so the receipt and the evidence lifetime
+    /// begin at the moment the window can show something.
+    pub(crate) fn with_pending_round(mut self, round: crate::preview::PendingRound) -> Self {
+        self.pending_round = Some(round);
         self
     }
 
@@ -320,6 +333,12 @@ impl OverlayApp {
         self
     }
 
+    /// The item table the panels price with. The preview round reads the one
+    /// installed at construction instead of building a second.
+    pub(crate) fn catalog(&self) -> &ItemCatalog {
+        &self.catalog
+    }
+
     /// The item table the host loads after the shell is up.
     pub fn with_catalog(mut self, catalog: ItemCatalog) -> Self {
         self.state.set_icon_lookup(catalog.champion_icon_lookup());
@@ -353,6 +372,10 @@ impl OverlayApp {
 
     pub fn state(&self) -> &OverlayState {
         &self.state
+    }
+
+    pub(crate) fn state_mut(&mut self) -> &mut OverlayState {
+        &mut self.state
     }
 
     pub fn replace_state(&mut self, state: OverlayState) {
@@ -1075,6 +1098,15 @@ pub fn paint_finish_button(ui: &mut egui::Ui, language: &str, shell: Option<&Arc
 
 impl eframe::App for OverlayApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // A preview round starts here, not while the window was built. This
+        // call is the first read of the round's monotonic source, so both
+        // clocks and the receipt begin at this frame.
+        if let Some(pending) = self.pending_round.take() {
+            crate::preview::begin_preview_round(self, pending).unwrap_or_else(|error| {
+                eprintln!("{error}");
+                std::process::exit(2);
+            });
+        }
         self.painted.clear();
         // The window as this frame sees it, and what the jungler's timers and
         // its fade owe the moment: the page renders when its origin is read

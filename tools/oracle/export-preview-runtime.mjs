@@ -2,7 +2,8 @@
 // native overlay's `--preview` and its scenario tests:
 //
 // - per overlay scenario (name starts with `overlay-`, `ingame-` or
-//   `loading-`): the storage the page boots with (`storage_initialize`), the
+//   `loading-`) and the exact `--preview loadscreen` name: the storage the
+//   page boots with (`storage_initialize`), the
 //   master switch (`get_overlay_control`), the first round of events the mock
 //   emits (function payloads evaluated on the pinned clock), and which overlay
 //   surfaces the real page shows after that round;
@@ -203,7 +204,7 @@ async function staticMeta() {
   const meta = JSON.parse(JSON.stringify(await view.w.__TAURI__.core.invoke("get_static_meta", { locale: "en_US" })));
   const fixtures = view.w.__LOLCOMPANION_PREVIEW_FIXTURES__;
   const routes = JSON.parse(JSON.stringify(fixtures.jungleRouteResponses));
-  const names = Object.keys(fixtures.scenarios).filter((name) => /^(?:overlay|ingame|loading)-/.test(name)).sort();
+  const names = Object.keys(fixtures.scenarios).filter((name) => /^(?:overlay|ingame|loading)-/.test(name) || name === "loadscreen").sort();
   const entries = Object.fromEntries(names.map((name) => [name, fixtures.scenarios[name].map(([event]) => [event])]));
   view.w.close();
   return { meta, routes, entries };

@@ -169,6 +169,38 @@ impl Parsed<RawPayload> {
     }
 }
 
+/// One origin for both preview clocks. The first read, from either clock,
+/// samples `now` into the cell; every later read is seconds after that
+/// sample. Building the pair does not read it, so the seconds spent opening
+/// the window are not part of an evidence lifetime.
+///
+/// The source is injectable. Production reads `Instant::now`; a harness
+/// reads a clock it moves by hand, including across the gap between
+/// construction and the first frame. The cell stays a `OnceLock` because
+/// the sample is that first read, not a value known when the anchor is built.
+#[derive(Clone)]
+pub struct FrameAnchor {
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    origin: Arc<OnceLock<Instant>>,
+}
+
+impl FrameAnchor {
+    /// An anchor whose first read samples `now`.
+    pub fn new(now: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        Self {
+            now: Arc::new(now),
+            origin: Arc::new(OnceLock::new()),
+        }
+    }
+
+    /// Seconds since the first read. That read is the origin of both clocks
+    /// that share this anchor; a source that moved backwards reports zero.
+    pub fn elapsed_secs(&self) -> f64 {
+        let origin = *self.origin.get_or_init(|| (self.now)());
+        (self.now)().saturating_duration_since(origin).as_secs_f64()
+    }
+}
+
 /// The monotonic clock of the overlay process: seconds on one line that both
 /// the thread applying events (the loadscreen page renders there, receipts are
 /// stamped there) and the frame painting the window read. Neither the Unix
@@ -179,10 +211,18 @@ impl Parsed<RawPayload> {
 pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
 
 impl PageClock {
-    /// Seconds since the first read in this process.
+    /// Seconds since the first read of this clock in the process. Pipe thread
+    /// and frame share that one origin; a fresh anchor per store would make
+    /// a receipt and the frame that judges it disagree.
     pub fn monotonic() -> Self {
         static START: OnceLock<Instant> = OnceLock::new();
         Self::from_fn(|| START.get_or_init(Instant::now).elapsed().as_secs_f64())
+    }
+
+    /// Seconds since the anchor's origin. The wall clock of the same anchor
+    /// starts at that same read.
+    pub fn anchored(anchor: FrameAnchor) -> Self {
+        Self::from_fn(move || anchor.elapsed_secs())
     }
 
     /// Any source of seconds; tests use it to move time by hand.
@@ -210,10 +250,23 @@ pub struct WallClock(Arc<dyn Fn() -> f64 + Send + Sync>);
 impl WallClock {
     /// Milliseconds since the Unix epoch, from the system clock.
     pub fn system() -> Self {
-        Self::from_fn(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0.0, |since| since.as_millis() as f64)
+        Self::from_fn(unix_now_ms)
+    }
+
+    /// Milliseconds on the same first read as `anchor`'s monotonic line.
+    /// `baseline` is sampled once, on that read, and later reads add the
+    /// anchor's elapsed seconds. A wall clock stepped between construction and
+    /// the first frame therefore does not move the evidence stamps.
+    pub fn anchored(
+        anchor: FrameAnchor,
+        baseline: impl Fn() -> f64 + Send + Sync + 'static,
+    ) -> Self {
+        let baseline = Arc::new(baseline);
+        let taken = Arc::new(OnceLock::new());
+        Self::from_fn(move || {
+            let elapsed = anchor.elapsed_secs();
+            let base = *taken.get_or_init(|| baseline());
+            base + elapsed * 1000.0
         })
     }
 
@@ -231,6 +284,12 @@ impl fmt::Debug for WallClock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("WallClock")
     }
+}
+
+fn unix_now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_millis() as f64)
 }
 
 /// The overlay's view of the world. One field per event the overlay window
@@ -389,6 +448,14 @@ impl OverlayState {
     pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
         self.wall_clock = clock;
         self
+    }
+
+    /// Starts both clocks at the sources the first frame brings. The preview
+    /// calls this once, at that frame, so a receipt and both evidence ages
+    /// share the moment the window can paint.
+    pub fn set_clocks(&mut self, page: PageClock, wall: WallClock) {
+        self.page_clock = page;
+        self.wall_clock = wall;
     }
 
     /// Now on the line that receipts are stamped on and evidence age is

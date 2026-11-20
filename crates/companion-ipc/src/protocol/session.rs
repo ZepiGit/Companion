@@ -131,6 +131,10 @@ struct ClientShared<S> {
     closed_tx: watch::Sender<Option<SessionError>>,
     closed_rx: watch::Receiver<Option<SessionError>>,
     ordered: Arc<Mutex<OrderedSet>>,
+    /// Tells the reader an ordered id has reached its response deadline.
+    /// The reader, not this sender, owns the event queue, so a dropped
+    /// stream still ends when the reader ends.
+    deadlines: mpsc::UnboundedSender<u64>,
     events: Mutex<Option<mpsc::Receiver<Queued>>>,
     windows: Mutex<Option<mpsc::Receiver<WindowMessage>>>,
 }
@@ -166,14 +170,18 @@ where
         let (closed_tx, closed_rx) = watch::channel::<Option<SessionError>>(None);
         let pending: Arc<Mutex<PendingMap>> = Arc::new(Mutex::new(HashMap::new()));
         let ordered: Arc<Mutex<OrderedSet>> = Arc::default();
+        let (deadlines, deadline_rx) = mpsc::unbounded_channel();
         tokio::spawn(reader_task(
             reader,
             leftover,
             Arc::clone(&pending),
             Arc::clone(&ordered),
             closed_tx.clone(),
-            event_tx,
-            window_tx,
+            ReaderOut {
+                event_tx,
+                window_tx,
+                deadlines: deadline_rx,
+            },
         ));
         Ok(Self {
             shared: Arc::new(ClientShared {
@@ -183,6 +191,7 @@ where
                 closed_tx,
                 closed_rx,
                 ordered,
+                deadlines,
                 events: Mutex::new(Some(event_rx)),
                 windows: Mutex::new(Some(window_rx)),
             }),
@@ -289,10 +298,10 @@ where
     }
 
     /// Sends the request reserved as `id`. Its response arrives in the event
-    /// stream, in order; there is no timeout, as with the page's `invoke`:
-    /// the host answers every request or the session ends. A request that
-    /// cannot be written leaves the framing broken, so the session ends with
-    /// the reason, and the stream ends with it.
+    /// stream, in order, or the same stream reports [`SessionError::Timeout`]
+    /// once [`INVOKE_TIMEOUT`] passes with the connection still open. A
+    /// request that cannot be written leaves the framing broken, so the
+    /// session ends with the reason, and the stream ends with it.
     pub async fn send_ordered(&self, id: u64, cmd: impl Into<String>, args: Value) {
         if self.shared.closed_rx.borrow().is_some() {
             return;
@@ -312,11 +321,27 @@ where
                 .await
         };
         let failure = match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
-            Ok(Ok(())) => return,
-            Ok(Err(error)) => SessionError::Io(Arc::new(error)),
-            Err(_) => SessionError::Timeout,
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(SessionError::Io(Arc::new(error))),
+            Err(_) => Some(SessionError::Timeout),
         };
-        finish(&self.shared.pending, &self.shared.closed_tx, Some(failure));
+        if let Some(failure) = failure {
+            finish(&self.shared.pending, &self.shared.closed_tx, Some(failure));
+            return;
+        }
+        // Anchor after the write succeeds, so a slow write cannot spend the
+        // response budget. The absolute instant is captured here, not inside
+        // the spawned task, so the timer cannot start late relative to this
+        // return. The task holds only the unbounded deadline sender, never
+        // the event sender, so it cannot keep the stream open.
+        let deadlines = self.shared.deadlines.clone();
+        let deadline = tokio::time::Instant::now() + INVOKE_TIMEOUT;
+        tokio::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            // The reader decides the winner. Sending the id only asks; a
+            // response that already claimed it is left alone.
+            let _ = deadlines.send(id);
+        });
     }
 
     /// Takes the event stream. A session yields it exactly once; later calls
@@ -357,6 +382,15 @@ where
     }
 }
 
+/// The reader's outbound ends: the event and window streams plus the
+/// ordered-response deadlines. Grouped so the task stays within Clippy's
+/// argument limit without changing which ends move into the task.
+struct ReaderOut {
+    event_tx: mpsc::Sender<Queued>,
+    window_tx: mpsc::Sender<WindowMessage>,
+    deadlines: mpsc::UnboundedReceiver<u64>,
+}
+
 /// Reads lines until the transport ends, demultiplexing responses into the
 /// pending map and events into the stream. Ends the session when the peer
 /// says `Bye`, when a line violates the codec, or when nobody listens
@@ -367,13 +401,39 @@ async fn reader_task<S>(
     pending: Arc<Mutex<PendingMap>>,
     ordered: Arc<Mutex<OrderedSet>>,
     closed_tx: watch::Sender<Option<SessionError>>,
-    event_tx: mpsc::Sender<Queued>,
-    window_tx: mpsc::Sender<WindowMessage>,
+    ReaderOut {
+        event_tx,
+        window_tx,
+        mut deadlines,
+    }: ReaderOut,
 ) where
     S: AsyncRead + Unpin,
 {
+    // A dropped sender makes `recv` ready with `None` forever. Disable the
+    // arm then, so a closed deadline channel cannot spin the select.
+    // `next_line` is cancellation-safe: a cancelled read keeps partial bytes
+    // in `buffer`. Fair select, not `biased`: a duplex that stays readable
+    // would otherwise starve the timeout arm.
+    let mut deadlines_open = true;
     loop {
-        let line = match next_line(&mut reader, &mut buffer).await {
+        let line = tokio::select! {
+            line = next_line(&mut reader, &mut buffer) => line,
+            id = deadlines.recv(), if deadlines_open => {
+                let Some(id) = id else {
+                    deadlines_open = false;
+                    continue;
+                };
+                // A response already removed the id, so it wins even if this
+                // arm runs first. A closed event queue is the same end as a
+                // dropped event: nobody is listening.
+                if expire_ordered(&ordered, &event_tx, id).await.is_err() {
+                    finish(&pending, &closed_tx, None);
+                    return;
+                }
+                continue;
+            }
+        };
+        let line = match line {
             Ok(Some(line)) => line,
             Ok(None) => {
                 finish(&pending, &closed_tx, None);
@@ -470,6 +530,32 @@ async fn reader_task<S>(
             }
         }
     }
+}
+
+/// Claims an ordered id whose response deadline fired. Only the winner of
+/// the remove publishes the timeout, so a response that already took the id
+/// is left alone and a late answer stays ignored. A dropped event stream
+/// ends the session the same way a dropped event does; the connection itself
+/// is not closed just because one call expired.
+async fn expire_ordered(
+    ordered: &Mutex<OrderedSet>,
+    event_tx: &mpsc::Sender<Queued>,
+    id: u64,
+) -> Result<(), ()> {
+    let won = ordered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+    if !won {
+        return Ok(());
+    }
+    event_tx
+        .send(Queued::Response {
+            id,
+            outcome: Err(SessionError::Timeout),
+        })
+        .await
+        .map_err(|_| ())
 }
 
 /// Marks the session dead and wakes every waiter with the reason. `None`

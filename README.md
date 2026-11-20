@@ -71,13 +71,24 @@ Windows übersetzt; die Selbsttests (`--selftest`, `--selftest-speech`) laufen e
 in der Windows-CI, und eine echte Partie hat das native Overlay noch nicht gesehen.
 
 **Vorschau ohne App.** `companion-overlay --preview <szenario>` zeigt ein
-Szenario der Browser-Vorschau (`overlay-…`, `ingame-…`, `loading-…`) in einem
-normalen Fenster: mit dem Storage, dem Master-Schalter, der ersten Ereignisrunde
-und dem Item-Katalog, mit denen die Browser-Vorschau die Overlay-Seite startet
+Szenario der Browser-Vorschau (`overlay-…`, `ingame-…`, `loading-…` und den
+genauen Namen `loadscreen`) in einem normalen Fenster: mit dem Storage, dem
+Master-Schalter, der ersten Ereignisrunde und dem Item-Katalog, mit denen die
+Browser-Vorschau die Overlay-Seite startet
 (`crates/companion-core/tests/fixtures/preview-runtime.json`, erzeugt von
-`node tools/oracle/export-preview-runtime.mjs`). Die Runde wird einmal gespielt;
-Panels mit Evidenzfrist verschwinden danach wie auf der Seite nach 1,2 s. Ohne
-Quellbaum zeigt `--fixtures <ordner>` auf einen Ordner mit den Szenariodateien.
+`node tools/oracle/export-preview-runtime.mjs`). Die Runde wird einmal gespielt,
+und zwar mit dem ersten Frame: beide Uhren beginnen dort, nicht schon während
+das Fenster gebaut wird. Danach steht die Vorschau. Das ist der Frozen-Modus
+der Browser-Vorschau (`&liveFrozen` bzw. `&jungleFrozen` in
+`dev-preview.html`), nicht die 1-s-Ticks des Mocks. Vom Browser-Standard
+weichen dadurch genau drei Szenarien ab: `ingame-jungle-route`,
+`ingame-jungle-route-red` und `ingame-jungler`. Die Fristen laufen ab dem
+ersten Frame: Live-Evidenz 1,2 s, Heatmap 3,5 s. Das laufende Verhalten bleibt
+nativ belegt (`ticks-keep-the-path-and-never-refetch` und der
+Route-Evidenz-Rückkehrtest
+`the_route_leaves_with_its_evidence_and_returns_with_the_next_tick` in
+`panel_jungle_route.rs`). Ohne Quellbaum zeigt `--fixtures <ordner>` auf einen
+Ordner mit den Szenariodateien. `loadscreen` zeichnet die Spuren beider Teams.
 
 ## Overlay-Steuerung
 

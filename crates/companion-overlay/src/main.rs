@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview;
-use companion_overlay::store::{OverlayState, WallClock};
+use companion_overlay::store::OverlayState;
 use eframe::egui;
 
 #[cfg(windows)]
@@ -242,20 +242,18 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
             None
         }
     };
-    // The recorded events carry stamps of the wall clock the browser preview
-    // ran on, and the ratings in them were fresh then: the store's wall clock
-    // starts there and runs on.
-    let started = std::time::Instant::now();
-    let state = match &runtime {
-        Some(runtime) => {
-            let base = runtime.wall_clock_ms();
-            OverlayState::new().with_wall_clock(WallClock::from_fn(move || {
-                base + started.elapsed().as_secs_f64() * 1000.0
-            }))
-        }
-        None => OverlayState::new(),
-    };
-    preview::preview_app(&dir, runtime.as_ref(), scenario, state).unwrap_or_else(|error| {
+    // Clocks are not installed here. The first frame samples `Instant::now`;
+    // a recorded runtime takes its own wall baseline, a scenario file the
+    // system clock. Counting from this function would spend the 1.2 s
+    // evidence lifetime while the window was still being built.
+    preview::preview_app_at(
+        &dir,
+        runtime.as_ref(),
+        scenario,
+        OverlayState::new(),
+        std::time::Instant::now,
+    )
+    .unwrap_or_else(|error| {
         eprintln!("{error}");
         std::process::exit(2);
     })

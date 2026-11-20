@@ -18,9 +18,9 @@ use std::time::Duration;
 use companion_core::overlay::jungler_page::HydrationId;
 use companion_core::prefs::Mutation;
 use companion_ipc::events::{AppEvent, EventName};
-use companion_ipc::protocol::session::ClientSession;
+use companion_ipc::protocol::session::{ClientSession, Ordered};
 use companion_overlay::app::{connect_consumers, receive_event, OverlayApp, Shell};
-use companion_overlay::backend_pipe::{PipeBackend, STARTUP_COMMANDS};
+use companion_overlay::backend_pipe::PipeBackend;
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::hydration::{self, Snapshot};
 use companion_overlay::preview::{FixturesDir, PreviewRuntime};
@@ -79,13 +79,14 @@ impl Shell for SessionShell {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn the_start_asks_the_host_in_the_order_the_page_boots() {
     // The page loads its storage, learns the master switch, has the runtime
     // replayed (ui/storage.js, ui/overlay-control.js, ui/loadscreen.js), then
     // its consumers listen and ask for their snapshots: the tracker, whose
     // script loads before overlay.js, the augment selection and the heal
-    // relics (ui/overlay.js:901, 1039).
+    // relics (ui/overlay.js:901, 1039). The three getters race: each write
+    // runs on its own task, so only their multiset is part of the contract.
     let (session, received) = host(HashMap::new()).await;
     let backend = PipeBackend::new(session.clone());
     let mut state = OverlayState::new();
@@ -93,7 +94,13 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
         .startup_into(&mut state)
         .await
         .expect("the start runs");
-    let _events = session
+    let prelude = vec![
+        "storage_initialize".to_owned(),
+        "get_overlay_control".to_owned(),
+        "replay_runtime_snapshot".to_owned(),
+    ];
+    assert_eq!(*received.lock().expect("log"), prelude);
+    let mut events = session
         .events()
         .expect("the stream is taken before the consumers ask");
     let shell = SessionShell {
@@ -101,26 +108,33 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
         open: hydration::OpenCalls::default(),
     };
     connect_consumers(&mut state, &shell);
-    let expected: Vec<String> = STARTUP_COMMANDS
-        .iter()
-        .map(|command| command.as_str().to_owned())
-        .chain(
-            [
-                "get_jungle_tracker_snapshot",
-                "get_augment_selection_snapshot",
-                "get_relic_timers_snapshot",
-            ]
-            .map(str::to_owned),
-        )
-        .collect();
-    for _ in 0..100 {
-        if received.lock().expect("log").len() == expected.len() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    let open = shell.open.clone();
+    for _ in 0..3 {
+        let item = tokio::time::timeout(Duration::from_secs(5), events.next_ordered())
+            .await
+            .expect("a getter answers")
+            .expect("the stream stays open")
+            .expect("the host answered");
+        let Ordered::Response { id, outcome } = item else {
+            panic!("a getter's answer is a response, not an event");
+        };
+        let (_call, outcome) = open
+            .answered(id, outcome)
+            .expect("the response is one of the open calls");
+        assert!(outcome.is_ok(), "{outcome:?}");
     }
-
-    assert_eq!(*received.lock().expect("log"), expected);
+    assert!(open.is_empty(), "every getter was answered");
+    let prelude_len = prelude.len();
+    let mut expected = prelude;
+    expected.extend([
+        "get_jungle_tracker_snapshot".to_owned(),
+        "get_augment_selection_snapshot".to_owned(),
+        "get_relic_timers_snapshot".to_owned(),
+    ]);
+    let mut observed = received.lock().expect("log").clone();
+    expected[prelude_len..].sort();
+    observed[prelude_len..].sort();
+    assert_eq!(observed, expected);
 }
 
 /// The page clock, moved by hand; the wall clock runs along with it from the
@@ -184,8 +198,9 @@ impl Rig {
         let runtime = runtime();
         let clock = Clock::new(&runtime);
         let catalog = runtime.catalog().expect("catalog");
-        let state = runtime
-            .play(scenario, clock.state(), &catalog, Duration::from_secs(1))
+        let mut state = clock.state();
+        runtime
+            .play_into(scenario, &mut state, &catalog, Duration::from_secs(1))
             .expect("the scenario plays");
         let shared = Arc::new(Mutex::new(state.clone()));
         let app = OverlayApp::new(state, true)
