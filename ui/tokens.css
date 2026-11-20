@@ -185,6 +185,13 @@
   --tier-mB: #3b9bf0; /* B: blue */
   --tier-mC: #ff9a3c; /* C: orange */
   --tier-mD: #ef5b52; /* D: red */
+
+  /* Champion trend charts: one colour per series (win, pick and ban rate, and
+     the win rate by game length). The values are the ones the old canvas drew. */
+  --trend-win: #c8aa6e;
+  --trend-pick: #52b6e8;
+  --trend-ban: #d86c76;
+  --trend-length: #9b7cff;
 }
 
 /* Reusable tier badge: small, rounded, color coded. */

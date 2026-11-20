@@ -25,6 +25,11 @@ futures-core = "0.3"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["io-util", "sync", "time", "rt", "macros"] }
 
+# `test-util` pausiert die Uhr nur in protocol.rs. Ein Release-Build zieht sie
+# nicht mit.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
 # The named pipe (ticket 23) is Windows-only. `net` is what exposes
 # `tokio::net::windows::named_pipe`; the `windows` features are exactly the
 # namespaces the SID and SDDL helpers call, the same crate version src-tauri

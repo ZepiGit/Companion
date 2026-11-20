@@ -9,7 +9,6 @@ use companion_core::champs_model::{
     RANK_OPTIONS,
 };
 use companion_core::i18n::Lang;
-use companion_core::prefs::keys as PrefKeys;
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
@@ -338,9 +337,10 @@ fn RankDropdown() -> Element {
         focus_selector("#rec-tier .dd-btn");
         let option = RANK_OPTIONS[index];
         if option.value != selected.value {
-            choose_state.set_pref(PrefKeys::REC_TIER_V1, option.value);
-            // The rank handler reloads the champion page (`loadRecommendations`).
-            choose_state.data.champs.detail.reload(&choose_state);
+            choose_state
+                .data
+                .champs
+                .choose_rank(&choose_state, option.value);
         }
     });
     let count = RANK_OPTIONS.len();

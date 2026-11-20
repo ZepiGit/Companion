@@ -11,6 +11,8 @@
 //! ui/tests/minimap-timers.test.mjs, ui/tests/inhibitor-timers.test.mjs).
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,7 +27,7 @@ use companion_overlay::app::OverlayApp;
 use companion_overlay::panels::timers;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
-use companion_overlay::theme::{install_fonts, Theme};
+use companion_overlay::theme::Theme;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
@@ -611,7 +613,7 @@ fn install_test_fonts(ctx: &egui::Context) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
+    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The 8 px margin the plain Ui harness puts around its content.
@@ -670,6 +672,35 @@ fn the_panel_paints_every_text_of_the_axis() {
     }
     assert_eq!(axis.quiets.len(), 2, "the two inhibitors stay quiet");
     assert_eq!(axis.events.len(), 3, "the dragon and both deaths are rows");
+}
+
+#[test]
+fn the_panel_paints_its_korean_texts() {
+    // The Hangul labels of the axis reach a face behind the plate's
+    // monospace instead of a missing glyph.
+    let state = play(
+        "ingame-mid",
+        with_prefs(&[("uiLang_v1", "ko")]),
+        |live| {
+            with_evidence(live);
+            live["events"] = json!([drake(1230.0), kill("CHAOS", "mid", 1400.0)]);
+            set_respawn(live, "Jax", 24.0);
+        },
+        Duration::ZERO,
+    );
+    let axis = axis_for(state);
+    let is_hangul = |text: &str| text.chars().any(|c| ('\u{ac00}'..='\u{d7a3}').contains(&c));
+    assert!(is_hangul(&axis.now_label), "{}", axis.now_label);
+    let harness = panel_harness(axis.clone());
+    harness.get_by_label(&axis.now_label);
+    for quiet in &axis.quiets {
+        harness.get_by_label(&quiet.text);
+    }
+    for row in &axis.events {
+        harness.get_by_label(&row.label);
+        harness.get_by_label(&row.value);
+    }
+    assert!(!axis.quiets.is_empty() && !axis.events.is_empty());
 }
 
 #[test]

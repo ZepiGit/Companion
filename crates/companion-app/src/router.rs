@@ -288,6 +288,9 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             aria_labelledby: "tab-{name}-btn",
             // The Champs tab hosts its surface; the other hulls stay empty
             // until their surfaces land.
+            if tab == TabId::Live {
+                crate::live::LiveTab {}
+            }
             if tab == TabId::Recs {
                 crate::champs::ChampsTab {}
             }

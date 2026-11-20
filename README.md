@@ -40,16 +40,57 @@ Release-Seite. Bewusste Entscheidung gegen einen echten In-App-Updater
 Signatur- und Schlüssel-Infrastruktur rechtfertigt sich erst bei größerer
 Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
-## Natives Overlay
+## Natives Overlay (Beta)
 
 Standardmäßig zeichnen die Tauri-Fenster `overlay` und `loadscreen` das Overlay
-selbst. Mit dem Storage-Key `overlayRenderer_v1` auf `native` (oder der
-Umgebungsvariable `COMPANION_OVERLAY=native`, die den Key überstimmt) startet die
-App stattdessen `companion-overlay.exe` aus demselben Verzeichnis, übergibt ihr
-die Overlay-Events und die sechzehn Overlay-Commands über die benutzergebundene
-Named Pipe und spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den
-Kindprozess. Der Kindprozess endet mit der App. Ohne den Schalter startet kein
-zweiter Prozess, und die Fenster arbeiten wie bisher.
+selbst. Das native Overlay (`companion-overlay.exe`, egui) zeichnet dieselben
+Panels in einem eigenen Programm: Next Buy, Skill-Reihenfolge, Item-Wert,
+Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker, Inhibitoren, Heilrelikte,
+Kalibrierwerkzeug), Jungle-Route, Gegner-Jungler mit Heatmap und Sprachansagen,
+Augment-Badges und den Ladebildschirm. Die Vorschau pinnt den Fensterursprung
+auf (0, 0) und öffnet in der aufgezeichneten Client-Größe; auf einem kleineren
+Bildschirm maximiert oder vollflächig anzeigen.
+
+**Aktivierung.** Den Storage-Key `overlayRenderer_v1` auf `native` setzen (in der
+neuen Oberfläche: Einstellungen → Overlay → „Natives Overlay") oder die
+Umgebungsvariable `COMPANION_OVERLAY=native` setzen, die den Key überstimmt; beides
+wirkt nach einem Neustart von Companion. Die App startet dann
+`companion-overlay.exe` aus demselben Verzeichnis, übergibt ihr die Overlay-Events
+und die Overlay-Commands über die benutzergebundene Named Pipe und spiegelt
+Sichtbarkeit und Geometrie der beiden Fenster an den Kindprozess. Beim Start holt
+sich das Programm, was die Seiten beim Laden holen: Storage, Master-Schalter, die
+Wiederholung des Laufzeitzustands (Sprache, Ladebildschirm) und die
+Schnappschüsse von Jungle-Tracker, Augment-Auswahl und Heilrelikten. Der
+Kindprozess endet mit der App. Ohne den Schalter startet kein zweiter Prozess,
+und die Fenster arbeiten wie bisher; die Webview-Seiten zeichnen bei `native`
+nichts, damit nie zwei Overlays übereinander liegen.
+
+**Stand.** Jedes Verhalten ist gegen das laufende Webview-Overlay getestet
+(Zuordnung aller alten Overlay-Tests: [docs/OVERLAY_TESTS.md](docs/OVERLAY_TESTS.md)).
+**Die Live-Abnahme im Spiel steht aus:** Fensterhärtung, Pipe-Verdrahtung,
+Systemschriften, Sprachausgabe und Darstellung unter Windows sind bisher nur für
+Windows übersetzt; die Selbsttests (`--selftest`, `--selftest-speech`) laufen erst
+in der Windows-CI, und eine echte Partie hat das native Overlay noch nicht gesehen.
+
+**Vorschau ohne App.** `companion-overlay --preview <szenario>` zeigt ein
+Szenario der Browser-Vorschau (`overlay-…`, `ingame-…`, `loading-…` und den
+genauen Namen `loadscreen`) in einem normalen Fenster: mit dem Storage, dem
+Master-Schalter, der ersten Ereignisrunde und dem Item-Katalog, mit denen die
+Browser-Vorschau die Overlay-Seite startet
+(`crates/companion-core/tests/fixtures/preview-runtime.json`, erzeugt von
+`node tools/oracle/export-preview-runtime.mjs`). Die Runde wird einmal gespielt,
+und zwar mit dem ersten Frame: beide Uhren beginnen dort, nicht schon während
+das Fenster gebaut wird. Danach steht die Vorschau. Das ist der Frozen-Modus
+der Browser-Vorschau (`&liveFrozen` bzw. `&jungleFrozen` in
+`dev-preview.html`), nicht die 1-s-Ticks des Mocks. Vom Browser-Standard
+weichen dadurch genau drei Szenarien ab: `ingame-jungle-route`,
+`ingame-jungle-route-red` und `ingame-jungler`. Die Fristen laufen ab dem
+ersten Frame: Live-Evidenz 1,2 s, Heatmap 3,5 s. Das laufende Verhalten bleibt
+nativ belegt (`ticks-keep-the-path-and-never-refetch` und der
+Route-Evidenz-Rückkehrtest
+`the_route_leaves_with_its_evidence_and_returns_with_the_next_tick` in
+`panel_jungle_route.rs`). Ohne Quellbaum zeigt `--fixtures <ordner>` auf einen
+Ordner mit den Szenariodateien. `loadscreen` zeichnet die Spuren beider Teams.
 
 ## Overlay-Steuerung
 

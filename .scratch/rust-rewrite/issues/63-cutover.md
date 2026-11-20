@@ -27,6 +27,7 @@ Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.m
 4. Defaults: `overlayRenderer_v1` fehlt → `native`.
 5. Paket: `dx bundle` erzeugt den NSIS-Installer mit beiden exe; `scripts/launch-latest.ps1` und `npm run live:build` bauen und legen nach `%OUT%` ab; `LOLCOMPANION_BUILD_NUMBER` wird weiter eingebettet. Die Produktversion hat danach genau eine Quelle, `crates/companion-app/Cargo.toml` (seit Ticket 48 gleich `src-tauri/Cargo.toml` und `tauri.conf.json`); Installer, Über-Anzeige und Update-Prüfung (`updates.rs`) lesen sie von dort.
 6. CI: der Job `windows` baut und testet den Workspace; `native-smoke` fährt Selbsttest und CDP-Smoke; Playwright läuft nur noch als Projekt `next` (umbenannt zu `app`).
+7. Vor Schritt 3: Übernimm den aus Ticket 39 zurückgestellten Hauptfenster-Fall `tests/preview/minimap-timers.spec.js` › „the settings entry opens and closes only Companion timer mode“ als Dioxus-Test der Timer-Karte (`crates/companion-app/src/settings/overlay/card.rs`) und trage ihn in `docs/OVERLAY_TESTS.md` ein.
 
 ## Orakel
 `scripts/gates.sh all` grün; `grep -rn "tauri" --include=Cargo.toml .` findet nichts; das Skript aus Schritt 1 meldet 0 fehlende Fälle.

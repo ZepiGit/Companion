@@ -42,8 +42,10 @@ export const settle = async () => { for (let i = 0; i < 30; i++) await Promise.r
 // icons }`) and gives it the browser facilities it draws with, on the same two
 // clocks: intervals, `requestAnimationFrame` on a 60 Hz display grid, a
 // recording 2D canvas context, `matchMedia`, and a speech engine that is there
-// (`speech: "ready"`) or missing. `tracker.draws` collects every canvas
-// command with the monotonic time it ran at.
+// (`speech: "ready"`) or missing. With `speechLog` (an array) the engine
+// records every call into it, and `speech: "throws"` makes `speak` throw.
+// `tracker.draws` collects every canvas command with the monotonic time it
+// ran at.
 export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1920, height = 1080, master = true, onInvoke, tracker = null } = {}) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/overlay.html" });
   const w = dom.window;
@@ -94,8 +96,28 @@ export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1
     // The page's speech engine is the WebView's; the oracle only decides
     // whether there is one.
     const speech = tracker.speech ?? "ready";
-    w.speechSynthesis = speech === "missing" ? undefined : { speak() {} };
-    w.SpeechSynthesisUtterance = speech === "missing" ? undefined : class { constructor(text) { this.text = text; } };
+    if (tracker.speechLog) {
+      // A recording engine: every method the page calls on it lands in the
+      // log with its arguments, and every utterance remembers which
+      // properties the page set on it, in order. `throws` makes `speak` throw.
+      const log = tracker.speechLog;
+      w.speechSynthesis = speech === "missing" ? undefined : new Proxy({}, {
+        get: (target, name) => (typeof name !== "string" ? undefined : (...args) => {
+          log.push({ call: name, args });
+          if (name === "speak" && speech === "throws") throw new Error("no voice");
+        }),
+      });
+      w.SpeechSynthesisUtterance = speech === "missing" ? undefined : function SpeechSynthesisUtterance(text) {
+        const fields = { text }, assigned = [];
+        return new Proxy(fields, {
+          set(target, key, value) { target[key] = value; assigned.push(String(key)); return true; },
+          get(target, key) { return key === "__assigned" ? assigned : target[key]; },
+        });
+      };
+    } else {
+      w.speechSynthesis = speech === "missing" ? undefined : { speak() {} };
+      w.SpeechSynthesisUtterance = speech === "missing" ? undefined : class { constructor(text) { this.text = text; } };
+    }
   }
   // `wall: false` moves only the monotonic clock: the arrival of evidence ages
   // while its source time does not.

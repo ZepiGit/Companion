@@ -10,6 +10,8 @@
 //! `ui/tests/item-diff.test.mjs`, `tests/preview/overlay-w2.spec.js`).
 
 mod common;
+#[path = "common/hangul_font.rs"]
+mod hangul_font;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -169,7 +171,7 @@ fn install_test_fonts_with(ctx: &egui::Context, system_mono: Option<Vec<u8>>) {
     let dir = repo_root().join("ui/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts_with(
+    hangul_font::install_files(
         ctx,
         FontFiles {
             regular: Some(regular),
@@ -1451,6 +1453,22 @@ fn the_shell_reads_the_ui_language_from_the_store_only() {
     german.harness.run_steps(3);
     german.harness.get_by_label("Eigenes Team");
     german.harness.get_by_label("Item-Differenz");
+}
+
+#[test]
+fn the_shell_paints_the_korean_panel() {
+    // The Hangul words of the panel reach a face behind CssMono instead of a
+    // missing glyph (ui/i18n.js `overlay.panel.itemdiff` and
+    // `overlay.itemdiff.*`).
+    let mut korean = shell_rig(&spec_of("w2-base"), &[("uiLang_v1", "ko")]);
+    korean.harness.run_steps(3);
+    for label in ["아이템 차이", "아군", "적군", "킬"] {
+        assert!(
+            korean.harness.query_by_label(label).is_some(),
+            "{label} is painted"
+        );
+    }
+    assert!(korean.harness.query_by_label("Your team").is_none());
 }
 
 fn saved_at(x: f64, y: f64) -> ShellRig {

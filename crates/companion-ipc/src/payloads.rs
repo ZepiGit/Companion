@@ -14,10 +14,12 @@ use serde_json::{Map, Value};
 
 pub mod catalog;
 pub mod collection;
+pub mod draft;
 pub mod history;
 pub mod meta;
 pub mod profile;
 pub mod recommendations;
+pub mod trends;
 
 /// `status` — lifecycle of one backend source (data dragon, game watcher, LCU).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

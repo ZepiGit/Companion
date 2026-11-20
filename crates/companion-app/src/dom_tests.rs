@@ -203,6 +203,14 @@ impl Page {
         result
     }
 
+    /// Like [`Page::update`] from inside the app's scope, where a change may
+    /// spawn a task (a fetch, an eval).
+    pub fn update_in_app<R>(&mut self, change: impl FnOnce() -> R) -> R {
+        let result = self.dom.in_scope(ScopeId::APP, change);
+        self.settle();
+        result
+    }
+
     /// The `nth` image event of that name, in the order the elements were
     /// created. `error` is a failed load, `load` a finished one.
     pub fn fire_image(&mut self, name: &str, nth: usize) {

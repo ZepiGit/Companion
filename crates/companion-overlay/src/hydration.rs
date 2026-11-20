@@ -1,80 +1,130 @@
-//! The tracker's snapshot answer, delivered in the order of the events.
+//! The snapshot calls of the consumers that hydrate, answered in the order of
+//! the events.
 //!
-//! The transport wakes the waiter of a response and queues an event on two
-//! different paths, so an answer can be ready while an event the host sent
-//! before it still waits in the stream. The page applies that event first
-//! (ui/jungle-tracker.js:431-460); the answer therefore does not touch the
-//! store from its own task, it goes to the event loop, which applies what is
-//! queued before it commits the answer.
+//! The page subscribes and then asks the host for the snapshot it holds: the
+//! tracker (`get_jungle_tracker_snapshot`, ui/jungle-tracker.js:491-501), the
+//! augment selection (`get_augment_selection_snapshot`, ui/overlay.js:901-904)
+//! and the heal relics (`get_relic_timers_snapshot`, ui/overlay.js:1032-1046,
+//! asked again whenever `relicTracker_v1` changes). The host replays none of
+//! these streams, so without the call a consumer that starts after the last
+//! publication shows nothing until the next one.
+//!
+//! The page meets the answer exactly between the events the host sent before
+//! and after it (ui/jungle-tracker.js:431-460, ui/augment-selection.js:270-274),
+//! and both acceptance rules depend on that order: the first of two equal
+//! revisions wins. So the calls go out as ordered requests of the session
+//! ([`ClientSession::send_ordered`]): their responses travel in the event
+//! queue at the place the reader met them, and the event loop applies events
+//! and answers one after the other from that one queue. Nothing else can
+//! reorder them, neither the task that sent the call nor the loop's other
+//! branches.
 
-use std::pin::Pin;
-use std::task::{Context, Poll, Waker};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use companion_core::overlay::jungler_page::HydrationId;
-use companion_ipc::commands::{CommandName, GetJungleTrackerSnapshotArgs};
-use companion_ipc::events::AppEvent;
-use companion_ipc::protocol::session::{ClientSession, EventStream};
-use futures_core::Stream;
+use companion_ipc::commands::{
+    CommandName, GetAugmentSelectionSnapshotArgs, GetJungleTrackerSnapshotArgs,
+    GetRelicTimersSnapshotArgs,
+};
+use companion_ipc::protocol::session::{ClientSession, SessionError};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::UnboundedSender;
 
-/// The host's answer to one snapshot request; an error text is a failed call.
-pub type Answer = (HydrationId, Result<Value, String>);
-
-/// Whether the event stream is still open after an answer was settled.
+/// The snapshot a consumer other than the tracker asks the host for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Settled {
-    Open,
-    /// The stream ended or failed while the queued events were applied; the
-    /// loop ends as it does when it sees that itself.
-    Ended,
+pub enum Snapshot {
+    /// `get_relic_timers_snapshot`, numbered: only the answer of the newest
+    /// call counts (`relicHydration` of ui/overlay.js:1033).
+    Relics(u64),
+    /// `get_augment_selection_snapshot`, sent at this moment of the page
+    /// clock: the time the call took is the snapshot's transport age
+    /// (ui/augment-selection.js:273-274).
+    Augments(Duration),
 }
 
-/// `invoke("get_jungle_tracker_snapshot")` of ui/jungle-tracker.js:991. The
-/// event loop never waits for the call; its answer is handed to `answers`.
-pub fn fetch_snapshot<S>(
-    session: ClientSession<S>,
-    runtime: &Handle,
-    id: HydrationId,
-    answers: UnboundedSender<Answer>,
-) where
+/// One snapshot call of a consumer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Call {
+    /// `get_jungle_tracker_snapshot` of the tracker's `connect` or retry.
+    Jungler(HydrationId),
+    Snapshot(Snapshot),
+}
+
+impl Call {
+    pub fn command(self) -> CommandName {
+        match self {
+            Self::Jungler(_) => CommandName::GetJungleTrackerSnapshot,
+            Self::Snapshot(Snapshot::Relics(_)) => CommandName::GetRelicTimersSnapshot,
+            Self::Snapshot(Snapshot::Augments(_)) => CommandName::GetAugmentSelectionSnapshot,
+        }
+    }
+
+    fn args(self) -> Value {
+        match self {
+            Self::Jungler(_) => serde_json::to_value(GetJungleTrackerSnapshotArgs {}),
+            Self::Snapshot(Snapshot::Relics(_)) => {
+                serde_json::to_value(GetRelicTimersSnapshotArgs {})
+            }
+            Self::Snapshot(Snapshot::Augments(_)) => {
+                serde_json::to_value(GetAugmentSelectionSnapshotArgs {})
+            }
+        }
+        .expect("snapshot args serialize")
+    }
+}
+
+/// The calls that went out and wait for their answer in the event queue, by
+/// request id. Shared between the shell that sends them and the loop that
+/// meets their answers.
+#[derive(Clone, Debug, Default)]
+pub struct OpenCalls(Arc<Mutex<HashMap<u64, Call>>>);
+
+impl OpenCalls {
+    /// The call `id` stood for, with its answer as the store takes it (an
+    /// error text for a failed call); `None` for a response that is not one
+    /// of these calls.
+    pub fn answered(
+        &self,
+        id: u64,
+        outcome: Result<Value, SessionError>,
+    ) -> Option<(Call, Result<Value, String>)> {
+        let call = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id)?;
+        Some((call, outcome.map_err(|error| error.to_string())))
+    }
+
+    /// How many calls wait for their answer.
+    pub fn len(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The page's `invoke` of `call`. The id is reserved and noted before the
+/// request is written, so its answer can never meet the loop unannounced;
+/// the write itself runs on its own task, and the loop never waits for it.
+pub fn send<S>(session: &ClientSession<S>, runtime: &Handle, open: &OpenCalls, call: Call)
+where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let id = session.reserve_ordered();
+    open.0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, call);
+    let session = session.clone();
     runtime.spawn(async move {
-        let args = serde_json::to_value(GetJungleTrackerSnapshotArgs {})
-            .expect("get_jungle_tracker_snapshot args serialize");
-        let answer = session
-            .invoke(CommandName::GetJungleTrackerSnapshot.as_str(), args)
-            .await
-            .map_err(|error| error.to_string());
-        // The loop is gone when the session ended; nobody wants the answer.
-        let _ = answers.send((id, answer));
+        session
+            .send_ordered(id, call.command().as_str(), call.args())
+            .await;
     });
-}
-
-/// Applies every event that is already queued, then commits the answer.
-///
-/// The reader task queues an event before it decodes the next line, so an
-/// answer that has reached the loop is behind every event the host sent before
-/// it, and those are in the stream by now: only what is ready is taken, the
-/// loop does not wait for more. The revision guard of the tracker then sees
-/// the answer after the events, exactly as the page does.
-pub fn settle(
-    events: &mut EventStream,
-    answer: Answer,
-    mut apply: impl FnMut(AppEvent),
-    commit: impl FnOnce(HydrationId, Result<Value, String>),
-) -> Settled {
-    let mut cx = Context::from_waker(Waker::noop());
-    let settled = loop {
-        match Pin::new(&mut *events).poll_next(&mut cx) {
-            Poll::Ready(Some(Ok(queued))) => apply(queued),
-            Poll::Ready(_) => break Settled::Ended,
-            Poll::Pending => break Settled::Open,
-        }
-    };
-    commit(answer.0, answer.1);
-    settled
 }

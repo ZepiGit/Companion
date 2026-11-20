@@ -17,6 +17,7 @@ use companion_ipc::payloads::{
     AppStorageChangedPayload, GameflowPayload, LivePayload, LocalePayload, StatusPayload,
     SummonerPayload,
 };
+use companion_ipc::ChampSelectSnapshot;
 use companion_ipc::{AppEvent, CommandName, EventName};
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
@@ -75,6 +76,8 @@ pub struct AppState {
     /// The overlay cards of the settings tab: the model every overlay event
     /// and switch feeds, and the facts the cards read.
     pub overlay: OverlayHandle,
+    /// The champion select of the live tab and the running match.
+    pub live: crate::live::DraftHandle,
 }
 
 impl Default for AppState {
@@ -133,6 +136,7 @@ impl AppState {
         Self {
             data: DataLayer::new(backend.clone()),
             profile: ProfileHandle::new(backend.clone()),
+            live: crate::live::DraftHandle::new(backend.clone()),
             overlay,
             backend,
             writes: WriteQueue::new(send, settle, spawn),
@@ -237,6 +241,13 @@ impl AppState {
         if tab == TabId::Profile {
             self.profile.note_activation();
         }
+        // The live tab skipped its clock ticks while it was inactive, and the
+        // next interval tick can be up to a second away: the draft timer
+        // catches up now (`draftTimerTick()` in switchTab). A hidden document
+        // still keeps it still.
+        if tab == TabId::Live {
+            self.live.tick(self);
+        }
     }
 
     /// `setMode` of tab-router.js: persists `mode_v1` and lets the signal
@@ -329,6 +340,9 @@ impl AppState {
         // The start restore of main.js: the last pick comes back before the
         // first render of any tab surface.
         self.data.champion.restore(&self);
+        // The banner as the first translation pass draws it (`onI18nApply`).
+        self.live.refresh_banner_matchup(&self);
+        self.live.refresh_banner(&self);
         self.boot_ready.set(true);
 
         let mut events = std::pin::pin!(self.backend.subscribe());
@@ -365,14 +379,21 @@ impl AppState {
             }
             EventName::Gameflow => {
                 if let Ok(payload) = serde_json::from_str::<GameflowPayload>(payload) {
-                    self.data.champion.gameflow(&payload.phase);
                     let mut phase = self.phase;
-                    phase.set(payload.phase);
+                    phase.set(payload.phase.clone());
+                    self.live.gameflow(self, &payload.phase);
                 }
             }
             EventName::ChampSelect => {
-                if let Ok(payload) = serde_json::from_str::<Value>(payload) {
-                    self.data.champion.champ_select(self, &payload);
+                // The typed snapshot is the contract of the seam; a shape it
+                // does not allow is dropped like an unparsable event.
+                match serde_json::from_str::<ChampSelectSnapshot>(payload)
+                    .map_err(|error| error.to_string())
+                    .and_then(|snapshot| {
+                        serde_json::to_value(snapshot).map_err(|error| error.to_string())
+                    }) {
+                    Ok(snapshot) => self.live.champ_select(self, &snapshot),
+                    Err(error) => log_info(&format!("champ-select: {error}")),
                 }
             }
             EventName::Live => {
@@ -390,6 +411,11 @@ impl AppState {
                 let mut in_game_signal = self.in_game;
                 let was_in_game = *in_game_signal.peek();
                 in_game_signal.set(in_game);
+                // The running match follows the game (`updateMatchContext`)
+                // before the overlay facts read it.
+                if let Ok(value) = serde_json::from_str::<Value>(payload) {
+                    self.live.live(self, &value);
+                }
                 crate::settings::overlay::events::live(self, payload, was_in_game, in_game);
             }
             EventName::Summoner => {

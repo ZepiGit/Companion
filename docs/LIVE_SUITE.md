@@ -163,7 +163,20 @@ Suite intentionally does not depend on.
   `--all-targets --all-features`, no Live Suite). `main` carries no branch
   protection, so no required status check referenced it.
 
+## Native overlay
+
+The Rust rewrite paints the overlay and the loadscreen natively
+(`crates/companion-overlay`). Its tests do not run in the browser: they replay
+the same preview scenarios in the native shell (`crates/companion-overlay/tests/scenarios.rs`,
+1920×1080 and 2560×1440, with the surfaces the real page shows after the same
+round, recorded by `tools/oracle/export-preview-runtime.mjs`). Which native test
+carries each old overlay case of this suite is listed in
+[`docs/OVERLAY_TESTS.md`](OVERLAY_TESTS.md); `npm run oracle:check` fails when
+an old case has no row or a row names a test that does not exist. The old
+overlay specs stay in this suite and green until the cutover.
+
 ## Reference
 
 - Exact commands, scenario URLs, and troubleshooting: `docs/DEVELOPMENT.md`.
+- Old overlay cases → native tests: `docs/OVERLAY_TESTS.md`.
 - Verification rules and gates: `CLAUDE.md` (section „Verifikation").

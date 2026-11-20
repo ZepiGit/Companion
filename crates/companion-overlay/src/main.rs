@@ -4,7 +4,8 @@
 //! pulls the storage snapshot, the master switch and a runtime replay, and
 //! paints from the events that follow. `--preview <scenario>` skips the pipe
 //! and plays a recorded scenario into the same shell, in a normal opaque
-//! window. `--selftest` (Windows only) probes the window styles. `--licenses`
+//! window. `--selftest` (Windows only) probes the window styles,
+//! `--selftest-speech` synthesizes one callout without playing it. `--licenses`
 //! prints the license of the embedded font.
 
 use std::path::PathBuf;
@@ -15,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
-use companion_overlay::preview::{self, Scenario};
+use companion_overlay::preview;
 use companion_overlay::store::OverlayState;
 use eframe::egui;
 
@@ -37,7 +38,7 @@ use companion_ipc::events::EventName;
 #[cfg(windows)]
 use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
-use companion_ipc::protocol::session::{ClientSession, WindowMessage};
+use companion_ipc::protocol::session::{ClientSession, Ordered, WindowMessage};
 #[cfg(windows)]
 use companion_overlay::app::{receive_event, Shell};
 #[cfg(windows)]
@@ -89,6 +90,8 @@ impl RendererChoice {
 
 struct Args {
     selftest: bool,
+    /// `--selftest-speech`: synthesize one callout, play nothing, report.
+    selftest_speech: bool,
     renderer: RendererChoice,
     /// `--preview <scenario>`: play a recorded scenario instead of connecting.
     preview: Option<String>,
@@ -105,6 +108,7 @@ struct Args {
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     let mut parsed = Args {
         selftest: false,
+        selftest_speech: false,
         renderer: RendererChoice::default(),
         preview: None,
         fixtures: None,
@@ -114,6 +118,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--selftest" => parsed.selftest = true,
+            "--selftest-speech" => parsed.selftest_speech = true,
             "--licenses" => parsed.licenses = true,
             "--renderer" => {
                 let value = args
@@ -137,7 +142,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>, --licenses"
+                    "unknown argument {other:?}: use --selftest, --selftest-speech, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>, --licenses"
                 ))
             }
         }
@@ -157,6 +162,10 @@ fn main() -> eframe::Result<()> {
     if args.licenses {
         println!("{}", companion_overlay::theme::FONT_LICENSE);
         return Ok(());
+    }
+
+    if args.selftest_speech {
+        std::process::exit(selftest_speech());
     }
 
     if args.selftest {
@@ -180,7 +189,9 @@ fn main() -> eframe::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: if opaque {
-            preview_builder(OVERLAY_TITLE)
+            preview_builder(OVERLAY_TITLE).with_inner_size(preview_window_size(
+                args.preview.as_deref().unwrap_or_default(),
+            ))
         } else {
             overlay_builder(OVERLAY_TITLE)
         },
@@ -197,6 +208,22 @@ fn main() -> eframe::Result<()> {
     )
 }
 
+/// Prints what `speech::selftest` found: 0 when a callout was synthesized or
+/// the engine reports no installed voice, 1 on any error. Without Windows
+/// there is nothing to probe.
+fn selftest_speech() -> i32 {
+    if !cfg!(windows) {
+        println!("selftest requires Windows");
+        return 0;
+    }
+    let (lines, code) =
+        companion_overlay::speech::selftest_output(companion_overlay::speech::selftest());
+    for line in lines {
+        println!("{line}");
+    }
+    code
+}
+
 /// Development path: the recorded scenarios are test fixtures of
 /// `companion-core` and are not part of the shipped package, so the default
 /// folder only exists in the source tree. A package that wants `--preview`
@@ -208,14 +235,30 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
             .join("../companion-core/tests/fixtures/scenarios")
             .as_path(),
     );
-    let loaded = Scenario::load(&dir, scenario).unwrap_or_else(|error| {
+    // The browser preview's round of the scenario, when it was recorded; the
+    // scenario file alone otherwise.
+    let runtime = match preview::PreviewRuntime::load(&dir) {
+        Ok(runtime) => Some(runtime),
+        Err(error) => {
+            eprintln!("{error}; playing the scenario file alone");
+            None
+        }
+    };
+    // Clocks are not installed here. The first frame samples `Instant::now`;
+    // a recorded runtime takes its own wall baseline, a scenario file the
+    // system clock. Counting from this function would spend the 1.2 s
+    // evidence lifetime while the window was still being built.
+    preview::preview_app_at(
+        &dir,
+        runtime.as_ref(),
+        scenario,
+        OverlayState::new(),
+        std::time::Instant::now,
+    )
+    .unwrap_or_else(|error| {
         eprintln!("{error}");
         std::process::exit(2);
-    });
-    let mut state = OverlayState::new();
-    let now = state.evidence_now();
-    loaded.play_into(&mut state, now);
-    OverlayApp::new(state, true)
+    })
 }
 
 /// The pipe connect is Windows-only. On any other target there is no main
@@ -270,9 +313,9 @@ struct PipeShell {
     minimap: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
     /// The store a route answer is committed to.
     shared: Arc<std::sync::Mutex<OverlayState>>,
-    /// The answers to the tracker's snapshot requests, which the event loop
-    /// commits after the events that were queued before them.
-    answers: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Answer>,
+    /// The snapshot calls whose answers the event loop meets in the event
+    /// queue, at the place the host sent them.
+    open: companion_overlay::hydration::OpenCalls,
 }
 
 #[cfg(windows)]
@@ -354,11 +397,22 @@ impl Shell for PipeShell {
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
         // The event loop never waits for the answer, and a failed call is the
         // tracker's to ask again after its retry time.
-        companion_overlay::hydration::fetch_snapshot(
-            self.session.clone(),
+        companion_overlay::hydration::send(
+            &self.session,
             &self.runtime,
-            id,
-            self.answers.clone(),
+            &self.open,
+            companion_overlay::hydration::Call::Jungler(id),
+        );
+    }
+
+    fn fetch_snapshot(&self, request: companion_overlay::hydration::Snapshot) {
+        // A failed call leaves the relic state unknown and lets the augment
+        // consumer draw once; the page asks again only on its own triggers.
+        companion_overlay::hydration::send(
+            &self.session,
+            &self.runtime,
+            &self.open,
+            companion_overlay::hydration::Call::Snapshot(request),
         );
     }
 }
@@ -408,6 +462,12 @@ impl Shell for LateShell {
             shell.fetch_jungler_snapshot(id);
         }
     }
+
+    fn fetch_snapshot(&self, request: companion_overlay::hydration::Snapshot) {
+        if let Some(shell) = self.inner.get() {
+            shell.fetch_snapshot(request);
+        }
+    }
 }
 
 /// Applies a pending `Window` command once its window exists; the ticker
@@ -446,6 +506,19 @@ fn spawn_pipe_app() -> OverlayApp {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .set_icon_lookup(catalog.champion_icon_lookup());
+    // The callouts speak through the system's engine. One that fails an
+    // utterance it took reports here, and the card shows it.
+    let errors_for = Arc::clone(&state);
+    let speaker = companion_overlay::speech::system(Arc::new(move |reason: String| {
+        errors_for
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .speech_error(Some(&reason));
+    }));
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .set_speaker(speaker);
     let (icons, icon_requests) = companion_overlay::icons::IconCache::new();
     let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {
@@ -519,14 +592,14 @@ fn spawn_pipe_app() -> OverlayApp {
                         .rejected();
                 },
             );
-            let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel();
+            let open_calls = companion_overlay::hydration::OpenCalls::default();
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
                 runtime: handle,
                 minimap: minimap_tx,
                 shared: Arc::clone(&shared),
-                answers: answers_tx,
+                open: open_calls.clone(),
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same
@@ -550,19 +623,17 @@ fn spawn_pipe_app() -> OverlayApp {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => return,
             };
-            // The tracker listens now and asks the host for the snapshot it
-            // holds: the host replays no `jungle-tracker` event, so without
-            // this a game that is already running shows nothing until the next
-            // publication (`connect` of ui/jungle-tracker.js:491-501).
-            let requests = {
+            // The consumers listen now and ask the host for the snapshots it
+            // holds: the host replays no `jungle-tracker`, `augment-selection`
+            // or `relic-timers` event, so without this a game that is already
+            // running shows nothing of them until the next publication. The
+            // calls leave from tasks of their own, so the lock is released
+            // before an answer can come back.
+            {
                 let mut state = shared
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state.connect_jungler();
-                state.take_jungler_requests()
-            };
-            for id in requests {
-                shell.fetch_jungler_snapshot(id);
+                companion_overlay::app::connect_consumers(&mut state, shell);
             }
             // The latest `Window` message per window, retried until that
             // window exists.
@@ -573,7 +644,7 @@ fn spawn_pipe_app() -> OverlayApp {
             // events arrive and under the store's lock: the hotkeys against
             // the table of this moment (main.js:5889), their writes into the
             // chain, and the load tickets.
-            let mut handle_event = |event: companion_ipc::events::AppEvent| {
+            let handle_event = |event: companion_ipc::events::AppEvent| {
                 let ticket = {
                     let mut state = shared
                         .lock()
@@ -602,28 +673,20 @@ fn spawn_pipe_app() -> OverlayApp {
             };
             loop {
                 tokio::select! {
-                    item = events.next() => match item {
-                        Some(Ok(event)) => handle_event(event),
-                        _ => break,
-                    },
-                    // The tracker's snapshot answer reaches the store here
-                    // and nowhere else: the events that were queued before it
-                    // are applied first, as the page applies them.
-                    Some(answer) = answers.recv() => {
-                        let settled = companion_overlay::hydration::settle(
-                            &mut events,
-                            answer,
-                            &mut handle_event,
-                            |id, answer| {
-                                shared
+                    // Events and the answers of the snapshot calls come from
+                    // one queue, in the order the host sent them, as the page
+                    // meets them.
+                    item = events.next_ordered() => match item {
+                        Some(Ok(Ordered::Event(event))) => handle_event(event),
+                        Some(Ok(Ordered::Response { id, outcome })) => {
+                            if let Some((call, answer)) = open_calls.answered(id, outcome) {
+                                let mut state = shared
                                     .lock()
-                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                    .commit_jungler_snapshot(id, answer);
-                            },
-                        );
-                        if settled == companion_overlay::hydration::Settled::Ended {
-                            break;
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                companion_overlay::app::commit_call(&mut state, call, answer, shell);
+                            }
                         }
+                        _ => break,
                     },
                     item = windows.next() => match item {
                         Some(Ok(window)) => match window.target {
@@ -689,10 +752,45 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
 
 /// Preview window: normal, opaque, not click-through. The live overlay keeps
 /// the hardening; the preview has to be readable on its own.
+/// The largest recorded `hud.gameClientRectPx` of `scenario`, else 1920×1080.
+/// The window stays resizable; a smaller screen maximises it.
+fn preview_window_size(scenario: &str) -> egui::Vec2 {
+    let dir = preview::fixtures_dir(
+        None,
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-core/tests/fixtures/scenarios")
+            .as_path(),
+    );
+    let fallback = egui::vec2(1920.0, 1080.0);
+    let Ok(runtime) = preview::PreviewRuntime::load(&dir) else {
+        return fallback;
+    };
+    let Some(events) = runtime.scenario(scenario).map(|scenario| scenario.events()) else {
+        return fallback;
+    };
+    let mut largest = fallback;
+    let mut area = 1920.0 * 1080.0;
+    for event in events {
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload.get()) else {
+            continue;
+        };
+        let Some(rect) = payload.pointer("/hud/gameClientRectPx") else {
+            continue;
+        };
+        let (Some(width), Some(height)) = (rect["width"].as_f64(), rect["height"].as_f64()) else {
+            continue;
+        };
+        if width * height > area {
+            area = width * height;
+            largest = egui::vec2(width as f32, height as f32);
+        }
+    }
+    largest
+}
+
 fn preview_builder(title: &str) -> egui::ViewportBuilder {
     egui::ViewportBuilder::default()
         .with_title(format!("{title} (preview)"))
-        .with_inner_size(egui::vec2(1280.0, 720.0))
         .with_decorations(true)
         .with_resizable(true)
         .with_transparent(false)
