@@ -123,7 +123,16 @@ Umsetzung (Stand nach Review-Runde 1, siehe unten): `hydration.rs` hat `Snapshot
 - Die Augment-Suite bestand alle 50 Fälle ohne Snapshots (`/tmp/t39-r3-badges-final.log`, `EXIT=0`): Custom Mayhem mit Queue 3270, isoliert ungültige Bewertung, fehlende Population und falscher Patch, numerische Tier-Farbe, drei DPI-/Client-Paare mit Versatz, Pickrate in en/de/es/ko, langer Name mit Ellipse bei 1× und vier kleine Clients ohne interaktive AccessKit-Rollen.
 - Die zwei Responsive-Loops laufen als 24 einzeln gezählte Route-/Viewport-Fälle mit denselben Assertions (`/tmp/t39-responsive-fix.log`, 24/24, `EXIT=0`). Damit hängt kein Fall mehr von zehn früheren Navigationsschritten im selben Test ab.
 - Der erste Windows-Cross-Clippy-Lauf stoppte an `reader_task` mit acht Parametern. Der Reader übernimmt seine Queue-Endpunkte jetzt in einem privaten Bündel; die Deadline-Arbitrierung und die Wire-Reihenfolge bleiben unverändert. Der folgende Rust-Lauf stoppte an einer überflüssigen Lebensdauer im Augment-Testhelfer; die Signatur verwendet jetzt Elision, der Test bleibt unverändert. `win` danach `EXIT=0` (`/tmp/t39-gate-win.log`): Cross-Clippy für Workspace und App. Das prüft die Windows-Laufzeit nicht. `fmt` und `rust` danach `EXIT=0` (`/tmp/t39-gate-{fmt,rust}.log`): 2589 bestandene Tests, 0 Fehler.
-- `js` (`/tmp/t39-gate-js.log`, `EXIT=0`): 720/720 Tests, `export-preview-runtime` mit 24 Szenarien und `overlay-test-inventory` mit **92 alten Fällen und 92 zugeordneten Zeilen** auf dem korrigierten Stand.
+- `js` (`/tmp/t39-gate-js.log`, `EXIT=0`): 720/720 Tests, `export-preview-runtime` mit 24 Szenarien und `overlay-test-inventory` mit **92 alten Fällen und 92 zugeordneten Zeilen** auf dem korrigierten Stand. Nach Runde 3 sind es 94 Fälle und 94 Zeilen.
+
+### Korrekturen nach Review-Runde 3
+
+Advisor (Opus), `accept-documented` (R3-Befund 3): Sind Antwort und abgelaufene Frist zugleich bereit, entscheidet die Lesereihenfolge des Readers. Beide Zweige entfernen die ID unter demselben Lock, daher genau ein Ergebnis je ID in Leitungsreihenfolge. Bei voller Event-Queue sieht der Reader nicht, wann eine gepufferte Antwort eintraf; eine Regel „Fristzeitpunkt gewinnt“ würde rechtzeitige, nur spät gelesene Antworten zu Timeouts machen. Beide Ausgänge sind behandelt (Timeout → Retry, späte Antwort folgenlos); das JS kennt keine Frist; der Fall setzt ≥ 5 s Verbraucherstau voraus.
+
+- Befund 1: die Vorschau pinnt ihren Ursprung und öffnet das Fenster in der aufgezeichneten Client-Größe. Der Harness setzt den Ursprung nicht mehr selbst.
+- Befund 2: die zwei Datenverträge aus `runtime-contract.spec.js` stehen in der Tabelle. Die rote Route hat dieselbe volle Form und dieselbe Kopientrennung wie die blaue. Die Zählung ist 94/94.
+- Befund 4: der Pickrate-Test prüft zusätzlich, dass Label und Wert innerhalb des gemalten Clips liegen.
+- Befund 5: `tokio` `test-util` hängt nur noch an der Dev-Abhängigkeit von `companion-ipc`.
 - `live` (`/tmp/t39-gate-live.log`): HMR grün; Playwright **195/205**, `EXIT=1`, keine Fehler außerhalb der dokumentierten Baseline. Sieben fehlende Linux-Baselines (`champ-detail:63`, `preview:15/267/365/443/456`, `settings-previews:29` bei 1080); Timeouts in `settings-previews:29` bei 1568 und `:315`; bekannte verspätete Ausblendung der Augment-Platten in `preview:621`. Die sieben neu erzeugten ungetrackten Screenshots wurden entfernt.
 
 ### Review-Runde 1

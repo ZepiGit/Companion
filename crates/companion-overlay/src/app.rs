@@ -1107,6 +1107,17 @@ impl eframe::App for OverlayApp {
                 std::process::exit(2);
             });
         }
+        // The preview has no real game window. Pin its origin so the minimap
+        // layers use the same (0, 0) the browser mock uses. The live overlay
+        // keeps the position the host reports.
+        if self.opaque {
+            let size = ui.ctx().content_rect().size();
+            ui.ctx().input_mut(|input| {
+                if let Some(viewport) = input.raw.viewports.get_mut(&egui::ViewportId::ROOT) {
+                    viewport.inner_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+                }
+            });
+        }
         self.painted.clear();
         // The window as this frame sees it, and what the jungler's timers and
         // its fade owe the moment: the page renders when its origin is read

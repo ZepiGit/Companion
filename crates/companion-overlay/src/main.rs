@@ -189,7 +189,9 @@ fn main() -> eframe::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: if opaque {
-            preview_builder(OVERLAY_TITLE)
+            preview_builder(OVERLAY_TITLE).with_inner_size(preview_window_size(
+                args.preview.as_deref().unwrap_or_default(),
+            ))
         } else {
             overlay_builder(OVERLAY_TITLE)
         },
@@ -750,10 +752,45 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
 
 /// Preview window: normal, opaque, not click-through. The live overlay keeps
 /// the hardening; the preview has to be readable on its own.
+/// The largest recorded `hud.gameClientRectPx` of `scenario`, else 1920×1080.
+/// The window stays resizable; a smaller screen maximises it.
+fn preview_window_size(scenario: &str) -> egui::Vec2 {
+    let dir = preview::fixtures_dir(
+        None,
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-core/tests/fixtures/scenarios")
+            .as_path(),
+    );
+    let fallback = egui::vec2(1920.0, 1080.0);
+    let Ok(runtime) = preview::PreviewRuntime::load(&dir) else {
+        return fallback;
+    };
+    let Some(events) = runtime.scenario(scenario).map(|scenario| scenario.events()) else {
+        return fallback;
+    };
+    let mut largest = fallback;
+    let mut area = 1920.0 * 1080.0;
+    for event in events {
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload.get()) else {
+            continue;
+        };
+        let Some(rect) = payload.pointer("/hud/gameClientRectPx") else {
+            continue;
+        };
+        let (Some(width), Some(height)) = (rect["width"].as_f64(), rect["height"].as_f64()) else {
+            continue;
+        };
+        if width * height > area {
+            area = width * height;
+            largest = egui::vec2(width as f32, height as f32);
+        }
+    }
+    largest
+}
+
 fn preview_builder(title: &str) -> egui::ViewportBuilder {
     egui::ViewportBuilder::default()
         .with_title(format!("{title} (preview)"))
-        .with_inner_size(egui::vec2(1280.0, 720.0))
         .with_decorations(true)
         .with_resizable(true)
         .with_transparent(false)

@@ -298,10 +298,13 @@ where
     }
 
     /// Sends the request reserved as `id`. Its response arrives in the event
-    /// stream, in order, or the same stream reports [`SessionError::Timeout`]
-    /// once [`INVOKE_TIMEOUT`] passes with the connection still open. A
-    /// request that cannot be written leaves the framing broken, so the
-    /// session ends with the reason, and the stream ends with it.
+    /// stream, in order. The reader decides between that response and
+    /// [`SessionError::Timeout`]: both branches remove `id` under the same
+    /// lock, so the id has exactly one outcome. Under backpressure a buffered
+    /// answer can still win, because the reader cannot see when it arrived
+    /// while the event queue is full. A request that cannot be written leaves
+    /// the framing broken, so the session ends with the reason, and the stream
+    /// ends with it.
     pub async fn send_ordered(&self, id: u64, cmd: impl Into<String>, args: Value) {
         if self.shared.closed_rx.borrow().is_some() {
             return;

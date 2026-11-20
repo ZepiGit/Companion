@@ -47,7 +47,9 @@ selbst. Das native Overlay (`companion-overlay.exe`, egui) zeichnet dieselben
 Panels in einem eigenen Programm: Next Buy, Skill-Reihenfolge, Item-Wert,
 Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker, Inhibitoren, Heilrelikte,
 Kalibrierwerkzeug), Jungle-Route, Gegner-Jungler mit Heatmap und Sprachansagen,
-Augment-Badges und den Ladebildschirm.
+Augment-Badges und den Ladebildschirm. Die Vorschau pinnt den Fensterursprung
+auf (0, 0) und öffnet in der aufgezeichneten Client-Größe; auf einem kleineren
+Bildschirm maximiert oder vollflächig anzeigen.
 
 **Aktivierung.** Den Storage-Key `overlayRenderer_v1` auf `native` setzen (in der
 neuen Oberfläche: Einstellungen → Overlay → „Natives Overlay") oder die

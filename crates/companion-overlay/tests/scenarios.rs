@@ -99,28 +99,6 @@ fn built_from(
         .with_step_dt(0.05)
         .build_eframe(move |cc| {
             install_test_fonts(&cc.egui_ctx);
-            // The builder's RawInput never carries inner_rect, and the harness
-            // copies that input into InputState before the app runs. The page
-            // reads the window origin from InputState.raw (`minimap::origin_of`),
-            // so the first frame would see no window. This callback runs on the
-            // root Ui before the app, which is the first moment the frame's
-            // input exists.
-            cc.egui_ctx.on_begin_pass(
-                "preview viewport origin",
-                Arc::new(move |ui| {
-                    ui.ctx().input_mut(|input| {
-                        input
-                            .raw
-                            .viewports
-                            .get_mut(&egui::ViewportId::ROOT)
-                            .expect("root viewport")
-                            .inner_rect = Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(size.0, size.1),
-                        ));
-                    });
-                }),
-            );
             app
         });
     (harness, clock)
@@ -376,15 +354,25 @@ fn the_preview_answers_routes_like_the_mock() {
         })
     );
     let red = runtime.jungle_route("LeeSin", Side::Red);
-    assert_eq!(red["status"], "ok");
     assert_eq!(
-        red["steps"]
-            .as_array()
-            .expect("steps")
-            .iter()
-            .map(|step| step["campId"].as_u64().expect("camp"))
-            .collect::<Vec<_>>(),
-        [10, 9, 14]
+        red,
+        serde_json::json!({
+            "status": "ok",
+            "source": "blitz-junglePaths",
+            "fetchedAtUnixMs": 1_792_108_800_000_u64,
+            "steps": [
+                { "campId": 10, "expectedTime": 105 },
+                { "campId": 9, "expectedTime": 119 },
+                { "campId": 14, "expectedTime": 152 }
+            ]
+        })
+    );
+    let mut red_copy = red.clone();
+    red_copy["steps"][0]["campId"] = serde_json::json!(999);
+    assert_eq!(
+        runtime.jungle_route("LeeSin", Side::Red)["steps"][0]["campId"],
+        10,
+        "the red answer is its own copy"
     );
     for champion in ["leesin", "Lee Sin", "Lee-Sin", "", &"A".repeat(65), "Diana"] {
         assert_eq!(

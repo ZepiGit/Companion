@@ -43,6 +43,14 @@ const NODE_FILES = [
   "overlay-w2-contracts.test.mjs",
 ];
 const OVERLAY_PAGE = /\b(?:overlay|loadscreen)\.html\b/;
+// These two do not open a page. They still pin the payloads and commands the
+// overlay consumes, so a missing title fails the check instead of dropping them.
+const OVERLAY_CONTRACTS = {
+  "runtime-contract.spec.js": [
+    "all catalog live/loading fixtures and standalone payloads retain the complete producer shape",
+    "browser and standalone execute the same relic, route and idle selection contracts",
+  ],
+};
 
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -140,7 +148,8 @@ function inventory() {
     if (ofFile.length === 0) throw new Error(`playwright listed no case of ${name}`);
     const source = readFileSync(join(ROOT, "tests", "preview", name), "utf8");
     for (const entry of ofFile) {
-      if (MIXED_SPECS.includes(name) && !opensOverlayPage(source, entry.line)) continue;
+      const contracted = (OVERLAY_CONTRACTS[name] ?? []).includes(entry.title);
+      if (MIXED_SPECS.includes(name) && !opensOverlayPage(source, entry.line) && !contracted) continue;
       cases.push({ file: `tests/preview/${name}`, title: entry.title });
     }
   }

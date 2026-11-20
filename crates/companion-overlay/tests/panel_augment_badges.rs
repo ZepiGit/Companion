@@ -2145,18 +2145,22 @@ struct Painted {
     size: egui::Vec2,
     elided: bool,
     font: f32,
+    /// The clip the row was painted under. A value that fits its own galley
+    /// can still be cut by a narrower row clip.
+    clip: egui::Rect,
 }
 
 fn texts_inside(shapes: &[(egui::Rect, egui::Shape)], plate: egui::Rect) -> Vec<Painted> {
     shapes
         .iter()
-        .filter_map(|(_, shape)| match shape {
+        .filter_map(|(clip, shape)| match shape {
             egui::Shape::Text(text) if plate.contains(text.pos) => Some(Painted {
                 text: text.galley.text().to_owned(),
                 pos: text.pos,
                 size: text.galley.size(),
                 elided: text.galley.elided,
                 font: text.galley.job.sections[0].format.font_id.size,
+                clip: *clip,
             }),
             _ => None,
         })
@@ -2671,6 +2675,11 @@ fn arena_pick_rate_fits(surface: Surface) {
             assert!(
                 row.pos.x + row.size.x <= copy_right + 0.5,
                 "{language} slot {slot}: {row:?} leaves the copy block at {copy_right}"
+            );
+            assert!(
+                row.clip.left() <= row.pos.x + 0.5
+                    && row.pos.x + row.size.x <= row.clip.right() + 0.5,
+                "{language} slot {slot}: {row:?} leaves its clip"
             );
         }
     }
