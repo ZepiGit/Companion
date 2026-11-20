@@ -229,6 +229,9 @@ fn save_recommendation_as_build(state: &AppState, rec: &Value, core: &Value) {
     edit_in_builds_tab(state, outcome.champion);
     log_info(&outcome.log_line());
     show_toast(lang, "builds.savedToast");
+    // `updateGoldTarget(lastGold)` before the tab changes, so the card shows
+    // the build just stored instead of waiting for the next live tick.
+    state.board.refresh_gold(state);
     state.switch_tab(TabId::Builds);
 }
 

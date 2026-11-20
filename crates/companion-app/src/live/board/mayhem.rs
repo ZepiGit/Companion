@@ -19,7 +19,7 @@ pub fn MayhemCard(hidden: bool, view: MayhemView, lang: Lang) -> Element {
             }
             p { class: "settings-hint", "data-i18n": "live.augments.offer", {i18n_ctx::tr(lang, "live.augments.offer").as_ref()} }
             div { id: "live-mayhem-list", class: "mayhem-list",
-                Remount { epoch: view.renders,
+                Remount { epoch: view.rows_epoch,
                     for row in view.rows.clone() {
                         match row {
                             MayhemRow::Hint(text) => rsx! { p { class: "settings-hint", "{text}" } },

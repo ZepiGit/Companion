@@ -82,8 +82,8 @@ pub fn BoardView(
                 dashboard: dashboard.clone(),
                 panel: panel.clone(),
                 matchups: matchups.clone(),
-                next: next.clone(),
-                hosts: hosts.clone(),
+                next: if id == "live-card" { next.clone() } else { NextBuyView::default() },
+                hosts: if id == "live-card" { hosts.clone() } else { Hosts::default() },
                 lang,
                 on_action,
             }

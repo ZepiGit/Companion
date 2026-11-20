@@ -39,6 +39,9 @@ pub enum MayhemRow {
 pub struct MayhemView {
     pub mode: String,
     pub rows: Vec<MayhemRow>,
+    /// Remount key for `#live-mayhem-list`. A pass that rebuilds the same
+    /// rows must not close an open source disclosure.
+    pub rows_epoch: u64,
     /// How often the list was built anew.
     pub renders: u64,
 }
@@ -48,6 +51,7 @@ impl Default for MayhemView {
         Self {
             mode: "\u{2013}".to_owned(),
             rows: Vec::new(),
+            rows_epoch: 0,
             renders: 0,
         }
     }
@@ -145,6 +149,7 @@ pub fn picked(view: &mut MayhemView, picks: &Value, observed: Option<i64>, lang:
     .chain(labels.into_iter().map(MayhemRow::Picked))
     .collect();
     view.renders += 1;
+    view.rows_epoch += 1;
     Shown::Visible
 }
 
@@ -268,8 +273,12 @@ pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Sh
         base: t("overlay.augments.baseTier", input.lang).into_owned(),
         rating,
     });
+    let same_rows = view.rows == rows;
     view.rows = rows;
     view.renders += 1;
+    if !same_rows {
+        view.rows_epoch += 1;
+    }
     Shown::Visible
 }
 

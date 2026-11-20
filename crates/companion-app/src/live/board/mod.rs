@@ -159,18 +159,17 @@ fn session_paint(session: &DraftSession, lang: Lang) -> SessionPaint {
         board: session.view(lang),
         banner: session.banner().clone(),
         icon: session.banner_icon(),
-        epochs: session.banner_epochs(),
     }
 }
 
-/// The draft board and the topbar banner one tick paints. The icon epoch is
-/// part of it: a failed portrait retries only when a reader wakes.
+/// The draft board and the topbar banner one tick paints. The refresh
+/// counters stay out: every snapshot refreshes the banner, and a tick that
+/// paints the same chips must not wake the draft host.
 #[derive(PartialEq)]
 struct SessionPaint {
     board: companion_core::draft_board::view::BoardView,
     banner: companion_core::draft_board::banner::BannerView,
     icon: Option<i64>,
-    epochs: (u64, u64),
 }
 
 impl LiveBoardHandle {
@@ -312,6 +311,14 @@ impl LiveBoardHandle {
     /// subscribes, the stored layout applies.
     pub fn setup(&self, state: &AppState) {
         self.call(state, |board, store, _, env| board.setup(store, env));
+    }
+
+    /// `updateGoldTarget(lastGold)` after a build was stored.
+    pub fn refresh_gold(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.refresh_gold(store, session, env);
+            Outcome::default()
+        });
     }
 
     /// The `live` event: the whole listener over the session and the board.

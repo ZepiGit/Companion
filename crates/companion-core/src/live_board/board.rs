@@ -137,7 +137,7 @@ pub struct MatchupsCard {
 }
 
 /// The hidden runtime hosts of the next-buy card.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Hosts {
     pub champ: String,
     pub time: String,
@@ -558,6 +558,11 @@ impl LiveBoard {
     }
 
     // ---- the next buy -------------------------------------------------------------------
+
+    /// `updateGoldTarget(lastGold)` after a stored build replaces the target.
+    pub fn refresh_gold(&mut self, store: &PrefStore, session: &DraftSession, env: &Env) {
+        self.update_gold(store, session, env);
+    }
 
     /// `updateGoldTarget(lastGold)`.
     fn update_gold(&mut self, store: &PrefStore, session: &DraftSession, env: &Env) {
@@ -1043,15 +1048,16 @@ pub fn live_event(
 struct TickStamp {
     hosts: Hosts,
     owned: Vec<i64>,
-    last_gold: f64,
+    shown_gold: String,
     empty_hidden: bool,
     board_hidden: bool,
     hidden: [bool; TICK_CARDS.len()],
-    panel: PanelView,
+    panel_paint: String,
     matchup: Option<MatchupsView>,
     matchup_sig: Option<String>,
-    next: NextBuyView,
-    mayhem: MayhemView,
+    next_paint: String,
+    mayhem_mode: String,
+    mayhem_rows: Vec<crate::live_board::MayhemRow>,
 }
 
 const TICK_CARDS: [&str; 7] = [
@@ -1069,72 +1075,79 @@ impl TickStamp {
         Self {
             hosts: board.hosts.clone(),
             owned: board.owned.clone(),
-            last_gold: board.last_gold,
+            shown_gold: shown_gold(board.last_gold),
             empty_hidden: board.empty_hidden,
             board_hidden: board.dashboard.board_hidden,
             hidden: TICK_CARDS.map(|id| board.dashboard.is_hidden(id)),
-            panel: board.panel.clone(),
+            panel_paint: panel_paint(&board.panel),
             matchup: board.matchups.view.clone(),
             matchup_sig: board.matchups.sig.clone(),
-            next: board.next.clone(),
-            mayhem: board.mayhem.clone(),
+            next_paint: next_paint(&board.next),
+            mayhem_mode: board.mayhem.mode.clone(),
+            mayhem_rows: board.mayhem.rows.clone(),
         }
     }
 
     fn same(&self, board: &LiveBoard) -> bool {
         self.hosts == board.hosts
             && self.owned == board.owned
-            && self.last_gold == board.last_gold
+            && self.shown_gold == shown_gold(board.last_gold)
             && self.empty_hidden == board.empty_hidden
             && self.board_hidden == board.dashboard.board_hidden
             && self.hidden == TICK_CARDS.map(|id| board.dashboard.is_hidden(id))
             && self.matchup == board.matchups.view
             && self.matchup_sig == board.matchups.sig
-            && same_panel(&self.panel, &board.panel)
-            && same_next(&self.next, &board.next)
-            && same_mayhem(&self.mayhem, &board.mayhem)
+            && self.panel_paint == panel_paint(&board.panel)
+            && self.next_paint == next_paint(&board.next)
+            && self.mayhem_mode == board.mayhem.mode
+            && self.mayhem_rows == board.mayhem.rows
     }
 }
 
-fn same_panel(left: &PanelView, right: &PanelView) -> bool {
-    left.live_source == right.live_source
-        && left.source == right.source
-        && left.meta == right.meta
-        && left.runes == right.runes
-        && left.skills == right.skills
-        && left.spells == right.spells
-        && left.power_meta == right.power_meta
-        && left.power == right.power
-        && left.items == right.items
-        && left.variants_hidden == right.variants_hidden
-        && left.variants == right.variants
-        && left.notes == right.notes
-        && left.save_hidden == right.save_hidden
-        && left.rec == right.rec
-        && left.champion == right.champion
+/// `900.1` and `900.2` both paint `900 G`. The raw value stays on the board.
+fn shown_gold(gold: f64) -> String {
+    crate::format::js_number_string(if gold.is_nan() { 0.0 } else { gold.floor() })
 }
 
-fn same_next(left: &NextBuyView, right: &NextBuyView) -> bool {
-    // `renders`, `icon_sets` and the two epochs count passes and remounts.
-    // A pass that paints the same rows leaves them alone.
-    left.row_hidden == right.row_hidden
-        && left.components_hidden == right.components_hidden
-        && left.then_hidden == right.then_hidden
-        && left.name == right.name
-        && left.total == right.total
-        && left.gold == right.gold
-        && left.progress == right.progress
-        && left.track == right.track
-        && left.icon == right.icon
-        && left.icon_alt == right.icon_alt
-        && left.tag == right.tag
-        && left.components == right.components
-        && left.held == right.held
-        && left.then == right.then
+fn panel_paint(panel: &PanelView) -> String {
+    format!(
+        "{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}",
+        panel.live_source,
+        panel.meta,
+        panel.power_meta,
+        panel.source,
+        panel.runes,
+        panel.skills,
+        panel.spells.len(),
+        panel.power,
+        panel.items,
+        panel.variants_hidden,
+        panel.variants,
+        panel.notes,
+        panel.save_hidden,
+        panel.rec.as_ref().map(|rec| rec.get("id").cloned()),
+        panel.champion,
+    )
 }
 
-fn same_mayhem(left: &MayhemView, right: &MayhemView) -> bool {
-    left.mode == right.mode && left.rows == right.rows
+fn next_paint(view: &NextBuyView) -> String {
+    format!(
+        "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{}\u{1f}{:?}",
+        view.row_hidden,
+        view.components_hidden,
+        view.then_hidden,
+        view.name,
+        view.total,
+        view.gold,
+        view.progress,
+        view.track,
+        view.icon,
+        view.icon_alt,
+        view.tag,
+        view.components,
+        view.held,
+        view.then,
+    )
 }
 
 #[cfg(test)]
@@ -1216,5 +1229,24 @@ mod tests {
         });
         let third = live_event(&mut session, &mut board, &mut store, &moved, &draft, &env);
         assert!(third.board_changed, "gold and the clock paint again");
+    }
+
+    #[test]
+    fn a_fraction_below_the_next_gold_paints_the_same_hosts() {
+        let assets = Assets::default();
+        let (draft, env) = bare(&assets);
+        let mut session = DraftSession::new();
+        let mut board = LiveBoard::new();
+        let mut store = PrefStore::with_snapshot("main", std::iter::empty::<(&str, &str)>());
+        let first =
+            json!({"inGame": true, "champion": "Ahri", "gold": 900.1, "gameTime": 10, "items": []});
+        assert!(
+            live_event(&mut session, &mut board, &mut store, &first, &draft, &env).board_changed
+        );
+        let second =
+            json!({"inGame": true, "champion": "Ahri", "gold": 900.2, "gameTime": 10, "items": []});
+        let again = live_event(&mut session, &mut board, &mut store, &second, &draft, &env);
+        assert!(!again.board_changed, "900.1 and 900.2 both paint 900 G");
+        assert!((board.last_gold - 900.2).abs() < f64::EPSILON);
     }
 }
