@@ -33,7 +33,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
-use companion_core::builds_model::item_db_from_catalog;
 use companion_core::champs_model::{rec_region, rec_tier, MetaStart};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
@@ -124,16 +123,9 @@ pub fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
 
 /// The item table with the shop rules, built from the loaded rows.
 pub fn item_db(state: &AppState) -> Option<ItemDb> {
-    let loaded = state.data.static_data.state.peek();
-    let CatalogState::Ready(meta) = &loaded.meta else {
-        return None;
-    };
-    let slugs = meta
-        .champions
-        .iter()
-        .map(|(id, champ)| (*id, champ.slug.clone()))
-        .collect();
-    item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs).ok()
+    // Same source as Builds: the installed table patch, not the patch most
+    // retained rows happen to name.
+    crate::builds::item_db_of(&state.data.static_data.state.peek())
 }
 
 /// Runs `apply` with the page inputs of this moment: the catalogs, the

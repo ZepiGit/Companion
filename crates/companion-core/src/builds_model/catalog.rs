@@ -20,7 +20,7 @@ const FINISHED_BOOTS_GOLD: i64 = 900;
 /// The item table of a `get_item_db` response. `version` is the latest asset
 /// version (it stamps narrow rows); `champion_slugs` lets champion-bound
 /// items resolve. Rows without a name are skipped; no usable row is an error.
-/// The installed patch is the one of the first row; see
+/// Without an installed patch, the patch most rows name judges; see
 /// [`item_db_from_catalog_at`].
 pub fn item_db_from_catalog(
     rows: &Value,
@@ -37,7 +37,7 @@ pub fn item_db_from_catalog(
 /// (ui/shared.js:700-701), and only the rows of that patch are found by name
 /// (`this.nameIndex = next.nameIndex`). A narrow row names its own patch when
 /// it carries `assetVersion`. Without `item_version` the patch most rows name
-/// is the installed one.
+/// is the fallback, not an installed patch.
 pub fn item_db_from_catalog_at(
     rows: &Value,
     version: &str,

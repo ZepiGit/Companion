@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use companion_core::assets_url::{ChampionAsset, StaticMeta};
 use companion_core::item_status::ManifestNews;
 use companion_core::items::{ItemDb, Purpose, DEFAULT_SEARCH_LIMIT};
+use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::{item_context_of, item_db_of, item_version};
@@ -133,6 +134,98 @@ fn a_historic_row_that_sorts_first_does_not_pin_the_rules_to_its_patch() {
 
     // The champion page's context reads the same patch.
     assert_eq!(asset_version_of(&loaded).as_deref(), Some(NEW));
+}
+
+/// The current row alone. The held table's other rows stay, so they
+/// outnumber it.
+fn one_current_row() -> Value {
+    let mut rows = rows(NEW, false);
+    let table = rows.as_object_mut().expect("a table");
+    let current = table.remove(&CURRENT.to_string()).expect("the current row");
+    table.clear();
+    table.insert(CURRENT.to_string(), current);
+    rows
+}
+
+/// Signals need a runtime. A panic inside the component is carried out.
+fn in_runtime(check: impl Fn() + Clone + 'static) {
+    let outcome = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = outcome.clone();
+    let mut dom = VirtualDom::new_with_props(
+        move |_| {
+            *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                &check,
+            )));
+            rsx! {}
+        },
+        (),
+    );
+    dom.rebuild_in_place();
+    let outcome = outcome.borrow_mut().take();
+    match outcome {
+        Some(Ok(())) => {}
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        None => panic!("the check never ran"),
+    }
+}
+
+#[test]
+fn the_detail_constructor_judges_with_the_installed_patch() {
+    in_runtime(|| {
+        // The held table is entirely the old patch, plus the historic id.
+        // One current row then replaces only its own id, so the old rows
+        // stay and outnumber it. A complete table stands for VERSION_TTL_MS.
+        let mut loaded = StaticDataState::knowing_manifest(OLD, 0);
+        let first = loaded
+            .request_items("en_US", 0)
+            .expect("the old table loads");
+        assert!(loaded.apply_items(first, item_reply_of(Ok(envelope(rows(OLD, true), OLD))), 1));
+        // The manifest moved, so the old table is no longer the asked key
+        // and the narrow load of the new patch starts at once.
+        loaded.manifest_told(news(NEW), 2);
+        let second = loaded
+            .request_items("en_US", 3)
+            .expect("the narrow table loads");
+        assert!(loaded.apply_items(
+            second,
+            item_reply_of(Ok(envelope(one_current_row(), NEW))),
+            4
+        ));
+        loaded.meta = CatalogState::Ready(StaticMeta {
+            version: NEW.to_owned(),
+            champions: BTreeMap::from([(
+                131,
+                ChampionAsset {
+                    slug: "Diana".to_owned(),
+                    name: "Diana".to_owned(),
+                    title: String::new(),
+                    abilities: BTreeMap::new(),
+                },
+            )]),
+            runes: BTreeMap::new(),
+            spells: BTreeMap::new(),
+            rune_trees: None,
+        });
+        let rows = loaded.item_rows.as_ref().expect("rows");
+        let table = rows.as_object().expect("a table");
+        let old = table
+            .values()
+            .filter(|row| row["assetVersion"] == OLD)
+            .count();
+        assert!(
+            old + 1 == table.len() && old > 1,
+            "historic rows are the majority, got {old} of {}",
+            table.len()
+        );
+        let mut state = crate::state::AppState::new();
+        state.data.static_data.state.set(loaded);
+        let db = crate::champs::detail::item_db(&state).expect("the detail table");
+        let version = item_version(Some(&db));
+        assert_eq!(version.as_deref(), Some(NEW), "the installed patch");
+        let context = item_context_of(Mode::Rift, version, Some(131));
+        assert!(db.item_allowed(CURRENT, &context, Purpose::Shop));
+        assert!(!db.item_allowed(HISTORIC, &context, Purpose::Shop));
+    });
 }
 
 #[test]
