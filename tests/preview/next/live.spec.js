@@ -244,3 +244,17 @@ test("save as build stores the live recommendation's first core for the active c
     })
     .toEqual({ active: 1, items: saved });
 });
+
+test("saving without a favorite points the next buy at the stored build before the next tick", async ({ page }) => {
+  await openBoard(page, "ingame-jinx");
+  const raw = await stored(page, "builds_v2");
+  const data = JSON.parse(raw);
+  for (const build of data.perChamp["222"].builds) delete build.fav;
+  await emit(page, "app-storage-changed", { key: "builds_v2", value: JSON.stringify(data), sourceId: "backend" });
+  await expect.poll(() => stored(page, "builds_v2")).toBe(JSON.stringify(data));
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.locator("#live-act-save").dispatchEvent("click");
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#live-build-tag")).toHaveText("★ Meta ADC");
+  await expect(page.locator("#next-name")).toHaveText("Doran's Blade");
+});

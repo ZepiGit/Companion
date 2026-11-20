@@ -214,7 +214,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     let previous_identity: Vec<_> = view
         .components
         .iter()
-        .map(|row| (row.affordable, row.img.clone(), row.name.clone()))
+        .map(|row| (row.img.clone(), row.name.clone()))
         .collect();
     view.components = component_gold_rows(db, target, input.owned, Some(gold), Some(context))
         .into_iter()
@@ -248,7 +248,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     let identity: Vec<_> = view
         .components
         .iter()
-        .map(|row| (row.affordable, row.img.clone(), row.name.clone()))
+        .map(|row| (row.img.clone(), row.name.clone()))
         .collect();
     if identity != previous_identity {
         view.components_epoch += 1;

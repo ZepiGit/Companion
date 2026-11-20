@@ -257,3 +257,85 @@ fn the_mayhem_card_takes_only_the_picks_of_the_game_it_observed() {
         assert_eq!(state.board.board.peek().mayhem.renders, 2);
     });
 }
+
+#[test]
+fn filled_rows_keep_their_epoch_across_an_identical_tick_and_a_gold_tick() {
+    with_state(&[(K::BUILDS_V2, builds())], |state| {
+        state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 500 }))));
+        let (components, then_epoch, affordable) = {
+            let board = state.board.board.peek();
+            assert!(
+                !board.next.components.is_empty(),
+                "the build fills the rows"
+            );
+            assert!(!board.next.then.is_empty(), "the build has a follow-up");
+            (
+                board.next.components_epoch,
+                board.next.then_epoch,
+                board
+                    .next
+                    .components
+                    .iter()
+                    .filter(|row| row.affordable)
+                    .count(),
+            )
+        };
+        state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 500 }))));
+        state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 3000 }))));
+        let board = state.board.board.peek();
+        assert_eq!(board.next.components_epoch, components);
+        assert_eq!(board.next.then_epoch, then_epoch);
+        assert!(
+            board
+                .next
+                .components
+                .iter()
+                .filter(|row| row.affordable)
+                .count()
+                > affordable,
+            "the gold crossed a price without remounting the rows"
+        );
+    });
+}
+
+#[test]
+fn an_identical_snapshot_does_not_wake_a_board_reader() {
+    let seen = Rc::new(std::cell::Cell::new(0u32));
+    let mark = seen.clone();
+    let held: Rc<RefCell<Option<AppState>>> = Rc::default();
+    let slot = held.clone();
+    let mut dom = VirtualDom::new_with_props(
+        move |_| {
+            let state = use_hook(AppState::new);
+            if slot.borrow().is_none() {
+                let mut prefs = state.prefs();
+                prefs.write().set_item(K::BUILDS_V2, &builds().to_string());
+                state.board.set_item_db(Some(item_db()));
+                state.board.setup(&state);
+                state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 500 }))));
+                *slot.borrow_mut() = Some(state.clone());
+            }
+            let _board = state.board.board.read();
+            mark.set(mark.get() + 1);
+            rsx! {}
+        },
+        (),
+    );
+    dom.rebuild_in_place();
+    dom.render_immediate_to_vec();
+    let mounted = seen.get();
+    let state = held.borrow().clone().expect("the state");
+    dom.in_runtime(|| {
+        state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 500 }))));
+    });
+    dom.render_immediate_to_vec();
+    assert_eq!(seen.get(), mounted, "an identical snapshot wakes nobody");
+    dom.in_runtime(|| {
+        state.apply_event(event(EventName::Live, &ahri(json!({ "gold": 800 }))));
+    });
+    dom.render_immediate_to_vec();
+    assert!(
+        seen.get() > mounted,
+        "a painted gold change wakes the reader"
+    );
+}

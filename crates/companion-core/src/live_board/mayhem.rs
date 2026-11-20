@@ -143,13 +143,17 @@ pub fn picked(view: &mut MayhemView, picks: &Value, observed: Option<i64>, lang:
     } else {
         t("mayhem.mode.aram", lang).into_owned()
     };
-    view.rows = std::iter::once(MayhemRow::Head(
+    let rows: Vec<MayhemRow> = std::iter::once(MayhemRow::Head(
         t("live.augments.picked", lang).into_owned(),
     ))
     .chain(labels.into_iter().map(MayhemRow::Picked))
     .collect();
+    let same = view.rows == rows;
+    view.rows = rows;
     view.renders += 1;
-    view.rows_epoch += 1;
+    if !same {
+        view.rows_epoch += 1;
+    }
     Shown::Visible
 }
 
@@ -298,5 +302,40 @@ fn number(value: Option<&Value>) -> f64 {
             }
         }
         Some(_) => f64::NAN,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Lang;
+
+    fn picks(name: &str) -> Value {
+        serde_json::json!({
+            "mode": "mayhem",
+            "gameId": 101,
+            "players": [{
+                "name": "Zeptarus",
+                "champion": "Ahri",
+                "championId": 103,
+                "local": true,
+                "ids": [1041],
+                "names": [name]
+            }]
+        })
+    }
+
+    #[test]
+    fn the_same_picks_do_not_advance_the_row_epoch() {
+        let mut view = MayhemView::default();
+        picked(&mut view, &picks("Game A"), Some(101), Lang::En);
+        let (epoch, rows) = (view.rows_epoch, view.rows.clone());
+        picked(&mut view, &picks("Game A"), Some(101), Lang::En);
+        assert_eq!(view.rows, rows);
+        assert_eq!(view.rows_epoch, epoch);
+        assert_eq!(view.renders, 2);
+        picked(&mut view, &picks("Game B"), Some(101), Lang::En);
+        assert_ne!(view.rows, rows);
+        assert_eq!(view.rows_epoch, epoch + 1);
     }
 }
