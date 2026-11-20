@@ -205,13 +205,23 @@
       "commands": [
         "get_item_db"
       ],
+      "args": [
+        "withStatus"
+      ]
+    },
+    {
+      "commands": [
+        "get_data_dragon_version"
+      ],
       "args": []
     },
     {
       "commands": [
         "get_static_meta"
       ],
-      "args": []
+      "args": [
+        "withStatus"
+      ]
     },
     {
       "commands": [

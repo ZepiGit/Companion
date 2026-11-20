@@ -18,14 +18,14 @@ use std::time::Duration;
 
 /// `src-tauri/src/main.rs` and `commands.rs` register this many commands; the
 /// enum, its `ALL` table and the dispatch must agree with it.
-const COMMAND_COUNT: usize = 62;
+const COMMAND_COUNT: usize = 63;
 
 /// Commands the empty-arguments run must not execute: they write `game.cfg`
 /// or reach the network, which a unit test has no business doing (the
 /// league-client rule and a machine without internet). They still go through
 /// the binding step (`every_command_binds_its_complete_valid_arguments`), and
 /// the compiler guarantees their dispatch arm exists.
-const NOT_EXECUTED: [CommandName; 7] = [
+const NOT_EXECUTED: [CommandName; 8] = [
     CommandName::SetBorderlessWindowed,
     CommandName::RestoreGameConfig,
     CommandName::CheckUpdate,
@@ -33,11 +33,12 @@ const NOT_EXECUTED: [CommandName; 7] = [
     CommandName::GetSeasonRanks,
     CommandName::GetItemDb,
     CommandName::GetStaticMeta,
+    CommandName::GetDataDragonVersion,
 ];
 
 /// Commands the UI may call with `{}`: no arguments, or only optional ones.
 /// Every other command must refuse an empty object as an argument error.
-const ACCEPTS_EMPTY_ARGUMENTS: [CommandName; 22] = [
+const ACCEPTS_EMPTY_ARGUMENTS: [CommandName; 23] = [
     CommandName::GetOverlayControl,
     CommandName::GetLoadscreenEnabled,
     CommandName::GetLoadscreenLiveEnabled,
@@ -60,6 +61,7 @@ const ACCEPTS_EMPTY_ARGUMENTS: [CommandName; 22] = [
     CommandName::GetCollection,
     CommandName::GetItemDb,
     CommandName::GetStaticMeta,
+    CommandName::GetDataDragonVersion,
 ];
 
 /// Commands only the preview mock knows (the Tauri app version it reports is
@@ -117,7 +119,8 @@ fn valid_args(cmd: CommandName) -> Value {
         | C::SyncMatchHistory
         | C::GetMayhemTiers
         | C::CheckUpdate
-        | C::ExportSettings => json!({}),
+        | C::ExportSettings
+        | C::GetDataDragonVersion => json!({}),
         C::SetOverlayControl | C::SetAugmentOverlayEnabled | C::SetRelicTrackerEnabled => {
             json!({ "enabled": true })
         }
@@ -197,7 +200,10 @@ fn valid_args(cmd: CommandName) -> Value {
         C::StorageSet => json!({ "key": "timers_v1", "value": "1", "sourceId": "main" }),
         C::StorageRemove => json!({ "key": "timers_v1", "sourceId": "main" }),
         C::ImportSettings => json!({ "jsonStr": "{}", "mode": "merge" }),
-        C::GetItemDb | C::GetStaticMeta => json!({ "locale": "de_DE" }),
+        C::GetItemDb | C::GetStaticMeta => json!({
+            "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": "16.19.1",
+            "fallbackVersion": "16.18.1"
+        }),
     }
 }
 

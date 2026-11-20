@@ -6,7 +6,7 @@ gilt der Code; korrigiere die Zeile im selben Commit.
 
 Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State`-Typen, die der Command liest.
 
-## 1. Commands (62)
+## 1. Commands (63)
 
 ### Overlay und Fenster
 
@@ -96,13 +96,28 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 | `storage_remove` | storage.rs:762 | sync | `key: String, source_id: String` | `Result<(), String>` | – |
 | `export_settings` | storage.rs:797 | sync | – | `Result<String, String>` | – |
 | `import_settings` | storage.rs:842 | sync | `json_str: String, mode: String` | `Result<Value, String>` | – |
-| `get_item_db` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon, CommunityDragon), Platte `cache/static/` |
-| `get_static_meta` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
+| `get_item_db` | commands.rs | async | `locale: Option<String>, with_status: Option<bool>, allow_fallback: Option<bool>, version: Option<String>, fallback_version: Option<String>` | `Result<Value, String>` | Netz (Data Dragon, CommunityDragon), Platte `cache/static/` |
+| `get_static_meta` | commands.rs | async | `locale: Option<String>, with_status: Option<bool>, allow_fallback: Option<bool>, version: Option<String>, fallback_version: Option<String>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
 | `get_image` | static_data_cmd.rs | async | `url: String` | `Result<String, String>` (Base64) | Netz, nur Allowlist-Hosts, Platte `cache/img/` |
+| `get_data_dragon_version` | commands.rs | async | — | `Result<Value, String>` (`{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}`; Fehler JSON wie bei `get_item_db`) | Netz (Data Dragon `versions.json`), Speicher (Manifest-Fenster) |
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
 `get_static_meta` trägt seit Ticket 72 additiv `runeTrees`: die `runesReforged.json` der Locale unverändert (Array von Bäumen, je `slots[].runes[]` in Dateireihenfolge; Felder `id`, `key`, `icon`, `name`, `shortDesc`, `longDesc`), neben dem flachen Index `runes`. Ein älteres Backend lässt den Schlüssel weg, der Preview-Mock schreibt ihn ohne Beschreibungen; ein Leser behandelt fehlend, `null` und Nicht-Liste gleich als „keine Bäume“ (kompaktes Runen-Board), ein Schreiber (`companion-ipc::StaticMetaPayload`) hält fehlend und `null` getrennt. Die alte JS-UI liest das Feld nicht.
+
+`get_item_db` und `get_static_meta` nehmen seit Ticket 67 additiv `withStatus: Option<bool>` (JSON `withStatus`). Ohne das Argument sind Antwort und Fehlertext Byte für Byte die von vorher; ein älterer Host ignoriert es. Mit `withStatus: true` trägt die Antwort den Ladezustand, den `LolData` kennt (Typen: `companion-ipc::payloads::catalog`, Fixtures aus dem echten Loader):
+
+- `get_item_db` antwortet mit einem Umschlag `{ items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, evidenceRecheckAfterMs, fallbackError?, retryAfterMs? }`: `items` ist die Tabelle von vorher, `version` der geladene Patch (`itemVersion`), `manifestVersion` der neueste Patch des Manifests, nach dem der Abruf fragte (`LolData.version`; bei `version ≠ manifestVersion` ist die Tabelle die des Vorgänger-Patches, also `stale`), `manifestStale` eine gescheiterte Manifest-Prüfung mit der letzten Liste, `manifestRecheckAfterMs` die Zeit bis zur nächsten Manifest-Prüfung des Hosts, `evidenceComplete` beide Teile der CommunityDragon-Evidenz brauchbar, `evidenceRecheckAfterMs` die Zeit bis zum Ende der Evidenzprüfung des Patches (eine Prüfung je Patch für alle Sprachen, `evidence.revalidateAt`; der Leser setzt seine nächste Prüfung darauf statt auf „jetzt + Fenster“), `fallbackError` der Grund des Vorgänger-Patches, `retryAfterMs` die Server-Wartezeit des neuesten Patches.
+- `get_static_meta` antwortet mit dem Objekt von vorher plus `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs` und bei einem Vorgänger-Patch `fallbackError`, `retryAfterMs` (`version` bleibt der Patch des Katalogs, `metaVersion`).
+- Ein gescheiterter Abruf bleibt ein Fehler (`Err(String)`, die Naht kennt nur Texte); sein Text ist ein JSON-Objekt `{ error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs? }`. `error` ist der Fehlertext von vorher, `manifestVersion` der angefragte Manifest-Patch oder `null`, wenn das Manifest selbst scheiterte. Ein Leser nimmt jeden anderen Text (älterer Host, Transport, Argumentfehler) als bloßen Fehler ohne Zustand.
+
+Leser lesen beide Formen: fehlt ein Feld, ist der Zustand unbekannt (die Evidenz der Tabelle entscheidet, Schlüssel ohne Patch), `null` bleibt `null` (`Field<T>`). Die alte JS-UI ruft die Commands nicht auf; der Preview-Mock beantwortet `withStatus` wie das Backend.
+
+Nur ein Kaltstart darf den Vorgänger-Patch übernehmen (`!this.itemVersion` / `!this.metaVersion`, ui/shared.js:354-355, 500-501). Dafür nehmen beide Commands additiv `allowFallback: Option<bool>`: fehlt es (ältere Leser, die alte JS-UI), versucht das Backend wie bisher nach einem Fehlschlag des neuesten Patches dessen Vorgänger; mit `allowFallback: false`, das App und Overlay senden, sobald sie einen Katalog halten, ist der Fehlschlag des neuesten Patches sofort die Antwort, ohne Vorgänger-Abruf davor (die 60-s-Sperre beginnt ohne Wartezeit). Die Leser (`companion_core::item_status::ItemLoads::installed`, `companion_core::meta_chain::MetaChain::complete_result`) werten einen Fallback bei schon gehaltenem Katalog als Fehlschlag des neuesten Patches mit `fallbackError` und `retryAfterMs`: der gehaltene Katalog bleibt (`stale`), der neueste Schlüssel ist für den Backoff bzw. die längere Server-Wartezeit gesperrt. Ein Kaltstart-Fallback der Meta wird unter seinem eigenen Patch gehalten und sperrt den neuesten Schlüssel ebenso; innerhalb der Sperre erfüllt er die Anfrage seiner Sprache, danach wird der neueste Patch erneut gefragt. Eine neue Item-Tabelle behält die Zeilen der alten, die ihr fehlen, mit deren Patch (`this.items = { ...this.items, ...next.items }`); die Regeln der neuen Tabelle verkaufen sie nie (Patch-Wächter, ui/shared.js:700-701).
+
+Der Manifest-Schritt ist eine eigene Naht (Ticket 67, Runde 4): `LolData.load()` und `loadMeta()` warten zuerst auf `loadVersion()` und bilden erst danach ihren Schlüssel, entscheiden „frisch / gesperrt / läuft schon“ und lesen den Kaltstart (`!this.itemVersion`, `!this.metaVersion`). App und Overlay fragen deshalb `get_data_dragon_version` (ein Aufruf für alle wartenden Anfragen, `_versionLoading`; im Fenster `manifestRecheckAfterMs` gar keiner), entscheiden die wartenden Anfragen in ihrer Startreihenfolge und rufen die Catalog-Commands dann mit additivem `version: Option<String>` (der Patch des Schlüssels) und `allowFallback`. Mit `version` lädt der Host genau diesen Patch, auch wenn sein Manifest inzwischen weiter ist oder scheitert; ohne `version` (ältere Leser, die alte JS-UI) wie bisher den neuesten des Manifests. Ein gescheiterter Manifest-Aufruf mit bekanntem Manifest antwortet dieses mit `manifestStale: true` (`loadVersion` gibt `this.version` zurück), ohne eines mit dem JSON-Fehlertext; die wartenden Anfragen scheitern dann mit dessen `error`. Seit Runde 5 nennt `get_data_dragon_version` additiv `manifestPrevious` (den ersten anderen gültigen Patch der Liste, `this.versions.find(c => c !== version)`, fehlt ohne einen), und die Catalog-Commands nehmen additiv `fallbackVersion`: eine kalte Ladung nennt damit den Vorgänger, den ihr Manifest-Aufruf nannte (ui/shared.js:354-356, 500-502). Mit `version` fragt der Host das Manifest nicht erneut: die Ladung nimmt genau `version` und höchstens `fallbackVersion` (bei `allowFallback` nicht `false`), ohne `fallbackVersion` keinen Vorgänger; was sie über das Manifest meldet, ist die Liste des Hosts, wie sie gerade steht, ohne Abruf. Ohne `version` bleibt alles wie vorher.
+
+Die Overlay-Pipe (`dispatch_overlay` in `src-tauri/src/main.rs`) bindet `locale`, `withStatus`, `allowFallback`, `version` und `fallbackVersion` der beiden Catalog-Commands über `companion_backend::command_args::catalog_args`, dieselbe typisierte Bindung wie der Tauri-Wrapper und das In-Process-Backend: ein falscher Typ ist derselbe Argumentfehler (`invalid args \`withStatus\` for command \`get_item_db\`: …`, Parameter in Deklarationsreihenfolge), nie ein still weggelassener Parameter.
 
 28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).
@@ -140,7 +155,7 @@ Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIO
   `get_jungle_route`, `get_relic_timers_snapshot`, `get_jungle_tracker_snapshot`,
   `set_jungle_tracker_config`, `get_augment_selection_snapshot`, `storage_initialize`,
   `storage_set`, `storage_remove`, `replay_runtime_snapshot`.
-- Neu (Ticket 25), weil das JS heute selbst per `fetch` lädt: `get_item_db`, `get_static_meta`, `get_image`.
+- Neu (Ticket 25), weil das JS heute selbst per `fetch` lädt: `get_item_db`, `get_static_meta`, `get_image`; dazu (Ticket 67) `get_data_dragon_version`, der Manifest-Schritt (`loadVersion`) vor jeder Katalog-Ladung.
 
 ## 4. Storage-Keys (55)
 

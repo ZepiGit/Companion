@@ -317,53 +317,9 @@ pub const REVALIDATE_BACKOFF: Duration = Duration::from_secs(60);
 /// stands.
 pub const VERSION_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// `LolData.itemStatus.state` (ui/shared.js:340, 379, 392), with `available`
-/// named `Ready`. A loaded table is `Ready` or `Partial`; `Stale` is a table
-/// that could not follow a later request, `Unavailable` is no table at all.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CatalogStatus {
-    Ready,
-    Partial,
-    Stale,
-    Unavailable,
-}
-
-impl CatalogStatus {
-    /// The status a freshly loaded table gets (ui/shared.js:379): `Ready`
-    /// when the optional evidence was complete, else `Partial`. The JS reads
-    /// that off the evidence it fetched (`plugin.length > 0` and a catalog row
-    /// of type `ItemData`); the `get_item_db` reply carries only the table, so
-    /// the evidence is read off what `normalizeItemData` leaves in it: the
-    /// plugin url on the items the plugin knows (`provenance.plugin`) and the
-    /// catalog url on the items the catalog verifies (`provenance.catalog`).
-    /// Evidence rows for no item of the table do not count here.
-    pub fn of_table(db: &ItemDb) -> Self {
-        let provenance = || db.items().values().map(|item| &item.provenance);
-        let plugin = provenance().any(|provenance| provenance.plugin.is_some());
-        let catalog = provenance().any(|provenance| provenance.catalog.is_some());
-        if plugin && catalog {
-            Self::Ready
-        } else {
-            Self::Partial
-        }
-    }
-
-    /// `needsEvidence` of the live tick (ui/overlay.js:753): every status but
-    /// `Ready` asks for the table again.
-    pub fn needs_evidence(self) -> bool {
-        self != Self::Ready
-    }
-
-    /// How long after the load the next check is due (`_itemNextCheck`,
-    /// ui/shared.js:380): the long wait for a complete table, the backoff for
-    /// every other one.
-    pub fn recheck_after(self) -> Duration {
-        match self {
-            Self::Ready => VERSION_TTL,
-            _ => REVALIDATE_BACKOFF,
-        }
-    }
-}
+/// `LolData.itemStatus.state`; the rules that set it live in
+/// [`crate::item_status`].
+pub use crate::item_status::CatalogStatus;
 
 /// `LolData.champs` reduced to what items read: champion id -> slug.
 fn champion_slugs(meta: &Value) -> BTreeMap<i64, String> {

@@ -1,27 +1,57 @@
 //! The static catalogs: `get_item_db` and `get_static_meta` at boot and on
-//! every language switch (`ui/main.js` `listen("locale")` →
-//! `LolData.setLocale`). Only the newest load's item response renders, and each
-//! chain shows the three states loading, error and ready
-//! (`itemStatus`/`metaStatus` of ui/shared.js). The meta chain follows
-//! `LolData.loadMeta` (`companion_core::meta_chain`) per language: a request
-//! for a language joins its running load, fails at once while the lock after
-//! a failure of that language is on, and starts a new load itself otherwise.
-//! A language switch and a surface that asks for the names are both such
-//! requests.
+//! every `locale` event (`ui/main.js` `listen("locale")` →
+//! `LolData.setLocale`), both asked with `withStatus` so the answers say what
+//! `LolData` knows next to the catalogs (`companion_ipc::payloads::catalog`).
+//!
+//! Every load runs two steps, as `load` and `loadMeta` do: the manifest
+//! (`get_data_dragon_version`, `await this.loadVersion()`), one call shared by
+//! every request that waits for it, then the catalog of the patch the key
+//! names (`version`, `allowFallback` only for a load begun without a catalog
+//! in use). `companion_core::catalog_loads` keeps the order: the requests that
+//! waited are decided in the order they started once the manifest answered.
+//!
+//! Each half follows its JS rule. The items follow `LolData.load`
+//! (`companion_core::item_status`): a fresh table of the language and patch
+//! answers the request, a failure blocks its key for a minute (or the
+//! server's wait), a table of the manifest's predecessor is `stale` and blocked
+//! like a failure, a load of the key on its way is joined, else a new load
+//! starts. The meta follows `LolData.loadMeta` (`companion_core::meta_chain`),
+//! keyed by the manifest patch and the language: a request joins the running
+//! load of its key, is met by the catalog of its key, fails at once while the
+//! lock after a failure of that key is on, and starts a new load otherwise. A
+//! language switch and a surface that asks for the names are both such
+//! requests. The manifest is the patch the app keys its requests with, and the
+//! newest patch for the URL builders and the rail icon.
+//!
+//! A catalog stays in use until a load installs another one, like
+//! `LolData.items` and `LolData.champs`: a running or failed load never takes
+//! the names or the items away. `Loading` and `Error` are what a chain shows
+//! before it ever held a catalog. Only a cold start takes the catalog of the
+//! manifest's predecessor (ui/shared.js:354-355, 500-501); with a catalog in
+//! use such an answer is a failure of the newest patch. A new item table keeps
+//! the rows of the old one it lacks, with the patch they came from
+//! (ui/shared.js:373-375).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use companion_core::assets_url::{parse_item_db, Assets, ItemEntry, StaticMeta};
+use companion_core::catalog_loads::{CatalogLoads, ItemStep, ManifestFailure, MetaStep};
 use companion_core::champs_model::MetaStart;
-use companion_core::meta_chain::{Applied, MetaAsk, MetaChain, MetaOpen};
+use companion_core::item_status::{
+    evidence_complete_of_rows, merge_item_rows, CatalogStatus, FailureReport, Installed, ItemAsk,
+    ItemReport, ManifestNews,
+};
+use companion_core::meta_chain::{Applied, MetaAsk, MetaKey, MetaOpen, MetaResult};
 use companion_core::prefs::keys as PrefKeys;
-use companion_core::sequence::LoadSequence;
 use companion_ipc::backend::Backend;
+use companion_ipc::payloads::catalog::{
+    load_args, manifest_answer_of, ItemDbPayload, MetaStatus, StaticLoadFailure,
+};
 use companion_ipc::CommandName;
 use dioxus::prelude::*;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::state::{AppBackend, AppState};
 
@@ -60,7 +90,8 @@ fn wall_clock_ms() -> u64 {
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
-/// One chain's state: loading, ready or failed.
+/// One chain's catalog: loading or failed before it ever held one, ready
+/// with the catalog in use from the first install on.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum CatalogState<T> {
     #[default]
@@ -69,13 +100,52 @@ pub enum CatalogState<T> {
     Error(String),
 }
 
+/// A `get_item_db` answer as the item half applies it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemReply {
+    /// The narrow rows the URL builders read.
+    pub table: BTreeMap<i64, ItemEntry>,
+    /// The full rows, for the tabs that apply the item rules.
+    pub rows: Value,
+    pub report: ItemReport,
+}
+
+/// A `get_static_meta` answer as the meta half applies it: the catalog or
+/// the failure, what the answer said about the manifest, and how the load
+/// ended (a predecessor's catalog names why the newest patch failed).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MetaReply {
+    pub result: Result<StaticMeta, LoadError>,
+    pub news: Option<ManifestNews>,
+    pub status: MetaStatus,
+}
+
+/// A failed load as a half applies it: the error text of before and what the
+/// host said about the manifest and the wait.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadError {
+    pub error: String,
+    pub report: FailureReport,
+}
+
+impl LoadError {
+    /// An error that says nothing more than its text.
+    pub fn plain(error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            report: FailureReport::default(),
+        }
+    }
+}
+
 /// The pure load state of both catalog chains — Dioxus-free, so the fake
 /// backend of the tests drives it without a runtime.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StaticDataState {
-    /// The load number of the item chain: only the newest load's response
-    /// renders.
-    seq: LoadSequence,
+    /// The manifest step and both halves (`LolData.version`, `load`,
+    /// `loadMeta`): the status of the item table in use, its next check, the
+    /// blocks and locks after failures, the loads on their way.
+    loads: CatalogLoads<String>,
     pub items: CatalogState<BTreeMap<i64, ItemEntry>>,
     pub meta: CatalogState<StaticMeta>,
     /// The `get_item_db` response behind `items`, as received. The narrow
@@ -87,19 +157,13 @@ pub struct StaticDataState {
     /// callback of the old UI (`LolData.load`, `setLocale`) redraws the builds
     /// manager; a meta load does not.
     pub items_loaded: u64,
-    /// The meta loads: the request of a language, what each load did, the lock
-    /// after a failure.
-    chain: MetaChain,
 }
 
-/// What a full load of both catalogs began.
+/// What a full load of both catalogs got (`setLocale`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Start {
-    /// The number the item response carries.
-    pub items: u64,
-    /// The meta half: a load of its own, a load already running for the
-    /// language, the catalog already held, or a failure inside its lock.
-    pub meta: MetaOpen,
+    pub items: ItemStep,
+    pub meta: MetaStep,
 }
 
 /// The state cell the load chain mutates: the signal in production, a
@@ -125,115 +189,360 @@ impl StateCell for RefCell<StaticDataState> {
 }
 
 impl StaticDataState {
-    /// Starts a full load for `locale` at `now_ms`: the item chain always
-    /// begins; the meta half is a request like `loadMeta()` makes (joined,
-    /// refused inside the lock after a failure of that language, or a load of
-    /// its own). A load of its own discards the held catalog, a refusal shows
-    /// its failure.
+    /// The state of a window whose manifest named `version` at `now_ms`
+    /// (previews and tests that start past the manifest step).
+    pub fn knowing_manifest(version: &str, now_ms: u64) -> Self {
+        let mut state = Self::default();
+        state.manifest_told(
+            ManifestNews {
+                version: Some(version.to_owned()),
+                stale: false,
+                recheck_after_ms: Some(companion_core::item_status::VERSION_TTL_MS),
+                previous: None,
+            },
+            now_ms,
+        );
+        state
+    }
+
+    /// The manifest told `news` at `now_ms` without a request that waits for
+    /// it: the call on its way, or a call of its own, is answered with it.
+    pub fn manifest_told(&mut self, news: ManifestNews, now_ms: u64) {
+        let call = match self.loads.manifest_call() {
+            Some(call) => call,
+            None => self.loads.call_manifest(),
+        };
+        self.loads.manifest_answered(call, Ok(news), now_ms);
+    }
+
+    /// `LolData.setLocale` for `locale` at `now_ms`: the item half asks like
+    /// `load()`, the meta half like `loadMeta()`, both after the manifest
+    /// step. Nothing held is dropped; a half that never held a catalog shows
+    /// its load or its failure.
     pub fn start(&mut self, locale: &str, now_ms: u64) -> Start {
-        self.items = CatalogState::Loading;
-        let items = self.seq.begin();
-        let meta = self.chain.request(locale, now_ms);
-        match &meta.start {
-            MetaStart::Loaded => {}
-            MetaStart::Chain(_) => self.meta = CatalogState::Loading,
-            MetaStart::Failed(error) => self.meta = CatalogState::Error(error.clone()),
-        }
+        let items = self.ask_items(locale, now_ms);
+        let meta = self.ask_meta(locale, now_ms);
         Start { items, meta }
     }
 
-    /// Applies a finished item-DB response. `false` = the response lost the
-    /// race against a newer load and is discarded.
-    pub fn apply_items(
-        &mut self,
-        seq: u64,
-        result: Result<BTreeMap<i64, ItemEntry>, String>,
-    ) -> bool {
-        if !self.seq.is_current(seq) {
-            return false;
-        }
-        if result.is_ok() {
-            self.items_loaded += 1;
-        }
-        self.items = result.map_or_else(CatalogState::Error, CatalogState::Ready);
-        true
+    /// `LolData.load()` for `locale` at `now_ms`: decided at once, failed, or
+    /// waiting for the manifest call.
+    pub fn ask_items(&mut self, locale: &str, now_ms: u64) -> ItemStep {
+        let step = self.loads.ask_items(locale.to_owned(), now_ms);
+        self.show_items(&step);
+        step
     }
 
-    /// Applies a finished meta response at `now_ms`. The completion is told to
-    /// the chain whatever happens to the content: a load of another language
-    /// than the requested one resolves without effect, a load of the requested
-    /// language delivers its own result and moves the lock. `true` when the
-    /// catalog state changed: a load of the requested language installs its
-    /// content (an older load never replaces a newer one's), and the newest
-    /// one that failed shows its failure unless a catalog of that language is
-    /// held.
+    /// `loadMeta()` for `locale` at `now_ms`: decided at once, or waiting for
+    /// the manifest call under an attempt the surface binds to.
+    pub fn ask_meta(&mut self, locale: &str, now_ms: u64) -> MetaStep {
+        let step = self.loads.ask_meta(locale, now_ms);
+        self.show_meta(&step.start());
+        step
+    }
+
+    /// `LolData.load()` for `locale` at `now_ms` with the manifest known: the
+    /// generation of the item load it begins, if any.
+    pub fn request_items(&mut self, locale: &str, now_ms: u64) -> Option<u64> {
+        match self.ask_items(locale, now_ms) {
+            ItemStep::Ready(ItemAsk::Begin(generation)) => Some(generation),
+            _ => None,
+        }
+    }
+
+    /// The manifest call `call` answered at `now_ms`: what it told is known,
+    /// and the requests that waited are decided (`take_items`, `take_meta`).
+    pub fn manifest_answered(
+        &mut self,
+        call: u64,
+        answer: Result<ManifestNews, ManifestFailure>,
+        now_ms: u64,
+    ) {
+        self.loads.manifest_answered(call, answer, now_ms);
+    }
+
+    /// The manifest call on its way, which a waiting request waits for.
+    pub fn manifest_call(&self) -> Option<u64> {
+        self.loads.manifest_call()
+    }
+
+    /// What became of the item request that waited under `number`.
+    pub fn take_items(&mut self, number: u64) -> Option<ItemStep> {
+        let step = self.loads.take_items(number)?;
+        self.show_items(&step);
+        Some(step)
+    }
+
+    /// The load the meta attempt that waited began, if any; the surface
+    /// bound to the attempt reads its outcome.
+    pub fn take_meta(&mut self, attempt: u64) -> Option<Option<u64>> {
+        let began = self.loads.take_meta(attempt)?;
+        let start = match (began, self.loads.meta().outcome(attempt)) {
+            (Some(load), _) => MetaStart::Chain(load),
+            (None, Some(Ok(()))) => MetaStart::Loaded,
+            (None, Some(Err(error))) => MetaStart::Failed(error),
+            (None, None) => MetaStart::Chain(attempt),
+        };
+        self.show_meta(&start);
+        Some(began)
+    }
+
+    /// The patch the item load `generation` asks for and whether it may take
+    /// the predecessor, while it is on its way.
+    pub fn item_load(&self, generation: u64) -> Option<(Option<String>, bool)> {
+        self.loads
+            .items()
+            .load_of(generation)
+            .map(|(version, cold)| (version.map(str::to_owned), cold))
+    }
+
+    /// The predecessor the cold item load `generation` takes, fixed when it
+    /// began.
+    pub fn item_fallback(&self, generation: u64) -> Option<String> {
+        self.loads
+            .items()
+            .fallback_of(generation)
+            .map(str::to_owned)
+    }
+
+    /// The same for the meta load `chain`.
+    pub fn meta_fallback(&self, chain: u64) -> Option<String> {
+        self.loads.meta().fallback_of(chain).map(str::to_owned)
+    }
+
+    /// The same for the meta load `chain`.
+    pub fn meta_load(&self, chain: u64) -> Option<(Option<String>, bool)> {
+        self.loads
+            .meta()
+            .load_of(chain)
+            .map(|(version, cold)| (version.map(str::to_owned), cold))
+    }
+
+    /// A chain that never held a catalog shows the load it waits for, or the
+    /// failure that refused it.
+    fn show_meta(&mut self, start: &MetaStart) {
+        if !matches!(self.meta, CatalogState::Ready(_)) {
+            match start {
+                MetaStart::Loaded => {}
+                MetaStart::Chain(_) => self.meta = CatalogState::Loading,
+                MetaStart::Failed(error) => self.meta = CatalogState::Error(error.clone()),
+            }
+        }
+    }
+
+    fn show_items(&mut self, step: &ItemStep) {
+        if matches!(self.items, CatalogState::Ready(_)) {
+            return;
+        }
+        match step {
+            ItemStep::Ready(ItemAsk::Begin(_)) | ItemStep::Waiting { .. } => {
+                self.items = CatalogState::Loading;
+            }
+            ItemStep::Failed(error) => self.items = CatalogState::Error(error.clone()),
+            ItemStep::Ready(_) => {}
+        }
+    }
+
+    /// Applies the answer of the item load `generation`, which arrived at
+    /// `now_ms`: the table installs while the load's key is the one asked for
+    /// last, its language the requested one and its patch the newest known,
+    /// and a failure turns a table in use `stale` without taking it away.
+    /// `false` when nothing changed: the answer lost the race against a newer
+    /// request (a late `Ok` and a late `Err` alike).
+    pub fn apply_items(
+        &mut self,
+        generation: u64,
+        result: Result<ItemReply, LoadError>,
+        now_ms: u64,
+    ) -> bool {
+        let manifest = self.loads.manifest().clone();
+        match result {
+            Ok(reply) => {
+                let held_version = self.loads.items().table_version().map(str::to_owned);
+                match self
+                    .loads
+                    .items_mut()
+                    .installed(generation, &reply.report, &manifest, now_ms)
+                {
+                    Installed::Overtaken => return false,
+                    // The status turned `stale`; the table in use stays.
+                    Installed::Refused => return true,
+                    Installed::Table => {}
+                }
+                let mut table = reply.table;
+                if let CatalogState::Ready(held) = &self.items {
+                    for (id, entry) in held {
+                        if table.contains_key(id) {
+                            continue;
+                        }
+                        let mut entry = entry.clone();
+                        if entry.asset_version.as_deref().is_none_or(str::is_empty) {
+                            entry.asset_version = held_version.clone();
+                        }
+                        table.insert(*id, entry);
+                    }
+                }
+                self.item_rows = Some(merge_item_rows(
+                    self.item_rows.as_ref(),
+                    held_version.as_deref(),
+                    &reply.rows,
+                ));
+                self.items = CatalogState::Ready(table);
+                self.items_loaded += 1;
+                true
+            }
+            Err(error) => {
+                if !self
+                    .loads
+                    .items_mut()
+                    .failed(generation, &error.report, &manifest, now_ms)
+                {
+                    return false;
+                }
+                if !matches!(self.items, CatalogState::Ready(_)) {
+                    self.items = CatalogState::Error(error.error);
+                }
+                true
+            }
+        }
+    }
+
+    /// Applies the answer of the meta load `chain`, which arrived at
+    /// `now_ms`, with a plain result.
     pub fn apply_meta(
         &mut self,
         chain: u64,
         result: Result<StaticMeta, String>,
         now_ms: u64,
     ) -> bool {
-        let outcome = result.as_ref().map(|_| ()).map_err(Clone::clone);
-        match (self.chain.complete(chain, outcome, now_ms), result) {
+        let reply = MetaReply {
+            result: result.map_err(LoadError::plain),
+            news: None,
+            status: MetaStatus::default(),
+        };
+        self.apply_meta_answer(chain, reply, now_ms)
+    }
+
+    /// Applies the answer of the meta load `chain` at `now_ms`. The
+    /// completion is told to the chain whatever happens to the content: a
+    /// load whose key is no longer the requested one, or whose patch the
+    /// manifest moved past, resolves without effect; one of the requested key
+    /// delivers its own result and moves the lock. A catalog of the
+    /// manifest's predecessor is installed under its own patch by a load
+    /// begun cold and locks the newest key for the backoff or the server's
+    /// longer wait (ui/shared.js:488-495, 599-605); from a load begun with a
+    /// catalog held it is a failure of the newest patch. `true` when the
+    /// catalog state changed: a load of the requested key installs its
+    /// content (an older load never replaces a newer one's), and the newest
+    /// one that failed shows its failure unless a catalog is held.
+    pub fn apply_meta_answer(&mut self, chain: u64, reply: MetaReply, now_ms: u64) -> bool {
+        let MetaReply { result, status, .. } = reply;
+        let ended = match &result {
+            Ok(_) => status.result(),
+            Err(error) => MetaResult::Failed {
+                error: error.error.clone(),
+                retry_after_ms: error.report.retry_after_ms,
+            },
+        };
+        let version_now = self.loads.manifest().version().map(str::to_owned);
+        let applied =
+            self.loads
+                .meta_mut()
+                .complete_result(chain, ended, version_now.as_deref(), now_ms);
+        match (applied, result) {
             (Applied::Install, Ok(meta)) => self.meta = CatalogState::Ready(meta),
-            (Applied::Fail, Err(error)) => self.meta = CatalogState::Error(error),
+            (Applied::Fail, Err(error)) if !matches!(self.meta, CatalogState::Ready(_)) => {
+                self.meta = CatalogState::Error(error.error)
+            }
             _ => return false,
         }
         true
     }
 
+    /// The key a request for `locale` is made with: the patch known now.
+    fn key_of(&self, locale: &str) -> MetaKey {
+        MetaKey::new(self.loads.manifest().version(), locale)
+    }
+
     /// What a request for the names in `locale` at `now_ms` gets
-    /// (`LolData.loadMeta()`), without changing anything. A surface that asks
-    /// before the first load started joins that first load.
+    /// (`LolData.loadMeta()`) with the manifest known, without changing
+    /// anything. A surface that asks before the first load started joins
+    /// that first load.
     pub fn meta_ask(&self, locale: &str, now_ms: u64) -> MetaAsk {
-        if self.chain.is_pristine() {
+        if self.loads.meta().is_pristine() {
             return MetaAsk::Join(1);
         }
-        self.chain.ask(locale, now_ms)
+        self.loads.meta().ask(self.key_of(locale), now_ms)
     }
 
     /// The meta half of a surface that asks for `locale` when the request
-    /// changes nothing: the language is the requested one already and a
-    /// loaded catalog, a running load or a lock serves it.
+    /// changes nothing: the manifest is known, the key is the requested one
+    /// already and a loaded catalog, a running load or a lock serves it.
     pub fn peek_meta(&self, locale: &str, now_ms: u64) -> Option<MetaStart> {
-        if self.chain.is_pristine() {
+        if self.loads.meta().is_pristine() {
             return Some(MetaStart::Chain(1));
         }
-        if !self.chain.is_desired(locale) {
+        if self.loads.manifest().needs_check(now_ms) || self.loads.manifest_pending() {
             return None;
         }
-        self.chain.ask(locale, now_ms).start()
+        if !self.loads.meta().is_desired(self.key_of(locale)) {
+            return None;
+        }
+        self.meta_ask(locale, now_ms).start()
     }
 
     /// The ask of a surface: the request of `locale` at `now_ms`, which makes
-    /// it the requested language and begins a load when nothing serves it. The
-    /// caller starts the fetch of a load that `began`. The item chain is not
-    /// reloaded (the old `loadMeta` fetches the meta alone).
-    pub fn open_meta(&mut self, locale: &str, now_ms: u64) -> MetaOpen {
-        if self.chain.is_pristine() {
-            return MetaOpen {
+    /// its key the requested one and begins a load when nothing serves it.
+    /// The caller starts the fetch of a load that began, at once or after the
+    /// manifest. The item chain is not reloaded (the old `loadMeta` fetches
+    /// the meta alone).
+    pub fn open_meta(&mut self, locale: &str, now_ms: u64) -> MetaStep {
+        if self.loads.meta().is_pristine() {
+            return MetaStep::Ready(MetaOpen {
                 start: MetaStart::Chain(1),
                 began: None,
-            };
+            });
         }
-        let open = self.chain.request(locale, now_ms);
-        if open.began.is_some() {
-            self.meta = CatalogState::Loading;
-        }
-        open
+        self.ask_meta(locale, now_ms)
     }
 
-    /// What the meta load `chain` did, for the surface that joined it: its
-    /// own result when it completed as the requested language's load, success
-    /// when it completed as another language's (the old `loadMeta` of an
+    /// What the meta load or attempt `chain` did, for the surface that joined
+    /// it: its own result when it completed as the requested key's load,
+    /// success when it completed as another key's (the old `loadMeta` of an
     /// overtaken load resolves, after its answers), nothing while it still
     /// runs.
     pub fn meta_outcome(&self, chain: u64) -> Option<Result<(), String>> {
-        self.chain.outcome(chain)
+        self.loads.meta().outcome(chain)
     }
 
-    /// The URL-builder state the loaded catalogs derive. `None` fields while
-    /// a chain loads or failed — the builders refuse instead of guessing.
+    /// `LolData.itemStatus.state` of the item table in use.
+    pub fn item_status(&self) -> CatalogStatus {
+        self.loads.items().status()
+    }
+
+    /// The patch of the item table in use (`LolData.itemVersion`), as its
+    /// load reported it.
+    pub fn item_version(&self) -> Option<&str> {
+        self.loads.items().table_version()
+    }
+
+    /// The newest patch known (`LolData.version`): the manifest's, else, from
+    /// a host that names none, the patch of the meta in use.
+    pub fn latest_patch(&self) -> Option<String> {
+        self.loads
+            .manifest()
+            .version()
+            .map(str::to_owned)
+            .or_else(|| match &self.meta {
+                CatalogState::Ready(meta) => Some(meta.version.clone()),
+                _ => None,
+            })
+    }
+
+    /// The URL-builder state the catalogs in use derive: the newest patch
+    /// (`LolData.version`), the item table's own patch (`itemVersion`) and
+    /// the meta's (`metaVersion`). `None` fields while a chain never held a
+    /// catalog — the builders refuse instead of guessing.
     pub fn assets(&self) -> Assets {
         let items = match &self.items {
             CatalogState::Ready(items) => Some(items.clone()),
@@ -243,7 +552,10 @@ impl StaticDataState {
             CatalogState::Ready(meta) => Some(meta.clone()),
             _ => None,
         };
-        Assets::from_catalogs(items, meta)
+        let mut assets = Assets::from_catalogs(items, meta);
+        assets.version = self.latest_patch();
+        assets.item_version = self.item_version().map(str::to_owned);
+        assets
     }
 }
 
@@ -261,46 +573,306 @@ pub fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
         .to_owned()
 }
 
-/// The command response of one catalog load: the invoke error and the parse
-/// error share the chain's error state.
-fn parse_item_db_result(
-    result: &Result<Value, String>,
-) -> Result<BTreeMap<i64, ItemEntry>, String> {
+/// The item half of a `get_item_db` answer in either shape (the envelope of
+/// `withStatus`, or the bare table of an older host or the preview mock).
+pub fn item_reply_of(result: Result<Value, String>) -> Result<ItemReply, LoadError> {
     match result {
-        Ok(value) => parse_item_db(value),
-        Err(error) => Err(error.clone()),
+        Ok(reply) => {
+            let payload = ItemDbPayload::from_reply(reply).map_err(LoadError::plain)?;
+            let table = parse_item_db(&payload.items).map_err(LoadError::plain)?;
+            let report = payload.report(|| evidence_complete_of_rows(&payload.items));
+            Ok(ItemReply {
+                table,
+                rows: payload.items,
+                report,
+            })
+        }
+        Err(text) => {
+            let failure = StaticLoadFailure::from_error_text(&text);
+            Err(LoadError {
+                report: failure.report(),
+                error: failure.error,
+            })
+        }
     }
 }
 
-fn parse_static_meta_result(result: Result<Value, String>) -> Result<StaticMeta, String> {
-    result.and_then(|value| StaticMeta::from_value(&value))
+/// The meta half of a `get_static_meta` answer: the catalog, what the answer
+/// said about the manifest, and how the load ended.
+pub fn meta_reply_of(result: Result<Value, String>) -> MetaReply {
+    match result {
+        Ok(value) => {
+            let status = MetaStatus::of_reply(&value);
+            MetaReply {
+                result: StaticMeta::from_value(&value).map_err(LoadError::plain),
+                news: status.manifest.news(),
+                status,
+            }
+        }
+        Err(text) => {
+            let failure = StaticLoadFailure::from_error_text(&text);
+            MetaReply {
+                news: failure.report().manifest,
+                result: Err(LoadError {
+                    report: failure.report(),
+                    error: failure.error,
+                }),
+                status: MetaStatus::default(),
+            }
+        }
+    }
 }
 
-/// One load of both catalogs for `locale`: start, invoke, apply — each item
-/// apply only while the sequence stays current (`ui/main.js` `const seq =
-/// ++recSeq`), the meta by the key guards of `loadMeta` (`_metaDesiredKey`).
+/// The futures that wait for something on its way, by its number: the
+/// surfaces that joined an item load (`_itemLoads.get(key)`) wait for that
+/// load's end, the requests that wait for the manifest for the end of its
+/// call (`_versionLoading`). The end of another one lets them wait on. An end
+/// is kept, like a settled promise: a wait for a number that ended already
+/// is over at once, so a surface whose join was decided before the load
+/// ended but that resumes only after it still goes on.
+#[derive(Default)]
+pub struct Waiters {
+    slots: RefCell<Vec<(u64, Rc<RefCell<WaitSlot>>)>>,
+    ended: RefCell<std::collections::BTreeSet<u64>>,
+}
+
+/// The waiters of the item loads, by generation.
+pub type ItemWaiters = Waiters;
+
+#[derive(Default)]
+struct WaitSlot {
+    done: bool,
+    waker: Option<std::task::Waker>,
+}
+
+impl Waiters {
+    /// Resolves when `number` ended, at once when it ended already. The
+    /// check and the registration happen in this call, before any await.
+    pub fn wait(&self, number: u64) -> impl std::future::Future<Output = ()> {
+        let slot = Rc::new(RefCell::new(WaitSlot {
+            done: self.ended.borrow().contains(&number),
+            waker: None,
+        }));
+        if !slot.borrow().done {
+            self.slots.borrow_mut().push((number, Rc::clone(&slot)));
+        }
+        std::future::poll_fn(move |cx| {
+            let mut slot = slot.borrow_mut();
+            if slot.done {
+                std::task::Poll::Ready(())
+            } else {
+                slot.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        })
+    }
+
+    /// `number` ended: every future waiting for it goes on, and every later
+    /// wait for it is over at once.
+    pub fn release(&self, number: u64) {
+        self.ended.borrow_mut().insert(number);
+        self.wake(number);
+    }
+
+    /// Lets every future waiting for `number` now go on, without keeping
+    /// the end: for a signal that fires again ([`META_SETTLED`]).
+    pub fn pulse(&self, number: u64) {
+        self.wake(number);
+    }
+
+    fn wake(&self, number: u64) {
+        let slots = {
+            let mut all = self.slots.borrow_mut();
+            let (ended, waiting) = std::mem::take(&mut *all)
+                .into_iter()
+                .partition::<Vec<_>, _>(|(joined, _)| *joined == number);
+            *all = waiting;
+            ended
+        };
+        for (_, slot) in slots {
+            let mut slot = slot.borrow_mut();
+            slot.done = true;
+            if let Some(waker) = slot.waker.take() {
+                waker.wake();
+            }
+        }
+    }
+}
+
+/// The waiters of one window: of the item loads, of the manifest call and of
+/// the meta outcomes (pulsed under [`META_SETTLED`] whenever a meta load
+/// ends or a waiting attempt is decided; the waiter checks the outcome and
+/// registers in the same step, so no pulse is missed).
+#[derive(Default)]
+pub struct Gates {
+    pub items: Waiters,
+    pub manifest: Waiters,
+    pub meta: Waiters,
+}
+
+/// The number the meta waiters wait under: any meta outcome may have
+/// changed.
+pub const META_SETTLED: u64 = 0;
+
+/// The manifest step of a request that waits for it: the request that makes
+/// the call `call` asks the host (`get_data_dragon_version`) and decides
+/// every waiting request, one that waits for another's call waits for its
+/// end.
+pub async fn manifest_step(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    gates: &Gates,
+    call: Option<u64>,
+) {
+    match call {
+        Some(call) => {
+            let answer = backend
+                .invoke(CommandName::GetDataDragonVersion, serde_json::json!({}))
+                .await;
+            let now_ms = clock.now_ms();
+            cell.with_state(|state| {
+                state.manifest_answered(call, manifest_answer_of(answer), now_ms)
+            });
+            gates.manifest.release(call);
+        }
+        None => {
+            if let Some(call) = cell.with_state(|state| state.manifest_call()) {
+                gates.manifest.wait(call).await;
+            }
+        }
+    }
+}
+
+/// An item request decided, after the manifest step when it waited.
+async fn decided_items(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    gates: &Gates,
+    step: ItemStep,
+) -> ItemStep {
+    let ItemStep::Waiting { number, call } = step else {
+        return step;
+    };
+    manifest_step(cell, backend, clock, gates, call).await;
+    cell.with_state(|state| state.take_items(number))
+        .unwrap_or(ItemStep::Ready(ItemAsk::Overtaken))
+}
+
+/// The load a meta request began, after the manifest step when it waited.
+async fn decided_meta(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    gates: &Gates,
+    step: MetaStep,
+) -> Option<u64> {
+    match step {
+        MetaStep::Ready(open) => open.began,
+        MetaStep::Waiting { attempt, call } => {
+            manifest_step(cell, backend, clock, gates, call).await;
+            cell.with_state(|state| state.take_meta(attempt)).flatten()
+        }
+    }
+}
+
+/// `LolData.setLocale` for `locale`: start, the manifest step, invoke, apply
+/// — the item answer by the key guards of `load`, the meta by those of
+/// `loadMeta` (`_metaDesiredKey`, `this.version`). The two halves run side by
+/// side, as `setLocale` awaits neither (ui/shared.js:253-256).
 pub async fn reload(
     cell: &impl StateCell,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
 ) {
+    reload_with(cell, backend, clock, locale, &Gates::default()).await;
+}
+
+/// [`reload`] over the waiters of the window.
+pub async fn reload_with(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    locale: &str,
+    gates: &Gates,
+) {
     let now_ms = clock.now_ms();
     let start = cell.with_state(|state| state.start(locale, now_ms));
-    let item_db = backend
-        .invoke(CommandName::GetItemDb, json!({ "locale": locale }))
-        .await;
-    let parsed = parse_item_db_result(&item_db);
-    cell.with_state(|state| {
-        // The rows follow the parsed table: a failed load clears them with
-        // it, a stale answer changes neither.
-        if state.apply_items(start.items, parsed) {
-            state.item_rows = item_db.ok();
+    let items = async {
+        let items = decided_items(cell, backend, clock, gates, start.items).await;
+        if let ItemStep::Ready(ItemAsk::Begin(generation)) = items {
+            run_item_load(cell, backend, clock, locale, generation).await;
+            gates.items.release(generation);
         }
-    });
-    if let Some(chain) = start.meta.began {
-        run_meta_chain(cell, backend, clock, locale, chain).await;
+    };
+    let meta = async {
+        let began = decided_meta(cell, backend, clock, gates, start.meta).await;
+        gates.meta.pulse(META_SETTLED);
+        if let Some(chain) = began {
+            run_meta_chain(cell, backend, clock, locale, chain).await;
+            gates.meta.pulse(META_SETTLED);
+        }
+    };
+    futures_util::join!(items, meta);
+}
+
+/// `await LolData.load()` of a surface before it shows its results
+/// (ui/main.js:1469, 2357), in `locale` at `clock`'s now: after the manifest
+/// step, a fresh table or the block of a failure serves it at once, the load
+/// of its key on its way is awaited, and otherwise the table is loaded again
+/// (a partial table after a minute, a table of the manifest's predecessor
+/// after its block, a complete one after six hours or a new patch), without
+/// any `locale` event. `true` when this call ran a load.
+pub async fn load_items_for(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    locale: &str,
+    gates: &Gates,
+) -> bool {
+    let now_ms = clock.now_ms();
+    let step = cell.with_state(|state| state.ask_items(locale, now_ms));
+    match decided_items(cell, backend, clock, gates, step).await {
+        ItemStep::Ready(ItemAsk::Begin(generation)) => {
+            run_item_load(cell, backend, clock, locale, generation).await;
+            gates.items.release(generation);
+            true
+        }
+        ItemStep::Ready(ItemAsk::Join(generation)) => {
+            gates.items.wait(generation).await;
+            false
+        }
+        _ => false,
     }
+}
+
+/// The invoke and the apply of the item load `generation`, which the state
+/// began already: the patch its key names, `allowFallback` only for a load
+/// begun without a table in use.
+pub async fn run_item_load(
+    cell: &impl StateCell,
+    backend: &impl Backend,
+    clock: &impl Clock,
+    locale: &str,
+    generation: u64,
+) {
+    let ((version, cold), fallback) = cell.with_state(|state| {
+        (
+            state.item_load(generation).unwrap_or((None, false)),
+            state.item_fallback(generation),
+        )
+    });
+    let reply = backend
+        .invoke(
+            CommandName::GetItemDb,
+            load_args(Some(locale), version.as_deref(), cold, fallback.as_deref()),
+        )
+        .await;
+    let reply = item_reply_of(reply);
+    let now_ms = clock.now_ms();
+    cell.with_state(|state| state.apply_items(generation, reply, now_ms));
 }
 
 /// The invoke and the apply of the meta load `seq`, which the state began
@@ -316,12 +888,21 @@ pub async fn run_meta_chain(
     locale: &str,
     seq: u64,
 ) {
+    let ((version, cold), fallback) = cell.with_state(|state| {
+        (
+            state.meta_load(seq).unwrap_or((None, false)),
+            state.meta_fallback(seq),
+        )
+    });
     let meta = backend
-        .invoke(CommandName::GetStaticMeta, json!({ "locale": locale }))
+        .invoke(
+            CommandName::GetStaticMeta,
+            load_args(Some(locale), version.as_deref(), cold, fallback.as_deref()),
+        )
         .await;
-    let parsed = parse_static_meta_result(meta);
+    let reply = meta_reply_of(meta);
     let now_ms = clock.now_ms();
-    cell.with_state(|state| state.apply_meta(seq, parsed, now_ms));
+    cell.with_state(|state| state.apply_meta_answer(seq, reply, now_ms));
 }
 
 /// The Dioxus handle over the pure state: one signal the shell's components
@@ -330,11 +911,17 @@ pub async fn run_meta_chain(
 pub struct StaticData {
     pub state: Signal<StaticDataState>,
     backend: Rc<AppBackend>,
-    /// The locale the running (or last finished) load serves; the trigger
-    /// compares against it so repeated effect runs never re-enter the
-    /// backend. `None` before the first load: the empty locale (no event, no
-    /// stored key) is a valid request the backend answers with its default.
+    /// The locale of the last `setLocale` (or of the boot load); a surface
+    /// asks the meta in it. `None` before the first load: the empty locale
+    /// (no event, no stored key) is a valid request the backend answers with
+    /// its default.
     loading_locale: Signal<Option<String>>,
+    /// The `locale` event the last `setLocale` ran for, with its locale: the
+    /// trigger runs once per event, and effect re-runs for the same event
+    /// never re-enter the backend.
+    handled: Signal<Option<(u64, String)>>,
+    /// The surfaces awaiting an item load or the manifest call.
+    gates: Rc<Gates>,
 }
 
 impl StaticData {
@@ -343,28 +930,52 @@ impl StaticData {
             state: Signal::new(StaticDataState::default()),
             backend,
             loading_locale: Signal::new(None),
+            handled: Signal::new(None),
+            gates: Rc::new(Gates::default()),
         }
     }
 
-    /// The reload trigger (boot and every language change): a locale only
-    /// ever starts one load.
-    pub fn reload_if_new(&self, locale: String) {
+    /// The reload trigger: the boot load (event `0`) and every `locale`
+    /// event run `setLocale` once, a fresh table and a loaded catalog
+    /// answering a repeated language without a request.
+    pub fn on_locale(&self, event: u64, locale: String) {
         // peek: the trigger runs inside an effect that must not subscribe to
-        // the very signal it moves.
-        if self.loading_locale.peek().as_deref() == Some(locale.as_str()) {
+        // the very signals it moves.
+        if self.handled.peek().as_ref() == Some(&(event, locale.clone())) {
             return;
         }
+        let mut handled = self.handled;
+        handled.set(Some((event, locale.clone())));
         let mut loading_locale = self.loading_locale;
         loading_locale.set(Some(locale.clone()));
         let this = self.clone();
         spawn(async move { this.reload(&locale).await });
     }
 
+    /// `await LolData.load()` of a surface, in the language of the last
+    /// load ([`load_items_for`]): it resolves once the table in use is the
+    /// one to show, after a load of its own or the one on its way.
+    pub async fn load_items(&self) {
+        let locale = self.loading_locale.peek().clone().unwrap_or_default();
+        let loaded = load_items_for(
+            &self.state,
+            self.backend.as_ref(),
+            &SystemClock,
+            &locale,
+            &self.gates,
+        )
+        .await;
+        if loaded {
+            self.publish_loaded_hook(&locale).await;
+        }
+    }
+
     /// A surface asks for the names (`LolData.loadMeta()` at the start of a
     /// load that needs them), in the language of the last load. The load a
-    /// surface joins is decided here, now: the running load of that language,
-    /// a failure at once inside its lock, or a load begun right away. A
-    /// refusal and a join send no request.
+    /// surface joins is decided here, now, when the manifest is known: the
+    /// running load of that key, a failure at once inside its lock, or a load
+    /// begun right away; else the surface binds to an attempt that is decided
+    /// once the manifest answered. A refusal and a join send no request.
     pub fn open_meta(&self) -> MetaStart {
         let now_ms = SystemClock.now_ms();
         let locale = self.loading_locale.peek().clone().unwrap_or_default();
@@ -374,38 +985,69 @@ impl StaticData {
         if let Some(start) = served {
             return start;
         }
-        let open = self
+        let step = self
             .state
             .with_state(|state| state.open_meta(&locale, now_ms));
-        if let Some(seq) = open.began {
+        let start = step.start();
+        let immediate = match &step {
+            MetaStep::Ready(open) => open.began.is_none(),
+            MetaStep::Waiting { .. } => false,
+        };
+        if !immediate {
             let this = self.clone();
             spawn(async move {
-                run_meta_chain(
-                    &this.state,
-                    this.backend.as_ref(),
-                    &SystemClock,
-                    &locale,
-                    seq,
-                )
-                .await;
+                let backend = this.backend.as_ref();
+                let began =
+                    decided_meta(&this.state, backend, &SystemClock, &this.gates, step).await;
+                this.gates.meta.pulse(META_SETTLED);
+                if let Some(seq) = began {
+                    run_meta_chain(&this.state, backend, &SystemClock, &locale, seq).await;
+                    this.gates.meta.pulse(META_SETTLED);
+                }
                 this.publish_loaded_hook(&locale).await;
             });
         }
-        open.start
+        start
     }
 
+    /// `await LolData.loadMeta()` of a surface (ui/main.js:5389): the meta
+    /// request of [`open_meta`](Self::open_meta), awaited until its load or
+    /// attempt has an outcome; a catalog in use while another load runs does
+    /// not answer for it.
+    pub async fn load_meta(&self) -> Result<(), String> {
+        match self.open_meta() {
+            MetaStart::Loaded => Ok(()),
+            MetaStart::Failed(error) => Err(error),
+            MetaStart::Chain(chain) => loop {
+                if let Some(outcome) = self.state.peek().meta_outcome(chain) {
+                    return outcome;
+                }
+                self.gates.meta.wait(META_SETTLED).await;
+            },
+        }
+    }
+
+    /// [`reload_with`] over the waiters of the window: the surfaces awaiting
+    /// the item load or the manifest go on as soon as it ended.
     async fn reload(&self, locale: &str) {
-        reload(&self.state, self.backend.as_ref(), &SystemClock, locale).await;
+        reload_with(
+            &self.state,
+            self.backend.as_ref(),
+            &SystemClock,
+            locale,
+            &self.gates,
+        )
+        .await;
         self.publish_loaded_hook(locale).await;
     }
 
     /// The web-build test hook the next-suite specs read: the old UI exposes
     /// `LolData` as a window global; the Dioxus build publishes the loaded
-    /// item count, the patch, the number of rune trees and the locale of the
-    /// finished load instead. A load that is no longer the newest request
-    /// publishes nothing, so the hook never pairs an old locale with newer
-    /// catalogs. Web build only: the desktop exe has no spec reading it, and
-    /// SSR runs no tasks.
+    /// item count, the patches, the item status, the number of rune trees
+    /// and the locale of the finished load instead. A load that is no longer
+    /// the newest request publishes nothing, so the hook never pairs an old
+    /// locale with newer catalogs. Web build only: the desktop exe has no
+    /// spec reading it, and SSR runs no tasks.
     async fn publish_loaded_hook(&self, locale: &str) {
         #[cfg(target_arch = "wasm32")]
         {
@@ -421,11 +1063,13 @@ impl StaticData {
                 else {
                     return;
                 };
-                let hook = json!({
+                let hook = serde_json::json!({
                     "locale": locale,
                     "itemCount": items.len(),
                     "version": meta.version,
                     "patch": companion_core::assets_url::patch_prefix(&meta.version),
+                    "latestVersion": state.latest_patch(),
+                    "itemStatus": state.item_status().as_str(),
                     "runeTreeCount": meta.rune_trees.as_ref().map(Vec::len),
                 });
                 format!("window.__companionData = {hook};")
@@ -440,23 +1084,24 @@ impl StaticData {
 }
 
 /// Registers the effect that loads the catalogs once the storage snapshot is
-/// in and again whenever the effective locale changes. The inputs are read
-/// synchronously inside the effect (only synchronous reads subscribe it); the
-/// `locale` event and the stored key are both signals, so a language switch
-/// re-runs it.
+/// in and again on every `locale` event. The inputs are read synchronously
+/// inside the effect (only synchronous reads subscribe it); the event count,
+/// the `locale` event and the stored key are signals, so every event re-runs
+/// it, and an effect run for an event already handled does nothing.
 pub fn use_catalog_loader(state: &AppState) {
     let state = state.clone();
     use_effect(move || {
         if !state.boot_ready() {
             return;
         }
+        let event = *state.locale_events.read();
         let event_locale = state.locale.read().clone();
         let prefs = state.prefs();
         let locale = {
             let store = prefs.read();
             desired_locale(Some(&event_locale), store.get(PrefKeys::LOCALE_V1))
         };
-        state.data.static_data.reload_if_new(locale);
+        state.data.static_data.on_locale(event, locale);
     });
 }
 
@@ -485,8 +1130,17 @@ mod tests {
         TestClock::default()
     }
 
-    /// Answers both commands immediately from prepared results and records
-    /// every call with its locale argument.
+    /// The manifest answer of a host whose newest patch is `version`, checked
+    /// again in six hours.
+    fn manifest_of(version: &str) -> Result<Value, String> {
+        Ok(serde_json::json!({
+            "manifestVersion": version, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+        }))
+    }
+
+    /// Answers the catalog commands immediately from prepared results (the
+    /// manifest names 16.18.1) and records every call with its locale
+    /// argument.
     struct FakeBackend {
         item_db: Result<Value, String>,
         static_meta: Result<Value, String>,
@@ -522,6 +1176,7 @@ mod tests {
                     .to_owned(),
             ));
             match cmd {
+                CommandName::GetDataDragonVersion => manifest_of("16.18.1"),
                 CommandName::GetItemDb => self.item_db.clone(),
                 CommandName::GetStaticMeta => self.static_meta.clone(),
                 _ => Err(format!("unexpected command {cmd:?}")),
@@ -551,6 +1206,9 @@ mod tests {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
+            if cmd == CommandName::GetDataDragonVersion {
+                return manifest_of("16.18.1");
+            }
             self.calls
                 .borrow_mut()
                 .push((cmd.as_str().to_owned(), locale.clone()));
@@ -561,6 +1219,27 @@ mod tests {
                 .expect("a prepared answer");
             if self.park_first.get() {
                 self.park_first.set(false);
+                park_once().await;
+            }
+            answer
+        }
+
+        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+            futures_util::stream::empty()
+        }
+    }
+
+    /// Parks the first `get_static_meta` once, after its answer is fixed, and
+    /// answers everything else at once.
+    struct ParkedMetaBackend {
+        inner: DeferredBackend,
+        parked: Cell<bool>,
+    }
+
+    impl Backend for ParkedMetaBackend {
+        async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+            let answer = self.inner.invoke(cmd, args).await;
+            if cmd == CommandName::GetStaticMeta && !self.parked.replace(true) {
                 park_once().await;
             }
             answer
@@ -686,6 +1365,48 @@ mod tests {
         assert_eq!(state.into_inner().assets().rune_trees, None);
     }
 
+    /// Answers the manifest and the meta at once and never the item table.
+    struct HeldItemsBackend;
+
+    impl Backend for HeldItemsBackend {
+        async fn invoke(&self, cmd: CommandName, _args: Value) -> Result<Value, String> {
+            match cmd {
+                CommandName::GetDataDragonVersion => manifest_of("16.18.1"),
+                CommandName::GetItemDb => std::future::pending().await,
+                CommandName::GetStaticMeta => Ok(backend_meta()),
+                _ => Err(format!("unexpected command {cmd:?}")),
+            }
+        }
+
+        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+            futures_util::stream::empty()
+        }
+    }
+
+    #[test]
+    fn set_locale_runs_both_halves_side_by_side() {
+        // `setLocale` starts `load()` and `loadMeta()` without awaiting one
+        // for the other (ui/shared.js:253-256): a held item table does not
+        // hold the champion catalog back.
+        let state = RefCell::new(StaticDataState::default());
+        let clock = clock();
+        let mut load = std::pin::pin!(reload(&state, &HeldItemsBackend, &clock, "en_US"));
+        let mut cx = Context::from_waker(Waker::noop());
+        for _ in 0..4 {
+            assert!(
+                load.as_mut().poll(&mut cx).is_pending(),
+                "the items never answer"
+            );
+        }
+        let state = state.borrow();
+        assert_eq!(state.items, CatalogState::Loading);
+        assert!(
+            matches!(&state.meta, CatalogState::Ready(meta) if meta.version == "16.18.1"),
+            "the meta installed while the items are on their way: {:?}",
+            state.meta
+        );
+    }
+
     #[test]
     fn a_failed_command_shows_the_error_state_independently() {
         let backend = FakeBackend::new(Err("CDN HTTP 404".to_owned()), Ok(backend_meta()));
@@ -773,7 +1494,8 @@ mod tests {
             panic!("the meta chain is ready: {:?}", state.meta);
         };
         assert_eq!(meta.version, "en-patch", "the stale de_DE meta lost");
-        // Both loads ran both commands; only the newest load applied.
+        // Both loads ran both commands, each its two halves side by side;
+        // only the newest load's item table applied.
         let recorded = backend.calls.borrow();
         let calls: Vec<(&str, &str)> = recorded
             .iter()
@@ -783,9 +1505,9 @@ mod tests {
             calls,
             [
                 ("get_item_db", "de_DE"),
+                ("get_static_meta", "de_DE"),
                 ("get_item_db", "en_US"),
                 ("get_static_meta", "en_US"),
-                ("get_static_meta", "de_DE"),
             ]
         );
     }
@@ -849,46 +1571,95 @@ mod tests {
         );
     }
 
-    /// Starts a full load and returns the number both halves carry.
+    /// Starts a full load and returns the number of its meta load.
     fn start_load(state: &mut StaticDataState, locale: &str) -> u64 {
+        state
+            .start(locale, 0)
+            .meta
+            .began()
+            .expect("the load began a meta load")
+    }
+
+    /// Starts a full load and returns the generation of its item load and the
+    /// number of its meta load.
+    fn start_both(state: &mut StaticDataState, locale: &str) -> (u64, u64) {
         let start = state.start(locale, 0);
-        let chain = start.meta.began.expect("the load began a meta load");
-        assert_eq!(start.items, chain, "both chains count the same loads here");
-        chain
+        let ItemStep::Ready(ItemAsk::Begin(items)) = start.items else {
+            panic!("the load began an item load: {:?}", start.items);
+        };
+        let chain = start.meta.began().expect("the load began a meta load");
+        (items, chain)
+    }
+
+    /// A window whose manifest named 16.18.1.
+    fn known() -> StaticDataState {
+        StaticDataState::knowing_manifest("16.18.1", 0)
+    }
+
+    /// Applies a meta answer with `result` and no status.
+    fn apply_meta_result(
+        state: &mut StaticDataState,
+        chain: u64,
+        result: Result<StaticMeta, LoadError>,
+        now: u64,
+    ) -> bool {
+        let reply = MetaReply {
+            result,
+            news: None,
+            status: MetaStatus::default(),
+        };
+        state.apply_meta_answer(chain, reply, now)
+    }
+
+    /// The answer of an item load with `table`, from a host that names no
+    /// manifest.
+    fn reply_of(table: BTreeMap<i64, ItemEntry>) -> ItemReply {
+        ItemReply {
+            table,
+            rows: serde_json::json!({}),
+            report: ItemReport {
+                version: None,
+                manifest: None,
+                evidence_complete: true,
+                retry_after_ms: None,
+                evidence_recheck_after_ms: None,
+            },
+        }
     }
 
     #[test]
     fn a_stale_error_leaves_a_still_loading_chain_loading() {
-        let mut state = StaticDataState::default();
-        let older = start_load(&mut state, "de_DE");
-        let newer = start_load(&mut state, "es_ES");
-        assert!(!state.apply_items(older, Err("item timeout".to_owned())));
+        let mut state = known();
+        let (older_items, older) = start_both(&mut state, "de_DE");
+        let (newer_items, _) = start_both(&mut state, "es_ES");
+        assert!(!state.apply_items(older_items, Err(LoadError::plain("item timeout")), 0));
         assert!(!state.apply_meta(older, Err("meta timeout".to_owned()), 0));
         assert_eq!(state.items, CatalogState::Loading);
         assert_eq!(state.meta, CatalogState::Loading);
         // The newest load's own error does land.
-        assert!(state.apply_items(newer, Err("item down".to_owned())));
+        assert!(state.apply_items(newer_items, Err(LoadError::plain("item down")), 0));
         assert_eq!(state.items, CatalogState::Error("item down".to_owned()));
         assert_eq!(state.meta, CatalogState::Loading);
     }
 
     #[test]
     fn stale_applies_are_rejected_and_current_ones_accepted() {
-        let mut state = StaticDataState::default();
-        let first = start_load(&mut state, "de_DE");
-        let second = start_load(&mut state, "es_ES");
+        let mut state = known();
+        let (first, _) = start_both(&mut state, "de_DE");
+        let (second, _) = start_both(&mut state, "es_ES");
         assert!(
-            !state.apply_items(first, Ok(BTreeMap::new())),
+            !state.apply_items(first, Ok(reply_of(BTreeMap::new())), 0),
             "a response of the older chain is discarded"
         );
         assert_eq!(state.items, CatalogState::Loading, "nothing applied");
         assert!(
-            state.apply_items(second, Ok(BTreeMap::new())),
+            state.apply_items(second, Ok(reply_of(BTreeMap::new())), 0),
             "the newest chain applies"
         );
         assert_eq!(state.items, CatalogState::Ready(BTreeMap::new()));
         // A number the counter never issued can never pass.
         assert!(!state.apply_meta(999, Ok(StaticMeta::default()), 0));
+        assert!(!state.apply_items(999, Ok(reply_of(BTreeMap::new())), 0));
     }
 
     /// Answers the item DB always, the meta from a queue (one answer per
@@ -919,6 +1690,9 @@ mod tests {
 
     impl Backend for MetaScript {
         async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+            if cmd == CommandName::GetDataDragonVersion {
+                return manifest_of("16.18.1");
+            }
             let locale = args["locale"].as_str().unwrap_or_default().to_owned();
             self.calls
                 .borrow_mut()
@@ -967,11 +1741,11 @@ mod tests {
         for now in [5_000, 5_000 + FAILURE_LOCK_MS - 1] {
             let open = state.borrow_mut().open_meta("de_DE", now);
             assert_eq!(
-                open.start,
+                open.start(),
                 MetaStart::Failed("CDN down".to_owned()),
                 "{now}"
             );
-            assert_eq!(open.began, None, "{now}");
+            assert_eq!(open.began(), None, "{now}");
             assert_eq!(
                 state.borrow().meta,
                 CatalogState::Error("CDN down".to_owned()),
@@ -985,8 +1759,8 @@ mod tests {
         let open = state
             .borrow_mut()
             .open_meta("de_DE", 5_000 + FAILURE_LOCK_MS);
-        let seq = open.began.expect("the ask began a new load");
-        assert_eq!(open.start, MetaStart::Chain(seq));
+        let seq = open.began().expect("the ask began a new load");
+        assert_eq!(open.start(), MetaStart::Chain(seq));
         assert_eq!(state.borrow().meta, CatalogState::Loading);
         assert_eq!(
             state.borrow().meta_ask("de_DE", 5_000 + FAILURE_LOCK_MS),
@@ -1024,7 +1798,7 @@ mod tests {
         let backend = MetaScript::new([Err("CDN down".to_owned())]);
         backend.park_first_meta.set(true);
         let clock = TestClock::default();
-        let state = RefCell::new(StaticDataState::default());
+        let state = RefCell::new(known());
         // The invoke is held while the clock runs: the failure arrives at 12_000.
         let seq = start_load(&mut state.borrow_mut(), "de_DE");
         let mut run = std::pin::pin!(run_meta_chain(&state, &backend, &clock, "de_DE", seq));
@@ -1050,14 +1824,14 @@ mod tests {
         let state = RefCell::new(StaticDataState::default());
         // Before the first load the first load is joined; nothing starts.
         let open = state.borrow_mut().open_meta("en_US", 0);
-        assert_eq!(open.start, MetaStart::Chain(1));
-        assert_eq!(open.began, None);
+        assert_eq!(open.start(), MetaStart::Chain(1));
+        assert_eq!(open.began(), None);
         assert_eq!(backend.count("get_static_meta"), 0);
         // Ready, however long ago: met, nothing restarts.
         wait_immediate(reload(&state, &backend, &clock(), "en_US"));
         let open = state.borrow_mut().open_meta("en_US", 10 * FAILURE_LOCK_MS);
-        assert_eq!(open.start, MetaStart::Loaded);
-        assert_eq!(open.began, None);
+        assert_eq!(open.start(), MetaStart::Loaded);
+        assert_eq!(open.began(), None);
         assert_eq!(backend.count("get_static_meta"), 1);
     }
 
@@ -1077,7 +1851,7 @@ mod tests {
             let seq = state
                 .borrow_mut()
                 .open_meta("de_DE", FAILURE_LOCK_MS)
-                .began
+                .began()
                 .expect("the lock is over");
             backend.park_first_meta.set(true);
             let mut restart =
@@ -1118,8 +1892,8 @@ mod tests {
             ),
             Err("meta timeout".to_owned()),
         ] {
-            let backend = DeferredBackend {
-                park_first: Cell::new(true),
+            let inner = DeferredBackend {
+                park_first: Cell::new(false),
                 answers: HashMap::from([
                     (
                         ("de_DE".to_owned(), "get_item_db"),
@@ -1139,13 +1913,17 @@ mod tests {
                 ]),
                 calls: std::cell::RefCell::new(Vec::new()),
             };
+            let backend = ParkedMetaBackend {
+                inner,
+                parked: Cell::new(false),
+            };
             let state = RefCell::new(StaticDataState::default());
             let moved = clock();
             let mut stale = std::pin::pin!(reload(&state, &backend, &moved, "de_DE"));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(
                 stale.as_mut().poll(&mut cx).is_pending(),
-                "the de_DE load is held"
+                "the de_DE meta load is held"
             );
 
             // The language switch loads and finishes while the old load is held.
@@ -1200,7 +1978,7 @@ mod tests {
         // A surface that asks now is refused too, and B's late answer changes
         // nothing: B is not the requested language any more.
         assert_eq!(
-            state.borrow_mut().open_meta("de_DE", clock.0.get()).start,
+            state.borrow_mut().open_meta("de_DE", clock.0.get()).start(),
             MetaStart::Failed("CDN down".to_owned())
         );
         wait_immediate(held_b);
@@ -1222,10 +2000,10 @@ mod tests {
 
     #[test]
     fn the_original_load_of_a_repeated_language_tells_its_own_result_and_the_newest_one_installs() {
-        let mut state = StaticDataState::default();
+        let mut state = known();
         let first = start_load(&mut state, "de_DE");
         assert_eq!(
-            state.open_meta("de_DE", 0).start,
+            state.open_meta("de_DE", 0).start(),
             MetaStart::Chain(first),
             "a surface joins the first load"
         );
@@ -1250,7 +2028,7 @@ mod tests {
 
     #[test]
     fn a_surface_asking_for_the_names_starts_on_the_state_of_the_meta_chain() {
-        let mut state = StaticDataState::default();
+        let mut state = known();
         let now = 1_000;
         assert_eq!(
             state.meta_ask("de_DE", now),
@@ -1277,8 +2055,9 @@ mod tests {
             MetaAsk::Begin,
             "and starts over once it is over"
         );
-        // Looking is no starting: the state did not move.
-        assert_eq!(state.meta, CatalogState::Error("CDN down".to_owned()));
+        // Looking is no starting: the state did not move, and the catalog of
+        // the first language is still the one in use.
+        assert_eq!(state.meta, CatalogState::Ready(StaticMeta::default()));
         assert_eq!(
             state.peek_meta("es_ES", now),
             Some(MetaStart::Failed("CDN down".to_owned())),
@@ -1297,7 +2076,7 @@ mod tests {
 
         let restart = state
             .open_meta("es_ES", now + FAILURE_LOCK_MS)
-            .began
+            .began()
             .expect("the ask restarts the chain");
         assert_eq!(
             state.meta_ask("es_ES", now + FAILURE_LOCK_MS),
@@ -1308,7 +2087,7 @@ mod tests {
 
     #[test]
     fn a_refusal_still_moves_the_requested_language_so_it_is_not_a_read() {
-        let mut state = StaticDataState::default();
+        let mut state = known();
         let failed = start_load(&mut state, "de_DE");
         state.apply_meta(failed, Err("CDN down".to_owned()), 10);
         start_load(&mut state, "es_ES");
@@ -1320,7 +2099,7 @@ mod tests {
         );
         assert_eq!(state.peek_meta("de_DE", 11), None);
         assert_eq!(
-            state.open_meta("de_DE", 11).start,
+            state.open_meta("de_DE", 11).start(),
             MetaStart::Failed("CDN down".to_owned())
         );
         assert_eq!(
@@ -1332,7 +2111,7 @@ mod tests {
 
     #[test]
     fn a_meta_chain_tells_its_own_outcome_to_the_surface_that_joined_it() {
-        let mut state = StaticDataState::default();
+        let mut state = known();
         let first = start_load(&mut state, "de_DE");
         assert_eq!(state.meta_outcome(first), None, "still running");
         state.apply_meta(first, Err("CDN down".to_owned()), 0);
@@ -1350,7 +2129,7 @@ mod tests {
 
     #[test]
     fn a_chain_that_a_newer_one_overtook_is_met_only_when_it_really_completes() {
-        let mut state = StaticDataState::default();
+        let mut state = known();
         let old = start_load(&mut state, "de_DE");
         let new = start_load(&mut state, "es_ES");
         assert_eq!(
@@ -1364,6 +2143,976 @@ mod tests {
         assert!(!state.apply_meta(old, Err("late failure".to_owned()), 0));
         assert_eq!(state.meta_outcome(old), Some(Ok(())));
         assert_eq!(state.meta, CatalogState::Loading, "the content is dropped");
+    }
+
+    /// Answers each command from its own queue (one answer per call) and
+    /// records the arguments.
+    struct QueueBackend {
+        items: RefCell<std::collections::VecDeque<Result<Value, String>>>,
+        metas: RefCell<std::collections::VecDeque<Result<Value, String>>>,
+        /// The manifest the host names: the first answer's, else 16.18.1.
+        manifest: RefCell<Result<Value, String>>,
+        calls: RefCell<Vec<(String, Value)>>,
+    }
+
+    impl QueueBackend {
+        fn new(
+            items: impl IntoIterator<Item = Result<Value, String>>,
+            metas: impl IntoIterator<Item = Result<Value, String>>,
+        ) -> Self {
+            let items: std::collections::VecDeque<_> = items.into_iter().collect();
+            let metas: std::collections::VecDeque<_> = metas.into_iter().collect();
+            let named = items
+                .iter()
+                .chain(metas.iter())
+                .find_map(|answer| match answer {
+                    Ok(value) => value["manifestVersion"].as_str().map(str::to_owned),
+                    Err(text) => serde_json::from_str::<Value>(text)
+                        .ok()
+                        .and_then(|value| value["manifestVersion"].as_str().map(str::to_owned)),
+                })
+                .unwrap_or_else(|| OLD.to_owned());
+            Self {
+                items: RefCell::new(items),
+                metas: RefCell::new(metas),
+                manifest: RefCell::new(manifest_of(&named)),
+                calls: RefCell::new(Vec::new()),
+            }
+        }
+
+        fn count(&self, command: &str) -> usize {
+            self.calls
+                .borrow()
+                .iter()
+                .filter(|(name, _)| name == command)
+                .count()
+        }
+    }
+
+    impl Backend for QueueBackend {
+        async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+            self.calls
+                .borrow_mut()
+                .push((cmd.as_str().to_owned(), args));
+            let queue = match cmd {
+                CommandName::GetDataDragonVersion => return self.manifest.borrow().clone(),
+                CommandName::GetItemDb => &self.items,
+                CommandName::GetStaticMeta => &self.metas,
+                _ => return Err(format!("unexpected command {cmd:?}")),
+            };
+            queue
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or_else(|| Err(format!("no answer left for {cmd:?}")))
+        }
+
+        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+            futures_util::stream::empty()
+        }
+    }
+
+    const NEW: &str = "16.19.1";
+    const OLD: &str = "16.18.1";
+
+    /// The `get_item_db` envelope of a host asked `withStatus`: the rows of
+    /// `backend_items` of patch `version`, named `name`.
+    fn item_envelope(version: &str, manifest: &str, name: &str) -> Value {
+        let mut items = backend_items();
+        items["3074"]["assetVersion"] = serde_json::json!(version);
+        items["3074"]["name"] = serde_json::json!(name);
+        serde_json::json!({
+            "items": items, "version": version, "manifestVersion": manifest,
+            "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+            "evidenceComplete": true,
+        })
+    }
+
+    /// The `get_static_meta` answer of a host asked `withStatus`.
+    fn meta_envelope(version: &str, manifest: &str) -> Value {
+        let mut meta = backend_meta();
+        meta["version"] = serde_json::json!(version);
+        meta["manifestVersion"] = serde_json::json!(manifest);
+        meta["manifestStale"] = serde_json::json!(false);
+        meta["manifestRecheckAfterMs"] = serde_json::json!(21_600_000);
+        meta
+    }
+
+    fn failure_text(manifest: Option<&str>) -> String {
+        serde_json::json!({
+            "error": "CDN HTTP 503", "manifestVersion": manifest,
+            "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn both_commands_are_asked_for_their_load_status() {
+        let backend = QueueBackend::new(
+            [Ok(item_envelope(NEW, NEW, "Hydra"))],
+            [Ok(meta_envelope(NEW, NEW))],
+        );
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock(), "de_DE"));
+        // The manifest step first (`await this.loadVersion()`), once for both
+        // halves, then each catalog of the patch it named.
+        let calls = backend.calls.borrow();
+        assert_eq!(
+            calls[0],
+            ("get_data_dragon_version".to_owned(), serde_json::json!({}))
+        );
+        for (_, args) in &calls[1..] {
+            assert_eq!(
+                args,
+                &serde_json::json!({ "locale": "de_DE", "withStatus": true, "version": NEW })
+            );
+        }
+        assert_eq!(calls.len(), 3);
+    }
+
+    #[test]
+    fn a_table_of_the_previous_patch_is_stale_and_recovers_without_a_restart() {
+        // ui/shared.js:378-382: a fallback is `stale` and blocks its key for the
+        // backoff; the next `load()` after it installs the newest patch.
+        let backend = QueueBackend::new(
+            [
+                Ok(item_envelope(OLD, NEW, "Hydra (16.18)")),
+                Ok(item_envelope(NEW, NEW, "Hydra")),
+            ],
+            [Ok(meta_envelope(NEW, NEW))],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        assert_eq!(state.borrow().item_status(), CatalogStatus::Stale);
+        let assets = state.borrow().assets();
+        assert_eq!(assets.version.as_deref(), Some(NEW), "LolData.version");
+        assert_eq!(
+            assets.item_version.as_deref(),
+            Some(OLD),
+            "LolData.itemVersion"
+        );
+        assert_eq!(
+            assets.item_icon_url(3074).as_deref(),
+            Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3074.png")
+        );
+
+        // Inside the block the load asks nobody; after it, the newest serves.
+        clock.0.set(59_999);
+        assert_eq!(
+            state.borrow_mut().request_items("en_US", clock.now_ms()),
+            None
+        );
+        clock.0.set(60_000);
+        let generation = state
+            .borrow_mut()
+            .request_items("en_US", clock.now_ms())
+            .expect("the block is over");
+        wait_immediate(run_item_load(&state, &backend, &clock, "en_US", generation));
+        let state = state.into_inner();
+        assert_eq!(state.item_status(), CatalogStatus::Ready);
+        assert!(
+            matches!(&state.items, CatalogState::Ready(items) if items[&3074].name == "Hydra"),
+            "{:?}",
+            state.items
+        );
+        assert_eq!(state.assets().item_version.as_deref(), Some(NEW));
+        assert_eq!(backend.count("get_item_db"), 2);
+        assert_eq!(backend.count("get_static_meta"), 1);
+    }
+
+    #[test]
+    fn a_partial_table_is_loaded_again_by_a_load_after_a_minute_and_not_before() {
+        let mut partial = item_envelope(OLD, OLD, "Hydra");
+        partial["evidenceComplete"] = serde_json::json!(false);
+        let backend = QueueBackend::new(
+            [Ok(partial), Ok(item_envelope(OLD, OLD, "Hydra"))],
+            [Ok(meta_envelope(OLD, OLD))],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        assert_eq!(state.borrow().item_status(), CatalogStatus::Partial);
+        // The same language again inside the minute: both catalogs are fresh.
+        clock.0.set(59_999);
+        let again = state.borrow_mut().start("en_US", clock.now_ms());
+        assert_eq!(
+            again.items,
+            ItemStep::Ready(ItemAsk::Fresh),
+            "the partial table is fresh for a minute"
+        );
+        assert_eq!(again.meta.start(), MetaStart::Loaded);
+        assert_eq!(again.meta.began(), None);
+        clock.0.set(60_000);
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        assert_eq!(state.borrow().item_status(), CatalogStatus::Ready);
+        assert_eq!(backend.count("get_item_db"), 2);
+        assert_eq!(backend.count("get_static_meta"), 1, "the meta was met");
+    }
+
+    #[test]
+    fn a_failed_item_load_still_tells_the_newest_patch_for_the_icons() {
+        // ui/shared.js:222-226: `LolData.version` is set before the table is
+        // asked for, so `itemIconUrl` names the patch without any table.
+        let backend = QueueBackend::new(
+            [Err(failure_text(Some(NEW)))],
+            [Err("CDN HTTP 503".to_owned())],
+        );
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock(), "en_US"));
+        let state = state.into_inner();
+        assert_eq!(state.items, CatalogState::Error("CDN HTTP 503".to_owned()));
+        assert_eq!(state.item_status(), CatalogStatus::Unavailable);
+        assert_eq!(state.latest_patch().as_deref(), Some(NEW));
+        assert_eq!(
+            state.assets().item_icon_url(3074).as_deref(),
+            Some("https://ddragon.leagueoflegends.com/cdn/16.19.1/img/item/3074.png")
+        );
+    }
+
+    #[test]
+    fn a_plain_meta_failure_at_boot_counts_once_the_items_named_the_patch() {
+        // The item answer names the manifest patch while the first meta load
+        // runs; the meta load then fails with a text that names none (a
+        // transport error). The failure is that load's: the catalog shows it,
+        // and its language and patch are locked.
+        let backend = QueueBackend::new(
+            [Ok(item_envelope(OLD, OLD, "Hydra"))],
+            [Err("pipe closed".to_owned())],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        let state = state.into_inner();
+        assert_eq!(state.meta, CatalogState::Error("pipe closed".to_owned()));
+        assert_eq!(state.meta_outcome(1), Some(Err("pipe closed".to_owned())));
+        assert_eq!(
+            state.meta_ask("en_US", 1),
+            MetaAsk::Refused("pipe closed".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_meta_chain_keys_by_patch_and_language() {
+        // The counterexample of the review: A on V1 with a surface joined, B
+        // after the manifest moved, back to A, whose V2 load succeeds; then the
+        // old A/V1 load fails. `loadMeta` resolves the old attempt
+        // (`this.version === version`), the catalog stays the V2 one.
+        let mut state = known();
+        let boot = start_load(&mut state, "en_US");
+        let news_v1 = ManifestNews {
+            version: Some(OLD.to_owned()),
+            stale: false,
+            recheck_after_ms: Some(21_600_000),
+            previous: None,
+        };
+        let news_v2 = ManifestNews {
+            version: Some(NEW.to_owned()),
+            ..news_v1.clone()
+        };
+        let meta = |version: &str| StaticMeta {
+            version: version.to_owned(),
+            ..StaticMeta::default()
+        };
+        let _ = news_v1;
+        assert!(apply_meta_result(&mut state, boot, Ok(meta(OLD)), 0));
+        let first_a = start_load(&mut state, "de_DE");
+        assert_eq!(
+            state.open_meta("de_DE", 1).start(),
+            MetaStart::Chain(first_a)
+        );
+        // The manifest named V2 meanwhile.
+        state.manifest_told(news_v2, 1);
+        start_load(&mut state, "es_ES");
+        let second_a = start_load(&mut state, "de_DE");
+        assert!(apply_meta_result(&mut state, second_a, Ok(meta(NEW)), 2));
+        assert_eq!(state.latest_patch().as_deref(), Some(NEW));
+        assert!(!apply_meta_result(
+            &mut state,
+            first_a,
+            Err(LoadError::plain("CDN down")),
+            3
+        ));
+        assert_eq!(
+            state.meta_outcome(first_a),
+            Some(Ok(())),
+            "the old patch's load resolves the surface that joined it"
+        );
+        assert!(matches!(&state.meta, CatalogState::Ready(meta) if meta.version == NEW));
+        assert_eq!(
+            state.meta_ask("de_DE", 4),
+            MetaAsk::Loaded,
+            "and leaves no lock"
+        );
+    }
+
+    #[test]
+    fn a_failed_reload_keeps_the_old_catalogs_visible() {
+        // `LolData` keeps `items` and `champs` until a new catalog is installed
+        // (ui/shared.js:374-392, 480-500, 590-625): neither the running reload
+        // of another language nor its failure takes them away.
+        let backend = FakeBackend::new(Ok(backend_items()), Ok(backend_meta()));
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock(), "en_US"));
+        let before = state.borrow().assets();
+        assert!(before.champ_icon_url(131).is_some());
+
+        // The switch to German starts: nothing is taken away meanwhile.
+        let start = state.borrow_mut().start("de_DE", 10);
+        let chain = start.meta.began().expect("a meta load of its own");
+        assert!(
+            matches!(&state.borrow().meta, CatalogState::Ready(meta) if meta.champions[&131].name == "Diana"),
+            "the names stay while the reload runs: {:?}",
+            state.borrow().meta
+        );
+        assert!(
+            matches!(&state.borrow().items, CatalogState::Ready(items) if items[&3074].name == "Ravenous Hydra"),
+            "the table stays while the reload runs: {:?}",
+            state.borrow().items
+        );
+
+        // Both commands fail: the old catalogs are still what the app shows.
+        state
+            .borrow_mut()
+            .apply_meta(chain, Err("CDN down".to_owned()), 20);
+        let failing = FakeBackend::new(Err("CDN down".to_owned()), Err("CDN down".to_owned()));
+        wait_immediate(reload(&state, &failing, &clock(), "de_DE"));
+        let after = state.borrow();
+        assert!(
+            matches!(&after.meta, CatalogState::Ready(meta) if meta.version == "16.18.1"),
+            "a failed meta reload keeps the old names: {:?}",
+            after.meta
+        );
+        assert!(
+            matches!(&after.items, CatalogState::Ready(items) if items[&3074].name == "Ravenous Hydra"),
+            "a failed item reload keeps the old table: {:?}",
+            after.items
+        );
+        assert_eq!(after.item_rows, Some(backend_items()));
+        assert_eq!(
+            after.assets().champ_icon_url(131),
+            before.champ_icon_url(131)
+        );
+        assert_eq!(after.assets().icon_url(3074), before.icon_url(3074));
+    }
+
+    fn news(version: &str, recheck_after_ms: u64) -> ManifestNews {
+        ManifestNews {
+            version: Some(version.to_owned()),
+            stale: false,
+            recheck_after_ms: Some(recheck_after_ms),
+            previous: None,
+        }
+    }
+
+    fn named_meta(version: &str, name: &str) -> StaticMeta {
+        let mut meta = StaticMeta::from_value(&backend_meta()).expect("the meta parses");
+        meta.version = version.to_owned();
+        if let Some(diana) = meta.champions.get_mut(&131) {
+            diana.name = name.to_owned();
+        }
+        meta
+    }
+
+    fn champion_name(state: &StaticDataState) -> Option<String> {
+        match &state.meta {
+            CatalogState::Ready(meta) => Some(meta.champions.get(&131)?.name.clone()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_request_after_the_manifest_window_loads_the_new_patch_instead_of_joining_the_old_load() {
+        // `loadMeta` awaits `loadVersion()` before it builds the key
+        // (ui/shared.js:484-487, 492): once the manifest window is over, a
+        // request for the language whose old-patch load still runs waits for
+        // the manifest call. An old answer before that call answered keeps its
+        // own outcome (a success installs, a failure fails the attempt that
+        // joined it); one after it counts no more. The new load is begun warm
+        // when the old one installed meanwhile (`!this.metaVersion` after the
+        // await), so it asks without the predecessor.
+        for (old_result, before_release) in [
+            (Ok(named_meta(OLD, "Diana (16.18)")), true),
+            (Err(LoadError::plain("CDN down")), true),
+            (Ok(named_meta(OLD, "Diana (16.18)")), false),
+            (Err(LoadError::plain("CDN down")), false),
+        ] {
+            let mut state = StaticDataState::default();
+            state.manifest_told(news(OLD, 1_000), 0);
+            let boot = start_load(&mut state, "en_US");
+            assert!(apply_meta_result(
+                &mut state,
+                boot,
+                Ok(named_meta(OLD, "Diana")),
+                0
+            ));
+            let old = state
+                .start("de_DE", 10)
+                .meta
+                .began()
+                .expect("the switch loads German");
+
+            let MetaStep::Waiting {
+                attempt,
+                call: Some(call),
+            } = state.open_meta("de_DE", 2_000)
+            else {
+                panic!("after the window the manifest is asked, the old load not joined");
+            };
+            let MetaStep::Waiting {
+                attempt: second,
+                call: None,
+            } = state.open_meta("de_DE", 2_001)
+            else {
+                panic!("a second request waits for the same manifest call");
+            };
+
+            let failed = old_result.is_err();
+            let answer_old = |state: &mut StaticDataState| {
+                apply_meta_result(state, old, old_result.clone(), 2_100)
+            };
+            let installed = if before_release {
+                answer_old(&mut state)
+            } else {
+                false
+            };
+            state.manifest_answered(call, Ok(news(NEW, 21_600_000)), 2_150);
+            let new = state
+                .take_meta(attempt)
+                .flatten()
+                .expect("the request loads the new patch");
+            assert_eq!(
+                new, attempt,
+                "the load keeps the number the surface bound to"
+            );
+            assert_eq!(state.take_meta(second), Some(None), "the second joins it");
+            if before_release {
+                if failed {
+                    assert!(!installed, "the names in use stay");
+                    assert_eq!(state.meta_outcome(old), Some(Err("CDN down".to_owned())));
+                    assert_eq!(champion_name(&state).as_deref(), Some("Diana"));
+                } else {
+                    assert!(installed);
+                    assert_eq!(state.meta_outcome(old), Some(Ok(())));
+                    assert_eq!(champion_name(&state).as_deref(), Some("Diana (16.18)"));
+                }
+            } else {
+                assert!(
+                    !answer_old(&mut state),
+                    "after the manifest it counts no more"
+                );
+                assert_eq!(state.meta_outcome(old), Some(Ok(())));
+                assert_eq!(champion_name(&state).as_deref(), Some("Diana"));
+            }
+            assert_eq!(
+                state.meta_load(new),
+                Some((Some(NEW.to_owned()), false)),
+                "a catalog is held: no predecessor"
+            );
+            assert!(apply_meta_result(
+                &mut state,
+                new,
+                Ok(named_meta(NEW, "Diana (16.19)")),
+                2_200
+            ));
+            assert_eq!(champion_name(&state).as_deref(), Some("Diana (16.19)"));
+            assert_eq!(state.meta_outcome(second), Some(Ok(())));
+            assert_eq!(state.meta_ask("de_DE", 2_300), MetaAsk::Loaded);
+        }
+    }
+
+    /// The `get_static_meta` answer of a host that fell back to `version`
+    /// because the manifest's `manifest` failed.
+    fn meta_fallback(version: &str, manifest: &str, retry_after_ms: Option<u64>) -> Value {
+        let mut meta = meta_envelope(version, manifest);
+        meta["fallbackError"] = serde_json::json!("championFull: CDN HTTP 503");
+        if let Some(wait) = retry_after_ms {
+            meta["retryAfterMs"] = serde_json::json!(wait);
+        }
+        meta
+    }
+
+    #[test]
+    fn a_fallback_meta_catalog_is_asked_again_after_its_lock_and_the_newest_patch_installs() {
+        // ui/shared.js:488-495, 599-605: the predecessor's catalog is
+        // `metaVersion`, the newest key is locked for the backoff, a request
+        // inside the lock is met by the catalog of its language, and the
+        // first one after it asks the host for the newest patch.
+        let backend = QueueBackend::new(
+            [Ok(item_envelope(NEW, NEW, "Hydra"))],
+            [
+                Ok(meta_fallback(OLD, NEW, None)),
+                Ok(meta_envelope(NEW, NEW)),
+            ],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        assert!(
+            matches!(&state.borrow().meta, CatalogState::Ready(meta) if meta.version == OLD),
+            "{:?}",
+            state.borrow().meta
+        );
+        assert_eq!(state.borrow().meta_outcome(1), Some(Ok(())));
+
+        clock.0.set(59_999);
+        let inside = state.borrow_mut().open_meta("en_US", clock.now_ms());
+        assert_eq!(inside.start(), MetaStart::Loaded);
+        assert_eq!(inside.began(), None, "the lock asks nobody");
+
+        clock.0.set(60_000);
+        let after = state.borrow_mut().open_meta("en_US", clock.now_ms());
+        let seq = after
+            .began()
+            .expect("after the lock the newest patch is asked");
+        wait_immediate(run_meta_chain(&state, &backend, &clock, "en_US", seq));
+        assert!(
+            matches!(&state.borrow().meta, CatalogState::Ready(meta) if meta.version == NEW),
+            "{:?}",
+            state.borrow().meta
+        );
+        assert_eq!(backend.count("get_static_meta"), 2);
+    }
+
+    #[test]
+    fn a_fallback_meta_catalog_waits_for_a_later_retry_after() {
+        // `_metaFailedUntil = Math.max(now + REVALIDATE_BACKOFF_MS,
+        // currentError.retryAt)` (ui/shared.js:605).
+        let backend = QueueBackend::new(
+            [Ok(item_envelope(NEW, NEW, "Hydra"))],
+            [
+                Ok(meta_fallback(OLD, NEW, Some(300_000))),
+                Ok(meta_envelope(NEW, NEW)),
+            ],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        for now in [60_000, 299_999] {
+            let open = state.borrow_mut().open_meta("en_US", now);
+            assert_eq!(open.began(), None, "the server's wait holds at {now}");
+        }
+        let open = state.borrow_mut().open_meta("en_US", 300_000);
+        assert!(open.began().is_some(), "the wait is over");
+    }
+
+    /// The `get_item_db` envelope of a host that fell back to `version`.
+    fn item_fallback(version: &str, manifest: &str, name: &str) -> Value {
+        let mut envelope = item_envelope(version, manifest, name);
+        envelope["fallbackError"] = serde_json::json!("item.json: CDN HTTP 404");
+        envelope
+    }
+
+    #[test]
+    fn a_language_switch_whose_newest_patch_fails_keeps_both_catalogs_of_the_newest_patch() {
+        // Only a cold start tries the manifest's predecessor (`!this.itemVersion`,
+        // `!this.metaVersion`, ui/shared.js:354-355, 500-501): a later load whose
+        // newest patch fails keeps the catalogs in use and locks the newest key,
+        // even when the host served the predecessor's catalog.
+        let backend = QueueBackend::new(
+            [
+                Ok(item_envelope(NEW, NEW, "Hydra")),
+                Ok(item_fallback(OLD, NEW, "Hydra (de 16.18)")),
+                Ok(item_envelope(NEW, NEW, "Hydra (de)")),
+            ],
+            [
+                Ok(meta_envelope(NEW, NEW)),
+                Ok(meta_fallback(OLD, NEW, None)),
+                Ok(meta_envelope(NEW, NEW)),
+            ],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        clock.0.set(10);
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        {
+            let state = state.borrow();
+            assert!(
+                matches!(&state.items, CatalogState::Ready(items) if items[&3074].name == "Hydra"),
+                "the table of the newest patch stays: {:?}",
+                state.items
+            );
+            assert_eq!(state.item_status(), CatalogStatus::Stale);
+            assert_eq!(state.assets().item_version.as_deref(), Some(NEW));
+            assert!(
+                matches!(&state.meta, CatalogState::Ready(meta) if meta.version == NEW),
+                "the names of the newest patch stay: {:?}",
+                state.meta
+            );
+            assert_eq!(
+                state.meta_ask("de_DE", 20),
+                MetaAsk::Refused("championFull: CDN HTTP 503".to_owned()),
+                "the newest key of the new language is locked"
+            );
+        }
+        assert_eq!(state.borrow_mut().request_items("de_DE", 59_999), None);
+
+        clock.0.set(60_010);
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        let state = state.borrow();
+        assert!(
+            matches!(&state.items, CatalogState::Ready(items) if items[&3074].name == "Hydra (de)"),
+            "{:?}",
+            state.items
+        );
+        assert_eq!(state.item_status(), CatalogStatus::Ready);
+        assert_eq!(backend.count("get_item_db"), 3);
+        assert_eq!(backend.count("get_static_meta"), 3);
+    }
+
+    #[test]
+    fn a_new_patch_keeps_the_rows_it_removed_with_their_own_patch() {
+        // `this.items = { ...(this.items || {}), ...next.items }`
+        // (ui/shared.js:373-375): a historic id stays readable with the patch
+        // it came from.
+        let mut newest = item_envelope(NEW, NEW, "Hydra");
+        let mut rows = serde_json::Map::new();
+        let mut shoes = backend_items()["3074"].clone();
+        shoes["name"] = serde_json::json!("Sorcerer's Shoes");
+        shoes["assetVersion"] = serde_json::json!(NEW);
+        rows.insert("3020".to_owned(), shoes);
+        newest["items"] = Value::Object(rows);
+        let backend = QueueBackend::new(
+            [Ok(item_envelope(OLD, OLD, "Ravenous Hydra")), Ok(newest)],
+            [Ok(meta_envelope(OLD, OLD))],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        clock.0.set(21_600_000);
+        *backend.manifest.borrow_mut() = manifest_of(NEW);
+        assert!(
+            wait_immediate(load_items_for(
+                &state,
+                &backend,
+                &clock,
+                "en_US",
+                &Gates::default()
+            )),
+            "the manifest window is over: the manifest names the new patch"
+        );
+        let state = state.borrow();
+        let CatalogState::Ready(items) = &state.items else {
+            panic!("a table: {:?}", state.items);
+        };
+        assert_eq!(items[&3020].asset_version.as_deref(), Some(NEW));
+        assert_eq!(
+            items.get(&3074).map(|row| row.name.as_str()),
+            Some("Ravenous Hydra"),
+            "the removed id stays readable"
+        );
+        assert_eq!(items[&3074].asset_version.as_deref(), Some(OLD));
+        let rows = state.item_rows.as_ref().expect("rows");
+        assert_eq!(rows["3074"]["assetVersion"], OLD);
+        assert_eq!(rows["3020"]["assetVersion"], NEW);
+        assert_eq!(
+            state.assets().item_icon_url(3074).as_deref(),
+            Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3074.png"),
+            "its icon keeps its own patch"
+        );
+        assert_eq!(state.assets().item_version.as_deref(), Some(NEW));
+        // The rules of the table never sell the historic row
+        // (ui/shared.js:700-701), and only the current rows are found by name.
+        let db = crate::builds::item_db_of(&state).expect("the tab's table");
+        let rift = companion_core::items::ItemContext::from_json(
+            &serde_json::json!({ "mode": "RIFT", "mapId": 11 }),
+        );
+        let shop = companion_core::items::Purpose::Shop;
+        assert_eq!(
+            db.availability(3074, &rift, shop).reason,
+            companion_core::items::Reason::AssetVersionMismatch
+        );
+        assert_eq!(
+            db.availability(3020, &rift, shop).reason,
+            companion_core::items::Reason::DirectPurchase
+        );
+        assert!(db.name_index().values().flatten().all(|id| *id != 3074));
+    }
+
+    #[test]
+    fn a_surface_load_reloads_a_partial_table_after_a_minute_without_a_locale_event() {
+        // `await LolData.load()` of a recommendation surface (ui/main.js:1469,
+        // 2357): inside the minute the partial table serves, after it the
+        // table is asked for again; the names are not.
+        let mut partial = item_envelope(OLD, OLD, "Hydra");
+        partial["evidenceComplete"] = serde_json::json!(false);
+        let backend = QueueBackend::new(
+            [Ok(partial), Ok(item_envelope(OLD, OLD, "Hydra"))],
+            [Ok(meta_envelope(OLD, OLD))],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        let waiters = Gates::default();
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        assert_eq!(state.borrow().item_status(), CatalogStatus::Partial);
+
+        clock.0.set(59_999);
+        assert!(!wait_immediate(load_items_for(
+            &state, &backend, &clock, "en_US", &waiters
+        )));
+        assert_eq!(backend.count("get_item_db"), 1, "fresh inside the minute");
+        clock.0.set(60_000);
+        assert!(wait_immediate(load_items_for(
+            &state, &backend, &clock, "en_US", &waiters
+        )));
+        assert_eq!(state.borrow().item_status(), CatalogStatus::Ready);
+        assert_eq!(backend.count("get_item_db"), 2);
+        assert_eq!(backend.count("get_static_meta"), 1);
+    }
+
+    #[test]
+    fn a_surface_that_asks_while_the_item_load_runs_waits_for_its_end() {
+        let backend = QueueBackend::new([Ok(item_envelope(OLD, OLD, "Hydra"))], []);
+        let clock = TestClock::default();
+        let state = RefCell::new(known());
+        let waiters = Gates::default();
+        let generation = state
+            .borrow_mut()
+            .request_items("en_US", 0)
+            .expect("a load on its way");
+        let mut waiting =
+            std::pin::pin!(load_items_for(&state, &backend, &clock, "en_US", &waiters));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(waiting.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(backend.count("get_item_db"), 0, "joining asks nobody");
+        wait_immediate(run_item_load(&state, &backend, &clock, "en_US", generation));
+        waiters.items.release(generation);
+        assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Ready(false));
+        assert!(matches!(&state.borrow().items, CatalogState::Ready(_)));
+    }
+
+    /// [`QueueBackend`] whose first manifest answer is parked for one poll,
+    /// and whose item answer is parked until [`HeldBackend::release`].
+    struct HeldBackend {
+        inner: QueueBackend,
+        manifest_parked: Cell<bool>,
+        /// The item answer stays pending until this is set.
+        hold_items: Rc<Cell<bool>>,
+    }
+
+    impl HeldBackend {
+        fn new(items: impl IntoIterator<Item = Result<Value, String>>) -> Self {
+            Self {
+                inner: QueueBackend::new(items, []),
+                manifest_parked: Cell::new(false),
+                hold_items: Rc::new(Cell::new(true)),
+            }
+        }
+
+        fn release(&self) {
+            self.hold_items.set(false);
+        }
+    }
+
+    impl Backend for HeldBackend {
+        async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+            let answer = self.inner.invoke(cmd, args).await;
+            if cmd == CommandName::GetDataDragonVersion && !self.manifest_parked.replace(true) {
+                park_once().await;
+            }
+            if cmd == CommandName::GetItemDb {
+                let hold = Rc::clone(&self.hold_items);
+                std::future::poll_fn(move |_| {
+                    if hold.get() {
+                        Poll::Pending
+                    } else {
+                        Poll::Ready(())
+                    }
+                })
+                .await;
+            }
+            answer
+        }
+
+        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+            futures_util::stream::empty()
+        }
+    }
+
+    #[test]
+    fn a_surface_that_joined_a_load_that_ended_before_it_resumed_goes_on() {
+        // `_itemLoads.get(key)` hands out the task promise, and awaiting a
+        // settled promise resolves (ui/shared.js:348-386). The join is decided
+        // when the manifest answers; the load then ends before the joining
+        // continuation is polled again, so `gates.items.wait(G)` runs only
+        // after `release(G)`. A waiter that remembers nothing of a generation
+        // that already ended stays pending forever.
+        let backend = HeldBackend::new([Ok(item_envelope(OLD, OLD, "Hydra"))]);
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        let gates = Gates::default();
+        let mut first = std::pin::pin!(load_items_for(&state, &backend, &clock, "en_US", &gates));
+        let mut joiner = std::pin::pin!(load_items_for(&state, &backend, &clock, "en_US", &gates));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(
+            first.as_mut().poll(&mut cx).is_pending(),
+            "the manifest call is parked"
+        );
+        assert!(
+            joiner.as_mut().poll(&mut cx).is_pending(),
+            "the joiner waits for it"
+        );
+        // The first surface resumes through the manifest answer. Both
+        // requests are decided (Begin, Join) and the item fetch is held, so
+        // the joiner has registered for the manifest but not yet for G.
+        assert!(
+            first.as_mut().poll(&mut cx).is_pending(),
+            "the item fetch is held"
+        );
+        assert_eq!(backend.inner.count("get_item_db"), 1);
+        // G completes. The joiner is not polled, so it has not called
+        // `wait(G)` yet.
+        backend.release();
+        assert_eq!(first.as_mut().poll(&mut cx), Poll::Ready(true));
+        // Only now does the joiner resume, after the end of its load.
+        let mut resumed = Poll::Pending;
+        for _ in 0..4 {
+            resumed = joiner.as_mut().poll(&mut cx);
+            if resumed.is_ready() {
+                break;
+            }
+        }
+        assert_eq!(resumed, Poll::Ready(false), "the joiner goes on");
+        assert_eq!(backend.inner.count("get_item_db"), 1, "no second load");
+    }
+
+    #[test]
+    fn a_surface_waits_for_the_load_it_joined_not_for_an_older_one() {
+        // The `await` of `LolData.load()` is the task of the key it joined
+        // (`_itemLoads.get(key)`, ui/shared.js:349-367): an older load of
+        // another language that ends first lets nobody go.
+        let backend = QueueBackend::new(
+            [
+                Ok(item_envelope(OLD, OLD, "Hydra")),
+                Ok(item_envelope(OLD, OLD, "Hydra (de)")),
+            ],
+            [],
+        );
+        let clock = TestClock::default();
+        let state = RefCell::new(known());
+        let waiters = Gates::default();
+        let first = state
+            .borrow_mut()
+            .request_items("en_US", 0)
+            .expect("the English load");
+        let second = state
+            .borrow_mut()
+            .request_items("de_DE", 1)
+            .expect("the German load overtakes it");
+        let mut waiting =
+            std::pin::pin!(load_items_for(&state, &backend, &clock, "de_DE", &waiters));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(waiting.as_mut().poll(&mut cx).is_pending());
+        wait_immediate(run_item_load(&state, &backend, &clock, "en_US", first));
+        waiters.items.release(first);
+        assert!(
+            waiting.as_mut().poll(&mut cx).is_pending(),
+            "the end of the older load is not the end of the joined one"
+        );
+        wait_immediate(run_item_load(&state, &backend, &clock, "de_DE", second));
+        waiters.items.release(second);
+        assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Ready(false));
+        assert!(
+            matches!(&state.borrow().items, CatalogState::Ready(items) if items[&3074].name == "Hydra (de)")
+        );
+    }
+
+    #[test]
+    fn an_item_request_after_the_meta_named_the_new_patch_loads_that_patch() {
+        // ui/shared.js:335-350: the request is keyed after `loadVersion()`;
+        // once the manifest call of the meta named V2, the V1 load still on
+        // its way is not joined.
+        let mut state = StaticDataState::default();
+        state.manifest_told(news(OLD, 60_001), 0);
+        let (items, meta) = start_both(&mut state, "en_US");
+        let mut partial = item_envelope(OLD, OLD, "Hydra");
+        partial["evidenceComplete"] = serde_json::json!(false);
+        assert!(state.apply_items(items, item_reply_of(Ok(partial)), 0));
+        assert!(apply_meta_result(
+            &mut state,
+            meta,
+            Ok(named_meta(OLD, "Diana")),
+            0
+        ));
+        let old = state
+            .request_items("en_US", 60_000)
+            .expect("the partial table is asked again");
+        let MetaStep::Waiting {
+            attempt,
+            call: Some(call),
+        } = state.open_meta("de_DE", 60_001)
+        else {
+            panic!("the German meta asks the manifest");
+        };
+        state.manifest_answered(call, Ok(news(NEW, 21_600_000)), 60_002);
+        let german = state
+            .take_meta(attempt)
+            .flatten()
+            .expect("a German meta load");
+        assert!(apply_meta_result(
+            &mut state,
+            german,
+            Ok(named_meta(NEW, "Diana (de)")),
+            60_002
+        ));
+        let new = state
+            .request_items("en_US", 60_003)
+            .expect("the request after V2 was named loads V2");
+        assert_ne!(new, old);
+        assert!(!state.apply_items(
+            old,
+            item_reply_of(Ok(item_envelope(OLD, OLD, "Hydra (16.18)"))),
+            60_004
+        ));
+        assert!(state.apply_items(
+            new,
+            item_reply_of(Ok(item_envelope(NEW, NEW, "Hydra (16.19)"))),
+            60_005
+        ));
+        assert_eq!(state.item_version(), Some(NEW));
+    }
+
+    #[test]
+    fn a_warm_load_asks_the_host_not_to_fall_back() {
+        // Only a cold start may take the predecessor (`!this.itemVersion`,
+        // `!this.metaVersion`, ui/shared.js:354-355, 500-501): with both
+        // catalogs in use the next language is asked with `allowFallback:
+        // false`, so the newest patch's failure is the answer at once.
+        let backend = QueueBackend::new(
+            [
+                Ok(item_envelope(NEW, NEW, "Hydra")),
+                Err(failure_text(Some(NEW))),
+            ],
+            [Ok(meta_envelope(NEW, NEW)), Err(failure_text(Some(NEW)))],
+        );
+        // The manifest names the predecessor a cold load may take; the cold
+        // loads name it to the host, the warm ones do not.
+        *backend.manifest.borrow_mut() = Ok(serde_json::json!({
+            "manifestVersion": NEW, "manifestStale": false,
+            "manifestRecheckAfterMs": 21_600_000, "manifestPrevious": OLD,
+        }));
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock, "en_US"));
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        let calls = backend.calls.borrow();
+        let args: Vec<&Value> = calls
+            .iter()
+            .filter(|(name, _)| name != "get_data_dragon_version")
+            .map(|(_, args)| args)
+            .collect();
+        assert_eq!(
+            args,
+            [
+                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
+                &serde_json::json!({ "locale": "en_US", "withStatus": true, "version": NEW, "fallbackVersion": OLD }),
+                &serde_json::json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
+                &serde_json::json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": NEW }),
+            ]
+        );
+        assert!(
+            matches!(&state.borrow().items, CatalogState::Ready(items) if items[&3074].name == "Hydra")
+        );
     }
 
     #[test]

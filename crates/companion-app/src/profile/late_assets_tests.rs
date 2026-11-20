@@ -641,6 +641,87 @@ fn the_rail_chip_builds_its_source_once_per_icon() {
     );
 }
 
+#[test]
+fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload_failed() {
+    // Ready → Loading → Error: `LolData.version` stays set through a language
+    // switch and its failure, so `updateProfileChip` (ui/profile-view.js:
+    // 275-288) builds the icon from it, also for an icon id that is only
+    // known now.
+    let (mut page, handle) = page_over(
+        Assets::default(),
+        |_| {},
+        || rsx! { crate::router::ProfileChipAvatar {} },
+    );
+    publish_patch(&mut page, &handle, "16.1.1");
+    let app = handle
+        .state
+        .borrow()
+        .clone()
+        .expect("the page rendered once");
+    let set_icon = |page: &mut Page, icon: i64| {
+        let app = app.clone();
+        page.update(move || {
+            let mut profile = app.profile.state;
+            profile.write().chip = Some(super::state::ProfileChip {
+                icon_id: Some(icon),
+                title: "Zeptarus #EUW".to_owned(),
+            });
+        });
+    };
+    // The language switch starts the reload of the catalog.
+    let chain = Rc::new(Cell::new(0));
+    page.update({
+        let app = app.clone();
+        let chain = Rc::clone(&chain);
+        move || {
+            let mut data = app.data.static_data.state;
+            let mut state = data.write();
+            // The manifest step of the reload: the patch stays.
+            let step = state.start("de_DE", 0).meta;
+            let companion_core::catalog_loads::MetaStep::Waiting { attempt, .. } = step else {
+                panic!("the first load asks the manifest");
+            };
+            state.manifest_told(
+                companion_core::item_status::ManifestNews {
+                    version: Some("16.1.1".to_owned()),
+                    stale: false,
+                    recheck_after_ms: Some(21_600_000),
+                    previous: None,
+                },
+                0,
+            );
+            chain.set(
+                state
+                    .take_meta(attempt)
+                    .flatten()
+                    .expect("a meta load of its own"),
+            );
+        }
+    });
+    // The summoner's icon arrives while the catalog reloads.
+    set_icon(&mut page, 29);
+    assert_eq!(count(&page.html(), ICON_V1), 1, "{}", page.html());
+    // The reload fails: the source stays.
+    page.update({
+        let app = app.clone();
+        let chain = chain.get();
+        move || {
+            let mut data = app.data.static_data.state;
+            data.write()
+                .apply_meta(chain, Err("CDN HTTP 503".to_owned()), 0);
+        }
+    });
+    assert_eq!(count(&page.html(), ICON_V1), 1, "{}", page.html());
+    // Another icon after the failure builds from the patch still known.
+    set_icon(&mut page, 30);
+    assert_eq!(
+        count(&page.html(), "/cdn/16.1.1/img/profileicon/30.png"),
+        1,
+        "{}",
+        page.html()
+    );
+}
+
 /// The click listener of the match row: the second of the page, after the
 /// recap tile.
 const ROW_CLICK: usize = 1;

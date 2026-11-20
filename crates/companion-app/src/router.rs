@@ -14,7 +14,6 @@ use companion_core::i18n::Lang;
 use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
 
 use crate::builds::BuildsTab;
-use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::on_rail_click;
@@ -200,11 +199,10 @@ pub(crate) fn ProfileChipAvatar() -> Element {
             .map(|(_, version)| version.clone());
         known.or_else(|| {
             // Only the patch matters for the icon URL: build the lookup from it
-            // instead of cloning the catalogs into every rail render.
-            let live = match &state.data.static_data.state.read().meta {
-                CatalogState::Ready(meta) => Some(meta.version.clone()),
-                _ => None,
-            };
+            // instead of cloning the catalogs into every rail render. It is the
+            // newest patch known (`LolData.version`), which a reload or its
+            // failure does not take away.
+            let live = state.data.static_data.state.read().latest_patch();
             if let Some(version) = &live {
                 *built.borrow_mut() = Some((id, version.clone()));
             }

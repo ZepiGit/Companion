@@ -11,8 +11,11 @@
 // with the dashboard calls stubbed; the recorded value is the storage writes
 // in order. The `itemStatus` op runs the real `LolData.load` against a stubbed
 // network and records the status the item table gets from the optional
-// evidence and when the next check is due. Nothing in the bridge computes a
-// result of its own.
+// evidence and when the next check is due. The `itemLoad` op runs a script of
+// loads, clock moves and network changes against the same `LolData.load` and
+// records, after every step, the status, the patches, and when a live tick of
+// the overlay asks again: the retry condition is cut out of ui/overlay.js
+// itself. Nothing in the bridge computes a result of its own.
 //
 // Case shape follows cases/build.mjs: every case calls one host bridge
 // attached to the shared FixedDate class, fn "Date.__nextBuyOracle", args
@@ -30,6 +33,24 @@
 //   plugin, catalog
 //              itemStatus cases: what the evidence feeds answer, "full",
 //              "missing" (404), "empty" (200, no rows) or "thin" (one row)
+//   network, steps
+//              itemLoad cases: the network the loads meet (`versions` the
+//              manifest list or an HTTP status for versions.json, `items`
+//              "<patch>" or "<patch>:<locale>" -> an answer for item.json,
+//              `evidence` "<major.minor>" -> { plugin, catalog } answers; an
+//              answer is "ok"/"full", "missing" (404), "empty", "thin", an
+//              HTTP status, or { status, retryAfter } in seconds; `removed`
+//              "<patch>" -> the ids its item.json lacks; `held`
+//              ["<patch>:<locale>" or "versions"] item.json or versions.json
+//              answers that wait for their release) and the steps: "load"
+//              (`LolData.load()`), "start" (`LolData.load()` without waiting
+//              for it), "release" (the held answers of `key`), "advance"
+//              (ms), "network" (merged into the network, `held` added),
+//              "locale" (stores locale_v1)
+//   probe      itemLoad cases: an id whose row and shop verdict every step
+//              records as well
+//   countLoads itemLoad cases: every step records how many item loads are on
+//              their way (`_itemLoads.size`)
 //
 // The item table is the preview catalog the Playwright overlay specs use
 // (ui/tests/fixtures/items-preview-16.18.1.json), normalized by the real
@@ -76,6 +97,14 @@ const SET_MANUAL_TARGET_SOURCE = between(
   'function setManualTarget(id, source = "click") {',
   "function syncModeRadios()",
   "setManualTarget",
+);
+// The live-tick retry condition of the overlay: `needsEvidence` and
+// `nextAttempt`, the two declarations before the `if` that asks again.
+const TICK_SOURCE = between(
+  OVERLAY,
+  "const needsEvidence = !LolData.items",
+  "if (lastLive?.inGame && needsEvidence",
+  "the live-tick retry condition",
 );
 
 // Just enough DOM for the panel code: elements with a class list, children,
@@ -316,10 +345,169 @@ async function itemStatusOp(spec) {
   );
 }
 
+const DD = "https://ddragon.leagueoflegends.com";
+const CD = "https://raw.communitydragon.org";
+const PLUGIN_PATH = "/plugins/rcp-be-lol-game-data/global/default/v1/items.json";
+const CATALOG_PATH = "/game/items.cdtb.bin.json";
+
+// The response a stubbed answer stands for. `body` is what "ok"/"full" serves.
+function responseOf(answer, body, thin) {
+  const spec = typeof answer === "object" && answer !== null ? answer : { kind: answer };
+  const status = typeof spec.kind === "number" ? spec.kind : spec.status;
+  if (status !== undefined) {
+    const retryAfter = spec.retryAfter === undefined ? null : String(spec.retryAfter);
+    return { ok: false, status, headers: { get: (name) => (name === "Retry-After" ? retryAfter : null) } };
+  }
+  const kind = spec.kind ?? "ok";
+  if (kind === "missing") return { ok: false, status: 404, headers: { get: () => null } };
+  let value;
+  if (kind === "ok" || kind === "full") value = body;
+  else if (kind === "empty") value = Array.isArray(body) ? [] : {};
+  else if (kind === "thin") value = thin;
+  else throw new Error(`unknown answer ${JSON.stringify(answer)}`);
+  return { ok: true, status: 200, json: async () => structuredClone(value) };
+}
+
+// What a URL of the stubbed network answers, and a short label for the log of
+// what a step fetched.
+function routeOf(network, url) {
+  if (url === `${DD}/api/versions.json`) {
+    const versions = network.versions;
+    return { label: "versions", response: Array.isArray(versions) ? responseOf("ok", versions) : responseOf(versions) };
+  }
+  let match = /^https:\/\/ddragon\.leagueoflegends\.com\/cdn\/([^/]+)\/data\/([^/]+)\/item\.json$/.exec(url);
+  if (match) {
+    const [, patch, locale] = match;
+    const listed = Array.isArray(network.versions) && network.versions.includes(patch);
+    const answer = network.items?.[`${patch}:${locale}`] ?? network.items?.[patch] ?? (listed ? "ok" : "missing");
+    const data = { ...FIXTURE.dataDragon.data };
+    for (const id of network.removed?.[patch] ?? []) delete data[id];
+    return { label: `item ${patch} ${locale}`, response: responseOf(answer, { ...FIXTURE.dataDragon, version: patch, data }) };
+  }
+  match = /^https:\/\/raw\.communitydragon\.org\/([^/]+)(\/.*)$/.exec(url);
+  if (match) {
+    const [, patch, path] = match;
+    const part = path === PLUGIN_PATH ? "plugin" : path === CATALOG_PATH ? "catalog" : null;
+    if (!part) throw new Error(`unrouted ${url}`);
+    const answer = network.evidence?.[patch]?.[part] ?? "full";
+    const thin = part === "plugin" ? [{ id: 1001, iconPath: "" }] : { "Items/1001": { itemID: 1001, __type: "Other" } };
+    return { label: `${part} ${patch}`, response: responseOf(answer, FIXTURE.evidence[part], thin) };
+  }
+  throw new Error(`unrouted ${url}`);
+}
+
+// The real LolData.load over a script: every `load` step runs it to its end
+// against the network of that moment, `advance` moves Date.now(). After every
+// step the record holds what the overlay reads: the status, the two patches,
+// the table's locale, whether a live tick needs evidence and how long from now
+// until it asks again (the overlay's own condition, without its once-a-minute
+// throttle `nextItemCheck`), and the URLs the step fetched.
+async function itemLoadOp(spec) {
+  const network = structuredClone(spec.network);
+  const heldFetches = {};
+  let now = 1700000000000;
+  let fetched = [];
+  const MovingDate = class extends FixedDate {
+    static now() {
+      return now;
+    }
+  };
+  const store = {};
+  const sandbox = {
+    AppStorage: {
+      getItem: (key) => (Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null),
+      setItem: (key, value) => { store[key] = String(value); },
+      removeItem: (key) => { delete store[key]; },
+    },
+    navigator: { language: "en_US" },
+    fetch: async (url) => {
+      const route = routeOf(network, url);
+      fetched.push(route.label);
+      // An item.json of a held "<patch>:<locale>", and versions.json while
+      // "versions" is held, wait for their release.
+      const held = /\/cdn\/([^/]+)\/data\/([^/]+)\/item\.json$/.exec(url);
+      const key = url === `${DD}/api/versions.json` ? "versions" : held && `${held[1]}:${held[2]}`;
+      if (key && (network.held ?? []).includes(key)) {
+        return new Promise((resolve) => (heldFetches[key] ||= []).push(() => resolve(route.response)));
+      }
+      return route.response;
+    },
+    // The retry waits of fetchJson pass at once; the clock stands still.
+    setTimeout: (fn) => { Promise.resolve().then(fn); return 0; },
+    clearTimeout: () => {},
+    AbortController: undefined,
+    console,
+    Date: MovingDate,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(SHARED, sandbox, { filename: "ui/shared.js" });
+  vm.runInContext(`function __tick() { ${TICK_SOURCE} return { needsEvidence, nextAttempt }; }`, sandbox, { filename: "ui/overlay.js" });
+  const out = [];
+  const flush = async () => {
+    for (let round = 0; round < 50; round += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  for (const [index, step] of spec.steps.entries()) {
+    fetched = [];
+    if (step.op === "load") await vm.runInContext("LolData.load()", sandbox);
+    else if (step.op === "start") {
+      vm.runInContext("LolData.load()", sandbox);
+      await flush();
+    } else if (step.op === "release") {
+      network.held = (network.held ?? []).filter((key) => key !== step.key);
+      for (const resolve of heldFetches[step.key] ?? []) resolve();
+      delete heldFetches[step.key];
+      await flush();
+    }
+    else if (step.op === "advance") now += step.ms;
+    else if (step.op === "network") {
+      if ("versions" in step) network.versions = step.versions;
+      network.held = [...(network.held ?? []), ...(step.held ?? [])];
+      network.items = { ...(network.items ?? {}), ...(step.items ?? {}) };
+      network.evidence = { ...(network.evidence ?? {}), ...(step.evidence ?? {}) };
+    } else if (step.op === "locale") store.locale_v1 = step.value;
+    else throw new Error(`unknown item load step ${step.op}`);
+    const tick = vm.runInContext("__tick()", sandbox);
+    out.push(vm.runInContext(
+      `({
+        step: ${JSON.stringify(`${index}:${step.op}`)},
+        state: LolData.itemStatus?.state ?? null,
+        itemVersion: LolData.itemVersion ?? null,
+        version: LolData.version ?? null,
+        locale: LolData.localeFile ?? null,
+        evidenceComplete: LolData.itemStatus?.evidenceComplete ?? null,
+        itemCount: LolData.items ? Object.keys(LolData.items).length : 0,
+      })`,
+      sandbox,
+    ));
+    Object.assign(out[out.length - 1], {
+      needsEvidence: tick.needsEvidence,
+      tickDueAfterMs: tick.needsEvidence ? Math.max(0, tick.nextAttempt - now) : null,
+      fetched,
+    });
+    // How many item loads are on their way (`_itemLoads`).
+    if (spec.countLoads) out[out.length - 1].loadsInFlight = vm.runInContext("LolData._itemLoads?.size ?? 0", sandbox);
+    // The row of one id as the table keeps it, and whether the shop of the
+    // Rift may sell it (`itemAvailability`, ui/shared.js:688-717).
+    if (spec.probe !== undefined) {
+      out[out.length - 1].probe = vm.runInContext(
+        `(() => {
+          const row = LolData.items?.[${JSON.stringify(String(spec.probe))}];
+          if (!row) return null;
+          const verdict = LolData.itemAvailability(${JSON.stringify(String(spec.probe))}, { mode: "RIFT", mapId: 11 }, "shop");
+          return { name: row.name, assetVersion: row.assetVersion, legal: verdict.legal, reason: verdict.reason };
+        })()`,
+        sandbox,
+      );
+    }
+  }
+  return out;
+}
+
 FixedDate.__nextBuyOracle = (op, spec) => {
   if (op === "render") return renderOp(spec);
   if (op === "hotkey") return hotkeyOp(spec);
   if (op === "itemStatus") return itemStatusOp(spec);
+  if (op === "itemLoad") return itemLoadOp(spec);
   const { sandbox } = contextFor(spec);
   if (op === "buildHotkeys") return vm.runInContext("LolData.getBuildHotkeys()", sandbox);
   if (op === "lang") return vm.runInContext("I18N.getLang()", sandbox);
@@ -537,7 +725,90 @@ const cases = [
   call("item-status-catalog-empty", "itemStatus", { plugin: "full", catalog: "empty" }),
   call("item-status-catalog-without-item-data", "itemStatus", { plugin: "full", catalog: "thin" }),
   call("item-status-plugin-single-row", "itemStatus", { plugin: "thin", catalog: "full" }),
+
+  // Loads over time. A table of the manifest's predecessor is `stale` and is
+  // asked for again a minute after the fallback; the newest patch installs as
+  // soon as it serves. Unusable evidence is fetched again a minute later. A
+  // failure keeps the table in use, a failed manifest recheck makes the table
+  // `stale` until the manifest answers again.
+  ...itemLoadCases(),
 ];
+
+function itemLoadCases() {
+  const NEW = "16.19.1";
+  const OLD = V;
+  const PREV = "16.17.1";
+  const both = [NEW, OLD];
+  const load = { op: "load" };
+  const advance = (ms) => ({ op: "advance", ms });
+  const items = (answers) => ({ op: "network", items: answers });
+  const evidence = (answers) => ({ op: "network", evidence: answers });
+  const itemLoad = (id, network, steps, extra = {}) => call(`item-load-${id}`, "itemLoad", { network, steps, ...extra });
+  return [
+    itemLoad("complete", { versions: [OLD] }, [load]),
+    itemLoad("fallback-is-stale", { versions: both, items: { [NEW]: "missing" } }, [load]),
+    itemLoad("fallback-inside-the-backoff-asks-nothing", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(59999), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-recovers-after-the-backoff", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(60000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-retry-that-fails-again-stays-stale", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(60000), load, advance(60000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-waits-for-a-later-retry-after", { versions: both, items: { [NEW]: { status: 429, retryAfter: 300 } } },
+      [load, advance(60000), load, advance(240000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-after-a-server-error", { versions: both, items: { [NEW]: 503 } }, [load]),
+    itemLoad("partial-evidence-is-due-after-a-minute", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(59999), load, advance(1), evidence({ "16.18": { plugin: "full" } }), load]),
+    itemLoad("partial-evidence-that-stays-unusable-waits-another-minute", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(60000), load, advance(30000), load]),
+    itemLoad("catalog-without-item-data-is-fetched-again", { versions: [OLD], evidence: { "16.18": { catalog: "thin" } } },
+      [load, advance(60000), evidence({ "16.18": { catalog: "full" } }), load]),
+    itemLoad("missing-evidence-is-fetched-again", { versions: [OLD], evidence: { "16.18": { plugin: "missing", catalog: "missing" } } },
+      [load, advance(60000), evidence({ "16.18": { plugin: "full", catalog: "full" } }), load]),
+    itemLoad("evidence-server-error-leaves-the-table-partial", { versions: [OLD], evidence: { "16.18": { plugin: 503 } } },
+      [load, advance(60000), evidence({ "16.18": { plugin: "full" } }), load]),
+    itemLoad("failure-without-a-table-is-unavailable", { versions: [OLD], items: { [OLD]: 503 } },
+      [load, advance(59999), items({ [OLD]: "ok" }), load, advance(1), load]),
+    itemLoad("failure-keeps-the-table-in-use", { versions: [OLD] },
+      [load, { op: "locale", value: "de_DE" }, items({ [`${OLD}:de_DE`]: "missing" }), load, advance(60000), items({ [`${OLD}:de_DE`]: "ok" }), load]),
+    itemLoad("manifest-recheck-failure-makes-the-table-stale", { versions: [OLD] },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: 503 }, load, advance(60000), { op: "network", versions: [OLD] }, load]),
+    itemLoad("manifest-without-a-list-is-unavailable", { versions: 503 },
+      [load, advance(60000), { op: "network", versions: [OLD] }, load]),
+    itemLoad("new-manifest-patch-loads-the-new-table", { versions: [OLD] },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load]),
+    // Only a cold start tries the manifest's predecessor (`!this.itemVersion`,
+    // ui/shared.js:354-355): a later load whose newest patch fails keeps the
+    // table in use, even when the predecessor would load.
+    itemLoad("warm-language-switch-keeps-the-table-when-the-new-patch-fails", { versions: both },
+      [load, { op: "locale", value: "de_DE" }, items({ [`${NEW}:de_DE`]: "missing" }), load, advance(60000), items({ [`${NEW}:de_DE`]: "ok" }), load]),
+    // The evidence of a patch is checked once for every language
+    // (`_itemEvidence`): a load of another language inside the window of that
+    // check is due when the check is, not a full window later.
+    itemLoad("locale-switch-inside-the-evidence-window-keeps-its-end", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(30000), { op: "locale", value: "de_DE" }, load, advance(30000), evidence({ "16.18": { plugin: "full" } }), load]),
+    // Historic ids stay readable after a new patch removed them (`this.items =
+    // { ...this.items, ...next.items }`) with the patch they came from, and
+    // the shop rules never sell them.
+    // `_itemLoads` keeps every key on its way (ui/shared.js:348-350): EN, DE
+    // and EN again of one patch joins the first EN load, which installs when
+    // it ends; the DE load ends later and counts no more.
+    itemLoad("back-to-a-language-whose-load-runs-joins-that-load", { versions: [OLD], held: [`${OLD}:en_US`, `${OLD}:de_DE`] },
+      [{ op: "start" }, { op: "locale", value: "de_DE" }, { op: "start" }, { op: "locale", value: "en_US" }, { op: "start" },
+        { op: "release", key: `${OLD}:en_US` }, { op: "release", key: `${OLD}:de_DE` }], { countLoads: true }),
+    // `previous = !this.itemVersion && ...` is read when the task starts,
+    // after `loadVersion()` (ui/shared.js:335, 354): the cold load of the old
+    // patch installs its predecessor while the next manifest call is held, so
+    // the load of the new patch is warm and never asks for the predecessor,
+    // whose item.json would never answer.
+    itemLoad("a-load-decides-after-the-manifest-whether-it-may-fall-back",
+      { versions: [OLD, PREV], items: { [OLD]: "missing", [PREV]: "ok" }, held: [`${PREV}:en_US`] },
+      [{ op: "start" }, advance(6 * 3600 * 1000),
+        { op: "network", versions: [NEW, OLD], items: { [NEW]: "missing", [OLD]: "ok" }, held: ["versions", `${OLD}:en_US`] },
+        { op: "start" }, { op: "release", key: `${PREV}:en_US` }, { op: "release", key: "versions" }], { countLoads: true }),
+    itemLoad("new-patch-without-an-id-keeps-its-old-row-out-of-the-shop", { versions: [OLD], removed: { [NEW]: ["1001"] } },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load], { probe: 1001 }),
+  ];
+}
 
 function hotkeyCase({ key, down = true, hotkeys = { previous: "F7", next: "F8" }, live: payload = LIVE, extra = {} }) {
   const store = withStore(extra);

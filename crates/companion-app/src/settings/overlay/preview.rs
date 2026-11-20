@@ -277,13 +277,27 @@ mod tests {
     }
 
     #[test]
-    fn the_contexts_stay_unpinned_while_the_table_names_no_version() {
+    fn the_contexts_are_pinned_to_the_patch_of_the_table_in_use() {
+        // `assetVersion: LolData.itemVersion || LolData.version`
+        // (ui/main.js:1411, 1424), whatever rows the table holds.
         let db = ItemDb::default().with_versions(None, Some("16.18.1".to_owned()));
         let mut with_match = inputs();
         with_match.db = Some(Shared(Rc::new(db)));
         with_match.match_context = Some(ItemContext::default());
         let page = page_of(&with_match);
-        // An empty table has no item rows to name a version: nothing is pinned.
+        assert_eq!(
+            page.builds_context.asset_version.as_deref(),
+            Some("16.18.1")
+        );
+        assert_eq!(
+            page.match_context.expect("kept").asset_version.as_deref(),
+            Some("16.18.1")
+        );
+        // A table that names no patch at all pins nothing.
+        let mut unnamed = inputs();
+        unnamed.db = Some(Shared(Rc::new(ItemDb::default())));
+        unnamed.match_context = Some(ItemContext::default());
+        let page = page_of(&unnamed);
         assert_eq!(page.builds_context.asset_version, None);
         assert_eq!(page.match_context.expect("kept").asset_version, None);
     }

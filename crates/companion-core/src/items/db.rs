@@ -151,6 +151,29 @@ impl ItemDb {
         &self.items
     }
 
+    /// This table after a load, with the rows of `held` (the table in use
+    /// before) whose ids it lacks: `this.items = { ...(this.items || {}),
+    /// ...next.items }` (ui/shared.js:373-375). The name index, the patches
+    /// and the champions stay this table's (`this.nameIndex =
+    /// next.nameIndex`); a kept row keeps the patch it came from, or takes
+    /// `held`'s own when it names none, so the rules of this table never sell
+    /// it (ui/shared.js:700-701).
+    pub fn merged_over(mut self, held: &ItemDb) -> Self {
+        for (id, item) in &held.items {
+            if self.items.contains_key(id) {
+                continue;
+            }
+            let mut item = item.clone();
+            if item.asset_version.is_empty() {
+                if let Some(version) = held.item_version() {
+                    item.asset_version = version.to_owned();
+                }
+            }
+            self.items.insert(*id, item);
+        }
+        self
+    }
+
     /// `LolData.version`, `None` while unset or empty (the JS reads both as
     /// absent).
     pub fn version(&self) -> Option<&str> {
@@ -164,6 +187,16 @@ impl ItemDb {
         self.item_version
             .as_deref()
             .filter(|version| !version.is_empty())
+    }
+
+    /// The patch the rules of this table judge with: `LolData.itemVersion ||
+    /// LolData.version` (ui/main.js:1406-1411). A table that names neither
+    /// (built from bare rows) takes the patch most of its rows name, never
+    /// that of a kept historic row only because it sorts first.
+    pub fn rules_patch(&self) -> Option<&str> {
+        self.item_version()
+            .or_else(|| self.version())
+            .or_else(|| majority_patch(self.items.values()))
     }
 
     /// `LolData.metaVersion`, `None` while unset or empty.
@@ -376,4 +409,25 @@ impl ItemDb {
         }
         Ok(Self::from_parts(items, name_index))
     }
+}
+
+/// The patch most of `items` name (the first of equals in their order);
+/// `None` when none names one.
+pub fn majority_patch<'a>(items: impl Iterator<Item = &'a Item>) -> Option<&'a str> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for item in items {
+        let patch = item.asset_version.as_str();
+        if patch.is_empty() {
+            continue;
+        }
+        match counts.iter_mut().find(|(known, _)| *known == patch) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((patch, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max()?;
+    counts
+        .into_iter()
+        .find(|(_, count)| *count == most)
+        .map(|(patch, _)| patch)
 }

@@ -1385,6 +1385,12 @@ impl ShellRig {
 }
 
 fn shell_rig(state: OverlayState) -> ShellRig {
+    let catalog = ItemCatalog::new();
+    catalog.set(item_db());
+    shell_rig_with(state, catalog)
+}
+
+fn shell_rig_with(state: OverlayState, catalog: ItemCatalog) -> ShellRig {
     // The store's clock is the harness's frame time, so a test moves it with
     // `run_steps`, and the receipts it stamps by hand (`Duration::ZERO`, the
     // frame time) sit on the line the frame judges them on.
@@ -1401,8 +1407,6 @@ fn shell_rig(state: OverlayState) -> ShellRig {
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
     let shared = Arc::new(Mutex::new(state.clone()));
     let shell = Arc::new(RecordingShell::default());
-    let catalog = ItemCatalog::new();
-    catalog.set(item_db());
     let app = OverlayApp::new(state, true)
         .with_shared(Arc::clone(&shared))
         .with_shell(Arc::clone(&shell) as Arc<dyn Shell>)
@@ -1867,4 +1871,117 @@ fn the_move_mode_texts_follow_the_stored_ui_language_only() {
     let mut rig = shell_rig(stored);
     move_mode(&mut rig, true, 100);
     rig.harness.get_by_label(german.as_str());
+}
+
+/// A host that answers `get_item_db` with what the test set last, and has no
+/// champion table.
+struct SwitchingHost {
+    items: Mutex<Value>,
+}
+
+impl companion_overlay::writes::WriteHost for SwitchingHost {
+    fn invoke(
+        &self,
+        command: &'static str,
+        _args: Value,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>> {
+        let reply = match command {
+            "get_data_dragon_version" => {
+                manifest_like(&Ok(self.items.lock().expect("items").clone()))
+            }
+            "get_item_db" => Ok(self.items.lock().expect("items").clone()),
+            _ => Err("no champions here".to_owned()),
+        };
+        Box::pin(async move { reply })
+    }
+}
+
+/// The clock of the catalog's backoff, moved by the test.
+struct StepClock(Mutex<Duration>);
+
+impl companion_overlay::catalog::Clock for StepClock {
+    fn now(&self) -> Duration {
+        *self.0.lock().expect("clock")
+    }
+}
+
+/// The preview table of `patch`, the target named `target`, in the envelope of
+/// a host that names `manifest` as the newest patch.
+fn table_envelope(patch: &str, manifest: &str, target: &str) -> Value {
+    let mut items = serde_json::to_value(item_db().items()).expect("items serialize");
+    for item in items.as_object_mut().expect("a table").values_mut() {
+        item["assetVersion"] = json!(patch);
+    }
+    items["6653"]["name"] = json!(target);
+    json!({
+        "items": items,
+        "version": patch,
+        "manifestVersion": manifest,
+        "manifestStale": false,
+        "manifestRecheckAfterMs": 21_600_000,
+        "evidenceComplete": true,
+    })
+}
+
+#[test]
+fn after_the_recovery_the_panel_names_the_newest_patch_without_a_restart() {
+    // The host served the predecessor's table during a rollout: the panel
+    // prices with it, the catalog is `stale`, and the first live tick after the
+    // backoff installs the newest table in the running shell.
+    use companion_core::overlay::next_buy::CatalogStatus;
+    use companion_overlay::catalog::CatalogSync;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let host = Arc::new(SwitchingHost {
+        items: Mutex::new(table_envelope(
+            "16.18.1",
+            "16.19.1",
+            "Liandry's Torment (16.18)",
+        )),
+    });
+    let clock = Arc::new(StepClock(Mutex::new(Duration::from_secs(3600))));
+    let mut rig = shell_rig_with(scenario("ingame-early"), ItemCatalog::new());
+    let sync = CatalogSync::with_clock(rig.catalog.clone(), host.clone(), clock.clone());
+    runtime
+        .block_on(sync.follow(None))
+        .expect("the predecessor's table installs");
+    assert_eq!(rig.catalog.status(), CatalogStatus::Stale);
+    rig.harness.run_steps(2);
+    rig.harness.get_by_label("Liandry's Torment (16.18)");
+
+    *host.items.lock().expect("items") = table_envelope("16.19.1", "16.19.1", "Liandry's Torment");
+    *clock.0.lock().expect("clock") += Duration::from_secs(59);
+    assert!(sync.on_live(true).is_none(), "not before the backoff");
+    *clock.0.lock().expect("clock") += Duration::from_secs(1);
+    let ticket = sync
+        .on_live(true)
+        .expect("the tick after the backoff asks again");
+    runtime
+        .block_on(sync.load(&ticket))
+        .expect("the newest table installs");
+    assert_eq!(rig.catalog.status(), CatalogStatus::Ready);
+    rig.harness.run_steps(2);
+    rig.harness.get_by_label("Liandry's Torment");
+    assert!(
+        rig.harness
+            .query_by_label("Liandry's Torment (16.18)")
+            .is_none(),
+        "the predecessor's table is gone from the panel"
+    );
+}
+
+/// The answer of `get_data_dragon_version` of a host whose item answer is
+/// `items`: the manifest it names, else 16.18.1.
+fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
+    let named = items
+        .as_ref()
+        .ok()
+        .and_then(|reply| reply["manifestVersion"].as_str())
+        .unwrap_or("16.18.1");
+    Ok(serde_json::json!({
+        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+    }))
 }
