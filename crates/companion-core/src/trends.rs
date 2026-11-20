@@ -8,6 +8,12 @@
 //! mode derivation below is `ui/shared.js:34` restricted to exactly that
 //! shape, and a `queueId` on the input is out of scope here.
 
+pub mod chart;
+pub mod layout;
+pub mod page;
+pub mod route;
+pub mod view;
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -338,13 +344,24 @@ pub fn default_context(
     stored_tier: Option<&str>,
     stored_region: Option<&str>,
 ) -> Option<TrendsContext> {
+    default_context_at(input, champs, "AUTO", stored_tier, stored_region)
+}
+
+/// `defaultContext` with the lane tab that is active (`.pos-tab.active`).
+pub fn default_context_at(
+    input: &str,
+    champs: &BTreeMap<i64, TrendsChamp>,
+    lane: &str,
+    stored_tier: Option<&str>,
+    stored_region: Option<&str>,
+) -> Option<TrendsContext> {
     let needle = crate::context::normalize(input);
     let found = champs
         .iter()
         .find(|(_, champ)| crate::context::normalize(&champ.name) == needle)?;
     let next = TrendsNext {
         champion_id: Some(*found.0 as f64),
-        position: Some("AUTO".to_string()),
+        position: Some(lane.to_owned()),
         tier: None,
         region: None,
         name: None,
@@ -353,6 +370,26 @@ pub fn default_context(
         queue_id: None,
     };
     normalize_context(&next, Some(found.1), stored_tier, stored_region)
+}
+
+/// `trendsPositionFor`: an explicit lane stands; AUTO takes the lane the
+/// provider resolved, but only for the champion that recommendation belongs to.
+pub fn position_for(
+    rec_pos: &str,
+    champion_slug: Option<&str>,
+    recommended_slug: Option<&str>,
+    recommended_position: Option<&str>,
+) -> String {
+    if rec_pos != "AUTO" {
+        return rec_pos.to_owned();
+    }
+    match (champion_slug, recommended_slug) {
+        (Some(champion), Some(recommended)) if champion == recommended => recommended_position
+            .filter(|position| !position.is_empty())
+            .unwrap_or("AUTO")
+            .to_owned(),
+        _ => "AUTO".to_owned(),
+    }
 }
 
 // ---- pure render helpers ----------------------------------------------------
@@ -469,4 +506,45 @@ pub fn axis_bounds(rates: &[Option<f64>], game_length: bool) -> (f64, f64) {
         0.0_f64.max((min - 2.0).floor()),
         100.0_f64.min((max + 2.0).ceil()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position_for;
+
+    #[test]
+    fn an_explicit_lane_stands() {
+        assert_eq!(
+            position_for("TOP", Some("ahri"), Some("ahri"), Some("MID")),
+            "TOP"
+        );
+        assert_eq!(position_for("ARAM", None, None, None), "ARAM");
+    }
+
+    #[test]
+    fn auto_takes_the_lane_the_provider_resolved_for_the_same_champion_only() {
+        assert_eq!(
+            position_for("AUTO", Some("ahri"), Some("ahri"), Some("MID")),
+            "MID"
+        );
+        // The recommendation on screen is another champion's.
+        assert_eq!(
+            position_for("AUTO", Some("ahri"), Some("jinx"), Some("ADC")),
+            "AUTO"
+        );
+        // Nothing was recommended yet, or the provider named no lane.
+        assert_eq!(position_for("AUTO", Some("ahri"), None, None), "AUTO");
+        assert_eq!(
+            position_for("AUTO", Some("ahri"), Some("ahri"), None),
+            "AUTO"
+        );
+        assert_eq!(
+            position_for("AUTO", Some("ahri"), Some("ahri"), Some("")),
+            "AUTO"
+        );
+        assert_eq!(
+            position_for("AUTO", None, Some("ahri"), Some("MID")),
+            "AUTO"
+        );
+    }
 }

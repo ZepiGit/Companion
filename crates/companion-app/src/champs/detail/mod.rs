@@ -49,6 +49,7 @@ use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::Value;
 
+use super::trends::{busy_attribute, TrendsContent};
 use super::StateCell;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
@@ -278,14 +279,31 @@ impl DetailHandle {
         }
     }
 
-    /// `selectChampion`: the load, the head without a recommendation and, on
-    /// a pick (not the start restore), the build view.
+    /// `selectChampion`: the load, the trends view's new context (after the
+    /// load emptied the recommendation, so AUTO is AUTO again), the head
+    /// without a recommendation and, on a pick (not the start restore), the
+    /// build view.
     pub fn select(&self, state: &AppState, champion: i64, show_build: bool) {
         self.load(state, champion);
+        state.data.champs.trends.sync(state);
         self.with_page_inputs(state, |page, inputs| page.update_head(None, inputs));
         if show_build {
             let mut tab = self.tab;
             tab.set(DetailTab::Build);
+            state.data.champs.trends.show_build();
+        }
+    }
+
+    /// A detail tab was chosen: Trends swaps the panel and loads; the others
+    /// bring the build panel back and scroll to their section.
+    pub fn show_tab(&self, state: &AppState, view: DetailTab, target: &'static str) {
+        let mut current = self.tab;
+        current.set(view);
+        if view == DetailTab::Trends {
+            state.data.champs.trends.open(state);
+        } else {
+            state.data.champs.trends.show_build();
+            actions::scroll_into_view(target);
         }
     }
 
@@ -461,6 +479,9 @@ impl DetailHandle {
             AfterItems::Rendered { syn } => {
                 // `renderLivePanel(rec, champ)` follows the page's render.
                 state.board.browse_rendered(state);
+                // `renderRecommendations` hands the trends view the lane the
+                // provider resolved.
+                state.data.champs.trends.sync(state);
                 if let Some(syn) = syn {
                     self.spawn_syn(state, syn);
                 }
@@ -598,6 +619,7 @@ pub fn DetailColumn() -> Element {
     drop(page);
     let tab = *detail.tab.read();
     let trends = tab == DetailTab::Trends;
+    let busy = busy_attribute(state.data.champs.trends.page.read().busy);
 
     let live_state = state.clone();
     let save_state = state.clone();
@@ -678,9 +700,9 @@ pub fn DetailColumn() -> Element {
                     class: "champion-trends",
                     role: "region",
                     "aria-labelledby": "champion-view-trends",
-                    "aria-busy": "false",
+                    "aria-busy": "{busy}",
                     hidden: !trends,
-                    div { id: "champion-trends-content" }
+                    TrendsContent {}
                 }
             }
         }
@@ -700,12 +722,11 @@ fn DetailTabs(
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let label = i18n_ctx::tr(lang, "champions.detailNav").into_owned();
-    let show = move |view: DetailTab, target: &'static str| {
-        let mut current = detail.tab;
-        current.set(view);
-        if view != DetailTab::Trends {
-            actions::scroll_into_view(target);
-        }
+    let show = {
+        let state = state.clone();
+        Rc::new(move |view: DetailTab, target: &'static str| {
+            detail.show_tab(&state, view, target);
+        })
     };
     let button = |view: DetailTab,
                   id: &'static str,
@@ -713,6 +734,7 @@ fn DetailTabs(
                   key: &'static str,
                   hidden: bool| {
         let active = tab == view;
+        let show = show.clone();
         rsx! {
             button {
                 class: if active { "inner-tab active" } else { "inner-tab" },

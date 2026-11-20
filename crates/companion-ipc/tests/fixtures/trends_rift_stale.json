@@ -1,0 +1,89 @@
+{
+  "source": "op.gg",
+  "patch": "16.15",
+  "position": "ADC",
+  "summary": {
+    "winRate": 52.08,
+    "pickRate": 6.84,
+    "banRate": 1.06,
+    "rankDelta": {
+      "winRate": -4.0,
+      "pickRate": 5.0,
+      "banRate": 6.0
+    }
+  },
+  "metrics": {
+    "winRate": [
+      {
+        "version": "16.14",
+        "rate": 51.82,
+        "rank": 13
+      },
+      {
+        "version": "16.15",
+        "rate": 52.08,
+        "rank": 9
+      }
+    ],
+    "pickRate": [
+      {
+        "version": "16.14",
+        "rate": 9.33,
+        "rank": 5
+      },
+      {
+        "version": "16.15",
+        "rate": 6.84,
+        "rank": 10
+      }
+    ],
+    "banRate": [
+      {
+        "version": "16.14",
+        "rate": 1.86,
+        "rank": 25
+      },
+      {
+        "version": "16.15",
+        "rate": 1.06,
+        "rank": 31
+      }
+    ]
+  },
+  "gameLength": [
+    {
+      "game_length": 0,
+      "rate": 50.9,
+      "average": 50.0,
+      "rank": 17
+    },
+    {
+      "game_length": 25,
+      "rate": 52.99,
+      "average": 50.0,
+      "rank": 5
+    },
+    {
+      "game_length": 30,
+      "rate": 53.2,
+      "average": 50.0,
+      "rank": 6
+    },
+    {
+      "game_length": 35,
+      "rate": 54.0,
+      "average": 50.0,
+      "rank": 4
+    },
+    {
+      "game_length": 40,
+      "rate": 55.1,
+      "average": 50.0,
+      "rank": 3
+    }
+  ],
+  "population": 44,
+  "tier": "emerald",
+  "region": "GLOBAL",
+  "stale": true
+}

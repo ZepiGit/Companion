@@ -57,6 +57,7 @@
     "next/profile.spec.js": "all",
     "next/history.spec.js": "all",
     "next/collection.spec.js": "all",
+    "next/trends.spec.js": "all",
     "profile-v2-contract.spec.js": "all",
     "profile-repair.spec.js": [
       "identity actions precede historical ranks and tabs: own, ranks=false",

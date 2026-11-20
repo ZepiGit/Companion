@@ -178,8 +178,10 @@ test("the champion page is one continuous page; the anchors scroll and only Tren
 
   await page.locator("#champion-view-trends").click();
   await expect(page.locator("#champion-build-panel")).toBeHidden();
-  // The panel's content is the trends chart; here only the swap is checked.
+  // The preview mock has no trend series, so the panel says so; the charts are
+  // the cases of next/trends.spec.js. Here the swap is checked.
   await expect(page.locator("#champion-trends-panel")).not.toHaveAttribute("hidden");
+  await expect(page.locator("#champion-trends-content .trends-state.unavailable")).toBeVisible();
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
   await page.locator("#champion-view-build").click();
   await expect(page.locator("#champion-build-panel")).toBeVisible();

@@ -150,9 +150,9 @@ fn RegionCard(hidden: bool) -> Element {
                 id: "rec-region",
                 class: "lang-select settings-control-block",
                 onchange: move |event| {
-                    state.store_set(PrefKeys::REC_REGION_V1, &event.value());
-                    // The region handler reloads the champion page.
-                    state.data.champs.detail.reload(&state);
+                    // The region handler hands the region to the trends view
+                    // and reloads the champion page.
+                    state.data.champs.choose_region(&state, &event.value());
                 },
                 for (value, label) in REGIONS {
                     option { value, selected: value == current, "{label}" }
