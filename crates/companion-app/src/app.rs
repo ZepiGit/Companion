@@ -28,7 +28,7 @@ pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, then the loading view, jungle tracker and overlay cards sheets)
+/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, the draft board, then the loading view, jungle tracker and overlay cards sheets)
 /// followed by the wrapper chain rules. ui/ itself stays untouched; the
 /// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
@@ -39,6 +39,7 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/settings.css"),
     include_str!("../../../ui/profile.css"),
     include_str!("../../../ui/terminal.css"),
+    include_str!("../../../ui/draft.css"),
     include_str!("../../../ui/loading-view.css"),
     include_str!("../../../ui/jungle-tracker.css"),
     include_str!("../../../ui/overlay-cards.css"),
@@ -53,6 +54,10 @@ pub fn App() -> Element {
     let state = use_hook(AppState::new);
     use_context_provider(|| state.clone());
     crate::settings::log::provide_diagnostic_log();
+    // The draft board writes its `log(...)` lines to the diagnostic log.
+    state
+        .live
+        .set_log(use_context::<crate::settings::log::DiagLog>());
     crate::onboarding::provide_gate();
 
     // Boot + event pump: one task, like storage.js boot() plus the listen

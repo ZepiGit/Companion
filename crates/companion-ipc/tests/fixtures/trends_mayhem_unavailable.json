@@ -1,0 +1,19 @@
+{
+  "status": "unavailable",
+  "reason": "mode-trends-unavailable",
+  "mode": "MAYHEM",
+  "position": null,
+  "patch": null,
+  "metrics": {
+    "winRate": [],
+    "pickRate": [],
+    "banRate": []
+  },
+  "gameLength": [],
+  "sections": {
+    "trends": {
+      "status": "unavailable",
+      "reason": "mode-trends-unavailable"
+    }
+  }
+}

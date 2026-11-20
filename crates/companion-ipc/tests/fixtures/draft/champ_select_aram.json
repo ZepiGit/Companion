@@ -1,0 +1,86 @@
+{
+  "active": true,
+  "championId": 103,
+  "name": "Ahri",
+  "rawPosition": "",
+  "allies": [
+    {
+      "championId": 103,
+      "name": "Ahri",
+      "puuid": null
+    }
+  ],
+  "enemies": [
+    {
+      "championId": 222,
+      "name": "Jinx"
+    }
+  ],
+  "enemyPositions": [
+    {
+      "championId": 222,
+      "name": "Jinx",
+      "rawPosition": "",
+      "position": null
+    }
+  ],
+  "myTeamCell": 0,
+  "myTeam": [
+    {
+      "cellId": 0,
+      "championId": 103,
+      "championPickIntent": 0,
+      "spell1Id": 32,
+      "spell2Id": 4,
+      "rerollRemaining": 1,
+      "rawAssignedPosition": "",
+      "rawSelectedPosition": null,
+      "slot": 0,
+      "isLocal": true,
+      "assignedPosition": null,
+      "selectedPosition": null
+    }
+  ],
+  "theirTeam": [
+    {
+      "cellId": 5,
+      "championId": 222,
+      "rawAssignedPosition": "",
+      "rawSelectedPosition": null,
+      "slot": 0,
+      "isLocal": false,
+      "assignedPosition": null,
+      "selectedPosition": null
+    }
+  ],
+  "actions": [],
+  "bans": {
+    "myTeamBans": [],
+    "theirTeamBans": [],
+    "numBans": 0
+  },
+  "timer": {
+    "adjustedTimeLeftInPhase": 45000,
+    "isInfinite": false,
+    "phase": "FINALIZATION",
+    "totalTimeInPhase": 60000
+  },
+  "benchEnabled": true,
+  "benchChampions": [
+    {
+      "championId": 157,
+      "isPriority": false
+    }
+  ],
+  "mode": "ARAM",
+  "gameMode": "ARAM",
+  "queueId": 450,
+  "mapId": 12,
+  "gameId": 7100000001,
+  "gamePatch": "16.18",
+  "modeVariant": null,
+  "contextGeneration": 3,
+  "role": null,
+  "position": null,
+  "seq": 4
+}
