@@ -222,6 +222,10 @@ fn the_detail_constructor_judges_with_the_installed_patch() {
         let db = crate::champs::detail::item_db(&state).expect("the detail table");
         let version = item_version(Some(&db));
         assert_eq!(version.as_deref(), Some(NEW), "the installed patch");
+        // `item_allowed` is false for a missing id too, so the row itself
+        // has to be in the detail table, still under the old patch.
+        let historic = db.item(HISTORIC).expect("the historic row is kept");
+        assert_eq!(historic.asset_version, OLD, "under its own patch");
         let context = item_context_of(Mode::Rift, version, Some(131));
         assert!(db.item_allowed(CURRENT, &context, Purpose::Shop));
         assert!(!db.item_allowed(HISTORIC, &context, Purpose::Shop));
