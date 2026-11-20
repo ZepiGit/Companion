@@ -58,8 +58,14 @@ pub struct NextBuyView {
     pub icon_sets: u64,
     pub tag: String,
     pub components: Vec<ComponentRow>,
+    /// Remount key for `#next-components`. A gold pass that rebuilds the same
+    /// rows must not remount them; `renders` still counts every pass so a
+    /// failed target icon can retry.
+    pub components_epoch: u64,
     pub held: String,
     pub then: Vec<Img>,
+    /// Remount key for `#next-then`, advanced only when the image list changes.
+    pub then_epoch: u64,
     /// How often the hosts were built.
     pub renders: u64,
 }
@@ -81,8 +87,10 @@ impl Default for NextBuyView {
             icon_sets: 0,
             tag: String::new(),
             components: Vec::new(),
+            components_epoch: 0,
             held: dash,
             then: Vec::new(),
+            then_epoch: 0,
             renders: 0,
         }
     }
@@ -203,6 +211,11 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     view.icon_sets += 1;
     view.tag = live_build_label(store, input.live_champion, lang);
 
+    let previous_identity: Vec<_> = view
+        .components
+        .iter()
+        .map(|row| (row.affordable, row.img.clone(), row.name.clone()))
+        .collect();
     view.components = component_gold_rows(db, target, input.owned, Some(gold), Some(context))
         .into_iter()
         .map(|row| {
@@ -232,6 +245,14 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
             }
         })
         .collect();
+    let identity: Vec<_> = view
+        .components
+        .iter()
+        .map(|row| (row.affordable, row.img.clone(), row.name.clone()))
+        .collect();
+    if identity != previous_identity {
+        view.components_epoch += 1;
+    }
     view.components_hidden = view.components.is_empty();
     view.held = t("live.heldGold", lang)
         .replace("{g}", &crate::rec_model::locale_number(gold.floor(), lang));
@@ -241,6 +262,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         Some(index) => remaining[index + 1..].to_vec(),
         None => remaining,
     };
+    let previous_then = view.then.clone();
     view.then = then
         .iter()
         .map(|id| {
@@ -252,5 +274,8 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
             Img::new(item_icon(input.assets, *id), None, Some(&name))
         })
         .collect();
+    if view.then != previous_then {
+        view.then_epoch += 1;
+    }
     view.then_hidden = view.then.is_empty();
 }

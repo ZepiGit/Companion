@@ -1,9 +1,9 @@
 //! The next-buy card (`updateGoldTarget`): the target with its price, the
 //! gold still missing and the progress bar (`transform: scaleX()`), the
 //! component rows, the targets after it, and the runtime hosts of the
-//! running game. Every pass builds the component and the follow-up rows
-//! anew; the target's icon keeps a loaded image and gives a failed one a
-//! fresh attempt (`setImgSrc`).
+//! running game. The component and follow-up hosts remount only when their
+//! rows change; the target's icon keeps a loaded image and gives a failed one
+//! a fresh attempt (`setImgSrc`).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -72,7 +72,7 @@ pub fn NextBuyCard(
                 span { id: "next-held", "{view.held}" }
             }
             div { id: "next-components", class: "live-component-row",
-                Remount { epoch: view.renders,
+                Remount { epoch: view.components_epoch,
                     for row in view.components.clone() {
                         div { class: if row.affordable { "live-component affordable" } else { "live-component" },
                             ViewImg { img: row.img.clone() }
@@ -99,7 +99,7 @@ pub fn NextBuyCard(
         div { class: "live-then", id: "next-then-wrap", hidden: view.then_hidden,
             span { "data-i18n": "live.then", {i18n_ctx::tr(lang, "live.then").as_ref()} }
             div { id: "next-then", class: "live-then-items",
-                Remount { epoch: view.renders,
+                Remount { epoch: view.then_epoch,
                     for img in view.then.clone() {
                         ViewImg { img }
                     }

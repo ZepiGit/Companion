@@ -132,7 +132,7 @@ struct Waits {
 }
 
 /// The page inputs a session call reads, taken at the moment of the call.
-struct Inputs {
+pub(crate) struct Inputs {
     assets: companion_core::assets_url::Assets,
     lang: Lang,
     region: String,
@@ -148,7 +148,7 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn of(state: &AppState) -> Self {
+    pub(crate) fn of(state: &AppState) -> Self {
         let mut assets = state.data.static_data.state.peek().assets();
         // `LolData.itemVersion`: the snapshot version of the loaded rows.
         assets.item_version = crate::champs::detail::asset_version(state);
@@ -207,7 +207,7 @@ impl Inputs {
         }
     }
 
-    fn env(&self) -> Env<'_> {
+    pub(crate) fn env(&self) -> Env<'_> {
         Env {
             assets: &self.assets,
             lang: self.lang,
@@ -273,20 +273,6 @@ impl DraftHandle {
     /// `document.hidden`, as the visibility bridge reported it last.
     pub fn document_hidden(&self) -> bool {
         self.document_hidden.get()
-    }
-
-    /// Runs `apply` over the session with the inputs of this moment; the
-    /// caller carries out what it returns.
-    pub(crate) fn with_session<R>(
-        &self,
-        state: &AppState,
-        apply: impl FnOnce(&mut DraftSession, &Env) -> R,
-    ) -> R {
-        let inputs = Inputs::of(state);
-        let env = inputs.env();
-        let mut session = self.session;
-        let result = apply(&mut session.write(), &env);
-        result
     }
 
     /// Carries out a session outcome the caller produced.

@@ -435,7 +435,9 @@ impl AppState {
                 }
                 let mut in_game_signal = self.in_game;
                 let was_in_game = *in_game_signal.peek();
-                in_game_signal.set(in_game);
+                if was_in_game != in_game {
+                    in_game_signal.set(in_game);
+                }
                 // The whole listener: the live board and the running match
                 // (`updateMatchContext`), before the overlay facts read it.
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {

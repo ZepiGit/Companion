@@ -152,6 +152,27 @@ pub struct LiveBoardHandle {
     pub now_override: Rc<Cell<Option<f64>>>,
 }
 
+/// What a reader of the draft session paints. A tick that only stores the
+/// snapshot leaves this equal, so the session stays silent.
+fn session_paint(session: &DraftSession, lang: Lang) -> SessionPaint {
+    SessionPaint {
+        board: session.view(lang),
+        banner: session.banner().clone(),
+        icon: session.banner_icon(),
+        epochs: session.banner_epochs(),
+    }
+}
+
+/// The draft board and the topbar banner one tick paints. The icon epoch is
+/// part of it: a failed portrait retries only when a reader wakes.
+#[derive(PartialEq)]
+struct SessionPaint {
+    board: companion_core::draft_board::view::BoardView,
+    banner: companion_core::draft_board::banner::BannerView,
+    icon: Option<i64>,
+    epochs: (u64, u64),
+}
+
 impl LiveBoardHandle {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
@@ -294,16 +315,53 @@ impl LiveBoardHandle {
     }
 
     /// The `live` event: the whole listener over the session and the board.
+    /// An identical snapshot writes the board and the store without waking
+    /// their readers; a snapshot that moves what the board paints, or a
+    /// storage write, publishes after those silent guards are gone.
     pub fn live(&self, state: &AppState, payload: &Value) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
-        let event = state.live.with_session(state, |session, draft_env| {
+        // `write_silent` is the only guard that mutates without subscribing
+        // the readers. `peek` cannot write, and a second signal would split
+        // the board the overlay and the cards share. The session stores every
+        // snapshot, so it stays silent unless the banner or the draft board
+        // the readers paint actually moved.
+        #[allow(deprecated)]
+        let (event, session_changed) = {
+            let inputs = crate::live::draft::Inputs::of(state);
+            let draft_env = inputs.env();
+            let before = session_paint(&state.live.session.peek(), draft_env.lang);
+            let session = state.live.session;
+            let mut session = session.write_silent();
+            let board = self.board;
+            let mut board = board.write_silent();
+            let prefs = state.prefs();
+            let mut prefs = prefs.write_silent();
+            let event = live_event(
+                &mut session,
+                &mut board,
+                &mut prefs,
+                payload,
+                &draft_env,
+                &env,
+            );
+            let session_changed = session_paint(&session, draft_env.lang) != before;
+            (event, session_changed)
+        };
+        if event.board_changed {
             let mut board = self.board;
-            let mut board = board.write();
+            let _ = board.write();
+        }
+        if !event.board.mutations.is_empty() {
+            // The overlay reads the store after this returns. A notifying
+            // write lands before that read, and before the write queue.
             let mut prefs = state.prefs();
-            let mut prefs = prefs.write();
-            live_event(session, &mut board, &mut prefs, payload, draft_env, &env)
-        });
+            let _ = prefs.write();
+        }
+        if session_changed {
+            let mut session = state.live.session;
+            let _ = session.write();
+        }
         self.carry_out(state, event.board);
         if event.switched {
             // The board caught the tab up already; the tab and the draft
@@ -495,7 +553,7 @@ impl LiveBoardHandle {
             CardAction::Skip => self.call(state, |board, store, session, env| {
                 board.next_skip(store, session, env)
             }),
-            CardAction::Save => {}
+            CardAction::Save => crate::champs::detail::actions::save_live_as_build(state),
             CardAction::Overlay => {
                 state.set_pref(PrefKeys::SETTINGS_SUBTAB_V3, "overlay");
                 state.switch_tab(TabId::Settings);

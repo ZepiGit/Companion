@@ -276,6 +276,11 @@ impl LiveBoard {
         }
         self.panel.variants_hidden = true;
         self.panel.meta = String::new();
+        // The session dropped this recommendation. A click before the next
+        // answer must not save the previous build.
+        self.panel.rec = None;
+        self.panel.champion = None;
+        self.panel.save_hidden = true;
     }
 
     /// The Champions tab finished a recommendation (`renderRecommendations`
@@ -885,6 +890,11 @@ pub struct LiveEvent {
     /// The game started: the live tab became the active tab (its catch-up
     /// already ran).
     pub switched: bool,
+    /// The snapshot moved something a reader of the board paints: hosts,
+    /// owned items, gold, a card's visibility, the no-game hint, a rebuilt
+    /// panel, a matchup signature or the Mayhem list. A tick that only
+    /// advances a diagnostic counter leaves this false.
+    pub board_changed: bool,
 }
 
 /// The whole `live` listener of ui/main.js over the session and the board.
@@ -897,6 +907,7 @@ pub fn live_event(
     env: &Env,
 ) -> LiveEvent {
     let mut event = LiveEvent::default();
+    let before = TickStamp::of(board);
     let in_game = truthy(payload.get("inGame"));
     // `lastLive = p`, and the banner of the snapshot.
     session.live_snapshot(payload, draft_env);
@@ -904,7 +915,8 @@ pub fn live_event(
         board.render_matchups(store, session, env, &mut event.board);
     }
     board.set_runtime(store, "live-card", in_game, &mut event.board);
-    board.empty_hidden = in_game || !board.dashboard.board_hidden;
+    let draft_visible = session.view(draft_env.lang).visible;
+    board.empty_hidden = in_game || !board.dashboard.board_hidden || draft_visible;
     if env.live_tab_visible {
         board.render_mayhem(store, session.live(), env, &mut event.board);
     }
@@ -1021,5 +1033,188 @@ pub fn live_event(
         event.draft.requests.extend(end.requests);
         event.draft.effects.extend(end.effects);
     }
+    event.board_changed = !before.same(board);
     event
+}
+
+/// What one `live` tick paints, taken before the tick runs. Diagnostic
+/// counters (`renders`, `panel_calls`, `mayhem_calls`, icon attempts) stay
+/// out: a tick that only bumps them must not wake a reader.
+struct TickStamp {
+    hosts: Hosts,
+    owned: Vec<i64>,
+    last_gold: f64,
+    empty_hidden: bool,
+    board_hidden: bool,
+    hidden: [bool; TICK_CARDS.len()],
+    panel: PanelView,
+    matchup: Option<MatchupsView>,
+    matchup_sig: Option<String>,
+    next: NextBuyView,
+    mayhem: MayhemView,
+}
+
+const TICK_CARDS: [&str; 7] = [
+    "live-runes-card",
+    "live-skills-card",
+    "live-matchups",
+    "live-card",
+    "live-spells-card",
+    "live-power-card",
+    MAYHEM_CARD,
+];
+
+impl TickStamp {
+    fn of(board: &LiveBoard) -> Self {
+        Self {
+            hosts: board.hosts.clone(),
+            owned: board.owned.clone(),
+            last_gold: board.last_gold,
+            empty_hidden: board.empty_hidden,
+            board_hidden: board.dashboard.board_hidden,
+            hidden: TICK_CARDS.map(|id| board.dashboard.is_hidden(id)),
+            panel: board.panel.clone(),
+            matchup: board.matchups.view.clone(),
+            matchup_sig: board.matchups.sig.clone(),
+            next: board.next.clone(),
+            mayhem: board.mayhem.clone(),
+        }
+    }
+
+    fn same(&self, board: &LiveBoard) -> bool {
+        self.hosts == board.hosts
+            && self.owned == board.owned
+            && self.last_gold == board.last_gold
+            && self.empty_hidden == board.empty_hidden
+            && self.board_hidden == board.dashboard.board_hidden
+            && self.hidden == TICK_CARDS.map(|id| board.dashboard.is_hidden(id))
+            && self.matchup == board.matchups.view
+            && self.matchup_sig == board.matchups.sig
+            && same_panel(&self.panel, &board.panel)
+            && same_next(&self.next, &board.next)
+            && same_mayhem(&self.mayhem, &board.mayhem)
+    }
+}
+
+fn same_panel(left: &PanelView, right: &PanelView) -> bool {
+    left.live_source == right.live_source
+        && left.source == right.source
+        && left.meta == right.meta
+        && left.runes == right.runes
+        && left.skills == right.skills
+        && left.spells == right.spells
+        && left.power_meta == right.power_meta
+        && left.power == right.power
+        && left.items == right.items
+        && left.variants_hidden == right.variants_hidden
+        && left.variants == right.variants
+        && left.notes == right.notes
+        && left.save_hidden == right.save_hidden
+        && left.rec == right.rec
+        && left.champion == right.champion
+}
+
+fn same_next(left: &NextBuyView, right: &NextBuyView) -> bool {
+    // `renders`, `icon_sets` and the two epochs count passes and remounts.
+    // A pass that paints the same rows leaves them alone.
+    left.row_hidden == right.row_hidden
+        && left.components_hidden == right.components_hidden
+        && left.then_hidden == right.then_hidden
+        && left.name == right.name
+        && left.total == right.total
+        && left.gold == right.gold
+        && left.progress == right.progress
+        && left.track == right.track
+        && left.icon == right.icon
+        && left.icon_alt == right.icon_alt
+        && left.tag == right.tag
+        && left.components == right.components
+        && left.held == right.held
+        && left.then == right.then
+}
+
+fn same_mayhem(left: &MayhemView, right: &MayhemView) -> bool {
+    left.mode == right.mode && left.rows == right.rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets_url::Assets;
+    use crate::draft_board::{DraftSession, Env as DraftEnv};
+    use crate::i18n::Lang;
+    use crate::prefs::PrefStore;
+    use crate::shell::Mode;
+
+    fn bare<'a>(assets: &'a Assets) -> (DraftEnv<'a>, Env<'a>) {
+        let draft = DraftEnv {
+            assets,
+            lang: Lang::En,
+            region: "GLOBAL",
+            tier: "emerald",
+            now_ms: 1_700_000_000_000.0,
+            live_tab_visible: true,
+            banner: crate::draft_board::BannerEnv::default(),
+        };
+        let env = Env {
+            assets,
+            db: None,
+            lang: Lang::En,
+            mode: Mode::Rift,
+            rec_pos: "AUTO",
+            region: "GLOBAL",
+            tier: "emerald",
+            live_tab_visible: true,
+            live_tab_active: true,
+            browse_rec: None,
+            browse_champion: None,
+            browse_syn: None,
+            builds_champion: None,
+            perf_ms: 0.0,
+            wall_s: 1_700_000_000.0,
+        };
+        (draft, env)
+    }
+
+    #[test]
+    fn a_repeated_live_snapshot_changes_nothing_a_reader_paints() {
+        let assets = Assets::default();
+        let (draft, env) = bare(&assets);
+        let mut session = DraftSession::new();
+        let mut board = LiveBoard::new();
+        let mut store = PrefStore::with_snapshot("main", std::iter::empty::<(&str, &str)>());
+        let payload = json!({
+            "inGame": true,
+            "champion": "Ahri",
+            "gameTime": 125.4,
+            "gold": 1450,
+            "items": [1056, 2003],
+            "gameId": 42
+        });
+        let first = live_event(&mut session, &mut board, &mut store, &payload, &draft, &env);
+        assert!(first.board_changed, "the first snapshot paints the hosts");
+        let renders = board.next.renders;
+        let icons = board.next.icon_sets;
+        let calls = board.mayhem_calls;
+        let second = live_event(&mut session, &mut board, &mut store, &payload, &draft, &env);
+        assert!(
+            !second.board_changed,
+            "the same snapshot paints nothing new"
+        );
+        assert!(board.next.renders > renders, "a pass still counts");
+        assert_eq!(board.next.components_epoch, 0);
+        assert_eq!(board.next.then_epoch, 0);
+        assert_eq!(board.next.icon_sets, icons);
+        assert!(board.mayhem_calls > calls, "the mayhem pass still counts");
+        let moved = json!({
+            "inGame": true,
+            "champion": "Ahri",
+            "gameTime": 126.0,
+            "gold": 1500,
+            "items": [1056, 2003],
+            "gameId": 42
+        });
+        let third = live_event(&mut session, &mut board, &mut store, &moved, &draft, &env);
+        assert!(third.board_changed, "gold and the clock paint again");
+    }
 }

@@ -216,3 +216,31 @@ test("a running game takes the stored pick, clears the last match's skips and en
   await expect.poll(() => stored(page, "flexTarget_v1")).toBeNull();
   expect(await stored(page, "targetMode_v1")).toBe("build");
 });
+
+test("save as build stores the live recommendation's first core for the active champion and opens Builds", async ({ page }) => {
+  await openBoard(page, "ingame-jinx");
+  const save = page.locator("#live-act-save");
+  await expect(save).toBeAttached();
+  // The control stays hidden, as on the old page, but the click still adopts.
+  await save.dispatchEvent("click");
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
+  await expect(page.locator("#build-chips .chip.active .chip-name")).toHaveText("Meta ADC");
+  // ingame-jinx recommendation: starter 1055, first core 3032/3031/3085, boots
+  // 3006; late repeats the core and drops out.
+  const saved = [1055, 3032, 3031, 3085, 3006];
+  await expect(page.locator("#build-list .item-name")).toHaveText([
+    "Doran's Blade",
+    "Yun Tal Wildarrows",
+    "Infinity Edge",
+    "Runaan's Hurricane",
+    "Berserker's Greaves",
+  ]);
+  await expect
+    .poll(async () => {
+      const raw = await stored(page, "builds_v2");
+      const scope = raw && JSON.parse(raw).perChamp?.["222"];
+      return scope ? { active: scope.active, items: scope.builds[scope.active]?.items } : null;
+    })
+    .toEqual({ active: 1, items: saved });
+});
