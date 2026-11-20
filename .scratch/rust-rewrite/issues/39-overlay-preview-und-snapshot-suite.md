@@ -1,5 +1,5 @@
 # 39 — Overlay-Preview, Snapshot-Suite und Phasenabschluss P3
-Status: claimed
+Status: resolved
 Blocked by: 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
 Phase: P3
 Type: task

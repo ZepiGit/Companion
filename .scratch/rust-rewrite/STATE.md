@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-11 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
+Stand: 2026-11-20 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
 
 ## Vorgaben von Michel
 
@@ -94,6 +94,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 32 Overlay-Zeitachse | resolved | `18695d0` | Model in companion-core (127 + 30 Golden), Frist je Zeile aus `Panel::freshness()` (Ticket 68), gezieltes Neuzeichnen zum Evidenzablauf. Zwei sol-Review-Runden, die zweite bei der Integration mit 68 (Vertrag `fresh(None)`, `Remaining` bei Restzeit 0 abgelaufen, Grenztests je Variante). Offen bis Push: Windows-Ansicht mit JetBrains Mono. |
 | fix-48-57 Rail-Icon | resolved | `508289c` | Profil-Icon der Tab-Leiste fragt erst mit bekanntem Patch an (`updateProfileChip`); behebt die abgebrochene Icon-Anfrage im Onboarding-Fall `champ-detail.spec.js:412`. Icon beim Katalog-Nachladen behalten → Ticket 67 (Punkt 5); Profilbilder ohne Quellenwechsel bei später Meta → Fix-Runde von 58. |
 | 47 App-Datenlayer | resolved | `d173b98` | Item-DB und Meta über den `Backend`-Trait mit Sequenzzähler (auch für späte `Err`), Champion-Auswahl und Builds im `PrefStore`; `companion-core::assets_url` (66 Golden-Fälle) und `::sequence`. Zwei sol-Review-Runden. Verworfener Befund: eine `StateCard` für Lade-/Fehlerzustände gehört zu den Tab-Tickets 48–61, nicht zum Datenlayer. Offen bis Push: der Windows-Desktop-Build nutzt `StubBackend`, bis das Desktop-Backend (Ticket 44/62) steht. |
+| 39 Overlay-Vorschau und Snapshot-Suite | resolved | `0f8ed98` | 24 Szenarien ab dem ersten Frame, zehn Loadscreen-Spuren, Deadline ohne Verbindungsabbruch, Inventar 94/94. Drei Review-Runden plus Advisor (Frist-Gleichstand dokumentiert). Gates rust/win/js grün; live 195/205 nur Baseline-Rote, `:621` einzeln grün. Offen bis Push: Win32-Klickdurchlass und die Windows-Laufzeit. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
