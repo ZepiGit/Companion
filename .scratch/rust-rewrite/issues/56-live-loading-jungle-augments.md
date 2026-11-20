@@ -22,6 +22,7 @@ Der Live-Tab zeigt während des Ladebildschirms die Spielerstatistik, im Spiel d
 2. Jungle-Karte: `jungle-tracker`-Snapshot, Status über `companion_core::overlay::jungler`; die Karte baut ihr DOM nur bei aktivem Tab neu; MIA-Puls respektiert `uiAnim_v1` und `prefers-reduced-motion`.
 3. Augment-Anzeige im Live-Tab aus `augment-selection`.
 4. Stellt die alte UI für Specs `window.jungleUi.refresh()` bereit, liefert der Web-Build denselben Test-Hook.
+5. Übernimm den aus Ticket 39 zurückgestellten Hauptfenster-Fall `tests/preview/jungle-pulse.spec.js` › „main window status card shares the pulse and shows no glow under .no-anim“ als Dioxus-Test der Statuskarte und trage ihn in `docs/OVERLAY_TESTS.md` ein.
 
 ## Orakel
 Hauptfenster-Teil von `jungle-pulse.spec.js` und die Loading-Fälle im Paritäts-Manifest; SSR-Tests. Mutationsprobe an der Revisionsregel.

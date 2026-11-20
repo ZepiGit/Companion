@@ -38,6 +38,21 @@ const READ_CHUNK: usize = 8 * 1024;
 /// Responses the client still waits for, keyed by request id.
 type PendingMap = HashMap<u64, oneshot::Sender<Result<Value, SessionError>>>;
 
+/// Requests whose response goes into the event stream instead of a waiter.
+type OrderedSet = std::collections::HashSet<u64>;
+
+/// What the reader queues for the event stream: an event, or the response to
+/// a request sent with [`ClientSession::send_ordered`], each in the order
+/// the host sent it.
+#[derive(Debug)]
+pub enum Queued {
+    Event(AppEvent),
+    Response {
+        id: u64,
+        outcome: Result<Value, SessionError>,
+    },
+}
+
 /// Why a session ended or a call on it failed. Deliberately no `PartialEq`:
 /// the transport variant carries a real `std::io::Error`, which cannot be
 /// compared; callers match on the variants instead.
@@ -115,7 +130,12 @@ struct ClientShared<S> {
     next_id: AtomicU64,
     closed_tx: watch::Sender<Option<SessionError>>,
     closed_rx: watch::Receiver<Option<SessionError>>,
-    events: Mutex<Option<mpsc::Receiver<AppEvent>>>,
+    ordered: Arc<Mutex<OrderedSet>>,
+    /// Tells the reader an ordered id has reached its response deadline.
+    /// The reader, not this sender, owns the event queue, so a dropped
+    /// stream still ends when the reader ends.
+    deadlines: mpsc::UnboundedSender<u64>,
+    events: Mutex<Option<mpsc::Receiver<Queued>>>,
     windows: Mutex<Option<mpsc::Receiver<WindowMessage>>>,
 }
 
@@ -149,13 +169,19 @@ where
         let (window_tx, window_rx) = mpsc::channel(EVENT_BUFFER);
         let (closed_tx, closed_rx) = watch::channel::<Option<SessionError>>(None);
         let pending: Arc<Mutex<PendingMap>> = Arc::new(Mutex::new(HashMap::new()));
+        let ordered: Arc<Mutex<OrderedSet>> = Arc::default();
+        let (deadlines, deadline_rx) = mpsc::unbounded_channel();
         tokio::spawn(reader_task(
             reader,
             leftover,
             Arc::clone(&pending),
+            Arc::clone(&ordered),
             closed_tx.clone(),
-            event_tx,
-            window_tx,
+            ReaderOut {
+                event_tx,
+                window_tx,
+                deadlines: deadline_rx,
+            },
         ));
         Ok(Self {
             shared: Arc::new(ClientShared {
@@ -164,6 +190,8 @@ where
                 next_id: AtomicU64::new(1),
                 closed_tx,
                 closed_rx,
+                ordered,
+                deadlines,
                 events: Mutex::new(Some(event_rx)),
                 windows: Mutex::new(Some(window_rx)),
             }),
@@ -254,6 +282,71 @@ where
         }
     }
 
+    /// Reserves the id of a request whose response the event stream yields
+    /// at the place the host sent it ([`EventStream::next_ordered`]), between
+    /// the events before and after it. Synchronous, so a caller can note what
+    /// the id stands for before the request can be answered; the request
+    /// itself goes out with [`send_ordered`](Self::send_ordered).
+    pub fn reserve_ordered(&self) -> u64 {
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        self.shared
+            .ordered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id);
+        id
+    }
+
+    /// Sends the request reserved as `id`. Its response arrives in the event
+    /// stream, in order. The reader decides between that response and
+    /// [`SessionError::Timeout`]: both branches remove `id` under the same
+    /// lock, so the id has exactly one outcome. Under backpressure a buffered
+    /// answer can still win, because the reader cannot see when it arrived
+    /// while the event queue is full. A request that cannot be written leaves
+    /// the framing broken, so the session ends with the reason, and the stream
+    /// ends with it.
+    pub async fn send_ordered(&self, id: u64, cmd: impl Into<String>, args: Value) {
+        if self.shared.closed_rx.borrow().is_some() {
+            return;
+        }
+        let args = RawValue::from_string(args.to_string()).expect("a Value is always valid JSON");
+        let request = encode(&Message::Request {
+            id,
+            cmd: cmd.into(),
+            args,
+        });
+        let write = async {
+            self.shared
+                .writer
+                .lock()
+                .await
+                .write_all(request.as_bytes())
+                .await
+        };
+        let failure = match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(SessionError::Io(Arc::new(error))),
+            Err(_) => Some(SessionError::Timeout),
+        };
+        if let Some(failure) = failure {
+            finish(&self.shared.pending, &self.shared.closed_tx, Some(failure));
+            return;
+        }
+        // Anchor after the write succeeds, so a slow write cannot spend the
+        // response budget. The absolute instant is captured here, not inside
+        // the spawned task, so the timer cannot start late relative to this
+        // return. The task holds only the unbounded deadline sender, never
+        // the event sender, so it cannot keep the stream open.
+        let deadlines = self.shared.deadlines.clone();
+        let deadline = tokio::time::Instant::now() + INVOKE_TIMEOUT;
+        tokio::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            // The reader decides the winner. Sending the id only asks; a
+            // response that already claimed it is left alone.
+            let _ = deadlines.send(id);
+        });
+    }
+
     /// Takes the event stream. A session yields it exactly once; later calls
     /// return `None`.
     pub fn events(&self) -> Option<EventStream> {
@@ -267,6 +360,7 @@ where
             receiver,
             closed: self.shared.closed_rx.clone(),
             terminal_reported: false,
+            responses: std::collections::VecDeque::new(),
         })
     }
 
@@ -291,6 +385,15 @@ where
     }
 }
 
+/// The reader's outbound ends: the event and window streams plus the
+/// ordered-response deadlines. Grouped so the task stays within Clippy's
+/// argument limit without changing which ends move into the task.
+struct ReaderOut {
+    event_tx: mpsc::Sender<Queued>,
+    window_tx: mpsc::Sender<WindowMessage>,
+    deadlines: mpsc::UnboundedReceiver<u64>,
+}
+
 /// Reads lines until the transport ends, demultiplexing responses into the
 /// pending map and events into the stream. Ends the session when the peer
 /// says `Bye`, when a line violates the codec, or when nobody listens
@@ -299,14 +402,41 @@ async fn reader_task<S>(
     mut reader: ReadHalf<S>,
     mut buffer: Vec<u8>,
     pending: Arc<Mutex<PendingMap>>,
+    ordered: Arc<Mutex<OrderedSet>>,
     closed_tx: watch::Sender<Option<SessionError>>,
-    event_tx: mpsc::Sender<AppEvent>,
-    window_tx: mpsc::Sender<WindowMessage>,
+    ReaderOut {
+        event_tx,
+        window_tx,
+        mut deadlines,
+    }: ReaderOut,
 ) where
     S: AsyncRead + Unpin,
 {
+    // A dropped sender makes `recv` ready with `None` forever. Disable the
+    // arm then, so a closed deadline channel cannot spin the select.
+    // `next_line` is cancellation-safe: a cancelled read keeps partial bytes
+    // in `buffer`. Fair select, not `biased`: a duplex that stays readable
+    // would otherwise starve the timeout arm.
+    let mut deadlines_open = true;
     loop {
-        let line = match next_line(&mut reader, &mut buffer).await {
+        let line = tokio::select! {
+            line = next_line(&mut reader, &mut buffer) => line,
+            id = deadlines.recv(), if deadlines_open => {
+                let Some(id) = id else {
+                    deadlines_open = false;
+                    continue;
+                };
+                // A response already removed the id, so it wins even if this
+                // arm runs first. A closed event queue is the same end as a
+                // dropped event: nobody is listening.
+                if expire_ordered(&ordered, &event_tx, id).await.is_err() {
+                    finish(&pending, &closed_tx, None);
+                    return;
+                }
+                continue;
+            }
+        };
+        let line = match line {
             Ok(Some(line)) => line,
             Ok(None) => {
                 finish(&pending, &closed_tx, None);
@@ -330,7 +460,21 @@ async fn reader_task<S>(
                     Some(message) => Err(SessionError::Command(message)),
                     None => Ok(ok.unwrap_or_default()),
                 };
-                if let Some(sender) = pending
+                let in_order = ordered
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&id);
+                if in_order {
+                    // The answer takes its place between the events.
+                    if event_tx
+                        .send(Queued::Response { id, outcome })
+                        .await
+                        .is_err()
+                    {
+                        finish(&pending, &closed_tx, None);
+                        return;
+                    }
+                } else if let Some(sender) = pending
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&id)
@@ -340,7 +484,11 @@ async fn reader_task<S>(
                 // A response with no waiter is a late answer after a timeout.
             }
             Ok(Message::Event { name, payload }) => {
-                if event_tx.send(AppEvent { name, payload }).await.is_err() {
+                if event_tx
+                    .send(Queued::Event(AppEvent { name, payload }))
+                    .await
+                    .is_err()
+                {
                     // The consumer dropped its stream; nobody is listening.
                     finish(&pending, &closed_tx, None);
                     return;
@@ -387,6 +535,32 @@ async fn reader_task<S>(
     }
 }
 
+/// Claims an ordered id whose response deadline fired. Only the winner of
+/// the remove publishes the timeout, so a response that already took the id
+/// is left alone and a late answer stays ignored. A dropped event stream
+/// ends the session the same way a dropped event does; the connection itself
+/// is not closed just because one call expired.
+async fn expire_ordered(
+    ordered: &Mutex<OrderedSet>,
+    event_tx: &mpsc::Sender<Queued>,
+    id: u64,
+) -> Result<(), ()> {
+    let won = ordered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+    if !won {
+        return Ok(());
+    }
+    event_tx
+        .send(Queued::Response {
+            id,
+            outcome: Err(SessionError::Timeout),
+        })
+        .await
+        .map_err(|_| ())
+}
+
 /// Marks the session dead and wakes every waiter with the reason. `None`
 /// means a clean end: the peer said `Bye` or the stream ran out.
 fn finish(
@@ -408,10 +582,30 @@ fn finish(
 /// The event half of a client session: every `Event` the host sends, in
 /// order. If the session dies with a codec or transport error, the stream
 /// yields that error once before ending; a clean end (`Bye`, EOF) just ends.
+///
+/// The responses to requests sent with [`ClientSession::send_ordered`]
+/// travel in the same queue: [`next_ordered`](Self::next_ordered) yields them
+/// between the events in the order the host sent both. Consumed as a plain
+/// `Stream`, the stream yields events only and keeps such responses for a
+/// later `next_ordered`.
 pub struct EventStream {
-    receiver: mpsc::Receiver<AppEvent>,
+    receiver: mpsc::Receiver<Queued>,
     closed: watch::Receiver<Option<SessionError>>,
     terminal_reported: bool,
+    /// Ordered responses passed over by `poll_next`, oldest first.
+    responses: std::collections::VecDeque<(u64, Result<Value, SessionError>)>,
+}
+
+/// One item of [`EventStream::next_ordered`].
+#[derive(Debug)]
+pub enum Ordered {
+    Event(AppEvent),
+    /// The response to a request sent with
+    /// [`ClientSession::send_ordered`]; a failed command is an `Err`.
+    Response {
+        id: u64,
+        outcome: Result<Value, SessionError>,
+    },
 }
 
 impl EventStream {
@@ -419,12 +613,50 @@ impl EventStream {
     /// when `events()` was already taken: a second subscriber gets a receiver
     /// whose sender is already dropped, so the stream ends at once instead of
     /// the session panicking.
-    pub fn from_receiver(receiver: mpsc::Receiver<AppEvent>) -> Self {
+    pub fn from_receiver(receiver: mpsc::Receiver<Queued>) -> Self {
         let (_tx, closed) = watch::channel(None);
         Self {
             receiver,
             closed,
             terminal_reported: false,
+            responses: std::collections::VecDeque::new(),
+        }
+    }
+
+    /// Awaits the next event or ordered response, in the order the host sent
+    /// them. The end of the session reads as in [`next`](Self::next).
+    pub async fn next_ordered(&mut self) -> Option<Result<Ordered, SessionError>> {
+        std::future::poll_fn(|cx| self.poll_ordered(cx)).await
+    }
+
+    /// Polls for the next event or ordered response. The end of the session
+    /// reads as with `next`: its error once, then the end.
+    pub fn poll_ordered(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Ordered, SessionError>>> {
+        if let Some((id, outcome)) = self.responses.pop_front() {
+            return Poll::Ready(Some(Ok(Ordered::Response { id, outcome })));
+        }
+        match self.receiver.poll_recv(cx) {
+            Poll::Ready(Some(Queued::Event(event))) => Poll::Ready(Some(Ok(Ordered::Event(event)))),
+            Poll::Ready(Some(Queued::Response { id, outcome })) => {
+                Poll::Ready(Some(Ok(Ordered::Response { id, outcome })))
+            }
+            Poll::Ready(None) => self.terminal(),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+
+    /// The end of the stream: the session's error once, then the end.
+    fn terminal<T>(&mut self) -> Poll<Option<Result<T, SessionError>>> {
+        if self.terminal_reported {
+            return Poll::Ready(None);
+        }
+        self.terminal_reported = true;
+        match self.closed.borrow().clone() {
+            Some(error) if !matches!(error, SessionError::Closed) => Poll::Ready(Some(Err(error))),
+            _ => Poll::Ready(None),
         }
     }
 
@@ -441,21 +673,15 @@ impl Stream for EventStream {
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
-        match this.receiver.poll_recv(cx) {
-            Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
-            Poll::Ready(None) => {
-                if this.terminal_reported {
-                    return Poll::Ready(None);
+        loop {
+            match this.receiver.poll_recv(cx) {
+                Poll::Ready(Some(Queued::Event(event))) => return Poll::Ready(Some(Ok(event))),
+                Poll::Ready(Some(Queued::Response { id, outcome })) => {
+                    this.responses.push_back((id, outcome));
                 }
-                this.terminal_reported = true;
-                match this.closed.borrow().clone() {
-                    Some(error) if !matches!(error, SessionError::Closed) => {
-                        Poll::Ready(Some(Err(error)))
-                    }
-                    _ => Poll::Ready(None),
-                }
+                Poll::Ready(None) => return this.terminal(),
+                Poll::Pending => return Poll::Pending,
             }
-            Poll::Pending => Poll::Pending,
         }
     }
 }

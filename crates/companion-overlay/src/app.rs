@@ -34,6 +34,7 @@ use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, MoveView, Panel, PanelGate, Stamp, WallObservation};
 use crate::gesture::{self, Step};
+use crate::hydration::Snapshot;
 use crate::icons::{Icon, IconCache};
 use crate::jungle_route::{self, RingClock};
 use crate::jungler::{PulseClock, PULSE_FRAME};
@@ -105,6 +106,11 @@ pub trait Shell: Send + Sync {
     /// failed call included. Preview and the tests that do not look at the
     /// tracker ask nobody.
     fn fetch_jungler_snapshot(&self, _id: HydrationId) {}
+    /// `invoke("get_relic_timers_snapshot")` (ui/overlay.js:1035) or
+    /// `invoke("get_augment_selection_snapshot")` (ui/overlay.js:903). The
+    /// host answers later through [`commit_snapshot`], a failed call
+    /// included. Preview and the tests that do not look at it ask nobody.
+    fn fetch_snapshot(&self, _request: Snapshot) {}
 }
 
 /// `OVERLAY_PANELS`' nameKey per panel (ui/shared.js:900-911), for the
@@ -183,6 +189,17 @@ pub struct OverlayApp {
     retained: RetainedNodes,
     /// The presented state of move mode, from the frame it began until it ends.
     frozen: Option<Frozen>,
+    /// The preview paints the loadscreen's tracks into its own window: there
+    /// is no host to show the loadscreen viewport.
+    inline_loadscreen: bool,
+    /// A `--preview` round waiting for the first frame. Playing it while the
+    /// window is built would start both clocks before anything is painted.
+    /// The round carries the monotonic source; the first `ui` samples it.
+    pending_round: Option<crate::preview::PendingRound>,
+    /// The surfaces the last frame painted something on, by the id of their
+    /// host in `ui/overlay.html` (`panel`, `inhibitor-timers`, …), and
+    /// `loadscreen` for the tracks of the loadscreen.
+    painted: std::collections::BTreeSet<&'static str>,
 }
 
 impl OverlayApp {
@@ -207,7 +224,33 @@ impl OverlayApp {
             boxes: Vec::new(),
             retained: RetainedNodes::default(),
             frozen: None,
+            inline_loadscreen: false,
+            pending_round: None,
+            painted: std::collections::BTreeSet::new(),
         }
+    }
+
+    /// Paints the loadscreen's tracks into this window, at rest, instead of a
+    /// viewport of their own: the preview has no host that would show one.
+    pub fn with_inline_loadscreen(mut self) -> Self {
+        self.inline_loadscreen = true;
+        self
+    }
+
+    /// Keeps `round` until the first frame. The frame starts both clocks and
+    /// plays it before it paints, so the receipt and the evidence lifetime
+    /// begin at the moment the window can show something.
+    pub(crate) fn with_pending_round(mut self, round: crate::preview::PendingRound) -> Self {
+        self.pending_round = Some(round);
+        self
+    }
+
+    /// The surfaces the last frame painted something on, by the id of their
+    /// host in `ui/overlay.html`, and `loadscreen` for the loadscreen's
+    /// tracks. A surface whose gate is closed, or whose model has nothing to
+    /// show, is not among them.
+    pub fn painted(&self) -> &std::collections::BTreeSet<&'static str> {
+        &self.painted
     }
 
     /// The panels as they are when move mode begins: the content each node
@@ -290,6 +333,12 @@ impl OverlayApp {
         self
     }
 
+    /// The item table the panels price with. The preview round reads the one
+    /// installed at construction instead of building a second.
+    pub(crate) fn catalog(&self) -> &ItemCatalog {
+        &self.catalog
+    }
+
     /// The item table the host loads after the shell is up.
     pub fn with_catalog(mut self, catalog: ItemCatalog) -> Self {
         self.state.set_icon_lookup(catalog.champion_icon_lookup());
@@ -323,6 +372,10 @@ impl OverlayApp {
 
     pub fn state(&self) -> &OverlayState {
         &self.state
+    }
+
+    pub(crate) fn state_mut(&mut self) -> &mut OverlayState {
+        &mut self.state
     }
 
     pub fn replace_state(&mut self, state: OverlayState) {
@@ -529,6 +582,23 @@ impl OverlayApp {
             scale: ui.ctx().pixels_per_point(),
         };
         panels::minimap_layer::paint(ui, &view, &ctx);
+        if !view.markers.is_empty() {
+            self.painted.insert("minimap-timers");
+        }
+        if view
+            .inhibitors
+            .as_ref()
+            .is_some_and(|layer| !layer.spans.is_empty())
+        {
+            self.painted.insert("inhibitor-timers");
+        }
+        if view
+            .heals
+            .as_ref()
+            .is_some_and(|layer| !layer.spans.is_empty())
+        {
+            self.painted.insert("aram-heal-timers");
+        }
         // The probability layer is a click-through layer of its own above the
         // observed ones and under the route's path (z-index 15, ui/jungle-tracker.css).
         if let Some(layer) = self.state.jungler().layer() {
@@ -538,6 +608,7 @@ impl OverlayApp {
                     self.heat_texture
                         .get(ui.ctx(), page.canvas(), page.canvas_generation());
                 heatmap::paint(ui, &layer, texture, &ctx);
+                self.painted.insert("jungler-heatmap");
             }
         }
         // The route's path sits over the observed layers and under the tool
@@ -545,6 +616,7 @@ impl OverlayApp {
         if let Some(path) = route.and_then(RouteView::path) {
             let pose = self.route_ring.pose(now, path.ring.scale0, animates);
             route_panel::paint_path(ui, &path, pose, &self.theme);
+            self.painted.insert("jungle-route-minimap");
             if animates {
                 ui.ctx().request_repaint_after(jungle_route::RING_FRAME);
             }
@@ -739,11 +811,12 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
             received_at: received.received_at,
             observed: observation_of(state, received),
         }),
-        // An event carries no transfer time: the JS counts one only for
-        // the reply of a snapshot request, which this process never makes.
+        // An event carries no transfer time; the answer of the snapshot call
+        // made at the start carries the time the call took.
         deadlines: if panel == Panel::Augments {
-            evidence
-                .and_then(|received| Deadlines::from_payload(&received.value.raw, Duration::ZERO))
+            evidence.and_then(|received| {
+                Deadlines::from_payload(&received.value.raw, state.augment_transport())
+            })
         } else {
             None
         },
@@ -814,9 +887,60 @@ pub fn apply_event(
     for id in state.take_jungler_requests() {
         shell.fetch_jungler_snapshot(id);
     }
+    // The relic consumer asks again when its switch changed.
+    for request in state.take_snapshot_requests() {
+        shell.fetch_snapshot(request);
+    }
     // Every event the page answers with a render reaches the minimap view:
     // its frame, its bridge publish and its read of the calibrations.
     crate::bridge_frame::after_event(state, now, shell);
+}
+
+/// The consumers that hydrate start listening and ask the host for the
+/// snapshot it holds, in the order the page connects them: the tracker
+/// (jungle-tracker.js loads before overlay.js), the augment selection
+/// (ui/overlay.js:901), the heal relics (ui/overlay.js:1039). Call it once
+/// the event stream is taken, so every event after the call is applied first.
+pub fn connect_consumers(state: &mut OverlayState, shell: &dyn Shell) {
+    state.connect_jungler();
+    state.connect_augments();
+    state.connect_relics();
+    for id in state.take_jungler_requests() {
+        shell.fetch_jungler_snapshot(id);
+    }
+    for request in state.take_snapshot_requests() {
+        shell.fetch_snapshot(request);
+    }
+}
+
+/// The host's answer to a snapshot call, committed to the store the way the
+/// page accepts it. An accepted relic snapshot renders the minimap view as
+/// the event would (`acceptRelicSnapshot` → `renderMinimapTimers`).
+pub fn commit_snapshot(
+    state: &mut OverlayState,
+    request: Snapshot,
+    answer: Result<serde_json::Value, String>,
+    shell: &dyn Shell,
+) {
+    state.commit_snapshot(request, answer);
+    if matches!(request, Snapshot::Relics(_)) {
+        let now = state.evidence_now();
+        crate::bridge_frame::after_event(state, now, shell);
+    }
+}
+
+/// The answer to any snapshot call, committed at the place the event loop
+/// met it among the events.
+pub fn commit_call(
+    state: &mut OverlayState,
+    call: crate::hydration::Call,
+    answer: Result<serde_json::Value, String>,
+    shell: &dyn Shell,
+) {
+    match call {
+        crate::hydration::Call::Jungler(id) => state.commit_jungler_snapshot(id, answer),
+        crate::hydration::Call::Snapshot(request) => commit_snapshot(state, request, answer, shell),
+    }
 }
 
 /// An event the pipe loop has just received: stamped with the store's own
@@ -974,6 +1098,28 @@ pub fn paint_finish_button(ui: &mut egui::Ui, language: &str, shell: Option<&Arc
 
 impl eframe::App for OverlayApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // A preview round starts here, not while the window was built. This
+        // call is the first read of the round's monotonic source, so both
+        // clocks and the receipt begin at this frame.
+        if let Some(pending) = self.pending_round.take() {
+            crate::preview::begin_preview_round(self, pending).unwrap_or_else(|error| {
+                eprintln!("{error}");
+                std::process::exit(2);
+            });
+        }
+        // The preview has no real game window. Pin its origin so the minimap
+        // layers use the same (0, 0) the browser mock uses. The live overlay
+        // and the tests keep the position they report; only the preview sets
+        // the inline loadscreen.
+        if self.inline_loadscreen {
+            let size = ui.ctx().content_rect().size();
+            ui.ctx().input_mut(|input| {
+                if let Some(viewport) = input.raw.viewports.get_mut(&egui::ViewportId::ROOT) {
+                    viewport.inner_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+                }
+            });
+        }
+        self.painted.clear();
         // The window as this frame sees it, and what the jungler's timers and
         // its fade owe the moment: the page renders when its origin is read
         // again, and a due timer or display refresh runs here. The shared
@@ -1119,6 +1265,8 @@ impl eframe::App for OverlayApp {
         // The panels on screen in move mode and the box of each, for the drag.
         let mut slots = Vec::new();
         for panel in Panel::MOVABLE {
+            // Whether the panel's model has anything to draw this frame.
+            let mut has_content = false;
             let (in_move_mode, size) = match &frozen {
                 Some(frozen) => {
                     let (view, size) = frozen.panels[&panel];
@@ -1134,6 +1282,7 @@ impl eframe::App for OverlayApp {
                     // now keeps the size of its last frame; one that never
                     // painted has the default.
                     let measured = models.measure(ui, panel, &self.icons, &self.theme);
+                    has_content = measured.is_some();
                     if let Some(size) = measured {
                         self.sizes.insert(panel, size);
                     }
@@ -1178,6 +1327,7 @@ impl eframe::App for OverlayApp {
                     models.paint(ui, rect, panel, &model, &ctx, &self.icons);
                     paint_move_outline(ui, rect, &self.theme);
                     slots.push((panel, rect));
+                    self.painted.insert(panel.hold_id());
                 }
                 Some(MoveView::Placeholder) => {
                     let plate = self.theme.plate(self.opacity_percent());
@@ -1189,9 +1339,15 @@ impl eframe::App for OverlayApp {
                 None if panel == Panel::Timers => {
                     // Each row group already passed its own gate in the model.
                     models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    if has_content {
+                        self.painted.insert(panel.hold_id());
+                    }
                 }
                 None if self.gate.visible(panel, &self.gate_input(panel, now)) => {
                     models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    if has_content {
+                        self.painted.insert(panel.hold_id());
+                    }
                 }
                 None => {}
             }
@@ -1210,24 +1366,14 @@ impl eframe::App for OverlayApp {
             self.end_drag();
         }
 
-        // The other layer panels (live evidence, augment cards) render inside
-        // other panels or layers; until those tickets land the shell paints
-        // the placeholders in flow.
+        // The live stream itself has no host of its own: what it carries is
+        // drawn by the panels and layers that read it, so nothing paints for
+        // `Panel::Live` here.
         let ctx = PanelCtx {
             theme: &self.theme,
             language: &language,
             scale: ui.ctx().pixels_per_point(),
         };
-        for panel in Panel::ALL {
-            let minimap = matches!(panel, Panel::Inhibitors | Panel::Minimap | Panel::Relics);
-            if !Panel::MOVABLE.contains(&panel)
-                && !minimap
-                && panel != Panel::Augments
-                && self.gate.visible(panel, &self.gate_input(panel, now))
-            {
-                panels::paint(ui, panel, &model, &ctx);
-            }
-        }
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
         if self
@@ -1237,12 +1383,28 @@ impl eframe::App for OverlayApp {
             let plates =
                 augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);
+            if !plates.is_empty() {
+                self.painted.insert("augment-badges");
+            }
         }
 
         if moving {
             self.paint_finish_button(ui, &language);
         }
 
+        if self.inline_loadscreen {
+            // The window is the loadscreen's: its size is the one the page
+            // lays the tracks out in.
+            self.state.set_loadscreen_view(view_size.0, view_size.1);
+            let render = self
+                .state
+                .loadscreen()
+                .render(&self.state.loadscreen_env(view_size.0, view_size.1));
+            if !render.hidden && !render.tracks.is_empty() {
+                panels::loadscreen::paint(ui, &render, &ctx);
+                self.painted.insert("loadscreen");
+            }
+        }
         if let Some(window) = &mut self.loadscreen {
             let (width, height) = window.show(ui.ctx(), &mut self.state, &self.theme, &language);
             self.report_loadscreen_view(width, height);
