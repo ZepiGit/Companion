@@ -395,7 +395,7 @@ fn an_unknown_variant_still_asks_for_the_champion_basis() {
         assert_eq!(asks[0]["mode"], "mayhem");
         assert!(asks[0]["modeVariant"].is_null());
         state.board.champion_tiers_arrived(
-            &state,
+            state,
             1,
             &envelope(103, "From Beginning To End", Some("S")),
         );
@@ -414,7 +414,7 @@ fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
         state.apply_event(event(EventName::Live, &mayhem(222, 43)));
         assert_eq!(state.board.augment_asks.borrow().len(), 2);
         state.board.champion_tiers_arrived(
-            &state,
+            state,
             2,
             &envelope(222, "Current explicit unknown", None),
         );
@@ -422,7 +422,7 @@ fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
         assert_eq!(panel.augments[0].tier, "–");
         assert_eq!(panel.augments[0].name, "Current explicit unknown");
         state.board.champion_tiers_arrived(
-            &state,
+            state,
             1,
             &envelope(103, "From Beginning To End", Some("S")),
         );
