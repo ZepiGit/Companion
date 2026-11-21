@@ -56,12 +56,18 @@ fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
     let mut stats = Vec::new();
     if switches.role {
         if let Some(role) = player.main_role.as_deref() {
-            stats.push(Stat { field: "role", text: role.to_owned() });
+            stats.push(Stat {
+                field: "role",
+                text: role.to_owned(),
+            });
         }
     }
     if switches.rank {
         if let Some(tier) = player.tier.as_deref() {
-            stats.push(Stat { field: "rank", text: tier.to_owned() });
+            stats.push(Stat {
+                field: "rank",
+                text: tier.to_owned(),
+            });
         }
     }
     if switches.champwr {
@@ -202,7 +208,11 @@ mod tests {
             champ_wins: Some(12),
             champ_losses: None,
             champ_kda_games: None,
-            champ_kda: Some(companion_ipc::LoadingChampKda { k: 3.0, d: 2.0, a: 5.0 }),
+            champ_kda: Some(companion_ipc::LoadingChampKda {
+                k: 3.0,
+                d: 2.0,
+                a: 5.0,
+            }),
         }
     }
 
@@ -212,7 +222,10 @@ mod tests {
             role: false,
             ..FieldSwitches::default()
         };
-        let fields: Vec<_> = visible_stats(&player(), off).into_iter().map(|stat| stat.field).collect();
+        let fields: Vec<_> = visible_stats(&player(), off)
+            .into_iter()
+            .map(|stat| stat.field)
+            .collect();
         assert!(!fields.contains(&"role"), "the zero key drops the role");
         assert!(fields.contains(&"rank"));
         assert!(fields.contains(&"champwr"));
