@@ -473,7 +473,8 @@ impl AppState {
             }
             EventName::AugmentPicks => self.board.picks(self, payload),
             EventName::LoadingScreen => {
-                if let Ok(payload) = serde_json::from_str::<companion_ipc::LoadingScreenSnapshot>(payload)
+                if let Ok(payload) =
+                    serde_json::from_str::<companion_ipc::LoadingScreenSnapshot>(payload)
                 {
                     let mut loading = self.loading;
                     loading.write().receive(&payload);

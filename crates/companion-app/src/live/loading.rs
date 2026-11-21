@@ -48,7 +48,8 @@ impl LoadingGate {
         if payload.generation < self.generation {
             return false;
         }
-        if payload.generation == self.generation && (self.ended || payload.revision <= self.revision)
+        if payload.generation == self.generation
+            && (self.ended || payload.revision <= self.revision)
         {
             return false;
         }
@@ -99,8 +100,14 @@ mod tests {
         assert_eq!(gate.snapshot().map(|s| s.revision), Some(2));
         assert!(gate.receive(&snap(1, 3, false)));
         assert!(gate.snapshot().is_none());
-        assert!(!gate.receive(&snap(1, 4, true)), "the generation already ended");
+        assert!(
+            !gate.receive(&snap(1, 4, true)),
+            "the generation already ended"
+        );
         assert!(gate.receive(&snap(2, 1, true)));
-        assert_eq!(gate.snapshot().map(|s| (s.generation, s.revision)), Some((2, 1)));
+        assert_eq!(
+            gate.snapshot().map(|s| (s.generation, s.revision)),
+            Some((2, 1))
+        );
     }
 }
