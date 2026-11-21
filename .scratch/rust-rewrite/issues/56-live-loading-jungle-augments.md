@@ -47,7 +47,11 @@ Feld-Schalter: `visible_stats` lässt ein Feld weg, dessen `lsField_<field>` den
 
 **Runde 1, geschlossen:** Augment-Vergleich über `matchSessionId` ohne `gameId` (`a6ccd93`). Champion-WR rundet wie die alte UI (`67% · 3`). Mastery kommt mit. Die Jungle-Karte liest `derive_jungler_status`; ein gesehener Jungler mit MIA 0 bleibt sichtbar; die Gefahrklasse bleibt, der Puls geht bei ausgeschalteter Animation aus (`fd67772`, `a_seen_jungler_with_no_mia_stays_visible`).
 
-**Runde 1, offen:** Replay vor der Listener-Registrierung, reaktives Lesen von Live-Schalter und `lsField_*`, Teamstruktur der Ladezeilen, leeres `window.jungleUi.refresh`, abgelehnte Jungle-Events schreiben weiter `state.jungle`, die zwei Augment-Quellfälle aus Ticket 51, der Puls-Eintrag in `docs/OVERLAY_TESTS.md`.
+**Runde 1, danach geschlossen:** Die Ladezeilen stehen in zwei Teams, das eigene zuerst (`a1cdd29`). `window.jungleUi.refresh` ruft `refresh_ui` (`2543a16`, Test `jungle_refresh_renders_settings_and_the_live_card`). Die Augment-Session muss `"{gameId}:{championId}"` des laufenden Spiels sein (`d5a24e3`).
+
+**Weiter offen:** Replay vor der Listener-Registrierung, reaktives Lesen von Live-Schalter und `lsField_*`, abgelehnte Jungle-Events schreiben weiter `state.jungle`, die zwei Augment-Quellfälle aus Ticket 51, der Puls-Eintrag in `docs/OVERLAY_TESTS.md`.
+
+**Gates auf `2543a16`:** rust `EXIT=0` (`/tmp/t56-gate-rust11.log`), win und js `EXIT=0` (`/tmp/t56-gate-winjs6.log`), next 371/371 `EXIT=0` (`/tmp/t56-gate-next7.log`).
 
 **Gates auf `fd67772`:** rust `EXIT=0` (`/tmp/t56-gate-rust7.log`), win `EXIT=0` und js `EXIT=0` (`/tmp/t56-gate-winjs3.log`), next 371/371 `EXIT=0` (`/tmp/t56-gate-next4.log`).
 
