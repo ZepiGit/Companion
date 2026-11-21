@@ -1,5 +1,5 @@
 # 67 — Item-DB: Frische, Fallback und Evidenz über die Host-Naht
-Status: claimed
+Status: resolved
 Blocked by: 28, 47
 Phase: P3
 Type: task
