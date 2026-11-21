@@ -29,13 +29,30 @@ pub fn LoadingHost() -> Element {
         .snapshot()
         .map(|snap| snap.players.clone())
         .unwrap_or_default();
+    let own = players
+        .iter()
+        .find(|player| player.is_self)
+        .map(|player| player.team);
+    let order = match own {
+        Some(1) => [1, 2],
+        Some(2) => [2, 1],
+        _ => [1, 2],
+    };
     rsx! {
         div { id: "live-loading", hidden,
-            for (index, player) in players.iter().enumerate() {
-                div { key: "{index}", class: "lv-player",
-                    "{player.name}"
-                    for stat in visible_stats(player, switches) {
-                        span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
+            if players.is_empty() && !hidden {
+                div { class: "lv-state", "loading" }
+            }
+            for team in order {
+                section { class: if own == Some(team) { "lv-team lv-team--own" } else { "lv-team" },
+                    key: "{team}",
+                    for (index, player) in players.iter().enumerate().filter(|(_, player)| player.team == team) {
+                        div { key: "{index}", class: if player.is_self { "lv-row lv-row--self" } else { "lv-row" },
+                            span { class: "lv-name", "{player.name}" }
+                            for stat in visible_stats(player, switches) {
+                                span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
+                            }
+                        }
                     }
                 }
             }
