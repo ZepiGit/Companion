@@ -495,9 +495,7 @@ impl DraftHandle {
                 spawn(task);
                 #[cfg(test)]
                 {
-                    self.item_wait
-                        .borrow_mut()
-                        .replace(Box::pin(task));
+                    self.item_wait.borrow_mut().replace(Box::pin(task));
                 }
             }
             request => self.spawn_request(state, request),

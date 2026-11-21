@@ -65,9 +65,7 @@ fn issued(draft: &DraftHandle) -> Vec<Request> {
 
 /// One poll of the parked item future. `None` while `load_items` is still
 /// waiting on the catalog gate the test holds.
-fn poll_item_once(
-    future: &mut Pin<Box<dyn Future<Output = ()> + 'static>>,
-) -> Option<()> {
+fn poll_item_once(future: &mut Pin<Box<dyn Future<Output = ()> + 'static>>) -> Option<()> {
     let mut cx = Context::from_waker(Waker::noop());
     match future.as_mut().poll(&mut cx) {
         Poll::Ready(()) => Some(()),
@@ -557,12 +555,7 @@ fn complete_joined_meta(state: &AppState) {
         catalog.apply_meta_answer(chain, meta_reply_of(Ok(jinx_meta())), 0);
     });
     assert_eq!(
-        state
-            .data
-            .static_data
-            .state
-            .peek()
-            .meta_outcome(chain),
+        state.data.static_data.state.peek().meta_outcome(chain),
         Some(Ok(())),
         "the joined meta chain settled"
     );
@@ -598,7 +591,8 @@ fn the_live_recommendation_waits_for_the_item_table_and_a_replaced_chain_never_j
             "nothing is queued while load_items is still waiting"
         );
         assert_eq!(
-            state.board.board.peek().panel_calls, 0,
+            state.board.board.peek().panel_calls,
+            0,
             "nothing is painted before the table"
         );
         assert!(draft.session.peek().live_recommendation().is_none());
