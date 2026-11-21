@@ -44,16 +44,11 @@ pub fn AugmentHost() -> Element {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let shown = !choices.is_empty();
+    let _shown = !choices.is_empty();
     rsx! {
-        section {
-            class: "card",
-            id: "live-augments",
-            hidden: !shown,
-            for (index, choice) in choices.iter().enumerate() {
-                div { key: "{index}", class: "maug-row",
-                    "{choice.get(\"localizedName\").and_then(Value::as_str).unwrap_or(\"\")}"
-                }
+        for (index, choice) in choices.iter().enumerate() {
+            div { key: "{index}", class: "maug-row",
+                "{choice.get(\"localizedName\").and_then(Value::as_str).unwrap_or(\"\")}"
             }
         }
     }

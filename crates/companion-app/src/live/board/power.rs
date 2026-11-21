@@ -46,7 +46,10 @@ pub fn PowerCard(panel: PanelView, lang: Lang) -> Element {
                 }
             }
         }
-        // The augment list lives in `live::augments::AugmentHost`. This
-        // placeholder kept the old id and made it appear twice.
+        // The golden board paints this node. `AugmentHost` fills it and does
+        // not emit a second element with the same id.
+        div { id: "live-augments", hidden: true,
+            div { id: "live-augments-list", class: "live-augment-list" }
+        }
     }
 }
