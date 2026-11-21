@@ -16,19 +16,45 @@ pub fn same_game(snapshot: &Value, game_id: i64, champion_id: i64, in_game: bool
     let session = snapshot
         .get("matchSessionId")
         .and_then(Value::as_str)
-        .unwrap_or("");
-    mode_ok && session == format!("{game_id}:{champion_id}")
+        .is_some_and(|session| session == format!("{game_id}:{champion_id}"));
+    let game_ok = snapshot.get("gameId").and_then(Value::as_i64) == Some(game_id);
+    mode_ok && (game_ok || session)
 }
 
 /// `#live-augments`. Hidden until a snapshot of this game is accepted.
 #[component]
 pub fn AugmentHost() -> Element {
-    let shown = use_signal(|| false);
+    let state = use_context::<crate::state::AppState>();
+    let in_game = state.in_game();
+    let snapshot = state.augments.read().clone();
+    let game_id = snapshot
+        .as_ref()
+        .and_then(|snap| snap.get("gameId"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let champion_id = snapshot
+        .as_ref()
+        .and_then(|snap| snap.get("championId"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let choices = snapshot
+        .as_ref()
+        .filter(|snap| same_game(snap, game_id, champion_id, in_game))
+        .and_then(|snap| snap.get("choices"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let shown = !choices.is_empty();
     rsx! {
         section {
             class: "card",
             id: "live-augments",
-            hidden: !shown(),
+            hidden: !shown,
+            for (index, choice) in choices.iter().enumerate() {
+                div { key: "{index}", class: "maug-row",
+                    "{choice.get(\"localizedName\").and_then(Value::as_str).unwrap_or(\"\")}"
+                }
+            }
         }
     }
 }

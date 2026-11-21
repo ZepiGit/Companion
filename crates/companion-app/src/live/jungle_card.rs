@@ -21,10 +21,11 @@ pub fn danger_class(mia_seconds: f64, animation_on: bool, reduced_motion: bool) 
 /// `#jungle-live-card`. Hidden until a tracker snapshot names a danger card.
 #[component]
 pub fn JungleCardHost() -> Element {
-    let mia = use_signal(|| 0.0_f64);
-    let animation_on = use_signal(|| true);
-    let reduced = use_signal(|| false);
-    let danger = danger_class(mia(), animation_on(), reduced());
+    let state = use_context::<crate::state::AppState>();
+    let mia = state.jungle.read().as_ref().map(mia_seconds).unwrap_or(0.0);
+    let animation_on = true;
+    let reduced = false;
+    let danger = danger_class(mia, animation_on, reduced);
     let class = if danger {
         "ov-jungler ov-jungler--danger"
     } else {
@@ -35,7 +36,7 @@ pub fn JungleCardHost() -> Element {
             class: "card full-width",
             id: "jungle-live-card",
             "aria-labelledby": "jungle-live-title",
-            hidden: mia() <= 0.0,
+            hidden: mia <= 0.0,
             h2 { id: "jungle-live-title", "Enemy jungler" }
             div { id: "jungle-live-body",
                 div { class, id: "jungle-live-status" }
@@ -52,7 +53,9 @@ pub fn pulse_animates(animation_on: bool, reduced_motion: bool) -> bool {
 /// A tracker snapshot the card may draw. Missing `miaDuration` is not danger.
 pub fn mia_seconds(snapshot: &Value) -> f64 {
     snapshot
-        .get("miaDuration")
+        .get("jungler")
+        .and_then(|jungler| jungler.get("miaDuration"))
+        .or_else(|| snapshot.get("miaDuration"))
         .and_then(Value::as_f64)
         .unwrap_or(0.0)
 }

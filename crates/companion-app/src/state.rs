@@ -82,6 +82,10 @@ pub struct AppState {
     pub board: crate::live::LiveBoardHandle,
     /// The loading list of the live tab. Older revisions never replace it.
     pub loading: Signal<crate::live::loading::LoadingGate>,
+    /// The latest `jungle-tracker` snapshot the live card reads.
+    pub jungle: Signal<Option<serde_json::Value>>,
+    /// The latest `augment-selection` snapshot the live list reads.
+    pub augments: Signal<Option<serde_json::Value>>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
 }
@@ -145,6 +149,8 @@ impl AppState {
             live: crate::live::DraftHandle::new(backend.clone()),
             board: crate::live::LiveBoardHandle::new(backend.clone()),
             loading: Signal::new(crate::live::loading::LoadingGate::default()),
+            jungle: Signal::new(None),
+            augments: Signal::new(None),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -461,6 +467,8 @@ impl AppState {
             EventName::AugmentSelection => {
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {
                     self.board.selection(self, &value, 0.0);
+                    let mut augments = self.augments;
+                    augments.set(Some(value));
                 }
             }
             EventName::AugmentPicks => self.board.picks(self, payload),

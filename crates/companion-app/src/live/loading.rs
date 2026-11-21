@@ -13,9 +13,20 @@ use dioxus::prelude::*;
 #[component]
 pub fn LoadingHost() -> Element {
     let state = use_context::<crate::state::AppState>();
-    let hidden = state.loading.read().snapshot().is_none();
+    let gate = state.loading.read();
+    let hidden = gate.snapshot().is_none();
+    let players = gate
+        .snapshot()
+        .map(|snap| snap.players.clone())
+        .unwrap_or_default();
     rsx! {
-        div { id: "live-loading", hidden }
+        div { id: "live-loading", hidden,
+            for (index, player) in players.iter().enumerate() {
+                div { key: "{index}", class: "lv-player",
+                    "{player.name}"
+                }
+            }
+        }
     }
 }
 
