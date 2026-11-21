@@ -231,6 +231,10 @@ impl Inputs {
     }
 }
 
+/// The parked item-wait future the component tests poll by hand.
+#[cfg(test)]
+type ItemWait = Pin<Box<dyn Future<Output = ()> + 'static>>;
+
 /// The champion select of the main window: the session, its catalog waits and
 /// the backend the requests go to.
 #[derive(Clone)]
@@ -254,7 +258,7 @@ pub struct DraftHandle {
     /// The item-wait future for the component tests (so the chain can be polled
     /// by hand after `load_items` is ready).
     #[cfg(test)]
-    pub item_wait: Rc<RefCell<Option<Pin<Box<dyn Future<Output = ()> + 'static>>>>>,
+    pub item_wait: Rc<RefCell<Option<ItemWait>>>,
 }
 
 impl DraftHandle {
@@ -277,7 +281,7 @@ impl DraftHandle {
 
     /// Takes the parked item-wait future so a test can poll it to completion.
     #[cfg(test)]
-    pub fn take_item_wait(&self) -> Option<Pin<Box<dyn Future<Output = ()> + 'static>>> {
+    pub fn take_item_wait(&self) -> Option<ItemWait> {
         self.item_wait.borrow_mut().take()
     }
 

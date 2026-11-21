@@ -280,7 +280,6 @@ impl LiveBoard {
         // answer must not save the previous build.
         self.panel.rec = None;
         self.panel.champion = None;
-        self.panel.save_hidden = true;
     }
 
     /// The Champions tab finished a recommendation (`renderRecommendations`

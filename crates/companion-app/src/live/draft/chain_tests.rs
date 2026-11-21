@@ -6,7 +6,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
@@ -22,7 +21,7 @@ use dioxus::prelude::*;
 use futures_util::stream::Stream;
 use serde_json::{json, Value};
 
-use super::{fetch, DraftHandle};
+use super::{fetch, DraftHandle, ItemWait};
 use crate::state::AppState;
 
 /// Signals need a runtime; the check runs inside a rebuilt virtual DOM and
@@ -65,7 +64,7 @@ fn issued(draft: &DraftHandle) -> Vec<Request> {
 
 /// One poll of the parked item future. `None` while `load_items` is still
 /// waiting on the catalog gate the test holds.
-fn poll_item_once(future: &mut Pin<Box<dyn Future<Output = ()> + 'static>>) -> Option<()> {
+fn poll_item_once(future: &mut ItemWait) -> Option<()> {
     let mut cx = Context::from_waker(Waker::noop());
     match future.as_mut().poll(&mut cx) {
         Poll::Ready(()) => Some(()),
