@@ -22,7 +22,7 @@ pub fn same_game(snapshot: &Value, champion_id: i64, game_id: i64, in_game: bool
     snapshot
         .get("matchSessionId")
         .and_then(Value::as_str)
-        .is_some_and(|session| session == &format!("{game_id}:{champion_id}"))
+        .is_some_and(|session| session == format!("{game_id}:{champion_id}"))
 }
 
 /// `#live-augments`. Hidden until a snapshot of this game is accepted.
