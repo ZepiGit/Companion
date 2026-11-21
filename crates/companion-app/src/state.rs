@@ -86,6 +86,8 @@ pub struct AppState {
     pub jungle: Signal<Option<serde_json::Value>>,
     /// The latest `augment-selection` snapshot the live list reads.
     pub augments: Signal<Option<serde_json::Value>>,
+    /// `live.gameId` of the running match. `0` outside a game.
+    pub game_id: Signal<i64>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
 }
@@ -151,6 +153,7 @@ impl AppState {
             loading: Signal::new(crate::live::loading::LoadingGate::default()),
             jungle: Signal::new(None),
             augments: Signal::new(None),
+            game_id: Signal::new(0),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -454,6 +457,14 @@ impl AppState {
                 // The whole listener: the live board and the running match
                 // (`updateMatchContext`), before the overlay facts read it.
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {
+                    let game_id = value
+                        .get("gameId")
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or(0);
+                    let mut game_id_signal = self.game_id;
+                    if *game_id_signal.peek() != game_id {
+                        game_id_signal.set(if in_game { game_id } else { 0 });
+                    }
                     self.board.live(self, &value);
                 }
                 crate::settings::overlay::events::live(self, payload, was_in_game, in_game);

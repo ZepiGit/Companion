@@ -12,8 +12,8 @@ use serde_json::Value;
 /// The contract snapshot has `matchSessionId` (`"<gameId>:<championId>"`) and
 /// `championId`. It has no `gameId` field. A snapshot of another champion, or
 /// one whose session does not name this champion, is not this match.
-pub fn same_game(snapshot: &Value, champion_id: i64, in_game: bool) -> bool {
-    if !in_game || champion_id <= 0 {
+pub fn same_game(snapshot: &Value, champion_id: i64, game_id: i64, in_game: bool) -> bool {
+    if !in_game || champion_id <= 0 || game_id <= 0 {
         return false;
     }
     if snapshot.get("championId").and_then(Value::as_i64) != Some(champion_id) {
@@ -22,7 +22,7 @@ pub fn same_game(snapshot: &Value, champion_id: i64, in_game: bool) -> bool {
     snapshot
         .get("matchSessionId")
         .and_then(Value::as_str)
-        .is_some_and(|session| session.ends_with(&format!(":{champion_id}")))
+        .is_some_and(|session| session == &format!("{game_id}:{champion_id}"))
 }
 
 /// `#live-augments`. Hidden until a snapshot of this game is accepted.
@@ -36,9 +36,10 @@ pub fn AugmentHost() -> Element {
         .and_then(|snap| snap.get("championId"))
         .and_then(Value::as_i64)
         .unwrap_or(0);
+    let game_id = *state.game_id.read();
     let choices = snapshot
         .as_ref()
-        .filter(|snap| same_game(snap, champion_id, in_game))
+        .filter(|snap| same_game(snap, champion_id, game_id, in_game))
         .and_then(|snap| snap.get("choices"))
         .and_then(Value::as_array)
         .cloned()
@@ -61,10 +62,9 @@ mod tests {
     #[test]
     fn a_snapshot_of_another_game_does_not_replace_the_list() {
         let snap = json!({"championId": 222, "matchSessionId": "9:222"});
-        assert!(same_game(&snap, 222, true));
-        assert!(!same_game(&snap, 103, true));
-        assert!(!same_game(&snap, 222, false));
-        let other = json!({"championId": 222, "matchSessionId": "9:103"});
-        assert!(!same_game(&other, 222, true));
+        assert!(same_game(&snap, 222, 9, true));
+        assert!(!same_game(&snap, 103, 9, true));
+        assert!(!same_game(&snap, 222, 9, false));
+        assert!(!same_game(&snap, 222, 8, true), "another game");
     }
 }
