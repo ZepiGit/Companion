@@ -6,6 +6,9 @@
 pub mod board;
 pub mod customize;
 pub mod draft;
+pub mod augments;
+pub mod jungle_card;
+pub mod loading;
 
 use dioxus::prelude::*;
 
@@ -16,6 +19,9 @@ pub use draft::{DraftBoard, DraftBoardHost, DraftHandle};
 #[component]
 pub fn LiveTab() -> Element {
     rsx! {
+        loading::LoadingHost {}
+        jungle_card::JungleCardHost {}
+        augments::AugmentHost {}
         DraftBoardHost {}
         LiveBoardHost {}
         LiveEmptyHost {}

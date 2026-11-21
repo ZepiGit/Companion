@@ -80,6 +80,8 @@ pub struct AppState {
     pub live: crate::live::DraftHandle,
     /// The live board of the live tab and its customize mode.
     pub board: crate::live::LiveBoardHandle,
+    /// The loading list of the live tab. Older revisions never replace it.
+    pub loading: Signal<crate::live::loading::LoadingGate>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
 }
@@ -142,6 +144,7 @@ impl AppState {
             profile: ProfileHandle::new(backend.clone()),
             live: crate::live::DraftHandle::new(backend.clone()),
             board: crate::live::LiveBoardHandle::new(backend.clone()),
+            loading: Signal::new(crate::live::loading::LoadingGate::default()),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -461,6 +464,13 @@ impl AppState {
                 }
             }
             EventName::AugmentPicks => self.board.picks(self, payload),
+            EventName::LoadingScreen => {
+                if let Ok(payload) = serde_json::from_str::<companion_ipc::LoadingScreenSnapshot>(payload)
+                {
+                    let mut loading = self.loading;
+                    loading.write().receive(&payload);
+                }
+            }
             EventName::Locale => {
                 // The game's language draws the matchup labels anew.
                 self.board.locale_changed();

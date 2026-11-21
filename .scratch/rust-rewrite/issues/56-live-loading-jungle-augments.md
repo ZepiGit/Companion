@@ -1,5 +1,5 @@
 # 56 — Dioxus: Live-Tab, Ladephase, Jungle-Karte, Augment-Anzeige
-Status: ready
+Status: claimed
 Blocked by: 55
 Phase: P5
 Type: task
@@ -38,3 +38,11 @@ Hauptfenster-Teil von `jungle-pulse.spec.js` und die Loading-Fälle im Paritäts
 Die Jungle-Karte zeigt Schätzungen, keine Positionen.
 
 ## Answer
+
+Ladephase: `LoadingGate::receive` übernimmt die Revisionsregel aus `ui/loading-view.js` (neuere Generation gewinnt, gleiche Generation nur bei höherer Revision und bevor sie endete). `loading-screen` landet in `AppState.loading`, `#live-loading` bleibt versteckt, bis ein aktiver Snapshot akzeptiert ist. Jungle-Karte: `#jungle-live-card` setzt `ov-jungler--danger` erst ab 45 s MIA und nur wenn Animation an ist und reduced motion aus ist. Augment-Anzeige: `#live-augments` nimmt einen Snapshot nur für dasselbe laufende Spiel und denselben Champion.
+
+**Mutationsprobe:** Ohne die Revisionsprüfung in `receive` fällt `a_newer_revision_wins_and_an_older_one_changes_nothing` (`/tmp/t56-revision-mut.log`, `APP_EXIT=101`). Quelle danach bytegleich. Grün: `/tmp/t56-surfaces2.log`, 23/23, `APP_EXIT=0`.
+
+**Offen:** Die Hosts lesen den Gate-Zustand, malen aber noch nicht die Spielerlisten, den Jungler-Text und die Augment-Zeilen. `window.jungleUi.refresh` und der Playwright-Fall `jungle-pulse.spec.js` fehlen. Feld-Schalter `lsField_*` und `get_loadscreen_live_enabled` sind noch nicht angeschlossen.
+
+CHANGELOG-Zeile: - **Live-Tab: Ladephase, Jungle-Karte, Augments (Ticket 56):** Die Ladephase verwirft veraltete `loading-screen`-Snapshots nach Generation und Revision. Die Jungle-Statuskarte pulst nur bei Gefahr und ausgeschalteter Animation nicht. Die Augment-Anzeige gehört nur zum laufenden Spiel desselben Champions.
