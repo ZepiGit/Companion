@@ -3,7 +3,6 @@
 //! the live board, without either the no-game hint; the loading view and the
 //! jungle card of a running game join it with their own surfaces.
 
-pub mod augments;
 pub mod board;
 pub mod customize;
 pub mod draft;
@@ -21,7 +20,6 @@ pub fn LiveTab() -> Element {
     rsx! {
         loading::LoadingHost {}
         jungle_card::JungleCardHost {}
-        augments::AugmentHost {}
         DraftBoardHost {}
         LiveBoardHost {}
         LiveEmptyHost {}

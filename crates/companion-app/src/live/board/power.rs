@@ -46,8 +46,8 @@ pub fn PowerCard(panel: PanelView, lang: Lang) -> Element {
                 }
             }
         }
-        // The golden board paints this node. `AugmentHost` fills it and does
-        // not emit a second element with the same id.
+        // The accepted offer is the Mayhem card. This node keeps the golden
+        // shape of the old champion-tier list.
         div { id: "live-augments", hidden: true,
             div { id: "live-augments-list", class: "live-augment-list" }
         }
