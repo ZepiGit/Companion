@@ -119,8 +119,10 @@ pub fn apply(state: &AppState, name: EventName, payload: &str) {
             if accepted && overlay.peek(|model| model.jungle.signature()) != before {
                 overlay.notify();
             }
-            let mut jungle = state.jungle;
-            jungle.set(Some(value));
+            if accepted {
+                let mut jungle = state.jungle;
+                jungle.set(Some(value));
+            }
         }
         EventName::OverlayHint
             if value.get("kind").and_then(Value::as_str) == Some("exclusive_fullscreen") =>
