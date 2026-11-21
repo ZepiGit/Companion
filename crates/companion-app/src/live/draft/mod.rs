@@ -689,6 +689,27 @@ pub fn DraftBoardHost() -> Element {
             }
         });
     }
+    // `LolData.load()` can finish after the recommendation already joined it.
+    // The board paints the gold row only once that table is the one in use.
+    {
+        let state = state.clone();
+        let draft = draft.clone();
+        let items = use_memo({
+            let state = state.clone();
+            move || match &state.data.static_data.state.read().items {
+                CatalogState::Ready(_) => 1u8,
+                CatalogState::Error(_) => 2,
+                CatalogState::Loading => 0,
+            }
+        });
+        let last = use_hook(|| Rc::new(Cell::new(0u8)));
+        use_effect(move || {
+            let items = items();
+            if last.replace(items) != items && items != 0 {
+                draft.check_waits(&state);
+            }
+        });
+    }
     // A mode switch redraws the banner (`onAppModeChange`); the first run
     // is the mount.
     {

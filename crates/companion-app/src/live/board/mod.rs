@@ -681,9 +681,13 @@ pub fn LiveBoardHost() -> Element {
     let db = crate::builds::use_item_db(&state);
     {
         let handle = handle.clone();
+        let state = state.clone();
         use_effect(move || {
             let db = db.read().clone();
             handle.set_item_db(db.map(|shared| shared.0.clone()));
+            // The gold row reads the table installed above. A table that
+            // arrives after the live snapshot still has to price it.
+            handle.refresh_gold(&state);
         });
     }
     // The selection's snapshot when it subscribes.
