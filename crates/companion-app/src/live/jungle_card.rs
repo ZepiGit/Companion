@@ -4,6 +4,8 @@
 //! lives in CSS. `.no-anim` and reduced motion stop it there; this module only
 //! decides whether the card is the danger card. Estimates, not positions.
 
+use companion_core::prefs::keys as PrefKeys;
+use companion_core::shell::{anim_enabled, TabId};
 use dioxus::prelude::*;
 use serde_json::Value;
 
@@ -22,8 +24,9 @@ pub fn danger_class(mia_seconds: f64, animation_on: bool, reduced_motion: bool) 
 #[component]
 pub fn JungleCardHost() -> Element {
     let state = use_context::<crate::state::AppState>();
+    let live_tab = *state.active_tab.read() == TabId::Live;
     let mia = state.jungle.read().as_ref().map(mia_seconds).unwrap_or(0.0);
-    let animation_on = true;
+    let animation_on = anim_enabled(state.prefs().peek().get(PrefKeys::UI_ANIM_V1));
     let reduced = false;
     let danger = danger_class(mia, animation_on, reduced);
     let class = if danger {
@@ -36,7 +39,7 @@ pub fn JungleCardHost() -> Element {
             class: "card full-width",
             id: "jungle-live-card",
             "aria-labelledby": "jungle-live-title",
-            hidden: mia <= 0.0,
+            hidden: !live_tab || mia <= 0.0,
             h2 { id: "jungle-live-title", "Enemy jungler" }
             div { id: "jungle-live-body",
                 div { class, id: "jungle-live-status" }

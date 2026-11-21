@@ -101,7 +101,8 @@ pub fn publish_tracker(state: &AppState) {
         })
     });
     let script = format!(
-        "window.jungleTracker = {{ get: () => ({}) }};",
+        "window.jungleTracker = {{ get: () => ({}) }};\
+         window.jungleUi = {{ refresh() {{}} }};",
         snapshot.map_or_else(|| "null".to_owned(), |value| value.to_string())
     );
     let _ = dioxus::document::eval(&script);

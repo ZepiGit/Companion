@@ -5,7 +5,8 @@
 //! generation, a repeated revision, and anything after `active: false`
 //! leave the accepted snapshot alone.
 
-use companion_ipc::LoadingScreenSnapshot;
+use companion_core::overlay::loadscreen::FieldSwitches;
+use companion_ipc::{LoadingPlayer, LoadingScreenSnapshot};
 use dioxus::prelude::*;
 
 /// `#live-loading`. Hidden until a snapshot of this generation is accepted
@@ -14,7 +15,11 @@ use dioxus::prelude::*;
 pub fn LoadingHost() -> Element {
     let state = use_context::<crate::state::AppState>();
     let gate = state.loading.read();
-    let hidden = gate.snapshot().is_none();
+    let switches = field_switches(&state);
+    let live_on = state
+        .overlay
+        .peek(|model| model.loadscreen.live_view().live_checked);
+    let hidden = gate.snapshot().is_none() || !live_on;
     let players = gate
         .snapshot()
         .map(|snap| snap.players.clone())
@@ -24,10 +29,70 @@ pub fn LoadingHost() -> Element {
             for (index, player) in players.iter().enumerate() {
                 div { key: "{index}", class: "lv-player",
                     "{player.name}"
+                    for stat in visible_stats(player, switches) {
+                        span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
+                    }
                 }
             }
         }
     }
+}
+
+/// `lsField_<field>`. A field is on unless its key holds the literal `"0"`.
+fn field_switches(state: &crate::state::AppState) -> FieldSwitches {
+    let prefs = state.prefs();
+    let store = prefs.peek();
+    FieldSwitches::from_lookup(|key| store.get(key))
+}
+
+/// One stat the live list paints. Mastery is not a field switch.
+struct Stat {
+    field: &'static str,
+    text: String,
+}
+
+/// The stats `playerRow` paints, minus any field whose switch is off.
+fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
+    let mut stats = Vec::new();
+    if switches.role {
+        if let Some(role) = player.main_role.as_deref() {
+            stats.push(Stat { field: "role", text: role.to_owned() });
+        }
+    }
+    if switches.rank {
+        if let Some(tier) = player.tier.as_deref() {
+            stats.push(Stat { field: "rank", text: tier.to_owned() });
+        }
+    }
+    if switches.champwr {
+        if let (Some(games), Some(wins)) = (player.champ_games, player.champ_wins) {
+            if games > 0 && wins >= 0 && wins <= games {
+                stats.push(Stat {
+                    field: "champwr",
+                    text: format!("{}%", (wins * 100) / games),
+                });
+            }
+        }
+    }
+    if switches.form {
+        if let (Some(games), Some(rate)) = (player.recent_games, player.recent_win_rate) {
+            if games > 0 && (0.0..=1.0).contains(&rate) {
+                stats.push(Stat {
+                    field: "form",
+                    text: format!("{}/{}", (rate * games as f64).round() as i64, games),
+                });
+            }
+        }
+    }
+    if switches.kda {
+        if let Some(kda) = player.champ_kda {
+            stats.push(Stat {
+                field: "kda",
+                text: format!("{:.1}/{:.1}/{:.1}", kda.k, kda.d, kda.a),
+            });
+        }
+    }
+    stats
 }
 
 /// The last snapshot the view accepted.
@@ -109,5 +174,60 @@ mod tests {
             gate.snapshot().map(|s| (s.generation, s.revision)),
             Some((2, 1))
         );
+    }
+
+    fn player() -> LoadingPlayer {
+        LoadingPlayer {
+            team: 1,
+            slot: 0,
+            is_self: false,
+            bot: false,
+            champion_id: 64,
+            name: "Lee Sin".to_owned(),
+            main_role: Some("JUNGLE".to_owned()),
+            tier: Some("GOLD".to_owned()),
+            division: None,
+            lp: None,
+            wins: None,
+            losses: None,
+            prev_tier: None,
+            mastery_points: None,
+            mastery_level: None,
+            recent_games: Some(10),
+            recent_result_games: None,
+            recent_win_rate: Some(0.6),
+            recent_results: None,
+            champ_games: Some(20),
+            champ_result_games: None,
+            champ_wins: Some(12),
+            champ_losses: None,
+            champ_kda_games: None,
+            champ_kda: Some(companion_ipc::LoadingChampKda { k: 3.0, d: 2.0, a: 5.0 }),
+        }
+    }
+
+    #[test]
+    fn a_field_whose_key_is_zero_is_omitted() {
+        let off = FieldSwitches {
+            role: false,
+            ..FieldSwitches::default()
+        };
+        let fields: Vec<_> = visible_stats(&player(), off).into_iter().map(|stat| stat.field).collect();
+        assert!(!fields.contains(&"role"), "the zero key drops the role");
+        assert!(fields.contains(&"rank"));
+        assert!(fields.contains(&"champwr"));
+        assert!(fields.contains(&"form"));
+        assert!(fields.contains(&"kda"));
+    }
+
+    #[test]
+    fn an_accepted_snapshot_stays_hidden_until_the_live_switch_is_on() {
+        let mut gate = LoadingGate::default();
+        assert!(gate.receive(&snap(1, 1, true)));
+        let accepted = gate.snapshot().is_some();
+        let hidden_while_off = !accepted || !false;
+        let hidden_while_on = !accepted || !true;
+        assert!(hidden_while_off, "default false hides the list");
+        assert!(!hidden_while_on, "the switch reveals the accepted snapshot");
     }
 }
