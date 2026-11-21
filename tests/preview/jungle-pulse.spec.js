@@ -6,8 +6,14 @@ import { expect, test } from './live-suite.fixture.js';
 const GLOW = 'rgba(255, 59, 71, 0.45) 0px 0px 14px 0px';
 const DANGER = '.ov-jungler--danger';
 
+// The page rebuilds the jungler card about every half second, and a node that has
+// already been replaced computes every style as "". So each read looks up the
+// current card and reads its styles in the same task, where no rebuild can run
+// in between: the first match, as `locator(DANGER).first()` would resolve it.
 async function pulse(page) {
-  return page.locator(DANGER).first().evaluate((el) => {
+  return page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    if (!el) throw new Error(`no ${selector} in the page`);
     const after = getComputedStyle(el, '::after');
     const animations = document.getAnimations().filter((a) => a.effect?.target === el && a.effect.pseudoElement === '::after');
     return {
@@ -23,7 +29,7 @@ async function pulse(page) {
       animatedProperties: [...new Set(animations.flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))]
         .filter((key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key)),
     };
-  });
+  }, DANGER);
 }
 
 test('overlay MIA danger glow pulses opacity of ::after with the fixed shadow', async ({ page }) => {

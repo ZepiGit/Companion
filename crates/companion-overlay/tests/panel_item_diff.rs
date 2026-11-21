@@ -1199,6 +1199,7 @@ impl WriteHost for ScriptedHost {
         _args: Value,
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> {
         let (reply, gate) = match command {
+            "get_data_dragon_version" => (manifest_like(&self.items), None),
             "get_item_db" => (
                 self.items.clone(),
                 self.items_gate.lock().expect("gate").take(),
@@ -1273,10 +1274,11 @@ async fn a_failing_item_load_still_leaves_the_portraits_the_champion_table_bring
 
 #[tokio::test]
 async fn the_champion_patch_arrives_before_the_item_table_and_names_the_portraits() {
-    // The meta answers while `get_item_db` is held back: the patch and the
-    // champion table are on the panel's side first, the item icons follow with
-    // the table, and the table's arrival takes the champion patch away from
-    // nothing.
+    // The meta answers while `get_item_db` is held back: the manifest's
+    // patch, the champion patch and the champion table are on the panel's
+    // side first, the item icons are named after the manifest's patch until
+    // the table arrives, and the table's arrival takes the champion patch away
+    // from nothing.
     let spec = spec_of("w2-base");
     let host = ScriptedHost::new(Ok(items_reply()), Ok(meta_reply(&spec, "16.17.9")));
     let items_gate = host.holds_items();
@@ -1297,10 +1299,11 @@ async fn the_champion_patch_arrives_before_the_item_table_and_names_the_portrait
     assert_eq!(
         sync.catalog().asset_versions(),
         AssetVersions {
+            version: Some("16.18.1".to_owned()),
             meta_version: Some("16.17.9".to_owned()),
             ..AssetVersions::default()
         },
-        "only the champion patch is known yet"
+        "the manifest's patch (`loadVersion()` before both loads) and the champion patch are known, the item patch not yet"
     );
 
     let (cache, mut requests) = IconCache::new();
@@ -1308,9 +1311,11 @@ async fn the_champion_patch_arrives_before_the_item_table_and_names_the_portrait
     rig.harness.run_steps(3);
     let before = drain(&mut requests);
     assert!(before.iter().any(|url| url == AHRI_AT_17_9), "{before:?}");
+    // `itemIconUrl` needs no table, only a patch: the manifest's
+    // (`LolData.version`, ui/shared.js:431).
     assert!(
-        before.iter().all(|url| !url.contains("/item/")),
-        "no item patch is known yet: {before:?}"
+        before.iter().any(|url| url == BERSERKERS_AT_18_1),
+        "{before:?}"
     );
 
     items_gate.notify_one();
@@ -1321,8 +1326,8 @@ async fn the_champion_patch_arrives_before_the_item_table_and_names_the_portrait
     rig.harness.run_steps(3);
     let after = drain(&mut requests);
     assert!(
-        after.iter().any(|url| url == BERSERKERS_AT_18_1),
-        "{after:?}"
+        after.iter().all(|url| !url.contains("/item/")),
+        "the table of the manifest's patch names the same icons: {after:?}"
     );
     assert_eq!(
         sync.catalog().asset_versions().meta_version.as_deref(),
@@ -1621,4 +1626,17 @@ fn a_renamed_item_shows_at_equal_sums_after_the_catalog_reloads() {
     assert_eq!(count(&rig.harness, "Renamed Greaves"), 2);
     assert_eq!(count(&rig.harness, "Berserker's Greaves"), 0);
     rig.harness.get_by_label("16200");
+}
+
+/// The answer of `get_data_dragon_version` of a host whose item answer is
+/// `items`: the manifest it names, else 16.18.1.
+fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
+    let named = items
+        .as_ref()
+        .ok()
+        .and_then(|reply| reply["manifestVersion"].as_str())
+        .unwrap_or("16.18.1");
+    Ok(serde_json::json!({
+        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+    }))
 }

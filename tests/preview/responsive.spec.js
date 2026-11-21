@@ -145,10 +145,15 @@ for (const viewport of RUNE_VIEWPORTS) for (const scale of [0, 1]) {
 }
 
 for (const viewport of MAIN_VIEWPORTS) {
-  test(`all main preview scenarios fit the ${viewport.name} Tauri viewport`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    for (const scenario of MAIN_ROUTES) await assertNoPageOverflow(page, scenario);
-  });
+  // Each route is its own test. Twelve sequential navigations share one 30 s
+  // Playwright budget and the later routes never reach their overflow check.
+  for (const scenario of MAIN_ROUTES) {
+    const preview = new URLSearchParams(scenario.route.split("?")[1]).get("preview");
+    test(`${preview} fits the ${viewport.name} Tauri viewport`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await assertNoPageOverflow(page, scenario);
+    });
+  }
 }
 
 test("fullscreen overlay and loadscreen scenarios fit a representative game viewport", async ({ page }) => {

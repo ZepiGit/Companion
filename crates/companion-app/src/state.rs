@@ -61,6 +61,9 @@ pub struct AppState {
     phase: Signal<String>,
     /// The client locale from `locale` events; tab content uses it later.
     pub locale: Signal<String>,
+    /// How many `locale` events arrived: each one runs `LolData.setLocale`,
+    /// the same language again included.
+    pub locale_events: Signal<u64>,
     /// True once the storage snapshot arrived — the boot screen fades out.
     boot_ready: Signal<bool>,
     /// The active rail tab. Session-only, exactly like tab-router.js: a manual
@@ -152,6 +155,7 @@ impl AppState {
             owned_items: Signal::new(Vec::new()),
             phase: Signal::new(String::new()),
             locale: Signal::new(String::new()),
+            locale_events: Signal::new(0),
             boot_ready: Signal::new(false),
             active_tab: Signal::new(TabId::Live),
         }
@@ -466,6 +470,8 @@ impl AppState {
                     self.store_set(PrefKeys::LOCALE_V1, &payload.locale);
                     let mut locale = self.locale;
                     locale.set(payload.locale);
+                    let mut events = self.locale_events;
+                    events += 1;
                 }
             }
             EventName::MayhemTiers => {

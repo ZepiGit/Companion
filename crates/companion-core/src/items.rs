@@ -20,7 +20,7 @@ mod db;
 mod import;
 
 pub use availability::{Availability, ItemContext, ItemMode, Purpose, Reason};
-pub use db::{Acquisition, Item, ItemDataError, ItemDb, Provenance};
+pub use db::{majority_patch, Acquisition, Item, ItemDataError, ItemDb, Provenance};
 pub use import::{ItemSet, SearchHit, DEFAULT_SEARCH_LIMIT, MAX_ENTRY_COUNT};
 
 use serde_json::Value;

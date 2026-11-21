@@ -918,6 +918,7 @@ impl WriteHost for Host {
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> {
         let locale = args["locale"].as_str().unwrap_or("");
         let reply = match command {
+            "get_data_dragon_version" => manifest_like(&self.items),
             "get_item_db" => self.items.clone(),
             "get_static_meta" => self
                 .meta
@@ -1139,8 +1140,11 @@ impl WriteHost for ScriptedHost {
         command: &'static str,
         _args: Value,
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> {
-        self.calls.lock().expect("calls").push(command);
+        if command != "get_data_dragon_version" {
+            self.calls.lock().expect("calls").push(command);
+        }
         let (reply, gate) = match command {
+            "get_data_dragon_version" => (manifest_like(&self.items.lock().expect("items")), None),
             "get_item_db" => (
                 self.items.lock().expect("items").clone(),
                 self.items_gate.lock().expect("gate").take(),
@@ -2020,4 +2024,17 @@ fn a_dragged_panel_is_clamped_with_its_real_size() {
     assert!(x > 1700.0, "the drop is clamped, not thrown back: x = {x}");
     assert!(y <= 1080.0 - 80.0, "the drop left y = {y}");
     assert!(y > 950.0, "the drop is clamped, not thrown back: y = {y}");
+}
+
+/// The answer of `get_data_dragon_version` of a host whose item answer is
+/// `items`: the manifest it names, else 16.18.1.
+fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
+    let named = items
+        .as_ref()
+        .ok()
+        .and_then(|reply| reply["manifestVersion"].as_str())
+        .unwrap_or("16.18.1");
+    Ok(serde_json::json!({
+        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+    }))
 }

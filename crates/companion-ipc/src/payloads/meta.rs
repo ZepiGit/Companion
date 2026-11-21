@@ -14,6 +14,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::catalog::ManifestStatus;
 use super::Field;
 
 pub use companion_core::rune_trees::{RuneOption, RuneSlot, RuneTree};
@@ -31,4 +32,15 @@ pub struct StaticMetaPayload {
     pub spells: Value,
     #[serde(default, skip_serializing_if = "Field::is_absent")]
     pub rune_trees: Field<Vec<RuneTree>>,
+    /// The manifest the load asked, present when the caller asked
+    /// `withStatus` (see [`super::catalog`]).
+    #[serde(flatten)]
+    pub manifest: ManifestStatus,
+    /// Why the newest patch did not load, when `version` is its
+    /// predecessor's.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub fallback_error: Field<String>,
+    /// The server's `Retry-After` for the newest patch, in ms after the reply.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub retry_after_ms: Field<u64>,
 }

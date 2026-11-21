@@ -33,7 +33,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
-use companion_core::builds_model::item_db_from_catalog;
 use companion_core::champs_model::{rec_region, rec_tier, MetaStart};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
@@ -51,7 +50,7 @@ use serde_json::Value;
 
 use super::trends::{busy_attribute, TrendsContent};
 use super::StateCell;
-use crate::data::static_data::CatalogState;
+use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
 use crate::remount::Remount;
 use crate::state::{log_info, AppBackend, AppState};
@@ -108,42 +107,26 @@ pub fn context_of(state: &AppState, champion: Option<i64>) -> BrowseContext {
     )
 }
 
-/// `LolData.itemVersion || LolData.version`: the asset version the loaded
-/// item rows carry (the first row by id, like the item table's snapshot), or
-/// the patch of the loaded meta.
+/// `LolData.itemVersion || LolData.version` (ui/main.js:1406-1411): the
+/// patch of the item table in use, else the newest patch known.
 pub fn asset_version(state: &AppState) -> Option<String> {
-    let loaded = state.data.static_data.state.peek();
-    let from_rows = loaded
-        .item_rows
-        .as_ref()
-        .and_then(Value::as_object)
-        .and_then(|rows| {
-            rows.iter()
-                .filter_map(|(id, row)| Some((id.parse::<i64>().ok()?, row)))
-                .min_by_key(|(id, _)| *id)
-                .and_then(|(_, row)| row.get("assetVersion")?.as_str().map(str::to_owned))
-        })
-        .filter(|version| !version.is_empty());
-    from_rows.or_else(|| match &loaded.meta {
-        CatalogState::Ready(meta) => {
-            Some(meta.version.clone()).filter(|version| !version.is_empty())
-        }
-        _ => None,
-    })
+    asset_version_of(&state.data.static_data.state.peek())
+}
+
+/// [`asset_version`] over the catalogs in use.
+pub fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
+    loaded
+        .item_version()
+        .map(str::to_owned)
+        .or_else(|| loaded.latest_patch())
+        .filter(|version| !version.is_empty())
 }
 
 /// The item table with the shop rules, built from the loaded rows.
 pub fn item_db(state: &AppState) -> Option<ItemDb> {
-    let loaded = state.data.static_data.state.peek();
-    let CatalogState::Ready(meta) = &loaded.meta else {
-        return None;
-    };
-    let slugs = meta
-        .champions
-        .iter()
-        .map(|(id, champ)| (*id, champ.slug.clone()))
-        .collect();
-    item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs).ok()
+    // Same source as Builds: the installed table patch, not the patch most
+    // retained rows happen to name.
+    crate::builds::item_db_of(&state.data.static_data.state.peek())
 }
 
 /// Runs `apply` with the page inputs of this moment: the catalogs, the
@@ -437,11 +420,25 @@ impl DetailHandle {
         });
     }
 
-    /// The load waits for the item table, unless it is there or failed.
+    /// `await LolData.load()` of `loadRecommendations` (ui/main.js:2357): the
+    /// item table is checked again when its time is up (a partial table after
+    /// a minute, a fallback after its block, a new patch), a load on its way
+    /// is awaited, and only then does the load wait for the table it reads.
+    /// A newer load replacing this one meanwhile makes `items_settled` drop
+    /// the held answer (`if (seq !== recSeq) return`).
     fn ask_items(&self, state: &AppState, seq: u64) {
-        let mut waits = self.waits;
-        waits.write().items = Some(seq);
-        self.check_items(state);
+        let this = self.clone();
+        let state = state.clone();
+        spawn(async move {
+            state.data.static_data.load_items().await;
+            // A newer load owns the wait now; this answer is dropped.
+            if !this.page.peek().is_current(seq) {
+                return;
+            }
+            let mut waits = this.waits;
+            waits.write().items = Some(seq);
+            this.check_items(&state);
+        });
     }
 
     /// The item table the running load waits for settled.

@@ -267,6 +267,17 @@ fn painted_shapes(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<egui::Shap
 
 /// [`painted_shapes`] with the clip rect each shape was painted under.
 fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Rect, egui::Shape)> {
+    painted_in(theme, plates, scale, egui::vec2(1920.0, 1080.0), 1.0)
+}
+
+/// [`painted_clipped`] in a window of `size` points at `pixels_per_point`.
+fn painted_in(
+    theme: &Theme,
+    plates: &[Badge],
+    scale: f32,
+    size: egui::Vec2,
+    pixels_per_point: f32,
+) -> Vec<(egui::Rect, egui::Shape)> {
     fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
         match shape {
             egui::Shape::Vec(shapes) => shapes
@@ -277,26 +288,29 @@ fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Re
     }
     let ctx = egui::Context::default();
     install_test_fonts(&ctx);
-    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
+    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
     let mut shapes = Vec::new();
     // The fonts take effect on the second pass.
     for _ in 0..2 {
         shapes.clear();
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(canvas),
-                ..egui::RawInput::default()
-            },
-            |ui| {
-                theme.apply(ui.ctx());
-                let panel = PanelCtx {
-                    theme,
-                    language: "en",
-                    scale,
-                };
-                augment_badges::paint(ui, plates, &panel);
-            },
-        );
+        let mut input = egui::RawInput {
+            screen_rect: Some(canvas),
+            ..egui::RawInput::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(pixels_per_point);
+        let mut output = ctx.run_ui(input, |ui| {
+            theme.apply(ui.ctx());
+            let panel = PanelCtx {
+                theme,
+                language: "en",
+                scale,
+            };
+            augment_badges::paint(ui, plates, &panel);
+        });
         let drawn = std::mem::take(&mut output.shapes);
         // Nothing here renders, so the texture deltas have no taker.
         output.drop_without_applying_deltas();
@@ -539,14 +553,7 @@ fn the_plates_take_no_input() {
     let mut rig = Rig::hd();
     rig.offer(scenario_snapshot());
     rig.frame();
-    for role in [
-        egui::accesskit::Role::Button,
-        egui::accesskit::Role::Link,
-        egui::accesskit::Role::TextInput,
-        egui::accesskit::Role::CheckBox,
-    ] {
-        assert_eq!(rig.harness.query_all_by_role(role).count(), 0, "{role:?}");
-    }
+    assert_no_interactive_roles(&rig);
 }
 
 #[test]
@@ -670,6 +677,181 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
             "{neutral}"
         );
     }
+
+    // tests/preview/augment-source.spec.js:63 — the letter and the numeric id
+    // conflict: label S with id 4 is red, label A with id 1 is turquoise.
+    // A later revision changes only the value (20 grey, 100 neutral). A
+    // missing id stays neutral, an invalid rate drops the row, a mode-scope
+    // plate and a Mayhem offer never paint a pick rate.
+    let pick = 0.095_944_579_889_397_63_f64;
+    let mut snapshot = scenario_snapshot();
+    snapshot["choices"][0]["rating"]["tierId"] = json!(4);
+    snapshot["choices"][0]["rating"]["pickRate"] = json!(pick);
+    snapshot["choices"][1]["rating"]["tierId"] = json!(1);
+    snapshot["choices"][1]["rating"]["pickRate"] = json!(pick);
+    snapshot["choices"][2]["rating"]["tierId"] = json!(1);
+    snapshot["choices"][2]["rating"]["pickRate"] = json!(pick);
+    let plates = plates_of(&snapshot, &env_1080p());
+    assert_eq!(
+        plates.iter().map(|plate| plate.tier).collect::<Vec<_>>(),
+        ["S", "B", "A"]
+    );
+    assert_eq!(
+        plates
+            .iter()
+            .map(|plate| plate.context.as_str())
+            .collect::<Vec<_>>(),
+        ["Blitz \u{b7} For Ahri", "General", "Blitz \u{b7} For Ahri"]
+    );
+    assert!(matches!(plates[1].source, Source::Blitz));
+    match &plates[0].source {
+        Source::PickRate { value, color, .. } => {
+            assert_eq!(value, "9.59%");
+            assert_eq!(
+                *color,
+                companion_core::overlay::augments::PickRateColor::Rgb(0xFC, 0x5C, 0x5C)
+            );
+        }
+        Source::Blitz => panic!("label S with tier id 4 still has a pick rate"),
+    }
+    match &plates[2].source {
+        Source::PickRate { value, color, .. } => {
+            assert_eq!(value, "9.59%");
+            assert_eq!(
+                *color,
+                companion_core::overlay::augments::PickRateColor::Rgb(0x24, 0xE8, 0xCC)
+            );
+        }
+        Source::Blitz => panic!("label A with tier id 1 still has a pick rate"),
+    }
+    let shapes = painted_shapes(&theme, &plates[..1], 1.0);
+    let section_color = |text: &str, last: bool| -> egui::Color32 {
+        shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(painted) if painted.galley.text() == text => {
+                    let sections = &painted.galley.job.sections;
+                    let section = if last {
+                        sections.last()
+                    } else {
+                        sections.first()
+                    }?;
+                    Some(section.format.color)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no text {text:?} was painted"))
+    };
+    assert_eq!(section_color("Pick Rate 9.59%", true), css_color("#FC5C5C"));
+    assert_eq!(section_color("Pick Rate 9.59%", false), theme.text);
+    assert_eq!(section_color("S", false), theme.text);
+    assert_eq!(section_color("Blitz \u{b7} For Ahri", false), theme.text);
+    let a_shapes = painted_shapes(&theme, &plates[2..], 1.0);
+    assert_eq!(
+        a_shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(painted) if painted.galley.text() == "Pick Rate 9.59%" => {
+                    Some(painted.galley.job.sections.last()?.format.color)
+                }
+                _ => None,
+            })
+            .expect("the A plate paints its pick rate"),
+        css_color("#24E8CC")
+    );
+
+    snapshot["revision"] = json!(snapshot["revision"].as_u64().unwrap_or(0) + 1);
+    snapshot["ratingRevision"] = json!(snapshot["ratingRevision"].as_u64().unwrap_or(0) + 1);
+    snapshot["choices"][0]["rating"]["pickRate"] = json!(0.2);
+    snapshot["choices"][0]["rating"]["tierId"] = json!(3);
+    snapshot["choices"][2]["rating"]["pickRate"] = json!(1);
+    snapshot["choices"][2]["rating"]["tierId"] = json!(null);
+    let plates = plates_of(&snapshot, &env_1080p());
+    assert_eq!(
+        plates.iter().map(|plate| plate.tier).collect::<Vec<_>>(),
+        ["S", "B", "A"]
+    );
+    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let value_color = |text: &str| -> egui::Color32 {
+        shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(painted) if painted.galley.text() == text => {
+                    Some(painted.galley.job.sections.last()?.format.color)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no text {text:?} was painted"))
+    };
+    assert_eq!(value_color("Pick Rate 20.00%"), css_color("#BCC1C5"));
+    assert_eq!(value_color("Pick Rate 100.00%"), theme.text);
+
+    snapshot["revision"] = json!(snapshot["revision"].as_u64().unwrap_or(0) + 1);
+    snapshot["choices"][0]["rating"]
+        .as_object_mut()
+        .expect("rating")
+        .remove("tierId");
+    snapshot["choices"][0]["rating"]["pickRate"] = json!(0);
+    let plates = plates_of(&snapshot, &env_1080p());
+    let shapes = painted_shapes(&theme, &plates[..1], 1.0);
+    assert_eq!(
+        shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(painted) if painted.galley.text() == "Pick Rate 0.00%" => {
+                    Some(painted.galley.job.sections.last()?.format.color)
+                }
+                _ => None,
+            })
+            .expect("a missing tier id stays a neutral 0%"),
+        theme.text
+    );
+
+    snapshot["revision"] = json!(snapshot["revision"].as_u64().unwrap_or(0) + 1);
+    snapshot["choices"][0]["rating"]["pickRate"] = json!(null);
+    snapshot["choices"][2]["rating"]["pickRate"] = json!(1.5);
+    let plates = plates_of(&snapshot, &env_1080p());
+    assert_eq!(plates.len(), 3);
+    assert!(plates
+        .iter()
+        .all(|plate| matches!(plate.source, Source::Blitz)));
+    assert_eq!(
+        plates
+            .iter()
+            .map(|plate| plate.context.as_str())
+            .collect::<Vec<_>>(),
+        ["For Ahri", "General", "For Ahri"]
+    );
+    let shapes = painted_shapes(&theme, &plates, 1.0);
+    assert!(
+        shapes.iter().all(|shape| match shape {
+            egui::Shape::Text(painted) => !painted.galley.text().contains('%'),
+            _ => true,
+        }),
+        "an invalid pick rate paints no percentage"
+    );
+
+    let mayhem = {
+        let mut snapshot = mayhem_snapshot(3);
+        for index in 0..3 {
+            let rating = &mut snapshot["choices"][index]["rating"];
+            rating["pickRate"] = json!(pick);
+            rating["tierId"] = json!(1);
+        }
+        plates_of(&snapshot, &env_1080p())
+    };
+    assert_eq!(mayhem.len(), 3);
+    assert!(mayhem
+        .iter()
+        .all(|plate| matches!(plate.source, Source::Blitz)));
+    let shapes = painted_shapes(&theme, &mayhem, 1.0);
+    assert!(shapes.iter().all(|shape| match shape {
+        egui::Shape::Text(painted) => {
+            let text = painted.galley.text();
+            !text.contains('%') && text != "PR" && text != "WR"
+        }
+        _ => true,
+    }));
 }
 
 #[test]
@@ -990,6 +1172,250 @@ fn an_unrated_card_has_no_plate_in_the_shell() {
         1
     );
     assert!(rig.harness.query_by_label_contains("\u{2013}").is_none());
+}
+
+/// `ingame-aram-mayhem`: the same three cards as a custom Mayhem offer
+/// (queue 3270, no mode variant, patch 16.20.1, Ahri). Each rating takes the
+/// Mayhem population, Blitz URL and null pick rate the fixture sends.
+fn mayhem_snapshot(number: u64) -> Value {
+    let mut snapshot = revision(number);
+    snapshot["mode"] = json!("mayhem");
+    snapshot["queueId"] = json!(3270);
+    snapshot["modeVariant"] = Value::Null;
+    snapshot["gamePatch"] = json!("16.20.1");
+    snapshot["championName"] = json!("Ahri");
+    for choice in snapshot["choices"].as_array_mut().expect("cards") {
+        let champion = choice["rating"]["scope"] == "champion";
+        let rating = choice.get_mut("rating").expect("rating");
+        rating["pickRate"] = Value::Null;
+        rating["mode"] = json!("mayhem");
+        rating["modeVariant"] = Value::Null;
+        rating["sourceVariant"] = Value::Null;
+        rating["sourcePopulation"] = json!(if champion { "champion-mode" } else { "mode" });
+        rating["championId"] = if champion { json!(103) } else { Value::Null };
+        rating["sourcePatch"] = json!("16.20");
+        rating["sourceUrl"] = json!(if champion {
+            "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=103"
+        } else {
+            "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_augments"
+        });
+    }
+    snapshot
+}
+
+/// The shell paints S/B/A with two champion rows, one general row and no pick rate.
+#[test]
+fn mayhem_queue_3270_paints_s_b_a_from_two_champion_rows_and_one_general_row() {
+    let snapshot = mayhem_snapshot(3);
+
+    let mut rig = Rig::hd();
+    rig.offer(snapshot);
+    rig.frame();
+    let shapes = flattened_frame(&rig);
+    assert_eq!(
+        painted_tier_letters(&shapes),
+        ["S", "B", "A"],
+        "the Mayhem offer paints the three fixture tiers"
+    );
+    assert_eq!(
+        shapes
+            .iter()
+            .filter(|(_, shape)| matches!(
+                shape,
+                egui::Shape::Text(text) if text.galley.text() == "Blitz"
+            ))
+            .count(),
+        3,
+        "every Mayhem plate names Blitz"
+    );
+    assert_eq!(
+        shapes
+            .iter()
+            .filter(|(_, shape)| matches!(
+                shape,
+                egui::Shape::Text(text) if text.galley.text() == "For Ahri"
+            ))
+            .count(),
+        2,
+        "the two champion ratings name Ahri"
+    );
+    assert_eq!(
+        shapes
+            .iter()
+            .filter(|(_, shape)| matches!(
+                shape,
+                egui::Shape::Text(text) if text.galley.text() == "General"
+            ))
+            .count(),
+        1,
+        "the mode rating is the one general row"
+    );
+    assert!(
+        !shapes.iter().any(|(_, shape)| matches!(
+            shape,
+            egui::Shape::Text(text) if text.galley.text().contains('%')
+        )),
+        "a Mayhem rating has no pick rate"
+    );
+}
+
+/// tests/preview/augment-source.spec.js:22-61, native Rig: a wrong source patch
+/// drops only that plate, and missing population plus a wrong patch plus an
+/// explicit unavailable rating drops every plate. Asserted on the painted
+/// frame, not the blank harness before the first offer.
+#[test]
+fn a_wrong_patch_keeps_s_and_a_then_missing_population_wrong_patch_and_unavailable_paint_nothing() {
+    let mut rig = Rig::hd();
+    // The known three-plate offer, so the first assertion is not the empty start.
+    rig.offer(mayhem_snapshot(3));
+    rig.frame();
+    for tier in ["S", "B", "A"] {
+        rig.harness.get_by_label(tier);
+    }
+
+    // Spec :38-45: only the middle card's source patch is wrong.
+    let mut wrong_patch = mayhem_snapshot(4);
+    wrong_patch["choices"][1]["rating"]["sourcePatch"] = json!("16.19");
+    rig.offer(wrong_patch);
+    rig.frame();
+    let shapes = flattened_frame(&rig);
+    assert_eq!(
+        painted_tier_letters(&shapes),
+        ["S", "A"],
+        "a wrong patch drops B and leaves native S and A"
+    );
+    assert!(
+        text_was_painted(&shapes, "B").is_none(),
+        "no B plate after the wrong patch"
+    );
+    assert!(
+        text_was_painted(&shapes, "\u{2013}").is_none()
+            && text_was_painted(&shapes, "Unrated").is_none(),
+        "a dropped rating paints no dash and no Unrated plate"
+    );
+    // The two survivors keep the geometry of the ready three-plate offer.
+    // The letter box itself has to sit on its card: a clip rect alone would
+    // also match text painted somewhere else in the window.
+    let cards = [(444.0_f32, 767.0), (1154.0, 1477.0)];
+    let fills = plate_fills(&shapes);
+    assert_eq!(fills.len(), 2, "exactly the S and A plates, got {fills:?}");
+    for (letter, (left, right)) in ["S", "A"].into_iter().zip(cards) {
+        let (pos, size, _clip) = text_was_painted(&shapes, letter).expect(letter);
+        let letter_box = egui::Rect::from_min_size(pos, size);
+        assert!(
+            letter_box.left() >= left
+                && letter_box.right() <= right
+                && letter_box.top() >= 620.99
+                && letter_box.bottom() <= 668.53
+                && letter_box.height() > 0.0
+                && letter_box.width() > 0.0,
+            "{letter} left its card: {letter_box:?}"
+        );
+        assert!(
+            fills.iter().any(|plate| plate.contains_rect(letter_box)),
+            "{letter} is not inside a painted plate"
+        );
+    }
+
+    // Spec :22-36: missing population, wrong patch, explicit unavailable.
+    let mut suppressed = mayhem_snapshot(5);
+    suppressed["choices"][0]["rating"]
+        .as_object_mut()
+        .expect("rating")
+        .remove("sourcePopulation");
+    suppressed["choices"][1]["rating"]["sourcePatch"] = json!("16.19");
+    suppressed["choices"][2]["rating"]["label"] = Value::Null;
+    suppressed["choices"][2]["rating"]["status"] = json!("unavailable");
+    rig.offer(suppressed);
+    rig.frame();
+    let shapes = flattened_frame(&rig);
+    assert!(
+        painted_tier_letters(&shapes).is_empty(),
+        "the three source failures suppress every native badge, got {:?}",
+        painted_tier_letters(&shapes)
+    );
+    for text in [
+        "S", "A", "B", "Blitz", "For Ahri", "General", "Unrated", "\u{2013}",
+    ] {
+        assert!(
+            text_was_painted(&shapes, text).is_none(),
+            "{text:?} was still painted"
+        );
+    }
+    assert!(
+        !shapes.iter().any(|(_, shape)| matches!(
+            shape,
+            egui::Shape::Text(text) if text.galley.text().contains('%')
+        )),
+        "a pick rate was still painted"
+    );
+    assert!(
+        plate_fills(&shapes).is_empty(),
+        "no plate background remains"
+    );
+}
+
+/// The shapes the last Rig frame actually painted, clip rect included.
+/// A query before `frame` would only see the blank start.
+fn flattened_frame(rig: &Rig) -> Vec<(egui::Rect, egui::Shape)> {
+    fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                shapes
+                    .into_iter()
+                    .for_each(|inner| flatten(clip, inner, into));
+            }
+            other => into.push((clip, other)),
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &rig.harness.output().shapes {
+        flatten(clipped.clip_rect, clipped.shape.clone(), &mut out);
+    }
+    out
+}
+
+/// Tier letters among the painted texts, in paint order.
+fn painted_tier_letters(shapes: &[(egui::Rect, egui::Shape)]) -> Vec<&str> {
+    shapes
+        .iter()
+        .filter_map(|(_, shape)| match shape {
+            egui::Shape::Text(text) => {
+                let letters = text.galley.text();
+                ["S", "A", "B", "C", "D"]
+                    .into_iter()
+                    .find(|tier| *tier == letters)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Position, size and clip of one exact painted string, if this frame drew it.
+fn text_was_painted(
+    shapes: &[(egui::Rect, egui::Shape)],
+    text: &str,
+) -> Option<(egui::Pos2, egui::Vec2, egui::Rect)> {
+    shapes.iter().find_map(|(clip, shape)| match shape {
+        egui::Shape::Text(shape) if shape.galley.text() == text => {
+            Some((shape.pos, shape.galley.size(), *clip))
+        }
+        _ => None,
+    })
+}
+
+/// Plate backgrounds of the last frame: the badge fill, not every rect.
+fn plate_fills(shapes: &[(egui::Rect, egui::Shape)]) -> Vec<egui::Rect> {
+    let fill = augment_badges::Colors::from_theme(&Theme::overlay()).background;
+    shapes
+        .iter()
+        .filter_map(|(_, shape)| match shape {
+            egui::Shape::Rect(rect) if rect.fill == fill && rect.rect.height() > 20.0 => {
+                Some(rect.rect)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -1617,6 +2043,676 @@ fn the_frame_comes_back_when_the_plates_are_due_to_leave() {
         .state()
         .repaint_after(Duration::from_millis(6_000));
     assert_eq!(after, Duration::from_millis(201));
+}
+
+// ---------------------------------------------------------------------------
+// Small clients: the layout of tests/preview/preview.spec.js "augment badge
+// client layout at 1080 / 1568", a window of CSS px at a device pixel ratio
+// over a game client of the same physical size, the capture still 1920 x 1080.
+// ---------------------------------------------------------------------------
+
+/// `Math.round`: half up, also for the ties `f64::round` takes away from zero.
+fn js_round(value: f64) -> f64 {
+    (value + 0.5).floor()
+}
+
+fn round2(value: f64) -> f64 {
+    js_round(value * 100.0) / 100.0
+}
+
+/// What `expectedLayout` of augment-source.spec.js computes for one card,
+/// from the formula and not from the model. `client` is
+/// `geometry.gameClientRectPx` (x, y, width, height), already in capture px.
+#[derive(Debug)]
+struct Expected {
+    min_width: f64,
+    max_width: f64,
+    height: f64,
+    top: f64,
+    tier_font: f64,
+    padding: f64,
+    icon: f64,
+    card_left: f64,
+    card_right: f64,
+    card_bottom: f64,
+    client_bottom: f64,
+    desc_bottom: f64,
+}
+
+fn expected_plate(
+    client: (f64, f64, f64, f64),
+    card: &Value,
+    scale: f64,
+    viewport: (f64, f64),
+    capture: (f64, f64),
+) -> Expected {
+    let f = |key: &str| card[key].as_f64().expect("a card coordinate");
+    let (cx, cy, cw, ch) = client;
+    let s = (0.5 * (cw / 3840.0 + ch / 2400.0)).clamp(0.4, 1.0);
+    let icon = round2((50.0 * s).trunc() / scale);
+    let tier_font = icon;
+    let text_height = round2(0.7 * tier_font);
+    let padding = round2(0.7 * text_height);
+    let gap = round2(0.5 * text_height);
+    let context_font = round2((text_height / 2.0).max(10.0));
+    let context_line = round2(context_font * 14.0 / 12.0);
+    let source_font = round2((text_height * 11.0 / 24.0).max(10.0));
+    let source_line = round2(source_font * 12.0 / 11.0);
+    let min_width = round2(icon + 2.0 * padding + 3.0);
+    let compact_threshold = round2(min_width + gap + 65.0 * context_font / 12.0);
+    let card_width = f("width") * cw / capture.0 / scale;
+    let card_height = f("height") * ch / capture.1 / scale;
+    // augment-source.spec.js `expectedLayout`: the client origin is part of
+    // the card, so a client shifted by -220 px moves the plates with it.
+    let card_top = (cy + f("y") * ch / capture.1) / scale;
+    let card_centre = (cx + (f("x") + f("width") / 2.0) * cw / capture.0) / scale;
+    let first = (card_centre - card_width / 2.0 + 8.0).max(8.0);
+    let last = (card_centre + card_width / 2.0 - 8.0).min(viewport.0 - 8.0);
+    let max_width = round2(last - first);
+    assert!(
+        max_width >= compact_threshold,
+        "the spec's cards are not compact"
+    );
+    let content = icon.max(round2(context_line + source_line));
+    let height = round2(content + 2.0 * padding + 2.0);
+    let desc_bottom = card_top + 0.85 * card_height;
+    let client_bottom = (cy + ch) / scale;
+    let highest_top = (cy / scale + 8.0).max(8.0);
+    let lowest_top = viewport.1.min(client_bottom) - 8.0 - height;
+    let top = round2(lowest_top.min(highest_top.max(desc_bottom - 0.2 * height)));
+    Expected {
+        min_width,
+        max_width,
+        height,
+        top,
+        tier_font,
+        padding,
+        icon,
+        card_left: card_centre - card_width / 2.0,
+        card_right: card_centre + card_width / 2.0,
+        card_bottom: card_top + card_height,
+        client_bottom,
+        desc_bottom,
+    }
+}
+
+/// One painted text: what it reads, where it starts, its size, whether it was
+/// cut with an ellipsis, and its font size.
+#[derive(Debug)]
+struct Painted {
+    text: String,
+    pos: egui::Pos2,
+    size: egui::Vec2,
+    elided: bool,
+    font: f32,
+    /// The clip the row was painted under. A value that fits its own galley
+    /// can still be cut by a narrower row clip.
+    clip: egui::Rect,
+}
+
+fn texts_inside(shapes: &[(egui::Rect, egui::Shape)], plate: egui::Rect) -> Vec<Painted> {
+    shapes
+        .iter()
+        .filter_map(|(clip, shape)| match shape {
+            egui::Shape::Text(text) if plate.contains(text.pos) => Some(Painted {
+                text: text.galley.text().to_owned(),
+                pos: text.pos,
+                size: text.galley.size(),
+                elided: text.galley.elided,
+                font: text.galley.job.sections[0].format.font_id.size,
+                clip: *clip,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// preview.spec.js:587-613 for one window size, ratio and language: three
+/// readable plates, apart, inside the client and their cards, at the place
+/// and in the size of the formula, every text whole.
+fn small_client_layout(viewport: (f64, f64), dpr: f64, language: &str) {
+    let lang = companion_core::i18n::Lang::from_code(language).expect("a language");
+    let (context_of, source_of, general) = match lang {
+        companion_core::i18n::Lang::De => {
+            ("Blitz \u{b7} F\u{fc}r Ahri", "Pickrate 9.59%", "Allgemein")
+        }
+        _ => ("Blitz \u{b7} For Ahri", "Pick Rate 9.59%", "General"),
+    };
+    // The game client in physical pixels, `round(inner * devicePixelRatio)`.
+    // (x, y, width, height), same tuple `expected_plate` takes.
+    let client = (
+        0.0,
+        0.0,
+        js_round(viewport.0 * dpr),
+        js_round(viewport.1 * dpr),
+    );
+    let mut snapshot = revision(50);
+    snapshot["geometry"]["gameClientRectPx"] =
+        json!({ "x": 0, "y": 0, "width": client.2 as u64, "height": client.3 as u64 });
+    let geometry = &snapshot["geometry"];
+    let capture = (
+        geometry["captureWidthPx"].as_f64().expect("capture width"),
+        geometry["captureHeightPx"]
+            .as_f64()
+            .expect("capture height"),
+    );
+    let env = Env {
+        origin: Origin::new(0.0, 0.0, dpr),
+        viewport,
+        lang,
+        ..env_1080p()
+    };
+    let plates = plates_of(&snapshot, &env);
+    assert_eq!(
+        plates.iter().map(|p| p.tier).collect::<Vec<_>>(),
+        ["S", "B", "A"]
+    );
+
+    let theme = Theme::overlay();
+    let size = egui::vec2(viewport.0 as f32, viewport.1 as f32);
+    let shapes = painted_in(&theme, &plates, 1.0, size, dpr as f32);
+    let rects = rects_filled_with(
+        &shapes
+            .iter()
+            .map(|(_, shape)| shape.clone())
+            .collect::<Vec<_>>(),
+        augment_badges::Colors::from_theme(&theme).background,
+    );
+    assert_eq!(rects.len(), 3, "one plate per card");
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
+    for (index, (rect, plate)) in rects.iter().zip(&plates).enumerate() {
+        let e = expected_plate(
+            client,
+            &snapshot["choices"][index]["cardRectPx"],
+            dpr,
+            viewport,
+            capture,
+        );
+        let at = format!("{language} {viewport:?} plate {index}: {rect:?} {e:?}");
+        let (left, right, top, bottom) = (
+            f64::from(rect.left()),
+            f64::from(rect.right()),
+            f64::from(rect.top()),
+            f64::from(rect.bottom()),
+        );
+        assert!(!plate.compact, "{at}");
+        assert!(rect.width() > 0.0, "{at}");
+        assert!(f64::from(rect.width()) <= e.max_width + 0.5, "{at}");
+        assert!(f64::from(rect.width()) >= e.min_width - 0.5, "{at}");
+        // Inside the client.
+        assert!(left >= 0.0 && right <= client.2 / dpr, "{at}");
+        assert!(top >= 0.0 && bottom <= e.client_bottom, "{at}");
+        // At the place and in the height of the formula.
+        close(top, e.desc_bottom - 0.2 * e.height, &at);
+        close(f64::from(rect.height()), e.height, &at);
+        // Inside the card, and above the client's lower edge.
+        assert!(
+            left >= e.card_left + 7.9 && right <= e.card_right - 7.9,
+            "{at}"
+        );
+        assert!(bottom <= e.card_bottom - 7.9, "{at}");
+        assert!(
+            bottom <= viewport.1.min(e.client_bottom) - 8.0 + 0.5,
+            "{at}"
+        );
+        let centre = f64::from(rect.center().x);
+        assert!(
+            (centre - (e.card_left + e.card_right) / 2.0).abs() <= 1.0,
+            "{at}"
+        );
+        // Apart from the plate before it.
+        if index > 0 {
+            assert!(rects[index - 1].right() <= rect.left(), "{at}");
+        }
+
+        // The tier letter, the context line and the source line, whole and
+        // inside the plate's content box.
+        let (context, source) = if index == 1 {
+            (general, "Blitz")
+        } else {
+            (context_of, source_of)
+        };
+        let texts = texts_inside(&shapes, *rect);
+        assert_eq!(
+            texts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
+            [plate.tier, context, source],
+            "{at}"
+        );
+        // `textFits`: `scrollWidth <= clientWidth + 1`; the text sits on the
+        // physical pixel grid, a fraction of a point off the unrounded edge.
+        let content_right = rect.right() - 1.0 - e.padding as f32;
+        for text in &texts {
+            assert!(!text.elided, "{at}: {text:?} is cut");
+            assert!(
+                text.pos.x + text.size.x <= content_right + 1.0,
+                "{at}: {text:?} overflows"
+            );
+            assert!(text.pos.x >= rect.left(), "{at}: {text:?}");
+        }
+        let tier = &texts[0];
+        assert!(
+            tier.size.x <= e.icon as f32 + 0.01,
+            "{at}: {tier:?} leaves its cell"
+        );
+        assert!(
+            (f64::from(tier.font) - e.tier_font).abs() < 0.05,
+            "{at}: {tier:?}"
+        );
+    }
+
+    // The shell at the same window, ratio and language draws its plates in
+    // those places: every tier letter and every line lies inside a plate.
+    let mut rig = Rig::with_prefs(size, dpr as f32, &[("uiLang_v1", language)]);
+    rig.offer(snapshot.clone());
+    rig.frame();
+    let inside_a_plate = |label: egui::Rect| {
+        rects
+            .iter()
+            .any(|plate| plate.expand(0.5).contains_rect(label))
+    };
+    for (index, tier) in ["S", "B", "A"].into_iter().enumerate() {
+        let label = rig.harness.get_by_label(tier).rect();
+        assert!(
+            rects[index].expand(0.5).contains_rect(label),
+            "{tier}: {label:?}"
+        );
+    }
+    for (text, count) in [(context_of, 2), (source_of, 2), (general, 1), ("Blitz", 1)] {
+        let labels: Vec<egui::Rect> = rig
+            .harness
+            .query_all_by_label(text)
+            .map(|node| node.rect())
+            .collect();
+        assert_eq!(labels.len(), count, "{text}");
+        assert!(
+            labels.iter().all(|label| inside_a_plate(*label)),
+            "{text}: {labels:?}"
+        );
+    }
+
+    // Native stand-in for `pointer-events: none`: the painted plates expose no
+    // interactive AccessKit role. Win32 click-through is a separate check.
+    assert_no_interactive_roles(&rig);
+}
+
+/// The same absence `the_plates_take_no_input` asserts at Full HD: no button,
+/// link, text field or checkbox in the native view.
+fn assert_no_interactive_roles(rig: &Rig) {
+    for role in [
+        egui::accesskit::Role::Button,
+        egui::accesskit::Role::Link,
+        egui::accesskit::Role::TextInput,
+        egui::accesskit::Role::CheckBox,
+    ] {
+        assert_eq!(rig.harness.query_all_by_role(role).count(), 0, "{role:?}");
+    }
+}
+
+#[test]
+fn a_1080_by_720_window_at_1_25_keeps_three_whole_plates_apart_inside_the_client_in_english() {
+    small_client_layout((1080.0, 720.0), 1.25, "en");
+}
+
+#[test]
+fn a_1080_by_720_window_at_1_25_keeps_three_whole_plates_apart_inside_the_client_in_german() {
+    small_client_layout((1080.0, 720.0), 1.25, "de");
+}
+
+#[test]
+fn a_1568_by_1029_window_at_1_5_keeps_three_whole_plates_apart_inside_the_client_in_english() {
+    small_client_layout((1568.0, 1029.0), 1.5, "en");
+}
+
+#[test]
+fn a_1568_by_1029_window_at_1_5_keeps_three_whole_plates_apart_inside_the_client_in_german() {
+    small_client_layout((1568.0, 1029.0), 1.5, "de");
+}
+
+// ---------------------------------------------------------------------------
+// augment-source.spec.js:183 — Mayhem plates on the three surfaces, the same
+// offer shifted up by 220 CSS px, and the Arena pick-rate row in four
+// languages. The helper takes the snapshot, the mode and the client origin;
+// the window size and the device pixel ratio stay on the surface.
+// ---------------------------------------------------------------------------
+
+/// One row of the spec matrix: CSS window, device pixel ratio.
+#[derive(Clone, Copy)]
+struct Surface {
+    viewport: (f64, f64),
+    dpr: f64,
+}
+
+const SURFACES: [Surface; 3] = [
+    Surface {
+        viewport: (1080.0, 720.0),
+        dpr: 1.0,
+    },
+    Surface {
+        viewport: (1568.0, 1029.0),
+        dpr: 1.5,
+    },
+    Surface {
+        viewport: (1920.0, 1080.0),
+        dpr: 2.0,
+    },
+];
+
+/// The preview offer of `augmentSelectionSnapshot`, retargeted: `mode` is
+/// `mayhem` or `arena`, the client rect is `round(viewport * dpr)` at
+/// `origin` (physical px), and a Mayhem card has no pick rate.
+fn matrix_snapshot(
+    mode: &str,
+    surface: Surface,
+    origin: (f64, f64),
+    revision_number: u64,
+) -> Value {
+    let mut snapshot = revision(revision_number);
+    snapshot["mode"] = json!(mode);
+    snapshot["queueId"] = json!(if mode == "arena" { 1700 } else { 2400 });
+    snapshot["championName"] = json!("Ahri");
+    let client = (
+        origin.0,
+        origin.1,
+        js_round(surface.viewport.0 * surface.dpr),
+        js_round(surface.viewport.1 * surface.dpr),
+    );
+    snapshot["geometry"]["gameClientRectPx"] = json!({
+        "x": client.0,
+        "y": client.1,
+        "width": client.2,
+        "height": client.3,
+    });
+    if mode != "arena" {
+        // A Mayhem rating is usable only when its mode, population and Blitz
+        // URL match the offer (`source_matches`). The Arena fixture's pick
+        // rate is not a Mayhem field.
+        for choice in snapshot["choices"].as_array_mut().expect("cards") {
+            let champion = choice["rating"]["scope"] == "champion";
+            if let Some(rating) = choice.get_mut("rating") {
+                rating["pickRate"] = Value::Null;
+                rating["mode"] = json!(mode);
+                rating["sourcePopulation"] = json!(if champion { "champion-mode" } else { "mode" });
+                let champion_id = rating["championId"].as_u64().unwrap_or(103);
+                rating["sourceUrl"] = json!(format!(
+                    "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem{}",
+                    if champion {
+                        format!("_champion?champion_id={champion_id}")
+                    } else {
+                        "_augments".to_owned()
+                    }
+                ));
+            }
+        }
+    }
+    snapshot
+}
+
+/// Mayhem plates of one surface, then the same offer with the client moved
+/// up by 220 CSS px (`-Math.round(220 * devicePixelRatio)`).
+fn mayhem_plates_then_shifted(surface: Surface) {
+    let lang = companion_core::i18n::Lang::De;
+    let snapshot = matrix_snapshot("mayhem", surface, (0.0, 0.0), 80);
+    let client = client_rect(&snapshot);
+    let capture = capture_of(&snapshot);
+    let env = Env {
+        origin: Origin::new(0.0, 0.0, surface.dpr),
+        viewport: surface.viewport,
+        lang,
+        ..env_1080p()
+    };
+    let plates = plates_of(&snapshot, &env);
+    assert_eq!(
+        plates
+            .iter()
+            .map(|plate| plate.mode.as_str())
+            .collect::<Vec<_>>(),
+        ["mayhem", "mayhem", "mayhem"]
+    );
+    let theme = Theme::overlay();
+    let size = egui::vec2(surface.viewport.0 as f32, surface.viewport.1 as f32);
+    let shapes = painted_in(&theme, &plates, 1.0, size, surface.dpr as f32);
+    let rects = plate_backgrounds(&shapes, &theme);
+    assert_eq!(rects.len(), 3, "one Mayhem plate per card");
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
+    for (index, (rect, plate)) in rects.iter().zip(&plates).enumerate() {
+        let e = expected_plate(
+            client,
+            &snapshot["choices"][index]["cardRectPx"],
+            surface.dpr,
+            surface.viewport,
+            capture,
+        );
+        let at = format!(
+            "mayhem {:?} plate {index}: {rect:?} {e:?}",
+            surface.viewport
+        );
+        assert_eq!(plate.mode, "mayhem", "{at}");
+        assert!(!plate.compact, "{at}");
+        assert!(f64::from(rect.width()) <= e.max_width + 0.5, "{at}");
+        assert!(f64::from(rect.width()) >= e.min_width - 0.5, "{at}");
+        close(f64::from(rect.top()), e.top, &at);
+        close(f64::from(rect.height()), e.height, &at);
+        assert!(
+            f64::from(rect.left()) >= e.card_left + 7.9
+                && f64::from(rect.right()) <= e.card_right - 7.9,
+            "{at}"
+        );
+        assert!(
+            f64::from(rect.left()) >= 8.0 && f64::from(rect.right()) <= surface.viewport.0 - 7.9,
+            "{at}"
+        );
+        assert!(f64::from(rect.top()) >= 8.0, "{at}");
+        assert!(
+            f64::from(rect.bottom()) <= surface.viewport.1.min(e.client_bottom) - 8.0 + 0.5,
+            "{at}"
+        );
+        assert!(f64::from(rect.bottom()) <= e.card_bottom - 7.9, "{at}");
+        assert!(
+            (f64::from(rect.center().x) - (e.card_left + e.card_right) / 2.0).abs() <= 1.0,
+            "{at}"
+        );
+        let texts = texts_inside(&shapes, *rect);
+        let (context, source) = if index == 1 {
+            ("Allgemein", "Blitz")
+        } else {
+            ("F\u{fc}r Ahri", "Blitz")
+        };
+        assert_eq!(
+            texts
+                .iter()
+                .map(|text| text.text.as_str())
+                .collect::<Vec<_>>(),
+            [plate.tier, context, source],
+            "{at}"
+        );
+        let tier = &texts[0];
+        assert!(
+            (f64::from(tier.font) - e.tier_font).abs() < 0.05,
+            "{at}: {tier:?}"
+        );
+        if index > 0 {
+            assert!(rects[index - 1].right() <= rect.left(), "{at}");
+        }
+    }
+
+    // The next revision moves the client up by 220 CSS px. The plates follow
+    // and stay inside the viewport, not under the old card edge.
+    let shifted_y = -js_round(220.0 * surface.dpr);
+    let shifted = matrix_snapshot("mayhem", surface, (0.0, shifted_y), 81);
+    let shifted_client = client_rect(&shifted);
+    let shifted_plates = plates_of(
+        &shifted,
+        &Env {
+            origin: Origin::new(0.0, 0.0, surface.dpr),
+            viewport: surface.viewport,
+            lang,
+            ..env_1080p()
+        },
+    );
+    let shifted_shapes = painted_in(&theme, &shifted_plates, 1.0, size, surface.dpr as f32);
+    let shifted_rects = plate_backgrounds(&shifted_shapes, &theme);
+    assert_eq!(
+        shifted_rects.len(),
+        3,
+        "the shifted offer still has three plates"
+    );
+    for (index, rect) in shifted_rects.iter().enumerate() {
+        let e = expected_plate(
+            shifted_client,
+            &shifted["choices"][index]["cardRectPx"],
+            surface.dpr,
+            surface.viewport,
+            capture,
+        );
+        let at = format!(
+            "shifted {:?} plate {index}: {rect:?} {e:?}",
+            surface.viewport
+        );
+        assert!(f64::from(rect.top()) >= 8.0, "{at}");
+        close(f64::from(rect.top()), e.top, &at);
+        assert!(
+            f64::from(rect.bottom()) <= surface.viewport.1.min(e.client_bottom) - 8.0 + 0.6,
+            "{at}"
+        );
+        assert!(
+            f64::from(rect.left()) >= e.card_left + 7.9
+                && f64::from(rect.right()) <= e.card_right - 7.9,
+            "{at}"
+        );
+    }
+
+    let mut rig = Rig::with_prefs(size, surface.dpr as f32, &[("uiLang_v1", "de")]);
+    rig.offer(snapshot);
+    rig.frame();
+    assert_no_interactive_roles(&rig);
+}
+
+fn client_rect(snapshot: &Value) -> (f64, f64, f64, f64) {
+    let rect = &snapshot["geometry"]["gameClientRectPx"];
+    (
+        rect["x"].as_f64().expect("client x"),
+        rect["y"].as_f64().expect("client y"),
+        rect["width"].as_f64().expect("client width"),
+        rect["height"].as_f64().expect("client height"),
+    )
+}
+
+fn capture_of(snapshot: &Value) -> (f64, f64) {
+    (
+        snapshot["geometry"]["captureWidthPx"]
+            .as_f64()
+            .expect("capture width"),
+        snapshot["geometry"]["captureHeightPx"]
+            .as_f64()
+            .expect("capture height"),
+    )
+}
+
+fn plate_backgrounds(shapes: &[(egui::Rect, egui::Shape)], theme: &Theme) -> Vec<egui::Rect> {
+    rects_filled_with(
+        &shapes
+            .iter()
+            .map(|(_, shape)| shape.clone())
+            .collect::<Vec<_>>(),
+        augment_badges::Colors::from_theme(theme).background,
+    )
+}
+
+/// Arena pick-rate row of one surface: the localized label and `9.59%` both
+/// fit inside the copy block, in every language of the spec.
+fn arena_pick_rate_fits(surface: Surface) {
+    let labels = [
+        ("en", "Pick Rate"),
+        ("de", "Pickrate"),
+        ("es", "Selecci\u{f3}n"),
+        ("ko", "\u{c120}\u{d0dd}\u{b960}"),
+    ];
+    let theme = Theme::overlay();
+    let size = egui::vec2(surface.viewport.0 as f32, surface.viewport.1 as f32);
+    for (index, (language, label)) in labels.iter().enumerate() {
+        let lang = companion_core::i18n::Lang::from_code(language).expect("a language");
+        let snapshot = matrix_snapshot("arena", surface, (0.0, 0.0), 100 + index as u64);
+        let env = Env {
+            origin: Origin::new(0.0, 0.0, surface.dpr),
+            viewport: surface.viewport,
+            lang,
+            ..env_1080p()
+        };
+        let plates = plates_of(&snapshot, &env);
+        assert_eq!(plates.len(), 3, "{language}");
+        let shapes = painted_in(&theme, &plates, 1.0, size, surface.dpr as f32);
+        let rects = plate_backgrounds(&shapes, &theme);
+        // Cards 0 and 2 carry the champion pick rate; card 1 is mode-wide.
+        for slot in [0, 2] {
+            let texts = texts_inside(&shapes, rects[slot]);
+            let row = texts
+                .iter()
+                .find(|text| text.text.starts_with(label))
+                .unwrap_or_else(|| panic!("{language} slot {slot}: no {label:?} in {texts:?}"));
+            let value_at = row
+                .text
+                .find("9.59%")
+                .unwrap_or_else(|| panic!("{language} slot {slot}: {row:?} has no 9.59%"));
+            assert!(
+                row.text[value_at..].starts_with("9.59%"),
+                "{language}: {row:?}"
+            );
+            assert!(!row.elided, "{language} slot {slot}: {row:?} is cut");
+            let plate = plates[slot].clone();
+            let copy_right = match &plate.source {
+                Source::PickRate { .. } => {
+                    let e = expected_plate(
+                        client_rect(&snapshot),
+                        &snapshot["choices"][slot]["cardRectPx"],
+                        surface.dpr,
+                        surface.viewport,
+                        capture_of(&snapshot),
+                    );
+                    rects[slot].right() - 1.0 - e.padding as f32
+                }
+                Source::Blitz => panic!("{language} slot {slot} has no pick rate"),
+            };
+            assert!(
+                row.pos.x + row.size.x <= copy_right + 0.5,
+                "{language} slot {slot}: {row:?} leaves the copy block at {copy_right}"
+            );
+            assert!(
+                row.clip.left() <= row.pos.x + 0.5
+                    && row.pos.x + row.size.x <= row.clip.right() + 0.5,
+                "{language} slot {slot}: {row:?} leaves its clip"
+            );
+        }
+    }
+}
+
+#[test]
+fn mayhem_plates_at_1080_by_720_and_1x_fit_then_follow_a_client_shifted_up_220px() {
+    mayhem_plates_then_shifted(SURFACES[0]);
+}
+
+#[test]
+fn mayhem_plates_at_1568_by_1029_and_1_5x_fit_then_follow_a_client_shifted_up_220px() {
+    mayhem_plates_then_shifted(SURFACES[1]);
+}
+
+#[test]
+fn mayhem_plates_at_1920_by_1080_and_2x_fit_then_follow_a_client_shifted_up_220px() {
+    mayhem_plates_then_shifted(SURFACES[2]);
+}
+
+#[test]
+fn arena_pick_rate_label_and_value_fit_at_1080_by_720_and_1x() {
+    arena_pick_rate_fits(SURFACES[0]);
+}
+
+#[test]
+fn arena_pick_rate_label_and_value_fit_at_1568_by_1029_and_1_5x() {
+    arena_pick_rate_fits(SURFACES[1]);
+}
+
+#[test]
+fn arena_pick_rate_label_and_value_fit_at_1920_by_1080_and_2x() {
+    arena_pick_rate_fits(SURFACES[2]);
 }
 
 // ---------------------------------------------------------------------------

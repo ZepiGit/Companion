@@ -115,11 +115,10 @@ fn play(scenario: &str, prefs: BTreeMap<String, String>) -> OverlayState {
         .join(format!("{scenario}.json"));
     let text = std::fs::read_to_string(&path).expect("scenario exists");
     let scenario = Scenario::parse(scenario, &text).expect("the scenario parses");
-    // Both clocks stand still. The live evidence the placeholder of the live
-    // stream lives on is fresh for 1.2 s from its receipt, and the real
-    // clocks go on while a test builds its window and installs its fonts, so a
-    // slow setup would age the fixture past that and drop the placeholder from
-    // the frame and from the snapshot.
+    // Both clocks stand still. Live evidence is fresh for 1.2 s from its
+    // receipt, and the real clocks go on while a test builds its window and
+    // installs its fonts, so a slow setup would age the fixture past that and
+    // change what the frame and the snapshot show.
     let mut state = OverlayState::new()
         .with_page_clock(PageClock::from_fn(|| RECEIVED.as_secs_f64()))
         .with_wall_clock(WallClock::from_fn(|| WALL_MS));

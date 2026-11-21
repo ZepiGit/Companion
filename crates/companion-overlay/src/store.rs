@@ -44,6 +44,7 @@ use serde_json::Value;
 
 use crate::app::lang_of;
 use crate::gate::{Panel, PanelGate};
+use crate::hydration::Snapshot;
 use crate::speech::{Silent, Speaker, SpeakerHandle};
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
@@ -168,6 +169,38 @@ impl Parsed<RawPayload> {
     }
 }
 
+/// One origin for both preview clocks. The first read, from either clock,
+/// samples `now` into the cell; every later read is seconds after that
+/// sample. Building the pair does not read it, so the seconds spent opening
+/// the window are not part of an evidence lifetime.
+///
+/// The source is injectable. Production reads `Instant::now`; a harness
+/// reads a clock it moves by hand, including across the gap between
+/// construction and the first frame. The cell stays a `OnceLock` because
+/// the sample is that first read, not a value known when the anchor is built.
+#[derive(Clone)]
+pub struct FrameAnchor {
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    origin: Arc<OnceLock<Instant>>,
+}
+
+impl FrameAnchor {
+    /// An anchor whose first read samples `now`.
+    pub fn new(now: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        Self {
+            now: Arc::new(now),
+            origin: Arc::new(OnceLock::new()),
+        }
+    }
+
+    /// Seconds since the first read. That read is the origin of both clocks
+    /// that share this anchor; a source that moved backwards reports zero.
+    pub fn elapsed_secs(&self) -> f64 {
+        let origin = *self.origin.get_or_init(|| (self.now)());
+        (self.now)().saturating_duration_since(origin).as_secs_f64()
+    }
+}
+
 /// The monotonic clock of the overlay process: seconds on one line that both
 /// the thread applying events (the loadscreen page renders there, receipts are
 /// stamped there) and the frame painting the window read. Neither the Unix
@@ -178,10 +211,18 @@ impl Parsed<RawPayload> {
 pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
 
 impl PageClock {
-    /// Seconds since the first read in this process.
+    /// Seconds since the first read of this clock in the process. Pipe thread
+    /// and frame share that one origin; a fresh anchor per store would make
+    /// a receipt and the frame that judges it disagree.
     pub fn monotonic() -> Self {
         static START: OnceLock<Instant> = OnceLock::new();
         Self::from_fn(|| START.get_or_init(Instant::now).elapsed().as_secs_f64())
+    }
+
+    /// Seconds since the anchor's origin. The wall clock of the same anchor
+    /// starts at that same read.
+    pub fn anchored(anchor: FrameAnchor) -> Self {
+        Self::from_fn(move || anchor.elapsed_secs())
     }
 
     /// Any source of seconds; tests use it to move time by hand.
@@ -209,10 +250,23 @@ pub struct WallClock(Arc<dyn Fn() -> f64 + Send + Sync>);
 impl WallClock {
     /// Milliseconds since the Unix epoch, from the system clock.
     pub fn system() -> Self {
-        Self::from_fn(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0.0, |since| since.as_millis() as f64)
+        Self::from_fn(unix_now_ms)
+    }
+
+    /// Milliseconds on the same first read as `anchor`'s monotonic line.
+    /// `baseline` is sampled once, on that read, and later reads add the
+    /// anchor's elapsed seconds. A wall clock stepped between construction and
+    /// the first frame therefore does not move the evidence stamps.
+    pub fn anchored(
+        anchor: FrameAnchor,
+        baseline: impl Fn() -> f64 + Send + Sync + 'static,
+    ) -> Self {
+        let baseline = Arc::new(baseline);
+        let taken = Arc::new(OnceLock::new());
+        Self::from_fn(move || {
+            let elapsed = anchor.elapsed_secs();
+            let base = *taken.get_or_init(|| baseline());
+            base + elapsed * 1000.0
         })
     }
 
@@ -232,6 +286,12 @@ impl fmt::Debug for WallClock {
     }
 }
 
+fn unix_now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_millis() as f64)
+}
+
 /// The overlay's view of the world. One field per event the overlay window
 /// consumes, each carrying the receipt time of the last accepted event.
 #[derive(Clone, Debug)]
@@ -241,11 +301,20 @@ pub struct OverlayState {
     relic_timers: Option<Received<Parsed<RawPayload>>>,
     /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
     relic_highwater: Option<u64>,
+    /// The number of the newest `get_relic_timers_snapshot` call once the
+    /// relic consumer listens (`relicHydration`); only its answer counts.
+    relic_hydration: Option<u64>,
+    /// The snapshot calls the consumers want sent, oldest first.
+    snapshot_requests: Vec<Snapshot>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
     /// The latest snapshot the augment consumer accepted, with its receipt.
     /// One it dropped (an older revision, an ended generation) leaves both
     /// as they were, like the deadlines the script keeps.
     augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// How long that snapshot was in transit before it was received: zero
+    /// for an event, the time the call took for the answer of
+    /// `get_augment_selection_snapshot`. Its lifetimes are shorter by it.
+    augment_transport: Duration,
     /// The consumer of that stream: the offer on screen and its ratings.
     augments: Controller,
     /// The last event after which the page draws the augment plates again.
@@ -329,8 +398,11 @@ impl OverlayState {
             locale: None,
             relic_timers: None,
             relic_highwater: None,
+            relic_hydration: None,
+            snapshot_requests: Vec::new(),
             jungle_tracker: None,
             augment_selection: None,
+            augment_transport: Duration::ZERO,
             // `create({ enabled: overlaysAllowed() })` before the master
             // switch is known (ui/overlay.js:807).
             augments: Controller::new(false),
@@ -376,6 +448,14 @@ impl OverlayState {
     pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
         self.wall_clock = clock;
         self
+    }
+
+    /// Starts both clocks at the sources the first frame brings. The preview
+    /// calls this once, at that frame, so a receipt and both evidence ages
+    /// share the moment the window can paint.
+    pub fn set_clocks(&mut self, page: PageClock, wall: WallClock) {
+        self.page_clock = page;
+        self.wall_clock = wall;
     }
 
     /// Now on the line that receipts are stamped on and evidence age is
@@ -460,6 +540,7 @@ impl OverlayState {
                 // receipt is only renewed by a snapshot the consumer takes.
                 if self.augments.accept(&raw, millis(now), 0.0) {
                     self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.augment_transport = Duration::ZERO;
                     self.redraw_augments();
                 }
             }
@@ -639,6 +720,81 @@ impl OverlayState {
             // The start snapshot is remembered and never spoken.
             self.consider_callout(JunglerSource::Snapshot, now);
         }
+    }
+
+    /// The relic consumer listens and asks the host for its snapshot
+    /// (ui/overlay.js:1039-1046): the host replays no `relic-timers` event.
+    pub fn connect_relics(&mut self) {
+        if self.relic_hydration.is_none() {
+            self.relic_hydration = Some(0);
+            self.refresh_relics();
+        }
+    }
+
+    /// `refreshRelicSnapshot`: a new call, which outdates the answer of every
+    /// earlier one. Nothing before the consumer listens.
+    fn refresh_relics(&mut self) {
+        if let Some(latest) = &mut self.relic_hydration {
+            *latest += 1;
+            self.snapshot_requests.push(Snapshot::Relics(*latest));
+        }
+    }
+
+    /// The augment consumer listens and asks the host for the selection it
+    /// holds (`augmentSelection.connect`, ui/overlay.js:901-904): the host
+    /// replays no `augment-selection` event.
+    pub fn connect_augments(&mut self) {
+        let now = self.evidence_now();
+        self.snapshot_requests.push(Snapshot::Augments(now));
+    }
+
+    /// The snapshot calls the consumers want sent, oldest first.
+    #[must_use = "a request that is not sent leaves its consumer without a snapshot"]
+    pub fn take_snapshot_requests(&mut self) -> Vec<Snapshot> {
+        std::mem::take(&mut self.snapshot_requests)
+    }
+
+    /// The host's answer to a snapshot call; an error text is a failed call.
+    /// The relic answer goes through the same acceptance as the event, if no
+    /// later call outdated it; a failed call leaves the state unknown. The
+    /// augment answer is taken with the time the call took as its transport
+    /// age, and a failed one draws the plates once while nothing is known.
+    pub fn commit_snapshot(&mut self, request: Snapshot, answer: Result<Value, String>) {
+        let now = self.evidence_now();
+        match request {
+            Snapshot::Relics(call) => {
+                if self.relic_hydration == Some(call) {
+                    if let Ok(snapshot) = answer {
+                        self.apply_relic_timers(snapshot, now);
+                    }
+                }
+            }
+            Snapshot::Augments(sent) => {
+                let transport = now.saturating_sub(sent);
+                match answer {
+                    Ok(snapshot) => {
+                        if self
+                            .augments
+                            .accept(&snapshot, millis(now), millis(transport))
+                        {
+                            self.augment_selection =
+                                Some(received(Parsed::<RawPayload>::parse(snapshot), now));
+                            self.augment_transport = transport;
+                            self.redraw_augments();
+                        }
+                    }
+                    // `catch { if (!current) emit(); }`
+                    Err(_) if self.augments.get(millis(now)).is_none() => self.redraw_augments(),
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+
+    /// How long the accepted augment snapshot was in transit before it was
+    /// received.
+    pub fn augment_transport(&self) -> Duration {
+        self.augment_transport
     }
 
     /// Records the canvas commands of the layer from now on, for tests.
@@ -929,6 +1085,14 @@ impl OverlayState {
                 .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
             {
                 self.observe_jungle_route(self.evidence_now());
+            }
+            // ui/overlay.js:789 — the backend owns this value; its change
+            // only says that the snapshot is to be asked for again.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::RELIC_TRACKER_V1)
+            {
+                self.refresh_relics();
             }
             // ui/overlay.js:905 and the language handler (`onI18nApply`):
             // the Mayhem switch and the UI language draw the plates again.

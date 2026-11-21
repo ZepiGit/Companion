@@ -68,6 +68,12 @@
 
   // Real DD and CDragon 16.18 fields for the existing preview IDs, plus recipe trees.
   // No maps11 default and no Mayhem aliases for project_jade.
+  // The manifest fields of a catalog answer asked `withStatus`: the fixture's
+  // patch is the newest one, checked again in six hours like the backend's.
+  function previewManifest(version) {
+    return { manifestVersion: version, manifestStale: false, manifestRecheckAfterMs: 6 * 60 * 60 * 1000 };
+  }
+
   let itemMetadataLoading;
   function itemMetadata() {
     itemMetadataLoading ||= originalFetch("/tests/fixtures/items-preview-16.18.1.json")
@@ -540,7 +546,21 @@
       case "get_item_db": {
         const response = await originalFetch("/tests/fixtures/item-db-preview-16.18.1.json");
         if (!response.ok) throw new Error("Preview item table unavailable");
-        return response.json();
+        const items = await response.json();
+        // `withStatus` asks for the load status next to the table, the envelope
+        // the backend answers with: the fixture's patch is the newest one.
+        if (args?.withStatus !== true) return items;
+        const metadata = await itemMetadata();
+        const version = metadata.dataDragon.version;
+        const evidenceComplete = metadata.evidence?.complete === true;
+        // The check of the fixture's evidence ends with the window the backend gives it.
+        return { items, version, ...previewManifest(version), evidenceComplete, evidenceRecheckAfterMs: evidenceComplete ? 6 * 60 * 60 * 1000 : 60 * 1000 };
+      }
+      // `loadVersion()`: the fixture's patch is the newest one, checked again
+      // in six hours like the backend's.
+      case "get_data_dragon_version": {
+        const metadata = await itemMetadata();
+        return previewManifest(metadata.dataDragon.version);
       }
       case "get_static_meta": {
         const metadata = await itemMetadata();
@@ -566,7 +586,8 @@
         for (const spell of Object.values(spells)) spellIndex[spell.key] = { img: spell.image.full, name: spell.name };
         // The backend also hands out the runesReforged document itself, the way the old UI
         // keeps it as LolData.runeTrees: the rune boards need its slots and their order.
-        return { version, champions: champs, runes: runeIndex, spells: spellIndex, runeTrees: JSON.parse(JSON.stringify(runes)) };
+        const meta = { version, champions: champs, runes: runeIndex, spells: spellIndex, runeTrees: JSON.parse(JSON.stringify(runes)) };
+        return args?.withStatus === true ? { ...meta, ...previewManifest(version) } : meta;
       }
       case "get_image":
         return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

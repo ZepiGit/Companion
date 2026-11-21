@@ -23,7 +23,7 @@ mod pro_load;
 mod quick_pick;
 mod view;
 
-pub use catalog::item_db_from_catalog;
+pub use catalog::{item_db_from_catalog, item_db_from_catalog_at};
 pub use champions::{champion_by_name, filter_champions, locale_compare, ChampMatch};
 pub use import::{
     export_item_set, export_text, parse_import, pro_import_ids, ImportOutcome, ImportSource,

@@ -16,7 +16,6 @@ use dioxus::html::Key;
 use dioxus::prelude::*;
 
 use super::{focus_selector, select_champion, ChampsCtx, GameImg};
-use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
 use crate::state::AppState;
 use crate::state_card::StateCard;
@@ -65,7 +64,6 @@ pub enum TierScreen {
 /// empty search result, or the table with its source line.
 pub fn screen_of(
     state: &companion_core::champs_model::TierListState<companion_ipc::TierListPayload>,
-    meta_state: Option<&CatalogState<companion_core::assets_url::StaticMeta>>,
     ctx: &ChampsCtx,
     query: &str,
     lang: Lang,
@@ -79,15 +77,9 @@ pub fn screen_of(
         TierShown::Failed(_) => return TierScreen::Failed,
         TierShown::Ready(payload) => payload,
     };
-    // A finished list still draws its names from the catalog the shell holds,
-    // and the shell drops that catalog while a later meta load runs or after
-    // it failed. Without names there are no rows: the list waits for the load,
-    // and the error card, whose retry restarts it, stands in for a failed one.
-    match meta_state {
-        Some(CatalogState::Loading) => return TierScreen::Loading,
-        Some(CatalogState::Error(_)) => return TierScreen::Failed,
-        _ => {}
-    }
+    // A finished list draws its names from the catalog in use, which a later
+    // meta load leaves in place while it runs and after it failed
+    // (`LolData.champs`, renderTierList).
     let names: BTreeMap<i64, String> = ctx
         .champs
         .read()
@@ -161,8 +153,7 @@ pub fn TierLists() -> Element {
     let search = champs.tier_search.read().clone();
     let screen = {
         let tier = champs.tier.read();
-        let static_state = state.data.static_data.state.read();
-        screen_of(&tier, Some(&static_state.meta), &ctx, &search, lang)
+        screen_of(&tier, &ctx, &search, lang)
     };
 
     let queue_options: Vec<SegOption> = TierQueue::ALL

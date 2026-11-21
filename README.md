@@ -40,16 +40,57 @@ Release-Seite. Bewusste Entscheidung gegen einen echten In-App-Updater
 Signatur- und Schlüssel-Infrastruktur rechtfertigt sich erst bei größerer
 Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
-## Natives Overlay
+## Natives Overlay (Beta)
 
 Standardmäßig zeichnen die Tauri-Fenster `overlay` und `loadscreen` das Overlay
-selbst. Mit dem Storage-Key `overlayRenderer_v1` auf `native` (oder der
-Umgebungsvariable `COMPANION_OVERLAY=native`, die den Key überstimmt) startet die
-App stattdessen `companion-overlay.exe` aus demselben Verzeichnis, übergibt ihr
-die Overlay-Events und die zwölf Overlay-Commands über die benutzergebundene
-Named Pipe und spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den
-Kindprozess. Der Kindprozess endet mit der App. Ohne den Schalter startet kein
-zweiter Prozess, und die Fenster arbeiten wie bisher.
+selbst. Das native Overlay (`companion-overlay.exe`, egui) zeichnet dieselben
+Panels in einem eigenen Programm: Next Buy, Skill-Reihenfolge, Item-Wert,
+Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker, Inhibitoren, Heilrelikte,
+Kalibrierwerkzeug), Jungle-Route, Gegner-Jungler mit Heatmap und Sprachansagen,
+Augment-Badges und den Ladebildschirm. Die Vorschau pinnt den Fensterursprung
+auf (0, 0) und öffnet in der aufgezeichneten Client-Größe; auf einem kleineren
+Bildschirm maximiert oder vollflächig anzeigen.
+
+**Aktivierung.** Den Storage-Key `overlayRenderer_v1` auf `native` setzen (in der
+neuen Oberfläche: Einstellungen → Overlay → „Natives Overlay") oder die
+Umgebungsvariable `COMPANION_OVERLAY=native` setzen, die den Key überstimmt; beides
+wirkt nach einem Neustart von Companion. Die App startet dann
+`companion-overlay.exe` aus demselben Verzeichnis, übergibt ihr die Overlay-Events
+und die Overlay-Commands über die benutzergebundene Named Pipe und spiegelt
+Sichtbarkeit und Geometrie der beiden Fenster an den Kindprozess. Beim Start holt
+sich das Programm, was die Seiten beim Laden holen: Storage, Master-Schalter, die
+Wiederholung des Laufzeitzustands (Sprache, Ladebildschirm) und die
+Schnappschüsse von Jungle-Tracker, Augment-Auswahl und Heilrelikten. Der
+Kindprozess endet mit der App. Ohne den Schalter startet kein zweiter Prozess,
+und die Fenster arbeiten wie bisher; die Webview-Seiten zeichnen bei `native`
+nichts, damit nie zwei Overlays übereinander liegen.
+
+**Stand.** Jedes Verhalten ist gegen das laufende Webview-Overlay getestet
+(Zuordnung aller alten Overlay-Tests: [docs/OVERLAY_TESTS.md](docs/OVERLAY_TESTS.md)).
+**Die Live-Abnahme im Spiel steht aus:** Fensterhärtung, Pipe-Verdrahtung,
+Systemschriften, Sprachausgabe und Darstellung unter Windows sind bisher nur für
+Windows übersetzt; die Selbsttests (`--selftest`, `--selftest-speech`) laufen erst
+in der Windows-CI, und eine echte Partie hat das native Overlay noch nicht gesehen.
+
+**Vorschau ohne App.** `companion-overlay --preview <szenario>` zeigt ein
+Szenario der Browser-Vorschau (`overlay-…`, `ingame-…`, `loading-…` und den
+genauen Namen `loadscreen`) in einem normalen Fenster: mit dem Storage, dem
+Master-Schalter, der ersten Ereignisrunde und dem Item-Katalog, mit denen die
+Browser-Vorschau die Overlay-Seite startet
+(`crates/companion-core/tests/fixtures/preview-runtime.json`, erzeugt von
+`node tools/oracle/export-preview-runtime.mjs`). Die Runde wird einmal gespielt,
+und zwar mit dem ersten Frame: beide Uhren beginnen dort, nicht schon während
+das Fenster gebaut wird. Danach steht die Vorschau. Das ist der Frozen-Modus
+der Browser-Vorschau (`&liveFrozen` bzw. `&jungleFrozen` in
+`dev-preview.html`), nicht die 1-s-Ticks des Mocks. Vom Browser-Standard
+weichen dadurch genau drei Szenarien ab: `ingame-jungle-route`,
+`ingame-jungle-route-red` und `ingame-jungler`. Die Fristen laufen ab dem
+ersten Frame: Live-Evidenz 1,2 s, Heatmap 3,5 s. Das laufende Verhalten bleibt
+nativ belegt (`ticks-keep-the-path-and-never-refetch` und der
+Route-Evidenz-Rückkehrtest
+`the_route_leaves_with_its_evidence_and_returns_with_the_next_tick` in
+`panel_jungle_route.rs`). Ohne Quellbaum zeigt `--fixtures <ordner>` auf einen
+Ordner mit den Szenariodateien. `loadscreen` zeichnet die Spuren beider Teams.
 
 ## Overlay-Steuerung
 
@@ -457,8 +498,9 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
-| `get_item_db(locale?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` |
-| `get_static_meta(locale?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
+| `get_item_db(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` (die optionale CommunityDragon-Evidenz nur, wenn sie brauchbar ist; fehlende, fehlgeschlagene oder unbrauchbare Evidenz wird nach 60 s erneut geholt). Ohne `withStatus` unverändert die Tabelle bzw. der Fehlertext. Mit `withStatus: true` ein Umschlag `{items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, evidenceRecheckAfterMs, fallbackError?, retryAfterMs?}` (geladener Patch, neuester Manifest-Patch, gescheiterte Manifest-Prüfung, nächste Manifest-Prüfung in ms, Evidenz vollständig, Ende der Evidenzprüfung des Patches in ms, Grund eines Vorgänger-Patches, Server-Wartezeit; einen Vorgänger-Patch übernimmt der Leser nur beim Kaltstart; mit `allowFallback: false`, das App und Overlay bei gehaltenem Katalog senden, versucht das Backend den Vorgänger gar nicht erst; `version` ist der Patch, den der vorangegangene `get_data_dragon_version` nannte: der Host lädt genau diesen, ohne das Manifest erneut zu fragen, auch wenn es inzwischen weiter ist oder scheitert; `fallbackVersion` ist der Vorgänger, den derselbe Aufruf nannte (`manifestPrevious`), und der einzige, den eine kalte Ladung mit `version` versucht), und ein Fehler ist ein JSON-Text `{error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs?}` (`error` = alter Fehlertext, `manifestVersion` `null`, wenn das Manifest selbst scheiterte) |
+| `get_static_meta(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; mit `withStatus: true` zusätzlich `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs`, `fallbackError?`, `retryAfterMs?` (Fehler wie bei `get_item_db`); additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
+| `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (`LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
 Vollständige Registrierung (Source of Truth): `invoke_handler!` in

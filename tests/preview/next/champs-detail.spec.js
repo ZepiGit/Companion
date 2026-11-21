@@ -818,3 +818,73 @@ test("the language switch retranslates the page", async ({ page }) => {
     expect(text, key).toBe(DICTIONARY[key]?.de ?? DICTIONARY[key]?.en);
   }
 });
+
+// `await LolData.load()` before a recommendation renders (ui/main.js:2357):
+// a partial item table is fresh for a minute; the first load of the page
+// after it asks for the table again before it renders, without any language
+// switch. A load that a newer champion replaced while it waited for the
+// table never renders.
+test("a recommendation a minute after a partial item table loads the table again first", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__skewMs = 0;
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + window.__skewMs;
+    // The mock's table without the optional evidence (`partial`, checked
+    // again in a minute); a held item request waits for its release.
+    const hold = { commands: new Set(), pending: [] };
+    window.__hold = hold;
+    let installed;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => installed,
+      set(value) {
+        const invoke = value.core.invoke;
+        const partial = async (command, args) => {
+          const answer = await invoke(command, args);
+          return command === "get_item_db" && args?.withStatus === true
+            ? { ...answer, evidenceComplete: false, evidenceRecheckAfterMs: 60_000 }
+            : answer;
+        };
+        value.core.invoke = (command, args) => {
+          if (!hold.commands.has(command)) return partial(command, args);
+          return new Promise((resolve, reject) =>
+            hold.pending.push({ command, args: structuredClone(args ?? {}), released: false, answer: () => partial(command, args), resolve, reject })
+          );
+        };
+        installed = value;
+      },
+    });
+  });
+  await openPage(page, "Ahri");
+  expect(await page.evaluate(() => window.__companionData?.itemStatus)).toBe("partial");
+  const items = async () => (await callsOf(page, "get_item_db")).length;
+  const before = await items();
+
+  await page.evaluate(() => {
+    window.__skewMs = 61_000;
+  });
+  await setHeld(page, ["get_item_db"]);
+  await pick(page, "Jinx");
+  // The answer of Jinx waits for the item table it asked for again: no
+  // recommendation shows meanwhile.
+  await expect.poll(() => heldCount(page, "get_item_db")).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await shownChampion(page)).toBeNull();
+  // A newer champion replaces the waiting load; its answer never renders.
+  await pick(page, "Ahri");
+  await setHeld(page, []);
+  await settle(page, "get_item_db");
+  await expect.poll(() => shownChampion(page)).toBe(103);
+  await page.waitForTimeout(300);
+  expect(await shownChampion(page)).toBe(103);
+  expect(await callsOf(page, "fetch_recommendations")).toEqual(
+    expect.arrayContaining([expect.objectContaining({ championId: 222 })])
+  );
+  expect(await items()).toBe(before + 1);
+  expect((await callsOf(page, "get_static_meta")).length).toBe(1);
+
+  // A load of Jinx now renders with the reloaded table and asks for nothing more.
+  await pick(page, "Jinx");
+  await expect.poll(() => shownChampion(page)).toBe(222);
+  expect(await items()).toBe(before + 1);
+});

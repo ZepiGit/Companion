@@ -550,27 +550,32 @@ impl InProcBackend {
             // Static catalogs
             Call::GetItemDb(a) => {
                 let locale = self.locale_of(a.locale);
-                let db = static_data::item_db(
+                static_data::item_db_answer(
                     http(),
                     &self.data_dir()?,
                     &locale,
                     std::time::Instant::now,
+                    a.with_status == Some(true),
+                    a.allow_fallback != Some(false),
+                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
                 )
                 .await
-                .map_err(|error| error.to_string())?;
-                json_of(db.items())
             }
             Call::GetStaticMeta(a) => {
                 let locale = self.locale_of(a.locale);
-                let meta = static_data::static_meta(
+                static_data::static_meta_answer(
                     http(),
                     &self.data_dir()?,
                     &locale,
                     std::time::Instant::now,
+                    a.with_status == Some(true),
+                    a.allow_fallback != Some(false),
+                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
                 )
                 .await
-                .map_err(|error| error.to_string())?;
-                json_of(meta)
+            }
+            Call::GetDataDragonVersion => {
+                static_data::manifest_answer(http(), std::time::Instant::now).await
             }
             Call::GetImage(a) => {
                 let bytes = image_cache::get(http(), &self.data_dir()?, &a.url)
