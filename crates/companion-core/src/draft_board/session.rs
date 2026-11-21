@@ -827,6 +827,11 @@ impl DraftSession {
             .map(|position| template(Some(position)))
     }
 
+    /// `liveRecSeq`: the counter of the chain the item wait belongs to.
+    pub fn recommendation_seq(&self) -> u64 {
+        self.rec.seq
+    }
+
     /// `dataContextKey(activeMatchContext)`.
     fn current_key(&self) -> Option<String> {
         self.context.as_ref().map(MatchContext::key)

@@ -4,9 +4,14 @@
 //! answer whose shape the contract does not allow fails like a failed command.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::future::Future;
+use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
+
+use crate::data::static_data::{Clock, StateCell, SystemClock};
+use companion_core::assets_url::ItemEntry;
 
 use companion_core::draft_board::view::{AdvisorView, ScoutRowView};
 use companion_core::draft_board::Request;
@@ -56,6 +61,77 @@ fn jinx(allies: Value) -> Value {
 
 fn issued(draft: &DraftHandle) -> Vec<Request> {
     draft.issued.borrow().clone()
+}
+
+/// One poll of the parked item future. `None` while `load_items` is still
+/// waiting on the catalog gate the test holds.
+fn poll_item_once(
+    future: &mut Pin<Box<dyn Future<Output = ()> + 'static>>,
+) -> Option<()> {
+    let mut cx = Context::from_waker(Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        Poll::Ready(()) => Some(()),
+        Poll::Pending => None,
+    }
+}
+
+/// A fresh table the live recommendation can paint from, once the gate the
+/// test holds is released.
+fn ready_boots() -> crate::data::static_data::ItemReply {
+    let boots = ItemEntry {
+        name: "Boots".to_owned(),
+        gold: 300,
+        image: None,
+        maps: BTreeMap::new(),
+        sr: false,
+        from: vec![],
+        tags: vec![],
+        asset_version: None,
+    };
+    crate::data::static_data::ItemReply {
+        table: BTreeMap::from([(1001, boots)]),
+        rows: json!({ "1001": { "name": "Boots", "gold": 300 } }),
+        report: companion_core::item_status::ItemReport {
+            version: None,
+            manifest: None,
+            evidence_complete: true,
+            retry_after_ms: None,
+            evidence_recheck_after_ms: None,
+        },
+    }
+}
+
+/// The item load `complete_joined_meta`'s `start("")` already began, left
+/// unreleased. `load_items` joins that generation and stays pending until the
+/// test calls `release`. A second begin would be the load `load_items` runs
+/// itself, which the stub answers at once.
+fn held_item_generation(state: &AppState) -> u64 {
+    use crate::data::static_data::StateCell;
+    state.data.static_data.state.with_state(|catalog| {
+        (1..=4)
+            .find(|generation| catalog.item_load(*generation).is_some())
+            .expect("complete_joined_meta left an item load in flight")
+    })
+}
+
+fn answer_recommendation(draft: &DraftHandle, state: &AppState) -> u64 {
+    let rec_request = issued(draft)
+        .into_iter()
+        .find(|request| matches!(request, Request::Recommendations { seq, .. } if *seq > 0))
+        .expect("the recommendation is asked");
+    let Request::Recommendations { seq, .. } = &rec_request else {
+        unreachable!();
+    };
+    let seq = *seq;
+    draft.answer(
+        state,
+        &rec_request,
+        Ok(json!({
+            "championId": 222, "position": "ADC", "status": "ok",
+            "skills": { "priority": ["Q"], "order": ["Q"] },
+        })),
+    );
+    seq
 }
 
 fn scout(state: &AppState) -> Vec<ScoutRowView> {
@@ -445,5 +521,149 @@ fn switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden(
         draft.now_override.set(Some(12000.0));
         state.switch_tab(TabId::Recs);
         assert_eq!(clock(&state), "21");
+    });
+}
+
+/// A catalog answer whose champion 222 is Jinx, so the live recommendation
+/// can resolve the slug after the meta chain settles.
+fn jinx_meta() -> Value {
+    json!({
+        "version": "16.18.1",
+        "champions": { "222": { "slug": "jinx", "name": "Jinx" } },
+        "runes": {},
+        "spells": {},
+    })
+}
+
+/// The meta load `champ_select` joined (the number in `waits.meta`) completes
+/// as a successful catalog, the way a `get_static_meta` answer does.
+fn complete_joined_meta(state: &AppState) {
+    use crate::data::static_data::{meta_reply_of, StateCell};
+    let chain = state
+        .live
+        .waits
+        .peek()
+        .meta
+        .first()
+        .expect("champ select joined a meta load")
+        .1;
+    state.data.static_data.state.with_state(|catalog| {
+        // A pristine catalog joins chain 1 before any load exists. The
+        // manifest has to be known first, or `start` only waits for it.
+        let items = catalog.items.clone();
+        *catalog = crate::data::static_data::StaticDataState::knowing_manifest("16.18.1", 0);
+        catalog.items = items;
+        catalog.start("", 0);
+        catalog.apply_meta_answer(chain, meta_reply_of(Ok(jinx_meta())), 0);
+    });
+    assert_eq!(
+        state
+            .data
+            .static_data
+            .state
+            .peek()
+            .meta_outcome(chain),
+        Some(Ok(())),
+        "the joined meta chain settled"
+    );
+}
+
+/// `await LolData.load()` of the live recommendation (ui/main.js:1469): the
+/// item table is asked before the recommendation is kept, and a chain that
+/// was replaced meanwhile never joins the wait.
+#[test]
+fn the_live_recommendation_waits_for_the_item_table_and_a_replaced_chain_never_joins() {
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = state.live.clone();
+        draft.gameflow(&state, "ChampSelect");
+        draft.champ_select(&state, &jinx(json!([])));
+        complete_joined_meta(&state);
+        draft.check_waits(&state);
+        // `complete_joined_meta` replaces the catalog and `start("")` begins
+        // the item load. `load_items` joins that generation.
+        let generation = held_item_generation(&state);
+        let gates = state.data.static_data.gates();
+
+        let seq = answer_recommendation(&draft, &state);
+        let mut item_wait = draft
+            .take_item_wait()
+            .expect("the recommendation parked the item wait");
+        assert!(
+            poll_item_once(&mut item_wait).is_none(),
+            "the joined item load is still held"
+        );
+        assert!(
+            draft.waits.peek().items.is_empty(),
+            "nothing is queued while load_items is still waiting"
+        );
+        assert_eq!(
+            state.board.board.peek().panel_calls, 0,
+            "nothing is painted before the table"
+        );
+        assert!(draft.session.peek().live_recommendation().is_none());
+        // A newer champ select replaces the chain while the first poll hangs.
+        let mut akali = jinx(json!([]));
+        akali["championId"] = json!(84);
+        akali["name"] = json!("Akali");
+        draft.champ_select(&state, &akali);
+        state.data.static_data.state.with_state(|catalog| {
+            catalog.apply_items(generation, Ok(ready_boots()), SystemClock.now_ms());
+        });
+        gates.items.release(generation);
+        assert!(
+            poll_item_once(&mut item_wait).is_some(),
+            "releasing the generation lets the parked wait finish"
+        );
+        assert!(
+            draft
+                .waits
+                .peek()
+                .items
+                .iter()
+                .all(|(waiting, _, _)| *waiting != seq),
+            "the replaced chain never joins the wait"
+        );
+        assert!(draft.session.peek().live_recommendation().is_none());
+    });
+}
+
+/// The same chain, once `load_items` returned and the table is ready, paints.
+#[test]
+fn the_live_recommendation_paints_once_the_item_table_is_ready() {
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = state.live.clone();
+        draft.gameflow(&state, "ChampSelect");
+        draft.champ_select(&state, &jinx(json!([])));
+        complete_joined_meta(&state);
+        draft.check_waits(&state);
+        let generation = held_item_generation(&state);
+        let gates = state.data.static_data.gates();
+        answer_recommendation(&draft, &state);
+        let mut item_wait = draft
+            .take_item_wait()
+            .expect("the recommendation parked the item wait");
+        assert!(
+            poll_item_once(&mut item_wait).is_none(),
+            "the joined item load is still held"
+        );
+        assert!(
+            draft.waits.peek().items.is_empty(),
+            "nothing is queued while load_items is still waiting"
+        );
+        state.data.static_data.state.with_state(|catalog| {
+            catalog.apply_items(generation, Ok(ready_boots()), SystemClock.now_ms());
+        });
+        gates.items.release(generation);
+        assert!(
+            poll_item_once(&mut item_wait).is_some(),
+            "releasing the generation lets the parked wait finish"
+        );
+        assert!(
+            draft.session.peek().live_recommendation().is_some(),
+            "a ready table paints the current chain"
+        );
+        assert!(state.board.board.peek().panel_calls > 0);
     });
 }

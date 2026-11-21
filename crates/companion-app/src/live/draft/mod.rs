@@ -10,6 +10,10 @@
 //! `LolData.load`) wait on the shared catalog state.
 
 use std::cell::{Cell, RefCell};
+#[cfg(test)]
+use std::future::Future;
+#[cfg(test)]
+use std::pin::Pin;
 use std::rc::Rc;
 
 use companion_core::champs_model::{rec_region, rec_tier};
@@ -247,6 +251,10 @@ pub struct DraftHandle {
     /// The requests issued while no runtime runs them (the component tests).
     #[cfg(test)]
     pub issued: Rc<RefCell<Vec<Request>>>,
+    /// The item-wait future for the component tests (so the chain can be polled
+    /// by hand after `load_items` is ready).
+    #[cfg(test)]
+    pub item_wait: Rc<RefCell<Option<Pin<Box<dyn Future<Output = ()> + 'static>>>>>,
 }
 
 impl DraftHandle {
@@ -262,7 +270,15 @@ impl DraftHandle {
             now_override: Rc::new(Cell::new(None)),
             #[cfg(test)]
             issued: Rc::new(RefCell::new(Vec::new())),
+            #[cfg(test)]
+            item_wait: Rc::new(RefCell::new(None)),
         }
+    }
+
+    /// Takes the parked item-wait future so a test can poll it to completion.
+    #[cfg(test)]
+    pub fn take_item_wait(&self) -> Option<Pin<Box<dyn Future<Output = ()> + 'static>>> {
+        self.item_wait.borrow_mut().take()
     }
 
     /// The diagnostic log the board writes its `log(...)` lines to.
@@ -462,9 +478,27 @@ impl DraftHandle {
         match request {
             Request::Meta { seq } => self.ask_meta(state, seq),
             Request::Items { seq, key, rec } => {
-                let mut waits = self.waits;
-                waits.write().items.push((seq, key, rec));
-                self.check_waits(state);
+                let this = self.clone();
+                let state = state.clone();
+                let rec = rec.clone();
+                let task = async move {
+                    state.data.static_data.load_items().await;
+                    // A newer champ select has already moved `liveRecSeq`.
+                    if this.session.peek().recommendation_seq() != seq {
+                        return;
+                    }
+                    let mut waits = this.waits;
+                    waits.write().items.push((seq, key, rec));
+                    this.check_waits(&state);
+                };
+                #[cfg(not(test))]
+                spawn(task);
+                #[cfg(test)]
+                {
+                    self.item_wait
+                        .borrow_mut()
+                        .replace(Box::pin(task));
+                }
             }
             request => self.spawn_request(state, request),
         }
