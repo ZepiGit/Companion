@@ -38,14 +38,23 @@ pub fn LoadingHost() -> Element {
             if players.is_empty() && !hidden {
                 div { class: "lv-state", "loading" }
             }
-            for team in order {
-                section { class: if own == Some(team) { "lv-team lv-team--own" } else { "lv-team" },
-                    key: "{team}",
-                    for (index, player) in players.iter().enumerate().filter(|(_, player)| player.team == team) {
-                        div { key: "{index}", class: if player.is_self { "lv-row lv-row--self" } else { "lv-row" },
-                            span { class: "lv-name", "{player.name}" }
-                            for stat in visible_stats(player, switches) {
-                                span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
+            div { class: "lv-teams",
+                for team in order {
+                    section { class: if own == Some(team) { "lv-team lv-team--own" } else { "lv-team" },
+                        key: "{team}",
+                        div { class: "lv-rows",
+                            for (index, player) in players.iter().enumerate().filter(|(_, player)| player.team == team) {
+                                div { key: "{index}", class: if player.is_self { "lv-row lv-row--self" } else { "lv-row" },
+                                    div { class: "lv-icon" }
+                                    div { class: "lv-main",
+                                        span { class: "lv-name", "{player.name}" }
+                                    }
+                                    div { class: "lv-stats",
+                                        for stat in visible_stats(player, switches) {
+                                            span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
