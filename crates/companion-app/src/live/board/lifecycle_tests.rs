@@ -386,11 +386,19 @@ fn an_unknown_variant_still_asks_for_the_champion_basis() {
         state.board.now_override.set(Some(1_000_000.0));
         state.apply_event(event(EventName::Live, &mayhem(103, 42)));
         let asks = state.board.augment_asks.borrow().clone();
-        assert_eq!(asks.len(), 1, "unknown variant must still request the champion-mode population");
+        assert_eq!(
+            asks.len(),
+            1,
+            "unknown variant must still request the champion-mode population"
+        );
         assert_eq!(asks[0]["championId"], 103);
         assert_eq!(asks[0]["mode"], "mayhem");
         assert!(asks[0]["modeVariant"].is_null());
-        state.board.champion_tiers_arrived(&state, 1, &envelope(103, "From Beginning To End", Some("S")));
+        state.board.champion_tiers_arrived(
+            &state,
+            1,
+            &envelope(103, "From Beginning To End", Some("S")),
+        );
         let panel = &state.board.board.peek().panel;
         assert!(!panel.augments_hidden);
         assert_eq!(panel.augments[0].tier, "S");
@@ -421,6 +429,9 @@ fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
         let panel = &state.board.board.peek().panel;
         assert_eq!(panel.augments[0].tier, "–");
         assert_eq!(panel.augments[0].name, "Current explicit unknown");
-        assert!(panel.augments.iter().all(|row| row.name != "From Beginning To End"));
+        assert!(panel
+            .augments
+            .iter()
+            .all(|row| row.name != "From Beginning To End"));
     });
 }

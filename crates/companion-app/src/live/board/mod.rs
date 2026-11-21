@@ -14,11 +14,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use companion_core::champs_model::augment_source;
 use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::{DraftSession, LiveSignal};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
-use companion_core::champs_model::augment_source;
 use companion_core::live_board::{
     live_event, Effect, Env, Focus, LiveAugment, LiveBoard, Outcome, PanelView, Rect,
 };
@@ -171,7 +171,12 @@ fn settle_champion_tiers(panel: &mut PanelView, data: &Value, context: &Value, n
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|entry| entry.get("name").and_then(Value::as_str).is_some_and(|name| !name.is_empty()))
+        .filter(|entry| {
+            entry
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| !name.is_empty())
+        })
         .take(9)
         .map(|entry| LiveAugment {
             name: entry["name"].as_str().unwrap_or("").to_owned(),
