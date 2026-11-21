@@ -98,9 +98,10 @@ fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
     if switches.champwr {
         if let (Some(games), Some(wins)) = (player.champ_games, player.champ_wins) {
             if games > 0 && wins >= 0 && wins <= games {
+                let percent = ((wins as f64 / games as f64) * 100.0).round() as i64;
                 stats.push(Stat {
                     field: "champwr",
-                    text: format!("{}%", (wins * 100) / games),
+                    text: format!("{percent}% · {games}"),
                 });
             }
         }
@@ -123,7 +124,26 @@ fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
             });
         }
     }
+    if let Some(points) = player.mastery_points {
+        if points > 0 {
+            stats.push(Stat {
+                field: "mastery",
+                text: mastery_text(points),
+            });
+        }
+    }
     stats
+}
+
+/// `playerRow`: millions with one decimal, thousands rounded, else the number.
+fn mastery_text(points: i64) -> String {
+    if points >= 1_000_000 {
+        format!("{:.1} M", points as f64 / 1_000_000.0)
+    } else if points >= 1_000 {
+        format!("{} k", (points as f64 / 1000.0).round() as i64)
+    } else {
+        points.to_string()
+    }
 }
 
 /// The last snapshot the view accepted.
@@ -228,9 +248,9 @@ mod tests {
             recent_result_games: None,
             recent_win_rate: Some(0.6),
             recent_results: None,
-            champ_games: Some(20),
+            champ_games: Some(3),
             champ_result_games: None,
-            champ_wins: Some(12),
+            champ_wins: Some(2),
             champ_losses: None,
             champ_kda_games: None,
             champ_kda: Some(companion_ipc::LoadingChampKda {
@@ -256,6 +276,11 @@ mod tests {
         assert!(fields.contains(&"champwr"));
         assert!(fields.contains(&"form"));
         assert!(fields.contains(&"kda"));
+        let wr = visible_stats(&player(), FieldSwitches::default())
+            .into_iter()
+            .find(|stat| stat.field == "champwr")
+            .map(|stat| stat.text);
+        assert_eq!(wr.as_deref(), Some("67% · 3"));
     }
 
     #[test]
