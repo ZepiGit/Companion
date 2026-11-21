@@ -46,10 +46,7 @@ pub fn PowerCard(panel: PanelView, lang: Lang) -> Element {
                 }
             }
         }
-        // The augment list of an Arena or Mayhem match belongs to the live
-        // tab's augment display.
-        div { id: "live-augments", hidden: true,
-            div { id: "live-augments-list", class: "live-augment-list" }
-        }
+        // The augment list lives in `live::augments::AugmentHost`. This
+        // placeholder kept the old id and made it appear twice.
     }
 }

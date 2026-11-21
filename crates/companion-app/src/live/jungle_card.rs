@@ -27,7 +27,23 @@ pub fn JungleCardHost() -> Element {
     let live_tab = *state.active_tab.read() == TabId::Live;
     let mia = state.jungle.read().as_ref().map(mia_seconds).unwrap_or(0.0);
     let animation_on = anim_enabled(state.prefs().peek().get(PrefKeys::UI_ANIM_V1));
-    let reduced = false;
+    let mut reduced_flag = use_signal(|| false);
+    let asked = use_hook(|| std::cell::Cell::new(false));
+    if !asked.get() {
+        asked.set(true);
+        use_effect(move || {
+            spawn(async move {
+                let reply = dioxus::document::eval(
+                    r#"return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;"#,
+                )
+                .await;
+                if let Ok(serde_json::Value::Bool(flag)) = reply {
+                    reduced_flag.set(flag);
+                }
+            });
+        });
+    }
+    let reduced = *reduced_flag.read();
     let danger = danger_class(mia, animation_on, reduced);
     let class = if danger {
         "ov-jungler ov-jungler--danger"
