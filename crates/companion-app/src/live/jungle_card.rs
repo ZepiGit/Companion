@@ -95,7 +95,57 @@ pub fn mia_seconds(snapshot: &Value) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use companion_core::i18n::Lang;
+    use serde_json::json;
+
     use super::*;
+    use crate::dom_tests::Page;
+    use crate::settings::log::{provide_diagnostic_log, DiagLog};
+    use crate::settings::overlay::{calibration::JunglerDetails, host::AppHost, runtime};
+    use crate::state::AppState;
+
+    #[test]
+    fn jungle_refresh_renders_settings_and_the_live_card() {
+        let handles = Rc::new(RefCell::new(None));
+        let output = handles.clone();
+        let mut page = Page::new(move || {
+            let state = use_context_provider(|| {
+                let state = AppState::new();
+                let mut jungle = state.jungle;
+                jungle.set(Some(json!({"jungler": {"miaDuration": 45}})));
+                state
+            });
+            provide_diagnostic_log();
+            let host = AppHost::new(state.clone(), use_context::<DiagLog>());
+            output.replace(Some((state, host)));
+            rsx! {
+                JunglerDetails { lang: Lang::En, bound: true }
+                JungleCardHost {}
+            }
+        });
+        let (state, host) = handles.take().expect("mounted settings and live card");
+        page.update(|| {
+            state.prefs().write().set_item(PrefKeys::UI_ANIM_V1, "0");
+        });
+        // Neither change schedules the view that needs the explicit refresh:
+        // the binder model is not a signal and the card peeks at animation.
+        page.update(|| {
+            runtime::with_ctx(&state, |model, _, _| model.settings.slider_input("20"));
+        });
+        let before = page.html();
+        assert!(before.contains("id=\"jungle-lost-after-val\">15</span>"));
+        assert!(before.contains("ov-jungler--pulse"));
+
+        page.update(|| runtime::refresh_ui(&host, state.jungle));
+
+        let after = page.html();
+        assert!(after.contains("id=\"jungle-lost-after-val\">20</span>"));
+        assert!(after.contains("ov-jungler--danger"));
+        assert!(!after.contains("ov-jungler--pulse"));
+    }
 
     #[test]
     fn the_main_window_card_shares_the_pulse_and_drops_it_when_animation_is_off() {

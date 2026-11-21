@@ -18,9 +18,10 @@ use crate::settings::log::DiagLog;
 use crate::state::AppState;
 
 #[wasm_bindgen(inline_js = r#"
-export function install_hooks(translate, setLang, getLang, log) {
+export function install_hooks(translate, setLang, getLang, log, refreshJungle) {
   window.I18N = { t: translate, setLang, getLang };
   window.log = log;
+  window.jungleUi = { refresh: refreshJungle };
 }
 export function time_label() { return new Date().toLocaleTimeString(); }
 "#)]
@@ -30,6 +31,7 @@ extern "C" {
         set_lang: &Closure<dyn Fn(String)>,
         get_lang: &Closure<dyn Fn() -> String>,
         log: &Closure<dyn Fn(String)>,
+        refresh_jungle: &Closure<dyn Fn()>,
     );
     fn time_label() -> String;
 }
@@ -51,11 +53,24 @@ pub fn install(state: &AppState, log: DiagLog) {
         Closure::new(move || for_get.lang_peek().code().to_owned());
     let write_log: Closure<dyn Fn(String)> =
         Closure::new(move |line: String| log.push_with_time(&line, &time_label()));
-    install_hooks(&translate, &set_lang, &get_lang, &write_log);
+    let refresh_state = state.clone();
+    let refresh_log = log;
+    let refresh_jungle: Closure<dyn Fn()> = Closure::new(move || {
+        let host = super::host::AppHost::new(refresh_state.clone(), refresh_log);
+        crate::settings::overlay::runtime::refresh_ui(&host, refresh_state.jungle);
+    });
+    install_hooks(
+        &translate,
+        &set_lang,
+        &get_lang,
+        &write_log,
+        &refresh_jungle,
+    );
     translate.forget();
     set_lang.forget();
     get_lang.forget();
     write_log.forget();
+    refresh_jungle.forget();
     let _ = dioxus::document::eval(&static_hooks());
 }
 
@@ -101,8 +116,7 @@ pub fn publish_tracker(state: &AppState) {
         })
     });
     let script = format!(
-        "window.jungleTracker = {{ get: () => ({}) }};\
-         window.jungleUi = {{ refresh() {{}} }};",
+        "window.jungleTracker = {{ get: () => ({}) }};",
         snapshot.map_or_else(|| "null".to_owned(), |value| value.to_string())
     );
     let _ = dioxus::document::eval(&script);

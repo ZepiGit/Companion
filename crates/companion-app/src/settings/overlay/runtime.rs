@@ -316,6 +316,13 @@ pub fn refresh_settings<H: OverlayHost>(host: &H) {
     });
 }
 
+/// Refresh both binders published as `window.jungleUi.refresh`.
+pub fn refresh_ui<H: OverlayHost>(host: &H, mut live: Signal<Option<Value>>) {
+    refresh_settings(host);
+    let snapshot = live.peek().clone();
+    live.set(snapshot);
+}
+
 /// `report(error)`: the failure goes to the diagnostic log.
 pub fn report<H: OverlayHost>(host: &H, error: &str) {
     let key = format!("{PREFIX}failed");
