@@ -177,6 +177,39 @@ pub fn save_as_build(state: &AppState) {
         };
         (view.rec.clone(), core.clone())
     };
+    save_recommendation_as_build(state, &rec, &core);
+}
+
+/// `#live-act-save`: the live board's recommendation with its first core
+/// option, the same adopt path as the detail page. The board guard is
+/// released before the write so the builds tab can read the store.
+pub(crate) fn save_live_as_build(state: &AppState) {
+    let (rec, core) = {
+        let board = state.board.board.peek();
+        let panel = &board.panel;
+        if panel.save_hidden {
+            return;
+        }
+        let Some(rec) = panel.rec.clone() else {
+            return;
+        };
+        let Some(core) = rec
+            .get("core")
+            .and_then(Value::as_array)
+            .and_then(|cores| cores.first())
+            .cloned()
+        else {
+            return;
+        };
+        (rec, core)
+    };
+    save_recommendation_as_build(state, &rec, &core);
+}
+
+/// Shared tail of "Save as build": item filter, store write, champion scope,
+/// toast and the switch onto the builds tab. `core` is the chosen core row
+/// (`adopt_build`'s second argument), not a typed variant.
+fn save_recommendation_as_build(state: &AppState, rec: &Value, core: &Value) {
     let Some(db) = item_db(state) else {
         return;
     };
@@ -189,14 +222,17 @@ pub fn save_as_build(state: &AppState) {
     };
     let version = asset_version(state);
     let lang = state.lang_peek();
-    let Some(outcome) = adopt_build(&rec, &core, &db, known, version.as_deref(), lang) else {
+    let Some(outcome) = adopt_build(rec, core, &db, known, version.as_deref(), lang) else {
         return;
     };
     store_builds::dispatch(state, outcome.action.clone());
     edit_in_builds_tab(state, outcome.champion);
     log_info(&outcome.log_line());
     show_toast(lang, "builds.savedToast");
+    // The tab change is the click's visible result. The gold pass follows:
+    // the live card stays mounted, so the new target shows without another tick.
     state.switch_tab(TabId::Builds);
+    state.board.refresh_gold(state);
 }
 
 /// "★ Favorit" of a pro match (`saveProAsFavorite`): the match becomes the

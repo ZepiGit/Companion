@@ -355,30 +355,14 @@ pub(crate) async fn now_ms() -> u64 {
     }
 }
 
-/// `showDashboardToast(key, false)`: fills the shell's `#dashboard-toast` hull
-/// and hides it again after five seconds.
+/// `showDashboardToast(key, false)`: the shell's toast shows the message for
+/// five seconds. The toast renders in the language of the moment and follows
+/// a language switch, like its `data-i18n` on the old page.
 pub(crate) fn show_toast(lang: Lang, key: &'static str) {
-    let text = i18n_ctx::tr(lang, key).into_owned();
-    let script = format!(
-        r#"(() => {{
-    const host = document.getElementById("dashboard-toast");
-    if (!host) return;
-    clearTimeout(window.__dashboardToastTimer);
-    host.textContent = "";
-    const message = document.createElement("span");
-    message.className = "dashboard-toast-msg";
-    message.dataset.i18n = {key};
-    message.textContent = {text};
-    host.appendChild(message);
-    host.hidden = false;
-    window.__dashboardToastTimer = setTimeout(() => {{ host.hidden = true; }}, 5000);
-}})();"#,
-        key = Value::String(key.to_owned()),
-        text = Value::String(text),
-    );
-    spawn_forever(async move {
-        let _ = dioxus::document::eval(&script).await;
-    });
+    let _ = lang;
+    if let Some(state) = try_consume_context::<AppState>() {
+        crate::toast::show(&state, key, false, None);
+    }
 }
 
 /// Moves the keyboard focus to an element of the page.

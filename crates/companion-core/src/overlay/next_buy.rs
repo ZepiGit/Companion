@@ -405,6 +405,32 @@ pub fn active_build_source(prefs: &PrefStore, live_champion: Option<&str>) -> Bu
     }
 }
 
+/// `activeBuildSource(liveChampName).champId`: the stored pick whose own
+/// build (favourite or active, with items) the gold logic uses, as the key of
+/// `builds_v2.perChamp`; `None` when the default build applies.
+pub fn active_build_champion(prefs: &PrefStore, live_champion: Option<&str>) -> Option<String> {
+    let builds: Value = prefs.get_json(keys::BUILDS_V2).unwrap_or(Value::Null);
+    let current: Value = prefs.get_json(keys::CURRENT_CHAMP).unwrap_or(Value::Null);
+    let live_champion = live_champion.filter(|name| !name.is_empty());
+    let picked_is_live = live_champion.is_none_or(|name| current["name"].as_str() == Some(name));
+    if !current.is_object() || !picked_is_live {
+        return None;
+    }
+    let id = match &current["id"] {
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        _ => return None,
+    };
+    let container = builds["perChamp"].get(&id)?;
+    let list = container["builds"].as_array();
+    let favourite = list.and_then(|list| list.iter().find(|build| js_truthy(&build["fav"])));
+    let active = container["active"]
+        .as_u64()
+        .and_then(|index| list.and_then(|list| list.get(index as usize)));
+    let build = favourite.or(active)?;
+    (!ids_of(&build["items"]).is_empty()).then_some(id)
+}
+
 fn js_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,

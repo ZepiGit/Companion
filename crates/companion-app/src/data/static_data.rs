@@ -925,6 +925,16 @@ pub struct StaticData {
 }
 
 impl StaticData {
+    /// The window's item/manifest waiters. A test that parks a catalog load
+    /// holds the same `Gates` `load_items` awaits, then releases the generation
+    /// itself. Production never reads this.
+    #[cfg(test)]
+    pub fn gates(&self) -> Rc<Gates> {
+        Rc::clone(&self.gates)
+    }
+}
+
+impl StaticData {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
             state: Signal::new(StaticDataState::default()),

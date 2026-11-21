@@ -118,7 +118,23 @@ pub fn matchups_view(
     assets: &Assets,
     lang: Lang,
 ) -> MatchupsView {
-    let active_role = if rec_pos == "AUTO" {
+    matchups_view_for_role(syn, None, rec_pos, last_rec, rec_tier, assets, lang)
+}
+
+/// `mountMatchupsCard(ids, syn, role)`: `role` (the running match's lane)
+/// wins over the page's lane scope when it is set.
+pub fn matchups_view_for_role(
+    syn: &Value,
+    role: Option<&str>,
+    rec_pos: &str,
+    last_rec: Option<&Value>,
+    rec_tier: &str,
+    assets: &Assets,
+    lang: Lang,
+) -> MatchupsView {
+    let active_role = if let Some(role) = role.filter(|role| !role.is_empty()) {
+        role.to_owned()
+    } else if rec_pos == "AUTO" {
         let from_rec = last_rec
             .and_then(|rec| rec.get("position"))
             .filter(|position| super::js::truthy(position))

@@ -100,7 +100,11 @@ pub fn document_hidden(message: &Value) -> Option<bool> {
 
 /// One bridge for the lifetime of the calling component: installed on mount,
 /// released on drop. `handle` gets every message.
-fn use_bridge(slot: &'static str, body: &'static str, handle: impl Fn(&Value) + 'static) {
+pub(crate) fn use_bridge(
+    slot: &'static str,
+    body: &'static str,
+    handle: impl Fn(&Value) + 'static,
+) {
     let id = use_hook(|| NEXT_BRIDGE_ID.fetch_add(1, Ordering::Relaxed));
     use_hook(move || {
         spawn(async move {

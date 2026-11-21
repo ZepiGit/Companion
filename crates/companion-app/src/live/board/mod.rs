@@ -1,0 +1,770 @@
+//! The live board of the live tab (`div#live-rec` of ui/index.html) and the
+//! no-game hint (`#live-empty`). The board state (`companion_core::
+//! live_board`) decides everything; this module feeds it the events, the
+//! page inputs of the moment and the user's actions, carries out what it
+//! asks for — the storage writes through the write queue, the log lines, the
+//! toast, the tab switches, the focus moves and the DOM moves of the cards —
+//! and the components paint its views.
+//!
+//! The cards stay where the page put them: like `mountLiveOrder`, a reorder
+//! moves the very card nodes into their columns (through the document), so
+//! a focused control and a loaded image behave as on the old page. The
+//! columns render the order of the moment the board mounted.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use companion_core::champs_model::{rec_region, rec_tier};
+use companion_core::draft_board::{DraftSession, LiveSignal};
+use companion_core::i18n::Lang;
+use companion_core::items::ItemDb;
+use companion_core::live_board::{live_event, Effect, Env, Focus, LiveBoard, Outcome, Rect};
+use companion_core::prefs::{keys as PrefKeys, PrefStore};
+use companion_core::shell::{normalize_mode, TabId};
+#[cfg(not(test))]
+use companion_ipc::backend::Backend;
+use companion_ipc::{AugmentPicksPayload, CommandName};
+use dioxus::prelude::*;
+use serde_json::Value;
+
+#[cfg(not(test))]
+use dioxus::core::spawn_forever;
+
+use crate::i18n_ctx;
+use crate::settings::log::DiagLog;
+use crate::state::{AppBackend, AppState};
+
+pub mod bridges;
+mod cards;
+#[cfg(test)]
+mod lifecycle_tests;
+mod matchups;
+mod mayhem;
+mod next_buy;
+mod power;
+mod runes;
+mod skills;
+mod spells;
+
+pub use cards::{BoardView, CardAction, LiveEmpty};
+
+/// What the page does to the document after a board call, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DomOp {
+    /// `mountLiveOrder(order)`: the cards are re-appended to their columns.
+    Order(Vec<String>),
+    Focus(Focus),
+    /// `body.edit-mode`.
+    EditMode(bool),
+}
+
+/// The page inputs a board call reads, taken at the moment of the call.
+struct Inputs {
+    assets: companion_core::assets_url::Assets,
+    db: Option<Rc<ItemDb>>,
+    lang: Lang,
+    mode: companion_core::shell::Mode,
+    rec_pos: String,
+    region: String,
+    tier: String,
+    live_tab_visible: bool,
+    live_tab_active: bool,
+    browse_rec: Option<Value>,
+    browse_champion: Option<i64>,
+    browse_syn: Option<Value>,
+    builds_champion: Option<i64>,
+    now_ms: f64,
+}
+
+impl Inputs {
+    fn of(state: &AppState, board: &LiveBoardHandle) -> Self {
+        let mut assets = state.data.static_data.state.peek().assets();
+        assets.item_version = crate::champs::detail::asset_version(state);
+        let prefs = state.prefs();
+        let prefs = prefs.peek();
+        let (browse_rec, browse_champion, browse_syn) = {
+            let page = state.data.champs.detail.page.peek();
+            (page.last_rec.clone(), page.champion, page.last_syn.clone())
+        };
+        let active = *state.active_tab.peek() == TabId::Live;
+        Self {
+            assets,
+            db: board.db.borrow().clone(),
+            lang: i18n_ctx::lang_of(&prefs),
+            mode: normalize_mode(prefs.get(PrefKeys::MODE_V1)),
+            rec_pos: state.data.champs.rec_pos.peek().clone(),
+            region: rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
+            tier: rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
+            live_tab_visible: active && !state.live.document_hidden(),
+            live_tab_active: active,
+            browse_rec,
+            browse_champion,
+            browse_syn,
+            builds_champion: state
+                .data
+                .champion
+                .current
+                .peek()
+                .as_ref()
+                .map(|pick| pick.id),
+            now_ms: board.now_ms(),
+        }
+    }
+
+    fn env(&self) -> Env<'_> {
+        Env {
+            assets: &self.assets,
+            db: self.db.as_deref(),
+            lang: self.lang,
+            mode: self.mode,
+            rec_pos: &self.rec_pos,
+            region: &self.region,
+            tier: &self.tier,
+            live_tab_visible: self.live_tab_visible,
+            live_tab_active: self.live_tab_active,
+            browse_rec: self.browse_rec.as_ref(),
+            browse_champion: self.browse_champion,
+            browse_syn: self.browse_syn.as_ref(),
+            builds_champion: self.builds_champion,
+            perf_ms: self.now_ms,
+            wall_s: self.now_ms / 1000.0,
+        }
+    }
+}
+
+/// The live board of the main window and the document work it asks for.
+#[derive(Clone)]
+pub struct LiveBoardHandle {
+    #[cfg_attr(test, allow(dead_code))]
+    backend: Rc<AppBackend>,
+    pub board: Signal<LiveBoard>,
+    /// The item table of the loaded catalog (`LolData.items`).
+    db: Rc<RefCell<Option<Rc<ItemDb>>>>,
+    /// The document moves and focus changes waiting for the next render.
+    pub ops: Signal<Vec<DomOp>>,
+    log: Rc<Cell<Option<DiagLog>>>,
+    /// The order and the edit mode the document has.
+    applied: Rc<RefCell<(u64, bool)>>,
+    /// Counts the selection timers: only the newest one fires.
+    selection_timer: Rc<Cell<u64>>,
+    /// A clock the component tests set.
+    #[cfg(test)]
+    pub now_override: Rc<Cell<Option<f64>>>,
+}
+
+/// What a reader of the draft session paints. A tick that only stores the
+/// snapshot leaves this equal, so the session stays silent.
+fn session_paint(session: &DraftSession, lang: Lang) -> SessionPaint {
+    SessionPaint {
+        board: session.view(lang),
+        banner: session.banner().clone(),
+        icon: session.banner_icon(),
+    }
+}
+
+/// The draft board and the topbar banner one tick paints. The refresh
+/// counters stay out: every snapshot refreshes the banner, and a tick that
+/// paints the same chips must not wake the draft host.
+#[derive(PartialEq)]
+struct SessionPaint {
+    board: companion_core::draft_board::view::BoardView,
+    banner: companion_core::draft_board::banner::BannerView,
+    icon: Option<i64>,
+}
+
+impl LiveBoardHandle {
+    pub fn new(backend: Rc<AppBackend>) -> Self {
+        Self {
+            backend,
+            board: Signal::new(LiveBoard::new()),
+            db: Rc::new(RefCell::new(None)),
+            ops: Signal::new(Vec::new()),
+            log: Rc::new(Cell::new(None)),
+            applied: Rc::new(RefCell::new((0, false))),
+            selection_timer: Rc::new(Cell::new(0)),
+            #[cfg(test)]
+            now_override: Rc::new(Cell::new(None)),
+        }
+    }
+
+    /// The diagnostic log the board writes its `log(...)` lines to.
+    pub fn set_log(&self, log: DiagLog) {
+        self.log.set(Some(log));
+    }
+
+    /// The item table the board reads from now on.
+    pub fn set_item_db(&self, db: Option<Rc<ItemDb>>) {
+        *self.db.borrow_mut() = db;
+    }
+
+    fn now_ms(&self) -> f64 {
+        #[cfg(test)]
+        if let Some(now) = self.now_override.get() {
+            return now;
+        }
+        crate::profile::now_ms() as f64
+    }
+
+    /// Runs one board call with the inputs of this moment and carries out
+    /// what it asked for.
+    fn call(
+        &self,
+        state: &AppState,
+        apply: impl FnOnce(&mut LiveBoard, &mut PrefStore, &DraftSession, &Env) -> Outcome,
+    ) {
+        let inputs = Inputs::of(state, self);
+        let env = inputs.env();
+        let outcome = {
+            let session = state.live.session.peek();
+            let mut board = self.board;
+            let mut board = board.write();
+            let mut prefs = state.prefs();
+            let mut prefs = prefs.write();
+            apply(&mut board, &mut prefs, &session, &env)
+        };
+        self.carry_out(state, outcome);
+    }
+
+    /// The writes, the effects and the document work of a board call.
+    fn carry_out(&self, state: &AppState, outcome: Outcome) {
+        state.apply_mutations(outcome.mutations);
+        let mut ops = Vec::new();
+        for effect in outcome.effects {
+            match effect {
+                Effect::Log(line) => {
+                    crate::state::log_info(&line);
+                    if let Some(log) = self.log.get() {
+                        log.push(&line);
+                    }
+                }
+                Effect::Focus(focus) => ops.push(DomOp::Focus(focus)),
+                Effect::Toast => {
+                    let (key, undo, generation) = {
+                        let board = self.board.peek();
+                        let toast = &board.dashboard.toast;
+                        (toast.key, toast.undo, toast.generation)
+                    };
+                    if let Some(key) = key {
+                        let board = self.board;
+                        crate::toast::show(
+                            state,
+                            key,
+                            undo,
+                            Some(Box::new(move || {
+                                let mut board = board;
+                                board.write().toast_expired(generation);
+                            })),
+                        );
+                    }
+                }
+                Effect::OpenTab(tab) => {
+                    let tab = match tab {
+                        "recs" => TabId::Recs,
+                        "builds" => TabId::Builds,
+                        _ => TabId::Live,
+                    };
+                    state.switch_tab(tab);
+                }
+            }
+        }
+        self.queue_document(ops);
+    }
+
+    /// Queues the order and the edit mode when they moved, then `ops`.
+    fn queue_document(&self, focus: Vec<DomOp>) {
+        let (epoch, editing, order) = {
+            let board = self.board.peek();
+            (
+                board.dashboard.order_epoch,
+                board.dashboard.editing,
+                board.dashboard.ordered(),
+            )
+        };
+        let mut queued = Vec::new();
+        {
+            let mut applied = self.applied.borrow_mut();
+            if applied.0 != epoch {
+                applied.0 = epoch;
+                queued.push(DomOp::Order(order));
+            }
+            if applied.1 != editing {
+                applied.1 = editing;
+                queued.push(DomOp::EditMode(editing));
+            }
+        }
+        queued.extend(focus);
+        if !queued.is_empty() {
+            let mut ops = self.ops;
+            ops.write().extend(queued);
+        }
+    }
+
+    /// The board as the column components mounted it: no move is pending.
+    pub fn mounted_order(&self) {
+        let epoch = self.board.peek().dashboard.order_epoch;
+        self.applied.borrow_mut().0 = epoch;
+    }
+
+    // ---- the page's start and events -----------------------------------------------------
+
+    /// The start of the page once the storage snapshot is in: the Mayhem card
+    /// subscribes, the stored layout applies.
+    pub fn setup(&self, state: &AppState) {
+        self.call(state, |board, store, _, env| board.setup(store, env));
+    }
+
+    /// `updateGoldTarget(lastGold)` after a build was stored.
+    pub fn refresh_gold(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.refresh_gold(store, session, env);
+            Outcome::default()
+        });
+    }
+
+    /// The `live` event: the whole listener over the session and the board.
+    /// An identical snapshot writes the board and the store without waking
+    /// their readers; a snapshot that moves what the board paints, or a
+    /// storage write, publishes after those silent guards are gone.
+    pub fn live(&self, state: &AppState, payload: &Value) {
+        let inputs = Inputs::of(state, self);
+        let env = inputs.env();
+        // `write_silent` is the only guard that mutates without subscribing
+        // the readers. `peek` cannot write, and a second signal would split
+        // the board the overlay and the cards share. The session stores every
+        // snapshot, so it stays silent unless the banner or the draft board
+        // the readers paint actually moved.
+        #[allow(deprecated)]
+        let (event, session_changed) = {
+            let inputs = crate::live::draft::Inputs::of(state);
+            let draft_env = inputs.env();
+            let before = session_paint(&state.live.session.peek(), draft_env.lang);
+            let session = state.live.session;
+            let mut session = session.write_silent();
+            let board = self.board;
+            let mut board = board.write_silent();
+            let prefs = state.prefs();
+            let mut prefs = prefs.write_silent();
+            let event = live_event(
+                &mut session,
+                &mut board,
+                &mut prefs,
+                payload,
+                &draft_env,
+                &env,
+            );
+            let session_changed = session_paint(&session, draft_env.lang) != before;
+            (event, session_changed)
+        };
+        if event.board_changed {
+            let mut board = self.board;
+            let _ = board.write();
+        }
+        if !event.board.mutations.is_empty() {
+            // The overlay reads the store after this returns. A notifying
+            // write lands before that read, and before the write queue.
+            let mut prefs = state.prefs();
+            let _ = prefs.write();
+        }
+        if session_changed {
+            let mut session = state.live.session;
+            let _ = session.write();
+        }
+        self.carry_out(state, event.board);
+        if event.switched {
+            // The board caught the tab up already; the tab and the draft
+            // clock follow.
+            state.activate_tab(TabId::Live);
+            state.live.tick(state);
+        }
+        state.live.carry_out_outcome(state, event.draft);
+    }
+
+    /// What the session asked the board for inside one of its calls, and the
+    /// draft board's visibility after it.
+    pub fn after_draft(&self, state: &AppState, signals: &[LiveSignal]) {
+        if !signals.is_empty() {
+            let signals = signals.to_vec();
+            self.call(state, move |board, store, session, env| {
+                let mut out = Outcome::default();
+                board.apply_signals(&signals, store, session, env, &mut out);
+                out
+            });
+        }
+        let visible = {
+            let lang = state.lang_peek();
+            state.live.session.peek().view(lang).visible
+        };
+        if visible && !self.board.peek().empty_hidden {
+            let mut board = self.board;
+            board.write().sync_draft(true);
+        }
+    }
+
+    /// `augment-selection`: a snapshot of the backend's selection state.
+    pub fn selection(&self, state: &AppState, payload: &Value, transport_age_ms: f64) {
+        let payload = payload.clone();
+        self.call(state, move |board, store, session, env| {
+            board.selection_snapshot(store, session, env, &payload, transport_age_ms)
+        });
+        self.arm_selection_timer(state);
+    }
+
+    /// The selection's own timer: the evidence of the cards on screen runs
+    /// out at its deadline.
+    fn arm_selection_timer(&self, state: &AppState) {
+        let Some(due) = self.board.peek().selection_due() else {
+            return;
+        };
+        let generation = self.selection_timer.get() + 1;
+        self.selection_timer.set(generation);
+        let delay = (due - self.now_ms()).max(0.0) as u64;
+        #[cfg(not(test))]
+        {
+            let this = self.clone();
+            let state = state.clone();
+            spawn_forever(async move {
+                crate::image::sleep_ms(delay).await;
+                if this.selection_timer.get() == generation {
+                    this.call(&state, |board, store, session, env| {
+                        board.selection_expired(store, session, env)
+                    });
+                }
+            });
+        }
+        #[cfg(test)]
+        {
+            let _ = (state, delay);
+        }
+    }
+
+    /// The selection's timer fired (the component tests drive it).
+    pub fn selection_timer_fired(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.selection_expired(store, session, env)
+        });
+    }
+
+    /// The snapshot the selection asks for when it subscribes.
+    pub fn load_selection(&self, state: &AppState) {
+        #[cfg(not(test))]
+        {
+            let this = self.clone();
+            let state = state.clone();
+            spawn_forever(async move {
+                let started = this.now_ms();
+                let answer = this
+                    .backend
+                    .invoke(
+                        CommandName::GetAugmentSelectionSnapshot,
+                        serde_json::json!({}),
+                    )
+                    .await;
+                if let Ok(snapshot) = answer {
+                    let age = this.now_ms() - started;
+                    this.selection(&state, &snapshot, age);
+                }
+            });
+        }
+        #[cfg(test)]
+        {
+            let _ = state;
+            let _ = CommandName::GetAugmentSelectionSnapshot;
+        }
+    }
+
+    /// `augment-picks`, checked against the typed payload.
+    pub fn picks(&self, state: &AppState, payload: &str) {
+        let Ok(value) = serde_json::from_str::<Value>(payload) else {
+            return;
+        };
+        if let Err(error) = serde_json::from_value::<AugmentPicksPayload>(value.clone()) {
+            crate::state::log_info(&format!("augment-picks: {error}"));
+            return;
+        }
+        self.call(state, move |board, store, session, env| {
+            board.augment_picks(store, session, env, &value)
+        });
+    }
+
+    // ---- the page around the board ------------------------------------------------------
+
+    /// The Champions tab finished a recommendation (`renderRecommendations`,
+    /// `renderLivePanel(rec, champ)`).
+    pub fn browse_rendered(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.browse_rendered(store, session, env)
+        });
+    }
+
+    /// The Champions tab drew its synergies, or one of its element switches
+    /// or the mode changed (`applyElementVisibility`).
+    pub fn matchups_input_changed(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.matchups_input_changed(store, session, env)
+        });
+    }
+
+    /// The game's language changed (`locale`).
+    pub fn locale_changed(&self) {
+        let mut board = self.board;
+        board.write().locale_changed();
+    }
+
+    /// A tab switch (`switchTab`): the live tab catches up, another tab ends
+    /// the edit mode.
+    pub fn tab_switched(&self, state: &AppState, tab: TabId) {
+        if tab == TabId::Live {
+            self.call(state, |board, store, session, env| {
+                board.live_tab_shown(store, session, env)
+            });
+        } else {
+            self.call(state, |board, store, _, _| board.live_tab_left(store));
+        }
+    }
+
+    /// The document shows again with the live tab active.
+    pub fn document_shown(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.live_tab_shown(store, session, env)
+        });
+    }
+
+    /// `onI18nApply`.
+    pub fn language_changed(&self, state: &AppState) {
+        self.call(state, |board, store, session, env| {
+            board.language_changed(store, session, env)
+        });
+    }
+
+    // ---- the user's actions -------------------------------------------------------------
+
+    /// A control of a card or of the board.
+    pub fn act(&self, state: &AppState, action: CardAction) {
+        match action {
+            CardAction::Hide(id) => self.call(state, move |board, store, _, env| {
+                board.hide_card(store, env, id)
+            }),
+            CardAction::Move(id, dir) => self.call(state, move |board, store, _, _| {
+                board.move_card(store, id, dir)
+            }),
+            CardAction::Restore(id) => self.call(state, move |board, store, _, env| {
+                board.restore_card(store, env, &id)
+            }),
+            CardAction::Source(id) => self.call(state, move |board, store, session, env| {
+                board.choose_source(store, session, env, &id)
+            }),
+            CardAction::RunePage(index) => self.call(state, move |board, _, _, env| {
+                board.show_rune_page(env, index);
+                Outcome::default()
+            }),
+            CardAction::Skip => self.call(state, |board, store, session, env| {
+                board.next_skip(store, session, env)
+            }),
+            CardAction::Save => crate::champs::detail::actions::save_live_as_build(state),
+            CardAction::Overlay => {
+                state.set_pref(PrefKeys::SETTINGS_SUBTAB_V3, "overlay");
+                state.switch_tab(TabId::Settings);
+            }
+            CardAction::BrowseChampions => state.switch_tab(TabId::Recs),
+            CardAction::OpenBuilds => state.switch_tab(TabId::Builds),
+        }
+    }
+
+    /// The customize button of the topbar.
+    pub fn toggle_customize(&self, state: &AppState) {
+        self.call(state, |board, store, _, env| {
+            board.toggle_customize(store, env)
+        });
+    }
+
+    /// The drawer's close button.
+    pub fn close_drawer(&self, state: &AppState) {
+        self.call(state, |board, store, _, _| board.close_drawer(store));
+    }
+
+    /// Escape inside the drawer or anywhere else in the document.
+    pub fn escape(&self, state: &AppState, inside_drawer: bool) {
+        self.call(state, move |board, store, _, _| {
+            board.escape(store, inside_drawer)
+        });
+    }
+
+    /// The toast's undo button.
+    pub fn undo(&self, state: &AppState) {
+        self.call(state, |board, store, _, env| board.undo(store, env));
+    }
+
+    /// The reset button of the settings (`resetLayout`).
+    pub fn reset_layout(&self, state: &AppState) {
+        self.call(state, |board, store, _, env| board.reset_layout(store, env));
+    }
+
+    /// The drag of a card's handle.
+    pub fn drag_start(&self, id: &str, x: f64, y: f64) -> bool {
+        let mut board = self.board;
+        let started = board.write().drag_start(id, x, y);
+        started
+    }
+
+    pub fn drag_move(&self, x: f64, y: f64, rects: &std::collections::BTreeMap<String, Rect>) {
+        {
+            let mut board = self.board;
+            board.write().drag_move(x, y, rects);
+        }
+        self.queue_document(Vec::new());
+    }
+
+    pub fn drag_end(&self, state: &AppState) {
+        self.call(state, |board, store, _, _| board.drag_end(store));
+    }
+}
+
+/// The document script of a batch of document work.
+pub fn ops_script(ops: &[DomOp]) -> String {
+    let mut script = String::new();
+    for op in ops {
+        match op {
+            DomOp::Order(order) => {
+                let order = Value::from(order.clone());
+                script.push_str(&format!(
+                    r#"(() => {{
+  const board = document.getElementById("live-rec");
+  const left = board?.querySelector('[data-live-column="left"]');
+  const right = board?.querySelector('[data-live-column="right"]');
+  if (!left || !right) return;
+  {order}.forEach((id, index) => {{
+    const card = document.getElementById(id);
+    if (card) (index < {left_count} ? left : right).appendChild(card);
+  }});
+}})();
+"#,
+                    left_count = companion_core::layout::LIVE_LEFT_COUNT,
+                ));
+            }
+            DomOp::EditMode(on) => {
+                script.push_str(&format!(
+                    "document.body.classList.toggle(\"edit-mode\", {on});\n"
+                ));
+            }
+            DomOp::Focus(Focus::Remember) => {
+                script.push_str("window.__companionCustomizeFocus = document.activeElement;\n");
+            }
+            DomOp::Focus(Focus::CloseButton) => {
+                script.push_str("document.getElementById(\"close-drawer-btn\")?.focus();\n");
+            }
+            DomOp::Focus(Focus::Restore) => {
+                script.push_str(
+                    r#"(() => {
+  const last = window.__companionCustomizeFocus;
+  window.__companionCustomizeFocus = null;
+  const target = last && last !== document.body ? last : document.getElementById("customize-btn");
+  target?.focus();
+})();
+"#,
+                );
+            }
+            DomOp::Focus(Focus::Button) => {
+                script.push_str("document.getElementById(\"customize-btn\")?.focus();\n");
+            }
+        }
+    }
+    script
+}
+
+/// The board inside the live tab: the catalog it reads, the document work,
+/// the bridges of the drag and the keys, and the view.
+#[component]
+pub fn LiveBoardHost() -> Element {
+    let state = use_context::<AppState>();
+    let handle = state.board.clone();
+    // The item table the gold logic reads.
+    let db = crate::builds::use_item_db(&state);
+    {
+        let handle = handle.clone();
+        let state = state.clone();
+        use_effect(move || {
+            let db = db.read().clone();
+            handle.set_item_db(db.map(|shared| shared.0.clone()));
+            // The gold row reads the table installed above. A table that
+            // arrives after the live snapshot still has to price it.
+            handle.refresh_gold(&state);
+        });
+    }
+    // The selection's snapshot when it subscribes.
+    {
+        let state = state.clone();
+        let handle = handle.clone();
+        use_hook(move || handle.load_selection(&state));
+    }
+    // The document work after the render that shows its state.
+    {
+        let handle = handle.clone();
+        use_effect(move || {
+            let ops = handle.ops.read().clone();
+            if ops.is_empty() {
+                return;
+            }
+            let mut queued = handle.ops;
+            queued.write().clear();
+            let script = ops_script(&ops);
+            spawn(async move {
+                let _ = dioxus::document::eval(&script).await;
+            });
+        });
+    }
+    bridges::use_customize_bridge(&state);
+    // A language switch redraws what `onI18nApply` redraws; the first run is
+    // the mount.
+    {
+        let state = state.clone();
+        let lang = use_memo({
+            let state = state.clone();
+            move || state.lang()
+        });
+        let last = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
+        use_effect(move || {
+            let lang = lang();
+            if last
+                .replace(Some(lang))
+                .is_some_and(|previous| previous != lang)
+            {
+                state.board.language_changed(&state);
+            }
+        });
+    }
+    let lang = state.lang();
+    let board = handle.board.read().clone();
+    // The columns keep the order of the moment they mounted; later orders
+    // move the card nodes themselves.
+    let mounted = use_hook({
+        let handle = handle.clone();
+        let board = board.clone();
+        move || {
+            handle.mounted_order();
+            (
+                board.dashboard.left.clone(),
+                board.dashboard.right.clone(),
+                board.dashboard.mayhem_first,
+            )
+        }
+    });
+    let act = {
+        let state = state.clone();
+        Callback::new(move |action: CardAction| state.board.act(&state, action))
+    };
+    rsx! {
+        BoardView {
+            dashboard: board.dashboard.clone(),
+            panel: board.panel.clone(),
+            matchups: board.matchups.clone(),
+            next: board.next.clone(),
+            mayhem: board.mayhem.clone(),
+            hosts: board.hosts.clone(),
+            lang,
+            left: mounted.0.clone(),
+            right: mounted.1.clone(),
+            mayhem_first: mounted.2,
+            on_action: act,
+        }
+    }
+}

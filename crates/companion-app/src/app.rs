@@ -58,6 +58,9 @@ pub fn App() -> Element {
     state
         .live
         .set_log(use_context::<crate::settings::log::DiagLog>());
+    state
+        .board
+        .set_log(use_context::<crate::settings::log::DiagLog>());
     crate::onboarding::provide_gate();
 
     // Boot + event pump: one task, like storage.js boot() plus the listen
@@ -179,6 +182,10 @@ pub fn App() -> Element {
             crate::champs::mayhem_hub::DeepDiveDrawer {}
 
             Toast {}
+
+            // The customize drawer of the live board, beside the toast like
+            // in ui/index.html.
+            crate::live::customize::CustomizeDrawer {}
 
             // The splash lightbox of the collection is modal and covers the
             // window, like the element the old UI appends to <body>.

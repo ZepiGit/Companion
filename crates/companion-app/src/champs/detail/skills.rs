@@ -61,7 +61,7 @@ pub fn SkillsSection(lang: Lang) -> Element {
 }
 
 #[component]
-fn SkillGrid(skills: SkillsView) -> Element {
+pub fn SkillGrid(skills: SkillsView) -> Element {
     rsx! {
         div { class: "loadout-skill",
             div { class: "loadout-skill-prio", "aria-label": "{skills.prio_aria}",
