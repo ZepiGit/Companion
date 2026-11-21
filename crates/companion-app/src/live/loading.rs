@@ -6,24 +6,19 @@
 //! leave the accepted snapshot alone.
 
 use companion_core::overlay::loadscreen::FieldSwitches;
-use companion_core::shell::TabId;
-use companion_ipc::backend::Backend;
-use companion_ipc::{CommandName, LoadingPlayer, LoadingScreenSnapshot};
+use companion_ipc::{LoadingPlayer, LoadingScreenSnapshot};
 use dioxus::prelude::*;
-use serde_json::json;
 
 /// `#live-loading`. Hidden until a snapshot of this generation is accepted
 /// and the live switch is on. The list itself is the accepted snapshot.
 #[component]
 pub fn LoadingHost() -> Element {
     let state = use_context::<crate::state::AppState>();
-    let live_tab = *state.active_tab.read() == TabId::Live;
-    replay_once_on_open(&state, live_tab);
     let gate = state.loading.read();
     let switches = field_switches(&state);
     let live_on = state
         .overlay
-        .peek(|model| model.loadscreen.live_view().live_checked);
+        .read(|model| model.loadscreen.live_view().live_checked);
     let hidden = gate.snapshot().is_none() || !live_on;
     let players = gate
         .snapshot()
@@ -60,30 +55,10 @@ pub fn LoadingHost() -> Element {
     }
 }
 
-/// `LoadingView.init`: after the subscription, ask the backend to replay the
-/// runtime snapshot once. A later visit of the live tab does not ask again.
-/// A failed invoke leaves the list as it is.
-fn replay_once_on_open(state: &crate::state::AppState, live_tab: bool) {
-    let asked = use_hook(|| std::cell::Cell::new(false));
-    if !live_tab || asked.get() {
-        return;
-    }
-    asked.set(true);
-    let backend = state.backend();
-    use_effect(move || {
-        let backend = backend.clone();
-        spawn(async move {
-            let _ = backend
-                .invoke(CommandName::ReplayRuntimeSnapshot, json!({}))
-                .await;
-        });
-    });
-}
-
 /// `lsField_<field>`. A field is on unless its key holds the literal `"0"`.
 fn field_switches(state: &crate::state::AppState) -> FieldSwitches {
     let prefs = state.prefs();
-    let store = prefs.peek();
+    let store = prefs.read();
     FieldSwitches::from_lookup(|key| store.get(key))
 }
 
