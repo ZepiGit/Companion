@@ -1,5 +1,5 @@
 # 55 — Dioxus: Live-Tab, Live-Board und Customize-Drawer
-Status: claimed
+Status: resolved
 Blocked by: 54, 13
 Phase: P5
 Type: task
