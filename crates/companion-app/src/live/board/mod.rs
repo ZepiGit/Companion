@@ -18,7 +18,10 @@ use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::{DraftSession, LiveSignal};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
-use companion_core::live_board::{live_event, Effect, Env, Focus, LiveBoard, Outcome, Rect};
+use companion_core::champs_model::augment_source;
+use companion_core::live_board::{
+    live_event, Effect, Env, Focus, LiveAugment, LiveBoard, Outcome, PanelView, Rect,
+};
 use companion_core::prefs::{keys as PrefKeys, PrefStore};
 use companion_core::shell::{normalize_mode, TabId};
 #[cfg(not(test))]
@@ -147,9 +150,44 @@ pub struct LiveBoardHandle {
     applied: Rc<RefCell<(u64, bool)>>,
     /// Counts the selection timers: only the newest one fires.
     selection_timer: Rc<Cell<u64>>,
+    /// `liveAugmentSeq`: a late champion-tier answer of an older context is
+    /// dropped. The same counter the selection timer uses.
+    augment_seq: Rc<Cell<u64>>,
+    /// The last context key the champion-tier fetch was asked for.
+    augment_key: Rc<RefCell<String>>,
+    /// The champion-tier fetches the component tests record instead of sending.
+    #[cfg(test)]
+    pub augment_asks: Rc<RefCell<Vec<Value>>>,
     /// A clock the component tests set.
     #[cfg(test)]
     pub now_override: Rc<Cell<Option<f64>>>,
+}
+
+/// `renderLiveAugmentList`: the champion-mode rows, or the hidden list when
+/// the source does not prove the current context.
+fn settle_champion_tiers(panel: &mut PanelView, data: &Value, context: &Value, now: f64) {
+    let rows: Vec<LiveAugment> = data
+        .get("augments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry.get("name").and_then(Value::as_str).is_some_and(|name| !name.is_empty()))
+        .take(9)
+        .map(|entry| LiveAugment {
+            name: entry["name"].as_str().unwrap_or("").to_owned(),
+            tier: augment_source::tier_label(entry, data, context, now),
+            scope_key: if data["sourcePopulation"] == "champion-mode" {
+                "overlay.augments.championTierShort"
+            } else {
+                "overlay.augments.modeTierShort"
+            },
+        })
+        .collect();
+    let matches = augment_source::source_matches(data, context, now)
+        && data["sourcePopulation"] == "champion-mode"
+        && data.get("augments").is_some_and(Value::is_array);
+    panel.augments_hidden = !matches || rows.is_empty();
+    panel.augments = rows;
 }
 
 /// What a reader of the draft session paints. A tick that only stores the
@@ -182,6 +220,10 @@ impl LiveBoardHandle {
             log: Rc::new(Cell::new(None)),
             applied: Rc::new(RefCell::new((0, false))),
             selection_timer: Rc::new(Cell::new(0)),
+            augment_seq: Rc::new(Cell::new(0)),
+            augment_key: Rc::new(RefCell::new(String::new())),
+            #[cfg(test)]
+            augment_asks: Rc::new(RefCell::new(Vec::new())),
             #[cfg(test)]
             now_override: Rc::new(Cell::new(None)),
         }
@@ -370,6 +412,9 @@ impl LiveBoardHandle {
             let _ = session.write();
         }
         self.carry_out(state, event.board);
+        if session_changed {
+            self.ask_champion_tiers(state);
+        }
         if event.switched {
             // The board caught the tab up already; the tab and the draft
             // clock follow.
@@ -434,6 +479,84 @@ impl LiveBoardHandle {
         #[cfg(test)]
         {
             let _ = (state, delay);
+        }
+    }
+
+    /// The answer of one `fetch_champion_augment_tiers`. A newer context has
+    /// already moved `liveAugmentSeq`, so the late answer is dropped.
+    pub fn champion_tiers_arrived(&self, state: &AppState, seq: u64, data: &Value) {
+        if seq != self.augment_seq.get() {
+            return;
+        }
+        let context = match state.live.session.peek().effective_context() {
+            Some(context) => context,
+            None => return,
+        };
+        let key = format!("{}|{}", context.key(), context.game_patch);
+        if key != *self.augment_key.borrow() {
+            return;
+        }
+        let now = self.now_ms() / 1000.0;
+        let context_json = context.to_json();
+        let data = data.clone();
+        self.call(state, move |board, _, _, _| {
+            settle_champion_tiers(&mut board.panel, &data, &context_json, now);
+            Outcome::default()
+        });
+    }
+
+    /// `renderLiveAugments`: an Arena or Mayhem match with a champion asks
+    /// for the champion-mode population even when the live variant is unknown.
+    /// Anything else hides the list and invalidates the answer in flight.
+    fn ask_champion_tiers(&self, state: &AppState) {
+        let Some(context) = state.live.session.peek().effective_context() else {
+            return;
+        };
+        let champion = context.champion_id();
+        let mode = context.mode();
+        if !matches!(mode, "ARENA" | "MAYHEM") || champion.is_none_or(|id| id <= 0) {
+            self.augment_seq.set(self.augment_seq.get() + 1);
+            self.augment_key.borrow_mut().clear();
+            self.call(state, |board, _, _, _| {
+                board.panel.augments_hidden = true;
+                board.panel.augments.clear();
+                Outcome::default()
+            });
+            return;
+        }
+        let key = format!("{}|{}", context.key(), context.game_patch);
+        if key == *self.augment_key.borrow() {
+            return;
+        }
+        *self.augment_key.borrow_mut() = key;
+        let seq = self.augment_seq.get() + 1;
+        self.augment_seq.set(seq);
+        self.call(state, |board, _, _, _| {
+            board.panel.augments_hidden = true;
+            Outcome::default()
+        });
+        let args = serde_json::json!({
+            "championId": champion,
+            "mode": mode.to_lowercase(),
+            "modeVariant": context.game.mode_variant,
+        });
+        #[cfg(test)]
+        {
+            self.augment_asks.borrow_mut().push(args);
+        }
+        #[cfg(not(test))]
+        {
+            let this = self.clone();
+            let state = state.clone();
+            spawn_forever(async move {
+                let answer = this
+                    .backend
+                    .invoke(CommandName::FetchChampionAugmentTiers, args)
+                    .await;
+                if let Ok(data) = answer {
+                    this.champion_tiers_arrived(&state, seq, &data);
+                }
+            });
         }
     }
 

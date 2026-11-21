@@ -339,3 +339,88 @@ fn an_identical_snapshot_does_not_wake_a_board_reader() {
         "a painted gold change wakes the reader"
     );
 }
+
+fn mayhem(champion: i64, game: i64) -> Value {
+    json!({
+        "inGame": true,
+        "championId": champion,
+        "champion": "Ahri",
+        "gameMode": "ARAM",
+        "queueId": 3270,
+        "modeVariant": null,
+        "gamePatch": "16.20.1",
+        "gameId": game,
+        "gold": 0,
+        "items": [],
+    })
+}
+
+fn envelope(champion: i64, name: &str, tier: Option<&str>) -> Value {
+    json!({
+        "metadataSchema": 3,
+        "source": "blitz.gg",
+        "sourcePopulation": "champion-mode",
+        "mode": "mayhem",
+        "modeVariant": null,
+        "sourceVariant": null,
+        "championId": champion,
+        "scope": "champion-base-only",
+        "applicability": "base-only",
+        "sourcePatch": "16.20",
+        "sourceGeneratedAtUnixSeconds": 900,
+        "retrievedAtUnixSeconds": 1000,
+        "evaluatedAtUnixSeconds": 1000,
+        "ttlSeconds": 3600,
+        "sourceMaxAgeSeconds": 172800,
+        "dataVersion": "api-fixture-16.20",
+        "sourceUrl": format!("https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id={champion}"),
+        "status": "available",
+        "scale": ["S", "A", "B", "C", "D"],
+        "augments": [{ "id": 1038, "name": name, "tier": tier }],
+    })
+}
+
+#[test]
+fn an_unknown_variant_still_asks_for_the_champion_basis() {
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        let asks = state.board.augment_asks.borrow().clone();
+        assert_eq!(asks.len(), 1, "unknown variant must still request the champion-mode population");
+        assert_eq!(asks[0]["championId"], 103);
+        assert_eq!(asks[0]["mode"], "mayhem");
+        assert!(asks[0]["modeVariant"].is_null());
+        state.board.champion_tiers_arrived(&state, 1, &envelope(103, "From Beginning To End", Some("S")));
+        let panel = &state.board.board.peek().panel;
+        assert!(!panel.augments_hidden);
+        assert_eq!(panel.augments[0].tier, "S");
+        assert_eq!(panel.augments[0].name, "From Beginning To End");
+    });
+}
+
+#[test]
+fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        state.apply_event(event(EventName::Live, &mayhem(222, 43)));
+        assert_eq!(state.board.augment_asks.borrow().len(), 2);
+        state.board.champion_tiers_arrived(
+            &state,
+            2,
+            &envelope(222, "Current explicit unknown", None),
+        );
+        let panel = &state.board.board.peek().panel;
+        assert_eq!(panel.augments[0].tier, "–");
+        assert_eq!(panel.augments[0].name, "Current explicit unknown");
+        state.board.champion_tiers_arrived(
+            &state,
+            1,
+            &envelope(103, "From Beginning To End", Some("S")),
+        );
+        let panel = &state.board.board.peek().panel;
+        assert_eq!(panel.augments[0].tier, "–");
+        assert_eq!(panel.augments[0].name, "Current explicit unknown");
+        assert!(panel.augments.iter().all(|row| row.name != "From Beginning To End"));
+    });
+}
