@@ -83,7 +83,7 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
             }
             p { class: "settings-hint", "data-i18n": "settings.autoscaleHint", {text(lang, "settings.autoscaleHint").as_ref()} }
         }
-        div { id: "pet-settings-card", hidden: hidden_at(&hidden, 1),
+        div { id: "pet-settings-card", hidden: hidden_at(&hidden, 1), style: "position: relative; clear: both; margin-top: 16px",
             h2 { "data-i18n": "pet.title", {text(lang, "pet.title").as_ref()} }
             p { class: "settings-hint", "data-i18n": "pet.hint", {text(lang, "pet.hint").as_ref()} }
             label { class: "switch-row settings-control-block",
@@ -92,6 +92,7 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
                     id: "pet-on",
                     role: "switch",
                     checked: pet_on,
+                    style: "width: 30px; height: 24px",
                     onchange: move |event| store_pet(&pet_state, |settings| settings.on = event.checked()),
                 }
                 span { "data-i18n": "pet.on", {text(lang, "pet.on").as_ref()} }
@@ -103,13 +104,13 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
                 {freq_radio("often", &pet_settings.freq, lang)}
             }
             div { class: "toggle-grid",
-                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"))}
-                {pet_switch("e1", "pet.e1", pet_settings.e1, &text(lang, "pet.e1"))}
-                {pet_switch("e4", "pet.e4", pet_settings.e4, &text(lang, "pet.e4"))}
-                {pet_switch("e5", "pet.e5", pet_settings.e5, &text(lang, "pet.e5"))}
-                {pet_switch("e6", "pet.e6", pet_settings.e6, &text(lang, "pet.e6"))}
-                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, &text(lang, "pet.horizon"))}
-                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", &reduce_label(lang))}
+                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"), &pet_state)}
+                {pet_switch("e1", "pet.e1", pet_settings.e1, &text(lang, "pet.e1"), &pet_state)}
+                {pet_switch("e4", "pet.e4", pet_settings.e4, &text(lang, "pet.e4"), &pet_state)}
+                {pet_switch("e5", "pet.e5", pet_settings.e5, &text(lang, "pet.e5"), &pet_state)}
+                {pet_switch("e6", "pet.e6", pet_settings.e6, &text(lang, "pet.e6"), &pet_state)}
+                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, &text(lang, "pet.horizon"), &pet_state)}
+                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", &reduce_label(lang), &pet_state)}
             }
         }
     }
@@ -136,10 +137,38 @@ fn freq_radio(value: &'static str, current: &str, lang: companion_core::i18n::La
     }
 }
 
-fn pet_switch(key: &'static str, i18n: &'static str, checked: bool, label: &str) -> Element {
+fn pet_switch(
+    key: &'static str,
+    i18n: &'static str,
+    checked: bool,
+    label: &str,
+    state: &AppState,
+) -> Element {
+    let state = state.clone();
     rsx! {
         label { class: "switch-row",
-            input { r#type: "checkbox", id: "pet-{key}", role: "switch", checked: checked }
+            input {
+                r#type: "checkbox",
+                id: "pet-{key}",
+                role: "switch",
+                checked: checked,
+                style: "width: 30px; height: 24px",
+                // A toggle must not rebuild the pet. The hook reads the same
+                // store the switch writes, so grass and the open meal stay.
+                onchange: move |event| {
+                    let on = event.checked();
+                    store_pet(&state, |settings| match key {
+                        "bubbles" => settings.bubbles = on,
+                        "e1" => settings.e1 = on,
+                        "e4" => settings.e4 = on,
+                        "e5" => settings.e5 = on,
+                        "e6" => settings.e6 = on,
+                        "horizon" => settings.horizon = on,
+                        "reduce" => settings.reduce = if on { "on" } else { "off" }.to_owned(),
+                        _ => {}
+                    });
+                },
+            }
             span { "data-i18n": "{i18n}", "{label}" }
         }
     }

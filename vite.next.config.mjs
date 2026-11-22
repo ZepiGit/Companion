@@ -23,6 +23,9 @@ function previewOnlyRoutes() {
     ["/dev/preview-runtime.js", { files: ["fixtures.js", "mock-bootstrap.js"], type: "text/javascript; charset=utf-8" }],
     ["/dev-preview.html", { file: "dev-preview.html", type: "text/html; charset=utf-8" }],
     ["/favicon.ico", { type: "image/x-icon", empty: true }],
+    // pet-bond.spec.js seeds petBond_v1 by rewriting this response. The web
+    // build never executes it; the hook reads the store the rewrite filled.
+    ["/ui/pet.js", { type: "text/javascript; charset=utf-8", empty: true }],
   ]);
 
   return {

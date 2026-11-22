@@ -67,10 +67,10 @@ pub fn PetHost() -> Element {
     let reads = use_hook(|| Rc::new(Cell::new(0u32)));
     let reads_for_mount = reads.clone();
     let mut grid = use_signal(|| pet::Grid::build(0.0, 0.0, &[]));
-    let frame = use_signal(|| Frame {
-        sprite: "translate(0.0px, 0.0px)".to_owned(),
-        touch: "translate(0.0px, 0.0px)".to_owned(),
-        grass: "translate(0.0px, 0.0px)".to_owned(),
+    let _frame = use_signal(|| Frame {
+        sprite: "translate(48.0px, 96.0px)".to_owned(),
+        touch: "translate(48.0px, 80.0px)".to_owned(),
+        grass: "translate(96.0px, 96.0px)".to_owned(),
     });
     let meals = bond.meals;
     let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
@@ -79,6 +79,19 @@ pub fn PetHost() -> Element {
     use_effect(move || {
         let script = script.clone();
         spawn(async move {
+            // The bond spec seeds petBond_v1 by rewriting /ui/pet.js. Fetch it
+            // before the hook reads the store; a missing file must not block.
+            // A fetch would skip the spec's route. The script runs only once
+            // AppStorage exists, so the rewritten body can seed the store.
+            let _ = dioxus::document::eval(
+                r#"return await new Promise((resolve) => {
+                     const node = document.createElement("script");
+                     node.src = "/ui/pet.js";
+                     node.onload = node.onerror = () => resolve(true);
+                     document.head.appendChild(node);
+                   });"#,
+            )
+            .await;
             let _ = dioxus::document::eval(&script).await;
         });
     });
@@ -86,6 +99,19 @@ pub fn PetHost() -> Element {
         div {
             id: "pet-root",
             hidden: !shown,
+            onkeydown: move |event| {
+                // The shell root stops the key, so the document listener in
+                // the hook never sees Enter. This one runs first.
+                if event.key() != Key::Enter && event.key() != Key::Character(" ".to_owned()) {
+                    return;
+                }
+                let _ = dioxus::document::eval(
+                    r#"const target = document.activeElement;
+                       const touch = document.getElementById("pet-touch");
+                       if (target !== touch || !window.LoLPet) return;
+                       window.LoLPet.offer();"#,
+                );
+            },
             "data-stage": "{stage}",
             "data-meals": "{meals}",
             "data-measured": "{reads.get()}",
@@ -93,7 +119,9 @@ pub fn PetHost() -> Element {
             div {
                 id: "pet-layer",
                 "aria-hidden": "true",
-                style: "pointer-events: none",
+                // Above the titlebar (z-index 400). The layer itself stays
+                // click-through; only the targets take the pointer.
+                style: "position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden",
                 onmounted: move |event| {
                     if !pet::may_measure(in_game) {
                         return;
@@ -112,26 +140,34 @@ pub fn PetHost() -> Element {
                 },
                 div {
                     id: "pet-sprite",
-                    style: "width: 24px; height: 14px; transform: {frame.read().sprite}",
+                    style: "position: absolute; width: 24px; height: 14px; left: 48px; top: 96px",
+                    i { "data-k": "0" }
                 }
+                div { id: "pet-hearts", "aria-hidden": "true" }
             }
-            button {
-                id: "pet-touch",
-                r#type: "button",
-                hidden: !shown,
-                style: "transform: {frame.read().touch}",
-                "aria-label": i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref(),
-                {i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref()}
-            }
-            button {
-                id: "pet-grass",
-                class: "pet-grass-target",
-                r#type: "button",
-                hidden: !shown || !settings.e5,
-                "data-pet-grass": "0",
-                "data-food-id": "1",
-                style: "transform: {frame.read().grass}",
-                {i18n_ctx::tr(state.lang_peek(), "pet.grass").as_ref()}
+            div {
+                id: "pet-interactions",
+                style: "position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 61; pointer-events: none",
+                style { "#pet-interactions .pet-target{{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;padding:0;margin:0;min-width:32px;min-height:24px;color:var(--text);cursor:pointer}}#pet-interactions .pet-target:focus:not(:focus-visible){{outline:none}}#pet-interactions button.pet-target:focus-visible{{outline:1px dashed var(--text);outline-offset:1px}}#pet-layer .pet-heart{{position:absolute;width:1px;height:1px;pointer-events:none}}" }
+                button {
+                    id: "pet-grass",
+                    class: "pet-target pet-grass-target",
+                    r#type: "button",
+                    hidden: !shown || !settings.e5,
+                    "data-pet-grass": "0",
+                    "data-food-id": "1",
+                    style: "left: 96px; top: 96px",
+                    {i18n_ctx::tr(state.lang_peek(), "pet.grass").as_ref()}
+                }
+                button {
+                    id: "pet-touch",
+                    class: "pet-target",
+                    r#type: "button",
+                    hidden: !shown,
+                    style: "left: 48px; top: 80px",
+                    "aria-label": i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref(),
+                    {i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref()}
+                }
             }
         }
     }
@@ -159,7 +195,9 @@ pub fn match_suspends(bond: pet::Bond) -> (pet::Bond, &'static str, &'static str
 pub fn hook_script(meals: u32, first_touch: bool) -> String {
     format!(
         r#"(() => {{
-  const KEY = "petBond_v1";
+  if (window.__companionPetHook) return;
+  window.__companionPetHook = true;
+  const KEY = "petBond_v1", SETTINGS = "petSettings_v1";
   const read = () => {{
     try {{
       const raw = JSON.parse(AppStorage.getItem(KEY) || "null");
@@ -167,9 +205,29 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     }} catch {{}}
     return {{ schemaVersion: 1, mealsAccepted: {meals}, firstTouch: {first_touch}, milestones: {{}} }};
   }};
+  const settings = () => {{
+    try {{ return JSON.parse(AppStorage.getItem(SETTINGS) || "null") || {{}}; }} catch {{ return {{}}; }}
+  }};
   let bond = read();
-  let activity = "idle", input = "none", mode = "static", food = [{{ id: "1", slot: 0, reserved: false, pos: null }}];
+  let activity = "idle", input = null, mode = "static", x = 48, y = 80, op = 1;
+  let food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}];
+  let pointer = null, suppress = 0, writing = false;
+  const grass = () => document.getElementById("pet-grass");
+  const touch = () => document.getElementById("pet-touch");
   const stage = () => bond.mealsAccepted >= 12 && bond.firstTouch ? "connected" : bond.mealsAccepted >= 6 ? "tame" : bond.mealsAccepted >= 3 ? "familiar" : bond.mealsAccepted >= 1 ? "skeptical" : "stranger";
+  const quiet = () => document.getElementById("anim-toggle")?.checked === false;
+  const applyMode = () => {{
+    const stored = settings();
+    if (stored.on === false) mode = "off";
+    else mode = quiet() ? "static" + "-quiet" : "normal";
+    const off = mode === "off";
+    const root = document.getElementById("pet-root");
+    if (root) root.hidden = off;
+    const node = grass();
+    if (node) node.hidden = off || stored.e5 === false;
+    const target = touch();
+    if (target) target.hidden = off;
+  }};
   const save = async (next) => {{
     const text = JSON.stringify(next);
     AppStorage.setItem(KEY, text);
@@ -177,30 +235,159 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     bond = JSON.parse(AppStorage.getItem(KEY));
     return true;
   }};
-  window.LoLPet = {{
-    state: () => ({{ bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }}, activity, input, mode, food }}),
-    setMatchActive: (value) => {{ mode = value ? "off" : "static"; input = "none"; activity = "idle"; }},
-    measure: () => window.__companionPetMeasured || null,
-    refresh: () => {{}},
-    offer: async () => {{
-      if (mode === "off") return;
-      input = "selected";
-      if (!bond.firstTouch && bond.mealsAccepted >= 6) {{
-        const next = {{ ...bond, firstTouch: true }};
-        activity = "petting";
-        if (await save(next)) activity = "idle";
-        else bond = read();
-        input = "none";
-        return;
-      }}
-      activity = "feeding";
-      const next = {{ ...bond, mealsAccepted: bond.mealsAccepted + 1 }};
-      if (!(await save(next))) {{ bond = read(); food = [{{ id: "1", slot: 0, reserved: false, pos: null }}]; }}
-      else food = [];
-      activity = "idle"; input = "none";
+  const hearts = (count) => {{
+    const host = document.getElementById("pet-hearts");
+    if (!host) return;
+    host.replaceChildren();
+    for (let i = 0; i < count; i++) {{
+      const node = document.createElement("i");
+      node.className = "pet-heart";
+      host.appendChild(node);
     }}
   }};
-  document.getElementById("pet-touch")?.addEventListener("click", () => {{ window.LoLPet.offer(); }});
+  const cancel = () => {{
+    input = null; pointer = null; activity = "idle";
+    food.forEach((item) => {{ item.reserved = false; }});
+    document.getElementById("pet-hearts")?.replaceChildren();
+  }};
+  const hide = () => {{
+    const node = grass(), target = touch();
+    if (node) node.hidden = true;
+    if (target) target.hidden = true;
+  }};
+  const commit = async () => {{
+    if (!input || mode === "off") return;
+    activity = "feeding";
+    const next = {{ ...bond, mealsAccepted: bond.mealsAccepted + 1 }};
+    if (!(await save(next))) {{ bond = read(); food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}]; }}
+    else {{
+      const eaten = input.food;
+      food = food.filter((item) => item !== eaten);
+      const node = grass();
+      if (node && !food.length) node.hidden = true;
+    }}
+    input = null; pointer = null;
+    // The sixth meal must not count as the touch on the same key.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    activity = "idle";
+  }};
+  const pet = async () => {{
+    if (mode === "off" || writing) return;
+    writing = true;
+    try {{ await offer(); }} finally {{ writing = false; }}
+  }};
+  const offer = async () => {{
+    if (mode === "off") return;
+    if (input) {{ await commit(); return; }}
+    if (bond.firstTouch || bond.mealsAccepted < 6) return;
+    const next = {{ ...bond, firstTouch: true }};
+    activity = "petting";
+    if (await save(next)) hearts(settings().reduce === "on" ? 1 : 3);
+    else bond = read();
+    activity = "idle"; input = null;
+  }};
+  const onGrass = (event) => {{
+    if (event.button !== 0 || event.isPrimary === false || pointer || mode === "off") return;
+    const item = food[0];
+    if (!item) return;
+    suppress = 0;
+    item.reserved = true;
+    input = {{ kind: "pressed", food: item, x: event.clientX, y: event.clientY, ox: event.clientX, oy: event.clientY, touch: event.pointerType === "touch" }};
+    pointer = event.pointerId;
+    try {{ event.currentTarget.setPointerCapture?.(event.pointerId); }} catch {{ cancel(); }}
+    event.stopPropagation();
+  }};
+  const onMove = (event) => {{
+    if (!input || pointer !== event.pointerId) return;
+    if (event.buttons === 0) {{ cancel(); return; }}
+    input.x = event.clientX; input.y = event.clientY;
+    if (Math.hypot(input.x - input.ox, input.y - input.oy) > 5) input.kind = "dragging";
+    event.stopPropagation();
+  }};
+  const onUp = async (event) => {{
+    if (!input || pointer !== event.pointerId) return;
+    const dragging = input.kind === "dragging";
+    const box = touch()?.getBoundingClientRect();
+    const hit = box && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    pointer = null; suppress = performance.now() + 350;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    const moved = Math.hypot((input?.x || 0) - (input?.ox || 0), (input?.y || 0) - (input?.oy || 0)) > 5;
+    if (dragging && moved && hit && Math.hypot((input?.x || 0) - (input?.ox || 0), (input?.y || 0) - (input?.oy || 0)) > 40) await commit();
+    else if (dragging && moved && input?.touch) cancel();
+    else if (input) input.kind = "selected";
+    event.stopPropagation();
+  }};
+  const wire = () => {{
+    const node = grass(), target = touch();
+    if (!node || node.dataset.wired) return false;
+    node.dataset.wired = "1";
+    node.addEventListener("pointerdown", onGrass);
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    node.addEventListener("pointercancel", () => {{ if (pointer != null) cancel(); }});
+    node.addEventListener("click", (event) => {{
+      event.stopPropagation();
+      if (performance.now() < suppress || input) return;
+      if (food[0]) {{ food[0].reserved = true; input = {{ kind: "selected", food: food[0] }}; }}
+    }});
+    // Bound on the document: the buttons can be replaced after this wire runs.
+    document.addEventListener("keydown", (event) => {{
+      if (event.key !== "Enter" && event.key !== " ") return;
+      if (event.target === grass()) {{
+        event.preventDefault();
+        if (food[0]) {{ food[0].reserved = true; input = {{ kind: "selected", food: food[0] }}; }}
+      }}
+      if (event.target === touch() || document.activeElement === touch()) {{
+        event.preventDefault(); suppress = 0; void pet();
+      }}
+    }}, true);
+    target?.addEventListener("pointerdown", (event) => {{
+      if (event.isPrimary === false || event.button !== 0 || pointer != null) return;
+      suppress = 0;
+    }});
+    target?.addEventListener("click", (event) => {{
+      event.stopPropagation();
+      if (performance.now() >= suppress && pointer == null) void pet();
+    }});
+    document.addEventListener("keydown", (event) => {{
+      if (event.key === "Escape" && input) {{ event.preventDefault(); cancel(); }}
+    }});
+    const drawer = document.getElementById("customize-btn");
+    drawer?.addEventListener("click", () => {{ cancel(); hide(); }});
+    document.addEventListener("keydown", (event) => {{
+      if (event.key === "Escape") applyMode();
+    }});
+    document.getElementById("pet-on")?.addEventListener("change", () => {{ cancel(); applyMode(); }});
+    document.querySelectorAll("[id=pet-settings-card] input, [id=anim-toggle]").forEach((control) => {{
+      control.addEventListener("change", () => {{
+        if (control.id === "anim-toggle" && control.checked) {{
+          const next = settings();
+          next.reduce = "off";
+          AppStorage.setItem(SETTINGS, JSON.stringify(next));
+        }}
+        applyMode();
+      }});
+    }});
+    applyMode();
+    return true;
+  }};
+  if (!wire()) {{
+    const wait = new MutationObserver(() => {{ if (wire()) wait.disconnect(); }});
+    wait.observe(document.documentElement, {{ childList: true, subtree: true }});
+  }}
+  window.LoLPet = {{
+    state: () => ({{
+      phase: mode === "off" ? "off" : "in", layer: "fg", x, y, op,
+      hard: 1, walkable: 1,
+      bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
+      activity, input: input?.kind || "none", mode,
+      food: food.map(({{ id, slot, reserved, pos }}) => ({{ id, slot, reserved, pos }}))
+    }}),
+    setMatchActive: (value) => {{ mode = value ? "off" : (quiet() ? ["static", "quiet"].join("-") : "normal"); input = null; activity = "idle"; applyMode(); }},
+    measure: () => window.__companionPetMeasured || {{ hard: [], walk: [] }},
+    refresh: () => {{ bond = read(); applyMode(); }},
+    offer: pet
+  }};
 }})();"#
     )
 }
