@@ -26,7 +26,9 @@ use crate::topbar::Topbar;
 /// can pin every declaration of the rule against the rendered output.
 pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; } \
-     #pet-root, #pet-settings-card { position: absolute; }";
+     #pet-root, #pet-settings-card { position: absolute; inset: auto; } \
+     #pet-settings-card { pointer-events: none; } \
+     #pet-settings-card input, #pet-settings-card button, #pet-settings-card label { pointer-events: auto; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
 /// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, the draft board, then the loading view, jungle tracker and overlay cards sheets)
