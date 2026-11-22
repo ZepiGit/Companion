@@ -2,6 +2,8 @@
 
 const CELL: f64 = 4.0;
 const HARD_M: f64 = 2.0;
+const SOFT_M: f64 = 6.0;
+const QUIET_M: f64 = 12.0;
 
 /// One obstacle rectangle in page pixels.
 #[derive(Clone, Copy)]
@@ -18,6 +20,7 @@ pub struct Grid {
     pub gh: usize,
     pub walk: Vec<u8>,
     pub cost: Vec<u8>,
+    pub quiet: Vec<usize>,
 }
 
 impl Grid {
@@ -37,7 +40,9 @@ impl Grid {
             }
         }
         let mut walk = vec![0u8; gw * gh];
-        let cost = vec![1u8; gw * gh];
+        let mut cost = vec![0u8; gw * gh];
+        let mut quiet = Vec::new();
+        let sat = sums(&blocked, gw, gh);
         for cy in 0..gh {
             for cx in 0..gw {
                 let ax = cx as f64 * CELL + 2.0;
@@ -45,37 +50,94 @@ impl Grid {
                 if ax - 12.0 < 0.0 || ax + 12.0 > width || ay - 14.0 < 0.0 {
                     continue;
                 }
-                if hits(
-                    &blocked,
+                if area(
+                    &sat,
                     gw,
                     gh,
                     ax - 12.0 - HARD_M,
                     ay - 14.0 - HARD_M,
                     24.0 + 2.0 * HARD_M,
                     14.0 + HARD_M + 1.0,
-                ) {
+                ) > 0
+                {
                     continue;
                 }
-                walk[cy * gw + cx] = 1;
+                let i = cy * gw + cx;
+                walk[i] = 1;
+                let soft = area(
+                    &sat,
+                    gw,
+                    gh,
+                    ax - 12.0 - SOFT_M,
+                    ay - 14.0 - SOFT_M,
+                    24.0 + 2.0 * SOFT_M,
+                    14.0 + 2.0 * SOFT_M,
+                ) > 0;
+                cost[i] = if soft { 3 } else { 1 };
+                if !soft
+                    && area(
+                        &sat,
+                        gw,
+                        gh,
+                        ax - 12.0 - QUIET_M,
+                        ay - 14.0 - QUIET_M,
+                        24.0 + 2.0 * QUIET_M,
+                        14.0 + 2.0 * QUIET_M,
+                    ) == 0
+                {
+                    quiet.push(i);
+                }
             }
         }
-        Self { gw, gh, walk, cost }
+        Self {
+            gw,
+            gh,
+            walk,
+            cost,
+            quiet,
+        }
     }
 }
 
-fn hits(blocked: &[u8], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> bool {
+fn sums(blocked: &[u8], gw: usize, gh: usize) -> Vec<i32> {
+    let sw = gw + 1;
+    let mut sat = vec![0i32; sw * (gh + 1)];
+    for row in 1..=gh {
+        let mut running = 0;
+        for col in 1..=gw {
+            running += blocked[(row - 1) * gw + (col - 1)] as i32;
+            sat[row * sw + col] = sat[(row - 1) * sw + col] + running;
+        }
+    }
+    sat
+}
+
+fn area(sat: &[i32], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> i32 {
+    let sw = gw + 1;
     let x0 = (x / CELL).floor().max(0.0) as usize;
     let y0 = (y / CELL).floor().max(0.0) as usize;
     let x1 = ((x + w) / CELL).ceil().min(gw as f64) as usize;
     let y1 = ((y + h) / CELL).ceil().min(gh as f64) as usize;
-    for row in y0..y1 {
-        for col in x0..x1 {
-            if blocked[row * gw + col] == 1 {
-                return true;
-            }
-        }
+    if x1 <= x0 || y1 <= y0 {
+        return 0;
     }
-    false
+    sat[y1 * sw + x1] - sat[y0 * sw + x1] - sat[y1 * sw + x0] + sat[y0 * sw + x0]
+}
+
+/// Whether a match may measure. The page hitch comes from reading layout
+/// while a game is running, so the caller must not ask for rectangles then.
+pub fn may_measure(in_game: bool) -> bool {
+    !in_game
+}
+
+/// The obstacles a measure pass hands to the grid. Empty while a match runs,
+/// so the caller has nothing to read.
+pub fn obstacles_from_measure(in_game: bool, rects: &[Rect]) -> Vec<Rect> {
+    if !may_measure(in_game) {
+        Vec::new()
+    } else {
+        rects.to_vec()
+    }
 }
 
 /// Eight-neighbour A*. A diagonal step needs both orthogonal cells free.
@@ -164,6 +226,61 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     Some(path)
 }
 
+/// `petSettings_v1`. Missing keys keep the defaults from `pet.js`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub on: bool,
+    pub freq: String,
+    pub bubbles: bool,
+    pub e1: bool,
+    pub e4: bool,
+    pub e5: bool,
+    pub e6: bool,
+    pub horizon: bool,
+    pub reduce: String,
+}
+
+impl Settings {
+    pub fn read(raw: Option<&str>) -> Self {
+        let mut settings = Self {
+            on: true,
+            freq: "normal".to_owned(),
+            bubbles: true,
+            e1: true,
+            e4: true,
+            e5: true,
+            e6: true,
+            horizon: true,
+            reduce: "auto".to_owned(),
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw.unwrap_or("{}")) else {
+            return settings;
+        };
+        if let Some(flag) = value.get("on").and_then(serde_json::Value::as_bool) {
+            settings.on = flag;
+        }
+        if let Some(freq) = value.get("freq").and_then(serde_json::Value::as_str) {
+            settings.freq = freq.to_owned();
+        }
+        for (key, slot) in [
+            ("bubbles", &mut settings.bubbles),
+            ("e1", &mut settings.e1),
+            ("e4", &mut settings.e4),
+            ("e5", &mut settings.e5),
+            ("e6", &mut settings.e6),
+            ("horizon", &mut settings.horizon),
+        ] {
+            if let Some(flag) = value.get(key).and_then(serde_json::Value::as_bool) {
+                *slot = flag;
+            }
+        }
+        if let Some(reduce) = value.get("reduce").and_then(serde_json::Value::as_str) {
+            settings.reduce = reduce.to_owned();
+        }
+        settings
+    }
+}
+
 /// `petBond_v1`. An unknown or broken record stays as stored and is not writable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bond {
@@ -174,7 +291,11 @@ pub struct Bond {
 
 impl Bond {
     pub fn fresh() -> Self {
-        Self { meals: 0, first_touch: false, writable: true }
+        Self {
+            meals: 0,
+            first_touch: false,
+            writable: true,
+        }
     }
 
     /// Schema 1, a safe meal count, a boolean touch, and an object of booleans.
@@ -183,20 +304,33 @@ impl Bond {
             return Self::fresh();
         };
         let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
-            return Self { writable: false, ..Self::fresh() };
+            return Self {
+                writable: false,
+                ..Self::fresh()
+            };
         };
-        let meals = value.get("mealsAccepted").and_then(serde_json::Value::as_u64);
+        let meals = value
+            .get("mealsAccepted")
+            .and_then(serde_json::Value::as_u64);
         let touch = value.get("firstTouch").and_then(serde_json::Value::as_bool);
-        let milestones = value.get("milestones").and_then(serde_json::Value::as_object);
-        let schema = value.get("schemaVersion").and_then(serde_json::Value::as_u64);
-        let milestones_ok = milestones.is_some_and(|map| map.values().all(serde_json::Value::is_boolean));
+        let milestones = value
+            .get("milestones")
+            .and_then(serde_json::Value::as_object);
+        let schema = value
+            .get("schemaVersion")
+            .and_then(serde_json::Value::as_u64);
+        let milestones_ok =
+            milestones.is_some_and(|map| map.values().all(serde_json::Value::is_boolean));
         match (schema, meals, touch, milestones_ok) {
             (Some(1), Some(meals), Some(first_touch), true) if meals <= u32::MAX as u64 => Self {
                 meals: meals as u32,
                 first_touch,
                 writable: true,
             },
-            _ => Self { writable: false, ..Self::fresh() },
+            _ => Self {
+                writable: false,
+                ..Self::fresh()
+            },
         }
     }
 
@@ -205,7 +339,182 @@ impl Bond {
         if !self.writable || !stored {
             return self;
         }
-        Self { meals: self.meals.saturating_add(1), ..self }
+        Self {
+            meals: self.meals.saturating_add(1),
+            ..self
+        }
+    }
+
+    /// The first touch waits for six meals and for its own write.
+    pub fn accept_touch(self, stored: bool) -> Self {
+        if !self.writable || !stored || self.meals < 6 || self.first_touch {
+            return self;
+        }
+        Self {
+            first_touch: true,
+            ..self
+        }
+    }
+
+    /// `petBond_v1` as `pet.js` stores it.
+    pub fn store(&self) -> String {
+        format!(
+            r#"{{"schemaVersion":1,"mealsAccepted":{},"firstTouch":{},"milestones":{{}}}}"#,
+            self.meals, self.first_touch
+        )
+    }
+}
+
+/// How long the pet stays off so the presence share meets the frequency.
+/// Below 30 s of budget the base stands; after that it corrects toward the target.
+pub fn off_duration(freq: &str, in_target: f64, vis: f64, behind: f64, off: f64) -> f64 {
+    let target = match freq {
+        "rare" => 0.45,
+        "often" => 0.8,
+        _ => 0.65,
+    };
+    let total = vis + behind + off;
+    let base = in_target * (1.0 - target) / target;
+    if total < 30.0 {
+        return base;
+    }
+    let present = (vis + behind) / total;
+    (base * (1.0 + (present - target) * 3.0)).max(3.0)
+}
+
+/// The bite lands sooner once the pet knows the hand.
+pub fn bite_delay(meals: u32) -> f64 {
+    if meals >= 6 {
+        0.45
+    } else if meals >= 3 {
+        0.65
+    } else if meals >= 1 {
+        0.8
+    } else {
+        0.95
+    }
+}
+
+const FEED_COOLDOWN: f64 = 30.0;
+const TOUCH_COOLDOWN: f64 = 2.0;
+
+/// What the hand is doing. A match drops an open offer and keeps the bond.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hand {
+    Empty,
+    Holding,
+    Feeding { elapsed: f64, committed: bool },
+}
+
+/// One step of the feed and touch machine. `stored` says whether the previous
+/// write stayed; this function never reads a clock or a store itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub hand: Hand,
+    pub meals: u32,
+    pub first_touch: bool,
+    pub activity: &'static str,
+    pub wrote: bool,
+    pub notice: Option<&'static str>,
+}
+
+/// A meal counts only after `stored`. The first touch waits for six meals and
+/// for its own write. A match cancels an open feeding without touching the bond.
+pub fn relate(
+    bond: &Bond,
+    hand: Hand,
+    now: f64,
+    last_meal: f64,
+    last_touch: f64,
+    stored: bool,
+    action: &str,
+) -> Step {
+    let mut meals = bond.meals;
+    let mut first_touch = bond.first_touch;
+    let mut hand = hand;
+    let mut wrote = false;
+    let mut notice = None;
+    let mut activity = "idle";
+    if !stored {
+        if let Hand::Feeding {
+            committed: true, ..
+        } = hand
+        {
+            meals = meals.saturating_sub(1);
+            hand = Hand::Holding;
+            notice = Some("pet.storageError");
+        }
+    }
+    match action {
+        "match" => hand = Hand::Empty,
+        "select" => hand = Hand::Holding,
+        "offer" if !bond.writable => {
+            hand = Hand::Empty;
+            notice = Some("pet.invalidBond");
+        }
+        "offer" if !matches!(hand, Hand::Holding) || now - last_meal < FEED_COOLDOWN => {
+            if matches!(hand, Hand::Holding) {
+                hand = Hand::Empty;
+                notice = Some("pet.full");
+            }
+        }
+        "offer" => {
+            hand = Hand::Feeding {
+                elapsed: 0.0,
+                committed: false,
+            };
+            activity = "feeding";
+        }
+        "tick" => {
+            if let Hand::Feeding {
+                elapsed,
+                committed: false,
+            } = hand
+            {
+                let elapsed = elapsed + now;
+                activity = "feeding";
+                if elapsed >= bite_delay(meals) && bond.writable {
+                    meals = meals.saturating_add(1);
+                    wrote = true;
+                    hand = Hand::Feeding {
+                        elapsed,
+                        committed: true,
+                    };
+                    notice = Some(if meals == 6 {
+                        "pet.invite"
+                    } else {
+                        "pet.accepted"
+                    });
+                } else {
+                    hand = Hand::Feeding {
+                        elapsed,
+                        committed: false,
+                    };
+                }
+            }
+        }
+        "touch" if meals < 6 => {
+            activity = "shy";
+            notice = Some("pet.shy");
+        }
+        "touch" if !bond.writable => notice = Some("pet.invalidBond"),
+        "touch" if now - last_touch < TOUCH_COOLDOWN => {}
+        "touch" if !first_touch => {
+            first_touch = true;
+            wrote = true;
+            activity = "petting";
+            notice = Some("pet.petted");
+        }
+        "touch" => activity = "petting",
+        _ => {}
+    }
+    Step {
+        hand,
+        meals,
+        first_touch,
+        activity,
+        wrote,
+        notice,
     }
 }
 
@@ -271,6 +580,7 @@ mod tests {
         assert_eq!(bond.accept_meal(true).meals, 4);
     }
 
+    #[test]
     fn meals_and_the_first_touch_decide_the_stage() {
         assert_eq!(bond_stage(0, false), "stranger");
         assert_eq!(bond_stage(1, false), "skeptical");

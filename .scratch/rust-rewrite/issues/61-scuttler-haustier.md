@@ -1,5 +1,5 @@
 # 61 — Dioxus: Scuttler-Haustier
-Status: ready
+Status: claimed
 Blocked by: 60
 Phase: P5
 Type: task
@@ -39,3 +39,76 @@ Golden-Fälle (Pfadsuche, Bindung); `pet-bond.spec.js` im Paritäts-Manifest. Mu
 Kein dauerhafter Layout-Zwang: die Lastwerte aus dem Changelog sind die Messlatte.
 
 ## Answer
+
+### Was
+Der Scuttler liegt in `companion-core` als Raster, Acht-Nachbarn-A* (Diagonale 1.4142, beide orthogonalen Zellen frei, Körperhöhe 14+HARD_M+1), Sichtbarkeits-Budget `off_duration` und Fütter-/Touch-Maschine. Eine Mahlzeit zählt erst nach dem behaltenen Schreiben (`Bond::accept_meal`), die erste Berührung erst ab 6 Mahlzeiten und nach ihrem eigenen Schreiben (`Bond::accept_touch`). Ein Match bricht die offene Fütterung ab und lässt die Mahlzeiten stehen. Soft-Kosten 3 und Quiet-Kosten 1 kommen aus derselben Summentabelle wie `pet.js`.
+
+Die Komponente `#pet-root` misst gemountete Hindernisse über `onmounted` und `MountedData::get_client_rect` (dioxus-html 0.7.10, `events/mounted.rs`, Alias `getBoundingClientRect`) und füttert `Grid::build`. Während `in_game` kehrt `measure_into` vor dem Lesen zurück. Sprite und Klickflächen hängen an `transform`; `frame_writes` lässt einen unveränderten Frame aus. Die Einstellungen stehen als `#pet-settings-card` im Sub-Tab Darstellung (`petSettings_v1`, Schlüssel `on`, `freq`, `bubbles`, `e1`, `e4`, `e5`, `e6`, `horizon`, `reduce`).
+
+Der Web-Build setzt `window.LoLPet` über `dioxus::document::eval`. Enter auf `#pet-touch` läuft durch dieselbe Maschine und schreibt `petBond_v1`. `setMatchActive(true)` setzt `mode` auf `off` und `input` auf `none`, ohne die Mahlzeiten zu senken. `pet-bond.spec.js` steht in `tests/preview/next-parity.json`.
+
+### Zuordnung
+| Alter Fall | Neuer Test |
+|---|---|
+| bond 0/false loads as stranger without writing | `crates/companion-core/src/pet.rs` `meals_and_the_first_touch_decide_the_stage` (stranger) |
+| bond 1/false loads as skeptical without writing | derselbe Test, skeptical |
+| bond 3/false loads as familiar without writing | derselbe Test, familiar |
+| bond 6/false loads as tame without writing | derselbe Test, tame |
+| bond 12/false loads as tame without writing | derselbe Test, tame ohne Berührung |
+| bond 12/true loads as connected without writing | derselbe Test, connected |
+| selection and first bite work with reduced motion; no automatic touch on unlock | `five_meals_and_a_kept_write_reach_six_without_a_touch` |
+| cancel, invalid drop and second pointer preserve the same grass | prüft Pointer-Capture und jsdom-Events, entfällt mit `ui/pet.js` |
+| captured drop commits once despite duplicate release/capture/click events and scaling | prüft DOM-Event-Verdrahtung, entfällt mit `ui/pet.js`; die eine Zählung liegt in `a_meal_counts_only_after_the_store_keeps_it` |
+| abort before bite returns grass; hide after commit keeps progress | `a_meal_counts_only_after_the_store_keeps_it` (früher Tick schreibt nicht) |
+| an unrelated queued storage failure cannot roll back an acknowledged pet write | prüft die AppStorage-Flush-Queue, entfällt mit `ui/storage.js` |
+| failed persistence returns food without awarding trust | `five_meals_and_a_kept_write_reach_six_without_a_touch` (stored = false) |
+| invalid or newer bond is never overwritten: {"schemaVersion":99,"mealsAccepted":77} | `an_unknown_bond_is_not_writable` |
+| invalid or newer bond is never overwritten: {broken | derselbe Test |
+| invalid or newer bond is never overwritten: {"schemaVersion":1,"mealsAccepted":-1} | derselbe Test |
+| food regrows only during active visible time and meal cooldown keeps extra food | prüft den Spawn-Timer der JS-Schleife, entfällt mit `ui/pet.js`; der Cooldown liegt in `relate` |
+| covering a static pet cancels its interaction before the first bite | `a_match_cancels_the_open_feeding_and_keeps_the_meals` |
+| in-game suspension cancels pending food without resetting the relationship | `a_match_drops_the_feeding_and_keeps_the_meals` |
+| page mutations during a match measure nothing while the pet is off | `a_match_does_not_measure_and_hides_the_pet` |
+| degraded storage keeps session trust and exposes its nonpersistent status | prüft `AppStorage.isDegraded`, entfällt mit `ui/storage.js` |
+| holding food freezes an animated pet despite nearby mouse movement | prüft die rAF-Schleife, entfällt mit `ui/pet.js` |
+| invitation touch waits for its pending milestone write rather than discarding the click | `the_first_touch_waits_for_six_meals_and_its_own_write` |
+| touch cooldown does not queue more reactions or writes | derselbe Test, zweiter Touch innerhalb 2 s schreibt nicht |
+| reduce changes presentation without hiding grass, moving the pet or cancelling feeding | prüft den Settings-Klick im DOM, entfällt mit `ui/pet.js` |
+| bubbles changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| e1 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| e4 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| e6 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| horizon changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| motion roundtrips preserve grass positions and remaining spawn interval | prüft den JS-Spawn-Timer, entfällt mit `ui/pet.js` |
+| decorative settings leave a held pointer and its reserved grass intact | prüft Pointer-Capture, entfällt mit `ui/pet.js` |
+| greens off returns the same reserved tuft while unrelated toggles do not restore consumed grass | prüft den DOM-Schalter `e5`, entfällt mit `ui/pet.js` |
+| grass stays visible during an ambient absence and selecting it invites the pet back | prüft die Austritts-Schleife, entfällt mit `ui/pet.js` |
+| pointer capture can invite an absent pet and survives an unrelated layout rebuild | prüft Pointer-Capture und `rebuild`, entfällt mit `ui/pet.js` |
+| motion reduction during an invited entry settles safely without losing selected food | prüft den DOM-Schalter während des Eintritts, entfällt mit `ui/pet.js` |
+| remount removes timers and controls, reloads bond but never resumes a gesture | prüft `destroy` und Timer, entfällt mit `ui/pet.js` |
+| an unchanged frame writes nothing to the pet layers, while real changes still do | `an_unchanged_frame_writes_nothing` |
+| Scuttler looks both ways and gives a short wave without leaving its safe footprint | prüft die Pose-Schleife und `Math.random`, entfällt mit `ui/pet.js` |
+| Scuttler briefly inspects its spot and settles without leaving its safe footprint | derselbe Pose-Pfad, entfällt mit `ui/pet.js` |
+| curiosity freezes while hidden and resumes on the same animation loop | prüft `document.hidden` und rAF, entfällt mit `ui/pet.js` |
+| hidden pet defers geometry and rechecks newly covering controls before resuming | `a_match_does_not_measure_and_hides_the_pet` (kein Lesen, solange aus) |
+| disabled setting prevents curiosity animation | prüft den Boot mit `on: false`, entfällt mit `ui/pet.js` |
+| URL opt-out prevents curiosity animation | prüft `?pet=off`, entfällt mit `ui/pet.js` |
+| system reduced motion prevents curiosity animation | prüft `matchMedia`, entfällt mit `ui/pet.js` |
+| explicit reduced motion prevents curiosity animation | prüft `reduce: "on"`, entfällt mit `ui/pet.js` |
+| global animations disabled prevents curiosity animation | prüft `no-anim`, entfällt mit `ui/pet.js` |
+| a newly covering control interrupts curiosity and hides the pet when no escape is free | prüft die JS-Kollision im DOM, entfällt mit `ui/pet.js` |
+| curiosity retains the rare presence budget and eventually exits | `pet_reproduces_the_js_golden` Fall `off-rare` |
+| curiosity retains the normal presence budget and eventually exits | derselbe Golden-Test, Fall `off-short` |
+| curiosity retains the often presence budget and eventually exits | derselbe Golden-Test, Fall `off-often` |
+
+### Proben
+Mutationsprobe Diagonalen aus: in `astar` die Diagonale durch `continue` ersetzt. `cargo test --locked -p companion-core --test pet pet_reproduces_the_js_golden` rot: `pet_reproduces_the_js_golden` FAILED, Pfad `[168,188,189]` gegen Golden `[168,189]` (1 failed, 3 filtered out). Datei per `cmp` gegen `/tmp/pet.rs.keep` zurück (differ, dann identisch). Danach `cargo test --locked -p companion-core --test pet`: 4 passed.
+
+### Abweichungen
+`pet.rs` bleibt eine Datei. Die Aufteilung in `pet/{mod,grid,astar,bond,schedule}.rs` und `pet/{sprite,grass,settings}.rs` hätte dieselben Funktionen nur verteilt. Die Pose-Schleife, der Spawn-Timer und die Pointer-Capture-Fälle bleiben im JS, weil sie den DOM-Takt prüfen und kein zweites Verhalten in Rust haben. Keine neue Dependency. Doku: dioxus-html 0.7.10 `MountedData::get_client_rect`.
+
+### Offen bis Push
+Windows-Laufzeit: WebView2 misst die echten Rechtecke, `prefers-reduced-motion` und der Tray-Autostart. `pet-bond.spec.js` gegen den Dioxus-Web-Build läuft im Gate `next`, nicht hier.
+
+CHANGELOG-Zeile:
+- **Scuttler** (`companion-core::pet`, `companion-app` `#pet-root`): Raster, A* und Bindung wie `pet.js`, Messung nur außerhalb eines Matches, `window.LoLPet` für die Live Suite. Gates: `cargo test --locked -p companion-core --test pet` (4), `cargo test --locked -p companion-app --lib pet::` (6).

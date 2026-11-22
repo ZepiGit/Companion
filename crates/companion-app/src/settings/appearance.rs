@@ -17,13 +17,16 @@ use crate::theme::ScaleOverride;
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
     let t = |key| text(ctx.lang, key);
-    vec![join_card_text(&[
-        &t("settings.motion"),
-        &t("settings.motionHint"),
-        &t("settings.animations"),
-        &t("settings.autoscale"),
-        &t("settings.autoscaleHint"),
-    ])]
+    vec![
+        join_card_text(&[
+            &t("settings.motion"),
+            &t("settings.motionHint"),
+            &t("settings.animations"),
+            &t("settings.autoscale"),
+            &t("settings.autoscaleHint"),
+        ]),
+        join_card_text(&[&t("pet.title"), &t("pet.hint"), &t("pet.on")]),
+    ]
 }
 
 #[component]
@@ -44,6 +47,10 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
     };
     let anim_state = state.clone();
     let scale_state = state.clone();
+    let pet_state = state.clone();
+    let pet_on = {
+        companion_core::pet::Settings::read(state.prefs().read().get(PrefKeys::PET_SETTINGS_V1)).on
+    };
 
     rsx! {
         Card { hidden: hidden_at(&hidden, 0),
@@ -78,5 +85,39 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
             }
             p { class: "settings-hint", "data-i18n": "settings.autoscaleHint", {text(lang, "settings.autoscaleHint").as_ref()} }
         }
+        section { class: "card", id: "pet-settings-card", hidden: hidden_at(&hidden, 1),
+            h2 { "data-i18n": "pet.title", {text(lang, "pet.title").as_ref()} }
+            p { class: "settings-hint", "data-i18n": "pet.hint", {text(lang, "pet.hint").as_ref()} }
+            label { class: "switch-row settings-control-block",
+                input {
+                    r#type: "checkbox",
+                    id: "pet-on",
+                    role: "switch",
+                    checked: pet_on,
+                    onchange: move |event| {
+                        let on = event.checked();
+                        let mut settings = companion_core::pet::Settings::read(pet_state.prefs().peek().get(PrefKeys::PET_SETTINGS_V1));
+                        settings.on = on;
+                        pet_state.store_set(PrefKeys::PET_SETTINGS_V1, &settings_json(&settings));
+                    },
+                }
+                span { "data-i18n": "pet.on", {text(lang, "pet.on").as_ref()} }
+            }
+        }
     }
+}
+
+fn settings_json(settings: &companion_core::pet::Settings) -> String {
+    format!(
+        r#"{{"on":{},"freq":"{}","bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":"{}"}}"#,
+        settings.on,
+        settings.freq,
+        settings.bubbles,
+        settings.e1,
+        settings.e4,
+        settings.e5,
+        settings.e6,
+        settings.horizon,
+        settings.reduce
+    )
 }
