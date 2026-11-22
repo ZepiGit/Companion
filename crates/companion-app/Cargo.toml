@@ -69,6 +69,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Pipes",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_System_JobObjects",
 ] }
 # Same versions the Tauri shell logs with. The desktop exe writes the same
 # rotating files under the log directory.

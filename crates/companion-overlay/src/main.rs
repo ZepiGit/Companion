@@ -686,7 +686,16 @@ fn spawn_pipe_app() -> OverlayApp {
                                 companion_overlay::app::commit_call(&mut state, call, answer, shell);
                             }
                         }
-                        _ => break,
+                        _ => {
+                            // EOF, or a stream that never started. The frame
+                            // copies this store and closes the window. A
+                            // thread that only returns would leave it up.
+                            shared
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .note_host_eof();
+                            break;
+                        }
                     },
                     item = windows.next() => match item {
                         Some(Ok(window)) => match window.target {

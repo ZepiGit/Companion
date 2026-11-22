@@ -125,6 +125,13 @@ jobs:
       - run: npm ci
       - name: Install Playwright
         run: npx playwright install chromium
+      - name: Stage the titlebar asset next to the exe
+        # Dioxus serves /assets/ from the directory beside the executable
+        # (dioxus-asset-resolver native.rs). The titlebar and the boot image
+        # both request assets/brand-mark.svg.
+        run: |
+          New-Item -ItemType Directory -Force -Path "target\x86_64-pc-windows-msvc\release\assets" | Out-Null
+          Copy-Item "ui\assets\brand-mark.svg" "target\x86_64-pc-windows-msvc\release\assets\brand-mark.svg"
       - name: Desktop CDP smoke
         run: |
           $env:NATIVE_CDP_URL = "http://127.0.0.1:9222"

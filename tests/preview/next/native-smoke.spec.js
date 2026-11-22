@@ -16,8 +16,17 @@ test("the desktop window shows the titlebar, five tabs and the version", async (
   page.on("pageerror", (error) => errors.push(String(error)));
 
   await expect(page.locator("#window-titlebar")).toBeVisible();
-  await expect(page.locator("[role=tab]")).toHaveCount(5);
-  await page.locator("[data-tab=settings]").click();
+  // A fresh data directory shows the onboarding dialog over the rail. Skip
+  // it; the five tabs are the rail under #tabs-nav, not the settings subtabs.
+  const onboarding = page.locator("#onboarding-overlay");
+  if (await onboarding.isVisible()) {
+    await page.locator("#onboarding-skip").click();
+    await expect(onboarding).toBeHidden();
+  }
+  await expect(page.locator("#tabs-nav [role=tab]")).toHaveCount(5);
+  await page.locator("#tabs-nav [data-tab=settings]").click();
+  await page.locator("#subtab-btn-app").click();
+  await expect(page.locator("#about-version")).toBeVisible();
   await expect(page.locator("#about-version")).toHaveText("0.2.0");
   expect(errors).toEqual([]);
   await browser.close();

@@ -323,6 +323,8 @@ pub struct OverlayState {
     augment_redraw: Option<RedrawStamp>,
     /// Whether the overlay window is shown (the host's `Window` messages).
     window_visible: bool,
+    /// The host pipe reached EOF. The frame closes the window.
+    host_eof: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
@@ -408,6 +410,7 @@ impl OverlayState {
             augments: Controller::new(false),
             augment_redraw: None,
             window_visible: true,
+            host_eof: false,
             move_mode: None,
             overlay_control: None,
             global_key: None,
@@ -1164,6 +1167,15 @@ impl OverlayState {
 
     pub fn window_visible(&self) -> bool {
         self.window_visible
+    }
+
+    /// The host pipe closed. The frame thread reads this and closes the window.
+    pub fn note_host_eof(&mut self) {
+        self.host_eof = true;
+    }
+
+    pub fn host_eof(&self) -> bool {
+        self.host_eof
     }
 
     /// The augment consumer: the offer the badges are drawn for.

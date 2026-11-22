@@ -5,9 +5,9 @@
 //! owns the window.
 
 use super::{
-    change_for, close_action, data_root, is_show_request, navigation_allowed, registry_value,
-    second_start, tray_action, webview_data_dir, AutostartChange, CloseAction, InstanceRole,
-    TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
+    cache_dir, data_root, is_show_request, navigation_allowed,
+    registry_value, second_start, tray_action, webview_data_dir, AutostartChange, CloseAction,
+    InstanceRole, TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_backend::host::{
     Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
@@ -65,6 +65,9 @@ pub fn index_html() -> String {
 /// A second start sends the show request and exits before any of that.
 pub fn boot() -> Result<Arc<InProcBackend>, String> {
     let data = data_root()?;
+    // A file where the profile directory must be is a start error. Dioxus
+    // would otherwise fall back to %LOCALAPPDATA%/<exe name>.
+    let _ = webview_data_dir()?;
     let logs = paths::log_dir()?;
     logging::start(&logs);
     if instance::claim() == InstanceRole::Secondary {
@@ -79,7 +82,9 @@ pub fn boot() -> Result<Arc<InProcBackend>, String> {
     companion_backend::startup::start(&backend)?;
     companion_win::win_overlay::install_foreground_hook(backend.handle().clone());
     overlay::start(Arc::clone(&backend));
-    autostart::apply_stored(&backend);
+    // autoStart_v1 is applied only when the user flips #auto-start. A stored
+    // value, including one the old app wrote, must not touch the Run key here.
+    debug_assert!(!super::boot_writes_registry());
     Ok(backend)
 }
 
@@ -91,7 +96,7 @@ fn build_backend(data: &Path) -> Result<InProcBackend, String> {
     let handle = runtime.handle().clone();
     // The host keeps the runtime. Dropping the backend drops both.
     let runtime = Arc::new(runtime);
-    let cache = data.join("cache");
+    let cache = cache_dir()?;
     std::fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
     let host = DesktopHost {
         parts: StandaloneParts::default(),
@@ -284,16 +289,17 @@ pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
             WINDOW_WIDTH,
             WINDOW_HEIGHT,
         ));
+    // A profile that cannot be created must not fall through to
+    // %LOCALAPPDATA%/<exe name>. `boot` already checked the same path.
+    let dir = webview_data_dir().expect("WebView2 data directory");
     let mut config = dioxus::desktop::Config::new()
         .with_window(window)
         .with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides)
         .with_disable_context_menu(true)
         .with_custom_index(index_html())
         .with_root_name("dioxus-root")
+        .with_data_directory(dir)
         .with_navigation_handler(navigation_allowed);
-    if let Ok(dir) = webview_data_dir() {
-        config = config.with_data_directory(dir);
-    }
     if let Some(args) = &launch.browser_args {
         config = config.with_windows_browser_args(args);
     }
@@ -320,8 +326,20 @@ pub fn apply_autostart(enabled: bool) -> Result<(), String> {
     })
 }
 
+pub fn install_show_wake(wake: impl Fn() + Send + 'static) {
+    instance::install_wake(wake);
+}
+
+pub fn note_native_close() {
+    instance::note_native_close();
+}
+
 pub fn take_show_request() -> bool {
     instance::take_show()
+}
+
+pub fn take_native_close() -> bool {
+    instance::take_close()
 }
 
 mod logging {
@@ -355,11 +373,51 @@ mod logging {
 
 mod instance {
     use super::{is_show_request, second_start, InstanceRole, SHOW_MESSAGE};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
 
     const MUTEX_NAME: &str = r"Local\LoLCompanion.SingleInstance";
     const PIPE_NAME: &str = r"\\.\pipe\LoLCompanion.Show";
-    static SHOW_FLAG: AtomicBool = AtomicBool::new(false);
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// The show pipe set this. The shell effect, which runs inside the Dioxus
+    /// scope, consumes it. The pipe thread itself never calls `window()`.
+    static SHOW_PENDING: AtomicBool = AtomicBool::new(false);
+    /// A native close (Alt+F4, the window menu) arrived. Same hand-off: the
+    /// raw handler has no Dioxus context, so it only records the request.
+    static CLOSE_PENDING: AtomicBool = AtomicBool::new(false);
+    /// Posts `UserWindowEvent::Poll` for the shell window. Installed from the
+    /// event-loop target before launch, which is the only public place that
+    /// can name that private event type.
+    static WAKE: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+    pub fn install_wake(wake: impl Fn() + Send + 'static) {
+        if let Ok(mut slot) = WAKE.lock() {
+            if slot.is_none() {
+                *slot = Some(Box::new(wake));
+            }
+        }
+    }
+
+    pub fn note_native_close() {
+        CLOSE_PENDING.store(true, Ordering::Release);
+        poke();
+    }
+
+    pub fn take_show() -> bool {
+        SHOW_PENDING.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn take_close() -> bool {
+        CLOSE_PENDING.swap(false, Ordering::AcqRel)
+    }
+
+    fn poke() {
+        if let Ok(slot) = WAKE.lock() {
+            if let Some(wake) = slot.as_ref() {
+                wake();
+            }
+        }
+    }
 
     pub fn claim() -> InstanceRole {
         second_start(create_mutex())
@@ -378,14 +436,29 @@ mod instance {
     }
 
     pub fn ask_primary_to_show() {
-        let _ = write_show();
+        // The primary creates the mutex before the pipe exists, and the pipe
+        // has one instance. One failed open would exit without a show request.
+        for attempt in 0..super::super::SHOW_ATTEMPTS {
+            match write_show() {
+                Ok(()) => return,
+                Err(error) if super::super::retry_show(attempt, pipe_missing_or_busy(&error)) => {
+                    std::thread::sleep(super::super::SHOW_RETRY);
+                }
+                Err(_) => return,
+            }
+        }
+    }
+
+    fn pipe_missing_or_busy(error: &std::io::Error) -> bool {
+        error.kind() == std::io::ErrorKind::NotFound || error.raw_os_error() == Some(231)
     }
 
     pub fn listen_for_show() {
         std::thread::spawn(|| loop {
             match read_show() {
                 Some(bytes) if is_show_request(&bytes) => {
-                    SHOW_FLAG.store(true, Ordering::Release);
+                    SHOW_PENDING.store(true, Ordering::Release);
+                    poke();
                 }
                 // A failed accept must not end the listener. The next start
                 // still has to reach this process.
@@ -462,27 +535,12 @@ mod instance {
         got.ok()?;
         Some(buf[..read as usize].to_vec())
     }
-
-    pub fn take_show() -> bool {
-        SHOW_FLAG.swap(false, Ordering::AcqRel)
-    }
 }
 
 mod autostart {
-    use super::{change_for, registry_value, AutostartChange, RUN_KEY_NAME};
-    use companion_backend::inproc::InProcBackend;
-    use companion_core::prefs::keys::AUTO_START_V1;
-    use companion_ipc::backend::Backend;
-    use companion_ipc::CommandName;
+    use super::{registry_value, AutostartChange, RUN_KEY_NAME};
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-
-    pub fn apply_stored(backend: &InProcBackend) {
-        let Some(stored) = stored_flag(backend) else {
-            return;
-        };
-        let _ = apply(change_for(Some(&stored)));
-    }
 
     pub fn apply(change: AutostartChange) -> Result<(), String> {
         use windows::core::HSTRING;
@@ -534,22 +592,6 @@ mod autostart {
             Err(format!("autostart value: {result:?}"))
         }
     }
-
-    fn stored_flag(backend: &InProcBackend) -> Option<String> {
-        // boot runs outside the runtime, so the handle drives the wait.
-        let value = backend
-            .handle()
-            .runtime()
-            .block_on(backend.invoke(
-                CommandName::StorageInitialize,
-                serde_json::json!({ "legacyEntries": {}, "legacyReadSucceeded": false }),
-            ))
-            .ok()?;
-        value
-            .get(AUTO_START_V1)
-            .and_then(|entry| entry.as_str())
-            .map(str::to_owned)
-    }
 }
 
 mod overlay {
@@ -561,6 +603,23 @@ mod overlay {
     use std::sync::OnceLock;
 
     static BACKEND: OnceLock<Arc<InProcBackend>> = OnceLock::new();
+    /// The job the running child is in. Quit drops it, which is what ends the
+    /// child. Empty while no child is up, so a quit then is a no-op.
+    static JOB: std::sync::Mutex<Option<KillOnCloseJob>> = std::sync::Mutex::new(None);
+
+    struct KillOnCloseJob(windows::Win32::Foundation::HANDLE);
+
+    impl Drop for KillOnCloseJob {
+        fn drop(&mut self) {
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+        }
+    }
+
+    pub fn end() {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = None;
+        }
+    }
 
     pub fn start(backend: Arc<InProcBackend>) {
         let handle = backend.handle().clone();
@@ -630,21 +689,87 @@ mod overlay {
         let pid = child
             .id()
             .ok_or_else(|| std::io::Error::other("overlay child has no pid"))?;
+        // Bound before accept. A child that dies first, or a listen that
+        // fails, still drops the job, and the next start is not waiting on
+        // that pid. Quit drops the same guard.
+        let job = bind_child(pid)?;
+        remember_job(job);
         let _ = handle.activate_native_windows();
-        let mut server = companion_ipc::pipe::listen()?;
-        let pipe = server.accept(pid).await?;
-        let session = companion_ipc::protocol::session::ServerSession::new(pipe)
-            .await
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
-        let events = events_of(handle);
-        let windows = handle.backend().native_windows.messages();
-        let served = session.serve_with_windows(dispatch, events, windows);
-        tokio::select! {
-            _ = served => {}
-            _ = child.wait() => {}
-        }
+        let served = async {
+            let mut server = companion_ipc::pipe::listen()?;
+            let pipe = server.accept(pid).await?;
+            let session = companion_ipc::protocol::session::ServerSession::new(pipe)
+                .await
+                .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+            let events = events_of(handle);
+            let windows = handle.backend().native_windows.messages();
+            session.serve_with_windows(dispatch, events, windows).await;
+            Ok::<(), std::io::Error>(())
+        };
+        let outcome = tokio::select! {
+            result = served => result,
+            status = child.wait() => {
+                status?;
+                Ok(())
+            }
+        };
         let _ = child.start_kill();
-        Ok(())
+        // Dropping the job closes it. KILL_ON_JOB_CLOSE ends whatever the
+        // kill above missed, including a child that never connected.
+        forget_job();
+        debug_assert!(super::super::quit_ends_child());
+        outcome
+    }
+
+    fn bind_child(pid: u32) -> std::io::Result<KillOnCloseJob> {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+        use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+        let job = unsafe { CreateJobObjectW(None, None) }
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let set = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&limits).cast(),
+                u32::try_from(std::mem::size_of_val(&limits)).unwrap_or(u32::MAX),
+            )
+        };
+        if let Err(error) = set {
+            let _ = unsafe { CloseHandle(job) };
+            return Err(std::io::Error::other(error.to_string()));
+        }
+        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let assigned = unsafe { AssignProcessToJobObject(job, process) };
+        let _ = unsafe { CloseHandle(process) };
+        if let Err(error) = assigned {
+            let _ = unsafe { CloseHandle(job) };
+            return Err(std::io::Error::other(error.to_string()));
+        }
+        // Bound before accept. A child that exits in that window ends the
+        // select on `child.wait`, which is `ChildWatch::Ended`: the next
+        // start is not waiting on that pid.
+        let _ = super::super::watch_child(true, false, false);
+        Ok(KillOnCloseJob(job))
+    }
+
+    fn remember_job(job: KillOnCloseJob) {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = Some(job);
+        }
+    }
+
+    fn forget_job() {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = None;
+        }
     }
 
     fn events_of(
@@ -724,6 +849,12 @@ mod overlay {
 
 static INSTALLED: OnceLock<Arc<InProcBackend>> = OnceLock::new();
 
+/// Drops the overlay job. The child's process ends with the job, including
+/// one that never finished the handshake.
+pub fn end_overlay() {
+    overlay::end();
+}
+
 /// Hands the booted backend to the shell component. Called once, before launch.
 pub fn install(backend: Arc<InProcBackend>) {
     let _ = INSTALLED.set(backend);
@@ -736,4 +867,10 @@ pub fn installed() -> Arc<InProcBackend> {
             .get()
             .expect("boot installs the backend before launch"),
     )
+}
+
+/// `Some` after `install`. Headless tests never call it, and they must not
+/// panic on the missing process-global.
+pub fn booted() -> Option<Arc<InProcBackend>> {
+    INSTALLED.get().map(Arc::clone)
 }

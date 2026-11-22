@@ -8,6 +8,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use companion_core::i18n::Lang;
+use companion_ipc::backend::Backend;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::settings_model::{
     about_build_label, region_or_default, BusyGate, ConfigStatus, LANGUAGES, REGIONS,
@@ -211,11 +212,23 @@ pub fn StartupCard(hidden: bool, autostart_available: bool) -> Element {
                     disabled: !autostart_available,
                     onchange: move |event| {
                         let enabled = event.checked();
-                        state.store_set(PrefKeys::AUTO_START_V1, if enabled { "1" } else { "0" });
+                        let previous = state
+                            .prefs()
+                            .read()
+                            .get(PrefKeys::AUTO_START_V1)
+                            .map(str::to_owned);
                         // The registry write is the click, not a later boot.
-                        // The web build has no registry.
+                        // A failed write must not leave the switch looking saved.
                         #[cfg(windows)]
-                        let _ = crate::desktop::host::apply_autostart(enabled);
+                        let stored = crate::desktop::host::apply_autostart(enabled).is_ok();
+                        #[cfg(not(windows))]
+                        let stored = true;
+                        let value = crate::desktop::stored_after_click(
+                            previous.as_deref(),
+                            stored,
+                            enabled,
+                        );
+                        state.store_set(PrefKeys::AUTO_START_V1, value);
                     },
                 }
                 span { "data-i18n": "settings.autoStart", {text(lang, "settings.autoStart").as_ref()} }
@@ -353,7 +366,24 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                     span { id: "about-build", " · {label}" }
                 }
                 br {}
-                a { href: REPOSITORY_URL, target: "_blank", rel: "noreferrer", "GitHub Repository" }
+                // Not an href. Dioxus 0.7.10 opens http(s) in the system browser
+                // before the navigation handler runs. open_release is the one
+                // path the shell owns.
+                button {
+                    id: "about-repository",
+                    "type": "button",
+                    class: "link-button",
+                    onclick: move |_| {
+                        let opener = state.clone();
+                        spawn(async move {
+                            let _ = opener.backend().invoke(
+                                companion_ipc::CommandName::OpenRelease,
+                                serde_json::json!({ "url": REPOSITORY_URL }),
+                            ).await;
+                        });
+                    },
+                    "GitHub Repository"
+                }
             }
         }
     }

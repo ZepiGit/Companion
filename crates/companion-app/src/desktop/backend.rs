@@ -2,21 +2,34 @@
 //!
 //! The web build keeps `WebMockBackend`. This wrapper exists so the desktop
 //! window calls the same commands and reads the same event stream without a
-//! second trait.
+//! second trait. A headless test builds `AppState` without `boot`; that path
+//! keeps the stub, so the test does not panic on the process-global.
 
-use super::host::installed;
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
+use futures_util::StreamExt;
 use serde_json::Value;
 use std::sync::Arc;
 
+enum DesktopInner {
+    Process(Arc<companion_backend::inproc::InProcBackend>),
+    /// No `boot` in this process. The commands fail the way the Linux stub
+    /// fails, which is what the headless tests already assert.
+    Headless(crate::backend_web::StubBackend),
+}
+
 pub struct DesktopBackend {
-    inner: Arc<companion_backend::inproc::InProcBackend>,
+    inner: DesktopInner,
 }
 
 impl DesktopBackend {
     pub fn new() -> Self {
-        Self { inner: installed() }
+        Self {
+            inner: match super::host::booted() {
+                Some(inner) => DesktopInner::Process(inner),
+                None => DesktopInner::Headless(crate::backend_web::StubBackend::new()),
+            },
+        }
     }
 
     pub async fn replay_after_loading_listener(&self) {
@@ -34,10 +47,28 @@ impl Default for DesktopBackend {
 
 impl Backend for DesktopBackend {
     async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        self.inner.invoke(cmd, args).await
+        match &self.inner {
+            DesktopInner::Process(inner) => inner.invoke(cmd, args).await,
+            DesktopInner::Headless(stub) => stub.invoke(cmd, args).await,
+        }
     }
 
     fn subscribe(&self) -> impl futures_util::Stream<Item = AppEvent> {
-        self.inner.subscribe()
+        let source = match &self.inner {
+            DesktopInner::Process(inner) => DesktopSource::Process(Box::pin(inner.subscribe())),
+            DesktopInner::Headless(stub) => DesktopSource::Headless(Box::pin(stub.subscribe())),
+        };
+        futures_util::stream::unfold(source, |mut source| async move {
+            let next = match &mut source {
+                DesktopSource::Process(stream) => std::pin::Pin::new(stream).next().await,
+                DesktopSource::Headless(stream) => std::pin::Pin::new(stream).next().await,
+            };
+            next.map(|event| (event, source))
+        })
     }
+}
+
+enum DesktopSource {
+    Process(std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>>),
+    Headless(std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>>),
 }

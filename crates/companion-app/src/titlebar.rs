@@ -5,21 +5,40 @@
 
 use dioxus::prelude::*;
 
-fn on_window_control(id: &str) {
+fn on_window_control(id: &str, tray_on: bool) {
     // The web build and the SSR oracle have no window. The desktop exe does.
+    // `tray_on` is the live `minimizeTray_v1` from this render, not a value
+    // captured when the handler was first built.
     #[cfg(windows)]
-    crate::desktop::chrome::on_control(id);
+    crate::desktop::chrome::on_control(id, tray_on);
     #[cfg(not(windows))]
-    let _ = id;
+    let _ = (id, tray_on);
+}
+
+fn on_titlebar_drag() {
+    // data-tauri-drag-region is a Tauri attribute. Dioxus does not read it,
+    // so the desktop shell starts the native drag itself. The buttons keep
+    // their own clicks.
+    #[cfg(windows)]
+    dioxus::desktop::window().drag();
 }
 
 #[component]
 pub fn Titlebar() -> Element {
+    let tray_on = {
+        let state = use_context::<crate::state::AppState>();
+        state
+            .prefs()
+            .read()
+            .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
+            == Some("1")
+    };
     rsx! {
         div {
             id: "window-titlebar",
             class: "window-titlebar",
             "data-tauri-drag-region": true,
+            onmousedown: move |_| on_titlebar_drag(),
 
             div {
                 class: "window-titlebar-brand",
@@ -53,7 +72,8 @@ pub fn Titlebar() -> Element {
                     class: "window-control",
                     "type": "button",
                     aria_label: "Minimize",
-                    onclick: |_| on_window_control("window-minimize"),
+                    onmousedown: |event| event.stop_propagation(),
+                    onclick: move |_| on_window_control("window-minimize", tray_on),
                     title: "Minimize",
                     "data-i18n-aria": "window.minimize",
                     "data-i18n-title": "window.minimize",
@@ -73,7 +93,8 @@ pub fn Titlebar() -> Element {
                     class: "window-control",
                     "type": "button",
                     aria_label: "Maximize",
-                    onclick: |_| on_window_control("window-maximize"),
+                    onmousedown: |event| event.stop_propagation(),
+                    onclick: move |_| on_window_control("window-maximize", tray_on),
                     title: "Maximize",
                     "data-i18n-aria": "window.maximize",
                     "data-i18n-title": "window.maximize",
@@ -92,7 +113,8 @@ pub fn Titlebar() -> Element {
                     class: "window-control window-close",
                     "type": "button",
                     aria_label: "Close",
-                    onclick: |_| on_window_control("window-close"),
+                    onmousedown: |event| event.stop_propagation(),
+                    onclick: move |_| on_window_control("window-close", tray_on),
                     title: "Close",
                     "data-i18n-aria": "window.close",
                     "data-i18n-title": "window.close",

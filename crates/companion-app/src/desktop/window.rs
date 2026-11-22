@@ -26,3 +26,20 @@ pub fn close_action(stored: Option<&str>) -> CloseAction {
         _ => CloseAction::Quit,
     }
 }
+
+/// Window steps that put a hidden or minimized window back in front.
+///
+/// Tao's Windows `set_focus` does nothing while the minimized flag is set
+/// (`tao-0.34.8` `set_focus`). The Tauri shell therefore unminimizes before
+/// it focuses (`src-tauri/src/main.rs` `show_main_window`). The same order
+/// applies after the titlebar minimize and after a second start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowStep {
+    Unminimize,
+    Visible,
+    Focus,
+}
+
+pub fn restore_steps() -> [ShowStep; 3] {
+    [ShowStep::Unminimize, ShowStep::Visible, ShowStep::Focus]
+}
