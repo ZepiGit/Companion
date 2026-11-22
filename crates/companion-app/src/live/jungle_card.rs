@@ -106,8 +106,14 @@ pub fn card_body(snapshot: Option<&Value>, status: Option<&Value>) -> CardBody {
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned);
-    let chip = described.get("chip").and_then(Value::as_str).map(str::to_owned);
-    let detail = described.get("detail").and_then(Value::as_str).map(str::to_owned);
+    let chip = described
+        .get("chip")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let detail = described
+        .get("detail")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     CardBody { name, chip, detail }
 }
 
@@ -211,9 +217,16 @@ mod tests {
         let status = card_status(&snap);
         let body = card_body(Some(&snap), Some(&status));
         assert_eq!(body.name.as_deref(), Some("Hecarim"));
-        assert!(body.chip.as_deref().unwrap_or("").contains("jungle.panel.mia"));
+        assert!(body
+            .chip
+            .as_deref()
+            .unwrap_or("")
+            .contains("jungle.panel.mia"));
         assert!(
-            body.detail.as_deref().unwrap_or("").contains("jungle.panel.lastSeen"),
+            body.detail
+                .as_deref()
+                .unwrap_or("")
+                .contains("jungle.panel.lastSeen"),
             "the last-seen estimate is on the card"
         );
     }
@@ -226,7 +239,13 @@ mod tests {
         let live_tab = false;
         let next = live_tab.then(|| card_body(Some(&later), Some(&card_status(&later))));
         let kept = next.unwrap_or(shown);
-        assert_eq!(kept.detail.as_deref().unwrap_or(""), card_body(Some(&first), Some(&card_status(&first))).detail.as_deref().unwrap_or(""));
+        assert_eq!(
+            kept.detail.as_deref().unwrap_or(""),
+            card_body(Some(&first), Some(&card_status(&first)))
+                .detail
+                .as_deref()
+                .unwrap_or("")
+        );
         assert!(!kept.detail.as_deref().unwrap_or("").contains("top"));
     }
 
