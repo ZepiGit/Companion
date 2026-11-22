@@ -37,7 +37,7 @@ impl Grid {
             }
         }
         let mut walk = vec![0u8; gw * gh];
-        let mut cost = vec![1u8; gw * gh];
+        let cost = vec![1u8; gw * gh];
         for cy in 0..gh {
             for cx in 0..gw {
                 let ax = cx as f64 * CELL + 2.0;
@@ -137,7 +137,7 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                         continue;
                     }
                 }
-                let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
+                let step = if dx != 0 && dy != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
                 let next_score = score[cur] + grid.cost[next] as f64 * step;
                 if next_score < score[next] {
                     score[next] = next_score;
