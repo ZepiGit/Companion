@@ -4,6 +4,7 @@
 //! the sync logic of ui/tab-router.js (syncModeButtons) and main.js
 //! (listen("status"), listen("live")) lives in the state and core modules.
 
+use companion_ipc::backend::Backend;
 use dioxus::prelude::*;
 
 use std::cell::Cell;
@@ -79,6 +80,11 @@ pub fn Topbar() -> Element {
     };
     // The click handlers need their own copies of the Copy signal handles.
     let set_mode_state = state.clone();
+    let fullscreen = state.overlay.facts_peek().fullscreen_hint;
+    let mut fullscreen_open = use_signal(|| false);
+    if fullscreen {
+        fullscreen_open.set(true);
+    }
 
     rsx! {
         header { class: "app-topbar",
@@ -180,10 +186,53 @@ pub fn Topbar() -> Element {
                 }
                 // Update notice: only visible when check_update reports a
                 // newer release (the update check follows with the app surface).
-                button { id: "update-badge", class: "badge update", hidden: true }
+                {
+                    let opener = state.clone();
+                    let notice = state.update.read().clone();
+                    let hidden = notice.as_ref().and_then(|value| value.get("latest")).is_none();
+                    let url = notice.as_ref().and_then(|value| value.get("url")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
+                    let label = notice.as_ref().and_then(|value| value.get("latest")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
+                    rsx! {
+                        button {
+                            id: "update-badge",
+                            class: "badge update",
+                            hidden,
+                            onclick: move |_| {
+                                let opener = opener.clone();
+                                let url = url.clone();
+                                spawn(async move {
+                                    let _ = opener.backend().invoke(
+                                        companion_ipc::CommandName::OpenRelease,
+                                        serde_json::json!({ "url": url }),
+                                    ).await;
+                                });
+                            },
+                            "v{label}"
+                        }
+                    }
+                }
                 // Fullscreen notice: only visible when the backend detects
                 // real exclusive fullscreen (the hint source follows later).
-                button { id: "overlay-hint-badge", class: "badge update", hidden: true }
+                button {
+                    id: "overlay-hint-badge",
+                    class: "badge update",
+                    hidden: !fullscreen,
+                    onclick: move |_| fullscreen_open.set(true),
+                    {i18n_ctx::tr(lang, "overlay.hintBadge").as_ref()}
+                }
+            }
+            if *fullscreen_open.read() {
+                div { id: "fullscreen-warning-modal", class: "modal-backdrop",
+                    h3 { "data-i18n": "overlay.fullscreenTitle",
+                        {i18n_ctx::tr(lang, "overlay.fullscreenTitle").as_ref()}
+                    }
+                    button {
+                        id: "close-fullscreen-warning",
+                        class: "btn primary",
+                        onclick: move |_| fullscreen_open.set(false),
+                        {i18n_ctx::tr(lang, "common.understood").as_ref()}
+                    }
+                }
             }
         }
     }

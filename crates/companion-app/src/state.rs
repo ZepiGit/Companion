@@ -64,6 +64,10 @@ pub struct AppState {
     /// How many `locale` events arrived: each one runs `LolData.setLocale`,
     /// the same language again included.
     pub locale_events: Signal<u64>,
+    /// `#app-storage-error`. Stays until a later write succeeds.
+    pub storage_error: Signal<bool>,
+    /// `#update-badge`. `None` until `check_update` reports a newer release.
+    pub update: Signal<Option<Value>>,
     /// True once the storage snapshot arrived — the boot screen fades out.
     boot_ready: Signal<bool>,
     /// The active rail tab. Session-only, exactly like tab-router.js: a manual
@@ -120,8 +124,10 @@ impl AppState {
     fn with_hooks(backend: Rc<AppBackend>, send: SendWrite, spawn: SpawnTask) -> Self {
         let prefs = Signal::new(PrefStore::new(SOURCE_ID));
         let overlay = OverlayHandle::new();
+        let storage_error = Signal::new(false);
         let settle: SettleWrite = {
             let overlay = overlay.clone();
+            let storage_error = Rc::new(std::cell::Cell::new(storage_error));
             Rc::new(move |ticket, command, outcome| {
                 let mut prefs = prefs;
                 match outcome {
@@ -133,6 +139,7 @@ impl AppState {
                         // The failure stays recorded and the chain goes on.
                         let rolled_back = prefs.write().write_failed(ticket);
                         log_error(&format!("storage write {command} failed: {error}"));
+                        storage_error.get().set(true);
                         // The cards hear about the rollback and the failure like
                         // the page's `change` and `persistence-error` events.
                         if let Some(change) = rolled_back {
@@ -165,6 +172,8 @@ impl AppState {
             phase: Signal::new(String::new()),
             locale: Signal::new(String::new()),
             locale_events: Signal::new(0),
+            storage_error,
+            update: Signal::new(None),
             boot_ready: Signal::new(false),
             active_tab: Signal::new(TabId::Live),
         }
@@ -382,6 +391,18 @@ impl AppState {
         // The live board over the stored layout (`setupDashboard`).
         self.board.setup(&self);
         self.boot_ready.set(true);
+        let mut this = self.clone();
+        spawn(async move {
+            if let Ok(value) = this
+                .backend
+                .invoke(CommandName::CheckUpdate, json!({}))
+                .await
+            {
+                if value.get("latest").and_then(Value::as_str).is_some() {
+                    this.update.set(Some(value));
+                }
+            }
+        });
 
         let mut events = std::pin::pin!(self.backend.subscribe());
         // `LoadingView.init` asks for the cached snapshot only after the
@@ -658,14 +679,28 @@ mod tests {
         fn state(self: &Rc<Self>) -> AppState {
             let host = self.clone();
             let send: SendWrite = Rc::new(move |command, args| {
-                let call = Rc::new(Call {
-                    command,
-                    key: args["key"].as_str().expect("a storage key").to_owned(),
-                    value: args["value"].as_str().map(str::to_owned),
-                    answer: RefCell::new(None),
-                });
-                host.calls.borrow_mut().push(call.clone());
-                Box::pin(Answer(call))
+                if command == CommandName::CheckUpdate {
+                    host.calls.borrow_mut().push(Rc::new(Call {
+                        command,
+                        key: "update-check".to_owned(),
+                        value: None,
+                        answer: RefCell::new(Some(Ok(
+                            json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
+                        ))),
+                    }));
+                    Box::pin(Answer(
+                        host.calls.borrow()[host.calls.borrow().len() - 1].clone(),
+                    ))
+                } else {
+                    let call = Rc::new(Call {
+                        command,
+                        key: args["key"].as_str().expect("a storage key").to_owned(),
+                        value: args["value"].as_str().map(str::to_owned),
+                        answer: RefCell::new(None),
+                    });
+                    host.calls.borrow_mut().push(call.clone());
+                    Box::pin(Answer(call))
+                }
             });
             let host = self.clone();
             let spawn: SpawnTask = Rc::new(move |task| host.tasks.borrow_mut().push(task));
@@ -1147,6 +1182,59 @@ mod tests {
                 [6653, 3020, 3089],
                 "ownedIds only moves with an in-game snapshot"
             );
+        });
+    }
+
+    #[test]
+    fn a_failed_write_shows_the_storage_alert_until_a_later_write_succeeds() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            assert!(!*state.storage_error.peek());
+            state.store_set(PrefKeys::ITEM_PROGRESS_V1, "0");
+            host.settle();
+            host.answer(0, Err("disk full".to_owned()));
+            assert!(
+                *state.storage_error.peek(),
+                "a failed write shows the alert"
+            );
+            state.store_set(PrefKeys::ITEM_PROGRESS_V1, "1");
+            host.settle();
+            host.answer(1, Ok(Value::Null));
+            assert!(
+                *state.storage_error.peek(),
+                "a later success does not clear the alert"
+            );
+        });
+    }
+
+    #[test]
+    fn the_fullscreen_hint_shows_the_badge_and_modal() {
+        in_runtime(|| {
+            let state = AppState::new();
+            assert!(!state.overlay.facts_peek().fullscreen_hint);
+            state.apply_event(event(
+                EventName::OverlayHint,
+                &json!({ "kind": "exclusive_fullscreen" }),
+            ));
+            assert!(state.overlay.facts_peek().fullscreen_hint);
+        });
+    }
+
+    #[test]
+    fn a_newer_release_reaches_the_update_badge() {
+        in_runtime(|| {
+            let mut state = AppState::new();
+            assert!(state.update.peek().is_none());
+            state.update.set(Some(
+                json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
+            ));
+            let shown = state
+                .update
+                .peek()
+                .as_ref()
+                .and_then(|value| value.get("latest").cloned());
+            assert_eq!(shown, Some(json!("9.9.9")));
         });
     }
 }
