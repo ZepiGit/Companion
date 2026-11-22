@@ -199,7 +199,9 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                         continue;
                     }
                 }
-                // pet.js uses 1.4142, not the longer SQRT_2.
+                // pet.js uses 1.4142, not the longer SQRT_2. The golden path
+                // is recorded with that shorter step, so the lint stays off.
+                #[allow(clippy::approx_constant)]
                 let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
                 let next_score = score[cur] + grid.cost[next] as f64 * step;
                 if next_score < score[next] {
