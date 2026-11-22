@@ -52,7 +52,7 @@ impl Grid {
                     ax - 12.0 - HARD_M,
                     ay - 14.0 - HARD_M,
                     24.0 + 2.0 * HARD_M,
-                    14.0 + HARD_M,
+                    14.0 + HARD_M + 1.0,
                 ) {
                     continue;
                 }
@@ -137,11 +137,8 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                         continue;
                     }
                 }
-                let step = if dx != 0 && dy != 0 {
-                    std::f64::consts::SQRT_2
-                } else {
-                    1.0
-                };
+                // pet.js uses 1.4142, not the longer SQRT_2.
+                let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
                 let next_score = score[cur] + grid.cost[next] as f64 * step;
                 if next_score < score[next] {
                     score[next] = next_score;
@@ -165,6 +162,51 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     }
     path.reverse();
     Some(path)
+}
+
+/// `petBond_v1`. An unknown or broken record stays as stored and is not writable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bond {
+    pub meals: u32,
+    pub first_touch: bool,
+    pub writable: bool,
+}
+
+impl Bond {
+    pub fn fresh() -> Self {
+        Self { meals: 0, first_touch: false, writable: true }
+    }
+
+    /// Schema 1, a safe meal count, a boolean touch, and an object of booleans.
+    pub fn read(raw: Option<&str>) -> Self {
+        let Some(raw) = raw else {
+            return Self::fresh();
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return Self { writable: false, ..Self::fresh() };
+        };
+        let meals = value.get("mealsAccepted").and_then(serde_json::Value::as_u64);
+        let touch = value.get("firstTouch").and_then(serde_json::Value::as_bool);
+        let milestones = value.get("milestones").and_then(serde_json::Value::as_object);
+        let schema = value.get("schemaVersion").and_then(serde_json::Value::as_u64);
+        let milestones_ok = milestones.is_some_and(|map| map.values().all(serde_json::Value::is_boolean));
+        match (schema, meals, touch, milestones_ok) {
+            (Some(1), Some(meals), Some(first_touch), true) if meals <= u32::MAX as u64 => Self {
+                meals: meals as u32,
+                first_touch,
+                writable: true,
+            },
+            _ => Self { writable: false, ..Self::fresh() },
+        }
+    }
+
+    /// A meal counts only after the store keeps it. A failed write returns the food.
+    pub fn accept_meal(self, stored: bool) -> Self {
+        if !self.writable || !stored {
+            return self;
+        }
+        Self { meals: self.meals.saturating_add(1), ..self }
+    }
 }
 
 /// `bondStage`: meals and the first touch decide the stage.
@@ -207,6 +249,28 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_bond_is_not_writable() {
+        for raw in [
+            r#"{"schemaVersion":99,"mealsAccepted":77}"#,
+            "{broken",
+            r#"{"schemaVersion":1,"mealsAccepted":-1}"#,
+        ] {
+            let bond = Bond::read(Some(raw));
+            assert!(!bond.writable, "{raw}");
+            assert_eq!(bond.accept_meal(true).meals, 0);
+        }
+        assert!(Bond::read(None).writable);
+    }
+
+    #[test]
+    fn a_failed_store_returns_the_food() {
+        let bond = Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":false,"milestones":{}}"#,
+        ));
+        assert_eq!(bond.clone().accept_meal(false).meals, 3);
+        assert_eq!(bond.accept_meal(true).meals, 4);
+    }
+
     fn meals_and_the_first_touch_decide_the_stage() {
         assert_eq!(bond_stage(0, false), "stranger");
         assert_eq!(bond_stage(1, false), "skeptical");
