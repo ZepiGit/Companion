@@ -126,6 +126,7 @@ pub fn App() -> Element {
         });
     });
 
+    let alert = state.clone();
     // The boot screen fades out once the storage snapshot arrived, like
     // storage.js boot() removes the loader.
     use_effect(move || {
@@ -182,6 +183,12 @@ pub fn App() -> Element {
             crate::champs::mayhem_hub::DeepDiveDrawer {}
 
             Toast {}
+
+            if *alert.storage_error.read() {
+                div { id: "app-storage-error", role: "alert",
+                    "Einstellung konnte nicht gespeichert werden. Bitte versuche es erneut."
+                }
+            }
 
             // The customize drawer of the live board, beside the toast like
             // in ui/index.html.
