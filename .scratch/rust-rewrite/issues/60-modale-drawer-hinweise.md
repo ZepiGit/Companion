@@ -1,5 +1,5 @@
 # 60 — Dioxus: Modale, Drawer, Update- und Vollbild-Hinweis, Interaktions-Vertrag
-Status: ready
+Status: resolved
 Blocked by: 49, 50, 53, 56, 59
 Phase: P5
 Type: task
@@ -38,3 +38,9 @@ Deep-Dive-Drawer, Vollbild-Warnung, Update-Badge und Toast funktionieren wie in 
 Das Manifest wird erweitert, nie gekürzt (CLAUDE.md, Verifikationsregel 2).
 
 ## Answer
+
+Update-Badge: `check_update` läuft nach dem Boot. Eine neuere Version setzt `state.update`, `#update-badge` zeigt `v{latest}`, der Klick ruft `open_release`. Vollbild: `overlay-hint` mit `exclusive_fullscreen` setzt den Hinweis, der Badge und `#fullscreen-warning-modal` erscheinen. Deep Dive: Tab und Shift+Tab bleiben im Drawer (`champs/escape.rs`). Speicherfehler: `#app-storage-error` mit `role="alert"` bleibt auch nach einem späteren erfolgreichen Schreiben. `docs/APP_TESTS.md` ordnet die 35 alten Fälle zu.
+
+**Gates auf `8fc0bd6`:** rust `EXIT=0` (`/tmp/t60-gate-rust3.log`), win `EXIT=0` und js `EXIT=0` (`/tmp/t60-gate-winjs2.log`), next 374/374 `EXIT=0` (`/tmp/t60-gate-next2.log`).
+
+CHANGELOG-Zeile: - **Modale, Drawer, Hinweise (Ticket 60):** Der Update-Badge öffnet die Release-Seite, der Vollbild-Hinweis zeigt Badge und Modal, der Deep-Dive-Drawer hält den Fokus, und ein fehlgeschlagenes Speichern bleibt als Alarm stehen. **Gates:** rust, win, js, next 374/374.
