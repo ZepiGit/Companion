@@ -38,12 +38,25 @@ window.__companionEscape?.controller.abort();
 const controller = new AbortController();
 window.__companionEscape = { id: __BRIDGE_ID__, controller };
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  // Fields keep their own Escape (clearing, closing their suggestion list).
-  if (event.target?.matches?.("input, textarea, select")) return;
   const drawer = document.getElementById("deep-dive-drawer");
   if (!drawer || drawer.hidden) return;
-  // A press inside the drawer belongs to the drawer's own Dioxus handler.
+  if (event.key === "Tab" && drawer.contains(event.target)) {
+    const focusable = [...drawer.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((element) => !element.disabled && !element.hidden);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+  if (event.key !== "Escape") return;
+  if (event.target?.matches?.("input, textarea, select")) return;
   if (drawer.contains(event.target)) return;
   event.preventDefault();
   dioxus.send("escape");
@@ -133,6 +146,7 @@ mod tests {
             "the script sends the message the receiver listens for"
         );
         assert!(is_escape_message("escape"));
+        assert!(BRIDGE_SCRIPT.contains("event.key === \"Tab\""));
         assert!(!is_escape_message("Escape"));
         assert!(!is_escape_message(""));
     }

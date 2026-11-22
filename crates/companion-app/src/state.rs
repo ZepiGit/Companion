@@ -132,10 +132,7 @@ impl AppState {
                 let mut prefs = prefs;
                 match outcome {
                     // `null` is the mock's success shape for storage writes.
-                    Ok(_) => {
-                        prefs.write().write_succeeded(ticket);
-                        storage_error.get().set(false);
-                    }
+                    Ok(_) => prefs.write().write_succeeded(ticket),
                     Err(error) => {
                         // The visible value rolls back while no newer write for
                         // the key is queued, like the failure path of persist().
@@ -1205,9 +1202,22 @@ mod tests {
             host.settle();
             host.answer(1, Ok(Value::Null));
             assert!(
-                !*state.storage_error.peek(),
-                "a later success clears the alert"
+                *state.storage_error.peek(),
+                "a later success does not clear the alert"
             );
+        });
+    }
+
+    #[test]
+    fn the_fullscreen_hint_shows_the_badge_and_modal() {
+        in_runtime(|| {
+            let state = AppState::new();
+            assert!(!state.overlay.facts_peek().fullscreen_hint);
+            state.apply_event(event(
+                EventName::OverlayHint,
+                &json!({ "kind": "exclusive_fullscreen" }),
+            ));
+            assert!(state.overlay.facts_peek().fullscreen_hint);
         });
     }
 

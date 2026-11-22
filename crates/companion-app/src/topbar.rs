@@ -80,6 +80,11 @@ pub fn Topbar() -> Element {
     };
     // The click handlers need their own copies of the Copy signal handles.
     let set_mode_state = state.clone();
+    let fullscreen = state.overlay.facts_peek().fullscreen_hint;
+    let mut fullscreen_open = use_signal(|| false);
+    if fullscreen {
+        fullscreen_open.set(true);
+    }
 
     rsx! {
         header { class: "app-topbar",
@@ -208,7 +213,26 @@ pub fn Topbar() -> Element {
                 }
                 // Fullscreen notice: only visible when the backend detects
                 // real exclusive fullscreen (the hint source follows later).
-                button { id: "overlay-hint-badge", class: "badge update", hidden: true }
+                button {
+                    id: "overlay-hint-badge",
+                    class: "badge update",
+                    hidden: !fullscreen,
+                    onclick: move |_| fullscreen_open.set(true),
+                    {i18n_ctx::tr(lang, "overlay.hintBadge").as_ref()}
+                }
+            }
+            if *fullscreen_open.read() {
+                div { id: "fullscreen-warning-modal", class: "modal-backdrop",
+                    h3 { "data-i18n": "overlay.fullscreenTitle",
+                        {i18n_ctx::tr(lang, "overlay.fullscreenTitle").as_ref()}
+                    }
+                    button {
+                        id: "close-fullscreen-warning",
+                        class: "btn primary",
+                        onclick: move |_| fullscreen_open.set(false),
+                        {i18n_ctx::tr(lang, "common.understood").as_ref()}
+                    }
+                }
             }
         }
     }
