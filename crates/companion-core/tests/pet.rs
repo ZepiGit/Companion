@@ -12,6 +12,7 @@ fn pet_reproduces_the_js_golden() {
     let cases = load_golden("pet");
     assert!(cases.len() >= 11, "the pet golden file is incomplete");
     for case in &cases {
+        assert_eq!(case.function, "Date.__petOracle", "case {}", case.id);
         assert_json_close(&dispatch(case), &case.result);
     }
 }
