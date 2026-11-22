@@ -5,6 +5,14 @@
 
 use dioxus::prelude::*;
 
+fn on_window_control(id: &str) {
+    // The web build and the SSR oracle have no window. The desktop exe does.
+    #[cfg(windows)]
+    crate::desktop::chrome::on_control(id);
+    #[cfg(not(windows))]
+    let _ = id;
+}
+
 #[component]
 pub fn Titlebar() -> Element {
     rsx! {
@@ -45,6 +53,7 @@ pub fn Titlebar() -> Element {
                     class: "window-control",
                     "type": "button",
                     aria_label: "Minimize",
+                    onclick: |_| on_window_control("window-minimize"),
                     title: "Minimize",
                     "data-i18n-aria": "window.minimize",
                     "data-i18n-title": "window.minimize",
@@ -64,6 +73,7 @@ pub fn Titlebar() -> Element {
                     class: "window-control",
                     "type": "button",
                     aria_label: "Maximize",
+                    onclick: |_| on_window_control("window-maximize"),
                     title: "Maximize",
                     "data-i18n-aria": "window.maximize",
                     "data-i18n-title": "window.maximize",
@@ -82,6 +92,7 @@ pub fn Titlebar() -> Element {
                     class: "window-control window-close",
                     "type": "button",
                     aria_label: "Close",
+                    onclick: |_| on_window_control("window-close"),
                     title: "Close",
                     "data-i18n-aria": "window.close",
                     "data-i18n-title": "window.close",

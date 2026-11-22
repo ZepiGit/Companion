@@ -1,5 +1,5 @@
 # 62 — Dioxus: Desktop-Shell mit `InProcBackend`
-Status: ready
+Status: claimed
 Blocked by: 44, 60
 Phase: P5
 Type: task
@@ -40,3 +40,27 @@ Lokal: `scripts/gates.sh win` und der Web-Preview bleiben grün; Unit-Tests für
 Der Registry-Eintrag für Autostart ist der einzige neue Schreibzugriff außerhalb des Datenordners und bleibt Opt-in.
 
 ## Answer
+
+**Gebaut.** Die Windows-Exe startet das Backend im selben Prozess und zeigt die Dioxus-UI im rahmenlosen 1080×720-Fenster.
+
+- **Start** (`desktop/host.rs::boot`): Datenverzeichnis, rotierendes Log unter `paths::log_dir`, eine Instanz, dann `InProcBackend` und `startup::start`. Danach Vordergrund-Hook, Overlay-Host, der gespeicherte Autostart. `DesktopBackend` ist der `AppBackend` des Fensters.
+- **Fenster:** ohne Dekoration, Mindestgröße 1080×720, WebView2-Daten unter `<Daten>/webview2`, Kontextmenü aus. Navigation nur `dioxus://`. Titelleiste: Minimieren, Maximieren, Schließen.
+- **Schließen:** `minimizeTray_v1 = "1"` versteckt, jeder andere Wert beendet nach `shutdown`. Tray: Linksklick und „Anzeigen" zeigen das Fenster, „Beenden" beendet.
+- **Autostart:** Nutzerklick auf `#auto-start` schreibt oder löscht `LoL Companion` unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Der Wert ist der Exe-Pfad, in Anführungszeichen, wenn er ein Leerzeichen enthält.
+- **Eine Instanz:** Mutex `Local\LoLCompanion.SingleInstance`. Der zweite Start schreibt `show` auf `\\.\pipe\LoLCompanion.Show` und endet. Der erste blendet das Fenster ein.
+- **Overlay:** bei `overlayRenderer_v1 = native` oder `COMPANION_OVERLAY=native` startet `companion-overlay.exe` neben der Exe, Pipe nur für diese PID, 16 Commands, 10 Events.
+- **Smoke:** `--smoke` beendet 5 s nach dem ersten Render mit Exit 0. `--remote-debugging-port=` geht an WebView2. `native-smoke.spec.js` prüft Titelleiste, fünf Tabs, `#about-version` = `0.2.0`, keine Konsolenfehler. Nur mit `NATIVE_CDP_URL`.
+
+**Tests.** `cargo test --locked --manifest-path crates/companion-app/Cargo.toml --test desktop_shell` → 7 passed. Danach Mutation `navigation_allowed` lässt `https://` zu: `only_the_app_origin_may_navigate` rot bei `tests/desktop_shell.rs:41` (`assertion failed: !navigation_allowed("https://github.com/ZepiGit/Companion/releases/tag/v0.2.0")`). Zurückgesetzt, derselbe Test grün.
+
+**Abweichungen.**
+1. Externe Links öffnet Dioxus 0.7.10 selbst per `webbrowser::open`, bevor der eigene Handler gefragt wird (`dioxus-desktop-0.7.10/src/webview.rs`, `with_navigation_handler`). `open_release` bleibt der Weg des Update-Badges. Quelle: gelesener Crate-Quelltext, nicht die Doku-Seite.
+2. Die Show-Nachricht läuft über eine eigene Pipe `\\.\pipe\LoLCompanion.Show`, nicht über die Overlay-Pipe. Die Overlay-Pipe bleibt der Sitzung vorbehalten.
+3. Zusätzliche Dateien: `desktop/{mod,navigation,paths,window,autostart,single_instance,tray,smoke,host,chrome,backend}.rs`, `tests/desktop_shell.rs`, `tests/preview/next/native-smoke.spec.js`. Dependencies nur unter `cfg(windows)`, außer `companion-backend`, das die Pfadregel auf jedem Ziel braucht: `companion-win`, `tokio` (process), `windows` 0.61, `tracing`, `tracing-subscriber` 0.3, `tracing-appender` 0.2, `rusqlite` 0.41 bundled. `titlebar.rs` und `settings/app.rs` bekommen die Klicks. `state.rs` nimmt auf Windows `DesktopBackend`. `playwright.config.js` hängt das Projekt `native-smoke` nur an, wenn `NATIVE_CDP_URL` gesetzt ist.
+4. `CHANGELOG.md` nicht angefasst. Zeile unten.
+
+**Offen bis Push:** `--smoke` Exit 0, CDP-Smoke (Titelleiste, fünf Tabs, Version, Konsole), Tray-Klick, Registry-Schreiben, zweiter Start über die Pipe, Overlay-Kind, Vordergrund-Hook auf dem UI-Thread.
+
+**CHANGELOG-Zeile:**
+- **Desktop-Shell (Ticket 62):** `lol-companion-next` startet das Backend im selben Prozess, rahmenloses 1080×720-Fenster, Tray („Anzeigen"/„Beenden"), Schließen nach `minimizeTray_v1`, Autostart `LoL Companion` nur auf Nutzerklick, eine Instanz über Mutex und Show-Pipe, Overlay-Kind nach `overlayRenderer_v1`. **Warum:** die Dioxus-UI läuft ohne Tauri. **Gates:** Regeltests 7/7. `cargo build --locked --target x86_64-pc-windows-gnu` aus `crates/companion-app` → `Finished dev profile`, exe `target/x86_64-pc-windows-gnu/debug/companion-app.exe`. Erster Link rot (5 Fehler: Mutex-Match, `tracing`, `tokio/process`, Event-Strom nicht `Unpin`, `tao` nicht im Binary). Danach grün. `scripts/gates.sh` nicht gelaufen.
+

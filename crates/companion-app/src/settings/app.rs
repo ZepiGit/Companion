@@ -210,7 +210,12 @@ pub fn StartupCard(hidden: bool, autostart_available: bool) -> Element {
                     checked: auto_on,
                     disabled: !autostart_available,
                     onchange: move |event| {
-                        state.store_set(PrefKeys::AUTO_START_V1, if event.checked() { "1" } else { "0" });
+                        let enabled = event.checked();
+                        state.store_set(PrefKeys::AUTO_START_V1, if enabled { "1" } else { "0" });
+                        // The registry write is the click, not a later boot.
+                        // The web build has no registry.
+                        #[cfg(windows)]
+                        let _ = crate::desktop::host::apply_autostart(enabled);
                     },
                 }
                 span { "data-i18n": "settings.autoStart", {text(lang, "settings.autoStart").as_ref()} }

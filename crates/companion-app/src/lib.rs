@@ -6,6 +6,7 @@
 //! `companion-core::shell` and the storage mirror is `companion_core::prefs`.
 
 pub mod app;
+pub mod desktop;
 pub mod backend_web;
 pub mod builds;
 pub mod champs;
