@@ -46,8 +46,10 @@ fn Shell() -> Element {
     use_hook(|| {
         let (show_id, quit_id) = companion_app::desktop::host::menu_ids();
         let menu = dioxus::desktop::trayicon::menu::Menu::new();
-        let show = dioxus::desktop::trayicon::menu::MenuItem::with_id(show_id, "Anzeigen", true, None);
-        let quit = dioxus::desktop::trayicon::menu::MenuItem::with_id(quit_id, "Beenden", true, None);
+        let show =
+            dioxus::desktop::trayicon::menu::MenuItem::with_id(show_id, "Anzeigen", true, None);
+        let quit =
+            dioxus::desktop::trayicon::menu::MenuItem::with_id(quit_id, "Beenden", true, None);
         let _ = menu.append_items(&[&show, &quit]);
         dioxus::desktop::trayicon::init_tray_icon(menu, None);
     });
@@ -79,8 +81,12 @@ fn use_tray_handlers() {
     use dioxus::desktop::use_tray_menu_event_handler;
     use_tray_menu_event_handler(|event| {
         match companion_app::desktop::host::on_tray(event.id.as_ref()) {
-            Some(companion_app::desktop::TrayAction::Show) => companion_app::desktop::chrome::show_window(),
-            Some(companion_app::desktop::TrayAction::Quit) => companion_app::desktop::chrome::quit(),
+            Some(companion_app::desktop::TrayAction::Show) => {
+                companion_app::desktop::chrome::show_window()
+            }
+            Some(companion_app::desktop::TrayAction::Quit) => {
+                companion_app::desktop::chrome::quit()
+            }
             None => {}
         }
     });

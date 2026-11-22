@@ -10,7 +10,7 @@ use super::{
     TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_backend::host::{
-    Handle, Host, LoadscreenWindow, LoadingTarget, LoadingTargetProbe, RectPx,
+    Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
 };
 use companion_backend::inproc::{InProcBackend, StandaloneParts};
 use companion_backend::overlay_windows::OverlayWindows;
@@ -39,7 +39,10 @@ where
             browser_args = Some(arg);
         }
     }
-    Launch { smoke, browser_args }
+    Launch {
+        smoke,
+        browser_args,
+    }
 }
 
 pub fn index_html() -> String {
@@ -273,15 +276,21 @@ pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
     let window = dioxus::desktop::WindowBuilder::new()
         .with_title("LoL Companion")
         .with_decorations(false)
-        .with_inner_size(dioxus::desktop::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT))
-        .with_min_inner_size(dioxus::desktop::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT));
+        .with_inner_size(dioxus::desktop::LogicalSize::new(
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
+        ))
+        .with_min_inner_size(dioxus::desktop::LogicalSize::new(
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
+        ));
     let mut config = dioxus::desktop::Config::new()
         .with_window(window)
         .with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides)
         .with_disable_context_menu(true)
         .with_custom_index(index_html())
         .with_root_name("dioxus-root")
-        .with_navigation_handler(|url| navigation_allowed(url));
+        .with_navigation_handler(navigation_allowed);
     if let Ok(dir) = webview_data_dir() {
         config = config.with_data_directory(dir);
     }
@@ -360,7 +369,10 @@ mod instance {
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
         use windows::Win32::System::Threading::CreateMutexW;
-        let wide: Vec<u16> = MUTEX_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+        let wide: Vec<u16> = MUTEX_NAME
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         let created = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) };
         created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
     }
@@ -407,14 +419,7 @@ mod instance {
         .map_err(|error| std::io::Error::other(error.to_string()))?;
         let bytes = SHOW_MESSAGE.as_bytes();
         let mut written = 0_u32;
-        let wrote = unsafe {
-            WriteFile(
-                handle,
-                Some(bytes),
-                Some(&mut written),
-                None,
-            )
-        };
+        let wrote = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) };
         let _ = unsafe { CloseHandle(handle) };
         wrote.map_err(|error| std::io::Error::other(error.to_string()))?;
         Ok(())
@@ -532,10 +537,14 @@ mod autostart {
 
     fn stored_flag(backend: &InProcBackend) -> Option<String> {
         // boot runs outside the runtime, so the handle drives the wait.
-        let value = backend.handle().runtime().block_on(backend.invoke(
-            CommandName::StorageInitialize,
-            serde_json::json!({ "legacyEntries": {}, "legacyReadSucceeded": false }),
-        )).ok()?;
+        let value = backend
+            .handle()
+            .runtime()
+            .block_on(backend.invoke(
+                CommandName::StorageInitialize,
+                serde_json::json!({ "legacyEntries": {}, "legacyReadSucceeded": false }),
+            ))
+            .ok()?;
         value
             .get(AUTO_START_V1)
             .and_then(|entry| entry.as_str())
@@ -563,7 +572,10 @@ mod overlay {
 
     async fn supervise(handle: Handle) {
         let env = std::env::var("COMPANION_OVERLAY").ok();
-        let forced = env.as_deref().map(str::trim).filter(|value| !value.is_empty());
+        let forced = env
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
         let native = match forced {
             Some(value) => value == "native",
             None => wait_for_native(&handle).await,
@@ -639,18 +651,27 @@ mod overlay {
         handle: &Handle,
     ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>> {
         let queue = handle.backend().events.subscribe_lossless();
-        Box::pin(futures_util::stream::unfold(queue, |mut queue| async move {
-            loop {
-                let event = queue.recv().await?;
-                if allowed(event.name) {
-                    let payload = serde_json::value::RawValue::from_string(
-                        event.payload.get().to_owned(),
-                    )
-                    .ok()?;
-                    return Some((AppEvent { name: event.name, payload }, queue));
+        Box::pin(futures_util::stream::unfold(
+            queue,
+            |mut queue| async move {
+                loop {
+                    let event = queue.recv().await?;
+                    if allowed(event.name) {
+                        let payload = serde_json::value::RawValue::from_string(
+                            event.payload.get().to_owned(),
+                        )
+                        .ok()?;
+                        return Some((
+                            AppEvent {
+                                name: event.name,
+                                payload,
+                            },
+                            queue,
+                        ));
+                    }
                 }
-            }
-        }))
+            },
+        ))
     }
 
     fn allowed(name: EventName) -> bool {
@@ -710,5 +731,9 @@ pub fn install(backend: Arc<InProcBackend>) {
 
 /// The backend `boot` installed, for the window to hold.
 pub fn installed() -> Arc<InProcBackend> {
-    Arc::clone(INSTALLED.get().expect("boot installs the backend before launch"))
+    Arc::clone(
+        INSTALLED
+            .get()
+            .expect("boot installs the backend before launch"),
+    )
 }

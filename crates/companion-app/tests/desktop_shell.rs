@@ -36,7 +36,9 @@ fn temp_root(name: &str) -> std::path::PathBuf {
 #[test]
 fn only_the_app_origin_may_navigate() {
     assert!(navigation_allowed("dioxus://index.html"));
-    assert!(navigation_allowed(&format!("{APP_SCHEME}assets/brand-mark.svg")));
+    assert!(navigation_allowed(&format!(
+        "{APP_SCHEME}assets/brand-mark.svg"
+    )));
     // A release page, and any other http(s) URL, stays out of the webview.
     assert!(!navigation_allowed(
         "https://github.com/ZepiGit/Companion/releases/tag/v0.2.0"
@@ -116,5 +118,8 @@ fn turning_the_switch_on_sets_the_run_key_and_off_removes_it() {
         companion_app::desktop::change_for(Some("0")),
         AutostartChange::Remove
     );
-    assert_eq!(companion_app::desktop::change_for(None), AutostartChange::Remove);
+    assert_eq!(
+        companion_app::desktop::change_for(None),
+        AutostartChange::Remove
+    );
 }

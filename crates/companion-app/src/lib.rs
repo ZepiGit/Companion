@@ -6,11 +6,12 @@
 //! `companion-core::shell` and the storage mirror is `companion_core::prefs`.
 
 pub mod app;
-pub mod desktop;
 pub mod backend_web;
 pub mod builds;
 pub mod champs;
 pub mod data;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod desktop;
 #[cfg(test)]
 mod dom_tests;
 pub mod i18n_ctx;

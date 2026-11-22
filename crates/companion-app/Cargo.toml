@@ -27,9 +27,6 @@ dioxus = { version = "0.7", default-features = false, features = [
 # workspace crates use (path dependencies resolve to the workspace copies).
 companion-core = { path = "../companion-core" }
 companion-ipc = { path = "../companion-ipc" }
-# The data directory is the same function on every target. The desktop host
-# calls the rest of the backend only on Windows.
-companion-backend = { path = "../companion-backend" }
 serde_json = "1"
 # StreamExt drives the event pump over `Backend::subscribe`; futures-util is
 # already in this crate's lock through dioxus.
@@ -53,6 +50,10 @@ web-sys = { version = "0.3", features = ["Location", "History", "Document", "Ele
 # Closures for the document-level shortcut listener; already in the lock
 # through dioxus-web.
 wasm-bindgen = "0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The web build never starts the backend. Desktop and the Linux host tests do.
+companion-backend = { path = "../companion-backend" }
 
 [target.'cfg(windows)'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["desktop"] }

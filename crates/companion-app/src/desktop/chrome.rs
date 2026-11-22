@@ -50,11 +50,9 @@ fn stored_pref(key: &str) -> Option<String> {
         .storage
         .with_connection(|connection| {
             connection
-                .query_row(
-                    "SELECT value FROM app_state WHERE key = ?1",
-                    [key],
-                    |row| row.get::<_, String>(0),
-                )
+                .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
+                    row.get::<_, String>(0)
+                })
                 .optional()
                 .map_err(|error| error.to_string())
         })
