@@ -199,6 +199,7 @@ pub fn App() -> Element {
             crate::profile::lightbox::Lightbox {}
 
             crate::onboarding::Onboarding {}
+            crate::pet::PetHost {}
         }
     }
 }
