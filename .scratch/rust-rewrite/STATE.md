@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-20 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
+Stand: 2026-11-22 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
 
 ## Vorgaben von Michel
 
@@ -95,6 +95,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | fix-48-57 Rail-Icon | resolved | `508289c` | Profil-Icon der Tab-Leiste fragt erst mit bekanntem Patch an (`updateProfileChip`); behebt die abgebrochene Icon-Anfrage im Onboarding-Fall `champ-detail.spec.js:412`. Icon beim Katalog-Nachladen behalten → Ticket 67 (Punkt 5); Profilbilder ohne Quellenwechsel bei später Meta → Fix-Runde von 58. |
 | 47 App-Datenlayer | resolved | `d173b98` | Item-DB und Meta über den `Backend`-Trait mit Sequenzzähler (auch für späte `Err`), Champion-Auswahl und Builds im `PrefStore`; `companion-core::assets_url` (66 Golden-Fälle) und `::sequence`. Zwei sol-Review-Runden. Verworfener Befund: eine `StateCard` für Lade-/Fehlerzustände gehört zu den Tab-Tickets 48–61, nicht zum Datenlayer. Offen bis Push: der Windows-Desktop-Build nutzt `StubBackend`, bis das Desktop-Backend (Ticket 44/62) steht. |
 | 55 Live-Tab und Customize | resolved | `0bf714b` | Live-Board in `companion_core::live_board`, Customize-Drawer, Item-Warte vor dem Malen. Drei Review-Runden plus Advisor (Tick-Vergleich dokumentiert). Gates nach dem Merge: rust, win, js 94/94; next 367/371, Rote nur Baseline bzw. allein grün. Offen bis Push: Drag, Fokus und Toast unter WebView2. |
+| 56 Ladephase, Jungle-Karte, Augments | resolved | `eb489fa` | Ladeform aus der Ergebnisfolge, Jungle-Karte hält den letzten Körper und übersetzt, Champion-Quelle zeigt Fehler und leere Zustände und fragt bei der eigenen Frist erneut. Drei Review-Runden plus Advisor. Gates: rust, win, js, next 374/374. Offen bis Push: WebView2-Lauf des Pulses und der Ladechips. |
 | 67 Item-DB- und Meta-Frische | resolved | `dfe8551` | Host-Naht mit `withStatus`, `version`, `allowFallback` und `fallbackVersion`; historische Zeilen bleiben unter ihrem Patch und sind nicht kaufbar. Detail-DB prüft den Erhalt (`builds::patch_tests`). Fünf Review-Runden plus Advisor (`Waiters` dokumentiert). Gates nach dem Merge: rust, win, js 94/94, next 347/347. Offen bis Push: Pipe-Dispatch und Tauri-Argumentbindung unter Windows. |
 | 39 Overlay-Vorschau und Snapshot-Suite | resolved | `0f8ed98` | 24 Szenarien ab dem ersten Frame, zehn Loadscreen-Spuren, Deadline ohne Verbindungsabbruch, Inventar 94/94. Drei Review-Runden plus Advisor (Frist-Gleichstand dokumentiert). Gates rust/win/js grün; live 195/205 nur Baseline-Rote, `:621` einzeln grün. Offen bis Push: Win32-Klickdurchlass und die Windows-Laufzeit. |
 
