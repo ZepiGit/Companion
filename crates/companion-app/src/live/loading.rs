@@ -54,6 +54,17 @@ pub fn LoadingHost() -> Element {
                                             span { class: "lv-stat", "data-field": "{stat.field}", "{stat.text}" }
                                         }
                                     }
+                                    if switches.form {
+                                        if let Some(chips) = recent_chips(player) {
+                                            div { class: "lv-recent", role: "img",
+                                                for win in chips {
+                                                    span { class: if win { "lv-res win" } else { "lv-res loss" },
+                                                        if win { "W" } else { "L" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -108,20 +119,24 @@ fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
         }
     }
     if switches.form {
-        if let (Some(games), Some(rate)) = (player.recent_games, player.recent_win_rate) {
-            if games > 0 && (0.0..=1.0).contains(&rate) {
-                stats.push(Stat {
-                    field: "form",
-                    text: format!("{}/{}", (rate * games as f64).round() as i64, games),
-                });
-            }
+        if let Some(text) = form_text(player) {
+            stats.push(Stat {
+                field: "form",
+                text,
+            });
         }
     }
     if switches.kda {
-        if let Some(kda) = player.champ_kda {
+        if let Some(kda) = player.champ_kda.filter(|kda| kda.k.is_finite() && kda.d.is_finite() && kda.a.is_finite())
+        {
+            let ratio = if kda.d == 0.0 {
+                if kda.k + kda.a > 0.0 { "∞" } else { "0.0" }
+            } else {
+                &format!("{:.1}", (kda.k + kda.a) / kda.d)
+            };
             stats.push(Stat {
                 field: "kda",
-                text: format!("{:.1}/{:.1}/{:.1}", kda.k, kda.d, kda.a),
+                text: format!("{:.1} / {:.1} / {:.1} ({ratio})", kda.k, kda.d, kda.a),
             });
         }
     }
@@ -134,6 +149,27 @@ fn visible_stats(player: &LoadingPlayer, switches: FieldSwitches) -> Vec<Stat> {
         }
     }
     stats
+}
+
+/// `formText`: a real result sequence wins. The rate is only the fallback.
+fn form_text(player: &LoadingPlayer) -> Option<String> {
+    if let Some(run) = player.recent_results.as_ref().filter(|run| !run.is_empty()) {
+        let wins = run.iter().filter(|result| result.win).count();
+        return Some(format!("{wins}/{}", run.len()));
+    }
+    let games = player.recent_games?;
+    let rate = player.recent_win_rate?;
+    if games <= 0 || !(0.0..=1.0).contains(&rate) {
+        return None;
+    }
+    Some(format!("{}/{}", (rate * games as f64).round() as i64, games))
+}
+
+/// The W/L chips of a real result sequence (`recentChips`).
+pub fn recent_chips(player: &LoadingPlayer) -> Option<Vec<bool>> {
+    player.recent_results.as_ref().filter(|run| !run.is_empty()).map(|run| {
+        run.iter().map(|result| result.win).collect()
+    })
 }
 
 /// `playerRow`: millions with one decimal, thousands rounded, else the number.
@@ -282,6 +318,37 @@ mod tests {
             .find(|stat| stat.field == "champwr")
             .map(|stat| stat.text);
         assert_eq!(wr.as_deref(), Some("67% · 3"));
+    }
+
+    #[test]
+    fn a_result_sequence_beats_the_rate_and_a_zero_death_kda_is_infinite() {
+        let mut top = player();
+        top.name = "TopLaner".to_owned();
+        top.recent_games = Some(10);
+        top.recent_win_rate = Some(0.6);
+        top.recent_results = Some(vec![
+            companion_ipc::LoadingRecentResult { win: true, champion_id: None },
+            companion_ipc::LoadingRecentResult { win: false, champion_id: None },
+            companion_ipc::LoadingRecentResult { win: true, champion_id: None },
+            companion_ipc::LoadingRecentResult { win: false, champion_id: None },
+            companion_ipc::LoadingRecentResult { win: true, champion_id: None },
+        ]);
+        let form = visible_stats(&top, FieldSwitches::default())
+            .into_iter()
+            .find(|stat| stat.field == "form")
+            .map(|stat| stat.text);
+        assert_eq!(form.as_deref(), Some("3/5"), "the five results win over 6/10");
+        assert_eq!(
+            recent_chips(&top).as_deref(),
+            Some(&[true, false, true, false, true][..])
+        );
+        let mut perfect = player();
+        perfect.champ_kda = Some(companion_ipc::LoadingChampKda { k: 4.0, d: 0.0, a: 2.0 });
+        let kda = visible_stats(&perfect, FieldSwitches::default())
+            .into_iter()
+            .find(|stat| stat.field == "kda")
+            .map(|stat| stat.text);
+        assert_eq!(kda.as_deref(), Some("4.0 / 0.0 / 2.0 (∞)"));
     }
 
     #[test]

@@ -245,6 +245,34 @@ test("save as build stores the live recommendation's first core for the active c
     .toEqual({ active: 1, items: saved });
 });
 
+test("main window status card shares the pulse and shows no glow under .no-anim", async ({ page }) => {
+  await page.setViewportSize({ width: 1568, height: 1029 });
+  await page.goto("/?preview=ingame-jungler&jungle=mia&pet=off");
+  await page.locator('.tab[data-tab="live"]').click();
+  const danger = page.locator("#jungle-live-body .ov-jungler--danger");
+  await expect(danger).toBeVisible();
+  const live = await page.evaluate(() => {
+    const el = document.querySelector("#jungle-live-body .ov-jungler--danger");
+    const after = getComputedStyle(el, "::after");
+    const animations = document.getAnimations().filter((a) => a.effect?.target === el && a.effect.pseudoElement === "::after");
+    return {
+      animationName: after.animationName,
+      animatedProperties: [...new Set(animations.flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))]
+        .filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key)),
+    };
+  });
+  expect(live.animationName).toBe("jungle-pulse");
+  expect(live.animatedProperties).toEqual(["opacity"]);
+  await page.evaluate(() => document.documentElement.classList.add("no-anim"));
+  const noAnim = await page.evaluate(() => {
+    const el = document.querySelector("#jungle-live-body .ov-jungler--danger");
+    const after = getComputedStyle(el, "::after");
+    return { animationName: after.animationName, opacity: after.opacity };
+  });
+  expect(noAnim.animationName).toBe("none");
+  expect(noAnim.opacity).toBe("0");
+});
+
 test("saving without a favorite points the next buy at the stored build before the next tick", async ({ page }) => {
   await openBoard(page, "ingame-jinx");
   const raw = await stored(page, "builds_v2");

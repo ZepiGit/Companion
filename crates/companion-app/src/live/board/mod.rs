@@ -155,6 +155,9 @@ pub struct LiveBoardHandle {
     augment_seq: Rc<Cell<u64>>,
     /// The last context key the champion-tier fetch was asked for.
     augment_key: Rc<RefCell<String>>,
+    /// `liveAugmentRetryAt`: a failed or expired source may be asked again
+    /// once this clock is reached. `0` means ask now.
+    augment_retry_at: Rc<Cell<f64>>,
     /// The champion-tier fetches the component tests record instead of sending.
     #[cfg(test)]
     pub augment_asks: Rc<RefCell<Vec<Value>>>,
@@ -227,6 +230,7 @@ impl LiveBoardHandle {
             selection_timer: Rc::new(Cell::new(0)),
             augment_seq: Rc::new(Cell::new(0)),
             augment_key: Rc::new(RefCell::new(String::new())),
+            augment_retry_at: Rc::new(Cell::new(f64::INFINITY)),
             #[cfg(test)]
             augment_asks: Rc::new(RefCell::new(Vec::new())),
             #[cfg(test)]
@@ -417,7 +421,9 @@ impl LiveBoardHandle {
             let _ = session.write();
         }
         self.carry_out(state, event.board);
-        if session_changed {
+        // A painted change asks at once. An identical snapshot asks only
+        // once its retry deadline has passed, so it does not wake a reader.
+        if session_changed || self.now_ms() >= self.augment_retry_at.get() {
             self.ask_champion_tiers(state);
         }
         if event.switched {
@@ -503,11 +509,27 @@ impl LiveBoardHandle {
         }
         let now = self.now_ms() / 1000.0;
         let context_json = context.to_json();
+        let matches = augment_source::source_matches(data, &context_json, now)
+            && data["sourcePopulation"] == "champion-mode"
+            && data.get("augments").is_some_and(Value::is_array);
+        // A source that does not prove this context is not a result. The next
+        // live tick of the same match may ask again.
+        if !matches {
+            self.augment_key.borrow_mut().clear();
+        }
         let data = data.clone();
         self.call(state, move |board, _, _, _| {
             settle_champion_tiers(&mut board.panel, &data, &context_json, now);
             Outcome::default()
         });
+    }
+
+    /// The request failed. The sequence still drops a late answer, but the
+    /// same context may ask again.
+    pub fn champion_tiers_failed(&self, seq: u64) {
+        if seq == self.augment_seq.get() {
+            self.augment_retry_at.set(0.0);
+        }
     }
 
     /// `renderLiveAugments`: an Arena or Mayhem match with a champion asks
@@ -530,10 +552,13 @@ impl LiveBoardHandle {
             return;
         }
         let key = format!("{}|{}", context.key(), context.game_patch);
-        if key == *self.augment_key.borrow() {
+        // The same context waits out its deadline. A failure clears it, so
+        // the next tick of this match asks again.
+        if key == *self.augment_key.borrow() && self.now_ms() < self.augment_retry_at.get() {
             return;
         }
         *self.augment_key.borrow_mut() = key;
+        self.augment_retry_at.set(self.now_ms() + 60_000.0);
         let seq = self.augment_seq.get() + 1;
         self.augment_seq.set(seq);
         self.call(state, |board, _, _, _| {
@@ -558,8 +583,9 @@ impl LiveBoardHandle {
                     .backend
                     .invoke(CommandName::FetchChampionAugmentTiers, args)
                     .await;
-                if let Ok(data) = answer {
-                    this.champion_tiers_arrived(&state, seq, &data);
+                match answer {
+                    Ok(data) => this.champion_tiers_arrived(&state, seq, &data),
+                    Err(_) => this.champion_tiers_failed(seq),
                 }
             });
         }

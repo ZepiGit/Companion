@@ -385,13 +385,12 @@ impl AppState {
 
         let mut events = std::pin::pin!(self.backend.subscribe());
         // `LoadingView.init` asks for the cached snapshot only after the
-        // listener is registered. Asking earlier drops the one replay. The
-        // pump keeps running while the replay is in flight.
+        // `loading-screen` listener is registered. That name is the ninth
+        // `listen` the web subscribe awaits. Asking earlier drops the one
+        // replay. The pump keeps running while the replay is in flight.
         let backend = self.backend.clone();
         spawn(async move {
-            let _ = backend
-                .invoke(CommandName::ReplayRuntimeSnapshot, json!({}))
-                .await;
+            backend.replay_after_loading_listener().await;
         });
         while let Some(event) = events.next().await {
             self.apply_event(event);

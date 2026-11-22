@@ -57,6 +57,9 @@ pub fn JungleCardHost() -> Element {
         .and_then(Value::as_str)
         .unwrap_or("none");
     let hidden = !live_tab || kind == "none" || kind == "unseen";
+    // `bindStatusCard`: a hidden tab does not rebuild the body. The previous
+    // children stay until the tab is visible again.
+    let body = live_tab.then(|| card_body(snapshot.as_ref(), status.as_ref()));
     rsx! {
         section {
             class: "card full-width",
@@ -65,10 +68,47 @@ pub fn JungleCardHost() -> Element {
             hidden,
             h2 { id: "jungle-live-title", "Enemy jungler" }
             div { id: "jungle-live-body",
-                div { class, id: "jungle-live-status" }
+                if let Some(body) = body {
+                    div { class, id: "jungle-live-status",
+                        if let Some(name) = body.name {
+                            span { class: "ov-jungler__name", "{name}" }
+                        }
+                        if let Some(chip) = body.chip {
+                            span { class: "ov-jungler__chip", "{chip}" }
+                        }
+                        if let Some(detail) = body.detail {
+                            div { class: "ov-jungler__detail", "{detail}" }
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/// The name, the MIA chip and the last-seen estimate the card shows.
+pub struct CardBody {
+    pub name: Option<String>,
+    pub chip: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// `buildJunglerBlock` for the main window: the champion, the described chip
+/// and the last-seen line. An inactive tab gets nothing, so the caller keeps
+/// the previous body.
+pub fn card_body(snapshot: Option<&Value>, status: Option<&Value>) -> CardBody {
+    let described = status
+        .map(|status| companion_core::overlay::jungler::describe_jungler(status, true))
+        .unwrap_or(Value::Null);
+    let name = snapshot
+        .and_then(|snapshot| snapshot.get("jungler").or(Some(snapshot)))
+        .and_then(|jungler| jungler.get("champion"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned);
+    let chip = described.get("chip").and_then(Value::as_str).map(str::to_owned);
+    let detail = described.get("detail").and_then(Value::as_str).map(str::to_owned);
+    CardBody { name, chip, detail }
 }
 
 /// The pulse the main-window spec reads: opacity only, unless animation is off.
@@ -159,6 +199,37 @@ mod tests {
     }
 
     #[test]
+    fn the_active_card_names_the_enemy_and_the_last_seen_estimate() {
+        let snap = json!({
+            "jungler": {
+                "champion": "Hecarim",
+                "isMia": true,
+                "miaDuration": 50,
+                "lastKnownLocation": "bot"
+            }
+        });
+        let status = card_status(&snap);
+        let body = card_body(Some(&snap), Some(&status));
+        assert_eq!(body.name.as_deref(), Some("Hecarim"));
+        assert!(body.chip.as_deref().unwrap_or("").contains("jungle.panel.mia"));
+        assert!(
+            body.detail.as_deref().unwrap_or("").contains("jungle.panel.lastSeen"),
+            "the last-seen estimate is on the card"
+        );
+    }
+
+    #[test]
+    fn an_inactive_tab_keeps_the_previous_body() {
+        let first = json!({"jungler": {"champion": "Hecarim", "isMia": true, "miaDuration": 20, "lastKnownLocation": "bot"}});
+        let later = json!({"jungler": {"champion": "Hecarim", "isMia": true, "miaDuration": 50, "lastKnownLocation": "top"}});
+        let shown = card_body(Some(&first), Some(&card_status(&first)));
+        let live_tab = false;
+        let next = live_tab.then(|| card_body(Some(&later), Some(&card_status(&later))));
+        let kept = next.unwrap_or(shown);
+        assert_eq!(kept.detail.as_deref().unwrap_or(""), card_body(Some(&first), Some(&card_status(&first))).detail.as_deref().unwrap_or(""));
+        assert!(!kept.detail.as_deref().unwrap_or("").contains("top"));
+    }
+
     fn a_seen_jungler_with_no_mia_stays_visible() {
         let snap =
             serde_json::json!({"jungler": {"location": "bot", "miaDuration": 0, "isDead": false}});

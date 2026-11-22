@@ -435,3 +435,20 @@ fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
             .all(|row| row.name != "From Beginning To End"));
     });
 }
+
+#[test]
+fn a_failed_champion_request_asks_again_on_the_next_tick() {
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        assert_eq!(state.board.augment_asks.borrow().len(), 1);
+        state.board.champion_tiers_failed(1);
+        state.board.now_override.set(Some(1_060_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        assert_eq!(
+            state.board.augment_asks.borrow().len(),
+            2,
+            "the same context asks again after the error"
+        );
+    });
+}
