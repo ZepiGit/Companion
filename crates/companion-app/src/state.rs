@@ -396,7 +396,11 @@ impl AppState {
         self.boot_ready.set(true);
         let mut this = self.clone();
         spawn(async move {
-            if let Ok(value) = this.backend.invoke(CommandName::CheckUpdate, json!({})).await {
+            if let Ok(value) = this
+                .backend
+                .invoke(CommandName::CheckUpdate, json!({}))
+                .await
+            {
                 if value.get("latest").and_then(Value::as_str).is_some() {
                     this.update.set(Some(value));
                 }
@@ -678,24 +682,28 @@ mod tests {
         fn state(self: &Rc<Self>) -> AppState {
             let host = self.clone();
             let send: SendWrite = Rc::new(move |command, args| {
-            if command == CommandName::CheckUpdate {
-                host.calls.borrow_mut().push(Rc::new(Call {
-                    command,
-                    key: "update-check".to_owned(),
-                    value: None,
-                    answer: RefCell::new(Some(Ok(json!({ "latest": "9.9.9", "url": "https://example.test/release" })))),
-                }));
-                Box::pin(Answer(host.calls.borrow()[host.calls.borrow().len() - 1].clone()))
-            } else {
-                let call = Rc::new(Call {
-                    command,
-                    key: args["key"].as_str().expect("a storage key").to_owned(),
-                    value: args["value"].as_str().map(str::to_owned),
-                    answer: RefCell::new(None),
-                });
-                host.calls.borrow_mut().push(call.clone());
-                Box::pin(Answer(call))
-            }
+                if command == CommandName::CheckUpdate {
+                    host.calls.borrow_mut().push(Rc::new(Call {
+                        command,
+                        key: "update-check".to_owned(),
+                        value: None,
+                        answer: RefCell::new(Some(Ok(
+                            json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
+                        ))),
+                    }));
+                    Box::pin(Answer(
+                        host.calls.borrow()[host.calls.borrow().len() - 1].clone(),
+                    ))
+                } else {
+                    let call = Rc::new(Call {
+                        command,
+                        key: args["key"].as_str().expect("a storage key").to_owned(),
+                        value: args["value"].as_str().map(str::to_owned),
+                        answer: RefCell::new(None),
+                    });
+                    host.calls.borrow_mut().push(call.clone());
+                    Box::pin(Answer(call))
+                }
             });
             let host = self.clone();
             let spawn: SpawnTask = Rc::new(move |task| host.tasks.borrow_mut().push(task));
@@ -1189,11 +1197,17 @@ mod tests {
             state.store_set(PrefKeys::ITEM_PROGRESS_V1, "0");
             host.settle();
             host.answer(0, Err("disk full".to_owned()));
-            assert!(*state.storage_error.peek(), "a failed write shows the alert");
+            assert!(
+                *state.storage_error.peek(),
+                "a failed write shows the alert"
+            );
             state.store_set(PrefKeys::ITEM_PROGRESS_V1, "1");
             host.settle();
             host.answer(1, Ok(Value::Null));
-            assert!(!*state.storage_error.peek(), "a later success clears the alert");
+            assert!(
+                !*state.storage_error.peek(),
+                "a later success clears the alert"
+            );
         });
     }
 
@@ -1202,8 +1216,14 @@ mod tests {
         in_runtime(|| {
             let mut state = AppState::new();
             assert!(state.update.peek().is_none());
-            state.update.set(Some(json!({ "latest": "9.9.9", "url": "https://example.test/release" })));
-            let shown = state.update.peek().as_ref().and_then(|value| value.get("latest").cloned());
+            state.update.set(Some(
+                json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
+            ));
+            let shown = state
+                .update
+                .peek()
+                .as_ref()
+                .and_then(|value| value.get("latest").cloned());
             assert_eq!(shown, Some(json!("9.9.9")));
         });
     }
