@@ -147,7 +147,9 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                     score[next] = next_score;
                     prev[next] = cur;
                     open.push(next);
-                    open.sort_by(|a, b| score[*b].total_cmp(&score[*a]));
+                    open.sort_by(|a, b| {
+                        (score[*b] + heuristic(*b)).total_cmp(&(score[*a] + heuristic(*a)))
+                    });
                 }
             }
         }
