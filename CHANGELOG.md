@@ -4,6 +4,7 @@
 
 Branch `rewrite/p0-fundament`, nicht gepusht.
 
+- **Modale, Drawer, Hinweise (Ticket 60):** Der Update-Badge öffnet die Release-Seite, der Vollbild-Hinweis zeigt Badge und Modal, der Deep-Dive-Drawer hält den Fokus, und ein fehlgeschlagenes Speichern bleibt als Alarm stehen. **Gates:** rust, win, js, next 374/374.
 - **Live-Tab: Ladephase, Jungle-Karte, Augments (Ticket 56):** Die Ladephase zählt die Ergebnisfolge (`3/5` statt der Rate) und bleibt versteckt, bis der Live-Schalter an ist. Die Jungle-Karte hält den letzten Körper und malt übersetzten Text. Eine fehlgeschlagene, leere oder unpassende Champion-Quelle bleibt als Zustandskarte sichtbar und fragt bei der eigenen Frist erneut. **Gates:** rust, win, js, next 374/374.
 - **Live-Tab, Live-Board (Ticket 55):** Im Spiel zeigt der Live-Tab Runen, Skill-Reihenfolge, Matchups, Next-Buy mit Goldbalken, Spells, Power-Spikes und die Mayhem-Karte. Der Customize-Drawer ordnet die Karten, versteckt sie und setzt sie zurück (`liveLayout_v1`, `liveHidden_v1`). Die Live-Empfehlung wartet auf `load_items()`, bevor sie malt; eine später eintreffende Item-Tabelle preist die Zeile nach. **Gates nach dem Merge:** rust, win, js (Inventar 94/94) grün; next 367/371, die drei Roten sind Baseline (`settings-previews.spec.js:29` ×2) bzw. allein grün (`collection.spec.js:576`). Drei Review-Runden plus Advisor.
 
