@@ -161,6 +161,21 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     Some(path)
 }
 
+/// `bondStage`: meals and the first touch decide the stage.
+pub fn bond_stage(meals: u32, first_touch: bool) -> &'static str {
+    if meals >= 12 && first_touch {
+        "connected"
+    } else if meals >= 6 {
+        "tame"
+    } else if meals >= 3 {
+        "familiar"
+    } else if meals >= 1 {
+        "skeptical"
+    } else {
+        "stranger"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +198,15 @@ mod tests {
         grid.walk[9 * grid.gw + 8] = 0;
         let path = astar(&grid, from, to).expect("the long way remains");
         assert!(path.len() > 2, "the blocked corner is not a diagonal step");
+    }
+
+    #[test]
+    fn meals_and_the_first_touch_decide_the_stage() {
+        assert_eq!(bond_stage(0, false), "stranger");
+        assert_eq!(bond_stage(1, false), "skeptical");
+        assert_eq!(bond_stage(3, false), "familiar");
+        assert_eq!(bond_stage(6, false), "tame");
+        assert_eq!(bond_stage(12, false), "tame");
+        assert_eq!(bond_stage(12, true), "connected");
     }
 }
