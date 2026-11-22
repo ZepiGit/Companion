@@ -637,13 +637,13 @@ fn whole(seconds: f64) -> String {
 
 /// What `describeJungler` makes of a status: the card's level, its chip and
 /// its detail line.
-struct Described {
-    level: Level,
-    chip: Option<String>,
-    detail: String,
+pub struct Described {
+    pub level: Level,
+    pub chip: Option<String>,
+    pub detail: String,
 }
 
-fn describe(status: &Value, lang: Lang) -> Described {
+pub fn describe(status: &Value, lang: Lang) -> Described {
     let level = Level::of(status["level"].as_str().unwrap_or("muted"));
     let location = status["location"].as_str();
     let seconds = status["seconds"].as_f64();

@@ -22,6 +22,6 @@ pub use dashboard::{card_title, Dashboard, Focus, Rect, Toast, Widget, CARDS, MA
 pub use mayhem::{MayhemRow, MayhemView};
 pub use next_buy::{ComponentRow, NextBuyView, TrackAria};
 pub use panel::{
-    ItemGroup, LiveVariant, Note, PanelView, PowerRow, SkillsHost, SourceBar, SpellCombo,
-    NOTE_CARDS,
+    ItemGroup, LiveAugment, LiveVariant, Note, PanelView, PowerRow, SkillsHost, SourceBar,
+    SpellCombo, NOTE_CARDS,
 };

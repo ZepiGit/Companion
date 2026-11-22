@@ -1110,7 +1110,7 @@ fn shown_gold(gold: f64) -> String {
 
 fn panel_paint(panel: &PanelView) -> String {
     format!(
-        "{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}",
+        "{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}",
         panel.live_source,
         panel.meta,
         panel.power_meta,
@@ -1126,6 +1126,8 @@ fn panel_paint(panel: &PanelView) -> String {
         panel.save_hidden,
         panel.rec.as_ref().map(|rec| rec.get("id").cloned()),
         panel.champion,
+        panel.augments_hidden,
+        panel.augments,
     )
 }
 

@@ -37,6 +37,33 @@ mod imp_wasm {
         pub const fn new() -> Self {
             Self
         }
+
+        /// The one replay, after `loading-screen` (the ninth awaited listen)
+        /// is registered. Asking before that drops the snapshot.
+        pub async fn replay_after_loading_listener(&self) {
+            let ready = document::eval(
+                r#"const names = [];
+const listen = window.__TAURI__?.event?.listen;
+if (listen) {
+  const orig = listen.bind(window.__TAURI__.event);
+  window.__TAURI__.event.listen = async (name, handler) => {
+    const stop = await orig(name, handler);
+    names.push(name);
+    if (name === "loading-screen") dioxus.send(true);
+    return stop;
+  };
+}
+return names.includes("loading-screen");"#,
+            )
+            .recv::<bool>()
+            .await
+            .unwrap_or(false);
+            if ready {
+                let _ = self
+                    .invoke(CommandName::ReplayRuntimeSnapshot, serde_json::json!({}))
+                    .await;
+            }
+        }
     }
 
     impl Default for WebMockBackend {
@@ -163,6 +190,14 @@ mod imp_native {
     impl StubBackend {
         pub const fn new() -> Self {
             Self
+        }
+
+        /// The native pump has no JS listener to wait for. The replay is the
+        /// one command, and a missing backend is the stub's ordinary failure.
+        pub async fn replay_after_loading_listener(&self) {
+            let _ = self
+                .invoke(CommandName::ReplayRuntimeSnapshot, serde_json::json!({}))
+                .await;
         }
     }
 

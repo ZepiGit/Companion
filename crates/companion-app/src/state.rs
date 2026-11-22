@@ -80,6 +80,12 @@ pub struct AppState {
     pub live: crate::live::DraftHandle,
     /// The live board of the live tab and its customize mode.
     pub board: crate::live::LiveBoardHandle,
+    /// The loading list of the live tab. Older revisions never replace it.
+    pub loading: Signal<crate::live::loading::LoadingGate>,
+    /// The latest `jungle-tracker` snapshot the live card reads.
+    pub jungle: Signal<Option<serde_json::Value>>,
+    /// `live.gameId` of the running match. `0` outside a game.
+    pub game_id: Signal<i64>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
 }
@@ -142,6 +148,9 @@ impl AppState {
             profile: ProfileHandle::new(backend.clone()),
             live: crate::live::DraftHandle::new(backend.clone()),
             board: crate::live::LiveBoardHandle::new(backend.clone()),
+            loading: Signal::new(crate::live::loading::LoadingGate::default()),
+            jungle: Signal::new(None),
+            game_id: Signal::new(0),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -375,6 +384,14 @@ impl AppState {
         self.boot_ready.set(true);
 
         let mut events = std::pin::pin!(self.backend.subscribe());
+        // `LoadingView.init` asks for the cached snapshot only after the
+        // `loading-screen` listener is registered. That name is the ninth
+        // `listen` the web subscribe awaits. Asking earlier drops the one
+        // replay. The pump keeps running while the replay is in flight.
+        let backend = self.backend.clone();
+        spawn(async move {
+            backend.replay_after_loading_listener().await;
+        });
         while let Some(event) = events.next().await {
             self.apply_event(event);
         }
@@ -445,6 +462,14 @@ impl AppState {
                 // The whole listener: the live board and the running match
                 // (`updateMatchContext`), before the overlay facts read it.
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {
+                    let game_id = value
+                        .get("gameId")
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or(0);
+                    let mut game_id_signal = self.game_id;
+                    if *game_id_signal.peek() != game_id {
+                        game_id_signal.set(if in_game { game_id } else { 0 });
+                    }
                     self.board.live(self, &value);
                 }
                 crate::settings::overlay::events::live(self, payload, was_in_game, in_game);
@@ -461,6 +486,14 @@ impl AppState {
                 }
             }
             EventName::AugmentPicks => self.board.picks(self, payload),
+            EventName::LoadingScreen => {
+                if let Ok(payload) =
+                    serde_json::from_str::<companion_ipc::LoadingScreenSnapshot>(payload)
+                {
+                    let mut loading = self.loading;
+                    loading.write().receive(&payload);
+                }
+            }
             EventName::Locale => {
                 // The game's language draws the matchup labels anew.
                 self.board.locale_changed();
