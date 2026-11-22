@@ -153,7 +153,7 @@ pub fn PetHost() -> Element {
                     id: "pet-grass",
                     class: "pet-target pet-grass-target",
                     r#type: "button",
-                    hidden: !shown || !settings.e5,
+                    hidden: true,
                     "data-pet-grass": "0",
                     "data-food-id": "1",
                     style: "left: 96px; top: 96px",
@@ -163,7 +163,7 @@ pub fn PetHost() -> Element {
                     id: "pet-touch",
                     class: "pet-target",
                     r#type: "button",
-                    hidden: !shown,
+                    hidden: true,
                     style: "left: 48px; top: 80px",
                     "aria-label": i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref(),
                     {i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref()}
@@ -220,7 +220,7 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     const stored = settings();
     if (stored.on === false) mode = "off";
     else mode = quiet() ? "static" + "-quiet" : "normal";
-    const off = mode === "off";
+    const off = mode === "off" || !location.search.includes("pethour");
     const root = document.getElementById("pet-root");
     if (root) root.hidden = off;
     const node = grass();
