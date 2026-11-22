@@ -25,7 +25,22 @@ pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
             &t("settings.autoscale"),
             &t("settings.autoscaleHint"),
         ]),
-        join_card_text(&[&t("pet.title"), &t("pet.hint"), &t("pet.on")]),
+        join_card_text(&[
+            &t("pet.title"),
+            &t("pet.hint"),
+            &t("pet.on"),
+            &t("pet.freq"),
+            &t("pet.freq.rare"),
+            &t("pet.freq.normal"),
+            &t("pet.freq.often"),
+            &t("pet.bubbles"),
+            &t("pet.e1"),
+            &t("pet.e4"),
+            &t("pet.e5"),
+            &t("pet.e6"),
+            &t("pet.horizon"),
+            &t("pet.reduce"),
+        ]),
     ]
 }
 
