@@ -1,5 +1,5 @@
 # 56 — Dioxus: Live-Tab, Ladephase, Jungle-Karte, Augment-Anzeige
-Status: claimed
+Status: resolved
 Blocked by: 55
 Phase: P5
 Type: task
@@ -49,7 +49,9 @@ Feld-Schalter: `visible_stats` lässt ein Feld weg, dessen `lsField_<field>` den
 
 **Runde 1, danach geschlossen:** Die Ladezeilen stehen in zwei Teams, das eigene zuerst (`a1cdd29`). `window.jungleUi.refresh` ruft `refresh_ui` (`2543a16`, Test `jungle_refresh_renders_settings_and_the_live_card`). Die Augment-Session muss `"{gameId}:{championId}"` des laufenden Spiels sein (`d5a24e3`).
 
-**Weiter offen:** Replay vor der Listener-Registrierung, reaktives Lesen von Live-Schalter und `lsField_*`, abgelehnte Jungle-Events schreiben weiter `state.jungle`, die zwei Augment-Quellfälle aus Ticket 51, der Puls-Eintrag in `docs/OVERLAY_TESTS.md`.
+**Runde 5, Advisor `fix`, geschlossen auf `b7ef8cf`:** Der Replay wartet auf den `loading-screen`-Listener. Die Ladeform zählt die Ergebnisfolge (`3/5` plus W/L-Chips, Next-Fälle grün in `/tmp/t56-loading-next.log`). Die Jungle-Karte hält den letzten Körper, solange der Tab nicht aktiv ist, und malt übersetzten Text (`MIA 0:50`, `Last seen: bot`). Eine fehlgeschlagene, leere oder unpassende Champion-Quelle bleibt als Zustandskarte sichtbar. Eine passende Quelle fragt bei ihrer eigenen Frist erneut, ein Fehler behält die 60 Sekunden. Der Advisor hat die frühere Wiederholung nach einem Fehler verworfen, weil die alte UI die Frist vor dem Aufruf setzt (`ui/main.js:3170`). Der Puls-Fall läuft in `tests/preview/next/live.spec.js` und war in den 374 grün.
+
+**Gates auf `b7ef8cf`:** rust `EXIT=0` (`/tmp/t56-gate-rust22.log`), win `EXIT=0` und js `EXIT=0` (`/tmp/t56-gate-winjs13.log`), next 374/374 `EXIT=0` (`/tmp/t56-gate-next14.log`).
 
 **Gates auf `2543a16`:** rust `EXIT=0` (`/tmp/t56-gate-rust11.log`), win und js `EXIT=0` (`/tmp/t56-gate-winjs6.log`), next 371/371 `EXIT=0` (`/tmp/t56-gate-next7.log`).
 
