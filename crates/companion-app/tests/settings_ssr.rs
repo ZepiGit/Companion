@@ -407,19 +407,36 @@ fn the_motion_card_switches_read_the_stored_defaults() {
     for id in ["anim-toggle", "autoscale-toggle"] {
         assert!(html.contains(&format!("id=\"{id}\"")));
     }
-    assert_eq!(html.matches("role=\"switch\"").count(), 2);
+    // Motion keeps its two switches. The pet card adds its own eight.
+    assert_eq!(html.matches("role=\"switch\"").count(), 10);
+    assert!(html.contains("id=\"pet-settings-card\""));
+    assert!(html.contains("name=\"petfreq\""));
+    let mut switches_on = 0;
+    let mut switches_off = 0;
+    for chunk in html.split("role=\"switch\"").skip(1) {
+        let tag = &chunk[..chunk.find('>').unwrap_or(chunk.len())];
+        if tag.contains("checked=true") {
+            switches_on += 1;
+        } else {
+            switches_off += 1;
+        }
+    }
     assert_eq!(
-        html.matches("checked=true").count(),
-        2,
-        "both default to on"
+        switches_on, 9,
+        "motion and the pet default on; reduce stays off in SSR"
     );
+    assert_eq!(switches_off, 1, "pet-reduce");
     assert!(html.contains("label class=\"switch-row settings-control-block\""));
     let off = with_context(vec![("uiAnim_v1", "0"), ("uiAutoscale_v1", "0")], || {
         rsx! { AppearancePanel { hidden: vec![] } }
     });
-    assert_eq!(off.matches("checked=true").count(), 0);
-    // The companion pet card is not part of this section yet.
-    assert!(!html.contains("pet-settings-card"));
+    for id in ["anim-toggle", "autoscale-toggle"] {
+        let input = off.split(&format!("id=\"{id}\"")).nth(1).expect(id);
+        assert!(
+            !input[..input.find('>').unwrap()].contains("checked=true"),
+            "{id}"
+        );
+    }
 }
 
 /// The autoscale switch shows what the theme applies: the `?scale` override of

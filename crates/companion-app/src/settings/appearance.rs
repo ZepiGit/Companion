@@ -48,9 +48,10 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
     let anim_state = state.clone();
     let scale_state = state.clone();
     let pet_state = state.clone();
-    let pet_on = {
-        companion_core::pet::Settings::read(state.prefs().read().get(PrefKeys::PET_SETTINGS_V1)).on
+    let pet_settings = {
+        companion_core::pet::Settings::read(state.prefs().read().get(PrefKeys::PET_SETTINGS_V1))
     };
+    let pet_on = pet_settings.on;
 
     rsx! {
         Card { hidden: hidden_at(&hidden, 0),
@@ -94,15 +95,60 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
                     id: "pet-on",
                     role: "switch",
                     checked: pet_on,
-                    onchange: move |event| {
-                        let on = event.checked();
-                        let mut settings = companion_core::pet::Settings::read(pet_state.prefs().peek().get(PrefKeys::PET_SETTINGS_V1));
-                        settings.on = on;
-                        pet_state.store_set(PrefKeys::PET_SETTINGS_V1, &settings_json(&settings));
-                    },
+                    onchange: move |event| store_pet(&pet_state, |settings| settings.on = event.checked()),
                 }
                 span { "data-i18n": "pet.on", {text(lang, "pet.on").as_ref()} }
             }
+            div { class: "mode-row",
+                span { class: "mode-label", "data-i18n": "pet.freq", {text(lang, "pet.freq").as_ref()} }
+                {freq_radio("rare", &pet_settings.freq, lang)}
+                {freq_radio("normal", &pet_settings.freq, lang)}
+                {freq_radio("often", &pet_settings.freq, lang)}
+            }
+            div { class: "toggle-grid",
+                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, lang)}
+                {pet_switch("e1", "pet.e1", pet_settings.e1, lang)}
+                {pet_switch("e4", "pet.e4", pet_settings.e4, lang)}
+                {pet_switch("e5", "pet.e5", pet_settings.e5, lang)}
+                {pet_switch("e6", "pet.e6", pet_settings.e6, lang)}
+                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, lang)}
+                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", lang)}
+            }
+        }
+    }
+}
+
+fn store_pet(state: &AppState, change: impl FnOnce(&mut companion_core::pet::Settings)) {
+    let mut settings =
+        companion_core::pet::Settings::read(state.prefs().peek().get(PrefKeys::PET_SETTINGS_V1));
+    change(&mut settings);
+    state.store_set(PrefKeys::PET_SETTINGS_V1, &settings_json(&settings));
+}
+
+fn freq_radio(value: &'static str, current: &str, lang: companion_core::i18n::Lang) -> Element {
+    let i18n = match value {
+        "rare" => "pet.freq.rare",
+        "often" => "pet.freq.often",
+        _ => "pet.freq.normal",
+    };
+    rsx! {
+        label {
+            input { r#type: "radio", name: "petfreq", value: "{value}", checked: current == value }
+            span { "data-i18n": "{i18n}", {text(lang, i18n).as_ref()} }
+        }
+    }
+}
+
+fn pet_switch(
+    key: &'static str,
+    i18n: &'static str,
+    checked: bool,
+    lang: companion_core::i18n::Lang,
+) -> Element {
+    rsx! {
+        label { class: "switch-row",
+            input { r#type: "checkbox", id: "pet-{key}", role: "switch", checked: checked }
+            span { "data-i18n": "{i18n}", {text(lang, i18n).as_ref()} }
         }
     }
 }
