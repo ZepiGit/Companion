@@ -137,7 +137,11 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                         continue;
                     }
                 }
-                let step = if dx != 0 && dy != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
+                let step = if dx != 0 && dy != 0 {
+                    std::f64::consts::SQRT_2
+                } else {
+                    1.0
+                };
                 let next_score = score[cur] + grid.cost[next] as f64 * step;
                 if next_score < score[next] {
                     score[next] = next_score;
