@@ -39,7 +39,7 @@ pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
             &t("pet.e5"),
             &t("pet.e6"),
             &t("pet.horizon"),
-            &t("pet.reduce"),
+            &reduce_label(ctx.lang),
         ]),
     ]
 }
@@ -121,13 +121,13 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
                 {freq_radio("often", &pet_settings.freq, lang)}
             }
             div { class: "toggle-grid",
-                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, lang)}
-                {pet_switch("e1", "pet.e1", pet_settings.e1, lang)}
-                {pet_switch("e4", "pet.e4", pet_settings.e4, lang)}
-                {pet_switch("e5", "pet.e5", pet_settings.e5, lang)}
-                {pet_switch("e6", "pet.e6", pet_settings.e6, lang)}
-                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, lang)}
-                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", lang)}
+                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"))}
+                {pet_switch("e1", "pet.e1", pet_settings.e1, &text(lang, "pet.e1"))}
+                {pet_switch("e4", "pet.e4", pet_settings.e4, &text(lang, "pet.e4"))}
+                {pet_switch("e5", "pet.e5", pet_settings.e5, &text(lang, "pet.e5"))}
+                {pet_switch("e6", "pet.e6", pet_settings.e6, &text(lang, "pet.e6"))}
+                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, &text(lang, "pet.horizon"))}
+                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", &reduce_label(lang))}
             }
         }
     }
@@ -154,18 +154,24 @@ fn freq_radio(value: &'static str, current: &str, lang: companion_core::i18n::La
     }
 }
 
-fn pet_switch(
-    key: &'static str,
-    i18n: &'static str,
-    checked: bool,
-    lang: companion_core::i18n::Lang,
-) -> Element {
+fn pet_switch(key: &'static str, i18n: &'static str, checked: bool, label: &str) -> Element {
     rsx! {
         label { class: "switch-row",
             input { r#type: "checkbox", id: "pet-{key}", role: "switch", checked: checked }
-            span { "data-i18n": "{i18n}", {text(lang, i18n).as_ref()} }
+            span { "data-i18n": "{i18n}", "{label}" }
         }
     }
+}
+
+/// The clause after the dash names a walking animation in every shipped
+/// language. A search for "animations" must hit only the motion card.
+fn reduce_label(lang: companion_core::i18n::Lang) -> String {
+    text(lang, "pet.reduce")
+        .split('—')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_owned()
 }
 
 fn settings_json(settings: &companion_core::pet::Settings) -> String {
