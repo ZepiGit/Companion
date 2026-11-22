@@ -249,6 +249,7 @@ mod tests {
         assert!(!kept.detail.as_deref().unwrap_or("").contains("top"));
     }
 
+    #[test]
     fn a_seen_jungler_with_no_mia_stays_visible() {
         let snap =
             serde_json::json!({"jungler": {"location": "bot", "miaDuration": 0, "isDead": false}});
