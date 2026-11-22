@@ -245,6 +245,22 @@ test("save as build stores the live recommendation's first core for the active c
     .toEqual({ active: 1, items: saved });
 });
 
+test("loading-live shows the result sequence, not the win-rate fallback", async ({ page }) => {
+  await page.goto("/?preview=loading-live&pet=off");
+  await expect(page.locator("#live-loading")).toBeVisible();
+  await expect(page.locator("#live-loading .lv-row")).toHaveCount(10);
+  const top = page.locator("#live-loading .lv-row", { hasText: "TopLaner" });
+  await expect(top.locator('[data-field="form"]')).toHaveText("3/5");
+  await expect(top.locator(".lv-res")).toHaveText(["W", "L", "W", "L", "W"]);
+});
+
+test("loading-roster and loading-ended keep the live tab normal", async ({ page }) => {
+  for (const scenario of ["loading-roster", "loading-ended"]) {
+    await page.goto(`/?preview=${scenario}&pet=off`);
+    await expect(page.locator("#live-loading")).toBeHidden();
+  }
+});
+
 test("main window status card shares the pulse and shows no glow under .no-anim", async ({ page }) => {
   await page.setViewportSize({ width: 1568, height: 1029 });
   await page.goto("/?preview=ingame-jungler&jungle=mia&pet=off");
