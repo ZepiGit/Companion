@@ -17,31 +17,13 @@ use crate::theme::ScaleOverride;
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
     let t = |key| text(ctx.lang, key);
-    vec![
-        join_card_text(&[
-            &t("settings.motion"),
-            &t("settings.motionHint"),
-            &t("settings.animations"),
-            &t("settings.autoscale"),
-            &t("settings.autoscaleHint"),
-        ]),
-        join_card_text(&[
-            &t("pet.title"),
-            &t("pet.hint"),
-            &t("pet.on"),
-            &t("pet.freq"),
-            &t("pet.freq.rare"),
-            &t("pet.freq.normal"),
-            &t("pet.freq.often"),
-            &t("pet.bubbles"),
-            &t("pet.e1"),
-            &t("pet.e4"),
-            &t("pet.e5"),
-            &t("pet.e6"),
-            &t("pet.horizon"),
-            &reduce_label(ctx.lang),
-        ]),
-    ]
+    vec![join_card_text(&[
+        &t("settings.motion"),
+        &t("settings.motionHint"),
+        &t("settings.animations"),
+        &t("settings.autoscale"),
+        &t("settings.autoscaleHint"),
+    ])]
 }
 
 #[component]
@@ -101,7 +83,7 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
             }
             p { class: "settings-hint", "data-i18n": "settings.autoscaleHint", {text(lang, "settings.autoscaleHint").as_ref()} }
         }
-        section { class: "card", id: "pet-settings-card", hidden: hidden_at(&hidden, 1),
+        div { id: "pet-settings-card", hidden: hidden_at(&hidden, 1),
             h2 { "data-i18n": "pet.title", {text(lang, "pet.title").as_ref()} }
             p { class: "settings-hint", "data-i18n": "pet.hint", {text(lang, "pet.hint").as_ref()} }
             label { class: "switch-row settings-control-block",
@@ -167,7 +149,7 @@ fn pet_switch(key: &'static str, i18n: &'static str, checked: bool, label: &str)
 /// language. A search for "animations" must hit only the motion card.
 fn reduce_label(lang: companion_core::i18n::Lang) -> String {
     text(lang, "pet.reduce")
-        .split('—')
+        .split(['—', '-'])
         .next()
         .unwrap_or("")
         .trim()
