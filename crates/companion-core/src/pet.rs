@@ -1,0 +1,187 @@
+//! Occupancy grid and eight-neighbour A* from `ui/pet.js`.
+
+const CELL: f64 = 4.0;
+const HARD_M: f64 = 2.0;
+
+/// One obstacle rectangle in page pixels.
+#[derive(Clone, Copy)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// The walkable cells. `walk[i] == 1` is free.
+pub struct Grid {
+    pub gw: usize,
+    pub gh: usize,
+    pub walk: Vec<u8>,
+    pub cost: Vec<u8>,
+}
+
+impl Grid {
+    pub fn build(width: f64, height: f64, hard: &[Rect]) -> Self {
+        let gw = (width / CELL).ceil() as usize;
+        let gh = (height / CELL).ceil() as usize;
+        let mut blocked = vec![0u8; gw * gh];
+        for rect in hard {
+            let x0 = (rect.x / CELL).floor().max(0.0) as usize;
+            let x1 = ((rect.x + rect.w) / CELL).ceil().min(gw as f64) as usize;
+            let y0 = (rect.y / CELL).floor().max(0.0) as usize;
+            let y1 = ((rect.y + rect.h) / CELL).ceil().min(gh as f64) as usize;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    blocked[y * gw + x] = 1;
+                }
+            }
+        }
+        let mut walk = vec![0u8; gw * gh];
+        let mut cost = vec![1u8; gw * gh];
+        for cy in 0..gh {
+            for cx in 0..gw {
+                let ax = cx as f64 * CELL + 2.0;
+                let ay = (cy as f64 * CELL + CELL).min(height);
+                if ax - 12.0 < 0.0 || ax + 12.0 > width || ay - 14.0 < 0.0 {
+                    continue;
+                }
+                if hits(
+                    &blocked,
+                    gw,
+                    gh,
+                    ax - 12.0 - HARD_M,
+                    ay - 14.0 - HARD_M,
+                    24.0 + 2.0 * HARD_M,
+                    14.0 + HARD_M,
+                ) {
+                    continue;
+                }
+                walk[cy * gw + cx] = 1;
+            }
+        }
+        Self { gw, gh, walk, cost }
+    }
+}
+
+fn hits(blocked: &[u8], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> bool {
+    let x0 = (x / CELL).floor().max(0.0) as usize;
+    let y0 = (y / CELL).floor().max(0.0) as usize;
+    let x1 = ((x + w) / CELL).ceil().min(gw as f64) as usize;
+    let y1 = ((y + h) / CELL).ceil().min(gh as f64) as usize;
+    for row in y0..y1 {
+        for col in x0..x1 {
+            if blocked[row * gw + col] == 1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Eight-neighbour A*. A diagonal step needs both orthogonal cells free.
+pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
+    if grid.walk.get(from) != Some(&1) || grid.walk.get(to) != Some(&1) {
+        return None;
+    }
+    if from == to {
+        return Some(vec![from]);
+    }
+    let gw = grid.gw;
+    let gh = grid.gh;
+    let n = gw * gh;
+    let mut score = vec![f64::INFINITY; n];
+    let mut prev = vec![usize::MAX; n];
+    let mut closed = vec![false; n];
+    let tx = to % gw;
+    let ty = to / gw;
+    let heuristic = |cell: usize| {
+        let dx = (cell % gw).abs_diff(tx) as f64;
+        let dy = (cell / gw).abs_diff(ty) as f64;
+        dx.max(dy) + 0.4142 * dx.min(dy)
+    };
+    let mut open = vec![from];
+    score[from] = 0.0;
+    let mut steps = 0;
+    while let Some(cur) = open.pop() {
+        steps += 1;
+        if steps > 120_000 {
+            return None;
+        }
+        if cur == to {
+            break;
+        }
+        if closed[cur] {
+            continue;
+        }
+        closed[cur] = true;
+        let cx = cur % gw;
+        let cy = cur / gw;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let nx = cx as isize + dx;
+                let ny = cy as isize + dy;
+                if nx < 0 || ny < 0 || nx >= gw as isize || ny >= gh as isize {
+                    continue;
+                }
+                let next = ny as usize * gw + nx as usize;
+                if grid.walk[next] != 1 || closed[next] {
+                    continue;
+                }
+                if dx != 0 && dy != 0 {
+                    let side = cy * gw + nx as usize;
+                    let other = ny as usize * gw + cx;
+                    if grid.walk[side] != 1 || grid.walk[other] != 1 {
+                        continue;
+                    }
+                }
+                let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
+                let next_score = score[cur] + grid.cost[next] as f64 * step;
+                if next_score < score[next] {
+                    score[next] = next_score;
+                    prev[next] = cur;
+                    open.push(next);
+                    open.sort_by(|a, b| score[*b].total_cmp(&score[*a]));
+                }
+            }
+        }
+    }
+    if prev[to] == usize::MAX {
+        return None;
+    }
+    let mut path = vec![to];
+    let mut cur = to;
+    while cur != from {
+        cur = prev[cur];
+        path.push(cur);
+    }
+    path.reverse();
+    Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diagonal_step_is_shorter_than_the_two_orthogonal_steps() {
+        let grid = Grid::build(200.0, 200.0, &[]);
+        let from = 8 * grid.gw + 8;
+        let to = 9 * grid.gw + 9;
+        let path = astar(&grid, from, to).expect("a free diagonal");
+        assert!(path.len() <= 2, "the diagonal is one step, not two");
+    }
+
+    #[test]
+    fn a_blocked_corner_refuses_the_diagonal() {
+        let mut grid = Grid::build(200.0, 200.0, &[]);
+        let from = 8 * grid.gw + 8;
+        let to = 9 * grid.gw + 9;
+        grid.walk[8 * grid.gw + 9] = 0;
+        grid.walk[9 * grid.gw + 8] = 0;
+        let path = astar(&grid, from, to).expect("the long way remains");
+        assert!(path.len() > 2, "the blocked corner is not a diagonal step");
+    }
+}
