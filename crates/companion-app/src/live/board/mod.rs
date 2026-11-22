@@ -194,8 +194,15 @@ fn settle_champion_tiers(panel: &mut PanelView, data: &Value, context: &Value, n
     let matches = augment_source::source_matches(data, context, now)
         && data["sourcePopulation"] == "champion-mode"
         && data.get("augments").is_some_and(Value::is_array);
-    panel.augments_hidden = !matches || rows.is_empty();
     panel.augments = rows;
+    if !matches {
+        panel.augment_state = Some("unavailable");
+    } else if panel.augments.is_empty() {
+        panel.augment_state = Some("nodata");
+    } else {
+        panel.augment_state = None;
+    }
+    panel.augments_hidden = false;
 }
 
 /// What a reader of the draft session paints. A tick that only stores the
@@ -512,10 +519,15 @@ impl LiveBoardHandle {
         let matches = augment_source::source_matches(data, &context_json, now)
             && data["sourcePopulation"] == "champion-mode"
             && data.get("augments").is_some_and(Value::is_array);
-        // A source that does not prove this context is not a result. The next
-        // live tick of the same match may ask again.
-        if !matches {
-            self.augment_key.borrow_mut().clear();
+        // A matching source refreshes at the earlier of its retrieval TTL
+        // and its source age. A miss keeps the 60 s set when the ask went out.
+        if matches {
+            let retrieved = data["retrievedAtUnixSeconds"].as_f64().unwrap_or(0.0);
+            let ttl = data["ttlSeconds"].as_f64().unwrap_or(0.0);
+            let generated = data["sourceGeneratedAtUnixSeconds"].as_f64().unwrap_or(0.0);
+            let max_age = data["sourceMaxAgeSeconds"].as_f64().unwrap_or(0.0);
+            self.augment_retry_at
+                .set((retrieved + ttl).min(generated + max_age) * 1000.0);
         }
         let data = data.clone();
         self.call(state, move |board, _, _, _| {
@@ -524,12 +536,17 @@ impl LiveBoardHandle {
         });
     }
 
-    /// The request failed. The sequence still drops a late answer, but the
-    /// same context may ask again.
-    pub fn champion_tiers_failed(&self, seq: u64) {
-        if seq == self.augment_seq.get() {
-            self.augment_retry_at.set(0.0);
+    /// The request failed. The 60 s set at ask time stays. The list shows the
+    /// error card instead of hiding.
+    pub fn champion_tiers_failed(&self, state: &AppState, seq: u64) {
+        if seq != self.augment_seq.get() {
+            return;
         }
+        self.call(state, |board, _, _, _| {
+            board.panel.augment_state = Some("error");
+            board.panel.augments_hidden = false;
+            Outcome::default()
+        });
     }
 
     /// `renderLiveAugments`: an Arena or Mayhem match with a champion asks
@@ -585,7 +602,7 @@ impl LiveBoardHandle {
                     .await;
                 match answer {
                     Ok(data) => this.champion_tiers_arrived(&state, seq, &data),
-                    Err(_) => this.champion_tiers_failed(seq),
+                    Err(_) => this.champion_tiers_failed(&state, seq),
                 }
             });
         }

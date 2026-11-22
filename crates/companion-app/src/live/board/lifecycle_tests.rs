@@ -442,13 +442,51 @@ fn a_failed_champion_request_asks_again_on_the_next_tick() {
         state.board.now_override.set(Some(1_000_000.0));
         state.apply_event(event(EventName::Live, &mayhem(103, 42)));
         assert_eq!(state.board.augment_asks.borrow().len(), 1);
-        state.board.champion_tiers_failed(1);
+        state.board.champion_tiers_failed(state, 1);
+        assert_eq!(state.board.board.peek().panel.augment_state, Some("error"));
+        state.board.now_override.set(Some(1_059_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        assert_eq!(
+            state.board.augment_asks.borrow().len(),
+            1,
+            "59 s is still inside the deadline"
+        );
         state.board.now_override.set(Some(1_060_000.0));
         state.apply_event(event(EventName::Live, &mayhem(103, 42)));
         assert_eq!(
             state.board.augment_asks.borrow().len(),
             2,
             "the same context asks again after the error"
+        );
+    });
+}
+
+#[test]
+fn a_source_refreshes_at_its_own_expiry_not_at_sixty_seconds() {
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        state.board.champion_tiers_arrived(
+            state,
+            1,
+            &envelope(103, "From Beginning To End", Some("S")),
+        );
+        state.board.now_override.set(Some(1_060_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        assert_eq!(
+            state.board.augment_asks.borrow().len(),
+            1,
+            "an hour-long source is not asked again at 60 s"
+        );
+        state
+            .board
+            .now_override
+            .set(Some(1_000_000.0 + 3_600_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        assert_eq!(
+            state.board.augment_asks.borrow().len(),
+            2,
+            "the source is asked again once its ttl has passed"
         );
     });
 }

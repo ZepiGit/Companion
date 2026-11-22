@@ -118,9 +118,11 @@ pub struct PanelView {
     pub source_renders: u64,
     pub variants_renders: u64,
     /// `#live-augments[hidden]` and the champion-tier rows
-    /// (`renderLiveAugmentList`).
+    /// (`renderLiveAugmentList`). A source that does not match, an empty
+    /// list and a failed request stay visible as their state card.
     pub augments_hidden: bool,
     pub augments: Vec<LiveAugment>,
+    pub augment_state: Option<&'static str>,
 }
 
 /// One row of `#live-augments-list` (`renderLiveAugmentList`).
@@ -162,6 +164,7 @@ impl Default for PanelView {
             variants_renders: 0,
             augments_hidden: true,
             augments: Vec::new(),
+            augment_state: None,
         }
     }
 }

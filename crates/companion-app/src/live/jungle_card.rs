@@ -4,6 +4,7 @@
 //! lives in CSS. `.no-anim` and reduced motion stop it there; this module only
 //! decides whether the card is the danger card. Estimates, not positions.
 
+use crate::i18n_ctx;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::{anim_enabled, TabId};
 use dioxus::prelude::*;
@@ -57,64 +58,87 @@ pub fn JungleCardHost() -> Element {
         .and_then(Value::as_str)
         .unwrap_or("none");
     let hidden = !live_tab || kind == "none" || kind == "unseen";
-    // `bindStatusCard`: a hidden tab does not rebuild the body. The previous
-    // children stay until the tab is visible again.
-    let body = live_tab.then(|| card_body(snapshot.as_ref(), status.as_ref()));
+    let lang = state.lang_peek();
+    let fresh = card_body(snapshot.as_ref(), status.as_ref(), lang);
+    // `bindStatusCard` returns before touching the body while the tab is
+    // hidden. The last active class and text stay until it is visible again.
+    let mut held = use_signal(|| None::<HeldBody>);
+    if live_tab {
+        held.set(Some(HeldBody {
+            class: class.to_owned(),
+            body: fresh.clone(),
+        }));
+    }
+    let shown = held.read().clone();
+    let class = shown
+        .as_ref()
+        .map(|held| held.class.clone())
+        .unwrap_or_else(|| class.to_owned());
+    let body = shown.map(|held| held.body).unwrap_or(fresh);
     rsx! {
         section {
             class: "card full-width",
             id: "jungle-live-card",
             "aria-labelledby": "jungle-live-title",
             hidden,
-            h2 { id: "jungle-live-title", "Enemy jungler" }
+            h2 { id: "jungle-live-title", "data-i18n": "jungle.live.title",
+                {i18n_ctx::tr(lang, "jungle.live.title").as_ref()}
+            }
             div { id: "jungle-live-body",
-                if let Some(body) = body {
-                    div { class, id: "jungle-live-status",
-                        if let Some(name) = body.name {
-                            span { class: "ov-jungler__name", "{name}" }
-                        }
-                        if let Some(chip) = body.chip {
-                            span { class: "ov-jungler__chip", "{chip}" }
-                        }
-                        if let Some(detail) = body.detail {
-                            div { class: "ov-jungler__detail", "{detail}" }
-                        }
+                div { class: "{class}", id: "jungle-live-status",
+                    if let Some(name) = body.name.clone() {
+                        span { class: "ov-jungler__name", "{name}" }
                     }
+                    if let Some(chip) = body.chip.clone() {
+                        span { class: "ov-jungler__chip", "{chip}" }
+                    }
+                    div { class: "ov-jungler__detail", "{body.detail}" }
                 }
             }
         }
     }
 }
 
+/// The last body the card painted while the Live tab was active.
+#[derive(Clone, PartialEq)]
+struct HeldBody {
+    class: String,
+    body: CardBody,
+}
+
 /// The name, the MIA chip and the last-seen estimate the card shows.
+#[derive(Clone, PartialEq)]
 pub struct CardBody {
     pub name: Option<String>,
     pub chip: Option<String>,
-    pub detail: Option<String>,
+    pub detail: String,
 }
 
 /// `buildJunglerBlock` for the main window: the champion, the described chip
 /// and the last-seen line. An inactive tab gets nothing, so the caller keeps
 /// the previous body.
-pub fn card_body(snapshot: Option<&Value>, status: Option<&Value>) -> CardBody {
-    let described = status
-        .map(|status| companion_core::overlay::jungler::describe_jungler(status, true))
-        .unwrap_or(Value::Null);
+pub fn card_body(
+    snapshot: Option<&Value>,
+    status: Option<&Value>,
+    lang: companion_core::i18n::Lang,
+) -> CardBody {
+    let described =
+        status.map(|status| companion_core::overlay::jungler_page::describe(status, lang));
     let name = snapshot
         .and_then(|snapshot| snapshot.get("jungler").or(Some(snapshot)))
         .and_then(|jungler| jungler.get("champion"))
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned);
-    let chip = described
-        .get("chip")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let detail = described
-        .get("detail")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    CardBody { name, chip, detail }
+    CardBody {
+        name,
+        chip: described
+            .as_ref()
+            .and_then(|described| described.chip.clone()),
+        detail: described
+            .map(|described| described.detail)
+            .unwrap_or_default(),
+    }
 }
 
 /// The pulse the main-window spec reads: opacity only, unless animation is off.
@@ -204,49 +228,59 @@ mod tests {
         assert!(!danger_class(44.0));
     }
 
-    #[test]
-    fn the_active_card_names_the_enemy_and_the_last_seen_estimate() {
-        let snap = json!({
+    fn hecarim(seconds: i64, location: &str) -> Value {
+        json!({
             "jungler": {
                 "champion": "Hecarim",
                 "isMia": true,
-                "miaDuration": 50,
-                "lastKnownLocation": "bot"
+                "miaDuration": seconds,
+                "lastKnownLocation": location
             }
-        });
+        })
+    }
+
+    #[test]
+    fn the_active_card_names_the_enemy_in_the_ui_language() {
+        let snap = hecarim(50, "bot");
         let status = card_status(&snap);
-        let body = card_body(Some(&snap), Some(&status));
+        let body = card_body(Some(&snap), Some(&status), companion_core::i18n::Lang::En);
         assert_eq!(body.name.as_deref(), Some("Hecarim"));
-        assert!(body
-            .chip
-            .as_deref()
-            .unwrap_or("")
-            .contains("jungle.panel.mia"));
-        assert!(
-            body.detail
-                .as_deref()
-                .unwrap_or("")
-                .contains("jungle.panel.lastSeen"),
-            "the last-seen estimate is on the card"
-        );
+        assert_eq!(body.chip.as_deref(), Some("MIA 0:50"));
+        assert_eq!(body.detail, "Last seen: bot");
+        assert!(!body.detail.contains("jungle.panel."));
     }
 
     #[test]
     fn an_inactive_tab_keeps_the_previous_body() {
-        let first = json!({"jungler": {"champion": "Hecarim", "isMia": true, "miaDuration": 20, "lastKnownLocation": "bot"}});
-        let later = json!({"jungler": {"champion": "Hecarim", "isMia": true, "miaDuration": 50, "lastKnownLocation": "top"}});
-        let shown = card_body(Some(&first), Some(&card_status(&first)));
-        let live_tab = false;
-        let next = live_tab.then(|| card_body(Some(&later), Some(&card_status(&later))));
-        let kept = next.unwrap_or(shown);
-        assert_eq!(
-            kept.detail.as_deref().unwrap_or(""),
-            card_body(Some(&first), Some(&card_status(&first)))
-                .detail
-                .as_deref()
-                .unwrap_or("")
+        let held = Rc::new(RefCell::new(None));
+        let slot = held.clone();
+        let mut page = Page::new(move || {
+            let state = use_context_provider(|| {
+                let mut state = AppState::new();
+                state.jungle.set(Some(hecarim(20, "bot")));
+                state
+            });
+            slot.replace(Some(state));
+            rsx! { JungleCardHost {} }
+        });
+        let mut state = held.take().expect("mounted card");
+        let first = page.html();
+        assert!(first.contains("Last seen: bot"));
+        page.update(|| {
+            state.active_tab.set(TabId::Recs);
+            state.jungle.set(Some(hecarim(50, "top")));
+        });
+        let hidden = page.html();
+        assert!(
+            hidden.contains("Last seen: bot"),
+            "the hidden tab keeps the last body"
         );
-        assert!(!kept.detail.as_deref().unwrap_or("").contains("top"));
+        assert!(!hidden.contains("Last seen: top"));
+        page.update(|| {
+            state.active_tab.set(TabId::Live);
+        });
+        let back = page.html();
+        assert!(back.contains("Last seen: top"));
     }
 
     #[test]
