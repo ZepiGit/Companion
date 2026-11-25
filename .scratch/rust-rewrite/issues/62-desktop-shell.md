@@ -1,5 +1,5 @@
 # 62 — Dioxus: Desktop-Shell mit `InProcBackend`
-Status: claimed
+Status: resolved
 Blocked by: 44, 60
 Phase: P5
 Type: task

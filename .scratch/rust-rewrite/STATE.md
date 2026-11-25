@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-22 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
+Stand: 2026-11-25 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
 
 ## Vorgaben von Michel
 
@@ -99,6 +99,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 60 Modale, Drawer, Hinweise | resolved | `21a88cd` | Update-Badge, Vollbild-Modal, Deep-Dive-Fokusfalle, Speicher-Alarm bleibt. Eine Review-Runde. Gates: rust, win, js, next 374/374. Offen bis Push: externer Browser und exklusives Vollbild unter Windows. |
 | 67 Item-DB- und Meta-Frische | resolved | `dfe8551` | Host-Naht mit `withStatus`, `version`, `allowFallback` und `fallbackVersion`; historische Zeilen bleiben unter ihrem Patch und sind nicht kaufbar. Detail-DB prüft den Erhalt (`builds::patch_tests`). Fünf Review-Runden plus Advisor (`Waiters` dokumentiert). Gates nach dem Merge: rust, win, js 94/94, next 347/347. Offen bis Push: Pipe-Dispatch und Tauri-Argumentbindung unter Windows. |
 | 39 Overlay-Vorschau und Snapshot-Suite | resolved | `0f8ed98` | 24 Szenarien ab dem ersten Frame, zehn Loadscreen-Spuren, Deadline ohne Verbindungsabbruch, Inventar 94/94. Drei Review-Runden plus Advisor (Frist-Gleichstand dokumentiert). Gates rust/win/js grün; live 195/205 nur Baseline-Rote, `:621` einzeln grün. Offen bis Push: Win32-Klickdurchlass und die Windows-Laufzeit. |
+| 62 Desktop-Shell | resolved | `a06b70b` | `InProcBackend` im selben Prozess, rahmenloses 1080×720-Fenster, Tray (Anzeigen/Beenden), Schließen nach `minimizeTray_v1`, Autostart nur auf Klick, eine Instanz über Mutex und Show-Pipe mit Win32-Code in den unteren 16 Bit, Overlay-Kind vor `accept` im Job, WebView2-Profil unter dem Datenordner. Drei Review-Runden: Runde 1 zehn Majors, Runde 2 neun Befunde, Runde 3 fünf Minors, alle behoben. Gates: rust, win, js, wasm grün; next 372/374, die zwei Roten sind die Baseline (`settings-previews.spec.js:29` ×2). Offen bis Push: `--smoke`, CDP-Smoke, Tray-Klick, Registry-Schreiben, zweiter Start über die Pipe, Overlay-Kind samt `kill_on_drop`, Vordergrund-Hook. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
