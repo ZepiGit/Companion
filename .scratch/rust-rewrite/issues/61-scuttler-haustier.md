@@ -43,7 +43,7 @@ Kein dauerhafter Layout-Zwang: die Lastwerte aus dem Changelog sind die Messlatt
 ### Was
 Der Scuttler liegt in `companion-core` als Raster, Acht-Nachbarn-A* (Diagonale 1.4142, beide orthogonalen Zellen frei, Körperhöhe 14+HARD_M+1), Sichtbarkeits-Budget `off_duration` und Fütter-/Touch-Maschine. Eine Mahlzeit zählt erst nach dem behaltenen Schreiben (`Bond::accept_meal`), die erste Berührung erst ab 6 Mahlzeiten und nach ihrem eigenen Schreiben (`Bond::accept_touch`). Ein Match bricht die offene Fütterung ab und lässt die Mahlzeiten stehen. Soft-Kosten 3 und Quiet-Kosten 1 kommen aus derselben Summentabelle wie `pet.js`.
 
-Die Komponente `#pet-root` misst gemountete Hindernisse über `onmounted` und `MountedData::get_client_rect` (dioxus-html 0.7.10, `events/mounted.rs`, Alias `getBoundingClientRect`) und füttert `Grid::build`. Während `in_game` kehrt `measure_into` vor dem Lesen zurück. Sprite und Klickflächen hängen an `transform`; `frame_writes` lässt einen unveränderten Frame aus. Die Einstellungen stehen als `#pet-settings-card` im Sub-Tab Darstellung (`petSettings_v1`, Schlüssel `on`, `freq`, `bubbles`, `e1`, `e4`, `e5`, `e6`, `horizon`, `reduce`).
+Die Komponente `#pet-root` misst `#main`, `#window-titlebar`, `.nav-rail` und `.card` über `document::eval` und `getBoundingClientRect`, nicht die eigene fensterfüllende `#pet-layer`. `measure_into` liest `in_game` zum Messzeitpunkt und kehrt vorher zurück. A* und `off_duration` setzen die Pose; Sprite und Klickflächen hängen an `transform`, und `frame_writes` lässt einen unveränderten Frame aus. Der Hook meldet diese Pose und die gemessene Belegung. Eine Mahlzeit und die erste Berührung zählen erst, nachdem `__companionFlush` die Write-Queue beantwortet hat und der Spiegel den Text noch hält. `setMatchActive(true)` bleibt `off`, auch nachdem `applyMode` läuft, und bricht einen gehaltenen Pointer ab. Die Frequenz-Radios schreiben `petSettings_v1`. `reduce` und `prefers-reduced-motion` wählen den Modus; `bubbles`, `e1`, `e4`, `e6` und `horizon` blenden ihre Knoten. Animationen wieder einschalten lässt `reduce` stehen. `pethour` gilt nur als eigener Query-Parameter. Der Golden-Fall heißt `open-diagonal`: er übergibt keine Hindernisse und ist ein freier Diagonalweg. Die blockierte Ecke prüft nur der Rust-Test `a_blocked_corner_refuses_the_diagonal`. Die Einstellungen stehen als `#pet-settings-card` im Sub-Tab Darstellung (`petSettings_v1`, Schlüssel `on`, `freq`, `bubbles`, `e1`, `e4`, `e5`, `e6`, `horizon`, `reduce`).
 
 Der Web-Build setzt `window.LoLPet` über `dioxus::document::eval`. Enter auf `#pet-touch` läuft durch dieselbe Maschine und schreibt `petBond_v1`. `setMatchActive(true)` setzt `mode` auf `off` und `input` auf `none`, ohne die Mahlzeiten zu senken. `pet-bond.spec.js` steht in `tests/preview/next-parity.json`.
 
@@ -61,24 +61,24 @@ Der Web-Build setzt `window.LoLPet` über `dioxus::document::eval`. Enter auf `#
 | captured drop commits once despite duplicate release/capture/click events and scaling | prüft DOM-Event-Verdrahtung, entfällt mit `ui/pet.js`; die eine Zählung liegt in `a_meal_counts_only_after_the_store_keeps_it` |
 | abort before bite returns grass; hide after commit keeps progress | `a_meal_counts_only_after_the_store_keeps_it` (früher Tick schreibt nicht) |
 | an unrelated queued storage failure cannot roll back an acknowledged pet write | prüft die AppStorage-Flush-Queue, entfällt mit `ui/storage.js` |
-| failed persistence returns food without awarding trust | `five_meals_and_a_kept_write_reach_six_without_a_touch` (stored = false) |
+| failed persistence returns food without awarding trust | `a_meal_waits_for_the_queue_not_for_an_eager_flush` (abgelehntes Schreiben lässt meals und firstTouch stehen) |
 | invalid or newer bond is never overwritten: {"schemaVersion":99,"mealsAccepted":77} | `an_unknown_bond_is_not_writable` |
 | invalid or newer bond is never overwritten: {broken | derselbe Test |
 | invalid or newer bond is never overwritten: {"schemaVersion":1,"mealsAccepted":-1} | derselbe Test |
-| food regrows only during active visible time and meal cooldown keeps extra food | prüft den Spawn-Timer der JS-Schleife, entfällt mit `ui/pet.js`; der Cooldown liegt in `relate` |
+| food regrows only during active visible time and meal cooldown keeps extra food | `grass_regrows_while_visible_and_the_cooldown_keeps_the_tuft` |
 | covering a static pet cancels its interaction before the first bite | `a_match_cancels_the_open_feeding_and_keeps_the_meals` |
 | in-game suspension cancels pending food without resetting the relationship | `a_match_drops_the_feeding_and_keeps_the_meals` |
-| page mutations during a match measure nothing while the pet is off | `a_match_does_not_measure_and_hides_the_pet` |
+| page mutations during a match measure nothing while the pet is off | `a_match_stays_off_and_drops_the_held_pointer` (Messung liest `in_game` zum Messzeitpunkt) |
 | degraded storage keeps session trust and exposes its nonpersistent status | prüft `AppStorage.isDegraded`, entfällt mit `ui/storage.js` |
 | holding food freezes an animated pet despite nearby mouse movement | prüft die rAF-Schleife, entfällt mit `ui/pet.js` |
 | invitation touch waits for its pending milestone write rather than discarding the click | `the_first_touch_waits_for_six_meals_and_its_own_write` |
-| touch cooldown does not queue more reactions or writes | derselbe Test, zweiter Touch innerhalb 2 s schreibt nicht |
-| reduce changes presentation without hiding grass, moving the pet or cancelling feeding | prüft den Settings-Klick im DOM, entfällt mit `ui/pet.js` |
-| bubbles changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
-| e1 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
-| e4 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
-| e6 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
-| horizon changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe DOM-Schalter, entfällt mit `ui/pet.js` |
+| touch cooldown does not queue more reactions or writes | `the_first_touch_waits_for_six_meals_and_its_own_write` (`again`: der zweite Touch 1 s nach dem ersten bleibt `idle` und schreibt nicht) |
+| reduce changes presentation without hiding grass, moving the pet or cancelling feeding | `the_presentation_switches_change_only_the_drawing` (`reduce` setzt nur `mode` auf `static`, die fünf Bools bleiben; `relate` und `grass_after` liefern für alle 64 Schalterkombinationen dieselbe offene Fütterung und denselben Gras-Zuwachs) |
+| bubbles changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe Test, `bubbles` (nur das eigene Feld, `mode` bleibt `normal`) |
+| e1 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe Test, `e1` (nur das eigene Feld, `mode` bleibt `normal`) |
+| e4 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe Test, `e4` (nur das eigene Feld, `mode` bleibt `normal`) |
+| e6 changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe Test, `e6` (nur das eigene Feld, `mode` bleibt `normal`) |
+| horizon changes presentation without hiding grass, moving the pet or cancelling feeding | derselbe Test, `horizon` (nur das eigene Feld, `mode` bleibt `normal`) |
 | motion roundtrips preserve grass positions and remaining spawn interval | prüft den JS-Spawn-Timer, entfällt mit `ui/pet.js` |
 | decorative settings leave a held pointer and its reserved grass intact | prüft Pointer-Capture, entfällt mit `ui/pet.js` |
 | greens off returns the same reserved tuft while unrelated toggles do not restore consumed grass | prüft den DOM-Schalter `e5`, entfällt mit `ui/pet.js` |
@@ -90,7 +90,7 @@ Der Web-Build setzt `window.LoLPet` über `dioxus::document::eval`. Enter auf `#
 | Scuttler looks both ways and gives a short wave without leaving its safe footprint | prüft die Pose-Schleife und `Math.random`, entfällt mit `ui/pet.js` |
 | Scuttler briefly inspects its spot and settles without leaving its safe footprint | derselbe Pose-Pfad, entfällt mit `ui/pet.js` |
 | curiosity freezes while hidden and resumes on the same animation loop | prüft `document.hidden` und rAF, entfällt mit `ui/pet.js` |
-| hidden pet defers geometry and rechecks newly covering controls before resuming | `a_match_does_not_measure_and_hides_the_pet` (kein Lesen, solange aus) |
+| hidden pet defers geometry and rechecks newly covering controls before resuming | Ersetzt, nicht abgeschwächt: Der Port hat keinen Tab-Versteckt-Zustand — das Hauptfenster ist als Ganzes versteckt (`#pet-root hidden`). `may_measure`/`measure_into` deckt die Messsperre (kein Lesen, solange aus), `grass_after(hidden = true)` den unterbliebenen Zuwachs |
 | disabled setting prevents curiosity animation | prüft den Boot mit `on: false`, entfällt mit `ui/pet.js` |
 | URL opt-out prevents curiosity animation | prüft `?pet=off`, entfällt mit `ui/pet.js` |
 | system reduced motion prevents curiosity animation | prüft `matchMedia`, entfällt mit `ui/pet.js` |
@@ -104,6 +104,9 @@ Der Web-Build setzt `window.LoLPet` über `dioxus::document::eval`. Enter auf `#
 ### Proben
 Mutationsprobe Diagonalen aus: in `astar` die Diagonale durch `continue` ersetzt. `cargo test --locked -p companion-core --test pet pet_reproduces_the_js_golden` rot: `pet_reproduces_the_js_golden` FAILED, Pfad `[168,188,189]` gegen Golden `[168,189]` (1 failed, 3 filtered out). Datei per `cmp` gegen `/tmp/pet.rs.keep` zurück (differ, dann identisch). Danach `cargo test --locked -p companion-core --test pet`: 4 passed.
 
+### Präsentation ist nur die Zeichnung
+`the_presentation_switches_change_only_the_drawing` (`crates/companion-core/tests/pet.rs`) schließt die letzte Lücke der sechs „changes presentation"-Fälle aus `pet-bond.test.mjs`: jeder der fünf Bools setzt nur sein eigenes Feld in `pet::Drawing`, `reduce` nur `mode`, und für alle 64 Schalterkombinationen liefern `relate` (offene Fütterung, Tick, eine gezählte Mahlzeit) und `grass_after` dieselben Ergebnisse, weil beide gar keine `Settings` annehmen. Rot-zuerst: in `pet::drawing` `mode` von `settings.bubbles` abhängig gemacht, Test rot (`/tmp/t61-fix-presentation-red.log`), Datei per `cmp` byte-gleich zurück, danach grün.
+
 ### Abweichungen
 `pet.rs` bleibt eine Datei. Die Aufteilung in `pet/{mod,grid,astar,bond,schedule}.rs` und `pet/{sprite,grass,settings}.rs` hätte dieselben Funktionen nur verteilt. Die Pose-Schleife, der Spawn-Timer und die Pointer-Capture-Fälle bleiben im JS, weil sie den DOM-Takt prüfen und kein zweites Verhalten in Rust haben. Keine neue Dependency. Doku: dioxus-html 0.7.10 `MountedData::get_client_rect`.
 
@@ -115,4 +118,4 @@ Gezielter Playwright-Nachweis gegen den frisch gebauten Dioxus-Web-Build (`NEXT_
 Windows-Laufzeit: WebView2 misst die echten Rechtecke, `prefers-reduced-motion` und der Tray-Autostart. `pet-bond.spec.js` gegen den Dioxus-Web-Build läuft im Gate `next`, nicht hier.
 
 CHANGELOG-Zeile:
-- **Scuttler** (`companion-core::pet`, `companion-app` `#pet-root`): Raster, A* und Bindung wie `pet.js`, Messung nur außerhalb eines Matches, `window.LoLPet` für die Live Suite. Gates: `cargo test --locked -p companion-core --test pet` (4), `cargo test --locked -p companion-app --lib pet::` (6).
+- **Scuttler** (`companion-core::pet`, `companion-app` `#pet-root`): Raster, A* und Bindung wie `pet.js`, Messung nur außerhalb eines Matches, `window.LoLPet` für die Live Suite. Gates: `cargo test --locked -p companion-core --test pet` (5), `cargo test --locked -p companion-app --lib pet::` (6).

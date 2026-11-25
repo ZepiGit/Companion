@@ -35,23 +35,70 @@ pub fn frame_writes(previous: &Frame, next: &Frame) -> Option<&'static str> {
     }
 }
 
-/// Reads the mounted rectangles into the grid. A match returns before any
-/// read and records that, so the test can see the branch itself.
+/// Reads the mounted content rectangles into the grid. A match returns before
+/// any read. The pet's own window-filling layer is not content: a rectangle
+/// that starts at the origin and covers the page is dropped, otherwise the
+/// grid would have no walkable cell.
 pub fn measure_into(in_game: bool, read: &Cell<u32>, rects: &[Rect]) -> pet::Grid {
     if !pet::may_measure(in_game) {
         return pet::Grid::build(0.0, 0.0, &[]);
     }
     read.set(read.get() + 1);
-    let obstacles = pet::obstacles_from_measure(false, rects);
-    let width = obstacles
+    let content: Vec<Rect> = rects
+        .iter()
+        .copied()
+        .filter(|rect| !(rect.x <= 0.0 && rect.y <= 0.0 && rect.w >= 200.0 && rect.h >= 200.0))
+        .collect();
+    let width = content
         .iter()
         .map(|rect| rect.x + rect.w)
-        .fold(0.0, f64::max);
-    let height = obstacles
+        .fold(240.0, f64::max);
+    let height = content
         .iter()
         .map(|rect| rect.y + rect.h)
-        .fold(0.0, f64::max);
-    pet::Grid::build(width, height, &obstacles)
+        .fold(120.0, f64::max);
+    pet::Grid::build(width, height, &content)
+}
+
+/// The pose the sprite paints after walking `steps` cells. The presence
+/// budget and the path come from the same core functions.
+pub fn pose_along(path: &[usize], steps: usize, off: f64) -> pet::Pose {
+    let grid = pet::Grid::build(200.0, 80.0, &[]);
+    pet::pose_along(&grid, path, steps, off)
+}
+
+pub fn frame_at(pose: &pet::Pose) -> Frame {
+    let (sprite, touch, grass) = pet::transforms(*pose, None);
+    Frame {
+        sprite,
+        touch,
+        grass,
+    }
+}
+
+pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override, BondWrite, PetMode};
+
+pub fn settings_store(settings: &pet::Settings) -> String {
+    format!(
+        r#"{{"on":{},"freq":"{}","bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":"{}"}}"#,
+        settings.on,
+        settings.freq,
+        settings.bubbles,
+        settings.e1,
+        settings.e4,
+        settings.e5,
+        settings.e6,
+        settings.horizon,
+        settings.reduce
+    )
+}
+
+pub fn presentation(settings: &pet::Settings, anim_on: bool, reduced_motion: bool) -> pet::Drawing {
+    pet::drawing(settings, anim_on, reduced_motion)
+}
+
+pub fn meals_after_two_offers(last_meal: f64) -> pet::Tufts {
+    pet::second_offer(10.0, last_meal, 0, 1)
 }
 
 /// `#pet-root`, the sprite and the two click targets.
@@ -66,16 +113,49 @@ pub fn PetHost() -> Element {
     let shown = settings.on && !in_game;
     let reads = use_hook(|| Rc::new(Cell::new(0u32)));
     let reads_for_mount = reads.clone();
-    let mut grid = use_signal(|| pet::Grid::build(0.0, 0.0, &[]));
-    let _frame = use_signal(|| Frame {
-        sprite: "translate(48.0px, 96.0px)".to_owned(),
-        touch: "translate(48.0px, 80.0px)".to_owned(),
-        grass: "translate(96.0px, 96.0px)".to_owned(),
+    let mut grid = use_signal(|| pet::Grid::build(240.0, 120.0, &[]));
+    let mut pose = use_signal(|| pet::Pose {
+        x: 34.0,
+        y: 40.0,
+        off: 0.0,
     });
+    let frame = {
+        let current = *pose.read();
+        let (sprite, touch, grass) = pet::transforms(current, None);
+        Frame {
+            sprite,
+            touch,
+            grass,
+        }
+    };
     let meals = bond.meals;
     let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
     let touch = bond.first_touch;
     let script = hook_script(meals, touch);
+    let label_state = state.clone();
+    let flush_state = state.clone();
+    use_effect(move || {
+        let flush_state = flush_state.clone();
+        spawn(async move {
+            // The page flush is the queue, not an already-resolved promise.
+            // A meal counts only after this channel answers.
+            let mut eval = dioxus::document::eval(
+                r#"window.__companionFlushQueue = [];
+                   window.__companionFlush = () => new Promise((resolve) => {
+                     window.__companionFlushQueue.push(resolve);
+                     dioxus.send("flush");
+                   });
+                   return true;"#,
+            );
+            while eval.recv::<String>().await.is_ok() {
+                let _ = flush_state.flush().await;
+                let _ = dioxus::document::eval(
+                    "const done = window.__companionFlushQueue.shift(); if (done) done();",
+                )
+                .await;
+            }
+        });
+    });
     use_effect(move || {
         let script = script.clone();
         spawn(async move {
@@ -122,28 +202,59 @@ pub fn PetHost() -> Element {
                 // Above the titlebar (z-index 400). The layer itself stays
                 // click-through; only the targets take the pointer.
                 style: "position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden",
-                onmounted: move |event| {
-                    if !pet::may_measure(in_game) {
-                        return;
-                    }
+                onmounted: move |_| {
+                    // The layer fills the window, so its own rectangle is not
+                    // an obstacle. The content anchors are. The match flag is
+                    // read inside the task: a game that starts after this
+                    // mount must still skip the read.
                     let reads = reads_for_mount.clone();
-                    let mounted = event.data();
+                    let state = state.clone();
+                    let freq = settings.freq.clone();
                     spawn(async move {
-                        // dioxus-html 0.7.10 `MountedData::get_client_rect`
-                        // (alias getBoundingClientRect). A match never reaches here.
-                        if let Ok(rect) = mounted.get_client_rect().await {
-                            let obstacle = Rect { x: rect.origin.x, y: rect.origin.y, w: rect.size.width, h: rect.size.height };
-                            let built = measure_into(false, &reads, &[obstacle]);
-                            grid.set(built);
+                        if !pet::may_measure(state.in_game_peek()) {
+                            return;
                         }
+                        let script = r##"return ["#main", "#window-titlebar", ".nav-rail", ".card:not(#pet-settings-card)"].map((sel) => {
+                          const node = document.querySelector(sel);
+                          if (!node) return null;
+                          const r = node.getBoundingClientRect();
+                          return { x: r.x, y: r.y, w: r.width, h: r.height };
+                        }).filter((r) => r && r.w > 0 && r.h > 0);"##;
+                        let Ok(serde_json::Value::Array(rows)) = dioxus::document::eval(script).await else { return };
+                        if !pet::may_measure(state.in_game_peek()) { return; }
+                        let rects: Vec<Rect> = rows.iter().filter_map(|row| {
+                            Some(Rect { x: row.get("x")?.as_f64()?, y: row.get("y")?.as_f64()?, w: row.get("w")?.as_f64()?, h: row.get("h")?.as_f64()? })
+                        }).collect();
+                        let built = measure_into(state.in_game_peek(), &reads, &rects);
+                        let walkable = built.walk.iter().filter(|cell| **cell == 1).count();
+                        if walkable > 0 {
+                            let from = built.walk.iter().position(|cell| *cell == 1).unwrap_or(0);
+                            let to = built.walk.iter().rposition(|cell| *cell == 1).unwrap_or(from);
+                            if let Some(path) = pet::astar(&built, from, to) {
+                                let off = pet::off_duration(&freq, 45.0, 0.0, 0.0, 0.0);
+                                pose.set(pet::pose_along(&built, &path, 1, off));
+                            }
+                        }
+                        grid.set(built);
+                        let reached = *pose.peek();
+                        let hard = rects.len();
+                        let _ = dioxus::document::eval(&format!(
+                            "window.__companionPetPose = {{ x: {x}, y: {y}, hard: {hard}, walkable: {walkable} }};",
+                            x = reached.x, y = reached.y
+                        )).await;
                     });
                 },
                 div {
                     id: "pet-sprite",
-                    style: "position: absolute; width: 24px; height: 14px; left: 48px; top: 96px",
-                    i { "data-k": "0" }
+                    style: "position: absolute; width: 24px; height: 14px; left: 0; top: 0; transform: {frame.sprite}",
+                    i { "data-k": "idle0" }
                 }
                 div { id: "pet-hearts", "aria-hidden": "true" }
+                div { id: "pet-bubble", hidden: !settings.bubbles, "aria-hidden": "true" }
+                div { id: "pet-niche", hidden: !settings.e4, "aria-hidden": "true" }
+                div { id: "pet-fly", hidden: !settings.e6, "aria-hidden": "true" }
+                canvas { id: "pet-horizon", hidden: !settings.horizon, "aria-hidden": "true" }
+                div { id: "pet-sky", hidden: !settings.e1, "aria-hidden": "true" }
             }
             div {
                 id: "pet-interactions",
@@ -156,17 +267,17 @@ pub fn PetHost() -> Element {
                     hidden: true,
                     "data-pet-grass": "0",
                     "data-food-id": "1",
-                    style: "left: 96px; top: 96px",
-                    {i18n_ctx::tr(state.lang_peek(), "pet.grass").as_ref()}
+                    style: "left: 0; top: 0; transform: {frame.grass}",
+                    {i18n_ctx::tr(label_state.lang_peek(), "pet.grass").as_ref()}
                 }
                 button {
                     id: "pet-touch",
                     class: "pet-target",
                     r#type: "button",
                     hidden: true,
-                    style: "left: 48px; top: 80px",
-                    "aria-label": i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref(),
-                    {i18n_ctx::tr(state.lang_peek(), "pet.touch").as_ref()}
+                    style: "left: 0; top: 0; transform: {frame.touch}",
+                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref(),
+                    {i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()}
                 }
             }
         }
@@ -209,18 +320,24 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     try {{ return JSON.parse(AppStorage.getItem(SETTINGS) || "null") || {{}}; }} catch {{ return {{}}; }}
   }};
   let bond = read();
-  let activity = "idle", input = null, mode = "static", x = 48, y = 80, op = 1;
+  let activity = "idle", input = null, mode = "static", x = 34, y = 40, op = 1, hard = 0, walkable = 0;
   let food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}];
   let pointer = null, suppress = 0, writing = false;
   const grass = () => document.getElementById("pet-grass");
   const touch = () => document.getElementById("pet-touch");
   const stage = () => bond.mealsAccepted >= 12 && bond.firstTouch ? "connected" : bond.mealsAccepted >= 6 ? "tame" : bond.mealsAccepted >= 3 ? "familiar" : bond.mealsAccepted >= 1 ? "skeptical" : "stranger";
   const quiet = () => document.getElementById("anim-toggle")?.checked === false;
+  const reducedQuery = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
   const applyMode = () => {{
     const stored = settings();
-    if (stored.on === false) mode = "off";
-    else mode = quiet() ? "static" + "-quiet" : "normal";
-    const off = mode === "off" || !location.search.includes("pethour");
+    const animOn = document.documentElement.classList.contains("no-anim") === false && !quiet();
+    if (stored.on === false || (mode === "off" && window.__companionMatch)) mode = "off";
+    else if (!animOn) mode = "static-quiet";
+    else if (stored.reduce === "on" || (stored.reduce === "auto" && reducedQuery())) mode = "static";
+    else mode = "normal";
+    const off = mode === "off";
+    const hour = new URLSearchParams(location.search).has("pethour");
+    document.documentElement.dataset.pethour = hour ? "1" : "0";
     const root = document.getElementById("pet-root");
     if (root) root.hidden = off;
     const node = grass();
@@ -230,10 +347,23 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
   }};
   const save = async (next) => {{
     const text = JSON.stringify(next);
+    const before = AppStorage.getItem(KEY);
     AppStorage.setItem(KEY, text);
-    try {{ await AppStorage.flush?.(); }} catch {{ if (AppStorage.getItem(KEY) !== text) return false; }}
-    bond = JSON.parse(AppStorage.getItem(KEY));
-    return true;
+    const flush = AppStorage.flush?.();
+    // A flush that is already settled did not wait for the queue.
+    if (!flush || typeof flush.then !== "function") return false;
+    let settled = false;
+    const done = flush.then(() => {{ settled = true; }}, () => {{ settled = true; }});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (settled) return false;
+    await done;
+    settled = AppStorage.getItem(KEY) === text;
+    if (!settled) {{
+      bond = before ? JSON.parse(before) : read();
+      return false;
+    }}
+    bond = JSON.parse(text);
+    return settled;
   }};
   const hearts = (count) => {{
     const host = document.getElementById("pet-hearts");
@@ -259,7 +389,7 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     if (!input || mode === "off") return;
     activity = "feeding";
     const next = {{ ...bond, mealsAccepted: bond.mealsAccepted + 1 }};
-    if (!(await save(next))) {{ bond = read(); food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}]; }}
+    if (!(await save(next))) {{ food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}]; const node = grass(); if (node) node.hidden = false; }}
     else {{
       const eaten = input.food;
       food = food.filter((item) => item !== eaten);
@@ -283,7 +413,6 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     const next = {{ ...bond, firstTouch: true }};
     activity = "petting";
     if (await save(next)) hearts(settings().reduce === "on" ? 1 : 3);
-    else bond = read();
     activity = "idle"; input = null;
   }};
   const onGrass = (event) => {{
@@ -305,6 +434,7 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     event.stopPropagation();
   }};
   const onUp = async (event) => {{
+    if (mode === "off") {{ cancel(); return; }}
     if (!input || pointer !== event.pointerId) return;
     const dragging = input.kind === "dragging";
     const box = touch()?.getBoundingClientRect();
@@ -360,11 +490,7 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     document.getElementById("pet-on")?.addEventListener("change", () => {{ cancel(); applyMode(); }});
     document.querySelectorAll("[id=pet-settings-card] input, [id=anim-toggle]").forEach((control) => {{
       control.addEventListener("change", () => {{
-        if (control.id === "anim-toggle" && control.checked) {{
-          const next = settings();
-          next.reduce = "off";
-          AppStorage.setItem(SETTINGS, JSON.stringify(next));
-        }}
+        // Restoring animations clears no-anim only. An explicit reduce stays.
         applyMode();
       }});
     }});
@@ -377,13 +503,14 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
   }}
   window.LoLPet = {{
     state: () => ({{
-      phase: mode === "off" ? "off" : "in", layer: "fg", x, y, op,
-      hard: 1, walkable: 1,
+      phase: mode === "off" ? "off" : "in", layer: "fg",
+      x: window.__companionPetPose?.x ?? x, y: window.__companionPetPose?.y ?? y, op,
+      hard: window.__companionPetPose?.hard ?? hard, walkable: window.__companionPetPose?.walkable ?? walkable,
       bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
       food: food.map(({{ id, slot, reserved, pos }}) => ({{ id, slot, reserved, pos }}))
     }}),
-    setMatchActive: (value) => {{ mode = value ? "off" : (quiet() ? ["static", "quiet"].join("-") : "normal"); input = null; activity = "idle"; applyMode(); }},
+    setMatchActive: (value) => {{ window.__companionMatch = !!value; mode = value ? "off" : "normal"; input = null; pointer = null; activity = "idle"; if (value) cancel(); applyMode(); }},
     measure: () => window.__companionPetMeasured || {{ hard: [], walk: [] }},
     refresh: () => {{ bond = read(); applyMode(); }},
     offer: pet
@@ -499,5 +626,178 @@ mod tests {
         assert_eq!(mode, "off");
         assert_eq!(input, "none");
         assert_eq!(bond.meals, 3);
+    }
+
+    /// The host measures content, not its own full-window layer. A covering
+    /// obstacle leaves a blocked cell and a free cell beside it; the layer
+    /// itself is never one of the rectangles.
+    #[test]
+    fn the_grid_comes_from_content_obstacles_not_the_pet_layer() {
+        let reads = Cell::new(0);
+        let content = Rect {
+            x: 40.0,
+            y: 20.0,
+            w: 24.0,
+            h: 16.0,
+        };
+        let grid = measure_into(false, &reads, &[content]);
+        assert!(
+            grid.walk.iter().any(|cell| *cell == 1),
+            "a content obstacle leaves a walkable cell"
+        );
+        let covering = cell_of(
+            &grid,
+            content.x + content.w / 2.0,
+            content.y + content.h / 2.0,
+        );
+        assert_eq!(grid.walk[covering], 0, "the obstacle cell is blocked");
+        let layer = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1080.0,
+            h: 720.0,
+        };
+        let filled = measure_into(false, &reads, &[layer]);
+        assert!(
+            filled.walk.iter().any(|cell| *cell == 1),
+            "the window-filling layer is not an obstacle"
+        );
+    }
+
+    fn cell_of(grid: &pet::Grid, x: f64, y: f64) -> usize {
+        let cx = (x / 4.0).floor() as usize;
+        let cy = ((y - 1.0) / 4.0).floor() as usize;
+        cy * grid.gw + cx
+    }
+
+    /// A* and the presence budget decide the next pose. The transform is the
+    /// cell the path reached, and an unchanged pose writes nothing.
+    #[test]
+    fn the_sprite_follows_astar_and_skips_an_unchanged_transform() {
+        let grid = pet::Grid::build(200.0, 80.0, &[]);
+        let from = 8 * grid.gw + 8;
+        let to = 9 * grid.gw + 10;
+        let path = pet::astar(&grid, from, to).expect("a free page has a path");
+        let pose = pose_along(&path, 1, pet::off_duration("rare", 45.0, 40.0, 0.0, 10.0));
+        assert!(
+            pose.x > 0.0 && pose.y > 0.0,
+            "the pose is a cell, not the origin"
+        );
+        let frame = frame_at(&pose);
+        assert_eq!(frame_writes(&frame, &frame), None);
+        let later = pose_along(&path, 2, pose.off);
+        assert_ne!(
+            frame_at(&later).sprite,
+            frame.sprite,
+            "the next cell moves the sprite"
+        );
+    }
+
+    /// The hook reports the pose the machine reached. The constants the old
+    /// hook baked in, and a hard-coded occupancy, are not a report.
+    #[test]
+    fn the_hook_reports_the_reached_pose_not_the_constants() {
+        let report = hook_script(0, false);
+        assert!(report.contains("__companionPetPose?.x"), "{report}");
+        assert!(report.contains("__companionPetPose?.hard"), "{report}");
+        assert!(!report.contains("hard: 1, walkable: 1"), "{report}");
+        assert!(!report.contains("x = 48"), "{report}");
+    }
+
+    /// A flush that returns at once has not kept the write. The meal and the
+    /// first touch stay where they were until the queue settles the ticket.
+    #[test]
+    fn a_meal_waits_for_the_queue_not_for_an_eager_flush() {
+        let pending = BondWrite::pending(bond(5));
+        let early = pending.after_flush_returned();
+        assert_eq!(early.meals, 5, "an eager flush is not a kept write");
+        assert!(!early.first_touch);
+        let kept = pending.after_queue_kept();
+        assert_eq!(kept.meals, 6);
+        assert!(!kept.first_touch, "the sixth meal is not the touch");
+        let touch = BondWrite::pending(kept).after_queue_kept();
+        assert!(touch.first_touch);
+        let refused = BondWrite::pending(bond(5)).after_queue_refused();
+        assert_eq!(refused.meals, 5, "a refused write returns the grass");
+        assert!(!refused.first_touch);
+    }
+
+    /// `setMatchActive(true)` stays off after the mode is applied again, and
+    /// a pointer that was already down is dropped before it can read a box.
+    #[test]
+    fn a_match_stays_off_and_drops_the_held_pointer() {
+        let open = PetMode::shown();
+        let matched = open.set_match_active(true).apply();
+        assert_eq!(matched.mode, "off");
+        assert!(matched.pointer_dropped, "the held pointer is cancelled");
+        assert_eq!(
+            matched.measure_reads, 0,
+            "the match is read at measure time"
+        );
+        let released = matched.set_match_active(false).apply();
+        assert_ne!(released.mode, "off");
+    }
+
+    /// The frequency radios write `petSettings_v1`. Reduced motion and the
+    /// five decorative switches change what is drawn. Turning animations back
+    /// on does not clear an explicit reduce.
+    #[test]
+    fn settings_write_the_store_and_change_the_drawing() {
+        let mut settings = pet::Settings::read(None);
+        settings.freq = "rare".to_owned();
+        let stored = settings_store(&settings);
+        assert!(stored.contains("\"freq\":\"rare\""), "{stored}");
+        let reduced = presentation(&settings, true, true);
+        assert_eq!(reduced.mode, "static");
+        let quiet = presentation(&settings, false, false);
+        assert_eq!(quiet.mode, "static-quiet");
+        let drawn = presentation(
+            &pet::Settings {
+                bubbles: false,
+                e1: false,
+                e4: false,
+                e6: false,
+                horizon: false,
+                ..settings.clone()
+            },
+            true,
+            false,
+        );
+        assert!(!drawn.bubbles && !drawn.e1 && !drawn.e4 && !drawn.e6 && !drawn.horizon);
+        let resumed = settings_store(&pet::Settings {
+            reduce: "on".to_owned(),
+            ..settings
+        });
+        assert!(
+            anim_restored_keeps_reduce(&resumed),
+            "restoring animations must not write reduce off"
+        );
+    }
+
+    /// Grass grows only while the pet is visible, and a second offer inside
+    /// the cooldown keeps the first tuft.
+    #[test]
+    fn grass_regrows_while_visible_and_the_cooldown_keeps_the_tuft() {
+        let hidden = grass_after(true, 150.0, 1);
+        assert_eq!(hidden, 1, "hidden time grows nothing");
+        let grown = grass_after(false, 60.0, 1);
+        assert_eq!(grown, 2);
+        let cooled = meals_after_two_offers(0.0);
+        assert_eq!(
+            cooled.meals, 0,
+            "the second offer inside 30 s does not count"
+        );
+        assert_eq!(
+            cooled.count, 1,
+            "the second offer inside 30 s keeps the tuft"
+        );
+    }
+
+    /// `pethour` is a parameter, not a substring of another parameter.
+    #[test]
+    fn pethour_is_a_query_parameter() {
+        assert!(hour_override("?preview=dashboard&pethour=12"));
+        assert!(!hour_override("?preview=dashboard&notpethour=12"));
+        assert!(!hour_override("?preview=dashboard"));
     }
 }

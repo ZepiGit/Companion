@@ -99,9 +99,9 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
             }
             div { class: "mode-row",
                 span { class: "mode-label", "data-i18n": "pet.freq", {text(lang, "pet.freq").as_ref()} }
-                {freq_radio("rare", &pet_settings.freq, lang)}
-                {freq_radio("normal", &pet_settings.freq, lang)}
-                {freq_radio("often", &pet_settings.freq, lang)}
+                {freq_radio("rare", &pet_settings.freq, lang, &pet_state)}
+                {freq_radio("normal", &pet_settings.freq, lang, &pet_state)}
+                {freq_radio("often", &pet_settings.freq, lang, &pet_state)}
             }
             div { class: "toggle-grid",
                 {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"), &pet_state)}
@@ -123,15 +123,31 @@ fn store_pet(state: &AppState, change: impl FnOnce(&mut companion_core::pet::Set
     state.store_set(PrefKeys::PET_SETTINGS_V1, &settings_json(&settings));
 }
 
-fn freq_radio(value: &'static str, current: &str, lang: companion_core::i18n::Lang) -> Element {
+fn freq_radio(
+    value: &'static str,
+    current: &str,
+    lang: companion_core::i18n::Lang,
+    state: &AppState,
+) -> Element {
     let i18n = match value {
         "rare" => "pet.freq.rare",
         "often" => "pet.freq.often",
         _ => "pet.freq.normal",
     };
+    let state = state.clone();
+    let chosen = value.to_owned();
     rsx! {
         label {
-            input { r#type: "radio", name: "petfreq", value: "{value}", checked: current == value }
+            input {
+                r#type: "radio",
+                name: "petfreq",
+                value: "{value}",
+                checked: current == value,
+                onchange: move |_| {
+                    let chosen = chosen.clone();
+                    store_pet(&state, |settings| settings.freq = chosen);
+                },
+            }
             span { "data-i18n": "{i18n}", {text(lang, i18n).as_ref()} }
         }
     }

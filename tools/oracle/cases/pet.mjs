@@ -61,7 +61,7 @@ export default {
     c("empty-grid", "buildOccupancy", [80, 40, []]),
     c("one-obstacle", "buildOccupancy", [80, 40, [{ x: 20, y: 8, w: 16, h: 12 }]]),
     c("diagonal", "findPath", [80, 40, [], 8 * 20 + 8, 9 * 20 + 9]),
-    c("blocked-corner", "findPath", [200, 200, [], 8 * 50 + 8, 9 * 50 + 9]),
+    c("open-diagonal", "findPath", [200, 200, [], 8 * 50 + 8, 9 * 50 + 9]),
     c("soft-costs", "buildOccupancy", [80, 40, [{ x: 28, y: 8, w: 8, h: 8 }]]),
     c("off-short", "presenceOff", ["normal", 47.5, 10, 0, 0]),
     c("off-rare", "presenceOff", ["rare", 47.5, 40, 0, 10]),

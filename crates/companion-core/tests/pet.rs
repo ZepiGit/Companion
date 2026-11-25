@@ -116,3 +116,91 @@ fn the_first_touch_waits_for_six_meals_and_its_own_write() {
     assert_eq!(again.activity, "idle");
     assert!(!again.wrote);
 }
+
+/// The appearance switches paint and nothing else. `pet-bond.test.mjs` turns a
+/// switch while food is offered and the pet stands still; the port keeps that
+/// separation by construction, since `relate` and `grass_after` take no
+/// presentation value at all.
+#[test]
+fn the_presentation_switches_change_only_the_drawing() {
+    let base = pet::Settings::read(None);
+    let normal = pet::drawing(&base, true, false);
+    assert_eq!(
+        normal.mode, "normal",
+        "the defaults paint the animated pose"
+    );
+
+    let mut settings = base.clone();
+    settings.bubbles = false;
+    let drawn = pet::drawing(&settings, true, false);
+    assert!(!drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
+    assert_eq!(drawn.mode, "normal", "bubbles must not change the mode");
+
+    let mut settings = base.clone();
+    settings.e1 = false;
+    let drawn = pet::drawing(&settings, true, false);
+    assert!(drawn.bubbles && !drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
+    assert_eq!(drawn.mode, "normal", "e1 must not change the mode");
+
+    let mut settings = base.clone();
+    settings.e4 = false;
+    let drawn = pet::drawing(&settings, true, false);
+    assert!(drawn.bubbles && drawn.e1 && !drawn.e4 && drawn.e6 && drawn.horizon);
+    assert_eq!(drawn.mode, "normal", "e4 must not change the mode");
+
+    let mut settings = base.clone();
+    settings.e6 = false;
+    let drawn = pet::drawing(&settings, true, false);
+    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && !drawn.e6 && drawn.horizon);
+    assert_eq!(drawn.mode, "normal", "e6 must not change the mode");
+
+    let mut settings = base.clone();
+    settings.horizon = false;
+    let drawn = pet::drawing(&settings, true, false);
+    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && !drawn.horizon);
+    assert_eq!(drawn.mode, "normal", "horizon must not change the mode");
+
+    let mut settings = base.clone();
+    settings.reduce = "on".to_owned();
+    let drawn = pet::drawing(&settings, true, false);
+    assert_eq!(drawn.mode, "static", "reduce owns the mode");
+    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
+
+    // Every combination of the six switches feeds the same hand and grows the
+    // same tuft: presentation values never reach the behaviour.
+    let bond = saved(0);
+    let mut outcomes = Vec::new();
+    for mask in 0..64u32 {
+        let mut settings = base.clone();
+        settings.reduce = if mask & 32 != 0 { "on" } else { "auto" }.to_owned();
+        settings.bubbles = mask & 1 == 0;
+        settings.e1 = mask & 2 == 0;
+        settings.e4 = mask & 4 == 0;
+        settings.e6 = mask & 8 == 0;
+        settings.horizon = mask & 16 == 0;
+        let presentation = pet::drawing(&settings, true, false);
+        let feeding = pet::relate(&bond, Hand::Holding, 40.0, 0.0, 0.0, true, "offer");
+        assert_eq!(
+            feeding.activity, "feeding",
+            "{presentation:?} must not stop the offer"
+        );
+        let bitten = pet::relate(&bond, feeding.hand, 3.0, 0.0, 0.0, true, "tick");
+        assert!(bitten.wrote, "{presentation:?} must not delay the bite");
+        assert_eq!(
+            bitten.meals, 1,
+            "{presentation:?} must not change the meal count"
+        );
+        outcomes.push((
+            feeding,
+            bitten,
+            pet::grass_after(true, 150.0, 1),
+            pet::grass_after(false, 60.0, 1),
+        ));
+    }
+    assert!(
+        outcomes[1..].iter().all(|outcome| outcome == &outcomes[0]),
+        "presentation must not reach relate or grass_after"
+    );
+    assert_eq!(outcomes[0].2, 1, "hidden time grows nothing");
+    assert_eq!(outcomes[0].3, 2, "visible time grows the second tuft");
+}

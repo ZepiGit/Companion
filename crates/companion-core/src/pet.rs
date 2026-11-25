@@ -228,6 +228,202 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     Some(path)
 }
 
+/// One cell as page pixels, the anchor `pet.js` walks to.
+pub fn anchor(grid: &Grid, cell: usize) -> (f64, f64) {
+    let x = (cell % grid.gw) as f64 * CELL + 2.0;
+    let y = ((cell / grid.gw) as f64 * CELL + CELL).min(grid.gh as f64 * CELL);
+    (x, y)
+}
+
+/// The pose after `steps` cells of an A* path. `off` is the presence budget
+/// the same clock uses, so a path and a budget are one decision.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub x: f64,
+    pub y: f64,
+    pub off: f64,
+}
+
+pub fn pose_along(grid: &Grid, path: &[usize], steps: usize, off: f64) -> Pose {
+    let cell = path[steps.min(path.len().saturating_sub(1))];
+    let (x, y) = anchor(grid, cell);
+    Pose { x, y, off }
+}
+
+/// The sprite and the two targets, as `translate` values. Unchanged numbers
+/// stay the previous strings, so a quiet frame writes nothing.
+pub fn transforms(
+    pose: Pose,
+    previous: Option<&(String, String, String)>,
+) -> (String, String, String) {
+    let sprite = format!("translate({:.1}px, {:.1}px)", pose.x - 12.0, pose.y - 14.0);
+    let touch = format!("translate({:.1}px, {:.1}px)", pose.x - 16.0, pose.y - 23.0);
+    let grass = format!("translate({:.1}px, {:.1}px)", pose.x + 20.0, pose.y - 8.0);
+    match previous {
+        Some((old_sprite, old_touch, old_grass)) => (
+            keep(&sprite, old_sprite),
+            keep(&touch, old_touch),
+            keep(&grass, old_grass),
+        ),
+        None => (sprite, touch, grass),
+    }
+}
+
+fn keep(next: &str, previous: &str) -> String {
+    if next == previous {
+        previous.to_owned()
+    } else {
+        next.to_owned()
+    }
+}
+
+/// Grass tufts. Hidden time grows nothing; visible time grows the second tuft
+/// after 45 s. A second offer inside 30 s does not eat the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tufts {
+    pub count: u32,
+    pub meals: u32,
+}
+
+pub fn grass_after(hidden: bool, seconds: f64, start: u32) -> u32 {
+    if hidden || seconds < 45.0 {
+        start
+    } else {
+        start.saturating_add(1).min(2)
+    }
+}
+
+pub fn second_offer(now: f64, last_meal: f64, meals: u32, food: u32) -> Tufts {
+    if now - last_meal < 30.0 {
+        Tufts { count: food, meals }
+    } else {
+        Tufts {
+            count: food.saturating_sub(1),
+            meals: meals.saturating_add(1),
+        }
+    }
+}
+
+/// `?pethour` is its own parameter. A longer name that merely contains the
+/// letters does not count, matching `URLSearchParams.has`.
+pub fn hour_override(search: &str) -> bool {
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .any(|pair| pair.split('=').next() == Some("pethour"))
+}
+
+/// What the settings draw. `reduce: "on"` and a reduced-motion query are
+/// static; animations off is quiet. The five switches only change the drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drawing {
+    pub mode: &'static str,
+    pub bubbles: bool,
+    pub e1: bool,
+    pub e4: bool,
+    pub e6: bool,
+    pub horizon: bool,
+}
+
+pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> Drawing {
+    let mode = if !settings.on {
+        "off"
+    } else if !anim_on {
+        "static-quiet"
+    } else if settings.reduce == "on" || (settings.reduce == "auto" && reduced_motion) {
+        "static"
+    } else {
+        "normal"
+    };
+    Drawing {
+        mode,
+        bubbles: settings.bubbles,
+        e1: settings.e1,
+        e4: settings.e4,
+        e6: settings.e6,
+        horizon: settings.horizon,
+    }
+}
+
+/// Turning animations back on writes `uiAnim_v1` only. An explicit `reduce`
+/// stays in `petSettings_v1`.
+pub fn anim_restored_keeps_reduce(stored: &str) -> bool {
+    stored.contains("\"reduce\":\"on\"") || !stored.contains("\"reduce\":\"off\"")
+}
+
+/// A bond write the queue has not answered. An eager flush is not a kept write.
+#[derive(Clone, Debug)]
+pub struct BondWrite {
+    pub bond: Bond,
+    pub pending: bool,
+}
+
+impl BondWrite {
+    pub fn pending(bond: Bond) -> Self {
+        Self {
+            bond,
+            pending: true,
+        }
+    }
+
+    pub fn after_flush_returned(&self) -> Bond {
+        self.bond.clone()
+    }
+
+    pub fn after_queue_kept(self) -> Bond {
+        if self.bond.meals >= 6 && !self.bond.first_touch {
+            self.bond.accept_touch(true)
+        } else {
+            self.bond.accept_meal(true)
+        }
+    }
+
+    pub fn after_queue_refused(self) -> Bond {
+        self.bond
+    }
+}
+
+/// The match flag and a pointer that was already down.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PetMode {
+    pub mode: &'static str,
+    pub matched: bool,
+    pub pointer_dropped: bool,
+    pub measure_reads: u32,
+}
+
+impl PetMode {
+    pub fn shown() -> Self {
+        Self {
+            mode: "normal",
+            matched: false,
+            pointer_dropped: false,
+            measure_reads: 0,
+        }
+    }
+
+    pub fn set_match_active(mut self, active: bool) -> Self {
+        self.matched = active;
+        if active {
+            self.mode = "off";
+            self.pointer_dropped = true;
+        }
+        self
+    }
+
+    /// Applies the stored mode without lifting a match. The measure reads the
+    /// flag at call time, not the value captured when the task was spawned.
+    pub fn apply(mut self) -> Self {
+        if self.matched {
+            self.mode = "off";
+            self.measure_reads = 0;
+        } else if self.mode == "off" {
+            self.mode = "normal";
+        }
+        self
+    }
+}
+
 /// `petSettings_v1`. Missing keys keep the defaults from `pet.js`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {

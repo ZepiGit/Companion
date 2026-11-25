@@ -54,7 +54,7 @@ pub fn use_storage_hook(state: &AppState) {
                        window.__companionStore[key] = String(value);
                        window.__companionWrite?.(key, String(value));
                      }},
-                     flush: async () => {{}}
+                     flush: () => window.__companionFlush ? window.__companionFlush() : Promise.resolve()
                    }};"#,
                 entries = serde_json::Value::Object(entries)
             );

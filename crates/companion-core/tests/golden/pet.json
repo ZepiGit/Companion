@@ -863,7 +863,7 @@
       ]
     },
     {
-      "id": "blocked-corner",
+      "id": "open-diagonal",
       "fn": "Date.__petOracle",
       "args": [
         "findPath",
