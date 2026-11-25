@@ -10,6 +10,8 @@ pub mod backend_web;
 pub mod builds;
 pub mod champs;
 pub mod data;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod desktop;
 #[cfg(test)]
 mod dom_tests;
 pub mod i18n_ctx;
@@ -28,6 +30,6 @@ pub mod toast;
 pub mod topbar;
 pub mod write_queue;
 
-pub use app::App;
+pub use app::{App, AppWithState, SharedState};
 pub use state::AppState;
 pub use state_card::StateCard;

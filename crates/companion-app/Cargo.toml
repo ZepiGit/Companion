@@ -51,8 +51,34 @@ web-sys = { version = "0.3", features = ["Location", "History", "Document", "Ele
 # through dioxus-web.
 wasm-bindgen = "0.2"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The web build never starts the backend. Desktop and the Linux host tests do.
+companion-backend = { path = "../companion-backend" }
+
 [target.'cfg(windows)'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["desktop"] }
+companion-win = { path = "../companion-win" }
+# The shell names these types itself: the runtime it builds, and the mutex,
+# the Run key and the show pipe. Neither crate re-exports them.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process"] }
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_IO",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+] }
+# Same versions the Tauri shell logs with. The desktop exe writes the same
+# rotating files under the log directory.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+# The close handler reads one storage value on the UI thread. The trait that
+# turns a missing row into None is not re-exported by the backend.
+rusqlite = { version = "0.41", features = ["bundled"] }
 
 [dev-dependencies]
 dioxus-ssr = "0.7"

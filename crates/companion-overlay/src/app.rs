@@ -196,6 +196,8 @@ pub struct OverlayApp {
     /// window is built would start both clocks before anything is painted.
     /// The round carries the monotonic source; the first `ui` samples it.
     pending_round: Option<crate::preview::PendingRound>,
+    /// The host pipe reached EOF. The next frame closes the window.
+    host_eof: bool,
     /// The surfaces the last frame painted something on, by the id of their
     /// host in `ui/overlay.html` (`panel`, `inhibitor-timers`, …), and
     /// `loadscreen` for the tracks of the loadscreen.
@@ -226,6 +228,7 @@ impl OverlayApp {
             frozen: None,
             inline_loadscreen: false,
             pending_round: None,
+            host_eof: false,
             painted: std::collections::BTreeSet::new(),
         }
     }
@@ -1149,7 +1152,14 @@ impl eframe::App for OverlayApp {
             Some(shared) => {
                 if let Ok(mut state) = shared.lock() {
                     frame(&mut state);
+                    self.host_eof = state.host_eof();
                     self.state = state.clone();
+                }
+                // The host pipe closed. The pipe thread only set the flag;
+                // this frame ends the window. A thread that returns leaves it.
+                if self.host_eof {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
                 }
             }
             None => frame(&mut self.state),

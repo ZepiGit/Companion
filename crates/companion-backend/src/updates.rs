@@ -220,6 +220,14 @@ mod tests {
         assert!(!valid_release_url(
             "https://github.com/ZepiGit/Companion/a%PATH%b"
         ));
+        // The about card's click target (`settings::app::CANONICAL_REPOSITORY_URL`,
+        // pinned by `desktop_shell.rs`): the trailing slash is what makes it a
+        // URL under this repository. The anchor's own href keeps the old name
+        // and is never opened.
+        assert!(valid_release_url("https://github.com/ZepiGit/Companion/"));
+        assert!(!valid_release_url(
+            "https://github.com/ZepiGit/LoLCompanion"
+        ));
     }
 
     #[test]

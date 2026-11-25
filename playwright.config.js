@@ -54,6 +54,15 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   projects: [
+    ...(process.env.NATIVE_CDP_URL
+      ? [
+          {
+            name: "native-smoke",
+            testMatch: /native-smoke\.spec\.js$/,
+            use: { ...devices["Desktop Chrome"] },
+          },
+        ]
+      : []),
     {
       name: "chromium",
       // tests/preview/next/ gehört ausschließlich zur Projekt-Familie "next"
@@ -78,7 +87,9 @@ export default defineConfig({
         }))
       : []),
   ],
-  webServer: runsNextProject
+  webServer: process.env.NATIVE_CDP_URL
+    ? undefined
+    : runsNextProject
     ? {
         command: "npm run next:serve",
         url: `${nextBaseURL}/`,
