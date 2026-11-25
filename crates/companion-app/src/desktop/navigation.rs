@@ -5,12 +5,9 @@
 //! Those open only through the `open_release` command, which is the one place
 //! that starts the system browser.
 
-/// The origin the desktop shell serves its own UI from. Dioxus 0.7 loads the
-/// custom index and the asset protocol under this scheme.
-pub const APP_SCHEME: &str = "dioxus://";
-
-/// The one origin the webview may navigate to. Dioxus also serves
-/// `http://dioxus.` and `https://dioxus.`; those are not this app's pages.
+/// The one origin the webview may navigate to. Dioxus 0.7 loads the custom
+/// index and the asset protocol under it; `http://dioxus.` and
+/// `https://dioxus.` are not this app's pages.
 pub const APP_ORIGIN: &str = "dioxus://";
 
 /// The first segments the shell serves itself: the empty one (`dioxus://`),

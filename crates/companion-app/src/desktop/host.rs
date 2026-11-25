@@ -758,10 +758,9 @@ mod overlay {
             let _ = unsafe { CloseHandle(job) };
             return Err(std::io::Error::other(error.to_string()));
         }
-        // Bound before accept. A child that exits in that window ends the
-        // select on `child.wait`, which is `ChildWatch::Ended`: the next
-        // start is not waiting on that pid.
-        let _ = super::super::watch_child(true, false, false);
+        // Bound before accept. A child that dies in that window ends the
+        // select below on `child.wait`, so the next start is not waiting on
+        // that pid.
         Ok(KillOnCloseJob(job.0 as usize))
     }
 

@@ -7,9 +7,8 @@
 use companion_app::desktop::{
     close_action, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
     registry_value, restore_steps, retry_show, second_start, stored_after_click, tray_action,
-    watch_child, webview_data_dir, win32_error_code, win32_io_error, ChildWatch, CloseAction,
-    InstanceRole, ShowStep, TrayAction, APP_ORIGIN, APP_SCHEME, MENU_QUIT, MENU_SHOW,
-    MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
+    webview_data_dir, win32_error_code, win32_io_error, CloseAction, InstanceRole, ShowStep,
+    TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_app::settings::app;
 use std::path::Path;
@@ -41,10 +40,11 @@ fn only_the_app_origin_may_navigate() {
     assert_eq!(APP_ORIGIN, "dioxus://");
     assert!(navigation_allowed("dioxus://index.html"));
     assert!(navigation_allowed(&format!(
-        "{APP_SCHEME}assets/brand-mark.svg"
+        "{APP_ORIGIN}assets/brand-mark.svg"
     )));
-    // Dioxus also serves these prefixes. They are not this app's origin, so
-    // the handler the webview actually calls must refuse them.
+    // Dioxus's own wrapper refuses these prefixes before this handler runs
+    // (`dioxus-desktop-0.7.10/src/webview.rs`); the rule keeps them refused
+    // as the second net for any caller that reaches it directly.
     assert!(!navigation_allowed("http://dioxus.invalid/index.html"));
     assert!(!navigation_allowed(
         "https://dioxus.example/assets/brand-mark.svg"
@@ -193,15 +193,4 @@ fn a_failed_show_pipe_open_keeps_its_win32_code() {
     assert_eq!(win32_error_code(0x8007_00E7_u32 as i32), 231);
     // An error without a code is not a retry reason either.
     assert!(!pipe_missing_or_busy(&std::io::Error::other("no code")));
-}
-
-#[test]
-fn the_overlay_child_is_bound_before_the_host_accepts() {
-    assert_eq!(
-        watch_child(true, true, false),
-        ChildWatch::BoundBeforeConnect
-    );
-    // Died before accept returned: the host does not keep that pid.
-    assert_eq!(watch_child(true, false, true), ChildWatch::Ended);
-    assert_eq!(watch_child(false, false, false), ChildWatch::Ended);
 }

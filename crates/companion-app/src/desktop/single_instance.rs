@@ -45,7 +45,7 @@ pub const SHOW_ATTEMPTS: u32 = 50;
 /// Pause between show-pipe attempts. Fifty attempts cover the boot window
 /// without holding a second start open for long. The Windows pipe loop is
 /// the only caller; the rule tests assert the count, not the pause.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 pub const SHOW_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// A second start keeps trying while the pipe is missing or busy.

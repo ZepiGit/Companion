@@ -8,14 +8,12 @@
 
 mod autostart;
 mod navigation;
-mod overlay_life;
 mod paths;
 mod single_instance;
 mod window;
 
 pub use autostart::{registry_value, stored_after_click, AutostartChange, RUN_KEY_NAME};
-pub use navigation::{navigation_allowed, APP_ORIGIN, APP_SCHEME};
-pub use overlay_life::{watch_child, ChildWatch};
+pub use navigation::{navigation_allowed, APP_ORIGIN};
 pub use paths::{cache_dir, data_root, webview_data_dir};
 pub use single_instance::{
     is_show_request, pipe_missing_or_busy, retry_show, second_start, win32_error_code,
