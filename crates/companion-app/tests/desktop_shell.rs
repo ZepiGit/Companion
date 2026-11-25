@@ -45,7 +45,9 @@ fn only_the_app_origin_may_navigate() {
     // Dioxus also serves these prefixes. They are not this app's origin, so
     // the handler the webview actually calls must refuse them.
     assert!(!navigation_allowed("http://dioxus.invalid/index.html"));
-    assert!(!navigation_allowed("https://dioxus.example/assets/brand-mark.svg"));
+    assert!(!navigation_allowed(
+        "https://dioxus.example/assets/brand-mark.svg"
+    ));
     // A release page, and any other http(s) URL, stays out of the webview.
     assert!(!navigation_allowed(
         "https://github.com/ZepiGit/Companion/releases/tag/v0.2.0"

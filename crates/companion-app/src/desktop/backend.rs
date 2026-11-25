@@ -54,9 +54,27 @@ impl Backend for DesktopBackend {
     }
 
     fn subscribe(&self) -> impl futures_util::Stream<Item = AppEvent> {
+        // Take the receiver before the first await. `InProcBackend::subscribe`
+        // owns that receiver, so the stream does not borrow `self`.
         let source = match &self.inner {
-            DesktopInner::Process(inner) => DesktopSource::Process(Box::pin(inner.subscribe())),
-            DesktopInner::Headless(stub) => DesktopSource::Headless(Box::pin(stub.subscribe())),
+            DesktopInner::Process(inner) => {
+                let queue = inner.handle().backend().events.subscribe_lossless();
+                DesktopSource::Process(Box::pin(futures_util::stream::unfold(
+                    queue,
+                    |mut queue| async move {
+                        let event = queue.recv().await?;
+                        let event =
+                            std::sync::Arc::try_unwrap(event).unwrap_or_else(|shared| AppEvent {
+                                name: shared.name,
+                                payload: shared.payload.clone(),
+                            });
+                        Some((event, queue))
+                    },
+                )))
+            }
+            DesktopInner::Headless(_) => {
+                DesktopSource::Headless(Box::pin(futures_util::stream::empty()))
+            }
         };
         futures_util::stream::unfold(source, |mut source| async move {
             let next = match &mut source {

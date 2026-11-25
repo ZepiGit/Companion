@@ -55,5 +55,3 @@ pub fn quit() {
 fn minimize() {
     dioxus::desktop::window().window.set_minimized(true);
 }
-
-

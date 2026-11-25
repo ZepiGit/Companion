@@ -5,9 +5,9 @@
 //! owns the window.
 
 use super::{
-    cache_dir, data_root, is_show_request, navigation_allowed,
-    registry_value, second_start, tray_action, webview_data_dir, AutostartChange, CloseAction,
-    InstanceRole, TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
+    cache_dir, close_action, data_root, is_show_request, navigation_allowed, registry_value,
+    second_start, tray_action, webview_data_dir, AutostartChange, CloseAction, InstanceRole,
+    TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_backend::host::{
     Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
@@ -373,6 +373,7 @@ mod logging {
 
 mod instance {
     use super::{is_show_request, second_start, InstanceRole, SHOW_MESSAGE};
+    use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
     use std::sync::Mutex;
 
     const MUTEX_NAME: &str = r"Local\LoLCompanion.SingleInstance";
@@ -438,11 +439,11 @@ mod instance {
     pub fn ask_primary_to_show() {
         // The primary creates the mutex before the pipe exists, and the pipe
         // has one instance. One failed open would exit without a show request.
-        for attempt in 0..super::super::SHOW_ATTEMPTS {
+        for attempt in 0..SHOW_ATTEMPTS {
             match write_show() {
                 Ok(()) => return,
-                Err(error) if super::super::retry_show(attempt, pipe_missing_or_busy(&error)) => {
-                    std::thread::sleep(super::super::SHOW_RETRY);
+                Err(error) if retry_show(attempt, pipe_missing_or_busy(&error)) => {
+                    std::thread::sleep(SHOW_RETRY);
                 }
                 Err(_) => return,
             }
@@ -607,11 +608,15 @@ mod overlay {
     /// child. Empty while no child is up, so a quit then is a no-op.
     static JOB: std::sync::Mutex<Option<KillOnCloseJob>> = std::sync::Mutex::new(None);
 
-    struct KillOnCloseJob(windows::Win32::Foundation::HANDLE);
+    /// The raw value of a Win32 `HANDLE`. The windows type is a pointer and
+    /// is not `Send`, so a static job slot cannot hold it. Drop closes that
+    /// value; nothing else reads it.
+    struct KillOnCloseJob(usize);
 
     impl Drop for KillOnCloseJob {
         fn drop(&mut self) {
-            let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+            let handle = windows::Win32::Foundation::HANDLE(self.0 as *mut std::ffi::c_void);
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
         }
     }
 
@@ -703,8 +708,10 @@ mod overlay {
                 .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
             let events = events_of(handle);
             let windows = handle.backend().native_windows.messages();
-            session.serve_with_windows(dispatch, events, windows).await;
-            Ok::<(), std::io::Error>(())
+            session
+                .serve_with_windows(dispatch, events, windows)
+                .await
+                .map_err(|error| std::io::Error::other(format!("{error:?}")))
         };
         let outcome = tokio::select! {
             result = served => result,
@@ -728,7 +735,9 @@ mod overlay {
             SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         };
-        use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        };
         let job = unsafe { CreateJobObjectW(None, None) }
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -757,7 +766,7 @@ mod overlay {
         // select on `child.wait`, which is `ChildWatch::Ended`: the next
         // start is not waiting on that pid.
         let _ = super::super::watch_child(true, false, false);
-        Ok(KillOnCloseJob(job))
+        Ok(KillOnCloseJob(job.0 as usize))
     }
 
     fn remember_job(job: KillOnCloseJob) {

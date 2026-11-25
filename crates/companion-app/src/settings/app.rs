@@ -8,11 +8,11 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use companion_core::i18n::Lang;
-use companion_ipc::backend::Backend;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::settings_model::{
     about_build_label, region_or_default, BusyGate, ConfigStatus, LANGUAGES, REGIONS,
 };
+use companion_ipc::backend::Backend;
 
 use super::backup::{self, BackupCard};
 use super::game_config::{run_action, ConfigAction, ConfigSurface};
@@ -182,6 +182,26 @@ fn LanguageCard(hidden: bool) -> Element {
     }
 }
 
+/// What the switch stores after the click. Windows asks the registry and
+/// keeps the previous value when that write fails. The web build has no
+/// registry, so the click is the stored value.
+fn kept_autostart(previous: Option<&str>, enabled: bool) -> &'static str {
+    #[cfg(windows)]
+    {
+        let stored = crate::desktop::host::apply_autostart(enabled).is_ok();
+        crate::desktop::stored_after_click(previous, stored, enabled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = previous;
+        if enabled {
+            "1"
+        } else {
+            "0"
+        }
+    }
+}
+
 /// The two desktop-shell switches: minimize to the tray and start with
 /// Windows. Both are stored (`minimizeTray_v1`, `autoStart_v1`, default off);
 /// the desktop shell reads them. The start switch is disabled where there is
@@ -219,15 +239,7 @@ pub fn StartupCard(hidden: bool, autostart_available: bool) -> Element {
                             .map(str::to_owned);
                         // The registry write is the click, not a later boot.
                         // A failed write must not leave the switch looking saved.
-                        #[cfg(windows)]
-                        let stored = crate::desktop::host::apply_autostart(enabled).is_ok();
-                        #[cfg(not(windows))]
-                        let stored = true;
-                        let value = crate::desktop::stored_after_click(
-                            previous.as_deref(),
-                            stored,
-                            enabled,
-                        );
+                        let value = kept_autostart(previous.as_deref(), enabled);
                         state.store_set(PrefKeys::AUTO_START_V1, value);
                     },
                 }
@@ -366,14 +378,16 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                     span { id: "about-build", " · {label}" }
                 }
                 br {}
-                // Not an href. Dioxus 0.7.10 opens http(s) in the system browser
-                // before the navigation handler runs. open_release is the one
-                // path the shell owns.
-                button {
+                // The anchor is what the SSR test and the markup contract see.
+                // prevent_default keeps Dioxus 0.7.10 from opening http(s)
+                // before the navigation handler; open_release is the shell path.
+                a {
                     id: "about-repository",
-                    "type": "button",
-                    class: "link-button",
-                    onclick: move |_| {
+                    href: REPOSITORY_URL,
+                    target: "_blank",
+                    rel: "noreferrer",
+                    onclick: move |event| {
+                        event.prevent_default();
                         let opener = state.clone();
                         spawn(async move {
                             let _ = opener.backend().invoke(

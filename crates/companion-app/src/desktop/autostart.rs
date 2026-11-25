@@ -54,7 +54,11 @@ pub fn boot_writes_registry() -> bool {
 /// What the switch shows after the user flipped it and the registry call
 /// returned. A failed write leaves the previous value: the checkbox must not
 /// claim a registration that did not happen.
-pub fn stored_after_click(previous: Option<&str>, registry_ok: bool, enabled: bool) -> &'static str {
+pub fn stored_after_click(
+    previous: Option<&str>,
+    registry_ok: bool,
+    enabled: bool,
+) -> &'static str {
     if registry_ok {
         if enabled {
             super::window::MINIMIZE_TRAY_ON

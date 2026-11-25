@@ -30,6 +30,6 @@ pub mod toast;
 pub mod topbar;
 pub mod write_queue;
 
-pub use app::App;
+pub use app::{App, AppWithState, SharedState};
 pub use state::AppState;
 pub use state_card::StateCard;

@@ -6,8 +6,10 @@
 //!   `--smoke` / `--remote-debugging-port` flags for the CI smoke run.
 //! - Linux: no renderer; only the library is compiled (SSR test, clippy).
 
-#[cfg(any(windows, target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
 use companion_app::App;
+#[cfg(windows)]
+use companion_app::{AppWithState, SharedState};
 
 // rsx!, Element, use_hook/use_effect and LaunchBuilder live in the prelude. Only
 // the desktop entry point needs them; the wasm entry uses dioxus::web directly.
@@ -53,12 +55,13 @@ fn Shell() -> Element {
         let _ = menu.append_items(&[&show, &quit]);
         dioxus::desktop::trayicon::init_tray_icon(menu, None);
     });
-    let state = use_context::<App>();
     dioxus::desktop::window()
         .set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
-    // The hook restores the Dioxus scope before this closure runs
-    // (dioxus-desktop-0.7.10 hooks.rs). A raw create_wry_event_handler does
-    // not, and window() panics there.
+    // The hook restores the Dioxus scope (dioxus-desktop-0.7.10 hooks.rs).
+    // A raw create_wry_event_handler does not, and window() panics there.
+    // This component owns the store. Context only walks to children, so the
+    // close hook cannot read a store that App created below it.
+    let state = use_hook(companion_app::AppState::new);
     let _ = dioxus::desktop::use_wry_event_handler({
         let state = state.clone();
         move |event, _target| {
@@ -79,12 +82,12 @@ fn Shell() -> Element {
                 ..
             } = event
             {
-                // The signal, not the clone from the render that installed
-                // this handler. A click on #minimize-tray has already written
+                // The signal, not a value captured when this handler was
+                // installed. A click on #minimize-tray has already written
                 // the mirror by the time Alt+F4 arrives.
                 let stored = state
                     .prefs()
-                    .read()
+                    .peek()
                     .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
                     .map(str::to_owned);
                 companion_app::desktop::chrome::apply_close(stored);
@@ -92,7 +95,7 @@ fn Shell() -> Element {
         }
     });
     use_tray_handlers();
-    rsx! { App {} }
+    rsx! { AppWithState { state: SharedState(state.clone()) } }
 }
 
 #[cfg(windows)]

@@ -52,6 +52,25 @@ pub const SHELL_ROOT_CLASS: &str = "companion-root";
 #[component]
 pub fn App() -> Element {
     let state = use_hook(AppState::new);
+    rsx! { AppWithState { state: SharedState(state) } }
+}
+
+/// A prop Dioxus can compare. `AppState` holds queues and handles that are not
+/// `PartialEq`. Two wrappers are the same store when they are the same value.
+#[derive(Clone)]
+pub struct SharedState(pub AppState);
+
+impl PartialEq for SharedState {
+    fn eq(&self, other: &Self) -> bool {
+        std::rc::Rc::ptr_eq(&self.0.backend(), &other.0.backend())
+    }
+}
+
+/// The desktop shell owns the state, so its close hook and this tree share
+/// one store. The web build and the SSR oracle use [`App`], which creates it.
+#[component]
+pub fn AppWithState(state: SharedState) -> Element {
+    let state = state.0;
     use_context_provider(|| state.clone());
     crate::settings::log::provide_diagnostic_log();
     // The draft board writes its `log(...)` lines to the diagnostic log.
