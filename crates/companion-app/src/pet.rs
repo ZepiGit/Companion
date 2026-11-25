@@ -156,6 +156,73 @@ pub fn PetHost() -> Element {
             }
         });
     });
+    // Measured from an effect, not `onmounted`: the mount handler of the
+    // layer never fires in the web build, so the pet would keep its start
+    // pose (top-left, under the titlebar and its drag region) forever.
+    let measure_state = state.clone();
+    let measure_freq = settings.freq.clone();
+    use_effect(move || {
+        // The layer fills the window, so its own rectangle is not an obstacle.
+        // The content anchors are. The match flag is read inside the task: a
+        // game that starts after this render must still skip the read.
+        let reads = reads_for_mount.clone();
+        let state = measure_state.clone();
+        let freq = measure_freq.clone();
+        spawn(async move {
+            if !pet::may_measure(state.in_game_peek()) {
+                return;
+            }
+            // dioxus-web's eval wrapper drops the script's return value (the
+            // awaited eval resolves to undefined), so the rectangles travel
+            // over the eval channel like every other bridge in this shell.
+            // A closed channel means the script threw; the start pose stays.
+            let script = r##"dioxus.send(["#main", "#window-titlebar", ".nav-rail", ".card:not(#pet-settings-card)"].map((sel) => {
+              const node = document.querySelector(sel);
+              if (!node) return null;
+              const r = node.getBoundingClientRect();
+              return { x: r.x, y: r.y, w: r.width, h: r.height };
+            }).filter((r) => r && r.w > 0 && r.h > 0));"##;
+            let mut eval = dioxus::document::eval(script);
+            let Ok(serde_json::Value::Array(rows)) = eval.recv::<serde_json::Value>().await else {
+                return;
+            };
+            if !pet::may_measure(state.in_game_peek()) {
+                return;
+            }
+            let rects: Vec<Rect> = rows
+                .iter()
+                .filter_map(|row| {
+                    Some(Rect {
+                        x: row.get("x")?.as_f64()?,
+                        y: row.get("y")?.as_f64()?,
+                        w: row.get("w")?.as_f64()?,
+                        h: row.get("h")?.as_f64()?,
+                    })
+                })
+                .collect();
+            let built = measure_into(state.in_game_peek(), &reads, &rects);
+            let walkable = built.walk.iter().filter(|cell| **cell == 1).count();
+            if walkable > 0 {
+                let from = built.walk.iter().position(|cell| *cell == 1).unwrap_or(0);
+                let to = built
+                    .walk
+                    .iter()
+                    .rposition(|cell| *cell == 1)
+                    .unwrap_or(from);
+                if let Some(path) = pet::astar(&built, from, to) {
+                    let off = pet::off_duration(&freq, 45.0, 0.0, 0.0, 0.0);
+                    pose.set(pet::pose_along(&built, &path, 1, off));
+                }
+            }
+            grid.set(built);
+            let reached = *pose.peek();
+            let hard = rects.len();
+            let _ = dioxus::document::eval(&format!(
+                "window.__companionPetPose = {{ x: {x}, y: {y}, hard: {hard}, walkable: {walkable} }};",
+                x = reached.x, y = reached.y
+            )).await;
+        });
+    });
     use_effect(move || {
         let script = script.clone();
         spawn(async move {
@@ -202,48 +269,6 @@ pub fn PetHost() -> Element {
                 // Above the titlebar (z-index 400). The layer itself stays
                 // click-through; only the targets take the pointer.
                 style: "position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden",
-                onmounted: move |_| {
-                    // The layer fills the window, so its own rectangle is not
-                    // an obstacle. The content anchors are. The match flag is
-                    // read inside the task: a game that starts after this
-                    // mount must still skip the read.
-                    let reads = reads_for_mount.clone();
-                    let state = state.clone();
-                    let freq = settings.freq.clone();
-                    spawn(async move {
-                        if !pet::may_measure(state.in_game_peek()) {
-                            return;
-                        }
-                        let script = r##"return ["#main", "#window-titlebar", ".nav-rail", ".card:not(#pet-settings-card)"].map((sel) => {
-                          const node = document.querySelector(sel);
-                          if (!node) return null;
-                          const r = node.getBoundingClientRect();
-                          return { x: r.x, y: r.y, w: r.width, h: r.height };
-                        }).filter((r) => r && r.w > 0 && r.h > 0);"##;
-                        let Ok(serde_json::Value::Array(rows)) = dioxus::document::eval(script).await else { return };
-                        if !pet::may_measure(state.in_game_peek()) { return; }
-                        let rects: Vec<Rect> = rows.iter().filter_map(|row| {
-                            Some(Rect { x: row.get("x")?.as_f64()?, y: row.get("y")?.as_f64()?, w: row.get("w")?.as_f64()?, h: row.get("h")?.as_f64()? })
-                        }).collect();
-                        let built = measure_into(state.in_game_peek(), &reads, &rects);
-                        let walkable = built.walk.iter().filter(|cell| **cell == 1).count();
-                        if walkable > 0 {
-                            let from = built.walk.iter().position(|cell| *cell == 1).unwrap_or(0);
-                            let to = built.walk.iter().rposition(|cell| *cell == 1).unwrap_or(from);
-                            if let Some(path) = pet::astar(&built, from, to) {
-                                let off = pet::off_duration(&freq, 45.0, 0.0, 0.0, 0.0);
-                                pose.set(pet::pose_along(&built, &path, 1, off));
-                            }
-                        }
-                        grid.set(built);
-                        let reached = *pose.peek();
-                        let hard = rects.len();
-                        let _ = dioxus::document::eval(&format!(
-                            "window.__companionPetPose = {{ x: {x}, y: {y}, hard: {hard}, walkable: {walkable} }};",
-                            x = reached.x, y = reached.y
-                        )).await;
-                    });
-                },
                 div {
                     id: "pet-sprite",
                     style: "position: absolute; width: 24px; height: 14px; left: 0; top: 0; transform: {frame.sprite}",
@@ -253,13 +278,19 @@ pub fn PetHost() -> Element {
                 div { id: "pet-bubble", hidden: !settings.bubbles, "aria-hidden": "true" }
                 div { id: "pet-niche", hidden: !settings.e4, "aria-hidden": "true" }
                 div { id: "pet-fly", hidden: !settings.e6, "aria-hidden": "true" }
-                canvas { id: "pet-horizon", hidden: !settings.horizon, "aria-hidden": "true" }
+                // No id: `#pet-horizon` is the settings switch, and the canvas is
+                // only ever reached through the object that owns it (ui/pet.js:123).
+                canvas { hidden: !settings.horizon, "aria-hidden": "true" }
                 div { id: "pet-sky", hidden: !settings.e1, "aria-hidden": "true" }
             }
             div {
                 id: "pet-interactions",
                 style: "position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 61; pointer-events: none",
-                style { "#pet-interactions .pet-target{{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;padding:0;margin:0;min-width:32px;min-height:24px;color:var(--text);cursor:pointer}}#pet-interactions .pet-target:focus:not(:focus-visible){{outline:none}}#pet-interactions button.pet-target:focus-visible{{outline:1px dashed var(--text);outline-offset:1px}}#pet-layer .pet-heart{{position:absolute;width:1px;height:1px;pointer-events:none}}" }
+                // Fixed squares: the text label lived in the button and made the
+                // target content-sized (109 x 16 px, overlapping the pet target
+                // and failing axe target-size). ui/pet.js sets the same 32 px box
+                // per frame and keeps the name in aria-label only.
+                style { "#pet-interactions .pet-target{{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;padding:0;margin:0;width:32px;height:32px;color:var(--text);cursor:pointer}}#pet-interactions .pet-target:focus:not(:focus-visible){{outline:none}}#pet-interactions button.pet-target:focus-visible{{outline:1px dashed var(--text);outline-offset:1px}}#pet-layer .pet-heart{{position:absolute;width:1px;height:1px;pointer-events:none}}" }
                 button {
                     id: "pet-grass",
                     class: "pet-target pet-grass-target",
@@ -268,7 +299,7 @@ pub fn PetHost() -> Element {
                     "data-pet-grass": "0",
                     "data-food-id": "1",
                     style: "left: 0; top: 0; transform: {frame.grass}",
-                    {i18n_ctx::tr(label_state.lang_peek(), "pet.grass").as_ref()}
+                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.grass").as_ref()
                 }
                 button {
                     id: "pet-touch",
@@ -276,8 +307,7 @@ pub fn PetHost() -> Element {
                     r#type: "button",
                     hidden: true,
                     style: "left: 0; top: 0; transform: {frame.touch}",
-                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref(),
-                    {i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()}
+                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()
                 }
             }
         }
@@ -350,20 +380,20 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
     const before = AppStorage.getItem(KEY);
     AppStorage.setItem(KEY, text);
     const flush = AppStorage.flush?.();
-    // A flush that is already settled did not wait for the queue.
-    if (!flush || typeof flush.then !== "function") return false;
-    let settled = false;
-    const done = flush.then(() => {{ settled = true; }}, () => {{ settled = true; }});
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    if (settled) return false;
-    await done;
-    settled = AppStorage.getItem(KEY) === text;
-    if (!settled) {{
+    // Without a queue nothing can have kept the write.
+    if (!flush || typeof flush.then !== "function") {{
+      bond = before ? JSON.parse(before) : read();
+      return false;
+    }}
+    // A shared flush can fail for another key; the mirror decides about this one.
+    await flush.catch(() => {{}});
+    // The mirror is the proof: a refused write rolls our key back.
+    if (AppStorage.getItem(KEY) !== text) {{
       bond = before ? JSON.parse(before) : read();
       return false;
     }}
     bond = JSON.parse(text);
-    return settled;
+    return true;
   }};
   const hearts = (count) => {{
     const host = document.getElementById("pet-hearts");
@@ -494,6 +524,10 @@ pub fn hook_script(meals: u32, first_touch: bool) -> String {
         applyMode();
       }});
     }});
+    // The shell writes `no-anim` to <html> in an effect, i.e. after the change
+    // listener above ran; the pet follows the class itself (ui/theme.js toggles
+    // it synchronously, this shell does not).
+    new MutationObserver(applyMode).observe(document.documentElement, {{ attributes: true, attributeFilter: ["class"] }});
     applyMode();
     return true;
   }};
@@ -642,7 +676,7 @@ mod tests {
         };
         let grid = measure_into(false, &reads, &[content]);
         assert!(
-            grid.walk.iter().any(|cell| *cell == 1),
+            grid.walk.contains(&1),
             "a content obstacle leaves a walkable cell"
         );
         let covering = cell_of(
@@ -659,7 +693,7 @@ mod tests {
         };
         let filled = measure_into(false, &reads, &[layer]);
         assert!(
-            filled.walk.iter().any(|cell| *cell == 1),
+            filled.walk.contains(&1),
             "the window-filling layer is not an obstacle"
         );
     }
