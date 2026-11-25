@@ -61,7 +61,16 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The CI build number, when the build set one.
 pub const BUILD_NUMBER: Option<&str> = option_env!("LOLCOMPANION_BUILD_NUMBER");
 
+/// The anchor's `href`, byte for byte the markup of `ui/index.html:803` that
+/// `tests/settings_ssr.rs` pins. The repository was renamed after that link
+/// was written, and GitHub redirects the old name to the new one.
 const REPOSITORY_URL: &str = "https://github.com/ZepiGit/LoLCompanion";
+
+/// What the click opens. `open_release` only accepts URLs of the canonical
+/// repository (`crates/companion-backend/src/updates.rs` `valid_release_url`,
+/// which needs the trailing slash), and GitHub redirects the anchor's old
+/// name, so both land on the same repository.
+pub const CANONICAL_REPOSITORY_URL: &str = "https://github.com/ZepiGit/Companion/";
 
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
@@ -378,9 +387,10 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                     span { id: "about-build", " · {label}" }
                 }
                 br {}
-                // The anchor is what the SSR test and the markup contract see.
-                // prevent_default keeps Dioxus 0.7.10 from opening http(s)
-                // before the navigation handler; open_release is the shell path.
+                // The href is the markup of `ui/index.html:803`. The click
+                // goes through `open_release` with the canonical repository:
+                // Dioxus would open the old name itself, and `open_release`
+                // is the shell's one browser path.
                 a {
                     id: "about-repository",
                     href: REPOSITORY_URL,
@@ -392,7 +402,7 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                         spawn(async move {
                             let _ = opener.backend().invoke(
                                 companion_ipc::CommandName::OpenRelease,
-                                serde_json::json!({ "url": REPOSITORY_URL }),
+                                serde_json::json!({ "url": CANONICAL_REPOSITORY_URL }),
                             ).await;
                         });
                     },

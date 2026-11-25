@@ -27,15 +27,3 @@ pub fn watch_child(bound: bool, connected: bool, child_exited: bool) -> ChildWat
         ChildWatch::Ended
     }
 }
-
-/// Quit closes the job. `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` then ends the
-/// child, including one that never finished the handshake.
-pub fn quit_ends_child() -> bool {
-    true
-}
-
-/// The overlay page exits when the host pipe reaches EOF. Closing only the
-/// pipe thread would leave the eframe window up after the host is gone.
-pub fn page_exits_on_host_eof() -> bool {
-    true
-}

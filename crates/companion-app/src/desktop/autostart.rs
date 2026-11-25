@@ -35,22 +35,6 @@ pub fn registry_value(enabled: bool, executable: &Path) -> Option<String> {
     Some(quoted)
 }
 
-/// `stored` is the raw `autoStart_v1` value.
-pub fn change_for(stored: Option<&str>) -> AutostartChange {
-    if stored == Some(super::window::MINIMIZE_TRAY_ON) {
-        AutostartChange::Set
-    } else {
-        AutostartChange::Remove
-    }
-}
-
-/// Boot never writes the Run key. A stored `autoStart_v1` is the user's last
-/// click, including one the old app saved; applying it on every start would
-/// rewrite or delete `LoL Companion` without a click.
-pub fn boot_writes_registry() -> bool {
-    false
-}
-
 /// What the switch shows after the user flipped it and the registry call
 /// returned. A failed write leaves the previous value: the checkbox must not
 /// claim a registration that did not happen.

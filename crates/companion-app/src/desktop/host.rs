@@ -5,9 +5,9 @@
 //! owns the window.
 
 use super::{
-    cache_dir, close_action, data_root, is_show_request, navigation_allowed, registry_value,
-    second_start, tray_action, webview_data_dir, AutostartChange, CloseAction, InstanceRole,
-    TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
+    cache_dir, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
+    registry_value, second_start, tray_action, webview_data_dir, win32_io_error, AutostartChange,
+    InstanceRole, TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_backend::host::{
     Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
@@ -84,7 +84,6 @@ pub fn boot() -> Result<Arc<InProcBackend>, String> {
     overlay::start(Arc::clone(&backend));
     // autoStart_v1 is applied only when the user flips #auto-start. A stored
     // value, including one the old app wrote, must not touch the Run key here.
-    debug_assert!(!super::boot_writes_registry());
     Ok(backend)
 }
 
@@ -306,10 +305,6 @@ pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
     config
 }
 
-pub fn on_close(stored: Option<&str>) -> CloseAction {
-    close_action(stored)
-}
-
 pub fn on_tray(id: &str) -> Option<TrayAction> {
     tray_action(id)
 }
@@ -330,16 +325,8 @@ pub fn install_show_wake(wake: impl Fn() + Send + 'static) {
     instance::install_wake(wake);
 }
 
-pub fn note_native_close() {
-    instance::note_native_close();
-}
-
 pub fn take_show_request() -> bool {
     instance::take_show()
-}
-
-pub fn take_native_close() -> bool {
-    instance::take_close()
 }
 
 mod logging {
@@ -372,7 +359,10 @@ mod logging {
 }
 
 mod instance {
-    use super::{is_show_request, second_start, InstanceRole, SHOW_MESSAGE};
+    use super::{
+        is_show_request, pipe_missing_or_busy, second_start, win32_io_error, InstanceRole,
+        SHOW_MESSAGE,
+    };
     use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
     use std::sync::Mutex;
 
@@ -383,12 +373,11 @@ mod instance {
     /// The show pipe set this. The shell effect, which runs inside the Dioxus
     /// scope, consumes it. The pipe thread itself never calls `window()`.
     static SHOW_PENDING: AtomicBool = AtomicBool::new(false);
-    /// A native close (Alt+F4, the window menu) arrived. Same hand-off: the
-    /// raw handler has no Dioxus context, so it only records the request.
-    static CLOSE_PENDING: AtomicBool = AtomicBool::new(false);
-    /// Posts `UserWindowEvent::Poll` for the shell window. Installed from the
-    /// event-loop target before launch, which is the only public place that
-    /// can name that private event type.
+    /// Wakes the event loop. The installed closure calls
+    /// `Window::request_redraw`; the loop turns that into `WM_PAINT`, delivers
+    /// it to the Dioxus wry handler, and the handler consumes
+    /// [`SHOW_PENDING`]. A raw handler cannot name that event type, so the
+    /// closure is installed from inside the Dioxus scope (`main.rs`).
     static WAKE: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
     pub fn install_wake(wake: impl Fn() + Send + 'static) {
@@ -399,17 +388,8 @@ mod instance {
         }
     }
 
-    pub fn note_native_close() {
-        CLOSE_PENDING.store(true, Ordering::Release);
-        poke();
-    }
-
     pub fn take_show() -> bool {
         SHOW_PENDING.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn take_close() -> bool {
-        CLOSE_PENDING.swap(false, Ordering::AcqRel)
     }
 
     fn poke() {
@@ -450,10 +430,6 @@ mod instance {
         }
     }
 
-    fn pipe_missing_or_busy(error: &std::io::Error) -> bool {
-        error.kind() == std::io::ErrorKind::NotFound || error.raw_os_error() == Some(231)
-    }
-
     pub fn listen_for_show() {
         std::thread::spawn(|| loop {
             match read_show() {
@@ -490,12 +466,12 @@ mod instance {
                 None,
             )
         }
-        .map_err(|error| std::io::Error::other(error.to_string()))?;
+        .map_err(|error| win32_io_error(error.code().0))?;
         let bytes = SHOW_MESSAGE.as_bytes();
         let mut written = 0_u32;
         let wrote = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) };
         let _ = unsafe { CloseHandle(handle) };
-        wrote.map_err(|error| std::io::Error::other(error.to_string()))?;
+        wrote.map_err(|error| win32_io_error(error.code().0))?;
         Ok(())
     }
 
@@ -550,6 +526,15 @@ mod autostart {
             RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
             KEY_SET_VALUE, REG_SZ,
         };
+        // Read the executable before the key is open. The `?` here is the one
+        // early return that would otherwise leave `key` open.
+        let executable = match change {
+            AutostartChange::Remove => None,
+            AutostartChange::Set => {
+                let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+                Some(exe)
+            }
+        };
         let mut key = HKEY::default();
         let opened = unsafe {
             RegOpenKeyExW(
@@ -567,8 +552,10 @@ mod autostart {
         let result = match change {
             AutostartChange::Remove => unsafe { RegDeleteValueW(key, &name) },
             AutostartChange::Set => {
-                let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-                let value = registry_value(true, &exe).unwrap_or_default();
+                let exe = executable
+                    .as_deref()
+                    .expect("Set has read the executable path");
+                let value = registry_value(true, exe).unwrap_or_default();
                 let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
                 unsafe {
                     RegSetValueExW(
@@ -690,6 +677,9 @@ mod overlay {
             .ok_or_else(|| std::io::Error::other("no executable directory"))?;
         let mut child = tokio::process::Command::new(directory.join("companion-overlay.exe"))
             .arg("--pipe")
+            // A bind that fails after `spawn` returns through `?`. Without
+            // this the half-started child would outlive the attempt.
+            .kill_on_drop(true)
             .spawn()?;
         let pid = child
             .id()
@@ -724,7 +714,6 @@ mod overlay {
         // Dropping the job closes it. KILL_ON_JOB_CLOSE ends whatever the
         // kill above missed, including a child that never connected.
         forget_job();
-        debug_assert!(super::super::quit_ends_child());
         outcome
     }
 
@@ -754,8 +743,15 @@ mod overlay {
             let _ = unsafe { CloseHandle(job) };
             return Err(std::io::Error::other(error.to_string()));
         }
-        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }
-            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let process =
+            match unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) } {
+                Ok(process) => process,
+                Err(error) => {
+                    // The job is already created. `?` here would leak the handle.
+                    let _ = unsafe { CloseHandle(job) };
+                    return Err(std::io::Error::other(error.to_string()));
+                }
+            };
         let assigned = unsafe { AssignProcessToJobObject(job, process) };
         let _ = unsafe { CloseHandle(process) };
         if let Err(error) = assigned {

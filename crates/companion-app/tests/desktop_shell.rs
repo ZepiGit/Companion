@@ -5,12 +5,13 @@
 //! second start is, what closing does, and the exact string the Run key gets.
 
 use companion_app::desktop::{
-    boot_writes_registry, close_action, data_root, is_show_request, navigation_allowed,
-    page_exits_on_host_eof, quit_ends_child, registry_value, restore_steps, retry_show,
-    second_start, stored_after_click, tray_action, watch_child, webview_data_dir, AutostartChange,
-    ChildWatch, CloseAction, InstanceRole, ShowStep, TrayAction, APP_ORIGIN, APP_SCHEME, MENU_QUIT,
-    MENU_SHOW, MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
+    close_action, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
+    registry_value, restore_steps, retry_show, second_start, stored_after_click, tray_action,
+    watch_child, webview_data_dir, win32_error_code, win32_io_error, ChildWatch, CloseAction,
+    InstanceRole, ShowStep, TrayAction, APP_ORIGIN, APP_SCHEME, MENU_QUIT, MENU_SHOW,
+    MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
 };
+use companion_app::settings::app;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -54,6 +55,10 @@ fn only_the_app_origin_may_navigate() {
     ));
     assert!(!navigation_allowed("http://127.0.0.1:5174/"));
     assert!(!navigation_allowed("mailto:dev@example.com"));
+    // The shell's scheme with a host the shell does not serve.
+    assert!(!navigation_allowed("dioxus://evil.example/x"));
+    assert!(!navigation_allowed("dioxus://evil.example"));
+    assert!(!navigation_allowed("dioxus://user@evil.example/x"));
     assert!(!navigation_allowed(""));
 }
 
@@ -138,27 +143,21 @@ fn the_tray_menu_only_shows_and_quits() {
 }
 
 #[test]
-fn turning_the_switch_on_sets_the_run_key_and_off_removes_it() {
-    assert_eq!(
-        companion_app::desktop::change_for(Some("1")),
-        AutostartChange::Set
-    );
-    assert_eq!(
-        companion_app::desktop::change_for(Some("0")),
-        AutostartChange::Remove
-    );
-    assert_eq!(
-        companion_app::desktop::change_for(None),
-        AutostartChange::Remove
-    );
-    // Boot, including one that finds a stored "1" or "0", does not touch the
-    // registry. Only the click does, and a failed write keeps the old value.
-    assert!(!boot_writes_registry());
+fn a_failed_registry_write_keeps_the_stored_switch_value() {
+    // Only the click writes the Run key, and a failed write keeps the old
+    // value so the switch does not claim a registration that did not happen.
     assert_eq!(stored_after_click(Some("0"), true, true), "1");
     assert_eq!(stored_after_click(Some("1"), true, false), "0");
     assert_eq!(stored_after_click(Some("0"), false, true), "0");
     assert_eq!(stored_after_click(Some("1"), false, false), "1");
     assert_eq!(stored_after_click(None, false, true), "0");
+    // The click target is the URL `open_release` accepts; the backend test
+    // `valid_release_url_rejects_foreign_hosts_and_metachars` pins the same
+    // string. The anchor keeps the old name that `ui/index.html:803` shows.
+    assert_eq!(
+        app::CANONICAL_REPOSITORY_URL,
+        "https://github.com/ZepiGit/Companion/"
+    );
 }
 
 #[test]
@@ -177,7 +176,27 @@ fn a_second_start_retries_a_missing_or_busy_show_pipe() {
 }
 
 #[test]
-fn the_overlay_child_is_bound_to_the_host_and_eof_ends_the_page() {
+fn a_failed_show_pipe_open_keeps_its_win32_code() {
+    // `ERROR_FILE_NOT_FOUND`: the primary has the mutex but not the pipe yet.
+    let missing = win32_io_error(0x8007_0002_u32 as i32);
+    assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+    assert!(pipe_missing_or_busy(&missing));
+    // `ERROR_PIPE_BUSY`: the pipe's one instance is taken.
+    let busy = win32_io_error(0x8007_00E7_u32 as i32);
+    assert_eq!(busy.raw_os_error(), Some(231));
+    assert!(pipe_missing_or_busy(&busy));
+    // `ERROR_ACCESS_DENIED` would repeat unchanged, so the loop stops.
+    let denied = win32_io_error(0x8007_0005_u32 as i32);
+    assert!(!pipe_missing_or_busy(&denied));
+    // The code sits in the low 16 bits of the HRESULT the crate reports.
+    assert_eq!(win32_error_code(0x8007_0002_u32 as i32), 2);
+    assert_eq!(win32_error_code(0x8007_00E7_u32 as i32), 231);
+    // An error without a code is not a retry reason either.
+    assert!(!pipe_missing_or_busy(&std::io::Error::other("no code")));
+}
+
+#[test]
+fn the_overlay_child_is_bound_before_the_host_accepts() {
     assert_eq!(
         watch_child(true, true, false),
         ChildWatch::BoundBeforeConnect
@@ -185,6 +204,4 @@ fn the_overlay_child_is_bound_to_the_host_and_eof_ends_the_page() {
     // Died before accept returned: the host does not keep that pid.
     assert_eq!(watch_child(true, false, true), ChildWatch::Ended);
     assert_eq!(watch_child(false, false, false), ChildWatch::Ended);
-    assert!(quit_ends_child());
-    assert!(page_exits_on_host_eof());
 }

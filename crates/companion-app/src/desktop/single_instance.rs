@@ -52,3 +52,31 @@ pub const SHOW_RETRY: std::time::Duration = std::time::Duration::from_millis(100
 pub fn retry_show(attempt: u32, pipe_missing_or_busy: bool) -> bool {
     pipe_missing_or_busy && attempt + 1 < SHOW_ATTEMPTS
 }
+
+/// The Win32 code behind a failed call.
+///
+/// The `windows` crate reports every failure as an `HRESULT`, even for APIs
+/// whose natural result is a Win32 code. That code sits in the low 16 bits,
+/// and it is the only thing that says *why* the call failed. An `io::Error`
+/// built any other way (`io::Error::other(error.to_string())`) has
+/// `kind() == Other` and `raw_os_error() == None`, so a caller cannot tell
+/// "the pipe is not there yet" from "access denied".
+pub fn win32_error_code(hresult: i32) -> i32 {
+    hresult & 0xFFFF
+}
+
+/// A failed Win32 call as an `io::Error` that keeps its code, which is what
+/// [`pipe_missing_or_busy`] reads back.
+pub fn win32_io_error(hresult: i32) -> std::io::Error {
+    std::io::Error::from_raw_os_error(win32_error_code(hresult))
+}
+
+/// A failed show-pipe open a second start may retry.
+///
+/// `ERROR_FILE_NOT_FOUND` (2) is the window between the first process taking
+/// the mutex and creating the pipe; `ERROR_PIPE_BUSY` (231) is its one
+/// instance being taken. Every other failure would repeat unchanged, so the
+/// loop must stop instead of holding the second start open.
+pub fn pipe_missing_or_busy(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound || error.raw_os_error() == Some(231)
+}
