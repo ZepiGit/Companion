@@ -132,4 +132,4 @@ Gezielter Playwright-Nachweis gegen den frisch gebauten Dioxus-Web-Build (`NEXT_
 Windows-Laufzeit: WebView2 misst die echten Rechtecke, `prefers-reduced-motion` und der Tray-Autostart. `pet-bond.spec.js` gegen den Dioxus-Web-Build läuft im Gate `next`, nicht hier.
 
 CHANGELOG-Zeile:
-- **Scuttler** (`companion-core::pet`, `companion-app` `#pet-root`): Raster, A* und Bindung wie `pet.js`, Messung nur außerhalb eines Matches, `window.LoLPet` für die Live Suite. Gates: `cargo test --locked -p companion-core --test pet` (5), `cargo test --locked -p companion-app --lib pet::` (6).
+- **Scuttler** (`companion-core::pet`, `companion-app` `#pet-root`): Raster, Acht-Nachbarn-A*, Bindungs-Maschine und Gras-Zuwachs wie `pet.js`; eine Mahlzeit und die erste Berührung zählen erst nach dem behaltenen Schreiben, ein Match bricht die Fütterung ab, und die Messung liest `in_game` zum Messzeitpunkt. `window.LoLPet` trägt die Live Suite. **Gates:** `cargo test -p companion-core --test pet` 5/5, `cargo test -p companion-app --lib pet::` 14/14, `next` `pet-bond.spec.js` 7/7.
