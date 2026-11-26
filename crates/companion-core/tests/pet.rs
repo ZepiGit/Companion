@@ -30,6 +30,13 @@ fn dispatch(case: &common::GoldenCase) -> Value {
             args[5].as_f64().unwrap(),
         )),
         "biteDelay" => json!(pet::bite_delay(args[1].as_u64().unwrap() as u32)),
+        "sprite" => json!(pet::frame(args[1].as_str().unwrap())),
+        "spriteTable" => json!(args[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| pet::frame(key.as_str().unwrap()))
+            .collect::<Vec<String>>()),
         other => panic!("{}: no port for {other}", case.id),
     }
 }
@@ -203,4 +210,110 @@ fn the_presentation_switches_change_only_the_drawing() {
     );
     assert_eq!(outcomes[0].2, 1, "hidden time grows nothing");
     assert_eq!(outcomes[0].3, 2, "visible time grows the second tuft");
+}
+
+/// A page is mostly walkable: the text runs are thin, and a tall viewport
+/// turns the grid into hundreds of thousands of cells. The open list must stay
+/// a heap - the sorted list this replaced needed 103 s on this grid (native
+/// debug) and gave up at the step cap, so one measure pass froze the page.
+#[test]
+fn a_tall_open_page_finds_the_walk_across_its_pocket() {
+    let grid = pet::Grid::build(1568.0, 2400.0, &[]);
+    let (from, to) = pet::largest_region(&grid).expect("the open page is one pocket");
+    let path = pet::astar(&grid, from, to).expect("a path from the first to the last cell");
+    assert_eq!(path[0], from);
+    assert_eq!(path[path.len() - 1], to);
+    assert!(
+        path.len() > 500,
+        "the walk crosses the page: {}",
+        path.len()
+    );
+    for step in path.windows(2) {
+        let (cx, cy) = (step[0] % grid.gw, step[0] / grid.gw);
+        let (nx, ny) = (step[1] % grid.gw, step[1] / grid.gw);
+        assert!(
+            cx.abs_diff(nx) <= 1 && cy.abs_diff(ny) <= 1,
+            "steps stay neighbours"
+        );
+        assert_eq!(grid.walk[step[1]], 1, "every step lands on a walkable cell");
+    }
+}
+
+/// `cellOf` of `ui/pet.js:253`.
+fn cell_of(grid: &pet::Grid, x: f64, y: f64) -> Option<usize> {
+    let cx = (x / 4.0).floor();
+    let cy = ((y - 1.0) / 4.0).floor();
+    if cx < 0.0 || cy < 0.0 || cx >= grid.gw as f64 || cy >= grid.gh as f64 {
+        return None;
+    }
+    Some(cy as usize * grid.gw + cx as usize)
+}
+
+/// A tall page whose titlebar and text runs cut the field: the walk between
+/// the ends of the biggest pocket burns the 120 000-step cap and `astar`
+/// answers `None`. The pose must then come from the pocket itself. Keeping the
+/// literal start `(34, 40)` left the pet on a cell the grid marks blocked -
+/// inside the titlebar - where `#pet-touch` could neither be fed nor touched.
+///
+/// `largest_region` answers two cells of one connected pocket, so a walk
+/// between them exists; `None` here is the cap, not a missing path.
+#[test]
+fn a_tall_page_whose_walk_hits_the_step_cap_poses_on_its_pocket() {
+    let mut hard = vec![
+        // The titlebar, the band the literal start sits in.
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1568.0,
+            h: 44.0,
+        },
+        // One text run of the content area.
+        Rect {
+            x: 72.0,
+            y: 700.0,
+            w: 1200.0,
+            h: 14.0,
+        },
+    ];
+    for line in 0..40 {
+        hard.push(Rect {
+            x: 80.0,
+            y: 60.0 + line as f64 * 58.0,
+            w: 1200.0,
+            h: 14.0,
+        });
+    }
+    let grid = pet::Grid::build(1568.0, 2400.0, &hard);
+    // The start cell of `PetHost` is under the titlebar, so the pose cannot
+    // stay there.
+    let start = cell_of(&grid, 34.0, 40.0).expect("the start cell is inside the grid");
+    assert_eq!(grid.walk[start], 0, "the titlebar blocks the literal start");
+    let (from, to) = pet::largest_region(&grid).expect("the field is one pocket");
+    assert!(
+        pet::astar(&grid, from, to).is_none(),
+        "the walk burns the 120 000-step cap"
+    );
+    let pose = pet::pose_along(&grid, &[from], 0, 0.0);
+    assert_eq!(pose.x, from as f64 % grid.gw as f64 * 4.0 + 2.0);
+    assert_ne!((pose.x, pose.y), (34.0, 40.0), "the start pose is gone");
+    assert!(
+        pose.y - 14.0 >= 44.0,
+        "the sprite clears the titlebar: {}",
+        pose.y
+    );
+    assert_eq!(grid.walk[from], 1, "the pose is a walkable cell");
+}
+
+/// `#pet-grass` paints the tuft as the hand-made `box-shadow` of
+/// `ui/pet.js:127`. The port keeps the list byte for byte; this reads the
+/// literal out of the page so a repaint of the art cannot drift.
+#[test]
+fn the_plant_sprite_is_the_page_literal() {
+    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/pet.js"))
+        .expect("ui/pet.js is in the repository");
+    assert!(
+        page.contains(&format!("box-shadow:{};", pet::PLANT_SPRITE)),
+        "the plant list is no longer the page's"
+    );
+    assert!(!pet::PLANT_SPRITE.is_empty());
 }

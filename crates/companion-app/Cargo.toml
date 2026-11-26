@@ -42,11 +42,12 @@ dioxus = { version = "0.7", default-features = false, features = ["web"] }
 # The dioxus "document" feature pulls dioxus-web's history provider, whose
 # calls need these web-sys traits; dioxus-web's own default features (which
 # carry them) stay off in this crate. web-sys is already in the lock through
-# dioxus-web — this only unifies the feature set. Document/HtmlElement/
-# KeyboardEvent/EventTarget back the document-level keyboard shortcuts of the
-# rail (the keydown target is <body> when nothing inside the shell holds the
-# focus, so a component-level handler never sees it).
-web-sys = { version = "0.3", features = ["Location", "History", "Document", "Element", "HtmlElement", "KeyboardEvent", "EventTarget"] }
+# dioxus-web — this only unifies the feature set. Window/Location read the
+# page query (`?pet=off`), Document/HtmlElement/KeyboardEvent/EventTarget back
+# the document-level keyboard shortcuts of the rail (the keydown target is
+# <body> when nothing inside the shell holds the focus, so a component-level
+# handler never sees it).
+web-sys = { version = "0.3", features = ["Window", "Location", "History", "Document", "Element", "HtmlElement", "KeyboardEvent", "EventTarget"] }
 # Closures for the document-level shortcut listener; already in the lock
 # through dioxus-web.
 wasm-bindgen = "0.2"

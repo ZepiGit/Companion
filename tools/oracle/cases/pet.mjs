@@ -19,7 +19,16 @@ function slice(start, end) {
   return source.slice(from, to);
 }
 
+// The sprite compositor is pure: `frame(key)` answers the `box-shadow` list
+// the page assigns, so the golden records the pixel art itself, not a copy.
+const compositor = `
+${slice("const PW = 24, PH = 14;", "const POOP = [")}
+function sprite(key) { return frame(key); }
+function spriteTable(keys) { return keys.map((key) => frame(key)); }
+`;
+
 const lifted = `
+${compositor}
 ${slice("const CELL = 4", "const s = {")}
 function buildOccupancy(width, height, hard) {
   const g = { W: width, H: height, mainR: { x: 0, y: 0, w: width, h: height }, media: [], cards: [], hard };
@@ -66,6 +75,16 @@ export default {
     c("off-short", "presenceOff", ["normal", 47.5, 10, 0, 0]),
     c("off-rare", "presenceOff", ["rare", 47.5, 40, 0, 10]),
     c("off-often", "presenceOff", ["often", 47.5, 40, 5, 10]),
+    c("sprite-idle0", "sprite", ["idle0"]),
+    // Every named pose, so a typo in any frame of the art fails the golden
+    // instead of waiting for a caller that paints it.
+    c("sprite-table", "spriteTable", [[
+      "idle0", "idle1", "blink", "walk0", "walk1", "walk2", "walk3",
+      "inspect", "curious", "happy0", "happy1", "wave0", "wave1",
+      "shy", "clean0", "clean1", "rest0", "rest1", "sleep0", "sleep1",
+      "startled", "nibble0", "nibble1",
+    ]]),
+    c("sprite-unknown", "sprite", ["no-such-pose"]),
     c("bite-stranger", "biteDelay", [0]),
     c("bite-familiar", "biteDelay", [3]),
     c("bite-tame", "biteDelay", [6]),

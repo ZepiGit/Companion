@@ -3,9 +3,9 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 
-async function openPet(page, { meals = 0, firstTouch = false, reduced = true, width = 1080, height = 720 } = {}) {
+async function openPet(page, { meals = 0, firstTouch = false, reduced = true, width = 1080, height = 720, bond } = {}) {
   await page.setViewportSize({ width, height });
-  let snapshot = { schemaVersion: 1, mealsAccepted: meals, firstTouch, milestones: {} };
+  let snapshot = bond || { schemaVersion: 1, mealsAccepted: meals, firstTouch, milestones: {} };
   await page.route("**/pet.js", async (route) => {
     const response = await route.fetch();
     const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: reduced ? "on" : "off" };
@@ -162,4 +162,88 @@ test("animated first petting produces three pixel hearts and keeps the original 
   await expect(page.locator(".pet-heart")).toHaveCount(3);
   const size = await page.locator("#pet-layer i[data-k]").evaluate((pixel) => ({ width: pixel.parentElement.style.width, height: pixel.parentElement.style.height }));
   expect(size).toEqual({ width: "24px", height: "14px" });
+});
+
+// The body has to be painted: the pose, the state and the bond can all be
+// right while the layer is an empty box. The paint is one `box-shadow` list of
+// 1 px squares (`ui/pet.js:120`), so an unpainted sprite is a `none` and a
+// stray single shadow is not the art.
+test("the sprite paints its pixel frame as a bounded shadow list", async ({ page }) => {
+  await openPet(page);
+  const paint = () => page.locator("#pet-layer i[data-k]").evaluate((pixel) => {
+    const painted = getComputedStyle(pixel).boxShadow;
+    return { painted, stops: painted.split(",").length };
+  });
+  // The first paint can trail the mount in the animated build, so the sample
+  // is polled instead of read once.
+  await expect.poll(async () => (await paint()).stops).toBeGreaterThan(100);
+  const { painted, stops } = await paint();
+  expect(painted).not.toBe("none");
+  // The bound is the serialized DOM value, where every hex colour becomes
+  // `rgb(r, g, b)`: the idle frame is 3304 characters in the page source and
+  // 5634 here. A list of a different art or a runaway stop count still fails.
+  expect(painted.length).toBeLessThan(8000);
+  expect(painted).toContain("rgb(");
+});
+
+// `ui/pet.js:459` refuses a second meal inside FEED_COOLDOWN (30 s) and keeps
+// the tuft. The stamp travels in the record (`lastMealAt`, ui/pet.js:299), so
+// the cooldown survives a reload rather than starting over with the hook.
+test("a meal inside the cooldown keeps the tuft and says the pet is full", async ({ page }) => {
+  await openPet(page, { bond: { schemaVersion: 1, mealsAccepted: 0, firstTouch: false, milestones: {}, lastMealAt: Date.now() } });
+  const id = await grass(page).getAttribute("data-food-id");
+  // The keys run the same offer as a drop, without the 40 px rule of a drag.
+  await grass(page).focus(); await page.keyboard.press("Enter");
+  await touch(page).focus(); await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).notice).toBe("pet.full");
+  const after = await state(page);
+  expect(after.bond.mealsAccepted).toBe(0);
+  expect(after.bond.firstTouch).toBe(false);
+  expect(after.food).toHaveLength(1);
+  expect(after.food[0].reserved).toBe(false);
+  await expect(grass(page)).toHaveAttribute("data-food-id", id);
+});
+
+// `ui/pet.js:467,509,720` writes the three milestones into the bond. They have
+// to land in `petBond_v1`, not only in the hook's own copy of the record.
+test("a meal, the first touch and an invitation record their milestones", async ({ page }) => {
+  const stored = () => page.evaluate(() => JSON.parse(AppStorage.getItem("petBond_v1")));
+  await openPet(page, { meals: 5 });
+  await grass(page).focus(); await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(6);
+  await expect.poll(async () => (await stored()).milestones.firstMeal).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
+  await expect.poll(async () => (await stored()).milestones.firstTouch).toBe(true);
+  expect((await stored()).milestones).toEqual({ firstMeal: true, firstTouch: true });
+});
+
+// The pet is away: grass offered then invites it back (`pet.invite`,
+// ui/pet.js:719) and the invitation is a milestone of its own. The presence
+// flag is the shell's own channel (`window.__companionPetPresence`), which the
+// desk presence clock sets; the sample drives it instead of waiting out the
+// 45 s stay.
+test("grass offered while the pet is away invites it and records the invitation", async ({ page }) => {
+  await openPet(page);
+  await page.evaluate(() => { window.__companionPetPresence = "off"; window.__companionPetPresenceChanged?.(); });
+  await expect.poll(async () => (await state(page)).phase).toBe("off");
+  await grass(page).click();
+  await expect.poll(async () => (await state(page)).notice).toBe("pet.invite");
+  const stored = () => page.evaluate(() => JSON.parse(AppStorage.getItem("petBond_v1")));
+  await expect.poll(async () => (await stored()).milestones.invitation).toBe(true);
+  expect((await state(page)).bond.mealsAccepted).toBe(0);
+  expect((await state(page)).food).toHaveLength(1);
+});
+
+// A touch before six meals is the shy reaction of `ui/pet.js:504`, not a
+// silent no-op: the notice names it and the bond stays as it was.
+test("a touch before six meals says the pet is shy", async ({ page }) => {
+  await openPet(page);
+  await touch(page).click();
+  await expect.poll(async () => (await state(page)).notice).toBe("pet.shy");
+  const after = await state(page);
+  expect(after.bond.mealsAccepted).toBe(0);
+  expect(after.bond.firstTouch).toBe(false);
+  await expect(page.locator(".pet-heart")).toHaveCount(0);
 });

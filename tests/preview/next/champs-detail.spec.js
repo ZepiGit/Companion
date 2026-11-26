@@ -89,7 +89,9 @@ const stored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
 
 async function openChamps(page, scenario = "champ-select-ahri") {
-  await page.goto(`/?preview=${scenario}`);
+  // The pet is an ambient overlay on every page; keeping it out makes these
+  // snapshots about the champion page and stable when its pose loop lands.
+  await page.goto(`/?preview=${scenario}&pet=off`);
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);

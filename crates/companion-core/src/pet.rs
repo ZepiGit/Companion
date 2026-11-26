@@ -141,6 +141,14 @@ pub fn obstacles_from_measure(in_game: bool, rects: &[Rect]) -> Vec<Rect> {
 }
 
 /// Eight-neighbour A*. A diagonal step needs both orthogonal cells free.
+///
+/// The open list is the binary heap of `ui/pet.js:266`: push and pop sift on
+/// `estimate = cost so far + heuristic`, and a tie keeps the heap order of
+/// the JavaScript, so the path stays the one the golden recorded. A sorted
+/// vector keeps the same order but sorts the whole list on every neighbour;
+/// on a tall viewport, where most of the page is walkable, one pass spent
+/// 103 s in that sort (392 x 600 grid, native debug) and the page could
+/// neither paint nor answer a click meanwhile.
 pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     if grid.walk.get(from) != Some(&1) || grid.walk.get(to) != Some(&1) {
         return None;
@@ -151,7 +159,10 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     let gw = grid.gw;
     let gh = grid.gh;
     let n = gw * gh;
-    let mut score = vec![f64::INFINITY; n];
+    // `g` and `fs` are Float32Arrays in pet.js, and the rounding decides
+    // which neighbour wins a tie; the port keeps f32 as well.
+    let mut score = vec![f32::INFINITY; n];
+    let mut estimate = vec![f32::INFINITY; n];
     let mut prev = vec![usize::MAX; n];
     let mut closed = vec![false; n];
     let tx = to % gw;
@@ -161,14 +172,14 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
         let dy = (cell / gw).abs_diff(ty) as f64;
         dx.max(dy) + 0.4142 * dx.min(dy)
     };
-    let mut open = vec![from];
     score[from] = 0.0;
-    let mut steps = 0;
-    while let Some(cur) = open.pop() {
+    estimate[from] = heuristic(from) as f32;
+    let mut open = Vec::with_capacity(n.min(4096));
+    open.push(from);
+    let mut steps = 0usize;
+    while !open.is_empty() && steps < 120_000 {
         steps += 1;
-        if steps > 120_000 {
-            return None;
-        }
+        let cur = pop_open(&mut open, &estimate).expect("the open list is not empty");
         if cur == to {
             break;
         }
@@ -203,14 +214,12 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
                 // is recorded with that shorter step, so the lint stays off.
                 #[allow(clippy::approx_constant)]
                 let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
-                let next_score = score[cur] + grid.cost[next] as f64 * step;
-                if next_score < score[next] {
-                    score[next] = next_score;
+                let next_score = score[cur] as f64 + grid.cost[next] as f64 * step;
+                if next_score < score[next] as f64 {
+                    score[next] = next_score as f32;
                     prev[next] = cur;
-                    open.push(next);
-                    open.sort_by(|a, b| {
-                        (score[*b] + heuristic(*b)).total_cmp(&(score[*a] + heuristic(*a)))
-                    });
+                    estimate[next] = (next_score + heuristic(next)) as f32;
+                    push_open(&mut open, &estimate, next);
                 }
             }
         }
@@ -226,6 +235,106 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
     }
     path.reverse();
     Some(path)
+}
+
+/// Sift `cell` up while its estimate is smaller than its parent's, the push
+/// of `ui/pet.js:266`. Equal estimates keep the order they arrived in.
+fn push_open(open: &mut Vec<usize>, estimate: &[f32], cell: usize) {
+    open.push(cell);
+    let mut k = open.len() - 1;
+    while k > 0 {
+        let parent = (k - 1) / 2;
+        if estimate[open[parent]] <= estimate[open[k]] {
+            break;
+        }
+        open.swap(parent, k);
+        k = parent;
+    }
+}
+
+/// Take the smallest estimate and sift the last cell down, the pop of
+/// `ui/pet.js:266`. The left child wins a tie, exactly like the JavaScript.
+fn pop_open(open: &mut Vec<usize>, estimate: &[f32]) -> Option<usize> {
+    let top = *open.first()?;
+    let last = open.pop()?;
+    if !open.is_empty() {
+        open[0] = last;
+        let mut k = 0;
+        loop {
+            let left = 2 * k + 1;
+            let right = left + 1;
+            let mut smallest = k;
+            if left < open.len() && estimate[open[left]] < estimate[open[smallest]] {
+                smallest = left;
+            }
+            if right < open.len() && estimate[open[right]] < estimate[open[smallest]] {
+                smallest = right;
+            }
+            if smallest == k {
+                break;
+            }
+            open.swap(smallest, k);
+            k = smallest;
+        }
+    }
+    Some(top)
+}
+
+/// The first and last cell of the largest connected pocket of walkable cells.
+/// The page's text runs and controls split the field into pockets, and a walk
+/// between two cells of different pockets has no path at all; the pose comes
+/// from the one the pet can actually cross.
+pub fn largest_region(grid: &Grid) -> Option<(usize, usize)> {
+    let n = grid.gw * grid.gh;
+    let mut seen = vec![false; n];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut best: Option<(usize, usize)> = None;
+    let mut best_count = 0usize;
+    for start in 0..n {
+        if grid.walk[start] != 1 || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        stack.push(start);
+        let (mut first, mut last, mut count) = (start, start, 0usize);
+        while let Some(cell) = stack.pop() {
+            count += 1;
+            first = first.min(cell);
+            last = last.max(cell);
+            let cx = cell % grid.gw;
+            let cy = cell / grid.gw;
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let nx = cx as isize + dx;
+                    let ny = cy as isize + dy;
+                    if nx < 0 || ny < 0 || nx >= grid.gw as isize || ny >= grid.gh as isize {
+                        continue;
+                    }
+                    let next = ny as usize * grid.gw + nx as usize;
+                    if grid.walk[next] != 1 || seen[next] {
+                        continue;
+                    }
+                    if dx != 0 && dy != 0 {
+                        let side = cy * grid.gw + nx as usize;
+                        let other = ny as usize * grid.gw + cx;
+                        if grid.walk[side] != 1 || grid.walk[other] != 1 {
+                            continue;
+                        }
+                    }
+                    seen[next] = true;
+                    stack.push(next);
+                }
+            }
+        }
+        if count > best_count {
+            best_count = count;
+            best = Some((first, last));
+        }
+    }
+    best
 }
 
 /// One cell as page pixels, the anchor `pet.js` walks to.
@@ -276,6 +385,271 @@ fn keep(next: &str, previous: &str) -> String {
         next.to_owned()
     }
 }
+
+/// The sprite compositor of `ui/pet.js:66-120`: 24 × 14 px, anchored at the
+/// feet centre, facing left. A frame is one `box-shadow` stop list, so every
+/// painted pixel becomes a 1 px square at `x px y px`. The art below is the
+/// JavaScript art character for character; `frame` returns exactly the string
+/// the page assigns to `style.boxShadow`.
+const SPRITE_W: usize = 24;
+const SPRITE_H: usize = 14;
+
+/// One art row: origin, then the row's pixels. `' '` leaves the pixel alone.
+type ArtRow = (i32, i32, &'static str);
+
+const SHELL: &[ArtRow] = &[
+    (6, 4, "############"),
+    (5, 5, "#oooooooooooo#"),
+    (4, 6, "#oooooooooooooo#"),
+    (3, 7, "#ooooooo+++++++++#"),
+    (3, 8, "#oo+++++++++++++++#"),
+    (3, 9, "#-----------------#"),
+    (4, 10, "##################"),
+];
+
+const EYES_OPEN: &[ArtRow] = &[
+    (5, 0, "##"),
+    (10, 0, "##"),
+    (4, 1, "#ew#"),
+    (9, 1, "#ew#"),
+    (5, 2, "##"),
+    (10, 2, "##"),
+    (6, 3, "#"),
+    (11, 3, "#"),
+];
+
+const EYES_WIDE: &[ArtRow] = &[
+    (4, 0, "#ww#"),
+    (9, 0, "#ww#"),
+    (4, 1, "#ew#"),
+    (9, 1, "#ew#"),
+    (5, 2, "##"),
+    (10, 2, "##"),
+    (6, 3, "#"),
+    (11, 3, "#"),
+];
+
+const EYES_HALF: &[ArtRow] = &[
+    (5, 1, "##"),
+    (10, 1, "##"),
+    (4, 2, "#e-#"),
+    (9, 2, "#e-#"),
+    (6, 3, "#"),
+    (11, 3, "#"),
+];
+
+const EYES_CLOSED: &[ArtRow] = &[(4, 2, "####"), (9, 2, "####"), (6, 3, "#"), (11, 3, "#")];
+
+const EYES_CURIOUS: &[ArtRow] = &[
+    (5, 0, "##"),
+    (4, 1, "#ew#"),
+    (5, 2, "##"),
+    (6, 3, "#"),
+    (10, 2, "##"),
+    (9, 3, "#ew#"),
+];
+
+const EYES_WINK: &[ArtRow] = &[
+    (10, 0, "##"),
+    (4, 1, "####"),
+    (9, 1, "#ew#"),
+    (10, 2, "##"),
+    (6, 2, "#"),
+    (6, 3, "#"),
+    (11, 3, "#"),
+];
+
+const CLAW_DOWN: &[ArtRow] = &[(1, 6, "##"), (0, 7, "#oo"), (0, 8, "#oo"), (1, 9, "##")];
+
+const CLAW_FORWARD: &[ArtRow] = &[
+    (0, 5, "##"),
+    (0, 6, "#o"),
+    (0, 7, "#oo"),
+    (0, 8, "#oo"),
+    (0, 9, "##"),
+];
+
+const CLAW_UP: &[ArtRow] = &[
+    (1, 2, "##"),
+    (0, 3, "#oo#"),
+    (1, 4, "#o#"),
+    (2, 5, "#oo"),
+    (3, 6, "##"),
+];
+
+const CLAW_SHY: &[ArtRow] = &[
+    (4, 0, "##"),
+    (3, 1, "#oo#"),
+    (3, 2, "#oo#"),
+    (4, 3, "##"),
+    (4, 4, "#"),
+    (4, 5, "#"),
+];
+
+/// How the six legs are drawn: the near and far strides of one walk frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stride {
+    Stand,
+    Walk0,
+    Walk1,
+    Walk2,
+    Walk3,
+    Tucked,
+    Rest,
+}
+
+/// One pose: which eyes, which claw, which legs and how far the body sits
+/// below its feet. `dy` moves shell, eyes and claw only, like the JavaScript.
+struct PoseArt {
+    eyes: &'static [ArtRow],
+    claw: &'static [ArtRow],
+    legs: Stride,
+    dy: i32,
+}
+
+/// `POSES` of `ui/pet.js:112`. An unknown key is the idle frame, the same
+/// fallback the page takes when it names a pose it does not know.
+fn pose_art(key: &str) -> PoseArt {
+    let (eyes, claw, legs, dy) = match key {
+        "idle1" => (EYES_OPEN, CLAW_DOWN, Stride::Stand, 1),
+        "blink" => (EYES_CLOSED, CLAW_DOWN, Stride::Stand, 0),
+        "walk0" => (EYES_OPEN, CLAW_DOWN, Stride::Walk0, 0),
+        "walk1" => (EYES_OPEN, CLAW_DOWN, Stride::Walk1, 1),
+        "walk2" => (EYES_OPEN, CLAW_DOWN, Stride::Walk2, 0),
+        "walk3" => (EYES_OPEN, CLAW_DOWN, Stride::Walk3, 1),
+        "inspect" => (EYES_OPEN, CLAW_FORWARD, Stride::Stand, 0),
+        "curious" => (EYES_CURIOUS, CLAW_DOWN, Stride::Stand, 0),
+        "happy0" => (EYES_OPEN, CLAW_UP, Stride::Stand, 0),
+        "happy1" => (EYES_OPEN, CLAW_DOWN, Stride::Stand, 1),
+        "wave0" => (EYES_OPEN, CLAW_UP, Stride::Stand, 0),
+        "wave1" => (EYES_OPEN, CLAW_FORWARD, Stride::Stand, 0),
+        "shy" => (EYES_HALF, CLAW_SHY, Stride::Stand, 0),
+        "clean0" => (EYES_WINK, CLAW_UP, Stride::Stand, 0),
+        "clean1" => (EYES_WINK, CLAW_SHY, Stride::Stand, 0),
+        "rest0" => (EYES_HALF, CLAW_DOWN, Stride::Rest, 2),
+        "rest1" => (EYES_HALF, CLAW_DOWN, Stride::Rest, 3),
+        "sleep0" => (EYES_CLOSED, CLAW_DOWN, Stride::Rest, 2),
+        "sleep1" => (EYES_CLOSED, CLAW_DOWN, Stride::Rest, 3),
+        "startled" => (EYES_WIDE, CLAW_UP, Stride::Tucked, 0),
+        "nibble0" => (EYES_HALF, CLAW_FORWARD, Stride::Stand, 1),
+        "nibble1" => (EYES_HALF, CLAW_DOWN, Stride::Stand, 1),
+        _ => (EYES_OPEN, CLAW_DOWN, Stride::Stand, 0),
+    };
+    PoseArt {
+        eyes,
+        claw,
+        legs,
+        dy,
+    }
+}
+
+/// `legs()` of `ui/pet.js:83`: the near feet at 6/11/16, the far feet at
+/// 8/13/18, each stride lifting them by its own pixels.
+fn legs(stride: Stride) -> Vec<(i32, i32, char)> {
+    const NEAR: [i32; 3] = [6, 11, 16];
+    const FAR: [i32; 3] = [8, 13, 18];
+    let mut pixels = Vec::new();
+    match stride {
+        Stride::Tucked => {
+            for x in FAR {
+                pixels.push((x, 11, ';'));
+            }
+            for (i, x) in NEAR.iter().enumerate() {
+                pixels.push((*x, 11, ':'));
+                pixels.push((*x + (i as i32 - 1), 12, ':'));
+            }
+            return pixels;
+        }
+        Stride::Rest => {
+            for (i, x) in NEAR.iter().enumerate() {
+                pixels.push((*x - 2 + (i as i32 - 1), 13, ':'));
+                pixels.push((*x + 1 + (i as i32 - 1), 13, ':'));
+            }
+            return pixels;
+        }
+        _ => {}
+    }
+    let (near, far): ([i32; 3], [i32; 3]) = match stride {
+        Stride::Walk0 => ([-2, 1, 0], [1, -1, 1]),
+        Stride::Walk2 => ([0, -1, 2], [-1, 1, -1]),
+        _ => ([-1, 0, 1], [0, 0, 0]),
+    };
+    for (i, x) in FAR.iter().enumerate() {
+        pixels.push((*x, 11, ';'));
+        pixels.push((*x + far[i], 12, ';'));
+    }
+    for (i, x) in NEAR.iter().enumerate() {
+        pixels.push((*x, 11, ':'));
+        // `Math.round(dx / 2)` rounds halves up, unlike `f64::round`.
+        pixels.push((*x + (near[i] as f64 / 2.0 + 0.5).floor() as i32, 12, ':'));
+        pixels.push((*x + near[i], 13, ':'));
+    }
+    pixels
+}
+
+/// The eight colours of `COL` in `ui/pet.js:67`, keyed by the art's pixels.
+fn colour(pixel: char) -> &'static str {
+    match pixel {
+        '#' | 'e' => "#0b0b0b",
+        'o' => "#ececec",
+        '+' => "#c3c3c3",
+        '-' => "#8c8c8c",
+        'w' => "#ffffff",
+        ':' => "#3c3c3c",
+        ';' => "#6f6f6f",
+        _ => unreachable!("the sprite art only paints colours of COL"),
+    }
+}
+
+fn paint(cells: &mut [Option<char>], order: &mut Vec<usize>, x: i32, y: i32, pixel: char) {
+    if x < 0 || y < 0 || x as usize >= SPRITE_W || y as usize >= SPRITE_H {
+        return;
+    }
+    let cell = y as usize * SPRITE_W + x as usize;
+    // A later layer over the same pixel keeps the first position in the list,
+    // exactly the insertion order of the Map in `frame`.
+    if cells[cell].is_none() {
+        order.push(cell);
+    }
+    cells[cell] = Some(pixel);
+}
+
+/// The `box-shadow` of one pose. Every stop is `"{x}px {y}px 0 0 {colour}"`,
+/// joined with `,` like `ui/pet.js:120`; the golden records it byte for byte.
+pub fn frame(key: &str) -> String {
+    let art = pose_art(key);
+    let mut cells: Vec<Option<char>> = vec![None; SPRITE_W * SPRITE_H];
+    let mut order: Vec<usize> = Vec::new();
+    for (x, y, pixel) in legs(art.legs) {
+        paint(&mut cells, &mut order, x, y, pixel);
+    }
+    for layer in [SHELL, art.eyes, art.claw] {
+        for &(x0, y0, row) in layer {
+            for (i, pixel) in row.chars().enumerate() {
+                if pixel != ' ' {
+                    paint(&mut cells, &mut order, x0 + i as i32, y0 + art.dy, pixel);
+                }
+            }
+        }
+    }
+    order
+        .iter()
+        .map(|&cell| {
+            format!(
+                "{}px {}px 0 0 {}",
+                cell % SPRITE_W,
+                cell / SPRITE_W,
+                colour(cells[cell].expect("a listed cell keeps its pixel"))
+            )
+        })
+        .collect::<Vec<String>>()
+        .join(",")
+}
+
+/// The plant `#pet-grass` offers, `ui/pet.js:127`: the page writes it as one
+/// hand-made 1 px `box-shadow`, and the port keeps that list byte for byte
+/// (`plant_sprite_is_the_page_literal` reads it out of the page source).
+pub const PLANT_SPRITE: &str = "4px 0 0 0 #8c8c8c,4px 1px 0 0 #8c8c8c,3px 2px 0 0 #8c8c8c,5px 2px 0 0 #6f6f6f,3px 3px 0 0 #8c8c8c,5px 3px 0 0 #6f6f6f,1px 4px 0 0 #6f6f6f,3px 4px 0 0 #8c8c8c,6px 4px 0 0 #6f6f6f,1px 5px 0 0 #6f6f6f,3px 5px 0 0 #8c8c8c,6px 5px 0 0 #6f6f6f,2px 6px 0 0 #6f6f6f,4px 6px 0 0 #8c8c8c,6px 6px 0 0 #6f6f6f,2px 7px 0 0 #3c3c3c,4px 7px 0 0 #3c3c3c,6px 7px 0 0 #3c3c3c";
 
 /// Grass tufts. Hidden time grows nothing; visible time grows the second tuft
 /// after 45 s. A second offer inside 30 s does not eat the first.
@@ -351,45 +725,12 @@ pub fn anim_restored_keeps_reduce(stored: &str) -> bool {
     stored.contains("\"reduce\":\"on\"") || !stored.contains("\"reduce\":\"off\"")
 }
 
-/// A bond write the queue has not answered. An eager flush is not a kept write.
-#[derive(Clone, Debug)]
-pub struct BondWrite {
-    pub bond: Bond,
-    pub pending: bool,
-}
-
-impl BondWrite {
-    pub fn pending(bond: Bond) -> Self {
-        Self {
-            bond,
-            pending: true,
-        }
-    }
-
-    pub fn after_flush_returned(&self) -> Bond {
-        self.bond.clone()
-    }
-
-    pub fn after_queue_kept(self) -> Bond {
-        if self.bond.meals >= 6 && !self.bond.first_touch {
-            self.bond.accept_touch(true)
-        } else {
-            self.bond.accept_meal(true)
-        }
-    }
-
-    pub fn after_queue_refused(self) -> Bond {
-        self.bond
-    }
-}
-
 /// The match flag and a pointer that was already down.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PetMode {
     pub mode: &'static str,
     pub matched: bool,
     pub pointer_dropped: bool,
-    pub measure_reads: u32,
 }
 
 impl PetMode {
@@ -398,7 +739,6 @@ impl PetMode {
             mode: "normal",
             matched: false,
             pointer_dropped: false,
-            measure_reads: 0,
         }
     }
 
@@ -416,7 +756,6 @@ impl PetMode {
     pub fn apply(mut self) -> Self {
         if self.matched {
             self.mode = "off";
-            self.measure_reads = 0;
         } else if self.mode == "off" {
             self.mode = "normal";
         }
@@ -578,6 +917,98 @@ pub fn off_duration(freq: &str, in_target: f64, vis: f64, behind: f64, off: f64)
     }
     let present = (vis + behind) / total;
     (base * (1.0 + (present - target) * 3.0)).max(3.0)
+}
+
+/// Which side of the presence cycle the pet is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresencePhase {
+    /// On the page: visible seconds count against the stay.
+    In,
+    /// Behind an edge: the absence was charged to the budget once.
+    Off,
+}
+
+/// The presence clock of `ui/pet.js`: a stay of `in_target` visible seconds
+/// (`s.inTarget`/`s.inElapsed`, :671), then the absence `off_duration`
+/// prescribes (:683), charged to the budget the next absence is read from
+/// (:703, :708). A hidden document and a match spend no time, so the clock
+/// pauses instead of running down behind the user's back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Presence {
+    pub phase: PresencePhase,
+    pub in_target: f64,
+    /// Visible seconds of the current stay.
+    pub elapsed: f64,
+    /// Seconds of the current absence that are still ahead.
+    pub away: f64,
+    /// Visible seconds in total, the share the budget corrects toward.
+    pub vis: f64,
+    /// Away seconds in total.
+    pub off: f64,
+}
+
+impl Presence {
+    /// The pet at the edge of the page, about to walk in (`planEnter`, :671).
+    pub fn entering(in_target: f64) -> Self {
+        Self {
+            phase: PresencePhase::In,
+            in_target,
+            elapsed: 0.0,
+            away: 0.0,
+            vis: 0.0,
+            off: 0.0,
+        }
+    }
+
+    /// Whether the page paints the pet right now.
+    pub fn shows(&self) -> bool {
+        self.phase == PresencePhase::In
+    }
+
+    /// One tick of the page clock. `visible == false` is a hidden document or
+    /// a match: that time is neither presence nor absence, so neither side of
+    /// the cycle moves. Returns true when the cycle changed sides.
+    pub fn advance(&mut self, freq: &str, dt: f64, visible: bool) -> bool {
+        if !visible || dt <= 0.0 {
+            return false;
+        }
+        match self.phase {
+            PresencePhase::In => {
+                self.elapsed += dt;
+                self.vis += dt;
+                if self.elapsed < self.in_target {
+                    return false;
+                }
+                // The budget the exit is read from still excludes the absence
+                // it is about to spend (`offDuration()` runs before the off
+                // action adds `d`, pet.js:683 vs :708).
+                let away = off_duration(freq, self.in_target, self.vis, 0.0, self.off);
+                self.away = away;
+                self.off += away;
+                self.phase = PresencePhase::Off;
+                true
+            }
+            PresencePhase::Off => {
+                self.away -= dt;
+                if self.away > 0.0 {
+                    return false;
+                }
+                self.away = 0.0;
+                self.elapsed = 0.0;
+                self.phase = PresencePhase::In;
+                true
+            }
+        }
+    }
+}
+
+/// `?pet=off` is the URL opt-out of `ui/pet.js:5`. It is its own parameter:
+/// `pethour` and `pet=debug` are not the off switch.
+pub fn pet_off(search: &str) -> bool {
+    search.trim_start_matches('?').split('&').any(|pair| {
+        let mut parts = pair.splitn(2, '=');
+        parts.next() == Some("pet") && parts.next() == Some("off")
+    })
 }
 
 /// The bite lands sooner once the pet knows the hand.
@@ -744,6 +1175,36 @@ mod tests {
         assert!(path.len() <= 2, "the diagonal is one step, not two");
     }
 
+    /// A page split by a wall has two pockets; the walk crosses only the
+    /// bigger one, so the pose never comes from two cells without a path.
+    ///
+    /// The wall is a hard obstacle, so its soft margin blocks the cells beside
+    /// it: an unwalkable left cell would make `astar` answer `None` on its
+    /// first line and the assertion would prove nothing about connectivity.
+    /// The left cell therefore sits outside the margin, and its walkability is
+    /// asserted before the walk.
+    #[test]
+    fn the_pocket_is_the_one_a_walk_can_cross() {
+        let wall = Rect {
+            x: 36.0,
+            y: 0.0,
+            w: 4.0,
+            h: 80.0,
+        };
+        let grid = Grid::build(200.0, 80.0, &[wall]);
+        let (from, to) = largest_region(&grid).expect("the free side is a pocket");
+        assert!(from % grid.gw > 10 && to % grid.gw > 10, "{from} {to}");
+        assert!(astar(&grid, from, to).is_some(), "the pocket connects");
+        // The left pocket's first free row and column, away from the page edge
+        // and from the wall's soft margin.
+        let left = 4 * grid.gw + 3;
+        assert_eq!(grid.walk[left], 1, "the left pocket cell is walkable");
+        assert!(
+            astar(&grid, left, to).is_none(),
+            "the small pocket is a different region"
+        );
+    }
+
     #[test]
     fn a_blocked_corner_refuses_the_diagonal() {
         let mut grid = Grid::build(200.0, 200.0, &[]);
@@ -778,6 +1239,34 @@ mod tests {
         assert_eq!(bond.accept_meal(true).meals, 4);
     }
 
+    /// A record of a newer app is read-only: the offer refuses with the notice
+    /// `pet.js` shows, a held feeding never lands a bite, and neither claims a
+    /// write. The stored text is never rebuilt from this state.
+    #[test]
+    fn a_foreign_bond_refuses_the_offer() {
+        let bond = Bond::read(Some(r#"{"schemaVersion":99,"mealsAccepted":77}"#));
+        assert!(!bond.writable);
+        let offered = relate(&bond, Hand::Holding, 100.0, -100.0, -100.0, true, "offer");
+        assert_eq!(offered.hand, Hand::Empty);
+        assert_eq!(offered.meals, 0);
+        assert!(!offered.wrote);
+        assert_eq!(offered.notice, Some("pet.invalidBond"));
+        let fed = relate(
+            &bond,
+            Hand::Feeding {
+                elapsed: 0.0,
+                committed: false,
+            },
+            10.0,
+            -100.0,
+            -100.0,
+            true,
+            "tick",
+        );
+        assert_eq!(fed.meals, 0, "a foreign record never counts a meal");
+        assert!(!fed.wrote);
+    }
+
     #[test]
     fn meals_and_the_first_touch_decide_the_stage() {
         assert_eq!(bond_stage(0, false), "stranger");
@@ -786,5 +1275,80 @@ mod tests {
         assert_eq!(bond_stage(6, false), "tame");
         assert_eq!(bond_stage(12, false), "tame");
         assert_eq!(bond_stage(12, true), "connected");
+    }
+
+    /// The visible budget takes the pet away and the absence it computed
+    /// brings it back. The frequency decides how long the absence is, so an
+    /// often pet is back while a rare one still stays away.
+    #[test]
+    fn the_presence_budget_takes_the_pet_away_and_brings_it_back() {
+        let often_away = off_duration("often", 45.0, 45.0, 0.0, 0.0);
+        let rare_away = off_duration("rare", 45.0, 45.0, 0.0, 0.0);
+        assert!(
+            rare_away > often_away,
+            "rare stays away longer: {rare_away} vs {often_away}"
+        );
+        let mut often = Presence::entering(45.0);
+        let mut rare = Presence::entering(45.0);
+        for _ in 0..44 {
+            assert!(!often.advance("often", 1.0, true));
+        }
+        assert!(often.shows(), "the stay is not spent before its budget");
+        assert!(often.advance("often", 1.0, true), "the 45th second ends it");
+        assert_eq!(often.phase, PresencePhase::Off);
+        assert!(!often.shows());
+        assert_eq!(
+            often.off, often_away,
+            "the absence is charged to the budget"
+        );
+        assert_eq!(often.away, often_away);
+        for _ in 0..45 {
+            rare.advance("rare", 1.0, true);
+        }
+        assert_eq!(rare.phase, PresencePhase::Off);
+        // Half of the absence is still away; the second half walks it in.
+        let away = often.away;
+        assert!(
+            !often.advance("often", away * 0.5, true),
+            "half the absence is still away"
+        );
+        assert!(often.advance("often", away * 0.5, true), "the absence ends");
+        assert_eq!(often.phase, PresencePhase::In, "an often pet is back");
+        assert_eq!(often.elapsed, 0.0, "the next stay starts from zero");
+        assert_eq!(rare.phase, PresencePhase::Off, "a rare pet stays away");
+        assert!(!rare.shows());
+    }
+
+    /// A hidden document is no presence and no absence: the clock pauses
+    /// instead of spending the stay behind the user's back.
+    #[test]
+    fn a_hidden_document_spends_no_presence() {
+        let mut paused = Presence::entering(45.0);
+        for _ in 0..120 {
+            assert!(!paused.advance("often", 1.0, false));
+        }
+        assert_eq!(paused.elapsed, 0.0);
+        assert_eq!(paused.vis, 0.0);
+        assert!(paused.shows());
+        paused.advance("often", 1.0, true);
+        paused.advance("often", 45.0, true);
+        assert_eq!(paused.phase, PresencePhase::Off);
+        let away = paused.away;
+        assert!(
+            !paused.advance("often", away, false),
+            "hidden is no absence"
+        );
+        assert_eq!(paused.away, away);
+    }
+
+    /// `?pet=off` is its own parameter, like `?pethour` next to it.
+    #[test]
+    fn the_url_opt_out_is_its_own_parameter() {
+        assert!(pet_off("?preview=dashboard&pet=off"));
+        assert!(pet_off("pet=off"));
+        assert!(!pet_off("?preview=dashboard&pethour=12"));
+        assert!(!pet_off("?preview=dashboard&pet=debug"));
+        assert!(!pet_off("?preview=dashboard&nopet=off"));
+        assert!(!pet_off("?preview=dashboard"));
     }
 }
