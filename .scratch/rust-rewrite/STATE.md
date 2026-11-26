@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-25 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
+Stand: 2026-11-26 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
 
 ## Vorgaben von Michel
 
@@ -32,6 +32,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 73 Dioxus-Remount über Keys | Ein einzelner Knoten mit `key` wird in Dioxus 0.7 bei gleicher Vorlage wiederverwendet; ein gewollter Neuaufbau (frische Bildversuche, Schnappschüsse) findet so nicht statt (Fund aus Ticket 59, `ProfileContent` aus 57) — Prüfung aller Stellen | 59 |
 | 74 Last-empfindliche next-Specs | `settings-previews.spec.js:315` knapp am 30-s-Limit, `history.spec.js:461` und `profile.spec.js:418` unter Last rot (mehrfach seit Ticket 49) | — |
 | 75 Overlay: koreanische Glyphen | `install_overlay_fonts` hat keine Hangul-Schrift; alle Panels zeichnen Koreanisch als Ersatzkästchen (Review-Befund aus Ticket 35, Shell-Thema) | 35 |
+| 76 Haustier-Oberfläche | Pose-Schleife, Verdecken durch Controls, Pointer-Capture-Tiefe, Speicherzustand und die unbenutzte Rust-Bindungsmaschine (Per-Fall-Audit über die 50 alten Pet-Fälle aus Ticket 61) | 61 |
 | 69 Move-Mode zeigt Panelinhalt | Shell zeichnet im Move-Mode Rahmen statt Inhalt für alle Panels (Review-Befund aus Ticket 29, Shell-Thema) | 29, 30, 31, 32 |
 
 Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). Ticket 63 legt die Produktversion auf eine Quelle fest (`crates/companion-app/Cargo.toml`, 0.2.0 seit Ticket 48).
@@ -100,6 +101,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 67 Item-DB- und Meta-Frische | resolved | `dfe8551` | Host-Naht mit `withStatus`, `version`, `allowFallback` und `fallbackVersion`; historische Zeilen bleiben unter ihrem Patch und sind nicht kaufbar. Detail-DB prüft den Erhalt (`builds::patch_tests`). Fünf Review-Runden plus Advisor (`Waiters` dokumentiert). Gates nach dem Merge: rust, win, js 94/94, next 347/347. Offen bis Push: Pipe-Dispatch und Tauri-Argumentbindung unter Windows. |
 | 39 Overlay-Vorschau und Snapshot-Suite | resolved | `0f8ed98` | 24 Szenarien ab dem ersten Frame, zehn Loadscreen-Spuren, Deadline ohne Verbindungsabbruch, Inventar 94/94. Drei Review-Runden plus Advisor (Frist-Gleichstand dokumentiert). Gates rust/win/js grün; live 195/205 nur Baseline-Rote, `:621` einzeln grün. Offen bis Push: Win32-Klickdurchlass und die Windows-Laufzeit. |
 | 62 Desktop-Shell | resolved | `a06b70b` | `InProcBackend` im selben Prozess, rahmenloses 1080×720-Fenster, Tray (Anzeigen/Beenden), Schließen nach `minimizeTray_v1`, Autostart nur auf Klick, eine Instanz über Mutex und Show-Pipe mit Win32-Code in den unteren 16 Bit, Overlay-Kind vor `accept` im Job, WebView2-Profil unter dem Datenordner. Drei Review-Runden: Runde 1 zehn Majors, Runde 2 neun Befunde, Runde 3 fünf Minors, alle behoben. Gates: rust, win, js, wasm grün; next 372/374, die zwei Roten sind die Baseline (`settings-previews.spec.js:29` ×2). Offen bis Push: `--smoke`, CDP-Smoke, Tray-Klick, Registry-Schreiben, zweiter Start über die Pipe, Overlay-Kind samt `kill_on_drop`, Vordergrund-Hook. |
+| 61 Scuttler-Haustier | resolved | `2064806` | Raster, Acht-Nachbarn-A* als derselbe Binär-Heap wie `pet.js`, Bindungs-Maschine, Gras-Zuwachs, Sichtbarkeits-Budget und 30-s-Sättigung; das Sprite malt seine 23 Posen als eine `box-shadow`-Liste (golden byte-gleich) und läuft seine gemessene Tasche alle 120 ms ab, pausiert bei Match, Abwesenheit, verborgenem Dokument und offenem Input. Fremdes Bond-Schema bleibt byte-gleich, Mahlzeit und erste Berührung zählen erst nach dem behaltenen Schreiben auf dem Kanal des eigenen Flushs, ein abgelehntes Schreiben gibt genau den gebissenen Büschel zurück. Sieben Runden: zehn Review-Befunde, ein Per-Fall-Audit über 50 Fälle (30 gleichwertig, 12 schwächer, 7 offen, 1 nur Quelle; die 19 schwächeren und offenen Zeilen verweisen auf Ticket 76), ein Sprite-Blocker, das Match-Signal, der Lauf-Takt. Gates: rust, win, js, next 397/397. Offen bis Push: WebView2 misst die echten Rechtecke, `prefers-reduced-motion`, Tray-Autostart; fester 45-s-Aufenthalt statt `rnd(35,60)`, hohe Seiten bleiben am Schritte-Deckel auf der Ankertasche. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
@@ -128,6 +130,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 42 | Windows: `host::install`/`Handle` im `setup`, Senke `publish_sync` in Aufrufreihenfolge statt `app.emit`, Relic-Reset über `app.listen("gameflow")` mit echtem Client, Bin-Test `w2_relic_worker_requires_tracker_binding_of_this_session` |
 | 43 | Windows: `cargo test` der `cfg(windows)`-Module und `src-tauri`-Bin-Tests, `--selftest`; Laufzeit: Foreground-Hook, `TauriOverlay`, nativer Wechsel, Z-Order, `publish_sync`, Bridge-Pipe SID/SDDL, Vollbild-Hinweis |
 | 44 | Zustellreihenfolge der Senke unter echter Last und mit echtem LCU-Client (Windows); `emit_to_windows` in `main.rs` und die Wrapper nur per Cross-Clippy übersetzt (`lol-companion` läuft hier nicht); Windows-Zweige von `inproc.rs`/`shell_commands.rs`/`startup.rs`; Hold-Key-Poller, Augment-Observer und Native-Overlay-Bridge unter `InProcBackend` |
+| 45 | schannel mit reqwest 0.13 gegen den echten League-Client; Beenden des Backends unter Windows mit laufendem Client |
 | 47 | Der Desktop-Build (Windows) nutzt bis zum Desktop-Backend (Ticket 44/62) den `StubBackend`; dort endet der Katalog-Load im Fehlerzustand |
 | 48 | Auf Windows (WebView2) prüfen: `window.confirm`/`alert` über `document::eval` (Restore- und Import-Rückfrage, Dialoge nach Apply/Restore); Blob-Download des Exports und `input[type=file].click()` des Imports; Fokusfalle im Desktop-Renderer (dort fängt nur der Shell-Root, Tasten ohne Fokusziel erreichen keinen Handler); `FormData::files()` samt `read_string()` liefert die Import-Datei. Bis das Desktop-Backend (Ticket 44/62) `StubBackend` ersetzt, enden Check, Apply, Restore, Export und Import im Fehlerzustand; `autoStart_v1`/`minimizeTray_v1` haben noch keine Wirkung (Ticket 62) |
 | 49 | Das Desktop-Backend ist noch `StubBackend`: Master, Vorschau, Move-Mode, Loadscreen-, Relikt-, Jungle- und Augment-Commands laufen unter Windows erst mit dem echten Desktop-Backend (belegt nur gegen Mock und Fakes); WebView2: `document::eval`-Brücke (Tasten, Fokus, Disclosure-Fokus) und wasm-Test-Haken nur im Web-Build geprüft |
@@ -186,6 +189,6 @@ Die 15 Dateien mit den größten Lücken:
 
 Die übrigen 24 Dateien sind vollständig oder nahezu vollständig zugeordnet; die Tabelle ist ein Auszug mit den 15 Dateien der größten Lücken, und die 185/680 sind die Gesamtzahl.
 
-`pet-bond.test.mjs` erscheint hier mit 0/25, weil Ticket 61 bei dieser Messung noch nicht gemergt war; nach dem Merge trägt dessen Answer die 25 Fälle.
+`pet-bond.test.mjs` erscheint hier mit 0/25, weil Ticket 61 bei dieser Messung noch nicht gemergt war; seit dem Merge trägt dessen Answer die vollständige Zuordnung von 50 Fällen.
 
 **Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt. Kein eigener Nachtrag: die Lücke ist bereits Ticketinhalt, und die 495 ungemappten Fälle gehören teils zu Flächen, die erst 63–66 übernehmen. Die Zahlen hier sind die Arbeitsliste dafür.

@@ -32,7 +32,12 @@ stage_js() { (cd "$ROOT" && npm test && npm run oracle:check); }
 stage_live() { (cd "$ROOT" && npm run test:hmr && npm run test:ui); }
 # Ticket 09: builds the Dioxus web shell and runs its Playwright suite (project "next").
 stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
-stage_supply() { (cd "$CARGO_DIR" && cargo deny check && cargo audit); }
+# `cargo audit` reads no repository config here (`.cargo/` is excluded from the
+# checkout), so its ignore list is spelled out here. It mirrors the
+# `[advisories] ignore` of `deny.toml`, which carries the reason for each entry;
+# keep both lists in step when an advisory is judged.
+SUPPLY_IGNORE="--ignore RUSTSEC-2024-0370 --ignore RUSTSEC-2025-0075 --ignore RUSTSEC-2025-0080 --ignore RUSTSEC-2025-0081 --ignore RUSTSEC-2025-0098 --ignore RUSTSEC-2025-0100 --ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372 --ignore RUSTSEC-2026-0592 --ignore RUSTSEC-2026-0594"
+stage_supply() { (cd "$CARGO_DIR" && cargo deny check && cargo audit $SUPPLY_IGNORE); }
 
 case "${1:-all}" in
   rust) stage_rust ;;

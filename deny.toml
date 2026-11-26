@@ -25,9 +25,12 @@ yanked = "deny"
 #   zbus). Linux/BSD targets only, never Windows:
 #   `cargo tree --target x86_64-pc-windows-msvc -i <crate>` finds none of them.
 #   Re-check on egui bumps.
+# - RUSTSEC-2026-0594 (cookie 0.18) and RUSTSEC-2026-0592 (url 2.5): only
+#   reachable through the Tauri shell and its reqwest, which ticket 63 removes
+#   with `src-tauri`; cookie needs fork() (never on Windows) and the url
+#   overflow needs a nested blob: URL the app never builds.
 ignore = [
     "RUSTSEC-2024-0370",
-    "RUSTSEC-2024-0429",
     "RUSTSEC-2025-0075",
     "RUSTSEC-2025-0080",
     "RUSTSEC-2025-0081",
@@ -37,6 +40,8 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    "RUSTSEC-2026-0592",
+    "RUSTSEC-2026-0594",
 ]
 # The [patch.crates-io] plist pin (Cargo.toml) carries the upstream quick-xml
 # fix; the locked git source matches no open advisory (verified 2026-11-11:

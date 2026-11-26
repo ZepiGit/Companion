@@ -1,5 +1,5 @@
 # 61 — Dioxus: Scuttler-Haustier
-Status: claimed
+Status: resolved
 Blocked by: 60
 Phase: P5
 Type: task
