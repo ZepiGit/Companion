@@ -23,12 +23,10 @@ yanked = "deny"
 #   zbus). Linux/BSD targets only, never Windows:
 #   `cargo tree --target x86_64-pc-windows-msvc -i <crate>` finds none of them.
 #   Re-check on egui bumps.
-# - RUSTSEC-2026-0594 (cookie 0.18): only reachable through the Tauri shell and
-#   its wry runtime, which ticket 63 removes with `src-tauri`; the advisory
-#   needs fork() and a private cookie jar, and the app never forks. No fixed
-#   release short of the 0.19 release candidate, so it is ignored until the
-#   cutover removes the crate. RUSTSEC-2026-0592 (url) needed no ignore: the
-#   lock is on 2.5.9, which follows the URL Standard for `blob:` origins.
+# - RUSTSEC-2026-0594 (cookie) and RUSTSEC-2026-0592 (url) need no ignore: both
+#   lockfiles are on cookie 0.18.3 and url 2.5.9, the patched lines. The app
+#   carries its own lockfile (`crates/companion-app/Cargo.lock`), so the supply
+#   stage audits both.
 ignore = [
     "RUSTSEC-2024-0370",
     "RUSTSEC-2025-0075",
@@ -40,7 +38,6 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    "RUSTSEC-2026-0594",
 ]
 # The [patch.crates-io] plist pin (Cargo.toml) carries the upstream quick-xml
 # fix; the locked git source matches no open advisory (verified 2026-11-11:
