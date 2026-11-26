@@ -107,6 +107,21 @@ fn ssr_renders_the_shell_hulls() {
         html.contains(r#"id="dashboard-toast""#),
         "missing #dashboard-toast in SSR output"
     );
+    // The pet hull: the sprite layer, the two targets and the notice line the
+    // page machine fills (`#pet-notice`, ui/pet.js:980).
+    for id in [
+        "pet-root",
+        "pet-layer",
+        "pet-sprite",
+        "pet-grass",
+        "pet-touch",
+        "pet-notice",
+    ] {
+        assert!(
+            html.contains(&format!(r#"id="{id}""#)),
+            "missing #{id} in SSR output"
+        );
+    }
 }
 
 #[test]

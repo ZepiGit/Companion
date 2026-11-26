@@ -4,7 +4,7 @@
 mod common;
 
 use common::{assert_json_close, load_golden};
-use companion_core::pet::{self, Bond, Hand, Rect};
+use companion_core::pet::{self, Rect};
 use serde_json::{json, Value};
 
 #[test]
@@ -29,7 +29,30 @@ fn dispatch(case: &common::GoldenCase) -> Value {
             args[4].as_f64().unwrap(),
             args[5].as_f64().unwrap(),
         )),
-        "biteDelay" => json!(pet::bite_delay(args[1].as_u64().unwrap() as u32)),
+        "idleFrames" => json!(args[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|time| pet::sprite_key("idle", time.as_f64().unwrap()))
+            .collect::<Vec<&'static str>>()),
+        "pageGesture" => gesture(&args[1]),
+        "covered" => {
+            let width = args[1].as_f64().unwrap();
+            let height = args[2].as_f64().unwrap();
+            let grid = pet::Grid::build(width, height, &rects(&args[3]));
+            let pose = pet::Pose {
+                x: args[4].as_f64().unwrap(),
+                y: args[5].as_f64().unwrap(),
+                off: 0.0,
+            };
+            match pet::cover(&grid, &pose, args[6].as_f64().unwrap()) {
+                pet::Cover::Free => {
+                    json!({ "cover": "free", "cell": pet::cell_of(&grid, pose.x, pose.y) })
+                }
+                pet::Cover::Escape(cell) => json!({ "cover": "escape", "cell": cell }),
+                pet::Cover::Trapped => json!({ "cover": "trapped", "cell": null }),
+            }
+        }
         "sprite" => json!(pet::frame(args[1].as_str().unwrap())),
         "spriteTable" => json!(args[1]
             .as_array()
@@ -39,6 +62,32 @@ fn dispatch(case: &common::GoldenCase) -> Value {
             .collect::<Vec<String>>()),
         other => panic!("{}: no port for {other}", case.id),
     }
+}
+
+/// One page gesture as the oracle parsed it out of `ui/pet.js:630-631`: a turn
+/// without time, or a pose with its seconds.
+fn gesture(name: &Value) -> Value {
+    let steps = match name.as_str().unwrap() {
+        "greet" => pet::GREET,
+        "inspectSpot" => pet::INSPECT_SPOT,
+        other => panic!("no port for gesture {other}"),
+    };
+    Value::Array(
+        steps
+            .iter()
+            .map(|step| match step {
+                pet::GestureStep::Face(face) => json!({
+                    "kind": "face",
+                    "face": if *face == pet::Face::Left { "L" } else { "R" },
+                }),
+                pet::GestureStep::Pose { pose, seconds } => json!({
+                    "kind": "pose",
+                    "pose": pose,
+                    "seconds": seconds,
+                }),
+            })
+            .collect(),
+    )
 }
 
 fn rects(value: &Value) -> Vec<Rect> {
@@ -80,53 +129,17 @@ fn path(width: &Value, height: &Value, hard: &Value, from: &Value, to: &Value) -
     }
 }
 
-fn saved(meals: u32) -> Bond {
-    Bond::read(Some(&format!(
-        r#"{{"schemaVersion":1,"mealsAccepted":{meals},"firstTouch":false,"milestones":{{}}}}"#
-    )))
-}
-
-#[test]
-fn a_match_cancels_the_open_feeding_and_keeps_the_meals() {
-    let bond = saved(3);
-    let feeding = pet::relate(&bond, Hand::Holding, 40.0, 0.0, 0.0, true, "offer");
-    assert_eq!(feeding.activity, "feeding");
-    let stopped = pet::relate(&bond, feeding.hand, 0.0, 0.0, 0.0, true, "match");
-    assert_eq!(stopped.hand, Hand::Empty);
-    assert_eq!(stopped.meals, 3);
-    assert!(!stopped.wrote);
-}
-
-#[test]
-fn a_meal_counts_only_after_the_store_keeps_it() {
-    let bond = saved(0);
-    let feeding = pet::relate(&bond, Hand::Holding, 40.0, 0.0, 0.0, true, "offer");
-    let early = pet::relate(&bond, feeding.hand, 0.1, 0.0, 0.0, true, "tick");
-    assert!(!early.wrote, "the bite waits for its delay");
-    let bitten = pet::relate(&bond, feeding.hand, 1.0, 0.0, 0.0, true, "tick");
-    assert!(bitten.wrote);
-    assert_eq!(bitten.meals, 1);
-    let returned = pet::relate(&saved(1), bitten.hand, 0.0, 0.0, 0.0, false, "tick");
-    assert_eq!(returned.meals, 0);
-    assert_eq!(returned.hand, Hand::Holding);
-}
-
-#[test]
-fn the_first_touch_waits_for_six_meals_and_its_own_write() {
-    let shy = pet::relate(&saved(5), Hand::Empty, 10.0, 0.0, 0.0, true, "touch");
-    assert_eq!(shy.activity, "shy");
-    assert!(!shy.wrote);
-    let touched = pet::relate(&saved(6), Hand::Empty, 10.0, 0.0, 0.0, true, "touch");
-    assert!(touched.wrote);
-    assert!(touched.first_touch);
-    let again = pet::relate(&saved(6), Hand::Empty, 10.0, 0.0, 9.0, true, "touch");
-    assert_eq!(again.activity, "idle");
-    assert!(!again.wrote);
-}
+// The bond machine is the page script (`crates/companion-app/src/pet.rs`,
+// `machine_script`): one decider for meals, touch, cooldown and milestones,
+// driven against the real store by `tests/preview/pet-bond.spec.js` and
+// `tests/preview/next/pet-bond-store.spec.js`. The cases that used to pin the
+// Rust machine's orderings now read that script in the app's own tests
+// (`a_match_cancels_the_open_feeding...`, `a_meal_counts_only_after...`,
+// `the_first_touch_waits...`), so the decider and its proof live together.
 
 /// The appearance switches paint and nothing else. `pet-bond.test.mjs` turns a
 /// switch while food is offered and the pet stands still; the port keeps that
-/// separation by construction, since `relate` and `grass_after` take no
+/// separation by construction, since the pose loop and `grass_after` take no
 /// presentation value at all.
 #[test]
 fn the_presentation_switches_change_only_the_drawing() {
@@ -173,9 +186,14 @@ fn the_presentation_switches_change_only_the_drawing() {
     assert_eq!(drawn.mode, "static", "reduce owns the mode");
     assert!(drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
 
-    // Every combination of the six switches feeds the same hand and grows the
-    // same tuft: presentation values never reach the behaviour.
-    let bond = saved(0);
+    // Every combination of the six switches paints the same picture: the pose
+    // loop, the coverage decision and the tuft never read a presentation value.
+    let pose = pet::Pose {
+        x: 40.0,
+        y: 60.0,
+        off: 0.0,
+    };
+    let grid = pet::Grid::build(200.0, 80.0, &[]);
     let mut outcomes = Vec::new();
     for mask in 0..64u32 {
         let mut settings = base.clone();
@@ -186,30 +204,33 @@ fn the_presentation_switches_change_only_the_drawing() {
         settings.e6 = mask & 8 == 0;
         settings.horizon = mask & 16 == 0;
         let presentation = pet::drawing(&settings, true, false);
-        let feeding = pet::relate(&bond, Hand::Holding, 40.0, 0.0, 0.0, true, "offer");
+        let mut idle = pet::IdlePose::new(None);
+        let mut keys = Vec::new();
+        for _ in 0..40 {
+            keys.push(idle.advance(0.1, 0.2));
+        }
         assert_eq!(
-            feeding.activity, "feeding",
-            "{presentation:?} must not stop the offer"
+            pet::sprite_key("idle", 0.9),
+            "idle1",
+            "{presentation:?} must not change the drawing"
         );
-        let bitten = pet::relate(&bond, feeding.hand, 3.0, 0.0, 0.0, true, "tick");
-        assert!(bitten.wrote, "{presentation:?} must not delay the bite");
         assert_eq!(
-            bitten.meals, 1,
-            "{presentation:?} must not change the meal count"
+            pet::cover(&grid, &pose, 40.0),
+            pet::Cover::Free,
+            "{presentation:?} must not cover the pose"
         );
         outcomes.push((
-            feeding,
-            bitten,
+            keys,
             pet::grass_after(true, 150.0, 1),
             pet::grass_after(false, 60.0, 1),
         ));
     }
     assert!(
         outcomes[1..].iter().all(|outcome| outcome == &outcomes[0]),
-        "presentation must not reach relate or grass_after"
+        "presentation must not reach the pose loop or grass_after"
     );
-    assert_eq!(outcomes[0].2, 1, "hidden time grows nothing");
-    assert_eq!(outcomes[0].3, 2, "visible time grows the second tuft");
+    assert_eq!(outcomes[0].1, 1, "hidden time grows nothing");
+    assert_eq!(outcomes[0].2, 2, "visible time grows the second tuft");
 }
 
 /// A page is mostly walkable: the text runs are thin, and a tall viewport
