@@ -78,8 +78,8 @@ $ grep -rn 'pet::relate\|PetMode\|offer_enter\|match_suspends\|frame_writes\|obs
 | `pet-bond:183` (Verdecken bricht die Interaktion ab) | `pet-life.spec.js` „a control that newly covers the pose…" (`phase off`, `op 0`, Ziele weg) |
 | `pet-bond:209` (Gedächtnis-Store behält die Sitzung und meldet sich) | `companion-app` `a_memory_store_keeps_the_session_and_writes_nothing_durable`; `pet-life.spec.js` „a memory store keeps the session…" |
 | `pet-bond:276` (dekorative Schalter lassen einen gehaltenen Zeiger und reserviertes Gras stehen) | offen: kein Spec hält einen Zeiger über einen Schalterwechsel; `pet-bond.spec.js:92` schaltet die sechs Schalter ohne gehaltenen Zeiger (Gras-Ids und `op`), und `applyMode` räumt den Input nur bei `off`/`covered` ab (`if (off || covered()) cancel();`, `app pet.rs:1487`) — der Abwurf über einen dekorativen Schalter hinweg und das dabei reservierte Gras sind ungeprüft |
-| `pet-bond:305` (Aufnahme lädt ein abwesendes Tier ein, überlebt einen Neuaufbau) | `pet-life.spec.js` „a rebuild between down and up keeps the capture and the selection" |
-| `pet-bond:315` (Bewegungsreduktion während eines Eintritts) | `pet-bond.spec.js` „appearance toggles preserve grass and feeding instead of restarting the pet" (unverändert grün; das Skript leert den Input bei `reduce` nicht) |
+| `pet-bond:305` (Aufnahme lädt ein abwesendes Tier ein, überlebt einen Neuaufbau) | `pet-life.spec.js` „a rebuild between down and up keeps the capture and the selection" für den Neuaufbau und „an offered tuft brings the away pet back and the held drop counts" für die Einladung per Zeiger — teilweise: die Einladung kommt aus dem Angebot des Büschels, nicht aus der Aufnahme selbst |
+| `pet-bond:315` (Bewegungsreduktion während eines Eintritts) | `pet-life.spec.js` „an offered tuft brings the away pet back and the held drop counts" schaltet `reduce` während des offenen Angebots und prüft, dass Eintritt und Mahlzeit bleiben |
 
 ### Orakel und Rot-Beweise
 
