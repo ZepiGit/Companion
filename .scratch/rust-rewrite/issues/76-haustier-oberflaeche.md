@@ -1,5 +1,5 @@
 # 76 — Haustier-Oberfläche: Pose, Verdeckung, Pointerpfad, Speicherzustand
-Status: claimed
+Status: resolved
 Blocked by: 61
 Phase: P6
 Type: task

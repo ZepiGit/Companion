@@ -102,6 +102,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 39 Overlay-Vorschau und Snapshot-Suite | resolved | `0f8ed98` | 24 Szenarien ab dem ersten Frame, zehn Loadscreen-Spuren, Deadline ohne Verbindungsabbruch, Inventar 94/94. Drei Review-Runden plus Advisor (Frist-Gleichstand dokumentiert). Gates rust/win/js grün; live 195/205 nur Baseline-Rote, `:621` einzeln grün. Offen bis Push: Win32-Klickdurchlass und die Windows-Laufzeit. |
 | 62 Desktop-Shell | resolved | `a06b70b` | `InProcBackend` im selben Prozess, rahmenloses 1080×720-Fenster, Tray (Anzeigen/Beenden), Schließen nach `minimizeTray_v1`, Autostart nur auf Klick, eine Instanz über Mutex und Show-Pipe mit Win32-Code in den unteren 16 Bit, Overlay-Kind vor `accept` im Job, WebView2-Profil unter dem Datenordner. Drei Review-Runden: Runde 1 zehn Majors, Runde 2 neun Befunde, Runde 3 fünf Minors, alle behoben. Gates: rust, win, js, wasm grün; next 372/374, die zwei Roten sind die Baseline (`settings-previews.spec.js:29` ×2). Offen bis Push: `--smoke`, CDP-Smoke, Tray-Klick, Registry-Schreiben, zweiter Start über die Pipe, Overlay-Kind samt `kill_on_drop`, Vordergrund-Hook. |
 | 61 Scuttler-Haustier | resolved | `2064806` | Raster, Acht-Nachbarn-A* als derselbe Binär-Heap wie `pet.js`, Bindungs-Maschine, Gras-Zuwachs, Sichtbarkeits-Budget und 30-s-Sättigung; das Sprite malt seine 23 Posen als eine `box-shadow`-Liste (golden byte-gleich) und läuft seine gemessene Tasche alle 120 ms ab, pausiert bei Match, Abwesenheit, verborgenem Dokument und offenem Input. Fremdes Bond-Schema bleibt byte-gleich, Mahlzeit und erste Berührung zählen erst nach dem behaltenen Schreiben auf dem Kanal des eigenen Flushs, ein abgelehntes Schreiben gibt genau den gebissenen Büschel zurück. Sieben Runden: zehn Review-Befunde, ein Per-Fall-Audit über 50 Fälle (30 gleichwertig, 12 schwächer, 7 offen, 1 nur Quelle; die 19 schwächeren und offenen Zeilen verweisen auf Ticket 76), ein Sprite-Blocker, das Match-Signal, der Lauf-Takt. Gates: rust, win, js, next 397/397. Offen bis Push: WebView2 misst die echten Rechtecke, `prefers-reduced-motion`, Tray-Autostart; fester 45-s-Aufenthalt statt `rnd(35,60)`, hohe Seiten bleiben am Schritte-Deckel auf der Ankertasche. |
+| 76 Haustier-Oberfläche | resolved | `d09eab0` | Leerlauf-Gesten im Pose-Takt (`idle0`/`idle1`, Blinzeln, Winken, Inspizieren, gewichtet und ohne Wiederholung wie `ui/pet.js:617-631`), ein Streifzug übergibt nach höchstens 25 Zellen an die Ruhepose; ein neu verdeckendes Control schickt das Tier nach Hause (`phase off`, `op 0`), bis die Pose wieder frei ist; die Zeiger-Aufnahme überlebt einen Neuaufbau zwischen Down und Up, doppeltes Release/Capture/Klick zählen eine Mahlzeit; `state().storage` meldet einen Speicher, der nur im Speicher lebt, `#pet-notice` sagt es. Die unbenutzte Rust-Bindungsmaschine (`relate`, `PetMode`, `offer_enter`, `match_suspends`, `frame_writes`, `bite_delay`) ist gelöscht; die Bindungsentscheidung läuft im Hook, drei alte Reihenfolgen prüfen Tests gegen den Skripttext. Gates: core `pet` 5/5, core `pet::` 15/15, app `pet::` 29/29, `ssr` 5/5, next Pet-Specs 28/28, `live.spec.js` 15/15. Offen bis Push: Gesten-Takt, Verdeckung und `isDegraded` unter WebView2. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
@@ -152,6 +153,7 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 | 70 | Start von `companion-overlay.exe` ohne Quellbaum unter Windows (bisher nur `gates.sh win`-Clippy, der den Pfad kompiliert) |
 | 71 | Snapshots gegen das echte WebView2-Overlay statt Chromium (bisher nur Chromium; `gates.sh win` prüft nur Clippy) |
 | 75 | `read_system_faces()` findet `malgun.ttf` und `malgunbd.ttf` aus `%SystemRoot%\Fonts` und malt Koreanisch mit Malgun Gothic statt Kästchen (Zeilenhöhe und Glyphenbild gegen das Webview-Overlay); echter `cfg(windows)`-Pfad nur per Windows-Clippy übersetzt, `the_overlay_install_takes_the_faces_this_machine_has` auf dem Windows-Runner mit echter Malgun; ein Windows ohne `malgun.ttf` (Server Core o. ä.) zeichnet Kästchen; DirectWrite-Suche nie gelaufen: `Collection::system()` findet die vier Familien samt Pfad und Faceindex (auch `.ttc`), `GetFontAxisValues` liefert die Achsenwerte, Malgun Regular und Bold; Startkosten auf Windows (Dateigrößen, Lesezeit, Speicher des Overlay-Prozesses); Noto Sans KR als Benutzerinstallation unter `%LOCALAPPDATA%\Microsoft\Windows\Fonts` über DirectWrite mit lokalem Pfad; beschädigte Systemschrift unter Windows |
+| 76 | Gesten-Takt und Verdecken im echten WebView2 (Ruhepose, Winken, Blinzeln bei 1080×720 und 1568×2400), `AppStorage.isDegraded` im Desk-Build und der Speicher-Hinweis `#pet-notice` unter WebView2 |
 
 Stand dieser Tabelle: J2 über alle „Offen bis Push"-Punkte aus `STATE.md` und den 75 Ticketdateien — 124 Punkte, davon 76 Windows-Laufzeit (hier), 30 durch spätere Tickets erledigt (entfallen) und 18 lokal prüfbar, davon keiner offen (siehe J3). Wo eine Zeile `StubBackend` nennt, ist der Backend-Teil mit Ticket 62 überholt; offen bleibt dort nur die WebView2-Laufzeit der Brücken.
 
@@ -192,3 +194,27 @@ Die übrigen 24 Dateien sind vollständig oder nahezu vollständig zugeordnet; d
 `pet-bond.test.mjs` erscheint hier mit 0/25, weil Ticket 61 bei dieser Messung noch nicht gemergt war; seit dem Merge trägt dessen Answer die vollständige Zuordnung von 50 Fällen.
 
 **Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt. Kein eigener Nachtrag: die Lücke ist bereits Ticketinhalt, und die 495 ungemappten Fälle gehören teils zu Flächen, die erst 63–66 übernehmen. Die Zahlen hier sind die Arbeitsliste dafür.
+
+## Übergabe an Michel
+
+Stand: Branch `rewrite/p0-fundament`, letzte Ticket-Merges `2064806` (Ticket 61) und `d09eab0` (Ticket 76), gestapelt auf `chore/ci-supply-chain-gates` (PR #3). Gepusht ist nichts: remote gibt es nur `origin/main`, `origin/chore/ci-supply-chain-gates` und `origin/HEAD`.
+
+Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/final-gate-<stufe>.log`):
+
+| Stufe | Ergebnis |
+|---|---|
+| `rust` | Exit 0 (fmt, clippy `-D warnings`, alle Tests der neutralen Crates und der App) |
+| `win` | Exit 0 (Cross-Clippy `x86_64-pc-windows-gnu` über den Workspace und die App) |
+| `js` | Exit 0 (`npm test` und `oracle:check`) |
+| `next` | **402 bestanden, 0 rot** in 44 min |
+| `live` | 193 bestanden, 11 rot: neun Baseline-Rote (`champ-detail:63`, `preview:15/267/365/443/456`, `settings-previews:29` ×2 und `:315`) sowie `preview:473` und `:621`, die im Einzellauf beide grün sind |
+| `supply` | Exit 0 (`cargo deny check` und `cargo audit` mit derselben Ignorier-Liste; zwei dokumentierte Unmaintained-Warnungen) |
+
+Was auf den Push wartet: die 46 Zeilen der Tabelle „Wartet auf Windows-CI" oben und die Entscheidungen im Abschnitt „Review durch Michel". Die Rust-Seite ist damit fertig; die Windows-Laufzeit ist die einzige Fläche ohne Beleg.
+
+Danach in dieser Reihenfolge, jede Stufe erst nach der vorigen:
+
+- **63 — Cutover: Dioxus-App wird das Produkt** (`Status: blocked`). Voraussetzung wörtlich: „Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.md` ist die Liste ‚Wartet auf Windows-CI' leer."
+- **64 — Preview und Standalone-HTML** (`ready`, blockiert durch 63): `npm run dev` mit Mock-Client und allen Szenarien, `npm run standalone`, `npm run verify`.
+- **65 — Dokumentation auf den neuen Stand** (`ready`, blockiert durch 64): README, `CLAUDE.md` und die Entwickler-Doku beschreiben die Rust-App; jede Kommandozeile darin läuft.
+- **66 — Abschluss-Audit** (`ready`, blockiert durch 65): Bericht mit Zahlen zum Gewinn und zum Rest, Entfernen ungenutzter Abhängigkeiten und toter Pfade.
