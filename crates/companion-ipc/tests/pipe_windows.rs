@@ -19,6 +19,20 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+/// The pipe is per user and admits one instance, so two servers inside one
+/// process contend for the same name: the second `CreateNamedPipe` sets
+/// `FILE_FLAG_FIRST_PIPE_INSTANCE`, Windows answers `ERROR_ACCESS_DENIED`, and
+/// the clients of both cases race into whichever listener exists. Production
+/// runs one app per user, so the two cases that open a listener take this lock
+/// and wait for each other instead of for the pipe name.
+static PIPE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// What a cut-off pipe turns into on the client side: `ERROR_BROKEN_PIPE`,
+/// `ERROR_NO_DATA`, and `ERROR_PIPE_NOT_CONNECTED`.
+const ERROR_BROKEN_PIPE: i32 = 109;
+const ERROR_NO_DATA: i32 = 232;
+const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
+
 /// A fixed event source for `serve`; the integration tests pull in no stream
 /// combinator crate, so a `VecDeque` stands in for the backend's event pump.
 struct FixedEvents(VecDeque<AppEvent>);
@@ -48,6 +62,7 @@ fn event(name: EventName, payload: &str) -> AppEvent {
 /// server accepts only this process's PID, which is exactly the client here.
 #[tokio::test]
 async fn server_and_client_exchange_hello_and_one_event() {
+    let _pipe = PIPE.lock().await;
     let mut server = listen().expect("the pipe server is created for the current user");
     let expected = std::process::id();
 
@@ -95,6 +110,7 @@ async fn server_and_client_exchange_hello_and_one_event() {
 /// the real client.
 #[tokio::test]
 async fn a_client_with_the_wrong_pid_is_rejected() {
+    let _pipe = PIPE.lock().await;
     let mut server = listen().expect("the pipe server is created for the current user");
     // This process's own PID is the only one a same-process client can present,
     // so any other value is the mismatch the server must refuse.
@@ -107,13 +123,22 @@ async fn a_client_with_the_wrong_pid_is_rejected() {
     let client = connect()
         .await
         .expect("the client opens the pipe; the PID check happens after connect");
-    // `Io` is what a client sees when the server task has died. Accepting it
-    // here would let the test pass even if the PID check were removed and the
-    // server had stopped listening, so only a handshake that started and was
-    // then cut off counts as a rejection.
+    // A rejected client is cut off from the pipe: its `Hello` write or the
+    // handshake read fails with the Windows error of a closed pipe, and
+    // `ClosedDuringHandshake` is the clean-close spelling of the same cutoff.
+    // Anything else — a missing pipe, or a `Hello` arriving — means the PID
+    // check did not happen, so only the pipe-closed errors count.
     let handshake = ClientSession::new(client).await;
+    let cut_off = match &handshake {
+        Err(SessionError::ClosedDuringHandshake) => true,
+        Err(SessionError::Io(error)) => matches!(
+            error.raw_os_error(),
+            Some(ERROR_BROKEN_PIPE | ERROR_NO_DATA | ERROR_PIPE_NOT_CONNECTED)
+        ),
+        _ => false,
+    };
     assert!(
-        matches!(handshake, Err(SessionError::ClosedDuringHandshake)),
+        cut_off,
         "a rejected client gets no Hello back, got {handshake:?}"
     );
 

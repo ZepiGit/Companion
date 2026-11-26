@@ -38,9 +38,10 @@ const CONNECT_INTERVAL: Duration = Duration::from_millis(250);
 /// another attempt; a missing pipe or a refused ACL is not.
 const ERROR_PIPE_BUSY: i32 = 231;
 
-/// The listening end. Holds no connection of its own: each `accept` creates
-/// the single pipe instance, checks the client, and hands that instance to
-/// the session. Dropping it stops the next `accept` from listening.
+/// The listening end. Holds no connection of its own: `accept` creates the
+/// single pipe instance, checks each client against the expected process id,
+/// and hands the instance to the session once it matches. Dropping it stops
+/// the next `accept` from listening.
 pub struct PipeServer {
     name: String,
     sid: String,
@@ -71,9 +72,8 @@ pub fn pipe_name() -> Result<String, &'static str> {
 }
 
 /// Binds the listener for the current user. The pipe instance itself is
-/// created inside `accept`: with `max_instances(1)` it can only exist while a
-/// client is being served, and creating it here would make `connect` succeed
-/// before anyone is waiting.
+/// created inside `accept`, not here: creating it here would make a client's
+/// `connect` succeed before anyone is waiting for it.
 pub fn listen() -> io::Result<PipeServer> {
     let sid = current_user_sid().map_err(io::Error::other)?;
     let name = format!(r"\\.\pipe\LoLCompanion.Overlay.{sid}");
@@ -93,21 +93,28 @@ impl PipeServer {
     /// into the returned client, which is why a second `accept` only starts
     /// listening once the previous connection has been dropped.
     pub async fn accept(&mut self, expected_pid: u32) -> io::Result<PipeClient> {
+        // The instance is created once for this wait and then reused for every
+        // client it turns away: the pipe exists as long as a server or client
+        // process holds an open handle to it, so with `max_instances(1)` no
+        // second instance of this name can be created while a rejected client
+        // still holds the handle it connected with. That failed create would
+        // end the wait for the process we do expect. Disconnecting returns this
+        // handle to listening, and Windows discards the unread data of the
+        // client it dropped, so nothing of a rejected client reaches the next.
+        let mut pipe = self.next_instance()?;
         loop {
-            let first = self.first_instance;
-            self.first_instance = false;
-            let pipe = create_server(&self.name, &self.sid, first)?;
             if let Err(error) = pipe.connect().await {
                 // The instance is spent either way. A client that vanished
-                // mid-connect, or one the ACL turned away, must not end the
-                // wait: drop it and listen again. Only a failure that will not
-                // change by waiting (the pipe name rejected, access to create
-                // it denied) is the caller's to see.
+                // mid-connect must not end the wait: drop it and listen again
+                // on a fresh instance. Only a failure that will not change by
+                // waiting (the pipe name rejected, access to create it denied)
+                // is the caller's to see.
                 drop(pipe);
-                if is_retryable(&error) {
-                    continue;
+                if !is_retryable(&error) {
+                    return Err(error);
                 }
-                return Err(error);
+                pipe = self.next_instance()?;
+                continue;
             }
             if client_pid(&pipe) == Some(expected_pid) {
                 return Ok(PipeClient {
@@ -116,10 +123,20 @@ impl PipeServer {
             }
             // Wrong process, or the PID could not be read at all. Either way
             // this is not the overlay process we expect. Disconnect before
-            // the drop, so the client observes a closed pipe instead of one
-            // that vanishes underneath it.
+            // anything else, so the client observes a closed pipe instead of
+            // one that vanishes underneath it, and keep this instance for the
+            // next client.
             let _ = pipe.disconnect();
         }
+    }
+
+    /// Creates the next instance of this user's pipe. `first_instance` is only
+    /// spent once: Windows accepts `FILE_FLAG_FIRST_PIPE_INSTANCE` on the very
+    /// first instance of a name alone.
+    fn next_instance(&mut self) -> io::Result<NamedPipeServer> {
+        let first = self.first_instance;
+        self.first_instance = false;
+        create_server(&self.name, &self.sid, first)
     }
 }
 

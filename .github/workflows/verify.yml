@@ -109,22 +109,31 @@ jobs:
         working-directory: crates/companion-app
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
       # Ticket 08 answer: both renderers, JSON report, exit 0.
+      # `if: always()` on the diagnostics only: one red self-test used to hide
+      # the glow run, the speech check and both smoke runs for a whole CI round
+      # (runs 45877901297 and 45889525678), and each of them answers a different
+      # question from the checklist. The job still fails if one of them does.
       - name: Overlay self-test (wgpu)
+        if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
       - name: Overlay self-test (glow)
+        if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer glow
       # The callouts' engine: one sentence spoken by SAPI 5 into a memory
       # stream, nothing played; JSON report, exit 0 (also when the runner has
       # no voice installed, with a "skipped" line).
       - name: Overlay speech self-test
+        if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest-speech
       # Ticket 09 answer: --smoke exits 0 five seconds after the first render.
       # The built binary is companion-app.exe; lol-companion.exe is a later rename.
       - name: Shell smoke
+        if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke
       # Ticket 09: the port flag alone must still exit 0 under --smoke.
       # Ticket 62 reads the same port with Playwright, in the step below.
       - name: Shell smoke with the debugging port
+        if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke --remote-debugging-port=9222
       # Ticket 62: the same port, read by Playwright over CDP while the window
       # is up. --smoke still ends the process; the spec only checks the page.
