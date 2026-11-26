@@ -56,17 +56,19 @@ jobs:
       # egui_kittest pulls wgpu, whose default backend probes Vulkan at build
       # time; the headless runner has no GPU, so the software driver stands in.
       - name: Install Vulkan software driver
-        run: sudo apt-get install -y mesa-vulkan-drivers
+        run: sudo apt-get install -y mesa-vulkan-drivers lld
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
       # After the toolchain install: the cache key includes the active rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Gate the platform-neutral crates
-        # One rustc at a time: the runner hosts 7 GB and a busy `ld` dies with
-        # SIGBUS while linking the egui test binaries in parallel (run
-        # 45877901297). The local gate keeps its own parallelism.
+        # rust-lld instead of binutils: `ld` dies with SIGBUS while linking the
+        # egui/wgpu test binaries on this runner (runs 45877901297 and
+        # 45889525678), serialising the jobs did not help. The local gate keeps
+        # the host linker.
         env:
           CARGO_BUILD_JOBS: "1"
+          RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
         run: scripts/gates.sh rust
 
   # Ticket 04: release-build both Windows executables and run the self-tests
