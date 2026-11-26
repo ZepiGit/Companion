@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-25 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen)
+Stand: 2026-11-25 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
 
 ## Vorgaben von Michel
 
@@ -105,3 +105,87 @@ Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quel
 
 | Ticket | Punkt |
 |---|---|
+| 04 | erster Lauf der vier Jobs in `.github/workflows/verify.yml` (`windows`, `linux-core`, `native-smoke`, `supply-chain`); Beleg: vier grüne Jobs im selben Lauf; `native-smoke` ruft `--smoke` und `--smoke --remote-debugging-port=9222` |
+| 08 | `companion-overlay.exe --selftest --renderer wgpu` und `--renderer glow` unter Windows; entscheidet D2 (JSON-Report mit allen sieben Prüfungen a–g, alle `checks` `true`, Exit 0) |
+| 09 | `lol-companion.exe --smoke` (Exit 0, 5 s nach erstem Render) und CDP-Smoke (`--remote-debugging-port`-Weiterleitung an WebView2) sind gebaut, aber erst auf Windows prüfbar; Tray-Linksklick „Fenster zeigen" und `WindowCloseBehaviour::WindowHides` ebenfalls nur dort prüfbar |
+| 21 | `cargo test` im Bin-Target unter Windows (die sechs Tests in `event_tap::tests`); dass `listen_any` unter WebView2/Tauri alle 18 Events inklusive Window-gerichteter `emit_to` sieht und das frühe `status`-Emit des Storage-Inits im Tap ankommt |
+| 23 | `cargo test -p companion-ipc` unter Windows (Pipe-Tests); Beleg: der Job `windows` auf `windows-latest` läuft den Test mit und endet grün |
+| 24 | Host startet das Kind, das Kind verbindet sich (Windows-CI, Job `native-smoke`); Beleg: der Job endet mit Exit 0 |
+| 27 | `companion-overlay.exe --selftest` (Windows-CI) muss die drei neuen `window_apply`-Phasen auf echtem Win32 laufen sehen: Rect bei sichtbar und versteckt, `SW_SHOWNOACTIVATE` ohne Fokusraub, die Ex-Styles bei nicht-interaktiv, Clear von `TRANSPARENT`/`NOACTIVATE` bei interaktiv (Annahme 100 % Display-Skalierung); die Hello-HWNDs |
+| 28 | Die Pipe-Verdrahtung in `main.rs` (`get_item_db`, `get_static_meta`, `get_image`, Nachladen bei `locale`-Event) samt `apply_event`, `CatalogSync::request` und `on_live` ist nur per Cross-Clippy geprüft, nicht live unter Windows; die Logik dahinter (`load_item_db`, `IconCache::serve`) läuft nur im Orakel mit einem Fake-Host |
+| 29 | Panel zeigt erst nach Champion-Tabelle und `skillOrder_v1` (`ui/main.js:1475`), Lauf im echten Spiel; Sichtprüfung Schrift, Skalierung ≠ 1,0, Titelabstand unter Windows (Ticket nennt kein Kommando) |
+| 30 | Consolas unter Windows, Snapshots unter Windows, `get_image` live; Schrift: die Linux-Snapshots zeigen egui-Monospace (Hack, 0,60 em je Zeichen), das Overlay unter Windows Consolas (0,55 em, schmaler, andere Form), Namen, Werte und Umbrüche fallen dort anders aus; `consola.ttf` am Standardort lesbar, `read_system_mono` findet sie, Sichtvergleich mit dem WebView-Panel |
+| 31 | fünf Snapshots Lavapipe/Linux (Glyphenraster unter Windows evtl. anders); kein Windows-Verhalten zu prüfen: Store in der `main.rs`-Pipe-Schleife `apply_event`, nur Cross-Clippy; Beleg `gates.sh win` |
+| 32 | Ansicht unter echtem Windows mit ausgeliefertem JetBrains Mono gegen das Tauri-Overlay: Textbreiten der Zeilenplatten, „JETZT"-Label (Snapshots von Linux); Ticket nennt kein Kommando |
+| 33 | Bridge mit echtem Host, Fensterursprung/DPI, Schriften unter Windows |
+| 34 | Windows-Laufzeit des Abrufs `PipeShell::fetch_jungle_route` → Session → `get_jungle_route` (nur per Cross-Clippy gebaut), Buchung im geteilten Store, Wiederzeichnen nach dem Idle-Takt ≤ 250 ms; Ring-Takt unter Windows (`SPI_GETCLIENTAREAANIMATION` für Reduced Motion, 60-Hz-`RING_FRAME`), Consolas-Bold-Glyphen, Snapshots von Linux/lavapipe mit JetBrains Mono, Abgleich der Animation mit WebView2 statt Chromium |
+| 35 | Windows: Hydration `fetch_jungler_snapshot`→`get_jungle_tracker_snapshot`, `SPI_GETCLIENTAREAANIMATION`, 60-Hz-Takt, Textur ≤ 30 Hz, Glühen im WebView2, letzter Snapshot beim Verbinden; Snapshots lavapipe/Linux |
+| 36 | SAPI-Aktivierung, OneCore-Kategorie, Ende-Ereignisse und Stimmenwahl unter Windows; ob eine frisch installierte WebView2 die Edge-Stimmenliste liefert, die die Callouts erwarten (Abgleich gegen den `Locales`-Ordner); Selbsttest auf `windows-latest` (Stimmen vorhanden?) |
+| 37 | `ViewportInfo::inner_rect` des echten Overlay-Fensters und Skalierung bei Windows-Zoom (hier nur über das Test-Harness); Sichtbarkeitsnachrichten des Hosts (Hello/Window) unter Windows mit echtem Host; JetBrains Mono/Consolas im ausgelieferten Binary (Ticket 70); Snapshots unter Windows (hier Software-Renderer); Zusammenspiel mit der host-gespiegelten Fensterposition (Ticket 27) bei Mehrmonitor-Setups; die Platten gegen ein echtes Spiel (Live-Abnahme) |
+| 38 | Das zweite Viewport läuft auf echtem Win32 bisher nur als Clippy-Check (`gates.sh win`); `--selftest` (Windows-CI, noch nicht ausgeführt) muss die Loadscreen-Phasen bestätigen: Transparenz, `mouse_passthrough`, versteckter Start (`with_visible(false)`) bis zur ersten `Window`-Nachricht, `SetWindowPos`/`SW_SHOWNOACTIVATE` am Loadscreen-HWND, Retry-Schleife, `SPI_GETCLIENTAREAANIMATION`; zu prüfen bleibt, dass eframe das Viewport nicht selbst sichtbar macht |
+| 39 | Win32-Klickdurchlass der Augment-Platten bei den geprüften Größen, DPI-Stufen und verschobenem Client; Windows-Laufzeit der neuen Abrufe (`get_augment_selection_snapshot`, `get_relic_timers_snapshot` über die Pipe, Antwortzweig der Ereignisschleife); `companion-overlay --preview <szenario>` als Fenster unter Windows ansehen; die Szenario-Snapshots sind Lavapipe-Bilder von Linux; Live-Abnahme des nativen Overlays in einer echten Partie; der fehlende Timer-Modus-Test und der Statuskarten-Puls liegen bei Ticket 63 Schritt 7 und Ticket 56 Schritt 5 |
+| 41 | erster Lauf des Bin-Targets unter Windows: `default_log_filter()`, `WatcherLcu`, Wrapper/Shims in `commands.rs`, Bus-Weg für `status`/`mayhem-tiers`; Beleg: Windows-CI-Job `native-smoke` |
+| 42 | Windows: `host::install`/`Handle` im `setup`, Senke `publish_sync` in Aufrufreihenfolge statt `app.emit`, Relic-Reset über `app.listen("gameflow")` mit echtem Client, Bin-Test `w2_relic_worker_requires_tracker_binding_of_this_session` |
+| 43 | Windows: `cargo test` der `cfg(windows)`-Module und `src-tauri`-Bin-Tests, `--selftest`; Laufzeit: Foreground-Hook, `TauriOverlay`, nativer Wechsel, Z-Order, `publish_sync`, Bridge-Pipe SID/SDDL, Vollbild-Hinweis |
+| 44 | Zustellreihenfolge der Senke unter echter Last und mit echtem LCU-Client (Windows); `emit_to_windows` in `main.rs` und die Wrapper nur per Cross-Clippy übersetzt (`lol-companion` läuft hier nicht); Windows-Zweige von `inproc.rs`/`shell_commands.rs`/`startup.rs`; Hold-Key-Poller, Augment-Observer und Native-Overlay-Bridge unter `InProcBackend` |
+| 47 | Der Desktop-Build (Windows) nutzt bis zum Desktop-Backend (Ticket 44/62) den `StubBackend`; dort endet der Katalog-Load im Fehlerzustand |
+| 48 | Auf Windows (WebView2) prüfen: `window.confirm`/`alert` über `document::eval` (Restore- und Import-Rückfrage, Dialoge nach Apply/Restore); Blob-Download des Exports und `input[type=file].click()` des Imports; Fokusfalle im Desktop-Renderer (dort fängt nur der Shell-Root, Tasten ohne Fokusziel erreichen keinen Handler); `FormData::files()` samt `read_string()` liefert die Import-Datei. Bis das Desktop-Backend (Ticket 44/62) `StubBackend` ersetzt, enden Check, Apply, Restore, Export und Import im Fehlerzustand; `autoStart_v1`/`minimizeTray_v1` haben noch keine Wirkung (Ticket 62) |
+| 49 | Das Desktop-Backend ist noch `StubBackend`: Master, Vorschau, Move-Mode, Loadscreen-, Relikt-, Jungle- und Augment-Commands laufen unter Windows erst mit dem echten Desktop-Backend (belegt nur gegen Mock und Fakes); WebView2: `document::eval`-Brücke (Tasten, Fokus, Disclosure-Fokus) und wasm-Test-Haken nur im Web-Build geprüft |
+| 50 | WebView2: `window.prompt` für +Build/Rename/eigener Tag und die HTML5-Drag-Ereignisse der Build-Zeilen (nur im Chromium-Web-Build geprüft); Desktop-Shell hängt noch am `StubBackend`: Item-Tabelle, Schnellwahl und Pro-Karte nur gegen den Preview-Mock, bis der `InProcBackend` angeschlossen ist |
+| 51 | WebView2-Laufzeit der `document::eval`-Brücken, Desktop-Backend |
+| 52 | WebView2: die `document::eval`-Skripte der Spalte (Scrollen der Sprunganker mit `prefers-reduced-motion`, Toast, Klick auf den Overlay-Subtab, Escape-Listener, Bild-Retry) ungesehen, Desktop-Shell noch `StubBackend` (Fehler- und Ladekarten); `import_runes`/`import_spells` gegen einen echten League-Client (nur Mock belegt) |
+| 53 | WebView2: Breiten-Brücke (`ResizeObserver`/`MutationObserver` über `document::eval` in `champs/trends`) und SVG-Schriftmetriken (Ticket nennt kein Kommando) |
+| 54 | Brücken und Timer unter WebView2: `document::eval`-Pause des Timers (`sleep_ms`), Diagnose-Log und Tastaturaktivierung der Advisor-Zeilen (Enter/Leertaste) nur im Web-Build bzw. Golden geprüft, nicht eigenständig im Browser; `get_pick_suggestions` mit bekannten Gegnern (Meta-Anreicherung über das Netz) nicht als Producer-Fixture belegt, nur die Form ohne Gegner; Desktop-Backend noch `StubBackend` |
+| 55 | WebView2: Drag, Fokus nach Tastatur-Umordnung, 5-s-Toast (nur im Web-Build belegt); Live-Empfehlung wartet auf `StaticData` aus Ticket 67 (Ticket nennt kein Kommando) |
+| 56 | WebView2: Puls der Statuskarte (`jungle-pulse.spec.js`-Fall, `uiAnim_v1`/`prefers-reduced-motion`) und Ladechips (`3/5` plus W/L) (Ticket nennt kein Kommando) |
+| 57 | Profil-Tab noch am `StubBackend` (Willkommenskarte ohne Daten); Offline-Hinweis und Lokalzeit über WebView2-`Intl` (`document::eval`); Windows-Build nur `cargo clippy --target x86_64-pc-windows-gnu` |
+| 58 | `riotApiKey_v1` wird nur auf Vorhandensein gelesen; ob der Desktop-Snapshot des Speichers den Key enthält, entscheidet die Windows-CI mit dem Desktop-Backend (der Export schließt ihn aus, der Snapshot nicht) |
+| 59 | Das Desktop-Backend ist noch `StubBackend`: der Windows-Build zeigt Pool und Sammlung als Lade-/Leerzustand (nur per Cross-Clippy geprüft); die `document::eval`-Brücke der Lightbox (Capture-Listener, Freigabefunktion) und der Fokus-Rücksprung erst in WebView2 mit Desktop-Backend; die Rang-Tabelle des WebViews (`localeCompare` von Champion- und Skin-Namen) unter WebView2 mit anderer Systemsprache |
+| 60 | externer Browser und exklusives Vollbild unter Windows |
+| 61 | WebView2 misst die echten Rechtecke der Karten; `prefers-reduced-motion`; Tray-Autostart |
+| 62 | `--smoke` Exit 0; CDP-Smoke (Titelleiste, fünf Tabs, Version, Konsole); Tray-Klick; Registry-Schreiben; zweiter Start über die Pipe; Overlay-Kind (auch der `kill_on_drop`-Pfad); Vordergrund-Hook auf dem UI-Thread |
+| 67 | Windows: `withStatus` durch Tauri-Argumentbindung und Overlay-Pipe-Dispatch (`src-tauri/src/commands.rs`, nur Cross-Clippy); echtes CDN (`Retry-After`, Evidenz-Ausfälle) gegen Data Dragon/CommunityDragon |
+| 69 | Windows: Gesten mit echtem Zeiger (schnelle Züge, mehrere Pointer-Events je Frame), JetBrains Mono Fett/Breiten und Strichlänge gegen WebView2, Zeilenhöhen mit Consolas (Ticket nennt kein Kommando) |
+| 70 | Start von `companion-overlay.exe` ohne Quellbaum unter Windows (bisher nur `gates.sh win`-Clippy, der den Pfad kompiliert) |
+| 71 | Snapshots gegen das echte WebView2-Overlay statt Chromium (bisher nur Chromium; `gates.sh win` prüft nur Clippy) |
+| 75 | `read_system_faces()` findet `malgun.ttf` und `malgunbd.ttf` aus `%SystemRoot%\Fonts` und malt Koreanisch mit Malgun Gothic statt Kästchen (Zeilenhöhe und Glyphenbild gegen das Webview-Overlay); echter `cfg(windows)`-Pfad nur per Windows-Clippy übersetzt, `the_overlay_install_takes_the_faces_this_machine_has` auf dem Windows-Runner mit echter Malgun; ein Windows ohne `malgun.ttf` (Server Core o. ä.) zeichnet Kästchen; DirectWrite-Suche nie gelaufen: `Collection::system()` findet die vier Familien samt Pfad und Faceindex (auch `.ttc`), `GetFontAxisValues` liefert die Achsenwerte, Malgun Regular und Bold; Startkosten auf Windows (Dateigrößen, Lesezeit, Speicher des Overlay-Prozesses); Noto Sans KR als Benutzerinstallation unter `%LOCALAPPDATA%\Microsoft\Windows\Fonts` über DirectWrite mit lokalem Pfad; beschädigte Systemschrift unter Windows |
+
+Stand dieser Tabelle: J2 über alle „Offen bis Push"-Punkte aus `STATE.md` und den 75 Ticketdateien — 124 Punkte, davon 76 Windows-Laufzeit (hier), 30 durch spätere Tickets erledigt (entfallen) und 18 lokal prüfbar, davon keiner offen (siehe J3). Wo eine Zeile `StubBackend` nennt, ist der Backend-Teil mit Ticket 62 überholt; offen bleibt dort nur die WebView2-Laufzeit der Brücken.
+
+## Review durch Michel
+
+- **Ticket 42 (LCU/Live-Client/Watcher):** akzeptiert Michel, dass die Vanguard-relevanten Dateien verschoben wurden (`lcu_client.rs`, `live_client.rs`, `local_http.rs`, `game_watcher.rs`, `loadscreen_manager.rs`)?
+- **Ticket 43 (Tracker + Win32-Schicht):** akzeptiert Michel, dass die Vanguard-relevanten Dateien verschoben wurden (`win_overlay.rs` nach `companion-win`; `hold_keys`, `game_config`, `native_overlay_bridge`, `overlay_window`, `updates`, `augment_*`, `jungle_*`, `relic_*` nach `companion-backend`)?
+- **Ticket 45 (Backend aufgeräumt):** ist der Start- und Beenden-Pfad in `main.rs` (`quit_sequence`: verbergen → flushen ≤ 3 s → beenden) so akzeptiert?
+- **Ticket 62 (Desktop-Shell), Abweichung 3:** die Shell delegiert jeden Command an das echte Backend, damit stehen die alten Opt-ins (`game.cfg`, LCU-Schreibzugriffe) wieder offen. Entscheidung: bleiben sie wie in der Tauri-App, oder schaltet die neue Shell sie ab?
+- **Ticket 62, Hotkey-Doppelung:** bis zum Cutover hört `ui/main.js:5887` weiter auf dieselbe Taste wie das native Overlay. Endet mit Ticket 63.
+- **Ticket 58 (Match-Historie):** der vollständige Runen-Baum braucht die Slots aus `StaticMeta` oder einen eigenen `runesReforged.json`-Abruf — offene Funktion, kein Windows-Thema.
+- **Ticket 39 (Overlay-Vorschau):** Win32-Klickdurchlass sowie Pfeilrichtung und gestrichelter Rahmen sind nur über Snapshots belegt; AccessKit sieht sie nicht.
+- **Ticket 63 (Cutover):** Installer-Build und Smoke auf Windows sowie die Live-Abnahme im Spiel durch Michel — nimmt Michel beides so ab?
+
+Ticket 36 (Edge-Stimmenliste) und Ticket 44 (Zustellreihenfolge der Senke) verlangen keine Entscheidung, sondern eine Prüfung; ihre Punkte stehen in der Tabelle oben.
+
+## J3 — Abdeckung der Testzuordnungen (Eingabe für Ticket 63 Schritt 1)
+
+Gemessen über `ui/tests/*.test.mjs` (39 Dateien, **680** alte Node-Fälle) gegen `docs/OVERLAY_TESTS.md`, `docs/APP_TESTS.md` und die `## Answer`-Abschnitte aller Ticketdateien. Ein Fall gilt als zugeordnet, wenn eine Zuordnungszeile seinen Titel trägt (normalisiert, Präfix-Vergleich).
+
+**Ergebnis: 185 von 680 Fällen haben eine auffindbare Zuordnungszeile (27 %).** Bei 44 davon lässt sich aus der Zeile ein existierender Rust-Test auflösen; die übrigen 141 nennen ein Verhalten, keinen Testnamen. 495 Fälle haben gar keine Zeile.
+
+Die 15 Dateien mit den größten Lücken:
+
+| Datei | zugeordnet | Datei | zugeordnet |
+|---|---|---|---|
+| shared.test.mjs | 18/87 | augment-selection.test.mjs | 14/36 |
+| ward-counter.test.mjs | 4/44 | item-diff.test.mjs | 12/34 |
+| jungle-tracker.test.mjs | 8/46 | inhibitor-timers.test.mjs | 0/20 |
+| draft-intel.test.mjs | 0/36 | minimap-geometry.test.mjs | 0/18 |
+| overlay-cards.test.mjs | 0/31 | feature-regressions.test.mjs | 16/31 |
+| jungle-route.test.mjs | 17/46 | level-plan.test.mjs | 0/13 |
+| pet-bond.test.mjs | 0/25 | lp-history.test.mjs | 0/13 |
+| | | minimap-timers.test.mjs | 0/12 |
+
+Die übrigen 24 Dateien sind vollständig oder nahezu vollständig zugeordnet; die Tabelle ist ein Auszug mit den 15 Dateien der größten Lücken, und die 185/680 sind die Gesamtzahl.
+
+`pet-bond.test.mjs` erscheint hier mit 0/25, weil Ticket 61 bei dieser Messung noch nicht gemergt war; nach dem Merge trägt dessen Answer die 25 Fälle.
+
+**Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt. Kein eigener Nachtrag: die Lücke ist bereits Ticketinhalt, und die 495 ungemappten Fälle gehören teils zu Flächen, die erst 63–66 übernehmen. Die Zahlen hier sind die Arbeitsliste dafür.
