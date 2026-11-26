@@ -2,12 +2,10 @@
 # Audits the locked dependency graph (RustSec advisories, licenses, duplicate
 # bans, allowed sources). Run locally at the repo root: `cargo deny check`.
 # CI: verify.yml, job supply-chain.
-
 [graph]
 # Mirror the cargo gates (--all-features): audit the same dependency set that
 # clippy and tests see, not a reduced default-feature graph.
 all-features = true
-
 [advisories]
 version = 2
 yanked = "deny"
@@ -25,10 +23,12 @@ yanked = "deny"
 #   zbus). Linux/BSD targets only, never Windows:
 #   `cargo tree --target x86_64-pc-windows-msvc -i <crate>` finds none of them.
 #   Re-check on egui bumps.
-# - RUSTSEC-2026-0594 (cookie 0.18) and RUSTSEC-2026-0592 (url 2.5): only
-#   reachable through the Tauri shell and its reqwest, which ticket 63 removes
-#   with `src-tauri`; cookie needs fork() (never on Windows) and the url
-#   overflow needs a nested blob: URL the app never builds.
+# - RUSTSEC-2026-0594 (cookie 0.18): only reachable through the Tauri shell and
+#   its wry runtime, which ticket 63 removes with `src-tauri`; the advisory
+#   needs fork() and a private cookie jar, and the app never forks. No fixed
+#   release short of the 0.19 release candidate, so it is ignored until the
+#   cutover removes the crate. RUSTSEC-2026-0592 (url) needed no ignore: the
+#   lock is on 2.5.9, which follows the URL Standard for `blob:` origins.
 ignore = [
     "RUSTSEC-2024-0370",
     "RUSTSEC-2025-0075",
@@ -40,13 +40,11 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    "RUSTSEC-2026-0592",
     "RUSTSEC-2026-0594",
 ]
 # The [patch.crates-io] plist pin (Cargo.toml) carries the upstream quick-xml
 # fix; the locked git source matches no open advisory (verified 2026-11-11:
 # cargo-deny reports "advisory was not encountered" for RUSTSEC-2026-0194/0195).
-
 [licenses]
 version = 2
 allow = [
@@ -67,13 +65,11 @@ allow = [
 [[licenses.exceptions]]
 crate = "epaint_default_fonts"
 allow = ["OFL-1.1", "Ubuntu-font-1.0"]
-
 [bans]
 # Start as a warning: the Tauri stack currently carries some duplicate
 # versions; making this deny is a separate cleanup decision.
 multiple-versions = "warn"
 wildcards = "warn"
-
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

@@ -167,7 +167,8 @@ jobs:
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
           tool: cargo-deny,cargo-audit
-      - name: Check dependencies (advisories, licenses, bans, sources)
-        run: cargo deny check
-      - name: Audit advisories (RustSec)
-        run: cargo audit
+      - name: Check dependencies (advisories, licenses, bans, sources) and audit advisories
+        # Same stage as locally: `scripts/gates.sh supply`. It carries the
+        # ignore list that `cargo audit` cannot read from the repository
+        # (`.cargo/` is excluded), so CI and a local run judge a finding once.
+        run: scripts/gates.sh supply
