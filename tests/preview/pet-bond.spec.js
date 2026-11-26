@@ -204,9 +204,11 @@ test("a meal inside the cooldown keeps the tuft and says the pet is full", async
   await expect(grass(page)).toHaveAttribute("data-food-id", id);
 });
 
-// `ui/pet.js:467,509,720` writes the three milestones into the bond. They have
-// to land in `petBond_v1`, not only in the hook's own copy of the record.
-test("a meal, the first touch and an invitation record their milestones", async ({ page }) => {
+// `ui/pet.js:467,509` writes the two milestones of a meal and a touch into the
+// bond. They have to land in `petBond_v1`, not only in the hook's own copy of
+// the record. The invitation is its own case below (`:227`), because it needs
+// an away pet.
+test("a meal and the first touch record their milestones", async ({ page }) => {
   const stored = () => page.evaluate(() => JSON.parse(AppStorage.getItem("petBond_v1")));
   await openPet(page, { meals: 5 });
   await grass(page).focus(); await page.keyboard.press("Enter");

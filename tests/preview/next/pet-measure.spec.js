@@ -142,3 +142,91 @@ test("a throwing measure answers and leaves the next pass possible", async ({ pa
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));
   await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(thrown);
 });
+
+// A running match a preview can end: the shell derives `in_game()` from the
+// `live` event (`state.rs`, `LivePayload`), so the marker `{"inGame": false}`
+// releases it and a full snapshot starts it. The snapshot is the scenario's own
+// `ingame-jinx` payload: the contract (`ActiveLiveSnapshot`) needs every field
+// the backend emits, and a hand-made one is dropped unparsed.
+const matchPayload = (page) => page.evaluate(() => {
+  const entries = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-jinx"];
+  return entries.find(([event]) => event === "live")[1];
+});
+
+// The pose used to change only inside a measure pass, so the Scuttler stood
+// still between passes and the Ziel ("läuft über die Oberfläche") held only on
+// a resize. The shell now steps the measured path every 120 ms
+// (`ui/pet.js:745`) and writes `data-k`, `box-shadow` and `transform` only
+// when the frame changed.
+test("the scuttler walks its measured path and stands still while a match runs", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.goto("/?preview=dashboard&pethour=12");
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
+  await expect(page.locator("#pet-touch")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
+  // One sample per ~100 ms: the stride key and the sprite's place. A repeated
+  // value is a frame the shell did not write.
+  const sample = (rounds) => page.evaluate(async (count) => {
+    const seen = new Set();
+    for (let i = 0; i < count; i += 1) {
+      const key = document.querySelector("#pet-sprite i[data-k]").dataset.k;
+      const place = document.getElementById("pet-sprite").style.transform;
+      seen.add(`${key}|${place}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return [...seen];
+  }, rounds);
+  const walked = await sample(20);
+  expect(walked.length).toBeGreaterThan(2);
+  expect(walked.some((value) => value.startsWith("walk"))).toBe(true);
+  // A match pauses the walk: the sprite keeps its frame and its place for as
+  // long as the game runs.
+  const match = await matchPayload(page);
+  await page.evaluate((payload) => window.previewRuntime.emit("live", payload), match);
+  await expect.poll(() => page.evaluate(() => window.__companionMatch), { timeout: 10000 }).toBe(true);
+  expect(await sample(10)).toHaveLength(1);
+});
+
+// The shell's clock is the only side that learns a match ended, and the page
+// machine reads the phase from its push. Without that push the machine kept the
+// `off` of the match start until the 45 s stay ran out: `#pet-touch` stayed
+// hidden, `state()` reported a sprite that paints nothing, and a feed took the
+// `invite()` path instead of counting the meal (`ui/pet.js:876` resumes at once).
+test("the end of a match brings the pet back at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.goto("/?preview=dashboard&pethour=12");
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
+  await expect(page.locator("#pet-touch")).toBeVisible();
+  const match = await matchPayload(page);
+  await page.evaluate((payload) => window.previewRuntime.emit("live", payload), match);
+  await expect.poll(() => page.evaluate(() => window.__companionMatch), { timeout: 10000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__companionPetPresence), { timeout: 10000 }).toBe("off");
+  const during = await page.evaluate(() => window.LoLPet.state());
+  expect(during.phase).toBe("off");
+  expect(during.op).toBe(0);
+  await page.evaluate(() => window.previewRuntime.emit("live", { inGame: false }));
+  await expect.poll(() => page.evaluate(() => window.LoLPet.state().phase), { timeout: 10000 }).toBe("in");
+  await expect(page.locator("#pet-touch")).toBeVisible();
+  expect((await page.evaluate(() => window.LoLPet.state())).op).toBe(1);
+});
+
+// The tuft's target hangs on the pose (`transforms`), while `state()` used to
+// report a fixed page coordinate nothing painted. The report is the origin of
+// the target that shows the tuft, read in one task so a walk step cannot slip
+// between the two reads.
+test("the reported tuft is the target that shows it", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.goto("/?preview=dashboard&pethour=12");
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
+  await expect(page.locator("[data-pet-grass]:visible").first()).toBeVisible();
+  const report = await page.evaluate(() => {
+    const { food } = window.LoLPet.state();
+    const node = document.querySelector("[data-pet-grass]:not([hidden])");
+    const box = node.getBoundingClientRect();
+    return { food, id: node.dataset.foodId, box: { x: Math.round(box.x), y: Math.round(box.y) } };
+  });
+  expect(report.food).toHaveLength(1);
+  expect(report.food[0].id).toBe(report.id);
+  expect(report.food[0].pos).toEqual(report.box);
+});
+

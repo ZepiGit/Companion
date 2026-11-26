@@ -14,10 +14,14 @@ pub struct Rect {
     pub h: f64,
 }
 
-/// The walkable cells. `walk[i] == 1` is free.
+/// The walkable cells. `walk[i] == 1` is free. `w`/`h` are the measured page
+/// pixels the cells were built from: the anchor clamps with them, not with the
+/// rounded-up cell count.
 pub struct Grid {
     pub gw: usize,
     pub gh: usize,
+    pub w: f64,
+    pub h: f64,
     pub walk: Vec<u8>,
     pub cost: Vec<u8>,
     pub quiet: Vec<usize>,
@@ -92,6 +96,8 @@ impl Grid {
         Self {
             gw,
             gh,
+            w: width,
+            h: height,
             walk,
             cost,
             quiet,
@@ -128,16 +134,6 @@ fn area(sat: &[i32], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> i3
 /// while a game is running, so the caller must not ask for rectangles then.
 pub fn may_measure(in_game: bool) -> bool {
     !in_game
-}
-
-/// The obstacles a measure pass hands to the grid. Empty while a match runs,
-/// so the caller has nothing to read.
-pub fn obstacles_from_measure(in_game: bool, rects: &[Rect]) -> Vec<Rect> {
-    if !may_measure(in_game) {
-        Vec::new()
-    } else {
-        rects.to_vec()
-    }
 }
 
 /// Eight-neighbour A*. A diagonal step needs both orthogonal cells free.
@@ -337,11 +333,14 @@ pub fn largest_region(grid: &Grid) -> Option<(usize, usize)> {
     best
 }
 
-/// One cell as page pixels, the anchor `pet.js` walks to.
+/// One cell as page pixels, the anchor `pet.js` walks to. The page clamps the
+/// row's anchor with the measured height (`ui/pet.js:253`), not with the
+/// rounded-up cell count: on a page 78 px tall the last row's cell count is 80
+/// and the pet would stand two pixels below the page.
 pub fn anchor(grid: &Grid, cell: usize) -> (f64, f64) {
     let x = (cell % grid.gw) as f64 * CELL + 2.0;
-    let y = ((cell / grid.gw) as f64 * CELL + CELL).min(grid.gh as f64 * CELL);
-    (x, y)
+    let y = ((cell / grid.gw) as f64 * CELL + CELL).min(grid.h);
+    (x.min(grid.w), y)
 }
 
 /// The pose after `steps` cells of an A* path. `off` is the presence budget
@@ -967,14 +966,19 @@ impl Presence {
 
     /// One tick of the page clock. `visible == false` is a hidden document or
     /// a match: that time is neither presence nor absence, so neither side of
-    /// the cycle moves. Returns true when the cycle changed sides.
-    pub fn advance(&mut self, freq: &str, dt: f64, visible: bool) -> bool {
+    /// the cycle moves. `idle == false` is an open input or a running action:
+    /// the second still counts toward the visible budget, but it spends no
+    /// stay, like `s.inElapsed` in `ui/pet.js:703`. Returns true when the
+    /// cycle changed sides.
+    pub fn advance(&mut self, freq: &str, dt: f64, visible: bool, idle: bool) -> bool {
         if !visible || dt <= 0.0 {
             return false;
         }
         match self.phase {
             PresencePhase::In => {
-                self.elapsed += dt;
+                if idle {
+                    self.elapsed += dt;
+                }
                 self.vis += dt;
                 if self.elapsed < self.in_target {
                     return false;
@@ -1216,6 +1220,23 @@ mod tests {
         assert!(path.len() > 2, "the blocked corner is not a diagonal step");
     }
 
+    /// The anchor's row is clamped with the measured height, not with the
+    /// rounded-up cell count: `m.anchor` in `ui/pet.js:253` uses `g.H`, which
+    /// on a 78 px page is 78 while `gh * CELL` is 80.
+    #[test]
+    fn the_anchor_clamps_with_the_measured_height() {
+        let grid = Grid::build(200.0, 78.0, &[]);
+        let last_row = (grid.gh - 1) * grid.gw + 5;
+        let (x, y) = anchor(&grid, last_row);
+        assert_eq!(y, 78.0, "the measured height is the row's ceiling");
+        assert_eq!(x, 5.0 * CELL + 2.0, "the column keeps its own anchor");
+        // A page shorter than one cell row keeps its cells but never poses
+        // the pet below its own bottom edge.
+        let tiny = Grid::build(60.0, 30.0, &[]);
+        let (_, y) = anchor(&tiny, (tiny.gh - 1) * tiny.gw);
+        assert_eq!(y, 30.0);
+    }
+
     #[test]
     fn an_unknown_bond_is_not_writable() {
         for raw in [
@@ -1291,10 +1312,13 @@ mod tests {
         let mut often = Presence::entering(45.0);
         let mut rare = Presence::entering(45.0);
         for _ in 0..44 {
-            assert!(!often.advance("often", 1.0, true));
+            assert!(!often.advance("often", 1.0, true, true));
         }
         assert!(often.shows(), "the stay is not spent before its budget");
-        assert!(often.advance("often", 1.0, true), "the 45th second ends it");
+        assert!(
+            often.advance("often", 1.0, true, true),
+            "the 45th second ends it"
+        );
         assert_eq!(often.phase, PresencePhase::Off);
         assert!(!often.shows());
         assert_eq!(
@@ -1303,16 +1327,19 @@ mod tests {
         );
         assert_eq!(often.away, often_away);
         for _ in 0..45 {
-            rare.advance("rare", 1.0, true);
+            rare.advance("rare", 1.0, true, true);
         }
         assert_eq!(rare.phase, PresencePhase::Off);
         // Half of the absence is still away; the second half walks it in.
         let away = often.away;
         assert!(
-            !often.advance("often", away * 0.5, true),
+            !often.advance("often", away * 0.5, true, true),
             "half the absence is still away"
         );
-        assert!(often.advance("often", away * 0.5, true), "the absence ends");
+        assert!(
+            often.advance("often", away * 0.5, true, true),
+            "the absence ends"
+        );
         assert_eq!(often.phase, PresencePhase::In, "an often pet is back");
         assert_eq!(often.elapsed, 0.0, "the next stay starts from zero");
         assert_eq!(rare.phase, PresencePhase::Off, "a rare pet stays away");
@@ -1325,20 +1352,40 @@ mod tests {
     fn a_hidden_document_spends_no_presence() {
         let mut paused = Presence::entering(45.0);
         for _ in 0..120 {
-            assert!(!paused.advance("often", 1.0, false));
+            assert!(!paused.advance("often", 1.0, false, true));
         }
         assert_eq!(paused.elapsed, 0.0);
         assert_eq!(paused.vis, 0.0);
         assert!(paused.shows());
-        paused.advance("often", 1.0, true);
-        paused.advance("often", 45.0, true);
+        paused.advance("often", 1.0, true, true);
+        paused.advance("often", 45.0, true, true);
         assert_eq!(paused.phase, PresencePhase::Off);
         let away = paused.away;
         assert!(
-            !paused.advance("often", away, false),
+            !paused.advance("often", away, false, true),
             "hidden is no absence"
         );
         assert_eq!(paused.away, away);
+    }
+
+    /// An open input or a running action spends no stay, like the
+    /// `!R.input && !R.action` guard on `s.inElapsed` in `ui/pet.js:703`. The
+    /// visible second still lands in the budget the absence is read from.
+    #[test]
+    fn an_open_input_spends_no_stay() {
+        let mut presence = Presence::entering(2.0);
+        for _ in 0..30 {
+            assert!(
+                !presence.advance("often", 1.0, true, false),
+                "a held input keeps the stay"
+            );
+        }
+        assert_eq!(presence.elapsed, 0.0);
+        assert_eq!(presence.vis, 30.0, "the visible seconds still count");
+        assert!(presence.shows(), "a busy pet is still on the page");
+        assert!(!presence.advance("often", 1.0, true, true));
+        assert!(presence.advance("often", 1.0, true, true), "the stay ends");
+        assert_eq!(presence.phase, PresencePhase::Off);
     }
 
     /// `?pet=off` is its own parameter, like `?pethour` next to it.

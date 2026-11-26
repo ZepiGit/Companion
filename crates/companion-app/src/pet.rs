@@ -14,9 +14,14 @@ use crate::i18n_ctx;
 use crate::state::AppState;
 
 /// What one frame paints. Compared with the previous frame so a quiet clock
-/// writes nothing.
+/// writes nothing: the pose key and its `box-shadow` travel with the three
+/// transforms, because a walk frame changes the drawing as well as the place.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
+    /// The pose key the pixel body is drawn from (`ui/pet.js:112`).
+    pub key: &'static str,
+    /// The `box-shadow` list of `key`, built only when the pose changes.
+    pub pixels: String,
     pub sprite: String,
     pub touch: String,
     pub grass: String,
@@ -104,6 +109,72 @@ async fn after_load() -> bool {
     .is_ok()
 }
 
+/// The stride keys of `ui/pet.js:745`: the walk cycle steps through four.
+const STRIDES: [&str; 4] = ["walk0", "walk1", "walk2", "walk3"];
+/// The frame the sprite rests on when nothing moves it.
+const IDLE: &str = "idle0";
+/// One walk cell per tick: 4 px at the page's 28-90 px/s is 45-140 ms, and the
+/// step loop of `ui/pet.js:745` is ~120 ms per cell at its walking speed.
+const WALK_MS: u64 = 120;
+
+/// What one page tick reports: whether the document is hidden and whether an
+/// input or an action holds the pet (`ui/pet.js:702-703`). The stay clock and
+/// the walk read the same report, so both pause on the same states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageTick {
+    pub hidden: bool,
+    pub busy: bool,
+}
+
+impl PageTick {
+    pub fn read(raw: &str) -> Self {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
+            // A message the shell cannot read is no report: neither clock
+            // moves, so a lost answer never walks the pet away.
+            return Self {
+                hidden: true,
+                busy: false,
+            };
+        };
+        Self {
+            hidden: value
+                .get("hidden")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            busy: value
+                .get("busy")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+        }
+    }
+
+    /// Whether the pet may move: on a visible page with no input and no
+    /// running action.
+    pub fn free(&self) -> bool {
+        !self.hidden && !self.busy
+    }
+}
+
+/// The page timer both shell clocks read: one message per interval with the
+/// document's visibility and the machine's busy verdict. It registers its
+/// teardown in `window.__companionPetShell`, the list the component's `use_drop`
+/// drains, so a remount starts one timer and never a second beside it.
+fn page_timer(ms: u64) -> String {
+    format!(
+        r#"return await new Promise((resolve) => {{
+             const timer = setInterval(() => {{
+               dioxus.send(JSON.stringify({{
+                 hidden: document.hidden,
+                 busy: window.__companionPetBusy?.() === true,
+               }}));
+             }}, {ms});
+             window.__companionPetShell = window.__companionPetShell || [];
+             window.__companionPetShell.push(() => clearInterval(timer));
+             resolve(true);
+           }});"#
+    )
+}
+
 /// Waits `ms` on the page clock. `false` means the bridge is gone: the retry
 /// chain ends there instead of spinning on a page that cannot answer.
 async fn pause(ms: u64) -> bool {
@@ -114,20 +185,37 @@ async fn pause(ms: u64) -> bool {
     .is_ok()
 }
 
+/// The signals one measure pass reads and writes: what it needs, and the pose,
+/// grid, path, step, presence and painted frame it produces.
+struct MeasureCtx {
+    state: AppState,
+    reads: Rc<Cell<u32>>,
+    freq: String,
+    pose: Signal<pet::Pose>,
+    grid: Signal<pet::Grid>,
+    path: Signal<Vec<usize>>,
+    step: Signal<usize>,
+    presence: Signal<pet::Presence>,
+    painted: Signal<Frame>,
+}
+
 /// One measurement request: waits for the page's `load`, reads the page once
 /// and retries a bounded number of times. Three retries with growing gaps are
 /// enough for a page that is still settling; the cap exists because one
 /// unreadable answer used to re-arm itself over `resize` with no bound, which
 /// made a single bad pass a 4 Hz loop the page never came out of.
-async fn measure_passes(
-    state: AppState,
-    reads: Rc<Cell<u32>>,
-    freq: String,
-    mut pose: Signal<pet::Pose>,
-    mut grid: Signal<pet::Grid>,
-    presence: Signal<pet::Presence>,
-    mut painted: Signal<Frame>,
-) {
+async fn measure_passes(ctx: MeasureCtx) {
+    let MeasureCtx {
+        state,
+        reads,
+        freq,
+        mut pose,
+        mut grid,
+        mut path,
+        mut step,
+        presence,
+        mut painted,
+    } = ctx;
     const RETRY_MS: [u64; 3] = [250, 1000, 4000];
     // `#pet-root` carries `hidden` on this very rule: a layer nobody sees has
     // no grid to fill, so a pass would only cost layout.
@@ -191,7 +279,12 @@ async fn measure_passes(
             // presence clock has actually built.
             let now = *presence.peek();
             let off = pet::off_duration(&freq, now.in_target, now.vis, 0.0, now.off);
-            let reached = pose_for(&built, from, to, off);
+            // The pass hands the walk its cells: the tick of 120 ms steps
+            // along them without measuring again, and a new pass (a resize, a
+            // return from hidden) starts the walk over.
+            let (cells, reached) = walk_for(&built, from, to, off);
+            step.set(1);
+            path.set(cells);
             // The frame decides the write: an away pet paints nothing and
             // a repeated frame is no write either.
             let previous = painted.peek().clone();
@@ -199,6 +292,9 @@ async fn measure_passes(
                 pose.set(reached);
                 painted.set(next);
             }
+        } else {
+            step.set(0);
+            path.set(Vec::new());
         }
         grid.set(built);
         let reached = *pose.peek();
@@ -284,20 +380,31 @@ pub fn pose_along(path: &[usize], steps: usize, off: f64) -> pet::Pose {
     pet::pose_along(&grid, path, steps, off)
 }
 
-/// Where the pet stands after a measure pass. The walk between the ends of
-/// the biggest pocket can burn the 120 000-step cap on a tall page; the
-/// literal start would then stay, and it is a cell the titlebar blocks. The
-/// pocket's own anchor is walkable, so it is the answer then.
-pub fn pose_for(grid: &pet::Grid, from: usize, to: usize, off: f64) -> pet::Pose {
-    match pet::astar(grid, from, to) {
-        Some(path) => pet::pose_along(grid, &path, 1, off),
-        None => pet::pose_along(grid, &[from], 0, off),
-    }
+/// Where the pet stands after a measure pass and the cells its walk follows.
+/// The walk between the ends of the biggest pocket can burn the 120 000-step
+/// cap on a tall page; the literal start would then stay, and it is a cell the
+/// titlebar blocks. The pocket's own anchor is walkable, so it is the answer
+/// then. One A* run serves the pose and the 120 ms tick that steps along it.
+pub fn walk_for(grid: &pet::Grid, from: usize, to: usize, off: f64) -> (Vec<usize>, pet::Pose) {
+    let cells = pet::astar(grid, from, to).unwrap_or_else(|| vec![from]);
+    let pose = pet::pose_along(grid, &cells, 1, off);
+    (cells, pose)
 }
 
+/// The frame of one pose under the idle drawing. The walk passes the key of
+/// its stride through [`frame_keyed`].
 pub fn frame_at(pose: &pet::Pose) -> Frame {
+    frame_keyed(pose, "idle0")
+}
+
+/// The frame of one pose under `key`. The shadow is the pixel art of that key,
+/// so a changed key is a changed drawing and the DOM writes `data-k` and
+/// `box-shadow` once per pose instead of once per step.
+pub fn frame_keyed(pose: &pet::Pose, key: &'static str) -> Frame {
     let (sprite, touch, grass) = pet::transforms(*pose, None);
     Frame {
+        key,
+        pixels: pet::frame(key),
         sprite,
         touch,
         grass,
@@ -408,49 +515,54 @@ pub fn PetHost() -> Element {
     // and an away pet writes none at all.
     let painted = use_signal(|| frame_at(&pose.peek()));
     let frame = painted.read().clone();
-    // The body's pixels: one `box-shadow` list, the same string the page
-    // builds. It does not change with the pose yet, so it is built once.
-    let pixels = use_hook(|| pet::frame("idle0"));
+    // The cells the last pass walked and the step the tick stands on. The
+    // page's loop walks its plan the same way, one action at a time
+    // (`ui/pet.js:745`); here the measured pocket is the route.
+    let path = use_signal(Vec::<usize>::new);
+    let step = use_signal(|| 0usize);
     let pet_shows = presence.read().shows();
     let meals = bond.meals;
     let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
     let label_state = state.clone();
-    let flush_state = state.clone();
-    use_effect(move || {
-        let flush_state = flush_state.clone();
-        spawn(async move {
-            // The page flush is the queue, not an already-resolved promise.
-            // A meal counts only after this channel answers with the keys the
-            // store rolled back, so a failed write of another surface does not
-            // revoke the pet's own write and an optimistic mirror is no proof.
-            let mut eval = dioxus::document::eval(
-                r#"window.__companionFlushQueue = [];
-                   window.__companionFlush = () => new Promise((resolve) => {
-                     window.__companionFlushQueue.push(resolve);
-                     dioxus.send("flush");
-                   });
-                   return true;"#,
-            );
-            // The cursor makes the report per caller: a writer answers for the
-            // writes issued since the last flush, so a rollback of another
-            // surface stays with that surface and the pet's own rollback is
-            // not read as a kept write.
-            let mut cursor = flush_state.write_seq();
-            while eval.recv::<String>().await.is_ok() {
-                // The caller flushed right after its own write, which is
-                // already queued: everything up to here and not yet reported
-                // belongs to it.
-                let target = flush_state.write_seq();
-                let failed = flush_state.flush_errors_since(cursor).await;
-                cursor = target;
-                let _ = dioxus::document::eval(&format!(
-                    "const done = window.__companionFlushQueue.shift(); if (done) done({failed});",
-                    failed = serde_json::json!(failed)
-                ))
-                .await;
-            }
+    // The page's write and its flush travel on one channel. A meal counts
+    // only after this channel answers with the keys the queue rolled back, so
+    // a failed write of another surface does not revoke the pet's own write
+    // and an optimistic mirror is no proof. Two channels raced: `setItem`
+    // wrote over `__companionWrite` while `flush` asked here, so a flush could
+    // be answered before the write had reached `store_set` and a rolled-back
+    // meal counted.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let bridge_state = state.clone();
+        use_hook(move || {
+            let bridge_state = bridge_state.clone();
+            spawn(async move {
+                let mut eval = dioxus::document::eval(WEB_BRIDGE);
+                // The cursor makes the report per caller: the flush answers
+                // for the writes issued since the previous one, so a rollback
+                // of another surface stays with that surface.
+                let mut cursor = bridge_state.write_seq();
+                while let Ok(value) = eval.recv::<serde_json::Value>().await {
+                    match store_message(&value) {
+                        StoreMessage::Flush => {
+                            // Every write issued before this flush travels on
+                            // this channel too, so it is pushed by now and the
+                            // wait covers it.
+                            let target = bridge_state.write_seq();
+                            let failed = bridge_state.flush_errors_since(cursor).await;
+                            cursor = target;
+                            let _ = dioxus::document::eval(&format!(
+                                "const done = window.__companionFlushQueue.shift(); if (done) done({failed});",
+                                failed = serde_json::json!(failed)
+                            ))
+                            .await;
+                        }
+                        message => answer_store(&bridge_state, message).await,
+                    }
+                }
+            });
         });
-    });
+    }
     // A match reaches the page machine through `setMatchActive`, the call
     // `ui/main.js:5816` makes on every live snapshot. Without it a settings
     // switch during a game re-runs the machine's `applyMode()` with an unknown
@@ -547,7 +659,18 @@ pub fn PetHost() -> Element {
             }
             measuring.set(true);
             let seen = tick();
-            measure_passes(state, reads, freq, pose, grid, presence, painted).await;
+            measure_passes(MeasureCtx {
+                state,
+                reads,
+                freq,
+                pose,
+                grid,
+                path,
+                step,
+                presence,
+                painted,
+            })
+            .await;
             measuring.set(false);
             // A request that arrived during the pass is not lost: one more
             // pass through the same path, and only one, however many events
@@ -560,23 +683,18 @@ pub fn PetHost() -> Element {
     // The presence clock: one visible second per tick. A hidden document and
     // a match are no presence time, so the clock pauses there instead of
     // spending the stay behind the user's back (ui/pet.js:702 leaves the
-    // frame loop then, and :876 sends a pet in a match off).
+    // frame loop then, and :876 sends a pet in a match off). An open input or
+    // a running action spends no stay either, only budget (:703).
     let clock_state = state.clone();
     use_hook(move || {
         let mut clock = presence;
         let clock_state = clock_state.clone();
         let mut tick = measure_tick;
         spawn(async move {
-            let mut eval = dioxus::document::eval(
-                r#"return await new Promise((resolve) => {
-                     const timer = setInterval(() => dioxus.send(String(document.hidden)), 1000);
-                     window.__companionPetShell = window.__companionPetShell || [];
-                     window.__companionPetShell.push(() => clearInterval(timer));
-                     resolve(true);
-                   });"#,
-            );
+            let mut eval = dioxus::document::eval(&page_timer(1000));
             let mut in_match = false;
-            while let Ok(hidden) = eval.recv::<String>().await {
+            while let Ok(raw) = eval.recv::<String>().await {
+                let page = PageTick::read(&raw);
                 if clock_state.in_game_peek() {
                     // A match sends the pet off; its stay starts over when the
                     // match ends (ui/pet.js:876, the resume plans the entry).
@@ -587,12 +705,25 @@ pub fn PetHost() -> Element {
                     }
                     continue;
                 }
-                in_match = false;
-                if hidden == "true" {
+                if in_match {
+                    // The match ended. The page machine mirrors the flag, but
+                    // the phase it was sent off with is over: without this
+                    // push it kept `off` for the whole next stay, so the touch
+                    // target stayed hidden, `state()` reported a sprite that
+                    // paints nothing, and a feed invited the pet instead of
+                    // counting the meal (ui/pet.js:876 resumes at once).
+                    in_match = false;
+                    let now = *clock.peek();
+                    push_presence(now.shows()).await;
+                    if now.shows() {
+                        tick.set(tick() + 1);
+                    }
+                }
+                if page.hidden {
                     continue;
                 }
                 let mut now = *clock.peek();
-                let changed = now.advance(pet_freq.peek().as_str(), 1.0, true);
+                let changed = now.advance(pet_freq.peek().as_str(), 1.0, true, !page.busy);
                 // The budget is part of the state even on a quiet second: the
                 // measure pass reads it for the absence it would take.
                 clock.set(now);
@@ -603,6 +734,58 @@ pub fn PetHost() -> Element {
                 if now.shows() {
                     // Back on the page: measure again before the sprite shows.
                     tick.set(tick() + 1);
+                }
+            }
+        });
+    });
+    // The walk: one cell every 120 ms, the cadence of the page's moves
+    // (`ui/pet.js:617-631` plans them, :745 steps them). A match, an away pet,
+    // a hidden document and an open input leave it standing. The timer is in
+    // the shell's cleanup list, so a remount starts one walk beside the
+    // machine and the drop removes it.
+    let walk_state = state.clone();
+    use_hook(move || {
+        let mut pose = pose;
+        let mut painted = painted;
+        let path = path;
+        let mut step = step;
+        let grid = grid;
+        let presence = presence;
+        let walk_state = walk_state.clone();
+        spawn(async move {
+            let mut eval = dioxus::document::eval(&page_timer(WALK_MS));
+            while let Ok(raw) = eval.recv::<String>().await {
+                if !PageTick::read(&raw).free()
+                    || walk_state.in_game_peek()
+                    || !presence.peek().shows()
+                    || !*pet_on.peek()
+                {
+                    continue;
+                }
+                // The cells of the last pass, read in place: a tick copies no
+                // route, only one cell's pose.
+                let path_now = path.peek();
+                if path_now.len() < 2 {
+                    continue;
+                }
+                let next = *step.peek() + 1;
+                let mut reached = *pose.peek();
+                let key = if next < path_now.len() {
+                    step.set(next);
+                    reached = pet::pose_along(&grid.peek(), path_now.as_slice(), next, reached.off);
+                    STRIDES[next % STRIDES.len()]
+                } else {
+                    // The path is walked: the pet stands on its last cell and
+                    // the sprite settles on the idle frame once.
+                    if painted.peek().key == IDLE {
+                        continue;
+                    }
+                    IDLE
+                };
+                let next_frame = frame_keyed(&reached, key);
+                if next_frame != *painted.peek() {
+                    pose.set(reached);
+                    painted.set(next_frame);
                 }
             }
         });
@@ -679,41 +862,17 @@ pub fn PetHost() -> Element {
                 // later write would then wait for an answer nobody sends. A
                 // message with an id is answered fail-closed (the bond key was
                 // rolled back), one without cannot be addressed at all. Only a
-                // closed channel ends the loop - and it answers `undefined`,
-                // which serde reads as `null`.
+                // closed channel ends the loop - it answers `undefined`, which
+                // serde reads as `null`, and an error is the channel's
+                // `Finished`: re-polling a closed channel would spin the main
+                // thread with no answer ever coming.
                 loop {
                     let value = match eval.recv::<serde_json::Value>().await {
                         Ok(value) if !value.is_null() => value,
                         Ok(_) => break,
-                        Err(_) => continue,
+                        Err(_) => break,
                     };
-                    let (key, text, id) = match store_message(&value) {
-                        StoreMessage::Write { key, text, id } => (key, text, id),
-                        StoreMessage::Refuse { id } => {
-                            // The machine persists the bond only, so the
-                            // refused key is the bond's.
-                            let _ = dioxus::document::eval(&format!(
-                                "window.__companionPetStoreAnswer?.({id}, {failed});",
-                                id = serde_json::json!(id),
-                                failed = serde_json::json!([PrefKeys::PET_BOND_V1])
-                            ))
-                            .await;
-                            continue;
-                        }
-                        StoreMessage::Silent => continue,
-                    };
-                    // The write this answer belongs to starts at this
-                    // sequence; a rollback of another surface stays with that
-                    // surface instead of making this one count a meal.
-                    let seq = store_state.write_seq();
-                    store_state.store_set(&key, &text);
-                    let failed = store_state.flush_errors_since(seq).await;
-                    let _ = dioxus::document::eval(&format!(
-                        "window.__companionPetStoreAnswer?.({id}, {failed});",
-                        id = serde_json::json!(id),
-                        failed = serde_json::json!(failed)
-                    ))
-                    .await;
+                    answer_store(&store_state, store_message(&value)).await;
                 }
             });
         });
@@ -753,7 +912,9 @@ pub fn PetHost() -> Element {
             div {
                 id: "pet-layer",
                 "aria-hidden": "true",
-                // Above the titlebar (z-index 400). The layer itself stays
+                // Below the titlebar (`#window-titlebar` holds z-index 400,
+                // `ui/style.css:72`); the pose has to clear it, which is what
+                // the grid's hard rectangles do. The layer itself stays
                 // click-through; only the targets take the pointer.
                 style: "position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden",
                 div {
@@ -764,10 +925,12 @@ pub fn PetHost() -> Element {
                     style: "position: absolute; width: 24px; height: 14px; left: 0; top: 0; transform: {frame.sprite}",
                     // The body is one `box-shadow` of 1 px squares, the frame
                     // `ui/pet.js:120` builds. Without it the layer is an empty
-                    // box: the pet exists in the state and paints nothing.
+                    // box: the pet exists in the state and paints nothing. The
+                    // key and its art move with the walk, so a stride is
+                    // painted, not only a new place.
                     i {
-                        "data-k": "idle0",
-                        style: "position: absolute; left: 0; top: 0; width: 1px; height: 1px; display: block; box-shadow: {pixels}"
+                        "data-k": "{frame.key}",
+                        style: "position: absolute; left: 0; top: 0; width: 1px; height: 1px; display: block; box-shadow: {frame.pixels}"
                     }
                 }
                 div { id: "pet-hearts", "aria-hidden": "true" }
@@ -850,24 +1013,46 @@ pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> Stri
     machine_script(meals, first_touch, writable, NATIVE_STORE)
 }
 
-/// The web store: `AppStorage` is the bridge the Live Suite drives, and its
-/// `flush` answers with the keys write.js rolled back. An optimistic mirror is
-/// no proof that a write stayed.
+/// The web store: `AppStorage` is the read the Live Suite drives; the write
+/// travels on `WEB_BRIDGE`, the one channel that also serves
+/// `AppStorage.flush()`. `AppStorage.setItem` writes over another channel, so a
+/// flush could reach `store_set` before the write did and report `[]` for a
+/// write the queue rolled back later, which counted a meal. An optimistic
+/// mirror is no proof that a write stayed.
 const WEB_STORE: &str = r#"const store = {
   get: (key) => { try { return window.AppStorage ? window.AppStorage.getItem(key) : null; } catch { return null; } },
   persist: async (key, text) => {
-    let ui = null;
-    try { ui = window.AppStorage; } catch { ui = null; }
-    if (!ui || typeof ui.setItem !== "function") return false;
-    try { ui.setItem(key, text); } catch { return false; }
-    // Without a queue nothing can have kept the write.
-    const flush = typeof ui.flush === "function" ? ui.flush() : null;
-    if (!flush || typeof flush.then !== "function") return false;
+    // Without the bridge nothing can keep the write.
+    if (typeof window.__companionPetSet !== "function") return false;
     // A failure of another key does not revoke this one.
-    const failed = await flush.then((keys) => keys, () => null);
+    const failed = await window.__companionPetSet(key, text);
     return Array.isArray(failed) && !failed.includes(key);
   }
 };"#;
+
+/// The web bridge: one channel for the machine's writes and the page's flush.
+/// A write issued before a flush is handled before it, so the flush waits for
+/// the queue instead of answering a list it has not seen yet. The answers name
+/// the keys the queue rolled back (`__companionPetStoreAnswer`,
+/// `__companionFlushQueue`), never the page's optimistic mirror.
+#[cfg(target_arch = "wasm32")]
+const WEB_BRIDGE: &str = r#"window.__companionFlushQueue = [];
+window.__companionPetAnswers = new Map();
+window.__companionPetSeq = 0;
+window.__companionFlush = () => new Promise((resolve) => {
+  window.__companionFlushQueue.push(resolve);
+  dioxus.send("flush");
+});
+window.__companionPetSet = (key, value) => new Promise((resolve) => {
+  const id = ++window.__companionPetSeq;
+  window.__companionPetAnswers.set(id, resolve);
+  dioxus.send({ op: "set", key, value, id });
+});
+window.__companionPetStoreAnswer = (id, failed) => {
+  const done = window.__companionPetAnswers.get(id);
+  if (done) { window.__companionPetAnswers.delete(id); done(failed); }
+};
+return true;"#;
 
 /// The desk store: the shell owns the values and the queue. `store_set` writes
 /// the mirror and queues the backend write, `flush` answers with the keys it
@@ -964,7 +1149,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   }};
   let bond = read();
   let activity = "idle", input = null, mode = "static", x = 34, y = 40, op = 1, hard = 0, walkable = 0;
-  let food = [{{ id: "1", slot: 0, reserved: false, pos: {{ x: 48, y: 96 }} }}], nextFood = 2;
+  let food = [{{ id: "1", slot: 0, reserved: false }}], nextFood = 2;
   let pointer = null, suppress = 0, writing = false, wired = false;
   let spawn = 0, spawnAt = 60;
   // The visible seconds of ui/pet.js `R.active` and the two stamps its
@@ -1058,7 +1243,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     spawn += 1;
     if (spawn < spawnAt) return;
     const slot = [0, 1].find((value) => !food.some((item) => item.slot === value)) ?? 0;
-    food.push({{ id: String(nextFood++), slot, reserved: false, pos: {{ x: 48 + slot * 40, y: 96 }} }});
+    food.push({{ id: String(nextFood++), slot, reserved: false }});
     spawn = 0;
     spawnAt = 45 + Math.random() * 30;
     markGrass();
@@ -1248,6 +1433,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     intervals = 0; listeners = 0;
     window.__companionPetHook = false;
     window.LoLPet = undefined;
+    window.__companionPetBusy = undefined;
     if (window.__companionPetDestroy === destroy) window.__companionPetDestroy = undefined;
     if (window.__companionPetPresenceChanged === applyMode) window.__companionPetPresenceChanged = undefined;
   }};
@@ -1259,6 +1445,18 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   // The shell's presence clock pushes the phase; the pet reads it in
   // `present()` and hides its target when it is away.
   window.__companionPetPresenceChanged = applyMode;
+  // An open input or a running action holds the pet: the shell's stay clock
+  // and the walk pause there (`ui/pet.js:703`), and so does the page's own
+  // frame loop.
+  window.__companionPetBusy = () => Boolean(input || activity !== "idle");
+  // The tuft has one target. Its origin is the only position there is, so the
+  // state reports that instead of a page coordinate nothing paints.
+  const foodTarget = (id) => {{
+    const node = grass();
+    if (!node || node.hidden || node.dataset.foodId !== id) return null;
+    const box = node.getBoundingClientRect();
+    return box.width > 0 ? {{ x: Math.round(box.x), y: Math.round(box.y) }} : null;
+  }};
   window.LoLPet = {{
     state: () => ({{
       phase: mode === "off" || !present() ? "off" : "in", layer: "fg",
@@ -1270,7 +1468,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
       bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
       writable: bondWritable, notice: bondWritable ? (message || null) : "pet.invalidBond",
-      food: food.map(({{ id, slot, reserved, pos }}) => ({{ id, slot, reserved, pos }}))
+      food: food.map(({{ id, slot, reserved }}) => ({{ id, slot, reserved, pos: foodTarget(id) }}))
     }}),
     // ui/pet.js:1019: the flag is the whole state of a match; the mode follows
     // from `applyMode()`, so a released match returns to the stored mode.
@@ -1286,8 +1484,9 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     )
 }
 
-/// One message of the desk store bridge.
-#[cfg(not(target_arch = "wasm32"))]
+/// One message of the store bridge: the desk machine's writes, the web
+/// machine's writes (`window.__companionPetSet`, from the web bridge) and the
+/// page's `AppStorage.flush()`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StoreMessage {
     /// A queued write: the answer names the keys `flush` rolled back.
@@ -1301,14 +1500,21 @@ pub enum StoreMessage {
     /// page's promise pending, so every later write of that machine waits
     /// forever.
     Refuse { id: serde_json::Value },
+    /// The page's flush: answer with the keys the queue rolled back since the
+    /// previous one. It travels on the same channel as the writes, so a flush
+    /// that follows a write is handled after it; over two channels it could
+    /// answer `[]` before the write had even reached `store_set`.
+    Flush,
     /// No id means no writer to answer (a foreign message on the channel).
     Silent,
 }
 
 /// What one bridge message asks for. The id is read first: a malformed write
 /// still has a writer that needs its failed answer.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn store_message(value: &serde_json::Value) -> StoreMessage {
+    if value.as_str() == Some("flush") {
+        return StoreMessage::Flush;
+    }
     let id = value
         .get("id")
         .filter(|id| !serde_json::Value::is_null(id))
@@ -1329,6 +1535,30 @@ pub fn store_message(value: &serde_json::Value) -> StoreMessage {
         (_, Some(id)) => StoreMessage::Refuse { id },
         (_, None) => StoreMessage::Silent,
     }
+}
+
+/// Answers one write of the page machine: the optimistic mirror and the queue,
+/// then the keys this write rolled back. A refused message is answered
+/// fail-closed with the bond's key, the only key the machine writes.
+async fn answer_store(state: &AppState, message: StoreMessage) {
+    let (id, failed) = match message {
+        StoreMessage::Write { key, text, id } => {
+            // The write this answer belongs to starts at this sequence; a
+            // rollback of another surface stays with that surface instead of
+            // making this one count a meal.
+            let seq = state.write_seq();
+            state.store_set(&key, &text);
+            (id, state.flush_errors_since(seq).await)
+        }
+        StoreMessage::Refuse { id } => (id, vec![PrefKeys::PET_BOND_V1.to_owned()]),
+        StoreMessage::Flush | StoreMessage::Silent => return,
+    };
+    let _ = dioxus::document::eval(&format!(
+        "window.__companionPetStoreAnswer?.({id}, {failed});",
+        id = serde_json::json!(id),
+        failed = serde_json::json!(failed)
+    ))
+    .await;
 }
 
 #[cfg(test)]
@@ -1409,7 +1639,8 @@ mod tests {
             pet::astar(&grid, from, to).is_none(),
             "the walk burns the step cap"
         );
-        let reached = pose_for(&grid, from, to, 6.0);
+        let (cells, reached) = walk_for(&grid, from, to, 6.0);
+        assert_eq!(cells, vec![from], "no path: the pocket's anchor stands");
         assert_ne!((reached.x, reached.y), (34.0, 40.0), "not the start pose");
         assert!(
             reached.y - 14.0 >= 44.0,
@@ -1442,6 +1673,8 @@ mod tests {
     #[test]
     fn an_unchanged_frame_writes_nothing() {
         let frame = Frame {
+            key: IDLE,
+            pixels: "1px 1px 0 0 #0b0b0b".into(),
             sprite: "translate(1.0px, 2.0px)".into(),
             touch: "translate(1.0px, 2.0px)".into(),
             grass: "translate(8.0px, 4.0px)".into(),
@@ -1452,6 +1685,51 @@ mod tests {
             ..frame.clone()
         };
         assert_eq!(frame_writes(&frame, &moved), Some("sprite"));
+        // A stride at the same place is still a new frame: the drawing
+        // changed, so `data-k` and its shadow are owed. The shell compares the
+        // whole frame, not only the three transforms `frame_writes` names.
+        let stride = Frame {
+            key: "walk1",
+            pixels: "2px 1px 0 0 #0b0b0b".into(),
+            ..frame.clone()
+        };
+        assert_ne!(stride, frame);
+    }
+
+    /// A walk frame carries the stride's key and its own pixel art, so the
+    /// sprite is painted per pose and not only moved. The idle frame is the
+    /// rest the walk falls back to.
+    #[test]
+    fn a_walk_frame_paints_its_stride() {
+        let pose = pet::Pose {
+            x: 40.0,
+            y: 60.0,
+            off: 6.0,
+        };
+        let idle = frame_at(&pose);
+        assert_eq!(idle.key, IDLE);
+        assert_eq!(idle.pixels, pet::frame(IDLE));
+        let mut keys = Vec::new();
+        for key in STRIDES {
+            let stride = frame_keyed(&pose, key);
+            assert_eq!(stride.key, key);
+            assert_eq!(stride.pixels, pet::frame(key));
+            assert_ne!(stride.pixels, idle.pixels, "{key} paints its own legs");
+            // The place is the same: only the drawing moved.
+            assert_eq!(stride.sprite, idle.sprite);
+            keys.push(stride.key);
+        }
+        assert_eq!(keys, STRIDES.to_vec(), "the cycle keeps its order");
+        // A step along the path moves the transforms as well.
+        let grid = pet::Grid::build(200.0, 80.0, &[]);
+        let cells: Vec<usize> = (0..40).map(|row| (row + 2) * grid.gw + 1 + row).collect();
+        let first = pet::pose_along(&grid, &cells, 1, 6.0);
+        let later = pet::pose_along(&grid, &cells, 8, 6.0);
+        assert_ne!(
+            frame_keyed(&first, STRIDES[1]).sprite,
+            frame_keyed(&later, STRIDES[0]).sprite,
+            "a stepped cell writes a new transform"
+        );
     }
 
     /// The presence decides whether a frame is owed at all: a present pet
@@ -1471,7 +1749,7 @@ mod tests {
             None,
             "a repeated frame is no write"
         );
-        assert!(presence.advance("often", 1.0, true));
+        assert!(presence.advance("often", 1.0, true, true));
         assert!(!presence.shows());
         let moved = pet::Pose {
             x: 120.0,
@@ -1485,7 +1763,7 @@ mod tests {
         );
         // One hidden second later it is still away; the absence is spent by
         // visible time only.
-        assert!(!presence.advance("often", 1.0, false));
+        assert!(!presence.advance("often", 1.0, false, true));
         assert!(!presence.shows());
     }
 
@@ -1509,8 +1787,71 @@ mod tests {
             "passes",
             "intervals",
             "listeners",
+            "window.__companionPetBusy",
+            "foodTarget",
         ] {
             assert!(script.contains(field), "{field} missing from {script}");
+        }
+    }
+
+    /// The page reports its own hold: an open input or a running action is the
+    /// `busy` of the shell's clocks, and a tuft's `pos` is the target's origin
+    /// instead of a page coordinate nothing paints.
+    #[test]
+    fn the_hook_reports_the_target_of_the_tuft_and_the_hold() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains(
+                "window.__companionPetBusy = () => Boolean(input || activity !== \"idle\")"
+            ),
+            "{script}"
+        );
+        assert!(
+            script.contains("node.dataset.foodId !== id"),
+            "the tuft is reported from the target that shows it: {script}"
+        );
+        assert!(
+            script.contains("pos: foodTarget(id)"),
+            "the state reports the drawn origin: {script}"
+        );
+        assert!(
+            !script.contains("pos: { x: 48"),
+            "a page coordinate with no target behind it is no report: {script}"
+        );
+    }
+
+    /// One page tick parses its report; a broken message is the quiet default,
+    /// so a lost answer never moves the pet.
+    #[test]
+    fn a_page_tick_reads_its_report() {
+        let busy = PageTick::read(r#"{"hidden":false,"busy":true}"#);
+        assert_eq!(
+            busy,
+            PageTick {
+                hidden: false,
+                busy: true
+            }
+        );
+        assert!(!busy.free(), "an open input or action holds the pet");
+        assert!(PageTick::read(r#"{"hidden":true}"#).hidden);
+        assert!(
+            !PageTick::read("nonsense").free(),
+            "a message the shell cannot read moves nothing"
+        );
+        assert!(PageTick::read(r#"{"hidden":false,"busy":false}"#).free());
+        // Both shell clocks report the same two fields.
+        for ms in [WALK_MS, 1000] {
+            let timer = page_timer(ms);
+            assert!(
+                timer.contains("window.__companionPetBusy?.() === true"),
+                "{timer}"
+            );
+            assert!(timer.contains("document.hidden"), "{timer}");
+            assert!(
+                timer.contains("window.__companionPetShell.push(() => clearInterval(timer))"),
+                "the teardown is in the shell's cleanup list: {timer}"
+            );
+            assert!(timer.contains(&format!("}}, {ms});")), "{timer}");
         }
     }
 
@@ -1647,6 +1988,12 @@ mod tests {
             StoreMessage::Silent,
             "a null id names no writer"
         );
+        assert_eq!(
+            store_message(&json!("flush")),
+            StoreMessage::Flush,
+            "the page's flush travels on the same channel as its writes"
+        );
+        assert_eq!(store_message(&json!(true)), StoreMessage::Silent);
     }
 
     fn bond(meals: u32) -> pet::Bond {
@@ -1804,6 +2151,18 @@ mod tests {
         assert!(
             !script.contains("AppStorage.getItem(KEY) !=="),
             "the optimistic mirror is no proof: {script}"
+        );
+        // The write travels on the channel that also serves the flush. Over
+        // `AppStorage.setItem` it went through `__companionWrite`, and a flush
+        // on the other channel could answer before the write had reached the
+        // queue.
+        assert!(
+            script.contains("window.__companionPetSet(key, text)"),
+            "{script}"
+        );
+        assert!(
+            !script.contains("ui.setItem(key, text)"),
+            "the page's own mirror is no channel for the queue answer: {script}"
         );
     }
 
