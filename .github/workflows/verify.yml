@@ -16,10 +16,10 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    # The workspace pulls tauri, egui and dioxus; a cold run compiles them all
-    # and the 30 minutes of the ticket-04 setup cut the `Test Rust` step off in
-    # the middle (run 45877901297). The cache makes the next runs shorter.
-    timeout-minutes: 60
+    # The workspace pulls tauri, egui and dioxus and the job runs npm, check,
+    # clippy and the whole test suite; 30 then 60 minutes were not enough (runs
+    # 45877901297, 45889525678, 45897886003). The cache makes later runs shorter.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -62,13 +62,16 @@ jobs:
       # After the toolchain install: the cache key includes the active rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Gate the platform-neutral crates
-        # rust-lld instead of binutils: `ld` dies with SIGBUS while linking the
-        # egui/wgpu test binaries on this runner (runs 45877901297 and
-        # 45889525678), serialising the jobs did not help. The local gate keeps
-        # the host linker.
+        # `ld` dies with SIGBUS while linking the egui/wgpu test binaries (runs
+        # 45877901297, 45889525678, 45897886003) — the classic sign of the
+        # linker running out of room on its output mapping. Without debug info
+        # the objects shrink by an order of magnitude; `-fuse-ld=lld` did not
+        # take effect on this image, so the profile is the lever. The local gate
+        # keeps its own debug info.
         env:
           CARGO_BUILD_JOBS: "1"
-          RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: scripts/gates.sh rust
 
   # Ticket 04: release-build both Windows executables and run the self-tests
