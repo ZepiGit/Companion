@@ -13,7 +13,7 @@ async function expectStableScreenshot(page, name) {
 }
 
 test("main preview boots without Tauri and exposes navigation", async ({ page }) => {
-  await page.goto("/?preview=disconnected");
+  await page.goto("/?preview=disconnected&pet=off");
   await expect(page.locator("#dev-preview-badge")).toContainText("DEV PREVIEW");
   await expect(page.locator("#tabs-nav")).toBeVisible();
   await expect(page.locator("#badge-lcu")).not.toHaveClass(/on/);
@@ -266,7 +266,7 @@ test("browse champion and mode remain separate from the authoritative live pick"
 
 test("champion-select fixtures render Ahri and Jinx recommendations", async ({ page }) => {
   for (const [scenario, champion] of [["champ-select-ahri", "Ahri"], ["champ-select-jinx", "Jinx"]]) {
-    await page.goto(`/?preview=${scenario}`);
+    await page.goto(`/?preview=${scenario}&pet=off`);
     await expect(page.locator("#champ")).toHaveText(champion);
     await expect(page.locator("#live-rec")).toBeVisible();
     await expect(page.locator("#live-rec-meta")).toContainText(champion);
