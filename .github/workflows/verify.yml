@@ -112,11 +112,39 @@ jobs:
       # The built binary is companion-app.exe; lol-companion.exe is a later rename.
       - name: Shell smoke
         run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke
-      # Ticket 09 answer also names a CDP smoke via --remote-debugging-port.
-      # No CDP client ships with this ticket, so the port flag is exercised only
-      # as a launch argument: the process must still exit 0 under --smoke.
+      # Ticket 09: the port flag alone must still exit 0 under --smoke.
+      # Ticket 62 reads the same port with Playwright, in the step below.
       - name: Shell smoke with the debugging port
         run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke --remote-debugging-port=9222
+      # Ticket 62: the same port, read by Playwright over CDP while the window
+      # is up. --smoke still ends the process; the spec only checks the page.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright
+        run: npx playwright install chromium
+      - name: Stage the titlebar asset next to the exe
+        # Dioxus serves /assets/ from the directory beside the executable
+        # (dioxus-asset-resolver native.rs). The titlebar and the boot image
+        # both request assets/brand-mark.svg.
+        run: |
+          New-Item -ItemType Directory -Force -Path "target\x86_64-pc-windows-msvc\release\assets" | Out-Null
+          Copy-Item "ui\assets\brand-mark.svg" "target\x86_64-pc-windows-msvc\release\assets\brand-mark.svg"
+      - name: Desktop CDP smoke
+        run: |
+          $env:NATIVE_CDP_URL = "http://127.0.0.1:9222"
+          $proc = Start-Process -FilePath "target\x86_64-pc-windows-msvc\release\companion-app.exe" -ArgumentList "--smoke","--remote-debugging-port=9222" -PassThru
+          $up = $false
+          foreach ($try in 1..60) {
+            if (Get-NetTCPConnection -LocalPort 9222 -ErrorAction SilentlyContinue) { $up = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $up) { throw "WebView2 did not open port 9222" }
+          npx playwright test --project=native-smoke --retries=0 --workers=1
+          if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload the Windows executables
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -12,6 +12,7 @@ use companion_core::prefs::keys as PrefKeys;
 use companion_core::settings_model::{
     about_build_label, region_or_default, BusyGate, ConfigStatus, LANGUAGES, REGIONS,
 };
+use companion_ipc::backend::Backend;
 
 use super::backup::{self, BackupCard};
 use super::game_config::{run_action, ConfigAction, ConfigSurface};
@@ -60,7 +61,16 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The CI build number, when the build set one.
 pub const BUILD_NUMBER: Option<&str> = option_env!("LOLCOMPANION_BUILD_NUMBER");
 
+/// The anchor's `href`, byte for byte the markup of `ui/index.html:803` that
+/// `tests/settings_ssr.rs` pins. The repository was renamed after that link
+/// was written, and GitHub redirects the old name to the new one.
 const REPOSITORY_URL: &str = "https://github.com/ZepiGit/LoLCompanion";
+
+/// What the click opens. `open_release` only accepts URLs of the canonical
+/// repository (`crates/companion-backend/src/updates.rs` `valid_release_url`,
+/// which needs the trailing slash), and GitHub redirects the anchor's old
+/// name, so both land on the same repository.
+pub const CANONICAL_REPOSITORY_URL: &str = "https://github.com/ZepiGit/Companion/";
 
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
@@ -181,6 +191,26 @@ fn LanguageCard(hidden: bool) -> Element {
     }
 }
 
+/// What the switch stores after the click. Windows asks the registry and
+/// keeps the previous value when that write fails. The web build has no
+/// registry, so the click is the stored value.
+fn kept_autostart(previous: Option<&str>, enabled: bool) -> &'static str {
+    #[cfg(windows)]
+    {
+        let stored = crate::desktop::host::apply_autostart(enabled).is_ok();
+        crate::desktop::stored_after_click(previous, stored, enabled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = previous;
+        if enabled {
+            "1"
+        } else {
+            "0"
+        }
+    }
+}
+
 /// The two desktop-shell switches: minimize to the tray and start with
 /// Windows. Both are stored (`minimizeTray_v1`, `autoStart_v1`, default off);
 /// the desktop shell reads them. The start switch is disabled where there is
@@ -210,7 +240,16 @@ pub fn StartupCard(hidden: bool, autostart_available: bool) -> Element {
                     checked: auto_on,
                     disabled: !autostart_available,
                     onchange: move |event| {
-                        state.store_set(PrefKeys::AUTO_START_V1, if event.checked() { "1" } else { "0" });
+                        let enabled = event.checked();
+                        let previous = state
+                            .prefs()
+                            .read()
+                            .get(PrefKeys::AUTO_START_V1)
+                            .map(str::to_owned);
+                        // The registry write is the click, not a later boot.
+                        // A failed write must not leave the switch looking saved.
+                        let value = kept_autostart(previous.as_deref(), enabled);
+                        state.store_set(PrefKeys::AUTO_START_V1, value);
                     },
                 }
                 span { "data-i18n": "settings.autoStart", {text(lang, "settings.autoStart").as_ref()} }
@@ -348,7 +387,27 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                     span { id: "about-build", " · {label}" }
                 }
                 br {}
-                a { href: REPOSITORY_URL, target: "_blank", rel: "noreferrer", "GitHub Repository" }
+                // The href is the markup of `ui/index.html:803`. The click
+                // goes through `open_release` with the canonical repository:
+                // Dioxus would open the old name itself, and `open_release`
+                // is the shell's one browser path.
+                a {
+                    id: "about-repository",
+                    href: REPOSITORY_URL,
+                    target: "_blank",
+                    rel: "noreferrer",
+                    onclick: move |event| {
+                        event.prevent_default();
+                        let opener = state.clone();
+                        spawn(async move {
+                            let _ = opener.backend().invoke(
+                                companion_ipc::CommandName::OpenRelease,
+                                serde_json::json!({ "url": CANONICAL_REPOSITORY_URL }),
+                            ).await;
+                        });
+                    },
+                    "GitHub Repository"
+                }
             }
         }
     }

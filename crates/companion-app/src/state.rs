@@ -32,8 +32,10 @@ use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
 
 #[cfg(target_arch = "wasm32")]
 pub type AppBackend = crate::backend_web::WebMockBackend;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(windows)))]
 pub type AppBackend = crate::backend_web::StubBackend;
+#[cfg(windows)]
+pub type AppBackend = crate::desktop::backend::DesktopBackend;
 
 /// One window identity for the storage mirror: the main window, as storage.js
 /// boots with `data-entry="main"` in ui/index.html.
