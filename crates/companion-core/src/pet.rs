@@ -1322,6 +1322,22 @@ impl Presence {
         }
     }
 
+    /// The pet an offered tuft invites back (`ui/pet.js:719`). The offer ends
+    /// the absence; it does not start a new cycle, so the visible and away
+    /// seconds the frequency reads keep the share they already have, exactly
+    /// as the timed return of [`Presence::advance`]. Only the stay starts
+    /// over: a resumed `elapsed` of a spent stay would send the invited pet
+    /// off on its next tick.
+    pub fn resuming(self, in_target: f64) -> Self {
+        Self {
+            phase: PresencePhase::In,
+            in_target,
+            elapsed: 0.0,
+            away: 0.0,
+            ..self
+        }
+    }
+
     /// Whether the page paints the pet right now.
     pub fn shows(&self) -> bool {
         self.phase == PresencePhase::In
@@ -1888,6 +1904,42 @@ mod tests {
         assert_eq!(often.elapsed, 0.0, "the next stay starts from zero");
         assert_eq!(rare.phase, PresencePhase::Off, "a rare pet stays away");
         assert!(!rare.shows());
+    }
+
+    /// An offered tuft invites an away pet back (`ui/pet.js:719`). The offer
+    /// ends the absence the way the clock's own return does: the visible and
+    /// away seconds keep their share, so the next absence is read from the
+    /// budget the pet already built, not from a cycle that starts at zero.
+    #[test]
+    fn an_invited_pet_keeps_the_budget_of_its_stay() {
+        let mut away = Presence::entering(45.0);
+        for _ in 0..45 {
+            away.advance("often", 1.0, true, true);
+        }
+        assert_eq!(away.phase, PresencePhase::Off);
+        let spent = away.off;
+        assert!(away.away > 0.0, "the absence is still running");
+        let invited = away.resuming(45.0);
+        assert!(invited.shows(), "the offer walks the pet back in");
+        assert_eq!(invited.vis, away.vis, "the visible share stays");
+        assert_eq!(invited.off, spent, "the absence keeps its charge");
+        assert_eq!(invited.away, 0.0, "no absence is left to run");
+        assert_eq!(invited.elapsed, 0.0, "the resumed stay starts over");
+        // The stay runs again and its exit is read from the kept budget: a
+        // fresh cycle would take a longer absence for the same visible time.
+        let mut resumed = invited;
+        for _ in 0..44 {
+            assert!(!resumed.advance("often", 1.0, true, true));
+        }
+        assert!(resumed.advance("often", 1.0, true, true), "the stay ends");
+        assert_eq!(resumed.phase, PresencePhase::Off);
+        let kept = off_duration("often", 45.0, resumed.vis, 0.0, invited.off);
+        assert_eq!(resumed.away, kept, "the budget decides the absence");
+        assert_ne!(
+            resumed.away,
+            off_duration("often", 45.0, 45.0, 0.0, 0.0),
+            "a restarted cycle would have spent no absence yet"
+        );
     }
 
     /// A hidden document is no presence and no absence: the clock pauses

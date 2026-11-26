@@ -380,18 +380,32 @@ async fn measure_passes(ctx: MeasureCtx) {
             route_start.set(true);
             placed.set(true);
             // The frame decides the write: an away pet paints nothing and
-            // a repeated frame is no write either.
+            // a repeated frame is no write either. A covered pet needs the
+            // write even when the pose repeats: the trap hid the sprite, and
+            // only an installed frame may lift that cover.
+            let lifting = *covered.peek();
             let previous = painted.peek().clone();
-            if let Some(next) = presence_frame(&now, Some(&previous), &reached) {
+            let install =
+                presence_frame(&now, if lifting { None } else { Some(&previous) }, &reached);
+            let installed = install.is_some();
+            if let Some(next) = install {
                 pose.set(reached);
                 painted.set(next);
+                // The count a page can wait on: `passes` bumps when a pass
+                // starts, so only this one proves that a pose reached the
+                // page (`LoLPet.state().posed`).
+                let _ = dioxus::document::eval(
+                    "window.__companionPetPosed = (window.__companionPetPosed || 0) + 1;",
+                )
+                .await;
             }
             // A cover that trapped the old place is lifted only now: the pass
             // installed a pose on a free cell, so the sprite has something to
-            // show. Clearing it above exposed the stale pose of the trap — and
-            // the trap drops `placed`, so the next pass skips the standing
-            // check and would have kept the old, covered pose on the page.
-            if *covered.peek() {
+            // show. Lifting it on the pocket alone exposed the stale pose of
+            // the trap — a pass during an absence paints nothing yet still
+            // finds a pocket, and the clock's return then showed the old,
+            // covered frame until the next pass.
+            if installed && *covered.peek() {
                 covered.set(false);
                 push_covered(false).await;
             }
@@ -578,7 +592,11 @@ async fn answer_invite(mut presence: Signal<pet::Presence>, mut tick: Signal<u32
     if presence.peek().shows() {
         return;
     }
-    presence.set(pet::Presence::entering(IN_TARGET));
+    // The offer ends the absence instead of starting the cycle over: the
+    // visible and away seconds keep their share, like the clock's own return
+    // (`Presence::advance`), so inviting the pet costs it no budget.
+    let resumed = *presence.peek();
+    presence.set(resumed.resuming(IN_TARGET));
     push_presence(true).await;
     tick.set(tick() + 1);
 }
@@ -1599,7 +1617,11 @@ fn machine_script(
     invite();
   }};
   const commit = async () => {{
-    if (!input || mode === "off") return;
+    // One drop, one write: the acknowledgement is pending while a duplicate
+    // `pointerup`, a lost capture and a `click` behind the drop can still
+    // arrive, and `activity` is the page's own `R.action` guard — none of
+    // them may issue a second `petBond_v1`.
+    if (!input || mode === "off" || activity === "feeding") return;
     if (!bondWritable) {{ cancel(); return; }}
     // An away pet cannot eat: the offer invites it back instead.
     if (!present()) {{ invite(); cancel(); return; }}
@@ -1822,6 +1844,10 @@ fn machine_script(
       op: mode === "off" || !shown() ? 0 : op,
       hard: window.__companionPetPose?.hard ?? hard, walkable: window.__companionPetPose?.walkable ?? walkable,
       passes: window.__companionPetPasses ?? 0,
+      // A pass bumps `passes` when it starts; only a pass that installed a
+      // pose bumps `posed`, so a page can wait for a placement instead of a
+      // request.
+      posed: window.__companionPetPosed ?? 0,
       intervals, listeners,
       bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
@@ -2097,6 +2123,29 @@ mod tests {
         assert!(presence_frame(&presence, Some(&painted), &pose).is_none());
     }
 
+    /// A covered pet keeps its cover until a pass installed a frame: the
+    /// frame of a pose already on the page is still owed then, because the
+    /// trap hid the sprite and a repeated frame would leave it hidden.
+    #[test]
+    fn a_covered_pass_installs_the_frame_it_owes() {
+        let pose = pet::Pose {
+            x: 40.0,
+            y: 60.0,
+            off: 0.0,
+        };
+        let presence = pet::Presence::entering(45.0);
+        let painted = presence_frame(&presence, None, &pose).expect("a present pet paints");
+        assert!(
+            presence_frame(&presence, Some(&painted), &pose).is_none(),
+            "the same frame is no write"
+        );
+        assert_eq!(
+            presence_frame(&presence, None, &pose),
+            Some(painted),
+            "a covered pet forces the write"
+        );
+    }
+
     /// A walk frame carries the stride's key and its own pixel art, so the
     /// sprite is painted per pose and not only moved. The idle frame is the
     /// rest the walk falls back to.
@@ -2186,6 +2235,7 @@ mod tests {
             "writable",
             "pet.invalidBond",
             "passes",
+            "posed",
             "intervals",
             "listeners",
             "window.__companionPetBusy",
