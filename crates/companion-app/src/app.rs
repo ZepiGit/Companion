@@ -25,7 +25,10 @@ use crate::topbar::Topbar;
 /// which is why they live here instead of `ui/*.css`. Public so the SSR oracle
 /// can pin every declaration of the rule against the rendered output.
 pub const WRAPPER_CSS: &str =
-    "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
+    "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; } \
+     #pet-root, #pet-settings-card { position: absolute; inset: auto; } \
+     #pet-settings-card { pointer-events: none; } \
+     #pet-settings-card input, #pet-settings-card button, #pet-settings-card label { pointer-events: auto; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
 /// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, the draft board, then the loading view, jungle tracker and overlay cards sheets)
@@ -218,6 +221,7 @@ pub fn AppWithState(state: SharedState) -> Element {
             crate::profile::lightbox::Lightbox {}
 
             crate::onboarding::Onboarding {}
+            crate::pet::PetHost {}
         }
     }
 }

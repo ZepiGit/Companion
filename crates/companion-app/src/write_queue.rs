@@ -45,7 +45,15 @@ struct QueuedWrite {
     command: CommandName,
     args: Value,
     ticket: WriteTicket,
+    /// The write's place in the queue's issue order, recorded with a failure
+    /// so a flusher can be told its own writes apart (`take_failures_since`).
+    position: u64,
 }
+
+/// How many failures the queue remembers for a flusher that never read them.
+/// Failures are rare (a healthy store has none), but a page that flushes once
+/// and a backend that keeps refusing must not grow the record without bound.
+const FAILURE_LOG_CAP: usize = 64;
 
 struct Inner {
     waiting: VecDeque<QueuedWrite>,
@@ -57,6 +65,10 @@ struct Inner {
     /// abandoned: the two counters `settled()` compares.
     issued: u64,
     settled: u64,
+    /// The failed writes by issue position and key, in failure order. A
+    /// flusher takes the entries from its own position on, so one surface's
+    /// rollback never travels in another surface's answer.
+    failures: Vec<(u64, String)>,
     /// The tasks that wait for a write to settle.
     waiters: Vec<Waker>,
     send: SendWrite,
@@ -78,6 +90,7 @@ impl WriteQueue {
                 draining: false,
                 issued: 0,
                 settled: 0,
+                failures: Vec::new(),
                 waiters: Vec::new(),
                 send,
                 settle,
@@ -91,11 +104,13 @@ impl WriteQueue {
     pub fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
         let guard = {
             let mut inner = self.inner.borrow_mut();
+            let position = inner.issued;
             inner.issued += 1;
             inner.waiting.push_back(QueuedWrite {
                 command,
                 args,
                 ticket,
+                position,
             });
             if std::mem::replace(&mut inner.draining, true) {
                 return;
@@ -110,6 +125,30 @@ impl WriteQueue {
         };
         let spawn = self.inner.borrow().spawn.clone();
         spawn(Box::pin(drain(guard)));
+    }
+
+    /// The issue position the next write will get. A flusher takes it before
+    /// its own write and asks [`Self::take_failures_since`] for the report.
+    pub fn issued(&self) -> u64 {
+        self.inner.borrow().issued
+    }
+
+    /// The keys of the writes from `position` on that failed, in failure
+    /// order, removed from the record. The caller's own position is the one it
+    /// read before its write, so a rollback of a write issued earlier belongs
+    /// to the surface that issued it.
+    pub fn take_failures_since(&self, position: u64) -> Vec<String> {
+        let mut inner = self.inner.borrow_mut();
+        let mut failed = Vec::new();
+        inner.failures.retain(|(at, key)| {
+            if *at < position {
+                true
+            } else {
+                failed.push(key.clone());
+                false
+            }
+        });
+        failed
     }
 
     /// `AppStorage.flush()`: resolves once every write pushed before the call
@@ -128,6 +167,16 @@ impl WriteQueue {
             Poll::Pending
         })
     }
+}
+
+/// Remembers a failed write under its issue position, capped so a record no
+/// flusher read cannot grow without bound.
+fn record_failure(inner: &Rc<RefCell<Inner>>, position: u64, key: &str) {
+    let mut inner = inner.borrow_mut();
+    if inner.failures.len() >= FAILURE_LOG_CAP {
+        inner.failures.remove(0);
+    }
+    inner.failures.push((position, key.to_owned()));
 }
 
 /// One more write is settled: wake the tasks that wait for the count.
@@ -161,8 +210,9 @@ const ABANDONED: &str = "the write was abandoned before the host answered";
 /// goes on, as storage.js does with `writeQueue = run.catch(() => {})`.
 struct DrainGuard {
     inner: Rc<RefCell<Inner>>,
-    /// The write taken from the queue whose settlement has not begun.
-    taken: Option<(WriteTicket, CommandName)>,
+    /// The write taken from the queue whose settlement has not begun, with its
+    /// issue position for the failure record.
+    taken: Option<(WriteTicket, CommandName, u64)>,
 }
 
 impl DrainGuard {
@@ -177,13 +227,14 @@ impl DrainGuard {
 
 impl Drop for DrainGuard {
     fn drop(&mut self) {
-        if let Some((ticket, command)) = self.taken.take() {
+        if let Some((ticket, command, position)) = self.taken.take() {
             let settle = self.inner.borrow().settle.clone();
             // This runs while unwinding as well, where a second panic would
             // abort the process.
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 settle(&ticket, command, Err(ABANDONED.to_owned()));
             }));
+            record_failure(&self.inner, position, ticket.key());
             note_settled(&self.inner);
         }
         // Last, so that a push made by the settlement above only queues: it
@@ -231,14 +282,19 @@ async fn drain(mut guard: DrainGuard) {
     // The queue is empty when this returns, and the guard clears the flag in
     // that same synchronous step.
     while let Some((write, send, settle)) = guard.next_write() {
-        guard.taken = Some((write.ticket, write.command));
+        let key = write.ticket.key().to_owned();
+        guard.taken = Some((write.ticket, write.command, write.position));
         let outcome = send_isolated(&send, write.command, write.args).await;
+        let failed = outcome.is_err();
         // Taken out before the settlement runs: a panic in it must not make
         // the guard settle the same write a second time.
-        if let Some((ticket, command)) = guard.taken.take() {
+        if let Some((ticket, command, position)) = guard.taken.take() {
             // The panic hook has reported it already; the next write must
             // not wait for it.
             let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
+            if failed {
+                record_failure(&guard.inner, position, &key);
+            }
             note_settled(&guard.inner);
         }
     }

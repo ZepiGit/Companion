@@ -76,6 +76,9 @@
     ],
     "next/overlay.spec.js": "all",
     "next/draft.spec.js": "all",
-    "next/live.spec.js": "all"
+    "next/live.spec.js": "all",
+    "pet-bond.spec.js": "all",
+    "next/pet-bond-store.spec.js": "all",
+    "next/pet-measure.spec.js": "all"
   }
 }

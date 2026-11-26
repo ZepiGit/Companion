@@ -236,13 +236,41 @@ impl AppState {
     /// surface that failed meanwhile makes this flush fail too, as in
     /// ui/storage.js.
     pub async fn flush(&self) -> Result<(), String> {
-        self.writes.settled().await;
-        let mut prefs = self.prefs;
-        if prefs.write().take_write_errors().is_empty() {
+        if self.flush_errors().await.is_empty() {
             Ok(())
         } else {
             Err(companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned())
         }
+    }
+
+    /// The same flush with the keys the store rolled back. A surface that
+    /// wrote one key needs the list: a failure of another surface's key must
+    /// not revoke its own write, and a rollback of its own key must.
+    pub async fn flush_errors(&self) -> Vec<String> {
+        self.writes.settled().await;
+        let failed;
+        {
+            let mut prefs = self.prefs;
+            failed = prefs.write().take_write_errors();
+        }
+        failed
+    }
+
+    /// The issue position the next storage write will get. A surface takes it
+    /// right before its own write and hands it to [`Self::flush_errors_since`],
+    /// so the answer names only the writes it issued.
+    pub fn write_seq(&self) -> u64 {
+        self.writes.issued()
+    }
+
+    /// The flush of one writer: waits until the writes issued so far were
+    /// answered, then reports the keys of those from `seq` on that rolled
+    /// back. `seq` is the [`Self::write_seq`] read before the writer's own
+    /// write, so a failure of a surface that wrote earlier stays with that
+    /// surface instead of turning this writer's kept write into a rollback.
+    pub async fn flush_errors_since(&self, seq: u64) -> Vec<String> {
+        self.writes.settled().await;
+        self.writes.take_failures_since(seq)
     }
 
     /// The item ids of the latest in-game snapshot (`ownedIds`).
@@ -960,6 +988,54 @@ mod tests {
                 async move { state.flush().await }
             });
             assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
+        });
+    }
+
+    /// Two flushers, one failed key: the pet's rollback reaches the pet and not
+    /// the surface that started its flush later. The global
+    /// `take_write_errors` handed the one failure to whichever flush ran first,
+    /// so a pet that got an empty answer counted a meal of a refused write.
+    #[test]
+    fn a_flush_reports_only_the_writes_its_own_caller_issued() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            // The pet takes its position right before its own write.
+            let pet = state.write_seq();
+            state.store_set(PrefKeys::PET_BOND_V1, "{\"mealsAccepted\":1}");
+            host.settle();
+            // The other surface starts after the pet's write is queued.
+            let other = state.write_seq();
+            state.store_set(PrefKeys::MODE_V1, "aram");
+            host.settle();
+            host.answer(0, Err("refused".to_owned()));
+            host.answer(1, Ok(Value::Null));
+
+            let mut cx = Context::from_waker(Waker::noop());
+            let mut later: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_errors_since(other).await }
+            });
+            assert_eq!(
+                later.as_mut().poll(&mut cx),
+                Poll::Ready(Vec::new()),
+                "a failure of a write issued earlier is not this caller's"
+            );
+            let mut mine: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_errors_since(pet).await }
+            });
+            assert_eq!(
+                mine.as_mut().poll(&mut cx),
+                Poll::Ready(vec![PrefKeys::PET_BOND_V1.to_owned()]),
+                "the pet hears about its own rollback"
+            );
+            // Both reports were handed over: nothing is left to report twice.
+            let mut again: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_errors_since(pet).await }
+            });
+            assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
         });
     }
 
