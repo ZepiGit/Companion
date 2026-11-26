@@ -27,19 +27,6 @@ pub struct Frame {
     pub grass: String,
 }
 
-/// The write a frame owes. `None` when every transform is the one already there.
-pub fn frame_writes(previous: &Frame, next: &Frame) -> Option<&'static str> {
-    if previous == next {
-        None
-    } else if previous.sprite != next.sprite {
-        Some("sprite")
-    } else if previous.touch != next.touch {
-        Some("touch")
-    } else {
-        Some("grass")
-    }
-}
-
 /// One rectangle the page reported. `pet` marks the pet's own full-window
 /// layers: they are never content, and the coverage rule below drops only
 /// those. A card that starts at the origin is content and stays in the grid.
@@ -114,16 +101,25 @@ const STRIDES: [&str; 4] = ["walk0", "walk1", "walk2", "walk3"];
 /// The frame the sprite rests on when nothing moves it.
 const IDLE: &str = "idle0";
 /// One walk cell per tick: 4 px at the page's 28-90 px/s is 45-140 ms, and the
-/// step loop of `ui/pet.js:745` is ~120 ms per cell at its walking speed.
+/// step loop of `ui/pet.js:745` is ~120 ms per cell at its walking speed. The
+/// idle loop counts the same tick, so its steps are 0.12 s wide.
 const WALK_MS: u64 = 120;
+/// The seconds one tick stands for.
+const TICK_S: f64 = WALK_MS as f64 / 1000.0;
+/// How far a newly covering control may send the pet: `nearestWalkable(s.x,
+/// s.y, 40)` of `ui/pet.js:614`.
+const ESCAPE_PX: f64 = 40.0;
 
-/// What one page tick reports: whether the document is hidden and whether an
-/// input or an action holds the pet (`ui/pet.js:702-703`). The stay clock and
-/// the walk read the same report, so both pause on the same states.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What one page tick reports: whether the document is hidden, whether an
+/// input or an action holds the pet (`ui/pet.js:702-703`), and the page's own
+/// draw. The stay clock and the walk read the same report, so both pause on
+/// the same states; the idle loop takes the draw, so the gesture choice is the
+/// page's `Math.random()` and a spec can pin it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PageTick {
     pub hidden: bool,
     pub busy: bool,
+    pub random: f64,
 }
 
 impl PageTick {
@@ -134,6 +130,7 @@ impl PageTick {
             return Self {
                 hidden: true,
                 busy: false,
+                random: 0.5,
             };
         };
         Self {
@@ -145,6 +142,10 @@ impl PageTick {
                 .get("busy")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false),
+            random: value
+                .get("random")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.5),
         }
     }
 
@@ -156,9 +157,11 @@ impl PageTick {
 }
 
 /// The page timer both shell clocks read: one message per interval with the
-/// document's visibility and the machine's busy verdict. It registers its
-/// teardown in `window.__companionPetShell`, the list the component's `use_drop`
-/// drains, so a remount starts one timer and never a second beside it.
+/// document's visibility, the machine's busy verdict and one draw of
+/// `Math.random()`, the source `planNext` takes its gesture weights from. It
+/// registers its teardown in `window.__companionPetShell`, the list the
+/// component's `use_drop` drains, so a remount starts one timer and never a
+/// second beside it.
 fn page_timer(ms: u64) -> String {
     format!(
         r#"return await new Promise((resolve) => {{
@@ -166,6 +169,7 @@ fn page_timer(ms: u64) -> String {
                dioxus.send(JSON.stringify({{
                  hidden: document.hidden,
                  busy: window.__companionPetBusy?.() === true,
+                 random: Math.random(),
                }}));
              }}, {ms});
              window.__companionPetShell = window.__companionPetShell || [];
@@ -186,7 +190,8 @@ async fn pause(ms: u64) -> bool {
 }
 
 /// The signals one measure pass reads and writes: what it needs, and the pose,
-/// grid, path, step, presence and painted frame it produces.
+/// grid, path, step, idle loop, coverage, presence and painted frame it
+/// produces.
 struct MeasureCtx {
     state: AppState,
     reads: Rc<Cell<u32>>,
@@ -195,6 +200,13 @@ struct MeasureCtx {
     grid: Signal<pet::Grid>,
     path: Signal<Vec<usize>>,
     step: Signal<usize>,
+    stretch_end: Signal<usize>,
+    idle: Signal<pet::IdlePose>,
+    route_start: Signal<bool>,
+    covered: Signal<bool>,
+    /// Whether a pass ever posed the pet. The very first pass has no place to
+    /// lose, so the coverage rule waits for one.
+    placed: Rc<Cell<bool>>,
     presence: Signal<pet::Presence>,
     painted: Signal<Frame>,
 }
@@ -213,6 +225,11 @@ async fn measure_passes(ctx: MeasureCtx) {
         mut grid,
         mut path,
         mut step,
+        mut stretch_end,
+        mut idle,
+        mut route_start,
+        mut covered,
+        placed,
         presence,
         mut painted,
     } = ctx;
@@ -272,6 +289,45 @@ async fn measure_passes(ctx: MeasureCtx) {
             .collect();
         let built = measure_into(state.in_game_peek(), &reads, &rects);
         let walkable = built.walk.iter().filter(|cell| **cell == 1).count();
+        // A control that newly covers the standing pose breaks the gesture and
+        // sends the pet to the closest free cell within reach; without one it
+        // goes off with `phase off` and `op 0` (`ui/pet.js:614,858`). Only a
+        // pet that is on the page has a place to lose: an away pet keeps its
+        // pose for the return, and the first pass has none yet.
+        let standing = *pose.peek();
+        let escaped = if placed.get() && presence.peek().shows() {
+            match pet::cover(&built, &standing, ESCAPE_PX) {
+                pet::Cover::Free => None,
+                pet::Cover::Escape(cell) => Some(cell),
+                pet::Cover::Trapped => {
+                    path.set(Vec::new());
+                    step.set(0);
+                    // The place is gone for good: the pet is sent off, and the
+                    // next pass poses it from the route again instead of
+                    // trapping it on a cell that no longer exists.
+                    placed.set(false);
+                    if !*covered.peek() {
+                        covered.set(true);
+                        push_covered(true).await;
+                    }
+                    grid.set(built);
+                    let _ = dioxus::document::eval(&format!(
+                        "window.__companionPetPose = {{ x: {x}, y: {y}, hard: {hard}, walkable: {walkable} }};",
+                        x = standing.x,
+                        y = standing.y,
+                        hard = rects.iter().filter(|obstacle| !obstacle.pet).count(),
+                    ))
+                    .await;
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        if *covered.peek() {
+            covered.set(false);
+            push_covered(false).await;
+        }
         // The text runs of the page split the field into pockets; only the
         // biggest one can be crossed, so the path comes from its ends.
         if let Some((from, to)) = pet::largest_region(&built) {
@@ -281,10 +337,20 @@ async fn measure_passes(ctx: MeasureCtx) {
             let off = pet::off_duration(&freq, now.in_target, now.vis, 0.0, now.off);
             // The pass hands the walk its cells: the tick of 120 ms steps
             // along them without measuring again, and a new pass (a resize, a
-            // return from hidden) starts the walk over.
-            let (cells, reached) = walk_for(&built, from, to, off);
+            // return from hidden) starts the walk over. An escaped pose walks
+            // from the cell it escaped to, like `planNext` continues from
+            // where the pet stands.
+            let (cells, reached) = walk_for(&built, escaped.unwrap_or(from), to, off);
             step.set(1);
             path.set(cells);
+            // A new route draws its first stretch on the next tick.
+            stretch_end.set(0);
+            // A new route restarts the idle loop in its hold, so the gesture
+            // of the old place never resumes over the new one, and the walk
+            // stands that hold out before its first stretch.
+            idle.set(pet::IdlePose::new(None));
+            route_start.set(true);
+            placed.set(true);
             // The frame decides the write: an away pet paints nothing and
             // a repeated frame is no write either.
             let previous = painted.peek().clone();
@@ -394,14 +460,23 @@ pub fn walk_for(grid: &pet::Grid, from: usize, to: usize, off: f64) -> (Vec<usiz
 /// The frame of one pose under the idle drawing. The walk passes the key of
 /// its stride through [`frame_keyed`].
 pub fn frame_at(pose: &pet::Pose) -> Frame {
-    frame_keyed(pose, "idle0")
+    frame_keyed(pose, IDLE)
 }
 
-/// The frame of one pose under `key`. The shadow is the pixel art of that key,
-/// so a changed key is a changed drawing and the DOM writes `data-k` and
-/// `box-shadow` once per pose instead of once per step.
+/// The frame of one pose under `key`, drawn left. The shadow is the pixel art
+/// of that key, so a changed key is a changed drawing and the DOM writes
+/// `data-k` and `box-shadow` once per pose instead of once per step.
 pub fn frame_keyed(pose: &pet::Pose, key: &'static str) -> Frame {
-    let (sprite, touch, grass) = pet::transforms(*pose, None);
+    frame_posed(pose, key, pet::Face::Left)
+}
+
+/// The same frame with a facing. `paint` of `ui/pet.js:750` mirrors the sprite
+/// for a right-facing pose; the two click targets keep their own transform.
+pub fn frame_posed(pose: &pet::Pose, key: &'static str, face: pet::Face) -> Frame {
+    let (mut sprite, touch, grass) = pet::transforms(*pose, None);
+    if face == pet::Face::Right {
+        sprite.push_str(" scaleX(-1)");
+    }
     Frame {
         key,
         pixels: pet::frame(key),
@@ -412,7 +487,8 @@ pub fn frame_keyed(pose: &pet::Pose, key: &'static str) -> Frame {
 }
 
 /// The frame the presence owes. A pet that is away paints nothing, and a
-/// frame that repeats the last one is no write either (`frame_writes`).
+/// frame that repeats the last one is no write either: the shell compares the
+/// whole `Frame`, so a stride at the same place still paints its legs.
 pub fn presence_frame(
     presence: &pet::Presence,
     previous: Option<&Frame>,
@@ -426,6 +502,16 @@ pub fn presence_frame(
         Some(last) if last == &next => None,
         _ => Some(next),
     }
+}
+
+/// Hands the coverage to the page: a covered pet reports `phase off` and
+/// `op 0`, and its touch target leaves while the grass stays reachable.
+async fn push_covered(covered: bool) {
+    let _ = dioxus::document::eval(&format!(
+        "window.__companionPetCovered = {covered}; window.__companionPetCoverageChanged?.();",
+        covered = covered
+    ))
+    .await;
 }
 
 /// Hands the presence to the page: the hook hides the pet's click targets
@@ -452,7 +538,7 @@ fn query() -> String {
     String::new()
 }
 
-pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override, PetMode};
+pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override};
 
 pub fn settings_store(settings: &pet::Settings) -> String {
     format!(
@@ -520,7 +606,25 @@ pub fn PetHost() -> Element {
     // (`ui/pet.js:745`); here the measured pocket is the route.
     let path = use_signal(Vec::<usize>::new);
     let step = use_signal(|| 0usize);
-    let pet_shows = presence.read().shows();
+    // The cell the current stretch of the route ends on; 0 asks the tick for a
+    // new one, so a stand always ends in a walk while the route has cells left.
+    let stretch_end = use_signal(|| 0usize);
+    // The idle loop of `ui/pet.js:745`: the walk owns the frames while it has
+    // cells left, then the hold and the short gestures take over.
+    let idle = use_signal(|| pet::IdlePose::new(None));
+    // Whether the route still opens: a new route stands out its idle hold
+    // before the first stretch (`ui/pet.js:672` poses `idle` after the entry),
+    // so no stretch runs from the very first tick of a page.
+    let route_start = use_signal(|| true);
+    // A control that newly covers the pose sends the pet off (`ui/pet.js:614`);
+    // a covered pet reports `phase off` and `op 0` and paints nothing.
+    let covered = use_signal(|| false);
+    let placed = use_hook(|| Rc::new(Cell::new(false)));
+    // The notice the machine names (`pet.memoryOnly`, `pet.invalidBond`, …).
+    // The text lives in the shell's i18n table, so the page sends the key and
+    // Rust draws the line.
+    let notice = use_signal(|| Option::<&'static str>::None);
+    let pet_shows = presence.read().shows() && !covered();
     let meals = bond.meals;
     let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
     let label_state = state.clone();
@@ -534,8 +638,10 @@ pub fn PetHost() -> Element {
     #[cfg(target_arch = "wasm32")]
     {
         let bridge_state = state.clone();
+        let bridge_notice = notice;
         use_hook(move || {
             let bridge_state = bridge_state.clone();
+            let mut bridge_notice = bridge_notice;
             spawn(async move {
                 let mut eval = dioxus::document::eval(WEB_BRIDGE);
                 // The cursor makes the report per caller: the flush answers
@@ -557,6 +663,7 @@ pub fn PetHost() -> Element {
                             ))
                             .await;
                         }
+                        StoreMessage::Notice { key } => bridge_notice.set(Some(key)),
                         message => answer_store(&bridge_state, message).await,
                     }
                 }
@@ -647,11 +754,18 @@ pub fn PetHost() -> Element {
         // The frequency decides the absence, so it is read at pass time.
         let freq = pet_freq.peek().clone();
         let measuring = measuring.clone();
+        let pass_placed = placed.clone();
         let mut tick = measure_tick;
         spawn(async move {
             // `#pet-root` carries `hidden` on this very rule: a layer nobody
             // sees has no grid to fill, so a pass would only cost layout.
             if !shown {
+                // A pet off the page holds no place: the first pass after it
+                // returns poses it from the route instead of trapping it on a
+                // place the page may have covered in the meantime (the
+                // settings tab, a running match). Without this the switch off
+                // and on again found the old place covered and stayed off.
+                pass_placed.set(false);
                 return;
             }
             if measuring.get() {
@@ -667,6 +781,11 @@ pub fn PetHost() -> Element {
                 grid,
                 path,
                 step,
+                stretch_end,
+                idle,
+                route_start,
+                covered,
+                placed: pass_placed,
                 presence,
                 painted,
             })
@@ -739,10 +858,12 @@ pub fn PetHost() -> Element {
         });
     });
     // The walk: one cell every 120 ms, the cadence of the page's moves
-    // (`ui/pet.js:617-631` plans them, :745 steps them). A match, an away pet,
-    // a hidden document and an open input leave it standing. The timer is in
-    // the shell's cleanup list, so a remount starts one walk beside the
-    // machine and the drop removes it.
+    // (`ui/pet.js:617-631` plans them, :745 steps them). A stretch of the
+    // route is one roam (60-420 px, `roam_cells`); between two stretches the
+    // pet stands, and the idle loop paints its hold and one short gesture.
+    // A match, an away pet, a covered one, a hidden document and an open input
+    // leave both standing. The timer is in the shell's cleanup list, so a
+    // remount starts one walk beside the machine and the drop removes it.
     let walk_state = state.clone();
     use_hook(move || {
         let mut pose = pose;
@@ -750,14 +871,20 @@ pub fn PetHost() -> Element {
         let path = path;
         let mut step = step;
         let grid = grid;
+        let mut idle = idle;
+        let mut stretch_end = stretch_end;
+        let mut route_start = route_start;
         let presence = presence;
+        let covered = covered;
         let walk_state = walk_state.clone();
         spawn(async move {
             let mut eval = dioxus::document::eval(&page_timer(WALK_MS));
             while let Ok(raw) = eval.recv::<String>().await {
-                if !PageTick::read(&raw).free()
+                let page = PageTick::read(&raw);
+                if !page.free()
                     || walk_state.in_game_peek()
                     || !presence.peek().shows()
+                    || *covered.peek()
                     || !*pet_on.peek()
                 {
                     continue;
@@ -765,24 +892,52 @@ pub fn PetHost() -> Element {
                 // The cells of the last pass, read in place: a tick copies no
                 // route, only one cell's pose.
                 let path_now = path.peek();
-                if path_now.len() < 2 {
-                    continue;
-                }
-                let next = *step.peek() + 1;
                 let mut reached = *pose.peek();
-                let key = if next < path_now.len() {
+                let next = *step.peek() + 1;
+                let mut end = *stretch_end.peek();
+                // A route opens with the idle hold: the pet stands it out and
+                // draws its first stretch only afterwards, so the hold and a
+                // stretch always share the page (`ui/pet.js:672`).
+                let opening = *route_start.peek() && idle.peek().holding();
+                if end == 0 && path_now.len() >= 2 && !opening {
+                    // The first stretch of a new route draws its own distance.
+                    end = path_now.len().min(next + pet::stretch_cells(page.random));
+                    stretch_end.set(end);
+                    if *route_start.peek() {
+                        // The opening hold is spent: the stand after this
+                        // stretch starts in a fresh hold, like every later one.
+                        route_start.set(false);
+                        let spent = idle.peek().restart();
+                        idle.set(spent);
+                    }
+                }
+                let walking =
+                    path_now.len() >= 2 && next < path_now.len() && next <= end && !opening;
+                let next_frame = if walking {
                     step.set(next);
                     reached = pet::pose_along(&grid.peek(), path_now.as_slice(), next, reached.off);
-                    STRIDES[next % STRIDES.len()]
+                    frame_keyed(&reached, STRIDES[next % STRIDES.len()])
                 } else {
-                    // The path is walked: the pet stands on its last cell and
-                    // the sprite settles on the idle frame once.
-                    if painted.peek().key == IDLE {
-                        continue;
+                    // The stretch is walked: the pet stands, and the idle loop
+                    // paints the hold and one short gesture. The opening hold
+                    // paints the idle drawing only; the gesture belongs to the
+                    // stands after a stretch.
+                    let mut loop_now = *idle.peek();
+                    let was = loop_now.gesture();
+                    let drawn = if *route_start.peek() && loop_now.holding() {
+                        loop_now.hold(TICK_S)
+                    } else {
+                        loop_now.advance(TICK_S, page.random)
+                    };
+                    idle.set(loop_now);
+                    if was.is_some() && loop_now.gesture().is_none() {
+                        // The gesture is over: the next stretch of the route
+                        // starts, and the loop waits in its hold again.
+                        idle.set(loop_now.restart());
+                        stretch_end.set(0);
                     }
-                    IDLE
+                    frame_posed(&reached, drawn.key, drawn.face)
                 };
-                let next_frame = frame_keyed(&reached, key);
                 if next_frame != *painted.peek() {
                     pose.set(reached);
                     painted.set(next_frame);
@@ -853,9 +1008,11 @@ pub fn PetHost() -> Element {
             ));
         });
         let store_state = state.clone();
+        let store_notice = notice;
         let script = hook_script_native(meals, bond.first_touch, bond.writable);
         use_hook(move || {
             let store_state = store_state.clone();
+            let mut store_notice = store_notice;
             spawn(async move {
                 let mut eval = dioxus::document::eval(&script);
                 // A message the receiver cannot use must not end it: every
@@ -872,7 +1029,10 @@ pub fn PetHost() -> Element {
                         Ok(_) => break,
                         Err(_) => break,
                     };
-                    answer_store(&store_state, store_message(&value)).await;
+                    match store_message(&value) {
+                        StoreMessage::Notice { key } => store_notice.set(Some(key)),
+                        message => answer_store(&store_state, message).await,
+                    }
                 }
             });
         });
@@ -976,24 +1136,18 @@ pub fn PetHost() -> Element {
                     "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()
                 }
             }
+            // The line ui/pet.js paints in its settings card (`pet.js:980`):
+            // the machine names the key, the shell draws the translation, so a
+            // memory store says so where the bond is talked about.
+            p {
+                id: "pet-notice",
+                role: "status",
+                hidden: notice.read().is_none_or(str::is_empty),
+                style: "position: fixed; left: 16px; bottom: 16px; z-index: 62; margin: 0; max-width: 24rem; padding: 4px 8px; border-radius: 6px; background: rgba(20, 22, 28, 0.88); color: var(--text, #e8e8e8); font-size: 12px; line-height: 1.35; pointer-events: none",
+                {i18n_ctx::tr(label_state.lang_peek(), notice.read().unwrap_or_default()).to_string()}
+            }
         }
     }
-}
-
-/// What Enter on the scuttler does. The sixth meal does not touch; the next
-/// Enter does, and only after its own write stayed.
-pub fn offer_enter(bond: pet::Bond, stored: bool) -> (pet::Bond, &'static str) {
-    if !bond.first_touch && bond.meals >= 6 {
-        let next = bond.accept_touch(stored);
-        return (next, if stored { "petting" } else { "idle" });
-    }
-    let next = bond.accept_meal(stored);
-    (next, "feeding")
-}
-
-/// A match drops the open feeding. The meals stay where the last write left them.
-pub fn match_suspends(bond: pet::Bond) -> (pet::Bond, &'static str, &'static str) {
-    (bond, "off", "none")
 }
 
 /// The fields `pet-bond.spec.js` and `preview.spec.js` read off `window.LoLPet`.
@@ -1022,6 +1176,9 @@ pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> Stri
 const WEB_STORE: &str = r#"const store = {
   get: (key) => { try { return window.AppStorage ? window.AppStorage.getItem(key) : null; } catch { return null; } },
   persist: async (key, text) => {
+    // The memory store of ui/storage.js keeps the value for this session and
+    // writes nothing durable: it never reaches the shell's queue.
+    if (degraded()) { try { window.AppStorage.setItem(key, text); return true; } catch { return false; } }
     // Without the bridge nothing can keep the write.
     if (typeof window.__companionPetSet !== "function") return false;
     // A failure of another key does not revoke this one.
@@ -1030,12 +1187,14 @@ const WEB_STORE: &str = r#"const store = {
   }
 };"#;
 
-/// The web bridge: one channel for the machine's writes and the page's flush.
-/// A write issued before a flush is handled before it, so the flush waits for
-/// the queue instead of answering a list it has not seen yet. The answers name
-/// the keys the queue rolled back (`__companionPetStoreAnswer`,
-/// `__companionFlushQueue`), never the page's optimistic mirror.
-#[cfg(target_arch = "wasm32")]
+/// The web bridge: one channel for the machine's writes, its notice and the
+/// page's flush. A write issued before a flush is handled before it, so the
+/// flush waits for the queue instead of answering a list it has not seen yet.
+/// The answers name the keys the queue rolled back
+/// (`__companionPetStoreAnswer`, `__companionFlushQueue`), never the page's
+/// optimistic mirror. Compiled for the host too, so its notice sender stays
+/// testable off the browser; only the wasm build evaluates it.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const WEB_BRIDGE: &str = r#"window.__companionFlushQueue = [];
 window.__companionPetAnswers = new Map();
 window.__companionPetSeq = 0;
@@ -1048,6 +1207,9 @@ window.__companionPetSet = (key, value) => new Promise((resolve) => {
   window.__companionPetAnswers.set(id, resolve);
   dioxus.send({ op: "set", key, value, id });
 });
+// The machine of the web build runs in its own eval, whose channel nobody
+// reads: its notice key travels over this one, like its writes.
+window.__companionPetNotice = (key) => dioxus.send({ op: "notice", key });
 window.__companionPetStoreAnswer = (id, failed) => {
   const done = window.__companionPetAnswers.get(id);
   if (done) { window.__companionPetAnswers.delete(id); done(failed); }
@@ -1118,6 +1280,10 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   // A record of a newer app is read-only: it stays as stored, and nothing in
   // this hook writes over it.
   let bondWritable = {writable};
+  // `AppStorage.isDegraded` (ui/storage.js:30): the memory store keeps this
+  // session's bond and writes nothing durable.
+  const degraded = () => {{ try {{ return window.AppStorage?.isDegraded === true; }} catch {{ return false; }} }};
+  let storageStatus = degraded() ? "memory" : "ready";
   {store}
   const read = () => {{
     let raw = null;
@@ -1133,6 +1299,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
         && Object.values(milestones).every((flag) => typeof flag === "boolean");
       if (!valid) throw new Error("foreign bond");
       bondWritable = true;
+      storageStatus = degraded() ? "memory" : "ready";
       // `lastMealAt` is additive and belongs to the record: without it a
       // reload lifts the meal cooldown (ui/pet.js:299 restores it the same
       // way).
@@ -1141,6 +1308,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
       return parsed;
     }} catch {{
       bondWritable = false;
+      storageStatus = "invalid";
       return {{ ...seed }};
     }}
   }};
@@ -1161,13 +1329,18 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   // `pet.shy`, `pet.invite` and the two confirmations.
   let message = "";
   if (Number.isFinite(bond.lastMealAt)) lastMeal = -Math.max(0, (Date.now() - bond.lastMealAt) / 1000);
-  const announce = (key) => {{ message = key; }};
+  const announce = (key) => {{ message = key; showNotice(currentNotice()); }};
   const grass = () => document.getElementById("pet-grass");
   const touch = () => document.getElementById("pet-touch");
   const stage = () => bond.mealsAccepted >= 12 && bond.firstTouch ? "connected" : bond.mealsAccepted >= 6 ? "tame" : bond.mealsAccepted >= 3 ? "familiar" : bond.mealsAccepted >= 1 ? "skeptical" : "stranger";
   // The presence clock of the shell (`Presence` in companion-core): while the
   // pet is away nobody can touch it, the grass stays reachable.
   const present = () => (window.__companionPetPresence ?? "in") !== "off";
+  // A control that newly covers the pose sends the pet off (ui/pet.js:614):
+  // the shell's measure pass reports it, and the pet paints nothing then.
+  const covered = () => window.__companionPetCovered === true;
+  // `available()` of ui/pet.js:304: on the page, in its stay, not covered.
+  const shown = () => present() && !covered();
   const quiet = () => document.getElementById("anim-toggle")?.checked === false;
   const reducedQuery = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
   const applyMode = () => {{
@@ -1192,14 +1365,38 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     // mode change.
     if (node) node.hidden = off || stored.e5 === false || !food.length;
     const target = touch();
-    if (target) target.hidden = off || !present();
+    // A covered or an absent pet cannot be touched; the grass stays reachable.
+    if (target) target.hidden = off || !shown();
+    showNotice(currentNotice());
+  }};
+  // The line `#pet-notice` shows (`ui/pet.js:332`): the storage verdict wins
+  // over the machine's own message.
+  const currentNotice = () => storageStatus === "invalid" ? "pet.invalidBond"
+    : storageStatus === "error" ? "pet.storageError"
+    : storageStatus === "memory" ? "pet.memoryOnly"
+    : (message || "");
+  // The shell draws the translation, so the page only names the key; an empty
+  // key clears the line. One message per change, never one per frame. The web
+  // build's machine has no channel of its own, so the notice travels over the
+  // bridge that also owns the writes; the desk machine is its own channel.
+  let noticeKey = "";
+  const showNotice = (key) => {{
+    const next = key || "";
+    if (next === noticeKey) return;
+    noticeKey = next;
+    try {{
+      if (typeof window.__companionPetNotice === "function") {{ window.__companionPetNotice(next); return; }}
+      dioxus.send({{ op: "notice", key: next }});
+    }} catch {{ /* a released channel paints no line */ }}
   }};
   const save = async (next) => {{
     // A foreign record is never rewritten, not even after a refused offer.
     if (!bondWritable) return false;
     const text = JSON.stringify(next);
-    if (!(await store.persist(KEY, text))) return false;
+    if (!(await store.persist(KEY, text))) {{ storageStatus = "error"; showNotice(currentNotice()); return false; }}
     bond = JSON.parse(text);
+    storageStatus = degraded() ? "memory" : "ready";
+    showNotice(currentNotice());
     return true;
   }};
   const hearts = (count) => {{
@@ -1280,8 +1477,9 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     if (await save(next)) {{
       food = food.filter((item) => item !== eaten);
       lastMeal = active;
-      // ui/pet.js:473: the sixth meal is the invitation.
-      announce(next.mealsAccepted === 6 ? "pet.invite" : "pet.accepted");
+      // ui/pet.js:473: the sixth meal is the invitation, a meal in the memory
+      // store says that it stays in this session.
+      announce(next.mealsAccepted === 6 ? "pet.invite" : degraded() ? "pet.memoryOnly" : "pet.accepted");
     }} else {{
       // ui/pet.js:474-476 returns only the tuft that was bitten: a regrown
       // second tuft must survive a refused write and the returned one keeps
@@ -1297,12 +1495,12 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     activity = "idle";
   }};
   const pet = async () => {{
-    if (mode === "off" || !present() || writing) return;
+    if (mode === "off" || !shown() || writing) return;
     writing = true;
     try {{ await offer(); }} finally {{ writing = false; }}
   }};
   const offer = async () => {{
-    if (mode === "off" || !present()) return;
+    if (mode === "off" || !shown()) return;
     if (!bondWritable) {{ cancel(); return; }}
     if (input) {{ await commit(); return; }}
     // The touch cooldown of ui/pet.js:501 runs before the shy branch.
@@ -1328,7 +1526,10 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     if (!item) return;
     suppress = 0;
     item.reserved = true;
-    input = {{ kind: "pressed", food: item, x: event.clientX, y: event.clientY, ox: event.clientX, oy: event.clientY, touch: event.pointerType === "touch" }};
+    // The capture host travels with the input: after a layout rebuild the
+    // release still has to reach the element that holds the pointer, and a
+    // document-level `pointerup` has no capture of its own (ui/pet.js:583).
+    input = {{ kind: "pressed", food: item, x: event.clientX, y: event.clientY, ox: event.clientX, oy: event.clientY, touch: event.pointerType === "touch", capture: event.currentTarget }};
     pointer = event.pointerId;
     try {{ event.currentTarget.setPointerCapture?.(event.pointerId); }} catch {{ cancel(); }}
     event.stopPropagation();
@@ -1343,16 +1544,26 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   const onUp = async (event) => {{
     if (mode === "off") {{ cancel(); return; }}
     if (!input || pointer !== event.pointerId) return;
-    const dragging = input.kind === "dragging";
+    const held = input, capture = held.capture;
+    const dragging = held.kind === "dragging";
     const box = touch()?.getBoundingClientRect();
     const hit = box && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    pointer = null; suppress = performance.now() + 350;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    const moved = Math.hypot((input?.x || 0) - (input?.ox || 0), (input?.y || 0) - (input?.oy || 0)) > 5;
-    if (dragging && moved && hit && Math.hypot((input?.x || 0) - (input?.ox || 0), (input?.y || 0) - (input?.oy || 0)) > 40) await commit();
-    else if (dragging && moved && input?.touch) cancel();
-    else if (input) {{ input.kind = "selected"; invite(); }}
-    event.stopPropagation();
+    const moved = Math.hypot(event.clientX - held.ox, event.clientY - held.oy) > 5;
+    held.x = event.clientX; held.y = event.clientY;
+    // The pointer is spent here, before any await: a second `pointerup`, a
+    // `lostpointercapture` of the release below or a `click` behind it can no
+    // longer reach this drop (ui/pet.js:565-598).
+    pointer = null;
+    suppress = performance.now() + 350;
+    try {{
+      // Finish before releasing: after the commit, the capture is no cancel.
+      if (dragging && moved && hit) await commit();
+      else if (dragging && moved && held.touch) cancel();
+      else if (input) {{ input.kind = "selected"; invite(); }}
+    }} finally {{
+      if (capture?.hasPointerCapture?.(event.pointerId)) capture.releasePointerCapture(event.pointerId);
+      event.stopPropagation();
+    }}
   }};
   const wire = () => {{
     const node = grass(), target = touch();
@@ -1364,6 +1575,9 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     on(document, "pointermove", onMove);
     on(document, "pointerup", onUp);
     on(node, "pointercancel", () => {{ if (pointer != null) cancel(); }});
+    // A lost capture counts only while its pointer is still held: the drop
+    // above cleared it before the release, so the same event is no cancel.
+    on(node, "lostpointercapture", (event) => {{ if (pointer === event.pointerId) cancel(); }});
     on(node, "click", (event) => {{
       event.stopPropagation();
       if (performance.now() < suppress || input) return;
@@ -1436,6 +1650,7 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     window.__companionPetBusy = undefined;
     if (window.__companionPetDestroy === destroy) window.__companionPetDestroy = undefined;
     if (window.__companionPetPresenceChanged === applyMode) window.__companionPetPresenceChanged = undefined;
+    if (window.__companionPetCoverageChanged === applyMode) window.__companionPetCoverageChanged = undefined;
   }};
   window.__companionPetDestroy = destroy;
   if (!wire()) {{
@@ -1443,8 +1658,10 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     observe(wait, {{ childList: true, subtree: true }});
   }}
   // The shell's presence clock pushes the phase; the pet reads it in
-  // `present()` and hides its target when it is away.
+  // `present()` and hides its target when it is away. A coverage change runs
+  // the same pass, so a newly covering control takes the target with it.
   window.__companionPetPresenceChanged = applyMode;
+  window.__companionPetCoverageChanged = applyMode;
   // An open input or a running action holds the pet: the shell's stay clock
   // and the walk pause there (`ui/pet.js:703`), and so does the page's own
   // frame loop.
@@ -1459,15 +1676,19 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   }};
   window.LoLPet = {{
     state: () => ({{
-      phase: mode === "off" || !present() ? "off" : "in", layer: "fg",
+      phase: mode === "off" || !shown() ? "off" : "in", layer: "fg",
       x: window.__companionPetPose?.x ?? x, y: window.__companionPetPose?.y ?? y,
-      op: mode === "off" || !present() ? 0 : op,
+      op: mode === "off" || !shown() ? 0 : op,
       hard: window.__companionPetPose?.hard ?? hard, walkable: window.__companionPetPose?.walkable ?? walkable,
       passes: window.__companionPetPasses ?? 0,
       intervals, listeners,
       bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
-      writable: bondWritable, notice: bondWritable ? (message || null) : "pet.invalidBond",
+      // `storage` is the store's verdict (ui/pet.js:21): a memory store keeps
+      // this session's bond, a broken record is read-only, a refused write is
+      // an error.
+      storage: storageStatus, writable: bondWritable,
+      notice: currentNotice() || null,
       food: food.map(({{ id, slot, reserved }}) => ({{ id, slot, reserved, pos: foodTarget(id) }}))
     }}),
     // ui/pet.js:1019: the flag is the whole state of a match; the mode follows
@@ -1505,15 +1726,47 @@ pub enum StoreMessage {
     /// that follows a write is handled after it; over two channels it could
     /// answer `[]` before the write had even reached `store_set`.
     Flush,
+    /// The key of the line `#pet-notice` shows. The machine names it
+    /// (`ui/pet.js:332`), the shell draws its translation; an empty key clears
+    /// the line.
+    Notice { key: &'static str },
     /// No id means no writer to answer (a foreign message on the channel).
     Silent,
 }
+
+/// The notice keys the machine may name. A key outside this list is no notice:
+/// the channel is a page's message, and the shell only draws its own lines.
+pub const NOTICE_KEYS: [&str; 8] = [
+    "pet.memoryOnly",
+    "pet.invalidBond",
+    "pet.storageError",
+    "pet.full",
+    "pet.invite",
+    "pet.shy",
+    "pet.accepted",
+    "pet.petted",
+];
 
 /// What one bridge message asks for. The id is read first: a malformed write
 /// still has a writer that needs its failed answer.
 pub fn store_message(value: &serde_json::Value) -> StoreMessage {
     if value.as_str() == Some("flush") {
         return StoreMessage::Flush;
+    }
+    if value.get("op").and_then(serde_json::Value::as_str) == Some("notice") {
+        let key = value
+            .get("key")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        // An empty key clears the line; anything else must be one of the
+        // shell's own lines.
+        if key.is_empty() {
+            return StoreMessage::Notice { key: "" };
+        }
+        return match NOTICE_KEYS.iter().find(|known| **known == key) {
+            Some(known) => StoreMessage::Notice { key: known },
+            None => StoreMessage::Silent,
+        };
     }
     let id = value
         .get("id")
@@ -1551,7 +1804,7 @@ async fn answer_store(state: &AppState, message: StoreMessage) {
             (id, state.flush_errors_since(seq).await)
         }
         StoreMessage::Refuse { id } => (id, vec![PrefKeys::PET_BOND_V1.to_owned()]),
-        StoreMessage::Flush | StoreMessage::Silent => return,
+        StoreMessage::Flush | StoreMessage::Notice { .. } | StoreMessage::Silent => return,
     };
     let _ = dioxus::document::eval(&format!(
         "window.__companionPetStoreAnswer?.({id}, {failed});",
@@ -1598,10 +1851,6 @@ mod tests {
         );
         assert_eq!(reads.get(), 1, "outside a match the rectangles are read");
         assert!(open.gw > 0);
-        let (kept, mode, input) = match_suspends(pet::Bond::fresh());
-        assert_eq!(mode, "off");
-        assert_eq!(input, "none");
-        assert_eq!(kept.meals, 0);
     }
 
     /// A page taller than the step cap: the walk answers `None`, and the pose
@@ -1670,30 +1919,30 @@ mod tests {
         );
     }
 
+    /// A repeated frame is no write, and a stride at the same place still
+    /// paints: the shell compares the whole frame, so a new key and its shadow
+    /// travel even when every transform stays.
     #[test]
     fn an_unchanged_frame_writes_nothing() {
-        let frame = Frame {
-            key: IDLE,
-            pixels: "1px 1px 0 0 #0b0b0b".into(),
-            sprite: "translate(1.0px, 2.0px)".into(),
-            touch: "translate(1.0px, 2.0px)".into(),
-            grass: "translate(8.0px, 4.0px)".into(),
+        let pose = pet::Pose {
+            x: 40.0,
+            y: 60.0,
+            off: 0.0,
         };
-        assert_eq!(frame_writes(&frame, &frame), None);
-        let moved = Frame {
-            sprite: "translate(3.0px, 2.0px)".into(),
-            ..frame.clone()
-        };
-        assert_eq!(frame_writes(&frame, &moved), Some("sprite"));
+        let presence = pet::Presence::entering(45.0);
+        let painted = presence_frame(&presence, None, &pose).expect("a present pet paints");
+        assert_eq!(
+            presence_frame(&presence, Some(&painted), &pose),
+            None,
+            "the same frame is no write"
+        );
         // A stride at the same place is still a new frame: the drawing
-        // changed, so `data-k` and its shadow are owed. The shell compares the
-        // whole frame, not only the three transforms `frame_writes` names.
-        let stride = Frame {
-            key: "walk1",
-            pixels: "2px 1px 0 0 #0b0b0b".into(),
-            ..frame.clone()
-        };
-        assert_ne!(stride, frame);
+        // changed, so `data-k` and its shadow are owed.
+        let stride = frame_keyed(&pose, "walk1");
+        assert_ne!(stride, painted);
+        assert_eq!(stride.pixels, pet::frame("walk1"));
+        assert_eq!(stride.sprite, painted.sprite, "only the drawing moved");
+        assert!(presence_frame(&presence, Some(&painted), &pose).is_none());
     }
 
     /// A walk frame carries the stride's key and its own pixel art, so the
@@ -1789,6 +2038,8 @@ mod tests {
             "listeners",
             "window.__companionPetBusy",
             "foodTarget",
+            "storage: storageStatus",
+            "window.__companionPetCovered",
         ] {
             assert!(script.contains(field), "{field} missing from {script}");
         }
@@ -1829,7 +2080,8 @@ mod tests {
             busy,
             PageTick {
                 hidden: false,
-                busy: true
+                busy: true,
+                random: 0.5
             }
         );
         assert!(!busy.free(), "an open input or action holds the pet");
@@ -1838,8 +2090,10 @@ mod tests {
             !PageTick::read("nonsense").free(),
             "a message the shell cannot read moves nothing"
         );
-        assert!(PageTick::read(r#"{"hidden":false,"busy":false}"#).free());
-        // Both shell clocks report the same two fields.
+        let free = PageTick::read(r#"{"hidden":false,"busy":false,"random":0.9}"#);
+        assert!(free.free());
+        assert_eq!(free.random, 0.9, "the page's own draw reaches the loop");
+        // Both shell clocks report the same three fields.
         for ms in [WALK_MS, 1000] {
             let timer = page_timer(ms);
             assert!(
@@ -1847,6 +2101,10 @@ mod tests {
                 "{timer}"
             );
             assert!(timer.contains("document.hidden"), "{timer}");
+            assert!(
+                timer.contains("random: Math.random()"),
+                "the gesture draw is the page's: {timer}"
+            );
             assert!(
                 timer.contains("window.__companionPetShell.push(() => clearInterval(timer))"),
                 "the teardown is in the shell's cleanup list: {timer}"
@@ -1946,11 +2204,17 @@ mod tests {
         ] {
             assert!(script.contains(needle), "{needle} missing from {script}");
         }
-        // The notice is the one `state()` reports, with the read-only verdict
-        // overriding it.
+        // The notice is the one `state()` reports: the storage verdict wins,
+        // the machine's own message follows.
         assert!(
-            script.contains("notice: bondWritable ? (message || null) : \"pet.invalidBond\""),
+            script.contains("notice: currentNotice() || null"),
             "{script}"
+        );
+        assert!(
+            script.contains(
+                "const currentNotice = () => storageStatus === \"invalid\" ? \"pet.invalidBond\"\n    : storageStatus === \"error\" ? \"pet.storageError\"\n    : storageStatus === \"memory\" ? \"pet.memoryOnly\"\n    : (message || \"\");"
+            ),
+            "the storage verdict outranks the message: {script}"
         );
     }
 
@@ -1996,41 +2260,303 @@ mod tests {
         assert_eq!(store_message(&json!(true)), StoreMessage::Silent);
     }
 
-    fn bond(meals: u32) -> pet::Bond {
-        pet::Bond::read(Some(&format!(
-            r#"{{"schemaVersion":1,"mealsAccepted":{meals},"firstTouch":false,"milestones":{{}}}}"#
-        )))
+    /// The idle loop paints more than one key, and a right-facing gesture
+    /// mirrors the sprite without touching the two targets.
+    #[test]
+    fn the_idle_loop_paints_the_keys_and_the_facing() {
+        let pose = pet::Pose {
+            x: 40.0,
+            y: 60.0,
+            off: 0.0,
+        };
+        let mut idle = pet::IdlePose::new(None);
+        let mut keys = std::collections::BTreeSet::new();
+        let mut faces = std::collections::BTreeSet::new();
+        let mut shadow = std::collections::BTreeMap::new();
+        for _ in 0..80 {
+            let drawn = idle.advance(TICK_S, 0.2);
+            let frame = frame_posed(&pose, drawn.key, drawn.face);
+            assert_eq!(frame.pixels, pet::frame(drawn.key));
+            // One key, one drawing: a repeated pose is no write either.
+            match shadow.get(drawn.key) {
+                Some(pixels) => assert_eq!(pixels, &frame.pixels, "{}", drawn.key),
+                None => {
+                    shadow.insert(drawn.key, frame.pixels.clone());
+                }
+            }
+            keys.insert(drawn.key);
+            faces.insert(drawn.face);
+        }
+        assert!(keys.contains("idle0") && keys.contains("idle1"), "{keys:?}");
+        assert!(
+            keys.contains("curious") && (keys.contains("wave0") || keys.contains("wave1")),
+            "the first gesture is greet: {keys:?}"
+        );
+        assert_eq!(faces.len(), 2, "the wave looks left and right");
+        let left = frame_posed(&pose, "curious", pet::Face::Left);
+        let right = frame_posed(&pose, "curious", pet::Face::Right);
+        assert_eq!(left.sprite, pet::transforms(pose, None).0);
+        assert_eq!(right.sprite, format!("{} scaleX(-1)", left.sprite));
+        assert_eq!(left.touch, right.touch, "the targets never turn");
+        assert_eq!(left.pixels, right.pixels, "the same art, mirrored");
+    }
+
+    /// A pass that finds the pose covered hides the pet; an escape cell keeps
+    /// it on the page. The decision itself is core's, so this pins the values
+    /// the pass hands over.
+    #[test]
+    fn a_covering_control_sends_the_pet_off() {
+        let wall = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 40.0,
+        };
+        let grid = pet::Grid::build(200.0, 80.0, &[wall]);
+        let free = pet::Pose {
+            x: 100.0,
+            y: 60.0,
+            off: 0.0,
+        };
+        assert_eq!(pet::cover(&grid, &free, ESCAPE_PX), pet::Cover::Free);
+        let under = pet::Pose {
+            x: 100.0,
+            y: 20.0,
+            off: 0.0,
+        };
+        let pet::Cover::Escape(cell) = pet::cover(&grid, &under, ESCAPE_PX) else {
+            panic!("a free cell below the wall is the escape");
+        };
+        let escaped = pet::pose_along(&grid, &[cell], 0, 0.0);
+        assert!(escaped.y > 40.0, "the escape clears the wall");
+        // The shell reports the verdict the machine reads: `phase off` and
+        // `op 0` come from `shown()`, and the coverage flag is its own channel.
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("const covered = () => window.__companionPetCovered === true;"),
+            "{script}"
+        );
+        assert!(
+            script.contains("const shown = () => present() && !covered();"),
+            "{script}"
+        );
+        assert!(
+            script.contains("phase: mode === \"off\" || !shown() ? \"off\" : \"in\""),
+            "{script}"
+        );
+        assert!(
+            script.contains("op: mode === \"off\" || !shown() ? 0 : op"),
+            "{script}"
+        );
+        assert!(
+            script.contains("window.__companionPetCoverageChanged = applyMode;"),
+            "a coverage change hides the target: {script}"
+        );
+        assert!(
+            script.contains("target.hidden = off || !shown();"),
+            "{script}"
+        );
+    }
+
+    /// The capture host travels with the input, the drop finishes before the
+    /// release, and a lost capture counts only while its pointer is held.
+    #[test]
+    fn the_capture_survives_a_rebuild_and_finishes_before_the_release() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("touch: event.pointerType === \"touch\", capture: event.currentTarget"),
+            "the input remembers where the capture lives: {script}"
+        );
+        assert!(
+            script.contains("const held = input, capture = held.capture;"),
+            "{script}"
+        );
+        let up = script
+            .split("const onUp = async (event) => {")
+            .nth(1)
+            .expect("the machine has a drop");
+        let up = &up[..up.find("const wire").expect("wire follows the drop")];
+        let commit = up.find("await commit()").expect("the drop commits");
+        let release = up
+            .find("capture.releasePointerCapture(event.pointerId)")
+            .expect("the drop releases");
+        let clear = up.find("pointer = null;").expect("the pointer is spent");
+        assert!(
+            clear < commit,
+            "a duplicate cannot reach the finishing drop"
+        );
+        assert!(commit < release, "the drop finishes before the release");
+        assert!(
+            up.contains("} finally {"),
+            "the release runs even when the commit throws: {up}"
+        );
+        assert!(
+            script.contains(
+                "on(node, \"lostpointercapture\", (event) => { if (pointer === event.pointerId) cancel(); });"
+            ),
+            "a lost capture cancels only the pointer it still holds: {script}"
+        );
+    }
+
+    /// `AppStorage.isDegraded` reaches the machine: the state reports
+    /// `storage: "memory"`, a meal counts in this session and the memory store
+    /// never sees the shell's queue.
+    #[test]
+    fn a_memory_store_keeps_the_session_and_writes_nothing_durable() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"),
+            "{script}"
+        );
+        assert!(
+            script.contains("let storageStatus = degraded() ? \"memory\" : \"ready\";"),
+            "{script}"
+        );
+        assert!(
+            script.contains("if (degraded()) { try { window.AppStorage.setItem(key, text); return true; } catch { return false; } }"),
+            "the memory store keeps the value and reaches no queue: {script}"
+        );
+        assert!(
+            script.contains("announce(next.mealsAccepted === 6 ? \"pet.invite\" : degraded() ? \"pet.memoryOnly\" : \"pet.accepted\");"),
+            "{script}"
+        );
+        // The write the memory store keeps is a kept write: the meal counts.
+        assert!(script.contains("if (await save(next)) {"));
+        // The shell draws the line; the web machine has no channel of its own,
+        // so the key travels over the bridge (the desk machine sends itself).
+        assert!(
+            script.contains("if (typeof window.__companionPetNotice === \"function\") { window.__companionPetNotice(next); return; }"),
+            "{script}"
+        );
+        assert!(
+            WEB_BRIDGE.contains(
+                "window.__companionPetNotice = (key) => dioxus.send({ op: \"notice\", key });"
+            ),
+            "{WEB_BRIDGE}"
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "pet.memoryOnly" })),
+            StoreMessage::Notice {
+                key: "pet.memoryOnly"
+            }
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "" })),
+            StoreMessage::Notice { key: "" },
+            "an empty key clears the line"
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "pet.foreign" })),
+            StoreMessage::Silent,
+            "only the shell's own lines are drawn"
+        );
+    }
+
+    /// The bond machine is the page script: one decider for meals, touch,
+    /// cooldown and milestones. These three cases keep the orderings the old
+    /// Rust machine pinned, read off the script that carries them; the same
+    /// orderings run against the real store in `pet-bond.spec.js` and
+    /// `next/pet-bond-store.spec.js`.
+    #[test]
+    fn a_match_cancels_the_open_feeding_and_keeps_the_meals() {
+        let script = hook_script(0, false, true);
+        let set_match = script
+            .find("setMatchActive: (value) => {")
+            .expect("the hook exposes the match");
+        let body = &script[set_match..];
+        assert!(
+            body.contains("input = null; pointer = null; activity = \"idle\""),
+            "the held pointer is dropped before the cancel: {body}"
+        );
+        assert!(
+            body.contains("if (window.__companionMatch) cancel();"),
+            "a match cancels the open input: {body}"
+        );
+        let cancel = script
+            .split("const cancel = () => {")
+            .nth(1)
+            .expect("the machine cancels an open input");
+        let end = cancel.find("};").expect("cancel ends");
+        assert!(
+            !cancel[..end].contains("bond."),
+            "a cancel keeps the relationship: {}",
+            &cancel[..end]
+        );
     }
 
     #[test]
-    fn five_meals_and_a_kept_write_reach_six_without_a_touch() {
-        let (fed, activity) = offer_enter(bond(5), true);
-        assert_eq!(fed.meals, 6);
-        assert!(!fed.first_touch);
-        assert_eq!(activity, "feeding");
-        assert!(fed.store().contains("\"mealsAccepted\":6"));
-        assert!(fed.store().contains("\"firstTouch\":false"));
-        let (lost, _) = offer_enter(bond(5), false);
-        assert_eq!(lost.meals, 5, "a failed write returns the food");
+    fn a_meal_counts_only_after_the_store_keeps_it() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("if (await save(next)) {"),
+            "the meal follows its kept write"
+        );
+        assert!(
+            script.contains("if (!(await store.persist(KEY, text))) { storageStatus = \"error\""),
+            "a refused write turns the storage verdict: {script}"
+        );
+        // The refused write returns only the bitten tuft and awards nothing.
+        let tail = &script[script
+            .find("eaten.reserved = false;")
+            .expect("the refused write returns the food")..];
+        assert!(tail.contains("food = [eaten, ...food.filter((item) => item !== eaten)]"));
+        assert!(
+            !tail[..tail.find("};").unwrap_or(tail.len())]
+                .contains("mealsAccepted: bond.mealsAccepted + 1"),
+            "a rollback must not count"
+        );
     }
 
     #[test]
-    fn the_enter_after_six_meals_is_the_first_touch() {
-        let (touched, activity) = offer_enter(bond(6), true);
-        assert!(touched.first_touch);
-        assert_eq!(activity, "petting");
-        assert!(touched.store().contains("\"firstTouch\":true"));
-        let (kept, idle) = offer_enter(bond(6), false);
-        assert!(!kept.first_touch, "the touch waits for its own write");
-        assert_eq!(idle, "idle");
+    fn the_first_touch_waits_for_six_meals_and_its_own_write() {
+        let script = hook_script(0, false, true);
+        let shy = script
+            .find("if (bond.mealsAccepted < 6) { announce(\"pet.shy\"); return; }")
+            .expect("below six meals the touch is shy");
+        let touch = script
+            .find("const next = { ...bond, firstTouch: true")
+            .expect("the first touch records its milestone");
+        assert!(shy < touch, "the shy branch runs before the cutscene");
+        assert!(script.contains("if (bond.firstTouch) return;"));
+        assert!(script.contains("if (await save(next)) {\n      announce(\"pet.petted\");"));
     }
 
+    /// `setMatchActive(true)` stays off after the mode is applied again: the
+    /// page flag is the whole state, and `applyMode` reads it every time.
     #[test]
-    fn a_match_drops_the_feeding_and_keeps_the_meals() {
-        let (bond, mode, input) = match_suspends(bond(3));
-        assert_eq!(mode, "off");
-        assert_eq!(input, "none");
-        assert_eq!(bond.meals, 3);
+    fn a_match_stays_off_and_drops_the_held_pointer() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("window.__companionMatch = !!value"),
+            "{script}"
+        );
+        assert!(
+            script.contains(
+                "if (stored.on === false || urlOff || window.__companionMatch) mode = \"off\""
+            ),
+            "the match outranks the switches: {script}"
+        );
+        assert!(
+            script.contains("setMatchActive: (value) => { window.__companionMatch = !!value; input = null; pointer = null; activity = \"idle\";"),
+            "{script}"
+        );
+        // "No measurement during a match" lives on the read counter (see
+        // `a_match_does_not_measure_and_hides_the_pet`).
+        let reads = Cell::new(0);
+        let obstacle = [Obstacle {
+            rect: Rect {
+                x: 20.0,
+                y: 8.0,
+                w: 16.0,
+                h: 12.0,
+            },
+            pet: false,
+        }];
+        measure_into(false, &reads, &obstacle);
+        let open_reads = reads.get();
+        assert_eq!(open_reads, 1, "an open page reads the rectangles");
+        measure_into(true, &reads, &obstacle);
+        assert_eq!(reads.get(), open_reads, "a match adds no read");
     }
 
     /// The host measures content, not its own full-window layer. A covering
@@ -2115,7 +2641,13 @@ mod tests {
             "the pose is a cell, not the origin"
         );
         let frame = frame_at(&pose);
-        assert_eq!(frame_writes(&frame, &frame), None);
+        let presence = pet::Presence::entering(45.0);
+        assert_eq!(
+            presence_frame(&presence, Some(&frame), &pose),
+            None,
+            "an unchanged pose is no write"
+        );
+        assert!(presence_frame(&presence, None, &pose).is_some());
         let later = pose_along(&path, 2, pose.off);
         assert_ne!(
             frame_at(&later).sprite,
@@ -2164,37 +2696,6 @@ mod tests {
             !script.contains("ui.setItem(key, text)"),
             "the page's own mirror is no channel for the queue answer: {script}"
         );
-    }
-
-    /// `setMatchActive(true)` stays off after the mode is applied again, and
-    /// a pointer that was already down is dropped before it can read a box.
-    #[test]
-    fn a_match_stays_off_and_drops_the_held_pointer() {
-        let open = PetMode::shown();
-        let matched = open.set_match_active(true).apply();
-        assert_eq!(matched.mode, "off");
-        assert!(matched.pointer_dropped, "the held pointer is cancelled");
-        let released = matched.set_match_active(false).apply();
-        assert_ne!(released.mode, "off");
-        // "No measurement during a match" lives on the read counter (see
-        // `a_match_does_not_measure_and_hides_the_pet`): an open page reads
-        // once, a match adds nothing. A value that can differ, unlike a field
-        // that no branch ever set.
-        let reads = Cell::new(0);
-        let obstacle = [Obstacle {
-            rect: Rect {
-                x: 20.0,
-                y: 8.0,
-                w: 16.0,
-                h: 12.0,
-            },
-            pet: false,
-        }];
-        measure_into(false, &reads, &obstacle);
-        let open_reads = reads.get();
-        assert_eq!(open_reads, 1, "an open page reads the rectangles");
-        measure_into(true, &reads, &obstacle);
-        assert_eq!(reads.get(), open_reads, "a match adds no read");
     }
 
     /// The frequency radios write `petSettings_v1`. Reduced motion and the

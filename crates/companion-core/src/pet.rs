@@ -343,6 +343,75 @@ pub fn anchor(grid: &Grid, cell: usize) -> (f64, f64) {
     (x.min(grid.w), y)
 }
 
+/// `cellOf` of `ui/pet.js:253`: the cell a point stands in, `None` off-grid.
+/// The row is shifted by one pixel, so a pose at `y = 4` is the row above.
+pub fn cell_of(grid: &Grid, x: f64, y: f64) -> Option<usize> {
+    let cx = (x / CELL).floor();
+    let cy = ((y - 1.0) / CELL).floor();
+    if cx < 0.0 || cy < 0.0 || cx >= grid.gw as f64 || cy >= grid.gh as f64 {
+        return None;
+    }
+    Some(cy as usize * grid.gw + cx as usize)
+}
+
+/// Whether a pose still stands on a walkable cell, `walkAt` of
+/// `ui/pet.js:304`. `available()` of the page needs it besides `op > 0`.
+pub fn stands(grid: &Grid, pose: &Pose) -> bool {
+    cell_of(grid, pose.x, pose.y).is_some_and(|cell| grid.walk[cell] == 1)
+}
+
+/// What a newly covering control does to a standing pose
+/// (`ui/pet.js:614,858`): the pet escapes to a free cell within reach or it is
+/// sent off with `phase off` and `op 0`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    /// The pose still stands free.
+    Free,
+    /// The closest free cell within reach; the pet walks there and keeps
+    /// painting.
+    Escape(usize),
+    /// Nothing free within reach: `failClosed`.
+    Trapped,
+}
+
+/// The coverage decision of one measure pass. `radius` is the page's reach in
+/// `nearestWalkable(s.x, s.y, 40)`; the standing cell is checked first, so a
+/// free pose never looks for an escape.
+pub fn cover(grid: &Grid, pose: &Pose, radius: f64) -> Cover {
+    if stands(grid, pose) {
+        return Cover::Free;
+    }
+    match nearest_walkable(grid, pose.x, pose.y, radius) {
+        Some(cell) => Cover::Escape(cell),
+        None => Cover::Trapped,
+    }
+}
+
+/// `nearestWalkable` of `ui/pet.js:281`: the closest free cell on the 4 px
+/// lattice, scanned row by row like the page, so a tie keeps the page's cell.
+fn nearest_walkable(grid: &Grid, x: f64, y: f64, radius: f64) -> Option<usize> {
+    let steps = (radius / CELL).round() as i32;
+    let mut best = None;
+    let mut best_distance = f64::INFINITY;
+    for dy in -steps..=steps {
+        for dx in -steps..=steps {
+            let (ox, oy) = (dx as f64 * CELL, dy as f64 * CELL);
+            let Some(cell) = cell_of(grid, x + ox, y + oy) else {
+                continue;
+            };
+            if grid.walk[cell] != 1 {
+                continue;
+            }
+            let distance = ox * ox + oy * oy;
+            if distance < best_distance {
+                best_distance = distance;
+                best = Some(cell);
+            }
+        }
+    }
+    best
+}
+
 /// The pose after `steps` cells of an A* path. `off` is the presence budget
 /// the same clock uses, so a path and a budget are one decision.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -645,6 +714,274 @@ pub fn frame(key: &str) -> String {
         .join(",")
 }
 
+/// The facing of the pixel sprite. `paint` of `ui/pet.js:750` mirrors the same
+/// art for a right-facing pose; the two click targets never turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Face {
+    /// The art as drawn.
+    Left,
+    /// The same list mirrored.
+    Right,
+}
+
+/// One step of a short idle gesture. `face` turns without spending time;
+/// `pose` holds a key for its seconds (`ui/pet.js:630-631`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GestureStep {
+    Face(Face),
+    Pose { pose: &'static str, seconds: f64 },
+}
+
+/// `greet` of `ui/pet.js:630`: look left, look right, wave, settle.
+pub const GREET: &[GestureStep] = &[
+    GestureStep::Face(Face::Left),
+    GestureStep::Pose {
+        pose: "curious",
+        seconds: 0.5,
+    },
+    GestureStep::Face(Face::Right),
+    GestureStep::Pose {
+        pose: "curious",
+        seconds: 0.5,
+    },
+    GestureStep::Pose {
+        pose: "wave",
+        seconds: 0.8,
+    },
+    GestureStep::Pose {
+        pose: "idle",
+        seconds: 0.8,
+    },
+];
+
+/// `inspectSpot` of `ui/pet.js:631`: peek, inspect, peek, settle.
+pub const INSPECT_SPOT: &[GestureStep] = &[
+    GestureStep::Pose {
+        pose: "curious",
+        seconds: 0.4,
+    },
+    GestureStep::Pose {
+        pose: "inspect",
+        seconds: 0.8,
+    },
+    GestureStep::Pose {
+        pose: "curious",
+        seconds: 0.4,
+    },
+    GestureStep::Pose {
+        pose: "idle",
+        seconds: 0.7,
+    },
+];
+
+/// The hold between two gestures: `planActivity`'s fallback pushes
+/// `{ t: "pose", pose: "idle", d: 1.0 }` (`ui/pet.js:645`).
+pub const IDLE_HOLD: f64 = 1.0;
+
+/// The two short gestures `planNext` can pick without leaving the checked
+/// footprint (`ui/pet.js:622`). Every other activity of the page plans a walk,
+/// which the measured pocket owns here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    Greet,
+    InspectSpot,
+}
+
+impl Gesture {
+    pub fn steps(self) -> &'static [GestureStep] {
+        match self {
+            Gesture::Greet => GREET,
+            Gesture::InspectSpot => INSPECT_SPOT,
+        }
+    }
+
+    /// The page's `lastAct` name, for the record and for tests.
+    pub fn name(self) -> &'static str {
+        match self {
+            Gesture::Greet => "greet",
+            Gesture::InspectSpot => "inspectSpot",
+        }
+    }
+}
+
+/// The weighted draw of `planNext` (`ui/pet.js:617-624`): `greet` and
+/// `inspectSpot` each weigh one, and the previous activity is filtered out, so
+/// two equal weights split the draw at one half and a draw only ever repeats
+/// the other gesture. `random` is the caller's `Math.random()`.
+pub fn next_gesture(random: f64, last: Option<Gesture>) -> Gesture {
+    match last {
+        Some(Gesture::Greet) => Gesture::InspectSpot,
+        Some(Gesture::InspectSpot) => Gesture::Greet,
+        None if random <= 0.5 => Gesture::Greet,
+        None => Gesture::InspectSpot,
+    }
+}
+
+/// A roam of `planActivity` (`ui/pet.js:632`): the page picks a target 60-420
+/// px away and poses `idle` on arrival. One cell is 4 px, so a stretch of the
+/// measured route is 15-105 cells. `random` is the caller's `Math.random()`.
+pub fn roam_cells(random: f64) -> usize {
+    (15.0 + random.clamp(0.0, 1.0) * 90.0) as usize
+}
+
+/// The longest stretch the walk takes before it stands: the page ends every
+/// roam with an idle pose (`ui/pet.js:632`), but the port walks one 4 px cell
+/// per 120 ms, so its full 420 px roam would run 12.6 s and a page looked at
+/// for a few seconds would never show the idle drawing or a gesture. A stretch
+/// therefore yields to the idle hold after at most 25 cells (~3 s).
+pub const STRETCH_CELLS: usize = 25;
+
+/// The cells one stretch of the route walks: the drawn roam, capped so the
+/// stand after it stays part of the rhythm (`ui/pet.js:632`).
+pub fn stretch_cells(random: f64) -> usize {
+    roam_cells(random).min(STRETCH_CELLS)
+}
+
+/// The key a pose paints at `elapsed` seconds of its own action, `spriteFor`
+/// of `ui/pet.js:745`. `idle` swaps `idle0`/`idle1` every 0.8 s and blinks in
+/// the last 0.2 s of each 3.4 s window; `inspect` blinks in the last 0.15 s of
+/// each 2.6 s; `wave` swaps every 0.25 s. A pose the idle gestures never hold
+/// falls back to `idle0`, like the page's own default arm.
+pub fn sprite_key(pose: &str, elapsed: f64) -> &'static str {
+    // `f(per)` of the page: the second half of each period.
+    let odd = |period: f64| ((elapsed / period).floor() as i64) % 2 == 1;
+    match pose {
+        "idle" if elapsed % 3.4 > 3.2 => "blink",
+        "idle" if odd(0.8) => "idle1",
+        "idle" => "idle0",
+        "inspect" if elapsed % 2.6 > 2.45 => "blink",
+        "inspect" => "inspect",
+        "curious" => "curious",
+        "wave" if odd(0.25) => "wave0",
+        "wave" => "wave1",
+        _ => "idle0",
+    }
+}
+
+/// What the idle loop paints right now: the pose's key and the facing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdleFrame {
+    pub key: &'static str,
+    pub face: Face,
+}
+
+/// The idle pose loop: `IDLE_HOLD` seconds of the idle drawing, then one short
+/// gesture from `planNext`, then the hold again. The walk owns the frames
+/// while it has cells left; this loop starts where it ends, and a covered or an
+/// absent pet paints nothing at all.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IdlePose {
+    step: usize,
+    left: f64,
+    elapsed: f64,
+    gesture: Gesture,
+    playing: bool,
+    face: Face,
+    last: Option<Gesture>,
+}
+
+impl IdlePose {
+    /// The loop waiting in its hold after `last`. The first gesture is drawn
+    /// when the hold runs out, never before.
+    pub fn new(last: Option<Gesture>) -> Self {
+        Self {
+            step: 0,
+            left: IDLE_HOLD,
+            elapsed: 0.0,
+            gesture: Gesture::Greet,
+            playing: false,
+            face: Face::Left,
+            last,
+        }
+    }
+
+    /// The gesture on screen, `None` during the hold.
+    pub fn gesture(&self) -> Option<Gesture> {
+        self.playing.then_some(self.gesture)
+    }
+
+    /// Whether the loop still stands in its hold, before any gesture started.
+    pub fn holding(&self) -> bool {
+        !self.playing && self.left > 0.0
+    }
+
+    /// One tick of the hold alone: the idle drawing keeps its `idle0`/`idle1`
+    /// cycle and stops at the boundary instead of drawing the gesture that
+    /// follows it. A route opens with it (`ui/pet.js:672` poses `idle` after
+    /// the entry), so the first stretch starts after a stand, never before it.
+    pub fn hold(&mut self, dt: f64) -> IdleFrame {
+        self.left = (self.left - dt).max(0.0);
+        self.elapsed += dt;
+        IdleFrame {
+            key: sprite_key("idle", self.elapsed),
+            face: self.face,
+        }
+    }
+
+    /// The loop waiting in its hold again. The gesture history stays, so the
+    /// next stand cannot repeat the gesture the last one played.
+    pub fn restart(self) -> Self {
+        Self::new(self.last)
+    }
+
+    /// One tick of `dt` seconds. `random` is the draw that starts the next
+    /// gesture when the hold runs out, so a test pins the sequence.
+    pub fn advance(&mut self, dt: f64, random: f64) -> IdleFrame {
+        self.left -= dt;
+        self.elapsed += dt;
+        if self.left <= 0.0 {
+            self.next(random);
+        }
+        IdleFrame {
+            key: sprite_key(self.pose(), self.elapsed),
+            face: self.face,
+        }
+    }
+
+    fn pose(&self) -> &'static str {
+        if !self.playing {
+            return "idle";
+        }
+        match self.gesture.steps().get(self.step) {
+            Some(GestureStep::Pose { pose, .. }) => pose,
+            _ => "idle",
+        }
+    }
+
+    /// Steps to the next pose. A turn spends no time, so the steps of a gesture
+    /// that only look around are burned here instead of painting a frame.
+    fn next(&mut self, random: f64) {
+        loop {
+            if !self.playing {
+                self.gesture = next_gesture(random, self.last);
+                self.last = Some(self.gesture);
+                self.playing = true;
+                self.step = 0;
+            } else {
+                self.step += 1;
+            }
+            self.elapsed = 0.0;
+            match self.gesture.steps().get(self.step) {
+                Some(GestureStep::Face(face)) => {
+                    self.face = *face;
+                }
+                Some(GestureStep::Pose { seconds, .. }) => {
+                    self.left = *seconds;
+                    return;
+                }
+                None => {
+                    // The gesture is over: the hold follows, and the next draw
+                    // happens after it.
+                    self.playing = false;
+                    self.step = 0;
+                    self.left = IDLE_HOLD;
+                    return;
+                }
+            }
+        }
+    }
+}
+
 /// The plant `#pet-grass` offers, `ui/pet.js:127`: the page writes it as one
 /// hand-made 1 px `box-shadow`, and the port keeps that list byte for byte
 /// (`plant_sprite_is_the_page_literal` reads it out of the page source).
@@ -722,44 +1059,6 @@ pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> Draw
 /// stays in `petSettings_v1`.
 pub fn anim_restored_keeps_reduce(stored: &str) -> bool {
     stored.contains("\"reduce\":\"on\"") || !stored.contains("\"reduce\":\"off\"")
-}
-
-/// The match flag and a pointer that was already down.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PetMode {
-    pub mode: &'static str,
-    pub matched: bool,
-    pub pointer_dropped: bool,
-}
-
-impl PetMode {
-    pub fn shown() -> Self {
-        Self {
-            mode: "normal",
-            matched: false,
-            pointer_dropped: false,
-        }
-    }
-
-    pub fn set_match_active(mut self, active: bool) -> Self {
-        self.matched = active;
-        if active {
-            self.mode = "off";
-            self.pointer_dropped = true;
-        }
-        self
-    }
-
-    /// Applies the stored mode without lifting a match. The measure reads the
-    /// flag at call time, not the value captured when the task was spawned.
-    pub fn apply(mut self) -> Self {
-        if self.matched {
-            self.mode = "off";
-        } else if self.mode == "off" {
-            self.mode = "normal";
-        }
-        self
-    }
 }
 
 /// `petSettings_v1`. Missing keys keep the defaults from `pet.js`.
@@ -868,36 +1167,6 @@ impl Bond {
                 ..Self::fresh()
             },
         }
-    }
-
-    /// A meal counts only after the store keeps it. A failed write returns the food.
-    pub fn accept_meal(self, stored: bool) -> Self {
-        if !self.writable || !stored {
-            return self;
-        }
-        Self {
-            meals: self.meals.saturating_add(1),
-            ..self
-        }
-    }
-
-    /// The first touch waits for six meals and for its own write.
-    pub fn accept_touch(self, stored: bool) -> Self {
-        if !self.writable || !stored || self.meals < 6 || self.first_touch {
-            return self;
-        }
-        Self {
-            first_touch: true,
-            ..self
-        }
-    }
-
-    /// `petBond_v1` as `pet.js` stores it.
-    pub fn store(&self) -> String {
-        format!(
-            r#"{{"schemaVersion":1,"mealsAccepted":{},"firstTouch":{},"milestones":{{}}}}"#,
-            self.meals, self.first_touch
-        )
     }
 }
 
@@ -1015,142 +1284,6 @@ pub fn pet_off(search: &str) -> bool {
     })
 }
 
-/// The bite lands sooner once the pet knows the hand.
-pub fn bite_delay(meals: u32) -> f64 {
-    if meals >= 6 {
-        0.45
-    } else if meals >= 3 {
-        0.65
-    } else if meals >= 1 {
-        0.8
-    } else {
-        0.95
-    }
-}
-
-const FEED_COOLDOWN: f64 = 30.0;
-const TOUCH_COOLDOWN: f64 = 2.0;
-
-/// What the hand is doing. A match drops an open offer and keeps the bond.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Hand {
-    Empty,
-    Holding,
-    Feeding { elapsed: f64, committed: bool },
-}
-
-/// One step of the feed and touch machine. `stored` says whether the previous
-/// write stayed; this function never reads a clock or a store itself.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Step {
-    pub hand: Hand,
-    pub meals: u32,
-    pub first_touch: bool,
-    pub activity: &'static str,
-    pub wrote: bool,
-    pub notice: Option<&'static str>,
-}
-
-/// A meal counts only after `stored`. The first touch waits for six meals and
-/// for its own write. A match cancels an open feeding without touching the bond.
-pub fn relate(
-    bond: &Bond,
-    hand: Hand,
-    now: f64,
-    last_meal: f64,
-    last_touch: f64,
-    stored: bool,
-    action: &str,
-) -> Step {
-    let mut meals = bond.meals;
-    let mut first_touch = bond.first_touch;
-    let mut hand = hand;
-    let mut wrote = false;
-    let mut notice = None;
-    let mut activity = "idle";
-    if !stored {
-        if let Hand::Feeding {
-            committed: true, ..
-        } = hand
-        {
-            meals = meals.saturating_sub(1);
-            hand = Hand::Holding;
-            notice = Some("pet.storageError");
-        }
-    }
-    match action {
-        "match" => hand = Hand::Empty,
-        "select" => hand = Hand::Holding,
-        "offer" if !bond.writable => {
-            hand = Hand::Empty;
-            notice = Some("pet.invalidBond");
-        }
-        "offer" if !matches!(hand, Hand::Holding) || now - last_meal < FEED_COOLDOWN => {
-            if matches!(hand, Hand::Holding) {
-                hand = Hand::Empty;
-                notice = Some("pet.full");
-            }
-        }
-        "offer" => {
-            hand = Hand::Feeding {
-                elapsed: 0.0,
-                committed: false,
-            };
-            activity = "feeding";
-        }
-        "tick" => {
-            if let Hand::Feeding {
-                elapsed,
-                committed: false,
-            } = hand
-            {
-                let elapsed = elapsed + now;
-                activity = "feeding";
-                if elapsed >= bite_delay(meals) && bond.writable {
-                    meals = meals.saturating_add(1);
-                    wrote = true;
-                    hand = Hand::Feeding {
-                        elapsed,
-                        committed: true,
-                    };
-                    notice = Some(if meals == 6 {
-                        "pet.invite"
-                    } else {
-                        "pet.accepted"
-                    });
-                } else {
-                    hand = Hand::Feeding {
-                        elapsed,
-                        committed: false,
-                    };
-                }
-            }
-        }
-        "touch" if meals < 6 => {
-            activity = "shy";
-            notice = Some("pet.shy");
-        }
-        "touch" if !bond.writable => notice = Some("pet.invalidBond"),
-        "touch" if now - last_touch < TOUCH_COOLDOWN => {}
-        "touch" if !first_touch => {
-            first_touch = true;
-            wrote = true;
-            activity = "petting";
-            notice = Some("pet.petted");
-        }
-        "touch" => activity = "petting",
-        _ => {}
-    }
-    Step {
-        hand,
-        meals,
-        first_touch,
-        activity,
-        wrote,
-        notice,
-    }
-}
-
 /// `bondStage`: meals and the first touch decide the stage.
 pub fn bond_stage(meals: u32, first_touch: bool) -> &'static str {
     if meals >= 12 && first_touch {
@@ -1237,6 +1370,9 @@ mod tests {
         assert_eq!(y, 30.0);
     }
 
+    /// A record of a newer app is read-only and keeps its own counts: the
+    /// machine of `ui/pet.js` reads the same three fields before it offers a
+    /// meal (`Bond::read` is the shell's verdict that reaches `writable`).
     #[test]
     fn an_unknown_bond_is_not_writable() {
         for raw in [
@@ -1246,46 +1382,233 @@ mod tests {
         ] {
             let bond = Bond::read(Some(raw));
             assert!(!bond.writable, "{raw}");
-            assert_eq!(bond.accept_meal(true).meals, 0);
+            assert_eq!(bond.meals, 0, "{raw}");
         }
         assert!(Bond::read(None).writable);
-    }
-
-    #[test]
-    fn a_failed_store_returns_the_food() {
-        let bond = Bond::read(Some(
-            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":false,"milestones":{}}"#,
+        let kept = Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":true,"milestones":{}}"#,
         ));
-        assert_eq!(bond.clone().accept_meal(false).meals, 3);
-        assert_eq!(bond.accept_meal(true).meals, 4);
+        assert!(kept.writable && kept.meals == 3 && kept.first_touch);
     }
 
-    /// A record of a newer app is read-only: the offer refuses with the notice
-    /// `pet.js` shows, a held feeding never lands a bite, and neither claims a
-    /// write. The stored text is never rebuilt from this state.
+    /// The idle cadence of `spriteFor("idle")`: two idles in 0.8 s windows
+    /// and a blink in the last 0.2 s of each 3.4 s window.
     #[test]
-    fn a_foreign_bond_refuses_the_offer() {
-        let bond = Bond::read(Some(r#"{"schemaVersion":99,"mealsAccepted":77}"#));
-        assert!(!bond.writable);
-        let offered = relate(&bond, Hand::Holding, 100.0, -100.0, -100.0, true, "offer");
-        assert_eq!(offered.hand, Hand::Empty);
-        assert_eq!(offered.meals, 0);
-        assert!(!offered.wrote);
-        assert_eq!(offered.notice, Some("pet.invalidBond"));
-        let fed = relate(
-            &bond,
-            Hand::Feeding {
-                elapsed: 0.0,
-                committed: false,
-            },
-            10.0,
-            -100.0,
-            -100.0,
-            true,
-            "tick",
+    fn the_idle_drawing_swaps_and_blinks_on_the_pages_cadence() {
+        assert_eq!(sprite_key("idle", 0.0), "idle0");
+        assert_eq!(sprite_key("idle", 0.7), "idle0");
+        assert_eq!(sprite_key("idle", 0.8), "idle1", "the 0.8 s window turns");
+        assert_eq!(sprite_key("idle", 1.6), "idle0");
+        assert_eq!(sprite_key("idle", 3.1), "idle1");
+        assert_eq!(sprite_key("idle", 3.25), "blink", "the last 0.2 s blink");
+        assert_eq!(sprite_key("idle", 3.4), "idle0", "a new window starts");
+        assert_eq!(sprite_key("inspect", 2.5), "blink");
+        assert_eq!(sprite_key("inspect", 1.0), "inspect");
+        assert_eq!(sprite_key("curious", 9.0), "curious");
+        assert_eq!(sprite_key("wave", 0.0), "wave1");
+        assert_eq!(sprite_key("wave", 0.25), "wave0");
+        assert_eq!(sprite_key("no-such-pose", 0.0), "idle0");
+    }
+
+    /// Two equal weights and the page's "never twice in a row": a draw below
+    /// one half is `greet`, above it `inspectSpot`, and the previous gesture
+    /// cannot come back before the other one played.
+    #[test]
+    fn the_gestures_are_drawn_by_weight_and_never_repeat() {
+        assert_eq!(next_gesture(0.0, None), Gesture::Greet);
+        assert_eq!(next_gesture(0.5, None), Gesture::Greet);
+        assert_eq!(next_gesture(0.5001, None), Gesture::InspectSpot);
+        assert_eq!(next_gesture(0.99, None), Gesture::InspectSpot);
+        assert_eq!(
+            next_gesture(0.1, Some(Gesture::Greet)),
+            Gesture::InspectSpot
         );
-        assert_eq!(fed.meals, 0, "a foreign record never counts a meal");
-        assert!(!fed.wrote);
+        assert_eq!(
+            next_gesture(0.9, Some(Gesture::InspectSpot)),
+            Gesture::Greet
+        );
+        assert_eq!(Gesture::Greet.name(), "greet");
+        assert_eq!(Gesture::InspectSpot.name(), "inspectSpot");
+        // A roam is the page's 60-420 px target, 4 px per cell.
+        assert_eq!(roam_cells(0.0), 15);
+        assert_eq!(roam_cells(1.0), 105);
+        assert_eq!(roam_cells(2.0), 105, "an impossible draw stays in reach");
+        assert_eq!(roam_cells(0.5), 60);
+        // One stretch yields to the idle hold within a few seconds: the short
+        // draw stays, the long one is walked in capped stretches.
+        assert_eq!(stretch_cells(0.0), 15);
+        assert_eq!(stretch_cells(0.5), STRETCH_CELLS);
+        assert_eq!(stretch_cells(1.0), STRETCH_CELLS);
+        assert_eq!(STRETCH_CELLS, 25);
+    }
+
+    /// The loop the walk hands over to: a one-second hold of the idle drawing,
+    /// then the drawn gesture step by step, then the hold again. A turn spends
+    /// no time, so a look can turn inside one tick.
+    #[test]
+    fn the_idle_loop_plays_the_hold_and_the_gesture_in_order() {
+        let mut idle = IdlePose::new(None);
+        let mut hold = Vec::new();
+        // The hold is one second; the tick that runs it out starts the gesture.
+        while idle.gesture().is_none() && hold.len() < 20 {
+            hold.push(idle.advance(0.1, 0.2));
+        }
+        assert!(
+            (10..=11).contains(&hold.len()),
+            "the hold lasts a second: {}",
+            hold.len()
+        );
+        let started = hold.pop().expect("a gesture started");
+        assert_eq!((started.key, started.face), ("curious", Face::Left));
+        assert!(hold
+            .iter()
+            .all(|frame| matches!(frame.key, "idle0" | "idle1")));
+        assert_eq!(hold[hold.len() - 1].face, Face::Left, "the hold faces left");
+
+        // The draw (0.2, below one half) picks `greet`: look left, look right,
+        // wave, settle.
+        assert_eq!(idle.gesture(), Some(Gesture::Greet));
+        let mut seen = Vec::new();
+        let mut right = None;
+        for _ in 0..30 {
+            let frame = idle.advance(0.1, 0.2);
+            if frame.face == Face::Right && right.is_none() {
+                right = Some(frame.key);
+            }
+            seen.push(frame.key);
+        }
+        assert_eq!(right, Some("curious"), "the second look turns right");
+        assert!(
+            seen.iter().any(|key| key.starts_with("wave")),
+            "the wave follows the two looks: {seen:?}"
+        );
+        assert!(
+            seen.contains(&"idle0") || seen.contains(&"idle1"),
+            "the gesture settles in the idle drawing: {seen:?}"
+        );
+
+        // The next stand cannot repeat `greet`: the same draw plays
+        // `inspectSpot`.
+        let mut next = IdlePose::new(Some(Gesture::Greet));
+        let mut keys = Vec::new();
+        for _ in 0..40 {
+            keys.push(next.advance(0.1, 0.2).key);
+        }
+        assert!(keys.contains(&"inspect"), "{keys:?}");
+    }
+
+    /// A route opens with the hold alone: the idle drawing for one second and
+    /// no gesture, so the walk's first stretch starts after a stand. The
+    /// gesture belongs to the stands after a stretch.
+    #[test]
+    fn the_route_opens_with_the_hold_and_no_gesture() {
+        let mut idle = IdlePose::new(None);
+        let mut keys = Vec::new();
+        let mut ticks = 0;
+        while idle.holding() {
+            keys.push(idle.hold(0.1).key);
+            ticks += 1;
+            assert!(
+                idle.gesture().is_none(),
+                "the opening hold plays no gesture"
+            );
+        }
+        assert!(
+            (10..=11).contains(&ticks),
+            "the opening hold lasts a second: {ticks}"
+        );
+        assert!(keys.iter().all(|key| matches!(*key, "idle0" | "idle1")));
+        assert!(
+            keys.contains(&"idle1"),
+            "the hold blinks its eyes: {keys:?}"
+        );
+        // The hold stops at its boundary, so the tick after it draws the
+        // gesture the first stand of the route plays.
+        assert_eq!(idle.hold(0.1).key, "idle1");
+        assert_eq!(idle.advance(0.1, 0.2).key, "curious");
+        assert!(idle.gesture().is_some());
+    }
+
+    /// A control that newly covers the pose sends the pet to the closest free
+    /// cell within reach, and off when nothing is free.
+    #[test]
+    fn a_newly_covering_control_escapes_or_traps_the_pose() {
+        let wall = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 40.0,
+        };
+        let grid = Grid::build(200.0, 80.0, &[wall]);
+        let free = Pose {
+            x: 100.0,
+            y: 60.0,
+            off: 0.0,
+        };
+        assert_eq!(cover(&grid, &free, 40.0), Cover::Free);
+        // A pose inside the wall is covered; the nearest free cell is below it.
+        let under = Pose {
+            x: 100.0,
+            y: 20.0,
+            off: 0.0,
+        };
+        match cover(&grid, &under, 40.0) {
+            Cover::Escape(cell) => {
+                let (x, y) = anchor(&grid, cell);
+                assert_eq!(grid.walk[cell], 1, "the escape lands on a free cell");
+                assert!(y > 40.0, "the escape is below the wall: {y}");
+                assert!((x - under.x).abs() <= 40.0, "the escape is within reach");
+            }
+            other => panic!("expected an escape, got {other:?}"),
+        }
+        // A page that is all content leaves no cell to escape to.
+        let full = Grid::build(200.0, 80.0, &[wall_200x80()]);
+        assert_eq!(cover(&full, &free, 40.0), Cover::Trapped);
+        // The escape is bounded by the radius: a free cell beyond it is no
+        // escape, and the page sends the pet off instead of walking it there.
+        let wide = Grid::build(
+            400.0,
+            80.0,
+            &[Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 200.0,
+                h: 40.0,
+            }],
+        );
+        let in_wall = Pose {
+            x: 190.0,
+            y: 20.0,
+            off: 0.0,
+        };
+        assert!(
+            matches!(cover(&wide, &in_wall, 40.0), Cover::Escape(_)),
+            "a cell below the wall is within reach"
+        );
+        let long_wall = Grid::build(
+            400.0,
+            80.0,
+            &[Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 400.0,
+                h: 76.0,
+            }],
+        );
+        assert_eq!(
+            cover(&long_wall, &in_wall, 40.0),
+            Cover::Trapped,
+            "nothing within 40 px is free"
+        );
+    }
+
+    fn wall_200x80() -> Rect {
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 80.0,
+        }
     }
 
     #[test]

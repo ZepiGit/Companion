@@ -1344,6 +1344,185 @@
       "result": 12.52272727272727
     },
     {
+      "id": "idleFrames",
+      "fn": "Date.__petOracle",
+      "args": [
+        "idleFrames",
+        [
+          0,
+          0.4,
+          0.79,
+          0.8,
+          1.2,
+          1.59,
+          1.6,
+          2.4,
+          3.19,
+          3.2,
+          3.21,
+          3.39,
+          3.4,
+          4.2
+        ]
+      ],
+      "result": [
+        "idle0",
+        "idle0",
+        "idle0",
+        "idle1",
+        "idle1",
+        "idle1",
+        "idle0",
+        "idle0",
+        "idle1",
+        "idle0",
+        "blink",
+        "blink",
+        "idle0",
+        "idle1"
+      ]
+    },
+    {
+      "id": "gesture-greet",
+      "fn": "Date.__petOracle",
+      "args": [
+        "pageGesture",
+        "greet"
+      ],
+      "result": [
+        {
+          "kind": "face",
+          "face": "L"
+        },
+        {
+          "kind": "pose",
+          "pose": "curious",
+          "seconds": 0.5
+        },
+        {
+          "kind": "face",
+          "face": "R"
+        },
+        {
+          "kind": "pose",
+          "pose": "curious",
+          "seconds": 0.5
+        },
+        {
+          "kind": "pose",
+          "pose": "wave",
+          "seconds": 0.8
+        },
+        {
+          "kind": "pose",
+          "pose": "idle",
+          "seconds": 0.8
+        }
+      ]
+    },
+    {
+      "id": "gesture-inspectSpot",
+      "fn": "Date.__petOracle",
+      "args": [
+        "pageGesture",
+        "inspectSpot"
+      ],
+      "result": [
+        {
+          "kind": "pose",
+          "pose": "curious",
+          "seconds": 0.4
+        },
+        {
+          "kind": "pose",
+          "pose": "inspect",
+          "seconds": 0.8
+        },
+        {
+          "kind": "pose",
+          "pose": "curious",
+          "seconds": 0.4
+        },
+        {
+          "kind": "pose",
+          "pose": "idle",
+          "seconds": 0.7
+        }
+      ]
+    },
+    {
+      "id": "covered-free",
+      "fn": "Date.__petOracle",
+      "args": [
+        "covered",
+        200,
+        80,
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 40
+          }
+        ],
+        100,
+        60,
+        40
+      ],
+      "result": {
+        "cover": "free",
+        "cell": 725
+      }
+    },
+    {
+      "id": "covered-escape",
+      "fn": "Date.__petOracle",
+      "args": [
+        "covered",
+        200,
+        80,
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 40
+          }
+        ],
+        100,
+        20,
+        40
+      ],
+      "result": {
+        "cover": "escape",
+        "cell": 675
+      }
+    },
+    {
+      "id": "covered-trapped",
+      "fn": "Date.__petOracle",
+      "args": [
+        "covered",
+        200,
+        80,
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 80
+          }
+        ],
+        100,
+        20,
+        40
+      ],
+      "result": {
+        "cover": "trapped",
+        "cell": null
+      }
+    },
+    {
       "id": "sprite-idle0",
       "fn": "Date.__petOracle",
       "args": [
@@ -1417,33 +1596,6 @@
         "no-such-pose"
       ],
       "result": "8px 11px 0 0 #6f6f6f,8px 12px 0 0 #6f6f6f,13px 11px 0 0 #6f6f6f,13px 12px 0 0 #6f6f6f,18px 11px 0 0 #6f6f6f,18px 12px 0 0 #6f6f6f,6px 11px 0 0 #3c3c3c,6px 12px 0 0 #3c3c3c,5px 13px 0 0 #3c3c3c,11px 11px 0 0 #3c3c3c,11px 12px 0 0 #3c3c3c,11px 13px 0 0 #3c3c3c,16px 11px 0 0 #3c3c3c,17px 12px 0 0 #3c3c3c,17px 13px 0 0 #3c3c3c,6px 4px 0 0 #0b0b0b,7px 4px 0 0 #0b0b0b,8px 4px 0 0 #0b0b0b,9px 4px 0 0 #0b0b0b,10px 4px 0 0 #0b0b0b,11px 4px 0 0 #0b0b0b,12px 4px 0 0 #0b0b0b,13px 4px 0 0 #0b0b0b,14px 4px 0 0 #0b0b0b,15px 4px 0 0 #0b0b0b,16px 4px 0 0 #0b0b0b,17px 4px 0 0 #0b0b0b,5px 5px 0 0 #0b0b0b,6px 5px 0 0 #ececec,7px 5px 0 0 #ececec,8px 5px 0 0 #ececec,9px 5px 0 0 #ececec,10px 5px 0 0 #ececec,11px 5px 0 0 #ececec,12px 5px 0 0 #ececec,13px 5px 0 0 #ececec,14px 5px 0 0 #ececec,15px 5px 0 0 #ececec,16px 5px 0 0 #ececec,17px 5px 0 0 #ececec,18px 5px 0 0 #0b0b0b,4px 6px 0 0 #0b0b0b,5px 6px 0 0 #ececec,6px 6px 0 0 #ececec,7px 6px 0 0 #ececec,8px 6px 0 0 #ececec,9px 6px 0 0 #ececec,10px 6px 0 0 #ececec,11px 6px 0 0 #ececec,12px 6px 0 0 #ececec,13px 6px 0 0 #ececec,14px 6px 0 0 #ececec,15px 6px 0 0 #ececec,16px 6px 0 0 #ececec,17px 6px 0 0 #ececec,18px 6px 0 0 #ececec,19px 6px 0 0 #0b0b0b,3px 7px 0 0 #0b0b0b,4px 7px 0 0 #ececec,5px 7px 0 0 #ececec,6px 7px 0 0 #ececec,7px 7px 0 0 #ececec,8px 7px 0 0 #ececec,9px 7px 0 0 #ececec,10px 7px 0 0 #ececec,11px 7px 0 0 #c3c3c3,12px 7px 0 0 #c3c3c3,13px 7px 0 0 #c3c3c3,14px 7px 0 0 #c3c3c3,15px 7px 0 0 #c3c3c3,16px 7px 0 0 #c3c3c3,17px 7px 0 0 #c3c3c3,18px 7px 0 0 #c3c3c3,19px 7px 0 0 #c3c3c3,20px 7px 0 0 #0b0b0b,3px 8px 0 0 #0b0b0b,4px 8px 0 0 #ececec,5px 8px 0 0 #ececec,6px 8px 0 0 #c3c3c3,7px 8px 0 0 #c3c3c3,8px 8px 0 0 #c3c3c3,9px 8px 0 0 #c3c3c3,10px 8px 0 0 #c3c3c3,11px 8px 0 0 #c3c3c3,12px 8px 0 0 #c3c3c3,13px 8px 0 0 #c3c3c3,14px 8px 0 0 #c3c3c3,15px 8px 0 0 #c3c3c3,16px 8px 0 0 #c3c3c3,17px 8px 0 0 #c3c3c3,18px 8px 0 0 #c3c3c3,19px 8px 0 0 #c3c3c3,20px 8px 0 0 #c3c3c3,21px 8px 0 0 #0b0b0b,3px 9px 0 0 #0b0b0b,4px 9px 0 0 #8c8c8c,5px 9px 0 0 #8c8c8c,6px 9px 0 0 #8c8c8c,7px 9px 0 0 #8c8c8c,8px 9px 0 0 #8c8c8c,9px 9px 0 0 #8c8c8c,10px 9px 0 0 #8c8c8c,11px 9px 0 0 #8c8c8c,12px 9px 0 0 #8c8c8c,13px 9px 0 0 #8c8c8c,14px 9px 0 0 #8c8c8c,15px 9px 0 0 #8c8c8c,16px 9px 0 0 #8c8c8c,17px 9px 0 0 #8c8c8c,18px 9px 0 0 #8c8c8c,19px 9px 0 0 #8c8c8c,20px 9px 0 0 #8c8c8c,21px 9px 0 0 #0b0b0b,4px 10px 0 0 #0b0b0b,5px 10px 0 0 #0b0b0b,6px 10px 0 0 #0b0b0b,7px 10px 0 0 #0b0b0b,8px 10px 0 0 #0b0b0b,9px 10px 0 0 #0b0b0b,10px 10px 0 0 #0b0b0b,11px 10px 0 0 #0b0b0b,12px 10px 0 0 #0b0b0b,13px 10px 0 0 #0b0b0b,14px 10px 0 0 #0b0b0b,15px 10px 0 0 #0b0b0b,16px 10px 0 0 #0b0b0b,17px 10px 0 0 #0b0b0b,18px 10px 0 0 #0b0b0b,19px 10px 0 0 #0b0b0b,20px 10px 0 0 #0b0b0b,21px 10px 0 0 #0b0b0b,5px 0px 0 0 #0b0b0b,6px 0px 0 0 #0b0b0b,10px 0px 0 0 #0b0b0b,11px 0px 0 0 #0b0b0b,4px 1px 0 0 #0b0b0b,5px 1px 0 0 #0b0b0b,6px 1px 0 0 #ffffff,7px 1px 0 0 #0b0b0b,9px 1px 0 0 #0b0b0b,10px 1px 0 0 #0b0b0b,11px 1px 0 0 #ffffff,12px 1px 0 0 #0b0b0b,5px 2px 0 0 #0b0b0b,6px 2px 0 0 #0b0b0b,10px 2px 0 0 #0b0b0b,11px 2px 0 0 #0b0b0b,6px 3px 0 0 #0b0b0b,11px 3px 0 0 #0b0b0b,1px 6px 0 0 #0b0b0b,2px 6px 0 0 #0b0b0b,0px 7px 0 0 #0b0b0b,1px 7px 0 0 #ececec,2px 7px 0 0 #ececec,0px 8px 0 0 #0b0b0b,1px 8px 0 0 #ececec,2px 8px 0 0 #ececec,1px 9px 0 0 #0b0b0b,2px 9px 0 0 #0b0b0b"
-    },
-    {
-      "id": "bite-stranger",
-      "fn": "Date.__petOracle",
-      "args": [
-        "biteDelay",
-        0
-      ],
-      "result": 0.95
-    },
-    {
-      "id": "bite-familiar",
-      "fn": "Date.__petOracle",
-      "args": [
-        "biteDelay",
-        3
-      ],
-      "result": 0.65
-    },
-    {
-      "id": "bite-tame",
-      "fn": "Date.__petOracle",
-      "args": [
-        "biteDelay",
-        6
-      ],
-      "result": 0.45
     }
   ]
 }
