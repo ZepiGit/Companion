@@ -754,6 +754,19 @@ pub const GREET: &[GestureStep] = &[
     },
 ];
 
+/// `groom` of `ui/pet.js:637`: clean the shell, then look happy. It plans no
+/// walk, so it is one of the activities the measured pocket does not own.
+pub const GROOM: &[GestureStep] = &[
+    GestureStep::Pose {
+        pose: "clean",
+        seconds: 1.4,
+    },
+    GestureStep::Pose {
+        pose: "happy",
+        seconds: 0.7,
+    },
+];
+
 /// `inspectSpot` of `ui/pet.js:631`: peek, inspect, peek, settle.
 pub const INSPECT_SPOT: &[GestureStep] = &[
     GestureStep::Pose {
@@ -778,13 +791,14 @@ pub const INSPECT_SPOT: &[GestureStep] = &[
 /// `{ t: "pose", pose: "idle", d: 1.0 }` (`ui/pet.js:645`).
 pub const IDLE_HOLD: f64 = 1.0;
 
-/// The two short gestures `planNext` can pick without leaving the checked
+/// The short gestures `planNext` can pick without leaving the checked
 /// footprint (`ui/pet.js:622`). Every other activity of the page plans a walk,
 /// which the measured pocket owns here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
     Greet,
     InspectSpot,
+    Groom,
 }
 
 impl Gesture {
@@ -792,6 +806,7 @@ impl Gesture {
         match self {
             Gesture::Greet => GREET,
             Gesture::InspectSpot => INSPECT_SPOT,
+            Gesture::Groom => GROOM,
         }
     }
 
@@ -800,21 +815,82 @@ impl Gesture {
         match self {
             Gesture::Greet => "greet",
             Gesture::InspectSpot => "inspectSpot",
+            Gesture::Groom => "groom",
         }
     }
 }
 
-/// The weighted draw of `planNext` (`ui/pet.js:617-624`): `greet` and
-/// `inspectSpot` each weigh one, and the previous activity is filtered out, so
-/// two equal weights split the draw at one half and a draw only ever repeats
-/// the other gesture. `random` is the caller's `Math.random()`.
-pub fn next_gesture(random: f64, last: Option<Gesture>) -> Gesture {
-    match last {
-        Some(Gesture::Greet) => Gesture::InspectSpot,
-        Some(Gesture::InspectSpot) => Gesture::Greet,
-        None if random <= 0.5 => Gesture::Greet,
-        None => Gesture::InspectSpot,
+/// The pool `planNext` draws from (`ui/pet.js:617-623`), with the weights the
+/// page gives these activities: `greet` 1, `inspectSpot` 1 and `groom` 1 (2 at
+/// dusk, which the port does not read). The page's other activities — roam,
+/// lookout, hide, rest, think, plant, niche, firefly, poop — plan a walk the
+/// measured pocket owns, so this shorter pool is the port's deviation from
+/// `planNext`.
+pub const SHORT_GESTURES: [(Gesture, u32); 3] = [
+    (Gesture::Greet, 1),
+    (Gesture::InspectSpot, 1),
+    (Gesture::Groom, 1),
+];
+
+/// The weighted draw of `planNext` over that pool. The page filters the
+/// previous activity out at every draw (`k !== s.lastAct`); the draw here also
+/// skips the gestures this cycle already played, so a run repeats nothing
+/// until the pool is used. `random` is the page's `Math.random()`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GestureDraw {
+    /// One bit per [`SHORT_GESTURES`] index the current cycle played.
+    played: u8,
+}
+
+impl GestureDraw {
+    pub fn new() -> Self {
+        Self::default()
     }
+
+    /// One draw of `random`, `last` being the gesture of the previous stand.
+    pub fn next(&mut self, random: f64, last: Option<Gesture>) -> Gesture {
+        if self.played.count_ones() as usize >= SHORT_GESTURES.len() {
+            self.played = 0;
+        }
+        let mut weights = [0u32; SHORT_GESTURES.len()];
+        let mut total = 0u32;
+        for (index, (gesture, weight)) in SHORT_GESTURES.iter().enumerate() {
+            let played = self.played & (1 << index) != 0;
+            if played || Some(*gesture) == last {
+                continue;
+            }
+            weights[index] = *weight;
+            total += *weight;
+        }
+        // A pool of three always leaves a candidate; a caller that hands in a
+        // full mask starts a fresh cycle instead of drawing nothing.
+        if total == 0 {
+            self.played = 0;
+            return SHORT_GESTURES[0].0;
+        }
+        let mut picked = None;
+        let mut rest = random.clamp(0.0, 1.0) * f64::from(total);
+        for (index, weight) in weights.iter().enumerate() {
+            if *weight == 0 {
+                continue;
+            }
+            picked = Some(index);
+            rest -= f64::from(*weight);
+            if rest <= 0.0 {
+                break;
+            }
+        }
+        let index = picked.expect("a non-empty pool has a candidate");
+        self.played |= 1 << index;
+        SHORT_GESTURES[index].0
+    }
+}
+
+/// One draw over a fresh cycle: the pool split at its weights, and never the
+/// gesture of the previous stand. Kept as the shorthand for callers that do not
+/// keep a cycle.
+pub fn next_gesture(random: f64, last: Option<Gesture>) -> Gesture {
+    GestureDraw::new().next(random, last)
 }
 
 /// A roam of `planActivity` (`ui/pet.js:632`): the page picks a target 60-420
@@ -854,6 +930,10 @@ pub fn sprite_key(pose: &str, elapsed: f64) -> &'static str {
         "curious" => "curious",
         "wave" if odd(0.25) => "wave0",
         "wave" => "wave1",
+        "clean" if odd(0.3) => "clean0",
+        "clean" => "clean1",
+        "happy" if odd(0.16) => "happy0",
+        "happy" => "happy1",
         _ => "idle0",
     }
 }
@@ -866,18 +946,26 @@ pub struct IdleFrame {
 }
 
 /// The idle pose loop: `IDLE_HOLD` seconds of the idle drawing, then one short
-/// gesture from `planNext`, then the hold again. The walk owns the frames
-/// while it has cells left; this loop starts where it ends, and a covered or an
-/// absent pet paints nothing at all.
+/// gesture from the pool of `planNext`, then the hold again. The walk owns the
+/// frames while it has cells left; this loop starts where it ends, and a
+/// covered or an absent pet paints nothing at all.
+///
+/// `clock` is the loop's own timer and never restarts: `spriteFor` of
+/// `ui/pet.js:745` keys the blink off the time since the action started, and
+/// its short poses (0.4-2.2 s) never reach the 3.4 s window, so a port that
+/// restarted the timer at every step could never blink. Counting across the
+/// stands of one run keeps `idle0`/`idle1`, the wave and the blink on the
+/// page's cadence and reaches them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IdlePose {
     step: usize,
     left: f64,
-    elapsed: f64,
+    clock: f64,
     gesture: Gesture,
     playing: bool,
     face: Face,
     last: Option<Gesture>,
+    draw: GestureDraw,
 }
 
 impl IdlePose {
@@ -887,11 +975,12 @@ impl IdlePose {
         Self {
             step: 0,
             left: IDLE_HOLD,
-            elapsed: 0.0,
+            clock: 0.0,
             gesture: Gesture::Greet,
             playing: false,
             face: Face::Left,
             last,
+            draw: GestureDraw::new(),
         }
     }
 
@@ -911,29 +1000,35 @@ impl IdlePose {
     /// the entry), so the first stretch starts after a stand, never before it.
     pub fn hold(&mut self, dt: f64) -> IdleFrame {
         self.left = (self.left - dt).max(0.0);
-        self.elapsed += dt;
+        self.clock += dt;
         IdleFrame {
-            key: sprite_key("idle", self.elapsed),
+            key: sprite_key("idle", self.clock),
             face: self.face,
         }
     }
 
-    /// The loop waiting in its hold again. The gesture history stays, so the
-    /// next stand cannot repeat the gesture the last one played.
+    /// The loop waiting in its hold again. The gesture history and the clock
+    /// stay: the hold is the next stand of the same run, so the idle drawing
+    /// keeps its 3.4 s window instead of starting a new one.
     pub fn restart(self) -> Self {
-        Self::new(self.last)
+        Self {
+            left: IDLE_HOLD,
+            step: 0,
+            playing: false,
+            ..self
+        }
     }
 
     /// One tick of `dt` seconds. `random` is the draw that starts the next
     /// gesture when the hold runs out, so a test pins the sequence.
     pub fn advance(&mut self, dt: f64, random: f64) -> IdleFrame {
         self.left -= dt;
-        self.elapsed += dt;
+        self.clock += dt;
         if self.left <= 0.0 {
             self.next(random);
         }
         IdleFrame {
-            key: sprite_key(self.pose(), self.elapsed),
+            key: sprite_key(self.pose(), self.clock),
             face: self.face,
         }
     }
@@ -953,14 +1048,13 @@ impl IdlePose {
     fn next(&mut self, random: f64) {
         loop {
             if !self.playing {
-                self.gesture = next_gesture(random, self.last);
+                self.gesture = self.draw.next(random, self.last);
                 self.last = Some(self.gesture);
                 self.playing = true;
                 self.step = 0;
             } else {
                 self.step += 1;
             }
-            self.elapsed = 0.0;
             match self.gesture.steps().get(self.step) {
                 Some(GestureStep::Face(face)) => {
                     self.face = *face;
@@ -1410,25 +1504,53 @@ mod tests {
         assert_eq!(sprite_key("no-such-pose", 0.0), "idle0");
     }
 
-    /// Two equal weights and the page's "never twice in a row": a draw below
-    /// one half is `greet`, above it `inspectSpot`, and the previous gesture
-    /// cannot come back before the other one played.
+    /// The pool of `planNext`: three equal weights split the draw at a third,
+    /// the previous stand's gesture never comes back, and one cycle plays all
+    /// three before a gesture repeats. The port's pool is shorter than the
+    /// page's ten activities, because every other one plans a walk the
+    /// measured pocket owns — the documented deviation.
     #[test]
     fn the_gestures_are_drawn_by_weight_and_never_repeat() {
         assert_eq!(next_gesture(0.0, None), Gesture::Greet);
-        assert_eq!(next_gesture(0.5, None), Gesture::Greet);
-        assert_eq!(next_gesture(0.5001, None), Gesture::InspectSpot);
-        assert_eq!(next_gesture(0.99, None), Gesture::InspectSpot);
+        assert_eq!(next_gesture(0.33, None), Gesture::Greet);
+        assert_eq!(next_gesture(0.34, None), Gesture::InspectSpot);
+        assert_eq!(next_gesture(0.66, None), Gesture::InspectSpot);
+        assert_eq!(next_gesture(0.67, None), Gesture::Groom);
+        assert_eq!(next_gesture(0.99, None), Gesture::Groom);
         assert_eq!(
             next_gesture(0.1, Some(Gesture::Greet)),
             Gesture::InspectSpot
         );
         assert_eq!(
             next_gesture(0.9, Some(Gesture::InspectSpot)),
-            Gesture::Greet
+            Gesture::Groom
+        );
+        assert_eq!(
+            next_gesture(0.9, Some(Gesture::Groom)),
+            Gesture::InspectSpot
         );
         assert_eq!(Gesture::Greet.name(), "greet");
         assert_eq!(Gesture::InspectSpot.name(), "inspectSpot");
+        assert_eq!(Gesture::Groom.name(), "groom");
+        // Nothing repeats until the pool is used, and the gesture of the
+        // previous cycle stays out of the first draw of the next one.
+        let mut draw = GestureDraw::new();
+        let mut drawn = Vec::new();
+        let mut previous = None;
+        for _ in 0..6 {
+            let gesture = draw.next(0.5, previous);
+            drawn.push(gesture);
+            previous = Some(gesture);
+        }
+        for cycle in drawn.chunks(3) {
+            assert!(
+                cycle[0] != cycle[1] && cycle[1] != cycle[2] && cycle[0] != cycle[2],
+                "a cycle plays every gesture once: {drawn:?}"
+            );
+            let mut names: Vec<&str> = cycle.iter().map(|gesture| gesture.name()).collect();
+            names.sort_unstable();
+            assert_eq!(names, ["greet", "groom", "inspectSpot"], "{drawn:?}");
+        }
         // A roam is the page's 60-420 px target, 4 px per cell.
         assert_eq!(roam_cells(0.0), 15);
         assert_eq!(roam_cells(1.0), 105);
@@ -1440,6 +1562,105 @@ mod tests {
         assert_eq!(stretch_cells(0.5), STRETCH_CELLS);
         assert_eq!(stretch_cells(1.0), STRETCH_CELLS);
         assert_eq!(STRETCH_CELLS, 25);
+    }
+
+    /// A run of the idle loop reaches the blink frames the page advertises
+    /// (`spriteFor` of `ui/pet.js:745`): the 3.4 s idle window, the 2.6 s
+    /// inspect window. The clock counts across the steps, so a stand that runs
+    /// into a window blinks instead of restarting its timer at every pose.
+    /// The ordered keys are the plan of `planActivity` (`:630-631`) with one
+    /// facing per look, and the settle keeps the footprint of the stand.
+    #[test]
+    fn a_run_of_the_idle_loop_reaches_the_blink_frames() {
+        let mut idle = IdlePose::new(None);
+        let mut hold = Vec::new();
+        while idle.gesture().is_none() {
+            assert!(idle.holding(), "the stand starts with the hold");
+            hold.push(idle.advance(0.05, 0.0));
+        }
+        assert!(
+            hold.iter().any(|frame| frame.key == "idle1"),
+            "the hold turns"
+        );
+        // The tick that ran the hold out paints the stand's first frame: it
+        // belongs to the stand, not to the hold.
+        let mut stand = vec![hold.pop().expect("the boundary tick painted a frame")];
+        let mut faces = Vec::new();
+        while let Some(gesture) = idle.gesture() {
+            assert_eq!(gesture, Gesture::Greet, "the pool starts with greet");
+            let frame = idle.advance(0.05, 0.0);
+            if faces.last() != Some(&frame.face) {
+                faces.push(frame.face);
+            }
+            stand.push(frame);
+        }
+        assert_eq!(stand[0].key, "curious", "the first look opens the stand");
+        assert_eq!(faces, [Face::Left, Face::Right], "the wave looks both ways");
+        // The runs of one pose: the two looks share their key, so they are one
+        // run of `curious`; the turn between them is the facing above. Then
+        // the wave and the settle, whose idle drawing blinks.
+        let mut poses = Vec::new();
+        for frame in &stand {
+            let pose = if frame.key.starts_with("wave") {
+                "wave"
+            } else if frame.key.starts_with("idle") || frame.key == "blink" {
+                "idle"
+            } else {
+                frame.key
+            };
+            if poses.last() != Some(&pose) {
+                poses.push(pose);
+            }
+        }
+        assert_eq!(poses, ["curious", "wave", "idle"]);
+        assert!(
+            stand.iter().any(|frame| frame.key == "blink"),
+            "the stand reaches the 3.4 s blink window: {:?}",
+            stand.iter().map(|frame| frame.key).collect::<Vec<_>>()
+        );
+        assert!(
+            stand.len() >= 50,
+            "the stand runs its own seconds: {}",
+            stand.len()
+        );
+
+        // `inspectSpot` follows in the pool and reaches its own window, and a
+        // longer run blinks more than once.
+        let mut idle = IdlePose::new(Some(Gesture::Greet));
+        let mut keys = Vec::new();
+        for _ in 0..400 {
+            keys.push(idle.advance(0.05, 0.0).key);
+        }
+        assert!(keys.contains(&"inspect"), "{keys:?}");
+        assert!(
+            keys.iter().filter(|key| **key == "blink").count() >= 2,
+            "the run blinks on its cadence: {keys:?}"
+        );
+    }
+
+    /// The groom of `ui/pet.js:637` and its two keys, and the page's own
+    /// fallbacks for a pose the sprite table does not know.
+    #[test]
+    fn the_groom_paints_its_two_keys() {
+        assert_eq!(
+            Gesture::Groom.steps(),
+            &[
+                GestureStep::Pose {
+                    pose: "clean",
+                    seconds: 1.4
+                },
+                GestureStep::Pose {
+                    pose: "happy",
+                    seconds: 0.7
+                },
+            ]
+        );
+        assert_eq!(sprite_key("clean", 0.0), "clean1");
+        assert_eq!(sprite_key("clean", 0.3), "clean0");
+        assert_eq!(sprite_key("happy", 0.0), "happy1");
+        assert_eq!(sprite_key("happy", 0.16), "happy0");
+        assert_ne!(frame("clean0"), frame("idle0"));
+        assert_ne!(frame("happy0"), frame("idle0"));
     }
 
     /// The loop the walk hands over to: a one-second hold of the idle drawing,

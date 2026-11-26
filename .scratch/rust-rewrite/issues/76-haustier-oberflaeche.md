@@ -74,10 +74,10 @@ $ grep -rn 'pet::relate\|PetMode\|offer_enter\|match_suspends\|frame_writes\|obs
 | `pet-curiosity:75` (blickt beidseitig, kurzes Winken) | Golden `gesture-greet`; `companion-core` `the_idle_loop_plays_the_hold_and_the_gesture_in_order`; `companion-app` `the_idle_loop_paints_the_keys_and_the_facing`; `pet-life.spec.js` „the idle loop paints its keys…" |
 | `pet-curiosity:79` (beide Parameter: Posenfolge **und** Vorzeichen) | dieselben, plus `scaleX(-1)`-Wechsel im Spec und `frame_posed` im App-Test |
 | `pet-curiosity:139` (neue Verdeckung bricht Neugier ab, `off`/`op 0`) | Golden `covered-free/-escape/-trapped`; `companion-core` `a_newly_covering_control_escapes_or_traps_the_pose`; `companion-app` `a_covering_control_sends_the_pet_off`; `pet-life.spec.js` „a control that newly covers the pose…" |
-| `pet-bond:129` (Abbruch, ungültiger Abwurf, zweiter Zeiger behalten dasselbe Gras) | `companion-app` `the_capture_survives_a_rebuild_and_finishes_before_the_release`; `pet-life.spec.js` „a lost capture cancels the held drag…" |
+| `pet-bond:129` (doppeltes release/capture/click bei Skalierung 1,4 zählt eine Mahlzeit) | `pet-life.spec.js:119` „a lost capture cancels the held drag, and a finished drop counts once" (eine Mahlzeit trotz `lostpointercapture`/`pointerup`/`click` hinter dem Abschluss) + `companion-app` `the_capture_survives_a_rebuild_and_finishes_before_the_release` (Abschluss vor der Freigabe, Zeiger vor dem `await` verbraucht) — teilweise: der alte Fall verlangte genau ein Speicher-Schreiben (`h.writes() === 1`), `pet-life.spec.js` zählt nur Mahlzeiten |
 | `pet-bond:183` (Verdecken bricht die Interaktion ab) | `pet-life.spec.js` „a control that newly covers the pose…" (`phase off`, `op 0`, Ziele weg) |
 | `pet-bond:209` (Gedächtnis-Store behält die Sitzung und meldet sich) | `companion-app` `a_memory_store_keeps_the_session_and_writes_nothing_durable`; `pet-life.spec.js` „a memory store keeps the session…" |
-| `pet-bond:276` (Aufnahme-Abschluss zählt einmal trotz doppeltem release/capture/click) | `the_capture_survives…` (Abschluss vor Freigabe); `pet-life.spec.js` „…and a finished drop counts once" |
+| `pet-bond:276` (dekorative Schalter lassen einen gehaltenen Zeiger und reserviertes Gras stehen) | offen: kein Spec hält einen Zeiger über einen Schalterwechsel; `pet-bond.spec.js:92` schaltet die sechs Schalter ohne gehaltenen Zeiger (Gras-Ids und `op`), `applyMode` (`app pet.rs:1470`) räumt den Input nicht ab — der Abwurf über den Schalter hinweg und das reservierte Gras sind ungeprüft |
 | `pet-bond:305` (Aufnahme lädt ein abwesendes Tier ein, überlebt einen Neuaufbau) | `pet-life.spec.js` „a rebuild between down and up keeps the capture and the selection" |
 | `pet-bond:315` (Bewegungsreduktion während eines Eintritts) | `pet-bond.spec.js` „appearance toggles preserve grass and feeding instead of restarting the pet" (unverändert grün; das Skript leert den Input bei `reduce` nicht) |
 
@@ -86,7 +86,7 @@ $ grep -rn 'pet::relate\|PetMode\|offer_enter\|match_suspends\|frame_writes\|obs
 - Golden neu erzeugt aus dem echten `ui/pet.js`: `node tools/oracle/run.mjs` schrieb `golden/pet.json` mit 17 Fällen, darunter `idleFrames`, `gesture-greet`, `gesture-inspectSpot`, `covered-free`, `covered-escape`, `covered-trapped`. Die Gesten liest der Orakel aus den `case "…": s.plan.push(…)`-Zeilen des Quelltexts, `covered` aus `buildGrid`/`nearestWalkable`, `idleFrames` aus dem gehobenen `spriteFor` – kein abgetippter Wert.
 - Beobachtetes Rot→Grün: `cargo test -p companion-core --test pet` scheiterte zuerst mit `gesture-greet: no port for pageGesture` (der Dispatch kannte den Orakelfall nicht), nach dem Arm grün. Die beiden weiteren Fehlschläge auf dem Weg (`sprite_key("idle", 3.4)`, Float-Ansammlung im Halt-Test) waren falsche Erwartungen meiner eigenen Tests, nicht der Umsetzung; beide sind gegen das Golden korrigiert.
 - Gelaufen: `cargo test --locked -p companion-core --test pet` → 5/5 ok; `cargo test --locked -p companion-core --lib pet::` → 14/14 ok; `cargo test --locked --lib pet::` in `crates/companion-app` → 29/29 ok; `cargo fmt --all` + `--check` → sauber; die erzeugten Skripte (`machine_script`, `WEB_BRIDGE`) parsen (`new Function`).
-- **Nicht ausgeführt:** die Mutationsproben (Ticket nennt `blink`-Fenster 0, Gewichte festgenagelt, Verdeckung ignoriert, Capture vor dem Abschluss, `isDegraded` ignoriert), `npm run next:build`, die Playwright-Projekte, `cargo test --locked -p companion-app --test ssr` und `scripts/gates.sh rust|next|live`.
+- **Nicht ausgeführt:** die Mutationsproben (Ticket nennt `blink`-Fenster 0, Gewichte festgenagelt, Verdeckung ignoriert, Capture vor dem Abschluss, `isDegraded` ignoriert); Build, Playwright-Projekte, `ssr` und die Gates liefen danach („Gelaufen" unten, `STATE.md` Zeile 76).
 
 ### Abweichungen
 
@@ -95,6 +95,11 @@ $ grep -rn 'pet::relate\|PetMode\|offer_enter\|match_suspends\|frame_writes\|obs
 - Ein Halt nach jeder Strecke (1 s Halt + eine Geste) statt eines einzigen Halts am Routenende: der Lauf deckt hier die ganze gemessene Tasche ab (61), ohne Halt wären die Leerlaufposen erst nach zig Sekunden zu sehen. Die Strecke ist die Roam-Distanz der Seite (`roam_cells`), der Halt die Rückfallpose aus `planActivity`. Eine Strecke weicht nach höchstens 25 Zellen (~3 s) in den Halt aus (`stretch_cells`), weil eine volle 420-px-Roam bei diesem Takt 12,6 s läuft und die Leerlaufposen sonst aus jedem kurzen Blick verschwinden; eine Route beginnt außerdem mit ihrem Halt (`ui/pet.js:672` posiert `idle` nach dem Eintritt), damit die erste Strecke nie aus dem ersten Tick einer Seite läuft.
 - `#pet-notice` zeichnet die Shell (i18n) aus einem Schlüsselkanal mit Weißliste; `ui/pet.js:980` legt den Text direkt in die Einstellkarte. Der Hinweis liegt deshalb in `#pet-root` statt in der Karte (`pet.rs`), sichtbar und `role="status"`.
 - Die Aufnahme wird jetzt tatsächlich freigegeben (vorher lief `event.currentTarget.hasPointerCapture` auf dem `document` und traf nie zu); die 40-px-Zusatzregel am Abwurf entfiel, weil `ui/pet.js:583` sie nicht kennt.
+
+Zwei Abweichungen im Wortlaut des Workers:
+
+- „Die Ruhephase zählt ihre Uhr über die Stände hinweg (`IdlePose::clock`), damit die Blinkfenster der Seite (3,2–3,4 s bzw. 2,45–2,6 s) erreichbar sind. Gesten kommen aus einem gewichteten Zyklus (`GestureDraw`) über den Pool `SHORT_GESTURES` = `greet`, `inspectSpot`, `groom` (je Gewicht 1); nichts wiederholt sich, bevor der Pool verbraucht ist. Eine Strecke endet eine Zelle vor der Kappungsgrenze (`stretch_bound`), also 25 Zellen = 25 Schritte. Abweichung zu `planNext`: der Pool enthält nur die drei lauffreien Aktivitäten — `roam`, `lookout`, `hide`, `rest`, `think`, `plant`, `niche`, `firefly`, `poop` planen einen Weg, den die gemessene Tasche besitzt, und das Dämmerungsgewicht von `groom` (2) liest der Port nicht."
+- „Das Speicher-Verdikt ‚memory' bleibt der Web-Fassung vorbehalten (`WEB_DEGRADED`, `AppStorage.isDegraded`). Der Desk-Bau hat keine Seiten-`AppStorage` und keinen degradierten Eingang vom Shell — eine fehlgeschlagene `storage_initialize` wird in `state.rs:408-414` nur protokolliert —, deshalb meldet seine Maschine das Urteil der Warteschlange (`ready`/`invalid`/`error`) statt einen Speicher zu behaupten, den sie nicht sehen kann."
 
 ### Runde 5 — die drei roten Fälle des neuen Specs
 
@@ -108,9 +113,9 @@ Gelaufen (nach Runde 5, alles im Worktree unter dem Build-Lock): `cargo fmt --al
 
 ### Offen bis Push
 
-- `npm run next:build`, die Projekte `next:pet-bond.spec.js`, `next:next/pet-bond-store.spec.js`, `next:next/pet-measure.spec.js`, `next:next/pet-life.spec.js`, `next:next/live.spec.js`, `cargo test --locked -p companion-app --test ssr` und `scripts/gates.sh rust|next|live`.
-- Mutationsproben je Punkt (siehe „Orakel"), Rot-Grün-Belege dafür.
-- Windows: echte Zeiger-Aufnahme unter WebView2, der Hinweiskanal im Desk-Build und das `#pet-notice`-Layout über dem Fenster.
+- Windows: echte Zeiger-Aufnahme unter WebView2, der Hinweiskanal im Desk-Build und das `#pet-notice`-Layout über dem Fenster (`AppStorage.isDegraded` gibt es dort nicht, siehe Ticket 77).
+
+Die lokalen Befehle sind gelaufen und in `STATE.md` Zeile 76 gezählt: `cargo test --locked -p companion-core --test pet` 5/5, `cargo test --locked -p companion-core --lib pet::` 15/15, `cargo test --locked --lib pet::` in `crates/companion-app` 29/29, `cargo test --locked -p companion-app --test ssr` 5/5, `npm run next:build`, die vier Pet-Projekte 28/28, `next:next/live.spec.js` 15/15 und die Gates `rust|next|live`; die Mutationsproben je Punkt stehen weiter aus (siehe „Orakel").
 
 CHANGELOG-Zeile:
 - Haustier: Leerlauf-Gesten im Pose-Takt, Verdecken schickt es nach Hause, die Zeiger-Aufnahme überlebt einen Neuaufbau, und der Speicherzustand steht als Hinweis am Tier (#76).

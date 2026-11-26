@@ -109,43 +109,64 @@ const TICK_S: f64 = WALK_MS as f64 / 1000.0;
 /// How far a newly covering control may send the pet: `nearestWalkable(s.x,
 /// s.y, 40)` of `ui/pet.js:614`.
 const ESCAPE_PX: f64 = 40.0;
+/// The stay of ui/pet.js:35 (`s.inTarget` drawn from 35-60 s; the port keeps
+/// the mean), the visible seconds an exit waits for.
+pub const IN_TARGET: f64 = 45.0;
 
 /// What one page tick reports: whether the document is hidden, whether an
 /// input or an action holds the pet (`ui/pet.js:702-703`), and the page's own
 /// draw. The stay clock and the walk read the same report, so both pause on
 /// the same states; the idle loop takes the draw, so the gesture choice is the
-/// page's `Math.random()` and a spec can pin it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// page's `Math.random()` and a spec can pin it. The two drawing inputs are the
+/// ones `applyMode` of the machine reads: the `<html>` class and appearance
+/// switch on one side, the reduced-motion query on the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageTick {
     pub hidden: bool,
     pub busy: bool,
     pub random: f64,
+    /// No `no-anim` on `<html>` and the appearance switch not off.
+    pub anim: bool,
+    /// `prefers-reduced-motion: reduce`.
+    pub reduced: bool,
 }
 
 impl PageTick {
+    /// The report of a message the shell cannot read: neither clock moves, and
+    /// a drawing nobody reported is no `static` claim.
+    fn unreadable() -> Self {
+        Self {
+            hidden: true,
+            busy: false,
+            random: 0.5,
+            anim: true,
+            reduced: false,
+        }
+    }
+
     pub fn read(raw: &str) -> Self {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
             // A message the shell cannot read is no report: neither clock
             // moves, so a lost answer never walks the pet away.
-            return Self {
-                hidden: true,
-                busy: false,
-                random: 0.5,
-            };
+            return Self::unreadable();
+        };
+        let flag = |name: &str, default: bool| {
+            value
+                .get(name)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(default)
         };
         Self {
-            hidden: value
-                .get("hidden")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
-            busy: value
-                .get("busy")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
+            hidden: flag("hidden", false),
+            busy: flag("busy", false),
             random: value
                 .get("random")
                 .and_then(serde_json::Value::as_f64)
                 .unwrap_or(0.5),
+            // The page's own `applyMode` default: an unreported switch draws
+            // animations, exactly like a missing `#anim-toggle`.
+            anim: flag("anim", true),
+            reduced: flag("reduced", false),
         }
     }
 
@@ -156,12 +177,20 @@ impl PageTick {
     }
 }
 
+/// Whether the walk advances a frame: the live drawing of `applyMode`, the
+/// `mode()` of `ui/pet.js:294`. A static or a quiet page keeps feeding and
+/// touching; only its sprite stands still (`tick` of `ui/pet.js:698-701`
+/// leaves the frame loop unless the mode is `normal`).
+pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
+    pet::drawing(settings, page.anim, page.reduced).mode == "normal"
+}
+
 /// The page timer both shell clocks read: one message per interval with the
-/// document's visibility, the machine's busy verdict and one draw of
-/// `Math.random()`, the source `planNext` takes its gesture weights from. It
-/// registers its teardown in `window.__companionPetShell`, the list the
-/// component's `use_drop` drains, so a remount starts one timer and never a
-/// second beside it.
+/// document's visibility, the machine's busy verdict, the two drawing inputs
+/// of `applyMode` and one draw of `Math.random()`, the source `planNext` takes
+/// its gesture weights from. It registers its teardown in
+/// `window.__companionPetShell`, the list the component's `use_drop` drains, so
+/// a remount starts one timer and never a second beside it.
 fn page_timer(ms: u64) -> String {
     format!(
         r#"return await new Promise((resolve) => {{
@@ -170,6 +199,9 @@ fn page_timer(ms: u64) -> String {
                  hidden: document.hidden,
                  busy: window.__companionPetBusy?.() === true,
                  random: Math.random(),
+                 anim: document.documentElement.classList.contains("no-anim") === false
+                   && document.getElementById("anim-toggle")?.checked !== false,
+                 reduced: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true,
                }}));
              }}, {ms});
              window.__companionPetShell = window.__companionPetShell || [];
@@ -324,10 +356,6 @@ async fn measure_passes(ctx: MeasureCtx) {
         } else {
             None
         };
-        if *covered.peek() {
-            covered.set(false);
-            push_covered(false).await;
-        }
         // The text runs of the page split the field into pockets; only the
         // biggest one can be crossed, so the path comes from its ends.
         if let Some((from, to)) = pet::largest_region(&built) {
@@ -357,6 +385,15 @@ async fn measure_passes(ctx: MeasureCtx) {
             if let Some(next) = presence_frame(&now, Some(&previous), &reached) {
                 pose.set(reached);
                 painted.set(next);
+            }
+            // A cover that trapped the old place is lifted only now: the pass
+            // installed a pose on a free cell, so the sprite has something to
+            // show. Clearing it above exposed the stale pose of the trap — and
+            // the trap drops `placed`, so the next pass skips the standing
+            // check and would have kept the old, covered pose on the page.
+            if *covered.peek() {
+                covered.set(false);
+                push_covered(false).await;
             }
         } else {
             step.set(0);
@@ -457,6 +494,14 @@ pub fn walk_for(grid: &pet::Grid, from: usize, to: usize, off: f64) -> (Vec<usiz
     (cells, pose)
 }
 
+/// Where one stretch of the route ends. `next` is the cell the tick after
+/// `step` walks to; the tick whose step equals the end is the last one that
+/// walks, so a stretch of [`pet::STRETCH_CELLS`] cells ends one cell before
+/// that many steps (`ui/pet.js:632` stands after every roam).
+pub fn stretch_bound(next: usize, len: usize, random: f64) -> usize {
+    len.min(next + pet::stretch_cells(random).saturating_sub(1))
+}
+
 /// The frame of one pose under the idle drawing. The walk passes the key of
 /// its stride through [`frame_keyed`].
 pub fn frame_at(pose: &pet::Pose) -> Frame {
@@ -522,6 +567,20 @@ async fn push_presence(shows: bool) {
         if shows { "in" } else { "off" }
     ))
     .await;
+}
+
+/// The entry an offered tuft asks for (`ui/pet.js:719`): a pet that is away is
+/// invited back instead of fed, and the arrival belongs to the presence clock,
+/// not to the page. The clock enters and the next pass poses the sprite on the
+/// page; a tuft the offer already selected stays selected, so the same offer
+/// becomes the meal once the pet stands there.
+async fn answer_invite(mut presence: Signal<pet::Presence>, mut tick: Signal<u32>) {
+    if presence.peek().shows() {
+        return;
+    }
+    presence.set(pet::Presence::entering(IN_TARGET));
+    push_presence(true).await;
+    tick.set(tick() + 1);
 }
 
 /// The page's query string, as `location.search`. The desk build opens the
@@ -595,7 +654,6 @@ pub fn PetHost() -> Element {
     // The presence cycle of ui/pet.js: a stay of `IN_TARGET` visible seconds
     // (pet.js draws it from 35-60 s; the port keeps the mean), then the
     // absence `off_duration` reads from the budget.
-    const IN_TARGET: f64 = 45.0;
     let presence = use_signal(|| pet::Presence::entering(IN_TARGET));
     // The frame the sprite and the targets show. A repeated frame is no write,
     // and an away pet writes none at all.
@@ -628,6 +686,10 @@ pub fn PetHost() -> Element {
     let meals = bond.meals;
     let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
     let label_state = state.clone();
+    // The measurement requests travel on their own counter (see the effect
+    // below): the entry of an invited pet asks for a pass as well, so the
+    // sprite is posed on the page before it shows.
+    let measure_tick = use_signal(|| 0u32);
     // The page's write and its flush travel on one channel. A meal counts
     // only after this channel answers with the keys the queue rolled back, so
     // a failed write of another surface does not revoke the pet's own write
@@ -664,6 +726,9 @@ pub fn PetHost() -> Element {
                             .await;
                         }
                         StoreMessage::Notice { key } => bridge_notice.set(Some(key)),
+                        StoreMessage::Invite => {
+                            answer_invite(presence, measure_tick).await;
+                        }
                         message => answer_store(&bridge_state, message).await,
                     }
                 }
@@ -690,7 +755,6 @@ pub fn PetHost() -> Element {
     });
     // A resize and a return from a hidden window ask for a fresh measurement,
     // like the `resize`/`visibilitychange` handlers of ui/pet.js:891,923,945.
-    let measure_tick = use_signal(|| 0u32);
     use_hook(move || {
         let mut tick = measure_tick;
         spawn(async move {
@@ -739,6 +803,21 @@ pub fn PetHost() -> Element {
             .get(PrefKeys::PET_SETTINGS_V1)
             .map(str::to_owned);
         pet::Settings::read(stored.as_deref()).freq
+    });
+    // What the settings draw (`applyMode` of the machine, `pet::drawing`). A
+    // static or a quiet page still feeds and touches; its sprite only never
+    // advances a frame, because `tick` of `ui/pet.js:698-701` leaves the frame
+    // loop unless the mode is `normal`. The two page inputs of the drawing
+    // travel with the tick, the stored switches arrive one key at a time while
+    // the store boots, so they go through a memo like `pet_on`.
+    let draw_state = state.clone();
+    let pet_settings = use_memo(move || {
+        let stored = draw_state
+            .prefs()
+            .read()
+            .get(PrefKeys::PET_SETTINGS_V1)
+            .map(str::to_owned);
+        pet::Settings::read(stored.as_deref())
     });
     // One pass at a time: a resize drag fires dozens of events, and a pass on
     // a tall page reads every text run of it. A request that lands while a
@@ -889,6 +968,12 @@ pub fn PetHost() -> Element {
                 {
                     continue;
                 }
+                // A static or a quiet drawing stands still: the machine keeps
+                // feeding and touching beside it. A frame nobody advances
+                // keeps its key and its place.
+                if !walks(&pet_settings.peek(), page) {
+                    continue;
+                }
                 // The cells of the last pass, read in place: a tick copies no
                 // route, only one cell's pose.
                 let path_now = path.peek();
@@ -901,7 +986,7 @@ pub fn PetHost() -> Element {
                 let opening = *route_start.peek() && idle.peek().holding();
                 if end == 0 && path_now.len() >= 2 && !opening {
                     // The first stretch of a new route draws its own distance.
-                    end = path_now.len().min(next + pet::stretch_cells(page.random));
+                    end = stretch_bound(next, path_now.len(), page.random);
                     stretch_end.set(end);
                     if *route_start.peek() {
                         // The opening hold is spent: the stand after this
@@ -1031,6 +1116,9 @@ pub fn PetHost() -> Element {
                     };
                     match store_message(&value) {
                         StoreMessage::Notice { key } => store_notice.set(Some(key)),
+                        StoreMessage::Invite => {
+                            answer_invite(presence, measure_tick).await;
+                        }
                         message => answer_store(&store_state, message).await,
                     }
                 }
@@ -1156,16 +1244,33 @@ pub fn PetHost() -> Element {
 /// the verdict the shell read from the store (`Bond::read`): a record of a
 /// newer app is never rebuilt, so neither read nor save nor offer may write.
 pub fn hook_script(meals: u32, first_touch: bool, writable: bool) -> String {
-    machine_script(meals, first_touch, writable, WEB_STORE)
+    machine_script(meals, first_touch, writable, WEB_STORE, WEB_DEGRADED)
 }
 
 /// The same machine for the desk build, whose page has no `AppStorage`. The
 /// record is read from the store snapshot the shell pushes into
 /// `window.__companionPetPrefs`; a write travels over the eval channel to
-/// `store_set` and is answered with the keys `flush` rolled back.
+/// `store_set` and is answered with the keys `flush` rolled back. The desk
+/// build has no degraded input — `state.rs` logs a failed `storage_initialize`
+/// and its bridge carries no verdict — so this machine never claims the memory
+/// store of the web path: its verdict is the queue's, `ready` or `error`.
 pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> String {
-    machine_script(meals, first_touch, writable, NATIVE_STORE)
+    machine_script(meals, first_touch, writable, NATIVE_STORE, NATIVE_DEGRADED)
 }
+
+/// The web build's degraded probe: `AppStorage.isDegraded` of ui/storage.js:30.
+/// A memory store keeps this session's bond and writes nothing durable, so the
+/// machine reports `memory` and says so in `#pet-notice`.
+const WEB_DEGRADED: &str = r#"const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"#;
+
+/// The desk build's answer to the same question: there is no page `AppStorage`
+/// and no degraded input from the shell, so a memory-only store is not a state
+/// this build can report. The verdict stays the queue's — `ready`, `invalid`
+/// for a foreign record and `error` for a refused write — which is the claim
+/// the native bridge can back. The web path keeps `WEB_DEGRADED`.
+const NATIVE_DEGRADED: &str = r#"// No page AppStorage in this build: a memory-only store is the web path's
+// verdict, so the desk machine reports the queue's instead of inventing one.
+const degraded = () => false;"#;
 
 /// The web store: `AppStorage` is the read the Live Suite drives; the write
 /// travels on `WEB_BRIDGE`, the one channel that also serves
@@ -1208,8 +1313,10 @@ window.__companionPetSet = (key, value) => new Promise((resolve) => {
   dioxus.send({ op: "set", key, value, id });
 });
 // The machine of the web build runs in its own eval, whose channel nobody
-// reads: its notice key travels over this one, like its writes.
+// reads: its notice key and its request for the entry travel over this one,
+// like its writes.
 window.__companionPetNotice = (key) => dioxus.send({ op: "notice", key });
+window.__companionPetInvite = () => dioxus.send({ op: "invite" });
 window.__companionPetStoreAnswer = (id, failed) => {
   const done = window.__companionPetAnswers.get(id);
   if (done) { window.__companionPetAnswers.delete(id); done(failed); }
@@ -1251,7 +1358,13 @@ const store = {
   }
 };"#;
 
-fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) -> String {
+fn machine_script(
+    meals: u32,
+    first_touch: bool,
+    writable: bool,
+    store: &str,
+    degraded: &str,
+) -> String {
     format!(
         r##"(() => {{
   if (window.__companionPetHook) return;
@@ -1280,9 +1393,9 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   // A record of a newer app is read-only: it stays as stored, and nothing in
   // this hook writes over it.
   let bondWritable = {writable};
-  // `AppStorage.isDegraded` (ui/storage.js:30): the memory store keeps this
-  // session's bond and writes nothing durable.
-  const degraded = () => {{ try {{ return window.AppStorage?.isDegraded === true; }} catch {{ return false; }} }};
+  // The build's own degraded verdict (see `WEB_DEGRADED`/`NATIVE_DEGRADED`):
+  // the web page can carry a memory store, the desk page cannot.
+  {degraded}
   let storageStatus = degraded() ? "memory" : "ready";
   {store}
   const read = () => {{
@@ -1341,6 +1454,17 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
   const covered = () => window.__companionPetCovered === true;
   // `available()` of ui/pet.js:304: on the page, in its stay, not covered.
   const shown = () => present() && !covered();
+  const cancel = () => {{
+    // A held pointer is released with the input: the capture belongs to the
+    // target, and a drop behind a cover must not reach the machine.
+    const capture = input?.capture, held = pointer;
+    input = null; pointer = null; activity = "idle";
+    food.forEach((item) => {{ item.reserved = false; }});
+    try {{
+      if (capture && held != null && capture.hasPointerCapture?.(held)) capture.releasePointerCapture(held);
+    }} catch {{ /* a target that left the page holds nothing */ }}
+    document.getElementById("pet-hearts")?.replaceChildren();
+  }};
   const quiet = () => document.getElementById("anim-toggle")?.checked === false;
   const reducedQuery = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
   const applyMode = () => {{
@@ -1356,6 +1480,11 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     else if (stored.reduce === "on" || (stored.reduce === "auto" && reducedQuery())) mode = "static";
     else mode = "normal";
     const off = mode === "off";
+    // A covered or an off pet cannot be fed: the input of the page ends with
+    // the cover (`ui/pet.js:614` sends the pet off, `cancelInteraction` ends
+    // the input with it). A selected tuft is returned and a held pointer is
+    // released, so nothing behind the cover can still bite.
+    if (off || covered()) cancel();
     const hour = new URLSearchParams(location.search).has("pethour");
     document.documentElement.dataset.pethour = hour ? "1" : "0";
     const root = document.getElementById("pet-root");
@@ -1409,11 +1538,6 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
       host.appendChild(node);
     }}
   }};
-  const cancel = () => {{
-    input = null; pointer = null; activity = "idle";
-    food.forEach((item) => {{ item.reserved = false; }});
-    document.getElementById("pet-hearts")?.replaceChildren();
-  }};
   const hide = () => {{
     const node = grass(), target = touch();
     if (node) node.hidden = true;
@@ -1445,12 +1569,25 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     spawnAt = 45 + Math.random() * 30;
     markGrass();
   }};
+  // The page cannot enter itself: `planEnter` of ui/pet.js:671 is the shell's
+  // presence clock, so an offer to an away pet asks that clock for the entry.
+  // The tuft and a held pointer stay with the input, so the meal follows as
+  // soon as the pet is on the page. The web machine's own channel is unread,
+  // so the request travels over the bridge like its notice.
+  const requestEntry = () => {{
+    try {{
+      if (typeof window.__companionPetInvite === "function") {{ window.__companionPetInvite(); return; }}
+      dioxus.send({{ op: "invite" }});
+    }} catch {{ /* a released channel enters nothing */ }}
+  }};
   const invite = () => {{
     // Grass offered while the pet is away invites it back instead of feeding
-    // it (ui/pet.js:719). The arrival loop is not part of this port, so the
-    // notice and the milestone land at the offer; the tuft stays where it is.
+    // it (ui/pet.js:719): the notice and the milestone land at the offer, the
+    // entry at the shell's presence clock. The selected tuft waits for it, so
+    // the offer that invited the pet is also the meal it eats.
     if (present()) return;
     announce("pet.invite");
+    requestEntry();
     if (!bondWritable || bond.milestones.invitation) return;
     void save({{ ...bond, milestones: {{ ...bond.milestones, invitation: true }} }});
   }};
@@ -1532,6 +1669,10 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
     input = {{ kind: "pressed", food: item, x: event.clientX, y: event.clientY, ox: event.clientX, oy: event.clientY, touch: event.pointerType === "touch", capture: event.currentTarget }};
     pointer = event.pointerId;
     try {{ event.currentTarget.setPointerCapture?.(event.pointerId); }} catch {{ cancel(); }}
+    // An away pet is invited by the tuft the pointer picks up: the entry is
+    // asked for here, not at the drop, so the held pointer finds the pet on
+    // the page and the drop counts the meal (`ui/pet.js:719`).
+    invite();
     event.stopPropagation();
   }};
   const onMove = (event) => {{
@@ -1684,9 +1825,10 @@ fn machine_script(meals: u32, first_touch: bool, writable: bool, store: &str) ->
       intervals, listeners,
       bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
-      // `storage` is the store's verdict (ui/pet.js:21): a memory store keeps
-      // this session's bond, a broken record is read-only, a refused write is
-      // an error.
+      // `storage` is the store's verdict (ui/pet.js:21): a broken record is
+      // read-only and a refused write is an error; a memory-only store is the
+      // web path's verdict (`WEB_DEGRADED`), the desk build reports the
+      // queue's.
       storage: storageStatus, writable: bondWritable,
       notice: currentNotice() || null,
       food: food.map(({{ id, slot, reserved }}) => ({{ id, slot, reserved, pos: foodTarget(id) }}))
@@ -1730,6 +1872,10 @@ pub enum StoreMessage {
     /// (`ui/pet.js:332`), the shell draws its translation; an empty key clears
     /// the line.
     Notice { key: &'static str },
+    /// The machine offered the cuisine to an away pet and asks the presence
+    /// clock for the entry (`ui/pet.js:719`). The tuft stays selected in the
+    /// page, so the offer turns into the meal once the sprite is back.
+    Invite,
     /// No id means no writer to answer (a foreign message on the channel).
     Silent,
 }
@@ -1752,6 +1898,9 @@ pub const NOTICE_KEYS: [&str; 8] = [
 pub fn store_message(value: &serde_json::Value) -> StoreMessage {
     if value.as_str() == Some("flush") {
         return StoreMessage::Flush;
+    }
+    if value.get("op").and_then(serde_json::Value::as_str) == Some("invite") {
+        return StoreMessage::Invite;
     }
     if value.get("op").and_then(serde_json::Value::as_str) == Some("notice") {
         let key = value
@@ -1804,7 +1953,10 @@ async fn answer_store(state: &AppState, message: StoreMessage) {
             (id, state.flush_errors_since(seq).await)
         }
         StoreMessage::Refuse { id } => (id, vec![PrefKeys::PET_BOND_V1.to_owned()]),
-        StoreMessage::Flush | StoreMessage::Notice { .. } | StoreMessage::Silent => return,
+        StoreMessage::Flush
+        | StoreMessage::Notice { .. }
+        | StoreMessage::Invite
+        | StoreMessage::Silent => return,
     };
     let _ = dioxus::document::eval(&format!(
         "window.__companionPetStoreAnswer?.({id}, {failed});",
@@ -2081,7 +2233,9 @@ mod tests {
             PageTick {
                 hidden: false,
                 busy: true,
-                random: 0.5
+                random: 0.5,
+                anim: true,
+                reduced: false,
             }
         );
         assert!(!busy.free(), "an open input or action holds the pet");
@@ -2093,7 +2247,8 @@ mod tests {
         let free = PageTick::read(r#"{"hidden":false,"busy":false,"random":0.9}"#);
         assert!(free.free());
         assert_eq!(free.random, 0.9, "the page's own draw reaches the loop");
-        // Both shell clocks report the same three fields.
+        // Both shell clocks report the same five fields, the two drawing
+        // inputs included.
         for ms in [WALK_MS, 1000] {
             let timer = page_timer(ms);
             assert!(
@@ -2106,11 +2261,216 @@ mod tests {
                 "the gesture draw is the page's: {timer}"
             );
             assert!(
+                timer.contains(
+                    "anim: document.documentElement.classList.contains(\"no-anim\") === false"
+                ),
+                "{timer}"
+            );
+            assert!(
+                timer.contains("document.getElementById(\"anim-toggle\")?.checked !== false"),
+                "{timer}"
+            );
+            assert!(
+                timer.contains("reduced: window.matchMedia?.(\"(prefers-reduced-motion: reduce)\")?.matches === true"),
+                "{timer}"
+            );
+            assert!(
                 timer.contains("window.__companionPetShell.push(() => clearInterval(timer))"),
                 "the teardown is in the shell's cleanup list: {timer}"
             );
             assert!(timer.contains(&format!("}}, {ms});")), "{timer}");
         }
+    }
+
+    /// Whether the walk advances a frame: the live drawing of `applyMode`
+    /// (`tick` of ui/pet.js:698-701 leaves the loop unless the mode is
+    /// `normal`). A static or a quiet page keeps feeding and touching, only
+    /// its sprite stands still.
+    #[test]
+    fn a_static_drawing_holds_the_sprite_still() {
+        let stored = pet::Settings::read(None);
+        let normal = PageTick::read(
+            r#"{"hidden":false,"busy":false,"random":0.5,"anim":true,"reduced":false}"#,
+        );
+        assert!(walks(&stored, normal));
+        // System reduced motion with the stored `auto`.
+        let reduced = PageTick::read(r#"{"hidden":false,"anim":true,"reduced":true}"#);
+        assert!(!walks(&stored, reduced));
+        // An explicit `reduce: "on"` holds even when the system does not.
+        let mut explicit = stored.clone();
+        explicit.reduce = "on".to_owned();
+        assert!(!walks(&explicit, normal));
+        // The `no-anim` class, i.e. the appearance switch off.
+        let quiet = PageTick::read(r#"{"hidden":false,"anim":false,"reduced":false}"#);
+        assert!(!walks(&stored, quiet));
+        // An away pet draws nothing either, and a drawing that was never
+        // reported is no `static` claim.
+        let mut off = stored.clone();
+        off.on = false;
+        assert!(!walks(&off, normal));
+        assert!(
+            PageTick::read("nonsense").anim,
+            "an unreported switch draws"
+        );
+    }
+
+    /// The "25 cells" cap is a cap. The tick whose step equals the end walks,
+    /// so the end sits one cell before it; `next + 25` used to walk 26.
+    #[test]
+    fn a_stretch_walks_at_most_the_cap() {
+        for random in [0.0, 0.3, 0.5, 1.0] {
+            let next = 2;
+            let end = stretch_bound(next, 400, random);
+            let walked = end - next + 1;
+            assert!(
+                walked <= pet::STRETCH_CELLS,
+                "a stretch walks past the cap: {walked} at {random}"
+            );
+            assert!(walked >= 1);
+        }
+        assert_eq!(stretch_bound(2, 400, 1.0) - 2 + 1, pet::STRETCH_CELLS);
+        assert_eq!(
+            stretch_bound(2, 400, 0.0) - 2 + 1,
+            pet::roam_cells(0.0),
+            "a short draw walks its own cells"
+        );
+        assert_eq!(
+            stretch_bound(390, 400, 1.0),
+            400,
+            "the route's own end bounds the stretch"
+        );
+    }
+
+    /// A gesture is one footprint: its frames change the drawing, never the
+    /// sprite or the two click targets.
+    #[test]
+    fn a_gesture_paints_one_footprint() {
+        let pose = pet::Pose {
+            x: 64.0,
+            y: 96.0,
+            off: 6.0,
+        };
+        let rest = frame_at(&pose);
+        for gesture in [
+            pet::Gesture::Greet,
+            pet::Gesture::InspectSpot,
+            pet::Gesture::Groom,
+        ] {
+            for step in gesture.steps() {
+                let name = match step {
+                    pet::GestureStep::Face(_) => continue,
+                    pet::GestureStep::Pose { pose, .. } => pose,
+                };
+                let frame = frame_posed(&pose, pet::sprite_key(name, 0.0), pet::Face::Left);
+                assert_eq!(frame.sprite, rest.sprite, "{name}");
+                assert_eq!(frame.touch, rest.touch, "{name}");
+                assert_eq!(frame.grass, rest.grass, "{name}");
+                // The settle of a gesture is the idle drawing itself; every
+                // other pose paints its own art.
+                if *name != "idle" {
+                    assert_ne!(frame.pixels, rest.pixels, "{name} draws its own pose");
+                }
+            }
+        }
+    }
+
+    /// The entry a cover forces: a selected tuft is returned, a held pointer is
+    /// released, and the coverage is handed to the page only after a pass
+    /// installed a new pose (`measure_passes`).
+    #[test]
+    fn a_cover_cancels_the_tuft_and_the_held_pointer() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("if (off || covered()) cancel();"),
+            "a covered or an off pet takes the input with it: {script}"
+        );
+        let cancel = script
+            .split("const cancel = () => {")
+            .nth(1)
+            .expect("the machine cancels an open input");
+        let body = &cancel[..cancel.find("};").expect("cancel ends")];
+        assert!(
+            body.contains("capture.releasePointerCapture(held)"),
+            "the held pointer is released: {body}"
+        );
+        assert!(
+            body.contains("food.forEach((item) => { item.reserved = false; })"),
+            "the selected tuft is returned: {body}"
+        );
+        // The trap pushes the coverage through the machine's own channel, so
+        // `applyMode` runs the cancel above.
+        assert!(
+            script.contains("window.__companionPetCoverageChanged = applyMode;"),
+            "{script}"
+        );
+    }
+
+    /// An offered tuft is the invitation: the machine asks the shell's
+    /// presence clock for the entry and keeps the selected tuft, so the same
+    /// offer becomes the meal once the sprite is back (`ui/pet.js:719`).
+    #[test]
+    fn an_offered_tuft_asks_the_presence_clock_for_the_entry() {
+        let script = hook_script(0, false, true);
+        assert!(script.contains("const requestEntry = () => {"), "{script}");
+        assert!(
+            script.contains(
+                "if (typeof window.__companionPetInvite === \"function\") { window.__companionPetInvite(); return; }"
+            ),
+            "{script}"
+        );
+        let invite = script
+            .split("const invite = () => {")
+            .nth(1)
+            .expect("the machine invites");
+        let body = &invite[..invite.find("};").expect("invite ends")];
+        let request = body.find("requestEntry();").expect("the offer asks");
+        assert!(request < body.find("void save(").expect("the milestone lands"));
+        assert!(
+            !body.contains("cancel()"),
+            "the selected tuft waits for the arrival: {body}"
+        );
+        // The pointer door of the tuft asks for the entry before the drop.
+        let down = script
+            .split("const onGrass = (event) => {")
+            .nth(1)
+            .expect("the tuft takes the pointer");
+        assert!(
+            down[..down.find("const onMove").expect("the drag follows")].contains("invite();"),
+            "the pointer-down of the tuft invites the away pet: {script}"
+        );
+        assert!(
+            WEB_BRIDGE
+                .contains("window.__companionPetInvite = () => dioxus.send({ op: \"invite\" });"),
+            "{WEB_BRIDGE}"
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "invite" })),
+            StoreMessage::Invite
+        );
+        // The desk machine's own channel carries the same request.
+        assert!(hook_script_native(0, false, true).contains("dioxus.send({ op: \"invite\" })"));
+    }
+
+    /// The memory verdict belongs to the web path (`AppStorage.isDegraded`).
+    /// The desk build has no page store and no degraded input — `state.rs`
+    /// logs a failed `storage_initialize` only — so its machine reports the
+    /// queue's verdict instead of claiming a store it cannot see.
+    #[test]
+    fn only_the_web_machine_reports_a_memory_store() {
+        let web = hook_script(0, false, true);
+        assert!(
+            web.contains("window.AppStorage?.isDegraded === true"),
+            "{web}"
+        );
+        let native = hook_script_native(0, false, true);
+        assert!(native.contains("const degraded = () => false;"), "{native}");
+        assert!(!native.contains("isDegraded"), "{native}");
+        // The verdict itself still travels: a refused write is an error.
+        assert!(
+            native.contains("let storageStatus = degraded() ? \"memory\" : \"ready\";"),
+            "{native}"
+        );
+        assert!(native.contains("pet.storageError"), "{native}");
     }
 
     /// One mount owns one interval and one listener set, and the drop releases

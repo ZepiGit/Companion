@@ -47,7 +47,8 @@ Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.m
 
 **Blockiert.** Die Voraussetzung fehlt: „Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.md` ist die Liste „Wartet auf Windows-CI" leer." Nichts davon ist erfüllt — `rewrite/p0-fundament` (`2064806`) existiert nicht remote (nur `origin/main`, `origin/chore/ci-supply-chain-gates`, `origin/HEAD`), und die Windows-CI ist nie gelaufen.
 
-- `STATE.md` › `## Wartet auf Windows-CI` hat **46 Zeilen** (04, 08, 09, 21, 23, 24, 27–39, 41–45, 47–62, 67, 69–71, 75, 76); die Tabelle ist damit nicht leer.
+- `STATE.md` › `## Wartet auf Windows-CI` hat **47 Zeilen** (04, 08, 09, 21, 23, 24, 27–39, 41–45, 47–62, 67, 69–71, 75–77); die Tabelle ist damit nicht leer.
 - `Blocked by: 39, 45, 61, 62` ist erfüllt: alle vier stehen auf `resolved`, 61 seit dem Merge `2064806`.
-- Kein Schritt ausgeführt: weder `## Orakel` noch `## Gates` (`scripts/gates.sh all`) sind für den Cutover gelaufen, keine Datei geändert, `src-tauri/`, `ui/*.js` und `tests/preview/` unberührt.
+- Kein Schritt ausgeführt: weder `## Orakel` noch `## Gates` (`scripts/gates.sh all`) sind für den Cutover gelaufen (der Übergabestand ist `2c14f8a`, nicht dieser Schritt), keine Datei geändert; `src-tauri/`, `ui/*.js` und `tests/preview/` sind für den Cutover unberührt.
+- Die Windows-CI startet nicht auf einem Branch-Push: `verify.yml` läuft auf Push nach `main` und auf Pull Requests gegen `main`. Michel erreicht sie also über einen PR von `rewrite/p0-fundament` gegen `main` (oder über einen Push nach `main`), ohne dass dieser Schritt etwas zusammenführt.
 - Entblockt, sobald Michel `rewrite/p0-fundament` gepusht hat, die Windows-CI grün ist und die Tabelle leer ist; danach in dieser Reihenfolge 63 → 64 → 65 → 66.
