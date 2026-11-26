@@ -9,6 +9,7 @@ mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use companion_overlay::system_fonts::{read_hangul, FaceLocation, FamilyFiles};
 use companion_overlay::theme::{
@@ -24,9 +25,27 @@ use hangul_font::{
 
 const SIZE: f32 = 48.0;
 
+/// Keeps one wgpu device alive at a time in this binary.
+///
+/// libtest runs the four tests in parallel threads and every measurement builds
+/// its own harness, so without the guard up to four wgpu instances and dozens
+/// of devices exist at once. The software Vulkan driver of the CI runner
+/// (lavapipe 26.0.8) is not safe for that: it dies with SIGSEGV inside the
+/// Vulkan loader, in `vkCreateComputePipelines` when a device is created and in
+/// `vkSetDebugUtilsObjectNameEXT` of `create_buffer`, before the first test
+/// prints a result. One device at a time is what the driver survives, and it
+/// costs no time here: the measurements are CPU bound and creating a device
+/// takes longer than a render.
+static ONE_DEVICE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 /// The number of pixels of `text` in `family` that differ from the background,
 /// after `install` set the fonts.
 fn ink(install: impl FnOnce(&egui::Context) + 'static, text: &str, family: FontFamily) -> usize {
+    // A poisoned lock means another test panicked while it held the device;
+    // this one still runs and reports its own result.
+    let _one_device = ONE_DEVICE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut install = Some(install);
     let text = text.to_owned();
     let mut harness = Harness::builder()
