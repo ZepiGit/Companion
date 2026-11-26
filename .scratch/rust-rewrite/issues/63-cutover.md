@@ -45,10 +45,10 @@ Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.m
 
 ## Answer
 
-**Blockiert.** Die Voraussetzung fehlt: „Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.md` ist die Liste „Wartet auf Windows-CI" leer." Nichts davon ist erfüllt — `rewrite/p0-fundament` existiert nicht remote (nur `origin/main`, `origin/chore/ci-supply-chain-gates`, `origin/HEAD`), und die Windows-CI ist nie gelaufen. Drei Revisionen sind auseinanderzuhalten: `2064806` ist der Merge von Ticket 61, `c23d45b` die Revision, die als letzte alle sechs zentralen Gates durchlaufen hat (das Gesamt-Review der Runde 6 lief über `cfa33e0..c23d45b`), und gepusht würde der aktuelle Kopf von `rewrite/p0-fundament` — der Stand, auf dem dieser Answer sitzt.
+**Blockiert — aber nur noch an einer Bedingung.** Michel hat entschieden, den Block zu lösen: `rewrite/p0-fundament` ist als `origin/rewrite/p0-fundament` gepusht, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`) ist offen, und die vier CI-Jobs laufen. Damit ist „P0–P5 gepusht" erfüllt und „Windows-CI grün" in Arbeit.
 
-- `STATE.md` › `## Wartet auf Windows-CI` hat **45 Zeilen** (04, 08, 09, 21, 23, 24, 27–39, 41–45, 48–62, 67, 69–71, 75, 76); die Tabelle ist damit nicht leer.
+- `STATE.md` › `## Wartet auf Windows-CI` hat **45 Zeilen** (04, 08, 09, 21, 23, 24, 27–39, 41–45, 48–62, 67, 69–71, 75, 76) — die Liste ist **nicht leer**, und sie leert sich nur durch Prüfung auf einer echten Windows-Maschine mit League-Client und Spiel. Genau das ist die verbleibende Bedingung dieser Voraussetzung.
 - `Blocked by: 39, 45, 61, 62` ist erfüllt: alle vier stehen auf `resolved`, 61 seit dem Merge `2064806`.
-- Kein Schritt ausgeführt: weder `## Orakel` noch `## Gates` (`scripts/gates.sh all`) sind für den Cutover gelaufen (der Übergabestand ist der aktuelle Kopf von `rewrite/p0-fundament`: Doku-Commit `2c14f8a`, danach die Gate-Fixes `cfa33e0`/`651563d` und `c23d45b`; nicht dieser Schritt), keine Datei geändert; `src-tauri/`, `ui/*.js` und `tests/preview/` sind für den Cutover unberührt.
-- Die Windows-CI startet nicht auf einem Branch-Push: `verify.yml` läuft auf Push nach `main` und auf Pull Requests gegen `main`. Michel erreicht sie also über einen PR von `rewrite/p0-fundament` gegen `main` (oder über einen Push nach `main`), ohne dass dieser Schritt etwas zusammenführt.
-- Entblockt, sobald Michel `rewrite/p0-fundament` gepusht hat, die Windows-CI grün ist und die Tabelle leer ist; danach in dieser Reihenfolge 63 → 64 → 65 → 66.
+- Revisionen: `2064806` ist der Merge von Ticket 61, `c23d45b` die Revision, die als letzte alle sechs zentralen Gates durchlaufen hat, und gepusht ist der aktuelle Kopf von `rewrite/p0-fundament` (Doku-Commit `89dcd26`).
+- Kein Schritt dieses Tickets ausgeführt: weder `## Orakel` noch `## Gates` (`scripts/gates.sh all`) sind für den Cutover gelaufen, keine Datei geändert; `src-tauri/`, `ui/*.js` und `tests/preview/` sind für den Cutover unberührt.
+- Entblockt, sobald die vier CI-Jobs grün sind und die 45 Zeilen abgearbeitet sind; danach in dieser Reihenfolge 63 → 64 → 65 → 66 (und 77).

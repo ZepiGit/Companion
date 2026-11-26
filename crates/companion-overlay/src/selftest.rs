@@ -38,8 +38,8 @@ mod imp {
     use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DeleteDC,
-        DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER,
-        BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
+        DeleteObject, GetDC, GetDIBits, GetPixel, ReleaseDC, SelectObject, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
@@ -60,11 +60,21 @@ mod imp {
 
     /// Distinct titles so `FindWindowW` can anchor each window unambiguously.
     const OVERLAY_TITLE: PCWSTR = w!("Companion Selftest Overlay");
-    const SECOND_TITLE: PCWSTR = w!("Companion Selftest Loadscreen");
+    /// The deferred placeholder's title in the string form
+    /// `window::hwnd_by_title` takes: one literal feeds both the viewport
+    /// builder and the probe, so the two cannot drift apart.
+    const SECOND_TITLE: &str = "Companion Selftest Loadscreen";
 
     /// Frames the loadscreen phase waits for the viewport's HWND; the 60th
     /// frame without one ends the run with the checks still false.
     const LOADSCREEN_OPEN_FRAMES: u32 = 60;
+
+    /// How much larger than the overlay the magenta helper is, on every side.
+    /// The probe reads one pixel of it outside the overlay's rect, where only
+    /// the helper can be: that pixel proves the helper is painted and placed as
+    /// expected, so a non-magenta pixel at the overlay's edge means the overlay
+    /// composited opaquely, not that the helper is missing.
+    const HELPER_MARGIN: i32 = 24;
 
     /// Rects of the loadscreen phases (physical pixels, 100% display scale
     /// like the overlay phases).
@@ -165,7 +175,8 @@ mod imp {
         PassthroughOn,
         /// 3e: let three fully rendered frames pass before the capture.
         Settle(u32),
-        /// 3e/3f: BitBlt the desktop, then open the second viewport.
+        /// 3e/3f: BitBlt the desktop, then ask for the second viewport (which
+        /// `ui` then requests in every pass until the check below ran).
         Capture,
         /// 3f: verify the second viewport has its own HWND, finish.
         SecondViewport,
@@ -200,6 +211,19 @@ mod imp {
     /// message it probes landed.
     type WindowCheck = Box<dyn FnOnce(&mut Checks, HWND)>;
 
+    /// Non-check evidence for a failed transparency probe: the raw colours the
+    /// probe read and the rects of the overlay and the helper. A black
+    /// `edge_rgb` next to a magenta `beside_rgb` means the renderer composited
+    /// the overlay opaquely; a non-magenta `beside_rgb` means the helper itself
+    /// is not painted where the probe expects it.
+    #[derive(Clone, Copy, Default)]
+    struct Evidence {
+        edge_rgb: [u8; 3],
+        beside_rgb: [u8; 3],
+        overlay_rect: Option<(i32, i32, u32, u32)>,
+        helper_rect: Option<(i32, i32, u32, u32)>,
+    }
+
     struct SelftestApp {
         checks: Arc<Mutex<Checks>>,
         phase: Phase,
@@ -213,10 +237,16 @@ mod imp {
         theme: Theme,
         loadscreen_pending: Option<WindowMessage>,
         loadscreen_hwnd: Option<HWND>,
+        /// Set when the deferred placeholder must exist: it is requested in
+        /// every pass from the capture until the check has read its HWND.
+        second_viewport: bool,
+        /// What the capture read and where the two probe windows were; printed
+        /// but not checked.
+        evidence: Arc<Mutex<Evidence>>,
     }
 
     impl SelftestApp {
-        fn new(checks: Arc<Mutex<Checks>>) -> Self {
+        fn new(checks: Arc<Mutex<Checks>>, evidence: Arc<Mutex<Evidence>>) -> Self {
             Self {
                 checks,
                 phase: Phase::Init,
@@ -230,6 +260,8 @@ mod imp {
                 theme: Theme::overlay(),
                 loadscreen_pending: None,
                 loadscreen_hwnd: None,
+                second_viewport: false,
+                evidence,
             }
         }
 
@@ -248,7 +280,7 @@ mod imp {
             self.settle = settle;
         }
 
-        fn step_init(&mut self) {
+        fn step_init(&mut self, ctx: &egui::Context) {
             // Retry a few frames in case the native window is not registered
             // yet; give up and report failure after roughly a second.
             let Some(hwnd) = find_by_title(OVERLAY_TITLE).ok() else {
@@ -278,16 +310,41 @@ mod imp {
             checks.toolwindow = style & WS_EX_TOOLWINDOW.0 != 0;
             checks.noactivate = style & WS_EX_NOACTIVATE.0 != 0;
 
-            // 3a: opaque magenta helper below the overlay. Created after the
+            // 3a: opaque magenta helper under the overlay. Created after the
             // overlay so its HINSTANCE can be borrowed from the overlay HWND
             // (saves the LibraryLoader feature); without always-on-top it
-            // stays under the overlay, so transparent pixels show it.
-            self.helper_hwnd = unsafe { helper_hinstance(hwnd) }
-                .and_then(|hinstance| unsafe { create_helper_window(hinstance) })
+            // stays under the overlay, so transparent pixels show it. The
+            // helper takes the overlay's OWN rect: `capture_pixel_checks`
+            // samples the rect `GetWindowRect` reports for the overlay, and
+            // winit applies the requested position itself
+            // (winit-0.30.13 window.rs:1283, `on_create` →
+            // `set_outer_position`), so a cover built from that rect is
+            // guaranteed to sit under the sampled pixel.
+            let overlay_rect = Self::window_rect(hwnd);
+            if let (Some((x, y, width, height)), Ok(hinstance)) =
+                (overlay_rect, unsafe { helper_hinstance(hwnd) })
+            {
+                self.helper_hwnd = unsafe {
+                    create_helper_window(
+                        hinstance,
+                        x - HELPER_MARGIN,
+                        y - HELPER_MARGIN,
+                        width + 2 * HELPER_MARGIN as u32,
+                        height + 2 * HELPER_MARGIN as u32,
+                    )
+                }
                 .ok();
+            }
             drop(checks);
 
-            // 3d, first half: the command lands after this frame returns.
+            // 3d, first half: click-through off. The builder starts the window
+            // with passthrough on, so this is the only thing that can clear
+            // WS_EX_TRANSPARENT before the next phase reads it. The command is
+            // applied after this frame returns (egui-winit turns it into
+            // `Window::set_cursor_hittest(true)` and winit clears
+            // `IGNORE_CURSOR_EVENT`, which drops WS_EX_TRANSPARENT|WS_EX_LAYERED
+            // in `window_state.rs:301`).
+            ctx.send_viewport_cmd(egui::ViewportCommand::MousePassthrough(false));
             self.set_phase(Phase::PassthroughOff, 2);
         }
 
@@ -316,40 +373,64 @@ mod imp {
             self.set_phase(Phase::Settle(3), 3);
         }
 
-        fn step_capture(&mut self, ctx: &egui::Context) {
+        fn step_capture(&mut self) {
             if let Some(hwnd) = self.overlay_hwnd {
                 // 3e: read the composed desktop; layered windows are part of
                 // the image because of CAPTUREBLT.
-                let (center_green, edge_magenta) = unsafe { capture_pixel_checks(hwnd) };
+                let captured = unsafe { capture_pixel_checks(hwnd) };
                 {
                     let mut checks = self.checks.lock().expect("checks mutex poisoned");
-                    checks.center_green = center_green;
-                    checks.edge_magenta = edge_magenta;
+                    checks.center_green = captured.center_green;
+                    checks.edge_magenta = captured.edge_magenta;
                 }
+                // Evidence for a failed transparency probe: the raw colours say
+                // whether the overlay composited opaquely (black edge next to a
+                // magenta helper) or the helper is not where the probe expects
+                // it (no magenta beside the overlay either).
+                *self.evidence.lock().expect("evidence mutex poisoned") = Evidence {
+                    edge_rgb: captured.edge_rgb,
+                    beside_rgb: captured.beside_rgb,
+                    overlay_rect: Self::window_rect(hwnd),
+                    helper_rect: self.helper_hwnd.and_then(Self::window_rect),
+                };
 
-                // 3f: second viewport (loadscreen placeholder).
-                ctx.show_viewport_deferred(
-                    egui::ViewportId(egui::Id::unique("selftest_loadscreen")),
-                    egui::ViewportBuilder::default()
-                        .with_title("Companion Selftest Loadscreen")
-                        .with_inner_size(egui::vec2(200.0, 100.0)),
-                    |ui, _class| {
-                        ui.label("Loadscreen placeholder");
-                    },
-                );
+                // 3f: second viewport (loadscreen placeholder). It is not
+                // opened here but requested in every pass from now on (`ui`),
+                // because a deferred viewport only lives while it is requested.
+                self.second_viewport = true;
             }
             self.set_phase(Phase::SecondViewport, 3);
         }
 
+        /// 3f: requests the placeholder viewport for one pass. egui drops a
+        /// deferred child that was "never used this pass" when the pass ends
+        /// (egui-0.37.0 context.rs:3264) and eframe then closes the window it
+        /// had created, so a single request would leave the check below looking
+        /// for a window that lived for one frame.
+        fn show_second_viewport(&self, ctx: &egui::Context) {
+            ctx.show_viewport_deferred(
+                egui::ViewportId(egui::Id::unique("selftest_loadscreen")),
+                egui::ViewportBuilder::default()
+                    .with_title(SECOND_TITLE)
+                    .with_inner_size(egui::vec2(200.0, 100.0)),
+                |ui, _class| {
+                    ui.label("Loadscreen placeholder");
+                },
+            );
+        }
+
         fn step_second_viewport(&mut self) {
-            let found = find_by_title(SECOND_TITLE);
+            // The production lookup the loadscreen phase uses too, so the title
+            // probed is exactly the one the builder was given.
+            let found = window::hwnd_by_title(SECOND_TITLE);
             self.checks
                 .lock()
                 .expect("checks mutex poisoned")
                 .second_viewport = match (found, self.overlay_hwnd) {
-                (Ok(second), Some(overlay)) => second != overlay && !second.0.is_null(),
+                (Some(second), Some(overlay)) => second != overlay,
                 _ => false,
             };
+            self.second_viewport = false;
             if let Some(helper) = self.helper_hwnd {
                 unsafe {
                     let _ = DestroyWindow(helper);
@@ -586,7 +667,7 @@ mod imp {
                 self.settle -= 1;
             } else {
                 match self.phase {
-                    Phase::Init => self.step_init(),
+                    Phase::Init => self.step_init(&ctx),
                     Phase::PassthroughOff => self.step_passthrough_off(&ctx),
                     Phase::PassthroughOn => self.step_passthrough_on(),
                     Phase::Settle(remaining) => {
@@ -599,7 +680,7 @@ mod imp {
                             0,
                         );
                     }
-                    Phase::Capture => self.step_capture(&ctx),
+                    Phase::Capture => self.step_capture(),
                     Phase::SecondViewport => self.step_second_viewport(),
                     // The window phases check the previous message first: two
                     // frames have passed since it was applied, so winit and
@@ -628,6 +709,12 @@ mod imp {
                     Phase::Done => {}
                 }
             }
+            // 3f: the placeholder is a deferred viewport, so it must be
+            // requested in every pass while its window should exist; see
+            // `show_second_viewport`.
+            if self.second_viewport {
+                self.show_second_viewport(&ctx);
+            }
             ctx.request_repaint_after(Duration::from_millis(50));
             if self.phase == Phase::Done {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -644,6 +731,8 @@ mod imp {
     pub fn run(renderer: RendererChoice) -> i32 {
         let checks = Arc::new(Mutex::new(Checks::default()));
         let app_checks = checks.clone();
+        let evidence = Arc::new(Mutex::new(Evidence::default()));
+        let app_evidence = evidence.clone();
 
         let options = eframe::NativeOptions {
             viewport: super::super::overlay_builder("Companion Selftest Overlay")
@@ -655,13 +744,17 @@ mod imp {
         let run_result = eframe::run_native(
             "companion-overlay-selftest",
             options,
-            Box::new(move |_cc| Ok(Box::new(SelftestApp::new(app_checks)))),
+            Box::new(move |_cc| Ok(Box::new(SelftestApp::new(app_checks, app_evidence)))),
         );
 
         let checks = Arc::into_inner(checks)
             .expect("checks Arc has leaked clones")
             .into_inner()
             .expect("checks mutex poisoned");
+        let evidence = Arc::into_inner(evidence)
+            .expect("evidence Arc has leaked clones")
+            .into_inner()
+            .expect("evidence mutex poisoned");
         let report = serde_json::json!({
             "styles": {
                 "layered": checks.layered,
@@ -677,6 +770,15 @@ mod imp {
             "transparency": {
                 "center_green": checks.center_green,
                 "edge_magenta": checks.edge_magenta,
+                // Informational, not a check: what the probe read and where the
+                // two probe windows were. A magenta `beside_rgb` (outside the
+                // overlay, inside the helper) with a black `edge_rgb` means the
+                // renderer composited the overlay opaquely; no magenta beside
+                // means the helper is not painted where the probe looks.
+                "edge_rgb": evidence.edge_rgb,
+                "beside_rgb": evidence.beside_rgb,
+                "overlay_rect": evidence.overlay_rect,
+                "helper_rect": evidence.helper_rect,
             },
             "second_viewport": { "own_hwnd": checks.second_viewport },
             "window_apply": {
@@ -749,10 +851,18 @@ mod imp {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
-    /// 3a: opaque magenta window, 400x300 at (100, 100). Assumes 100% display
+    /// 3a: opaque magenta window around the overlay's rect (`HELPER_MARGIN`
+    /// larger on every side), so transparent pixels of the overlay show it and
+    /// one probe can still read it outside the overlay. Assumes 100% display
     /// scale like the Windows CI: egui sizes are logical points, Win32 sizes
     /// physical pixels.
-    unsafe fn create_helper_window(hinstance: HINSTANCE) -> windows::core::Result<HWND> {
+    unsafe fn create_helper_window(
+        hinstance: HINSTANCE,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) -> windows::core::Result<HWND> {
         let class = w!("companion_selftest_helper");
         let brush = CreateSolidBrush(COLORREF(0x00FF_00FF)); // magenta, 0x00BBGGRR
         let wndclass = WNDCLASSW {
@@ -775,10 +885,10 @@ mod imp {
             class,
             w!("Companion Selftest Helper"),
             WS_POPUP,
-            100,
-            100,
-            400,
-            300,
+            x,
+            y,
+            width as i32,
+            height as i32,
             None,
             None,
             Some(hinstance),
@@ -791,19 +901,51 @@ mod imp {
         Ok(hwnd)
     }
 
+    /// The two probe pixels of one capture plus the raw colours around them.
+    /// The booleans are the checks; the colours are printed, not judged. They
+    /// separate the two ways the edge probe can fail: `beside_rgb` is read
+    /// outside the overlay, where only the inflated helper can be, so a magenta
+    /// `beside_rgb` with a non-magenta `edge_rgb` means the overlay composited
+    /// opaquely, while a non-magenta `beside_rgb` means the helper itself is
+    /// not painted where the probe looks.
+    ///
+    /// The wgpu path cannot composite per-pixel alpha on Windows: the surface
+    /// of an HWND window is a DXGI flip swap chain, which ignores the alpha
+    /// channel — `wgpu-hal` advertises only `CompositeAlphaMode::Opaque` for
+    /// `SurfaceTarget::WndHandle` (dx12/adapter.rs:1364) and `egui-wgpu` then
+    /// falls back to `Auto` (winit.rs:286).
+    struct Capture {
+        center_green: bool,
+        edge_magenta: bool,
+        edge_rgb: [u8; 3],
+        /// The desktop colour just outside the overlay's left edge, inside the
+        /// inflated helper: magenta when the helper is painted where the probe
+        /// expects it.
+        beside_rgb: [u8; 3],
+    }
+
+    impl Capture {
+        const FAILED: Self = Self {
+            center_green: false,
+            edge_magenta: false,
+            edge_rgb: [0; 3],
+            beside_rgb: [0; 3],
+        };
+    }
+
     /// 3e: capture the composed desktop region under the overlay window and
     /// probe two pixels: the center must be the green rectangle, a pixel near
     /// the top edge must be the magenta helper (nothing painted there, so the
     /// overlay is transparent at that spot).
-    unsafe fn capture_pixel_checks(hwnd: HWND) -> (bool, bool) {
+    unsafe fn capture_pixel_checks(hwnd: HWND) -> Capture {
         let mut rect = RECT::default();
         if GetWindowRect(hwnd, &mut rect).is_err() {
-            return (false, false);
+            return Capture::FAILED;
         }
         let width = rect.right - rect.left;
         let height = rect.bottom - rect.top;
         if width <= 0 || height <= 0 {
-            return (false, false);
+            return Capture::FAILED;
         }
 
         let hdc_screen = GetDC(None);
@@ -854,7 +996,32 @@ mod imp {
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(hdc_mem);
         ReleaseDC(None, hdc_screen);
+
+        // Half the margin left of the overlay, vertically centred: only the
+        // helper can be there, so this pixel works whether or not the overlay
+        // is transparent. Magenta here and not at the edge means the overlay
+        // composited opaquely.
+        let beside_rgb = desktop_pixel(rect.left - HELPER_MARGIN / 2, rect.top + height / 2);
+
         let captured = blit.is_ok() && copied != 0;
-        (captured && center_green, captured && edge_magenta)
+        Capture {
+            center_green: captured && center_green,
+            edge_magenta: captured && edge_magenta,
+            edge_rgb: [r, g, b],
+            beside_rgb,
+        }
+    }
+
+    /// One pixel of the composed desktop, `(r, g, b)`. `GetPixel` answers
+    /// `CLR_INVALID` on failure, which reads as black.
+    unsafe fn desktop_pixel(x: i32, y: i32) -> [u8; 3] {
+        let hdc = GetDC(None);
+        let value = GetPixel(hdc, x, y).0;
+        ReleaseDC(None, hdc);
+        [
+            (value & 0xFF) as u8,
+            ((value >> 8) & 0xFF) as u8,
+            ((value >> 16) & 0xFF) as u8,
+        ]
     }
 }

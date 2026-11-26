@@ -16,7 +16,10 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # The workspace pulls tauri, egui and dioxus; a cold run compiles them all
+    # and the 30 minutes of the ticket-04 setup cut the `Test Rust` step off in
+    # the middle (run 45877901297). The cache makes the next runs shorter.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -59,6 +62,11 @@ jobs:
       # After the toolchain install: the cache key includes the active rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Gate the platform-neutral crates
+        # One rustc at a time: the runner hosts 7 GB and a busy `ld` dies with
+        # SIGBUS while linking the egui test binaries in parallel (run
+        # 45877901297). The local gate keeps its own parallelism.
+        env:
+          CARGO_BUILD_JOBS: "1"
         run: scripts/gates.sh rust
 
   # Ticket 04: release-build both Windows executables and run the self-tests

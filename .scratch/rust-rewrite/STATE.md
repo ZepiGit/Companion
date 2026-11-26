@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-26 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, CI grün, offen). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
+Stand: 2026-11-26 · Branch: `rewrite/p0-fundament`, gepusht, Pull Request #4 gegen `main` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, gemergt). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
 
 ## Vorgaben von Michel
 
@@ -194,7 +194,7 @@ Die übrigen 24 Dateien stellen die anderen 96 von 188 Stellen — sie sind dami
 
 ## Übergabe an Michel
 
-Stand: Branch `rewrite/p0-fundament`, letzte Ticket-Merges `2064806` (Ticket 61) und `d09eab0` (Ticket 76), gestapelt auf `chore/ci-supply-chain-gates` (PR #3). Gepusht ist nichts: remote gibt es nur `origin/main`, `origin/chore/ci-supply-chain-gates` und `origin/HEAD`.
+Stand: Branch `rewrite/p0-fundament`, **gepusht** als `origin/rewrite/p0-fundament`, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`). Letzte Ticket-Merges `2064806` (Ticket 61) und `d09eab0` (Ticket 76), gestapelt auf `chore/ci-supply-chain-gates` (PR #3, gemergt). Die vier CI-Jobs laufen mit dem Push: `supply-chain` war nach 42 s grün, `windows`, `linux-core` und `native-smoke` folgen.
 
 Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/last-gate-<stufe>.log`; der frühere Durchlauf liegt als `/tmp/final-gate-<stufe>.log`):
 
