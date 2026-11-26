@@ -32,8 +32,13 @@ jobs:
         # on drift).
         run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
       - run: npm ci
-      - run: npx playwright install chromium
-      - run: npm run verify
+      - name: Node tests and the standalone build
+        # Not `npm run verify`: that also runs the legacy preview suite and its
+        # hot-reload smoke in Chromium, which is flaky on a Windows runner and
+        # belongs to the Linux gate (`scripts/gates.sh live`). The suite is
+        # deleted with the cutover anyway; the node tests and the standalone
+        # bundle are the parts that must hold on Windows.
+        run: npm run test && npm run standalone
       - name: Check Rust
         run: cargo check --locked --workspace
       - name: Check formatting
