@@ -306,7 +306,11 @@ impl Rig {
         let host = Arc::new(Host::default());
         let app = OverlayApp::new(state, false)
             .with_shared(Arc::clone(&shared))
-            .with_shell(Arc::clone(&host) as Arc<dyn Shell>);
+            .with_shell(Arc::clone(&host) as Arc<dyn Shell>)
+            // Pinned: without the seam the app asks the operating system, and a
+            // Windows runner with "show animations" switched off asked for no
+            // frames and turned the ring case red.
+            .with_reduced_motion(false);
         let mut harness = Harness::builder()
             .with_size(size)
             .with_pixels_per_point(origin.scale as f32)

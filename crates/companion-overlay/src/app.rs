@@ -1215,7 +1215,11 @@ impl eframe::App for OverlayApp {
         // The route of this frame: its list takes a slot among the panels,
         // its path goes over the minimap.
         let route = jungle_route::view(&self.state, now, crate::minimap::origin_of(ui.ctx()));
-        let animates = jungle_route::ring_animates(&self.state, crate::window::reduced_motion());
+        // The state already carries both inputs (`uiAnim_v1` and the system's
+        // reduced-motion answer, `store.rs:824`); asking `window` again here
+        // ignored the test seam and turned a runner with animations switched
+        // off into a red test.
+        let animates = jungle_route::ring_animates(&self.state, !self.state.animates());
         self.route_ring.observe(route.as_ref(), animates, now);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
