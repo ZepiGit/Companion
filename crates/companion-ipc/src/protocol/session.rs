@@ -137,6 +137,11 @@ struct ClientShared<S> {
     deadlines: mpsc::UnboundedSender<u64>,
     events: Mutex<Option<mpsc::Receiver<Queued>>>,
     windows: Mutex<Option<mpsc::Receiver<WindowMessage>>>,
+    /// Dropped with the last `ClientSession`. The reader selects on it so the
+    /// connection ends when nobody owns it any more: otherwise the reader's
+    /// read half keeps the pipe open forever and the host's serve loop waits
+    /// for bytes nobody will send.
+    _owner: oneshot::Sender<()>,
 }
 
 impl<S> Clone for ClientSession<S> {
@@ -171,6 +176,7 @@ where
         let pending: Arc<Mutex<PendingMap>> = Arc::new(Mutex::new(HashMap::new()));
         let ordered: Arc<Mutex<OrderedSet>> = Arc::default();
         let (deadlines, deadline_rx) = mpsc::unbounded_channel();
+        let (owner, owner_gone) = oneshot::channel::<()>();
         tokio::spawn(reader_task(
             reader,
             leftover,
@@ -181,6 +187,7 @@ where
                 event_tx,
                 window_tx,
                 deadlines: deadline_rx,
+                owner_gone,
             },
         ));
         Ok(Self {
@@ -194,6 +201,7 @@ where
                 deadlines,
                 events: Mutex::new(Some(event_rx)),
                 windows: Mutex::new(Some(window_rx)),
+                _owner: owner,
             }),
         })
     }
@@ -385,13 +393,15 @@ where
     }
 }
 
-/// The reader's outbound ends: the event and window streams plus the
-/// ordered-response deadlines. Grouped so the task stays within Clippy's
-/// argument limit without changing which ends move into the task.
+/// The reader's outbound ends: the event and window streams, the
+/// ordered-response deadlines, and the signal that the session's last handle
+/// is gone. Grouped so the task stays within Clippy's argument limit without
+/// changing which ends move into the task.
 struct ReaderOut {
     event_tx: mpsc::Sender<Queued>,
     window_tx: mpsc::Sender<WindowMessage>,
     deadlines: mpsc::UnboundedReceiver<u64>,
+    owner_gone: oneshot::Receiver<()>,
 }
 
 /// Reads lines until the transport ends, demultiplexing responses into the
@@ -408,6 +418,7 @@ async fn reader_task<S>(
         event_tx,
         window_tx,
         mut deadlines,
+        mut owner_gone,
     }: ReaderOut,
 ) where
     S: AsyncRead + Unpin,
@@ -421,6 +432,14 @@ async fn reader_task<S>(
     loop {
         let line = tokio::select! {
             line = next_line(&mut reader, &mut buffer) => line,
+            _ = &mut owner_gone => {
+                // The last session handle is gone, so nobody can read an
+                // event or answer a request. Ending here drops the read half
+                // and with it the connection: the host's serve loop then sees
+                // its end instead of waiting for bytes nobody will send.
+                finish(&pending, &closed_tx, None);
+                return;
+            }
             id = deadlines.recv(), if deadlines_open => {
                 let Some(id) = id else {
                     deadlines_open = false;

@@ -25,7 +25,7 @@ use windows::Win32::Security::{
     GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
     TOKEN_USER,
 };
-use windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
+use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, PeekNamedPipe};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 /// How often `connect` retries while the server is not up yet, and how long it
@@ -168,18 +168,47 @@ impl PipeServer {
         let mut rejected = 0_u32;
         let mut failed_connects = 0_u32;
         loop {
-            let connected = match self.instance.as_ref() {
+            // Arm the wait. Its result is deliberately not the decision: mio
+            // reports `ERROR_PIPE_CONNECTED` (a client is attached) and
+            // `ERROR_NO_DATA` (a client attached and left before the wait was
+            // armed) both as a completed connect, and an armed wait can also
+            // fail late with an op error that says nothing about the peer. The
+            // client process id is the state that counts, so it is read on
+            // every path and decides on its own.
+            let waited = match self.instance.as_ref() {
                 Some(pipe) => pipe.connect().await,
                 // Only reachable through the branch below, which refills it.
                 None => unreachable!("the accept wait always holds an instance"),
             };
-            if let Err(error) = connected {
-                // A client that vanished mid-connect must not end the wait,
-                // but it spends the instance: listen again on a fresh one.
-                // Anything else (the pipe name rejected, access to create it
-                // denied) is the caller's to see at once.
-                self.instance = None;
-                if !is_transient_connect(&error) {
+            // A client counts only when the instance is connected *and*
+            // Windows names a live process for it. `PeekNamedPipe` is the
+            // connection test: it succeeds on a connected instance and fails
+            // once the client end is gone. Without it, mio's `ERROR_NO_DATA`
+            // answer — "a client attached and left" — would look exactly like
+            // a connect, and the dead instance would be handed to a session.
+            let observed = match self.instance.as_ref() {
+                Some(pipe) if peer_attached(pipe) => client_pid(pipe),
+                _ => None,
+            };
+            if observed == Some(expected_pid) {
+                // A matching pid wins over the wait's result: the peer Windows
+                // reports is the peer the session will talk to, and it is
+                // alive right now. Handing it out on an `Err` is what keeps a
+                // late op error from cutting off the client we were waiting
+                // for; the pid check is the security gate either way.
+                let pipe = match self.instance.take() {
+                    Some(pipe) => pipe,
+                    None => unreachable!("the accept wait always holds an instance"),
+                };
+                return Ok(PipeClient {
+                    inner: PipeEnd::Server(pipe),
+                });
+            }
+            if let Err(error) = &waited {
+                // Anything that will not change by waiting (the pipe name
+                // rejected, access to create the instance denied) is the
+                // caller's to see at once.
+                if !is_transient_connect(error) {
                     return Err(io::Error::new(
                         error.kind(),
                         format!("connecting a client to {} failed: {error}", self.name),
@@ -199,53 +228,97 @@ impl PipeServer {
                         ),
                     ));
                 }
-                self.instance = Some(self.create_instance().await?);
-                continue;
             }
-            let observed = self.instance.as_ref().and_then(client_pid);
-            if observed == Some(expected_pid) {
-                let pipe = match self.instance.take() {
-                    Some(pipe) => pipe,
-                    None => unreachable!("the accept wait always holds an instance"),
-                };
-                return Ok(PipeClient {
-                    inner: PipeEnd::Server(pipe),
-                });
-            }
-            // Wrong process, or the PID could not be read at all. Either way
-            // this is not the overlay process we expect: cut it off first, so
-            // it observes a closed pipe instead of one that vanishes, and keep
-            // the instance for the client we do expect.
-            rejected += 1;
-            eprintln!(
-                "companion-ipc: rejecting a client on {}: {} (expected pid {expected_pid})",
-                self.name,
-                match observed {
-                    Some(pid) => format!("its process id is {pid}"),
-                    None => "its process id could not be read".to_owned(),
-                }
-            );
-            if rejected >= MAX_REJECTIONS {
+            // No client, or one whose process id is not the expected one. The
+            // instance is not ours to keep in this state, but it is also not
+            // ours to close: a client may have attached to it, and closing the
+            // handle here would cut that client off mid-handshake while this
+            // wait keeps listening on a fresh instance — a half connection
+            // nobody ever sees. Return the same handle to listening instead
+            // and wait again; only a failed reset replaces it, and that
+            // replacement is logged.
+            if let Some(pid) = observed {
+                rejected += 1;
                 eprintln!(
-                    "companion-ipc: stopping the wait on {} after {rejected} rejected clients; the expected pid {expected_pid} never connected",
+                    "companion-ipc: rejecting a client on {}: its process id is {pid} (expected pid {expected_pid})",
                     self.name
                 );
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!(
-                        "{} turned away {rejected} clients without seeing pid {expected_pid}",
+                if rejected >= MAX_REJECTIONS {
+                    eprintln!(
+                        "companion-ipc: stopping the wait on {} after {rejected} rejected clients; the expected pid {expected_pid} never connected",
                         self.name
-                    ),
+                    );
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!(
+                            "{} turned away {rejected} clients without seeing pid {expected_pid}",
+                            self.name
+                        ),
+                    ));
+                }
+            } else {
+                // A wait that completed without a live peer: the instance held
+                // a connection that is already gone (the `ERROR_NO_DATA` case
+                // above) or the op failed. Either way it is spent, and it must
+                // not be handed out.
+                failed_connects += 1;
+                eprintln!(
+                    "companion-ipc: resetting the listener on {}: no client is attached after the wait ({waited:?})",
+                    self.name
+                );
+                if failed_connects >= MAX_CONNECT_FAILURES {
+                    eprintln!(
+                        "companion-ipc: stopping the wait on {} after {failed_connects} spent instances in a row",
+                        self.name
+                    );
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!(
+                            "{} spent {failed_connects} instances in a row without a client that stayed",
+                            self.name
+                        ),
+                    ));
+                }
+            }
+            if let Err(error) = self.reset_instance().await {
+                eprintln!(
+                    "companion-ipc: replacing the listener on {}: {error}",
+                    self.name
+                );
+                self.instance = Some(self.create_instance().await?);
+            }
+        }
+    }
+
+    /// Returns this wait's instance to the listening state without closing its
+    /// handle, and empties what the transport read ahead for the client that
+    /// is being turned away. `DisconnectNamedPipe` answers
+    /// `ERROR_PIPE_NOT_CONNECTED` when nothing is attached — that is the state
+    /// wanted here, not a failure. A reset that fails at all leaves the
+    /// instance in `self`, so the caller decides whether to replace it.
+    async fn reset_instance(&mut self) -> io::Result<()> {
+        let pipe = match self.instance.take() {
+            Some(pipe) => pipe,
+            None => unreachable!("the accept wait always holds an instance"),
+        };
+        let (mut pipe, disconnected) = match disconnect(pipe).await {
+            Ok(parts) => parts,
+            Err(error) => return Err(error),
+        };
+        match disconnected {
+            Ok(()) => {}
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_NOT_CONNECTED) => {}
+            Err(error) => {
+                self.instance = Some(pipe);
+                return Err(io::Error::new(
+                    error.kind(),
+                    format!("disconnecting a client on {} failed: {error}", self.name),
                 ));
             }
-            let pipe = match self.instance.take() {
-                Some(pipe) => pipe,
-                None => unreachable!("the accept wait always holds an instance"),
-            };
-            let mut pipe = disconnect(pipe).await?;
-            drain(&mut pipe).await;
-            self.instance = Some(pipe);
         }
+        drain(&mut pipe).await;
+        self.instance = Some(pipe);
+        Ok(())
     }
 
     /// Creates the single instance of this user's pipe, retrying while the
@@ -290,11 +363,14 @@ impl PipeServer {
 }
 
 /// Disconnects `pipe` from the client just turned away and hands the instance
-/// back for the next one. `DisconnectNamedPipe` is a synchronous Win32 call
-/// that waits for the client to take what the server wrote, so it runs on a
-/// blocking thread: on the runtime thread it would stall every task and timer
-/// of the process, this wait's own deadline included.
-async fn disconnect(pipe: NamedPipeServer) -> io::Result<NamedPipeServer> {
+/// back for the next one together with the call's own result, so the caller
+/// keeps the handle even when the disconnect failed. `DisconnectNamedPipe` is
+/// a synchronous Win32 call that waits for the client to take what the server
+/// wrote, so it runs on a blocking thread: on the runtime thread it would
+/// stall every task and timer of the process, this wait's own deadline
+/// included. Only the wait itself is an error here (the blocking task died or
+/// ran past its budget), and then the instance is gone.
+async fn disconnect(pipe: NamedPipeServer) -> io::Result<(NamedPipeServer, io::Result<()>)> {
     let task = tokio::task::spawn_blocking(move || {
         let result = pipe.disconnect();
         (pipe, result)
@@ -309,18 +385,14 @@ async fn disconnect(pipe: NamedPipeServer) -> io::Result<NamedPipeServer> {
                 ),
             )
         })?;
-    let (pipe, result) = waited.map_err(|error| {
+    // The instance travels back with the disconnect's own result: a failed
+    // `DisconnectNamedPipe` must not close the handle under a client that is
+    // still attached to it.
+    waited.map_err(|error| {
         io::Error::other(format!(
             "the task that disconnects a rejected client failed: {error}"
         ))
-    })?;
-    result.map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("disconnecting a client that is not the expected process failed: {error}"),
-        )
-    })?;
-    Ok(pipe)
+    })
 }
 
 /// Empties what the transport buffered for the client just turned away, so the
@@ -552,6 +624,24 @@ pub fn create_with_user_acl(
             (&mut attributes as *mut SECURITY_ATTRIBUTES).cast(),
         )
     }
+}
+
+/// Whether `pipe` is connected to a client that is still there. The query has
+/// no side effects and leaves buffered bytes in place, so the session that
+/// receives the instance still sees every byte the client sent.
+fn peer_attached(pipe: &NamedPipeServer) -> bool {
+    let mut available = 0_u32;
+    unsafe {
+        PeekNamedPipe(
+            HANDLE(pipe.as_raw_handle().cast()),
+            None,
+            0,
+            None,
+            Some(&mut available),
+            None,
+        )
+    }
+    .is_ok()
 }
 
 /// Process id of the client connected to `pipe`; `None` when Windows cannot
