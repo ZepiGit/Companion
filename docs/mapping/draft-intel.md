@@ -1,5 +1,7 @@
 # draft-intel.test.mjs
 
+Golden `<id>` ist der Fall in `crates/companion-core/tests/golden/draft.json`, den `crates/companion-core/tests/draft.rs:123::draft_reproduces_the_js_golden` replayt; `crates/companion-core/tests/draft.rs:140::every_ported_js_test_has_a_golden_case` pinnt, dass jeder Fall mindestens einen Golden-Fall hat. Pfade relativ zu `/home/Companion`; 36 Fälle in Dateireihenfolge.
+
 | Alter Fall | Neuer Test oder Grund |
 |---|---|
 | `draftTraitRows liefert alle 5 Traits in fester Reihenfolge` | `crates/companion-core/tests/draft.rs:123::draft_reproduces_the_js_golden` — Golden `draft-intel-01` (`key`/`count` aller fünf Traits) |

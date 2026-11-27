@@ -1,5 +1,7 @@
 # jungle-tracker.test.mjs
 
+Golden `<id>` ist der Fall in `crates/companion-core/tests/golden/overlay_jungler.json`, `overlay_jungler_panel.json` bzw. `overlay_cards.json`, den der genannte Test replayt; Pfade relativ zu `/home/Companion`, Zeilen sind die `fn`-Zeilen der Rust-Tests. 46 Fälle in Dateireihenfolge.
+
 | Alter Fall | Neuer Test oder Grund |
 |---|---|
 | `the internal-only native bridge hydrates, accepts events and saves the backend response` | `crates/companion-core/tests/overlay_cards.rs:1208::the_tracker_controller_reproduces_the_js_golden` — Golden `jungle/controller-hydration` (Hydration), `jungle/controller-set-ok` (gespeicherte Antwort) und `jungle/controller-accepts-only-newer-revisions` (Event); Befehlspfad `get_jungle_tracker_snapshot` zusätzlich `crates/companion-app/tests/overlay_chains.rs:1281::the_tracker_snapshot_is_asked_for_again_every_five_seconds_until_it_arrives`. Die Assertion „überschreibt keine Globals“ ist JS-Verdrahtung ohne Rust-Pendant; die Zusicherung „Antwort statt Anfrage“ ist wie in der offen-Zeile unten im Golden nicht unterscheidbar |
