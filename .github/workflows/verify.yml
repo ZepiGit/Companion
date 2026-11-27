@@ -39,10 +39,12 @@ jobs:
         # deleted with the cutover anyway; the node tests and the standalone
         # bundle are the parts that must hold on Windows.
         run: npm run test && npm run standalone
-      - name: Check Rust
-        run: cargo check --locked --workspace
       - name: Check formatting
         run: cargo fmt --all -- --check
+      # `cargo check` is gone: clippy type-checks the same graph with
+      # `--all-targets --all-features`, and the Windows job rebuilds the whole
+      # Tauri workspace either way (three full builds pushed it into the
+      # timeout in run 45877901297).
       - name: Lint Rust
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test Rust
