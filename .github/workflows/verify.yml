@@ -51,11 +51,16 @@ jobs:
       - name: Test Rust
         # Without `lol-companion`: its tests cannot run here — the binary needs
         # WebView2Loader.dll, which the runner's toolchain does not ship (D1,
-        # ticket 02) — and building its Tauri/wry test graph is what pushed this
-        # step past 150 minutes (runs 45897886003 … 45941605118). Clippy above
-        # still type-checks it.
+        # ticket 02) — and its Tauri/wry graph is the largest part of the build.
+        # Without debug info as well: the same lever that saved the Linux linker
+        # cuts the codegen of every test binary, which took 2h24 on this runner
+        # (run 45957480490, `Test Rust` 07:23→09:47 before the timeout).
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo test --locked --workspace --exclude lol-companion --all-targets --all-features
       - name: Check design bundle
+        if: always()
         run: node .design-sync/build.mjs
 
   # Ticket 04: the platform-neutral crates (companion-core, companion-overlay,
