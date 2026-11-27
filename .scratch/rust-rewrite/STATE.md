@@ -215,11 +215,13 @@ Was auf den Push wartet: die 45 Zeilen der Tabelle „Wartet auf Windows-CI" obe
 | Job | Stand | Was er beweist |
 |---|---|---|
 | `supply-chain` | grün | beide Lockfiles, keine Schwachstelle, dieselbe Ignorier-Liste wie lokal |
-| `linux-core` | grün | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
-| `windows` | grün bis `Lint Rust`, dann `Test Rust` | Clippy über den ganzen Workspace grün; die Pipe-Tests laufen (Ablehnung grün, Handshake seit `mio` 1.2.4), `--selftest-speech` und beide `--smoke` grün. Der Test-Lauf braucht mehr Zeit, als der Runner in 90 Minuten gibt; 150 sind gesetzt. |
-| `native-smoke` | rot an einer Prüfung | Overlay-Selbsttest: alles `true` außer `transparency.edge_magenta` — das Fenster ist mit wgpu opak (D2) |
+| `linux-core` | grün (10:30) | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
+| `windows` | **grün (22:04)** | Node-Tests, Standalone-Build, Clippy über den ganzen Workspace, alle Tests außer der Tauri-Shell (D1) — inklusive der vier Pipe-Fälle und der Karten-Snapshots |
+| `native-smoke` | rot an **einer** Prüfung | Overlay-Selbsttest unter wgpu: alles `true` außer `transparency.edge_magenta` — das Fenster ist opak (D2). Der `glow`-Lauf ist auf einem Runner ohne OpenGL nur ein Log (alle Prüfungen `false`) |
 
-Die Läufe haben bis hierher sieben echte Fehler gefunden und behoben: ein Pipe-Fenster, das eine abgelehnte Verbindung nicht überlebte, `mio` 1.2.1 mit verlorener Completion nach fehlgeschlagenem I/O, ein Selbsttest, der den Passthrough-Befehl nie schickte, ein Viewport, das nur einmal angefordert wurde, ein SIGSEGV-Race des Software-Vulkan-Treibers, ein Linker, der an der Objektgröße starb, und zwei CI-Grenzen (Zeit, doppelte Vollbauten).
+Drei von vier Jobs sind grün. Der vierte hängt an der Renderer-Entscheidung, nicht an einem Fehler, den ich noch suchen müsste.
+
+Die CI hat bis hierher elf echte Fehler gefunden und behoben: ein Pipe-Fenster, das eine abgelehnte Verbindung nicht überlebte, `mio` 1.2.1 mit verlorener Completion nach fehlgeschlagenem I/O, einen `accept`, der eine Pipe ohne Gegenüber herausgab, eine Sitzung ohne Schließpfad, einen Selbsttest, der den Passthrough-Befehl nie schickte, ein Viewport, das nur einmal angefordert wurde, eine Frame-Entscheidung, die das System statt des Stores fragte, fünf Karten-Snapshots ohne Windows-Toleranz, ein SIGSEGV-Race des Software-Vulkan-Treibers, einen Linker, der an der Objektgröße starb, und vier CI-Grenzen (Zeit, doppelte Vollbauten, verschluckte Diagnoseschritte, Legacy-Suite auf Windows).
 
 Danach in dieser Reihenfolge, jede Stufe erst nach der vorigen:
 
