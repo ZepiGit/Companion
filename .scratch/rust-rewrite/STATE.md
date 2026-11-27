@@ -34,6 +34,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 75 Overlay: koreanische Glyphen | `install_overlay_fonts` hat keine Hangul-Schrift; alle Panels zeichnen Koreanisch als Ersatzkästchen (Review-Befund aus Ticket 35, Shell-Thema) | 35 |
 | 76 Haustier-Oberfläche | Pose-Schleife, Verdecken durch Controls, Pointer-Capture-Tiefe, Speicherzustand und die unbenutzte Rust-Bindungsmaschine (Per-Fall-Audit über die 50 alten Pet-Fälle aus Ticket 61) | 61 |
 | 77 Speicherurteil im Desk-Bau | Dem Desk-Pet fehlt ein Speicher-Verdikt: ohne Seiten-`AppStorage` und ohne degradierten Eingang meldet seine Maschine nur das Urteil der Warteschlange (Restlücke, die Ticket 76 bewusst benannt statt behauptet hat) | 63 |
+| 78 Die Lücken aus der Zuordnung | Die Zuordnung der 680 alten Node-Fälle hat 67 Stellen als `offen` geführt: das Verhalten ist gebaut, aber kein Test würde seinen Bruch bemerken. Vor dem Cutover gebündelt, damit die Lücke nicht mit `ui/tests/` verschwindet | — |
 | 69 Move-Mode zeigt Panelinhalt | Shell zeichnet im Move-Mode Rahmen statt Inhalt für alle Panels (Review-Befund aus Ticket 29, Shell-Thema) | 29, 30, 31, 32 |
 
 Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). Ticket 63 legt die Produktversion auf eine Quelle fest (`crates/companion-app/Cargo.toml`, 0.2.0 seit Ticket 48).
@@ -191,7 +192,9 @@ Die 15 Dateien mit den größten Lücken — zusammen 89 von 492 Stellen:
 
 Die übrigen 24 Dateien stellen die anderen 96 von 188 Stellen — sie sind damit nicht „nahezu vollständig", sondern der größere Rest der Lücke. `pet-bond.test.mjs` steht hier mit 0/25, weil Ticket 61 bei der Messung noch nicht gemergt war.
 
-**Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt; die verbleibenden 495 Zeilen sind die Arbeitsliste. Das ist Zuordnungsarbeit auf dieser VM, kein Windows-Punkt — die Tabelle „Wartet auf Windows-CI" führt nur Prüfungen, die ohne Windows nicht laufen. Diese Fortschreibung ist die Entscheidung des Orchestrators, keine stille Verschiebung: die betroffenen Flächen (Overlay-Karten, Draft-Intel, Minimap, Inhibitor-Timer) gehören zu den Bereichen, die erst 63–66 anfassen.
+**Erledigt (2026-11-27).** Die Zuordnung ist vollständig: **680 von 680 Fällen** haben eine Zeile, jede gegen den Test geprüft, den sie nennt (`docs/APP_TESTS.md`, Belege je Fall unter `docs/mapping/`). `scripts/mapping-check.mjs` ist die Prüfung, die Ticket 63 Schritt 1 verlangt, und meldet 0 fehlende Fälle.
+
+**67 Zeilen bleiben `offen`** — dort ist das Verhalten gebaut, aber kein Test würde seinen Bruch bemerken. Sie stehen als Ticket 78 gebündelt, damit sie nicht mit `ui/tests/` verschwinden; die Zuordnung sagt damit die Wahrheit, statt Deckung zu behaupten.
 
 ## Übergabe an Michel
 

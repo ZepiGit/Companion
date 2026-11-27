@@ -1,6 +1,33 @@
-# dx CLI configuration for the Dioxus shell spike (Ticket 09).
-# `dx build --platform web` writes to target/dx/companion-app/debug/web/public;
-# the npm script next:build (scripts/next-build.mjs) stages that as dist-next/,
-# which the Playwright project "next" serves on port 5174.
+# dx CLI configuration for the Dioxus app (Ticket 09; the bundle since Ticket
+# 63). `dx build --platform web` writes to
+# target/dx/lol-companion/debug/web/public; the npm script next:build
+# (scripts/next-build.mjs) stages that as dist-next/, which the Playwright
+# project family "app" serves on port 5174. `dx bundle` builds the Windows NSIS
+# installer from the same crate.
+#
+# The version has exactly one source: `version` in crates/companion-app/
+# Cargo.toml. dx reads it from the package for the bundle, and the exe embeds
+# it as CARGO_PKG_VERSION for the About pane and the update check.
+[application]
+# The exe's product name in its Win32 version resource.
+name = "LoL Companion"
+
+[bundle]
+# The data directory the app uses (%LOCALAPPDATA%/dev.miche.lolcompanion) and
+# the installer's identity, unchanged from the Tauri shell.
+identifier = "dev.miche.lolcompanion"
+icon = [
+    "icons/32x32.png",
+    "icons/128x128.png",
+    "icons/128x128@2x.png",
+    "icons/icon.icns",
+    "icons/icon.ico",
+]
+
+[bundle.windows.nsis]
+# Per-user install under %LOCALAPPDATA%, like the Tauri installer it replaces.
+install_mode = "CurrentUser"
+start_menu_folder = "LoL Companion"
+
 [web.app]
 title = "LoL Companion"
