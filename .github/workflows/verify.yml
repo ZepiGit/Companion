@@ -144,7 +144,14 @@ jobs:
         if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
       - name: Overlay self-test (glow)
+        # Informational on this runner: `windows-latest` has no OpenGL driver, so
+        # glow reports every check false (`center_green: false` in runs
+        # 45897886003 … 45999043930) and says nothing about the renderer. The
+        # glow path is verified on Michel's machine (ticket 08, D2) and stays as
+        # a log line here; the transparency of the default renderer is the
+        # check that must fail loudly.
         if: always()
+        continue-on-error: true
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer glow
       # The callouts' engine: one sentence spoken by SAPI 5 into a memory
       # stream, nothing played; JSON report, exit 0 (also when the runner has
