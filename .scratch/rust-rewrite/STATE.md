@@ -186,6 +186,9 @@ Die 15 Dateien mit den größten Lücken — zusammen 89 von 492 Stellen:
 **Ergebnis damals: 185 von 680 Stellen (27 %) hatten eine auffindbare Zuordnungszeile.** Bei 44 davon ließ sich aus der Zeile ein existierender Rust-Test auflösen; die übrigen 141 nannten ein Verhalten, keinen Testnamen. 495 Stellen hatten gar keine Zeile. Beide Pet-Zuordnungen sind inzwischen im jeweiligen Answer nachgezogen (50 Fälle in Ticket 61, die 19 offenen Zeilen in Ticket 76); der Rest dieser Übersicht ist der Stand von vor diesen Merges.
 
 Die 15 Dateien mit den größten Lücken — zusammen 89 von 492 Stellen:
+**Ergebnis damals: 185 von 680 Stellen (27 %) hatten eine auffindbare Zuordnungszeile.** Bei 44 davon ließ sich aus der Zeile ein existierender Rust-Test auflösen; die übrigen 141 nannten ein Verhalten, keinen Testnamen. 495 Stellen hatten gar keine Zeile. Beide Pet-Zuordnungen sind inzwischen im jeweiligen Answer nachgezogen (50 Fälle in Ticket 61, die 19 offenen Zeilen in Ticket 76); der Rest dieser Übersicht ist der Stand von vor diesen Merges.
+
+Die 15 Dateien mit den größten Lücken — zusammen 89 von 492 Stellen:
 
 | Datei | zugeordnet | Datei | zugeordnet |
 |---|---|---|---|
@@ -200,6 +203,26 @@ Die 15 Dateien mit den größten Lücken — zusammen 89 von 492 Stellen:
 
 Die übrigen 24 Dateien stellen die anderen 96 von 188 Stellen — sie sind damit nicht „nahezu vollständig", sondern der größere Rest der Lücke. `pet-bond.test.mjs` steht hier mit 0/25, weil Ticket 61 bei der Messung noch nicht gemergt war.
 
+**Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt; die verbleibenden 495 Zeilen sind die Arbeitsliste. Das ist Zuordnungsarbeit auf dieser VM, kein Windows-Punkt — die Tabelle „Wartet auf Windows-CI" führt nur Prüfungen, die ohne Windows nicht laufen. Diese Fortschreibung ist die Entscheidung des Orchestrators, keine stille Verschiebung: die betroffenen Flächen (Overlay-Karten, Draft-Intel, Minimap, Inhibitor-Timer) gehören zu den Bereichen, die erst 63–66 anfassen.
+
+## Übergabe an Michel
+
+Stand: Branch `rewrite/p0-fundament`, **gepusht** als `origin/rewrite/p0-fundament`, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`). Letzte Ticket-Merges `2064806` (Ticket 61) und `d09eab0` (Ticket 76), gestapelt auf `chore/ci-supply-chain-gates` (PR #3, gemergt). Die vier CI-Jobs laufen mit dem Push: `supply-chain` war nach 42 s grün, `windows`, `linux-core` und `native-smoke` folgen.
+
+Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/last-gate-<stufe>.log`; der frühere Durchlauf liegt als `/tmp/final-gate-<stufe>.log`):
+
+| Stufe | Ergebnis |
+|---|---|
+| `rust` | Exit 0 (fmt, clippy `-D warnings`, alle Tests der neutralen Crates und der App) |
+| `win` | Exit 0 (Cross-Clippy `x86_64-pc-windows-gnu` über den Workspace und die App) |
+| `js` | Exit 0 (`npm test` und `oracle:check`) |
+| `next` | **407 bestanden, 0 rot** in 48 min |
+| `live` | `/tmp/ship-gate-live.log`: **Exit 1** — 193 passed, 10 failed, 3 flaky (18,8 min). Neun der zehn Roten sind genau die Baseline-Einträge aus `baseline.md` (`champ-detail:63`, `preview:15/267/365/443/456`, `settings-previews:29` ×2 und `:315`); der zehnte, `preview:473`, ist im Einzellauf grün (`/tmp/live-473-alone.log`, 3,8 s) und war im Lauf davor ebenfalls bestanden — lastabhängig, kein Regress |
+| `supply` | `/tmp/ship-gate-supply.log`: Exit 0. `cargo deny check` läuft nur über den Wurzel-Workspace — seine Lizenz-/Bans-Konfiguration (`deny.toml`) gehört zu diesem Workspace — und meldet `advisories ok, bans ok, licenses ok, sources ok`; `cargo audit` läuft zweimal: Wurzel (766 Crates) und `crates/companion-app` (641 Crates). Warnungen: `unmaintained` (chrono, fxhash, paste) und `unsound` (glib 0.18 in beiden Läufen, `rand` 0.7.3 / RUSTSEC-2026-0097 nur im App-Lock). Keine Schwachstelle in beiden Scans — das gilt für beide Lockfiles; die Lizenzprüfung sah nur die Wurzel |
+
+Was auf den Push wartet: die 45 Zeilen der Tabelle „Wartet auf Windows-CI" oben und die Entscheidungen im Abschnitt „Review durch Michel". Zwei Dinge sind dabei auseinanderzuhalten: der Rust-Rewrite ist für P0–P5 fertig (Tickets 39, 55, 56, 60, 61, 62, 67 und die Nachträge sind gemergt, die Gates stehen oben), aber der alte Node-Testbestand ist **nicht** vollständig zugeordnet — nach J3 haben 495 der 680 Registrierungsstellen in `ui/tests/*.test.mjs` keine Zuordnungszeile. Diese Lücke ist keine Windows-Frage, sondern Schritt 1 von Ticket 63: Zuordnungsarbeit auf dieser VM gegen den alten Testbestand (Zuordnungsskript gegen die dann gemergte Oberfläche); die Windows-Tabelle führt nur, was ohne Windows nicht prüfbar ist.
+
+Danach in dieser Reihenfolge, jede Stufe erst nach der vorigen:
 **Folge:** Eine vollständige Zuordnung ist per Definition Schritt 1 von Ticket 63 (Cutover) und wird dort gegen die dann gemergte Oberfläche nachgeholt; die verbleibenden 495 Zeilen sind die Arbeitsliste. Das ist Zuordnungsarbeit auf dieser VM, kein Windows-Punkt — die Tabelle „Wartet auf Windows-CI" führt nur Prüfungen, die ohne Windows nicht laufen. Diese Fortschreibung ist die Entscheidung des Orchestrators, keine stille Verschiebung: die betroffenen Flächen (Overlay-Karten, Draft-Intel, Minimap, Inhibitor-Timer) gehören zu den Bereichen, die erst 63–66 anfassen.
 
 ## Übergabe an Michel

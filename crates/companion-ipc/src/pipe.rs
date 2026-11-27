@@ -12,7 +12,7 @@ use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::net::windows::named_pipe::{
     ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
 };
@@ -37,18 +37,61 @@ const CONNECT_INTERVAL: Duration = Duration::from_millis(250);
 /// ERROR_PIPE_BUSY: the pipe exists, but its one instance is taken. Worth
 /// another attempt; a missing pipe or a refused ACL is not.
 const ERROR_PIPE_BUSY: i32 = 231;
+/// ERROR_ACCESS_DENIED: what `CreateNamedPipe` answers when this name already
+/// has an instance and `FILE_FLAG_FIRST_PIPE_INSTANCE` was asked for, i.e. a
+/// client we turned away still holds the one instance.
+const ERROR_ACCESS_DENIED: i32 = 5;
+/// The client-side spellings of "this connection is spent": the client closed
+/// it (`ERROR_BROKEN_PIPE`, `ERROR_NO_DATA`, `ERROR_PIPE_NOT_CONNECTED`) or the
+/// request itself was cancelled (`ERROR_OPERATION_ABORTED`).
+const ERROR_BROKEN_PIPE: i32 = 109;
+const ERROR_NO_DATA: i32 = 232;
+const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
+const ERROR_OPERATION_ABORTED: i32 = 995;
 
-/// The listening end. Holds no connection of its own: `accept` creates the
-/// single pipe instance, checks each client against the expected process id,
-/// and hands the instance to the session once it matches. Dropping it stops
-/// the next `accept` from listening.
+/// How many clients `accept` turns away before it gives up. A process that
+/// guessed the pipe name must not keep the overlay from ever connecting, and a
+/// bounded stop makes the next failure name itself instead of hanging.
+const MAX_REJECTIONS: u32 = 16;
+
+/// How many times a client that vanishes mid-connect may cost a fresh
+/// instance before `accept` reports it.
+const MAX_CONNECT_FAILURES: u32 = 16;
+
+/// How often creating the instance is retried while the name is still held,
+/// and how long it waits between attempts. With one instance the name outlives
+/// our handle until the client we turned away closes its end, so a create can
+/// answer `ERROR_ACCESS_DENIED` for a moment; two seconds cover that window.
+const CREATE_ATTEMPTS: u32 = 20;
+const CREATE_INTERVAL: Duration = Duration::from_millis(100);
+
+/// How long a disconnect may take before `accept` abandons the instance.
+/// `DisconnectNamedPipe` flushes what the server wrote and waits for the
+/// client, so it is not bounded by anything the server controls.
+const DISCONNECT_BUDGET: Duration = Duration::from_secs(5);
+
+/// How long the reject path may spend emptying what the transport already read
+/// from the client it turned away, and how many reads that may take. The
+/// transport reads ahead as soon as a client connects, so a rejected client's
+/// bytes can be buffered before the process id is checked.
+const DRAIN_BUDGET: Duration = Duration::from_millis(200);
+const DRAIN_READS: u32 = 4;
+
+/// The listening end. Holds the single pipe instance while it is listening and
+/// hands it to the session once a client's process id matches. The instance
+/// lives here rather than in the `accept` future, so a caller that drops the
+/// wait — the host cancels it when the overlay process dies — leaves the
+/// listening handle behind instead of closing it under a client's feet.
 pub struct PipeServer {
     name: String,
     sid: String,
     /// Only the first instance of a pipe may set `FILE_FLAG_FIRST_PIPE_INSTANCE`.
     /// Setting it again, after our own first instance has come and gone, makes
-    /// Windows reject the next one — so the flag is spent on the first accept.
+    /// Windows reject the next one — so the flag is spent on the first instance.
     first_instance: bool,
+    /// `None` before the first `accept` and after the instance has been handed
+    /// to a session; the wait fills it again.
+    instance: Option<NamedPipeServer>,
 }
 
 /// One connected pipe end, server or client side. Both are the byte transport
@@ -81,6 +124,7 @@ pub fn listen() -> io::Result<PipeServer> {
         name,
         sid,
         first_instance: true,
+        instance: None,
     })
 }
 
@@ -89,54 +133,212 @@ impl PipeServer {
     /// returns that connection. Any other client is disconnected and the wait
     /// continues, so a guessed pipe name never becomes a session.
     ///
-    /// One instance at a time: the pipe is created for this wait and moved
-    /// into the returned client, which is why a second `accept` only starts
-    /// listening once the previous connection has been dropped.
+    /// Nothing in here blocks the async runtime. `NamedPipeServer::connect`
+    /// is async and issues `ConnectNamedPipe` over the overlapped handle tokio
+    /// always creates (`ServerOptions::create_with_security_attributes_raw`
+    /// sets `FILE_FLAG_OVERLAPPED`, and mio passes an `OVERLAPPED` pointer), so
+    /// the wait parks on the IOCP instead of the calling thread;
+    /// `GetNamedPipeClientProcessId` is a query and returns at once. The one
+    /// genuinely blocking step, `DisconnectNamedPipe`, runs in
+    /// [`disconnect`] on a blocking thread.
+    ///
+    /// The wait never spins: every rejection and every broken connect counts
+    /// against a bound, and the errors below name which bound was reached.
+    /// Waiting for the expected client itself is unbounded by design — the
+    /// caller decides how long the overlay may take to connect, and dropping
+    /// this future keeps the listening instance in `self`.
     pub async fn accept(&mut self, expected_pid: u32) -> io::Result<PipeClient> {
-        // The instance is created once for this wait and then reused for every
-        // client it turns away: the pipe exists as long as a server or client
-        // process holds an open handle to it, so with `max_instances(1)` no
-        // second instance of this name can be created while a rejected client
-        // still holds the handle it connected with. That failed create would
-        // end the wait for the process we do expect. Disconnecting returns this
-        // handle to listening, and Windows discards the unread data of the
-        // client it dropped, so nothing of a rejected client reaches the next.
-        let mut pipe = self.next_instance()?;
+        // One instance at a time, created for this wait and then reused for
+        // every client it turns away: the name exists as long as a server or
+        // client handle is open to it, so with `max_instances(1)` a fresh
+        // instance cannot be created while a rejected client still holds its
+        // handle. Disconnecting returns this handle to listening; the drain
+        // after it empties what the transport already read from that client,
+        // so the next connection starts on clean state.
+        if self.instance.is_none() {
+            self.instance = Some(self.create_instance().await?);
+        }
+        // One line per wait: a stall that never reaches a rejection or a bound
+        // still names itself in the next log, and its absence says the stall
+        // happened before the wait began.
+        eprintln!(
+            "companion-ipc: listening on {} for pid {expected_pid}",
+            self.name
+        );
+        let mut rejected = 0_u32;
+        let mut failed_connects = 0_u32;
         loop {
-            if let Err(error) = pipe.connect().await {
-                // The instance is spent either way. A client that vanished
-                // mid-connect must not end the wait: drop it and listen again
-                // on a fresh instance. Only a failure that will not change by
-                // waiting (the pipe name rejected, access to create it denied)
-                // is the caller's to see.
-                drop(pipe);
-                if !is_retryable(&error) {
-                    return Err(error);
+            let connected = match self.instance.as_ref() {
+                Some(pipe) => pipe.connect().await,
+                // Only reachable through the branch below, which refills it.
+                None => unreachable!("the accept wait always holds an instance"),
+            };
+            if let Err(error) = connected {
+                // A client that vanished mid-connect must not end the wait,
+                // but it spends the instance: listen again on a fresh one.
+                // Anything else (the pipe name rejected, access to create it
+                // denied) is the caller's to see at once.
+                self.instance = None;
+                if !is_transient_connect(&error) {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("connecting a client to {} failed: {error}", self.name),
+                    ));
                 }
-                pipe = self.next_instance()?;
+                failed_connects += 1;
+                if failed_connects >= MAX_CONNECT_FAILURES {
+                    eprintln!(
+                        "companion-ipc: stopping the wait on {} after {failed_connects} connects failed in a row, last error: {error}",
+                        self.name
+                    );
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!(
+                            "{} connects failed {failed_connects} times in a row, last error: {error}",
+                            self.name
+                        ),
+                    ));
+                }
+                self.instance = Some(self.create_instance().await?);
                 continue;
             }
-            if client_pid(&pipe) == Some(expected_pid) {
+            let observed = self.instance.as_ref().and_then(client_pid);
+            if observed == Some(expected_pid) {
+                let pipe = match self.instance.take() {
+                    Some(pipe) => pipe,
+                    None => unreachable!("the accept wait always holds an instance"),
+                };
                 return Ok(PipeClient {
                     inner: PipeEnd::Server(pipe),
                 });
             }
             // Wrong process, or the PID could not be read at all. Either way
-            // this is not the overlay process we expect. Disconnect before
-            // anything else, so the client observes a closed pipe instead of
-            // one that vanishes underneath it, and keep this instance for the
-            // next client.
-            let _ = pipe.disconnect();
+            // this is not the overlay process we expect: cut it off first, so
+            // it observes a closed pipe instead of one that vanishes, and keep
+            // the instance for the client we do expect.
+            rejected += 1;
+            eprintln!(
+                "companion-ipc: rejecting a client on {}: {} (expected pid {expected_pid})",
+                self.name,
+                match observed {
+                    Some(pid) => format!("its process id is {pid}"),
+                    None => "its process id could not be read".to_owned(),
+                }
+            );
+            if rejected >= MAX_REJECTIONS {
+                eprintln!(
+                    "companion-ipc: stopping the wait on {} after {rejected} rejected clients; the expected pid {expected_pid} never connected",
+                    self.name
+                );
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!(
+                        "{} turned away {rejected} clients without seeing pid {expected_pid}",
+                        self.name
+                    ),
+                ));
+            }
+            let pipe = match self.instance.take() {
+                Some(pipe) => pipe,
+                None => unreachable!("the accept wait always holds an instance"),
+            };
+            let mut pipe = disconnect(pipe).await?;
+            drain(&mut pipe).await;
+            self.instance = Some(pipe);
         }
     }
 
-    /// Creates the next instance of this user's pipe. `first_instance` is only
-    /// spent once: Windows accepts `FILE_FLAG_FIRST_PIPE_INSTANCE` on the very
-    /// first instance of a name alone.
-    fn next_instance(&mut self) -> io::Result<NamedPipeServer> {
+    /// Creates the single instance of this user's pipe, retrying while the
+    /// name is still held by a client that was turned away. Any other failure
+    /// is the caller's at once.
+    async fn create_instance(&mut self) -> io::Result<NamedPipeServer> {
         let first = self.first_instance;
-        self.first_instance = false;
-        create_server(&self.name, &self.sid, first)
+        let mut last = io::Error::new(io::ErrorKind::WouldBlock, "no attempt was made");
+        for attempt in 1..=CREATE_ATTEMPTS {
+            match create_server(&self.name, &self.sid, first) {
+                Ok(pipe) => {
+                    // `FILE_FLAG_FIRST_PIPE_INSTANCE` is accepted once per name.
+                    self.first_instance = false;
+                    return Ok(pipe);
+                }
+                Err(error) if is_name_taken(&error) => {
+                    last = error;
+                    if attempt < CREATE_ATTEMPTS {
+                        tokio::time::sleep(CREATE_INTERVAL).await;
+                    }
+                }
+                Err(error) => {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("creating {} failed: {error}", self.name),
+                    ));
+                }
+            }
+        }
+        eprintln!(
+            "companion-ipc: creating {} failed {CREATE_ATTEMPTS} times, the name is still held: {last}",
+            self.name
+        );
+        Err(io::Error::new(
+            last.kind(),
+            format!(
+                "creating {} failed after {CREATE_ATTEMPTS} attempts, the name is still held: {last}",
+                self.name
+            ),
+        ))
+    }
+}
+
+/// Disconnects `pipe` from the client just turned away and hands the instance
+/// back for the next one. `DisconnectNamedPipe` is a synchronous Win32 call
+/// that waits for the client to take what the server wrote, so it runs on a
+/// blocking thread: on the runtime thread it would stall every task and timer
+/// of the process, this wait's own deadline included.
+async fn disconnect(pipe: NamedPipeServer) -> io::Result<NamedPipeServer> {
+    let task = tokio::task::spawn_blocking(move || {
+        let result = pipe.disconnect();
+        (pipe, result)
+    });
+    let waited = tokio::time::timeout(DISCONNECT_BUDGET, task)
+        .await
+        .map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!(
+                    "disconnecting a client that is not the expected process did not return within {DISCONNECT_BUDGET:?}; the instance is abandoned"
+                ),
+            )
+        })?;
+    let (pipe, result) = waited.map_err(|error| {
+        io::Error::other(format!(
+            "the task that disconnects a rejected client failed: {error}"
+        ))
+    })?;
+    result.map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("disconnecting a client that is not the expected process failed: {error}"),
+        )
+    })?;
+    Ok(pipe)
+}
+
+/// Empties what the transport buffered for the client just turned away, so the
+/// next connection is not served its bytes. The read itself is async; the
+/// budget and the read count bound it, because a disconnected instance never
+/// becomes readable again and would otherwise park this drain forever. Every
+/// path ends with the transport's read state consumed: a buffer is drained
+/// until it is empty, a stale error is delivered once, and a disconnect's
+/// broken-pipe completion is the same one read.
+async fn drain(pipe: &mut NamedPipeServer) {
+    let mut scratch = [0_u8; 4096];
+    for _ in 0..DRAIN_READS {
+        match tokio::time::timeout(DRAIN_BUDGET, pipe.read(&mut scratch)).await {
+            // Bytes of the client that was just turned away; discarded here.
+            Ok(Ok(read)) if read > 0 => continue,
+            // EOF, the disconnect's broken pipe, or nothing left to deliver.
+            Ok(_) | Err(_) => return,
+        }
     }
 }
 
@@ -176,6 +378,28 @@ async fn open_with_retry(name: &str) -> io::Result<NamedPipeClient> {
 /// not change by waiting.
 fn is_retryable(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(ERROR_PIPE_BUSY)
+}
+
+/// The two answers that mean the name still has our one instance: a client we
+/// turned away has not closed its handle yet, so `CreateNamedPipe` with
+/// `FILE_FLAG_FIRST_PIPE_INSTANCE` is refused, or the instance is busy.
+fn is_name_taken(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(ERROR_ACCESS_DENIED | ERROR_PIPE_BUSY)
+    )
+}
+
+/// A client that connects and then closes before the server sees it leaves one
+/// of these. They spend the instance but must not end the wait for the process
+/// we do expect.
+fn is_transient_connect(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(
+            ERROR_BROKEN_PIPE | ERROR_NO_DATA | ERROR_PIPE_NOT_CONNECTED | ERROR_OPERATION_ABORTED
+        )
+    )
 }
 
 impl AsyncRead for PipeClient {
