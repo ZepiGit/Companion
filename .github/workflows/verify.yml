@@ -57,7 +57,7 @@ jobs:
   # locally. The Windows job above keeps the full workspace check.
   linux-core:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # egui_kittest pulls wgpu, whose default backend probes Vulkan at build
@@ -79,6 +79,12 @@ jobs:
           CARGO_BUILD_JOBS: "1"
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_TEST_DEBUG: "0"
+          # The runner's software Vulkan driver dies with SIGSEGV when several
+          # wgpu devices are created at once: `font_render` and then
+          # `panel_item_diff` did, and a dozen overlay test binaries render. One
+          # test thread at a time makes the driver's life single-device; the
+          # local gate keeps the parallel run.
+          RUST_TEST_THREADS: "1"
         run: scripts/gates.sh rust
 
   # Ticket 04: release-build both Windows executables and run the self-tests
