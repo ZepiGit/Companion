@@ -15,16 +15,82 @@
 //! report and exits 0 on success, 1 on failure. The Linux build machine only
 //! cross-compiles this; the Windows CI runs `companion-overlay.exe
 //! --selftest` with both renderers.
+//!
+//! The report names the renderer that actually ran and whether it can deliver
+//! per-pixel alpha. Only `glow` can; `wgpu`'s HWND surface is a DXGI flip swap
+//! chain that advertises `CompositeAlphaMode::Opaque` only, so the
+//! `edge_magenta` probe is printed as `"supported": false` there and not
+//! required, while every other check holds for both. Exit 0 therefore means
+//! "everything this renderer promises holds" — the same run is green on the
+//! GPU-less CI with `--renderer wgpu`.
 
 #[cfg(not(windows))]
-pub fn run(_renderer: super::RendererChoice) -> i32 {
-    println!("selftest requires Windows");
-    0
+pub fn run(renderer: super::RendererChoice) -> i32 {
+    imp::run(renderer)
 }
 
 #[cfg(windows)]
 pub fn run(renderer: super::RendererChoice) -> i32 {
     imp::run(renderer)
+}
+
+/// Non-Windows: the Win32 checks cannot run, but the start path under test is
+/// the overlay's, so this reports which renderer starts and where a glow
+/// fallback ends. A machine without a display starts neither.
+#[cfg(not(windows))]
+mod imp {
+    use eframe::egui;
+
+    use super::super::{run_native_with_fallback, RendererChoice};
+
+    /// Closes on its first frame: this run only probes the renderer.
+    struct StartProbe;
+
+    impl eframe::App for StartProbe {
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub fn run(requested: RendererChoice) -> i32 {
+        let options = eframe::NativeOptions {
+            viewport: super::super::overlay_builder("Companion Selftest Overlay")
+                .with_position(egui::pos2(100.0, 100.0))
+                .with_inner_size(egui::vec2(400.0, 300.0)),
+            ..Default::default()
+        };
+        let (result, renderer) = run_native_with_fallback(
+            "companion-overlay-selftest",
+            options,
+            requested,
+            StartProbe,
+            |_| {},
+        );
+        let report = match &result {
+            Ok(()) => serde_json::json!({
+                "renderer_requested": requested.name(),
+                "renderer": renderer.name(),
+                "alpha_supported": renderer == RendererChoice::Glow,
+                "checks": "windows-only",
+            }),
+            Err(error) => serde_json::json!({
+                "renderer_requested": requested.name(),
+                "renderer": serde_json::Value::Null,
+                "alpha_supported": false,
+                "checks": "windows-only",
+                "error": error.to_string(),
+            }),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("json report shape is static")
+        );
+        if result.is_ok() {
+            0
+        } else {
+            1
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -92,7 +158,9 @@ mod imp {
     };
 
     /// All checks of ticket 08 steps 3c-3f plus the ticket 27 window-apply
-    /// phases; every field must be true for the selftest to exit 0.
+    /// phases. Every field must hold for the selftest to exit 0; `edge_magenta`
+    /// is the one exception, required only where the renderer can deliver
+    /// alpha (see `all_ok`).
     #[derive(Clone, Copy, Default)]
     struct Checks {
         layered: bool,
@@ -129,7 +197,11 @@ mod imp {
     }
 
     impl Checks {
-        fn all_ok(self) -> bool {
+        /// Every check this run has to hold. `edge_magenta` proves per-pixel
+        /// alpha, which only glow gets from Windows: wgpu's HWND surface
+        /// advertises `CompositeAlphaMode::Opaque` only, so the probe is
+        /// reported as unsupported there instead of failing the run.
+        fn all_ok(self, alpha_supported: bool) -> bool {
             self.layered
                 && self.transparent
                 && self.topmost
@@ -138,7 +210,7 @@ mod imp {
                 && self.passthrough_off_clears
                 && self.passthrough_on_sets
                 && self.center_green
-                && self.edge_magenta
+                && (!alpha_supported || self.edge_magenta)
                 && self.second_viewport
                 && self.window_rect_while_hidden
                 && self.window_hidden
@@ -738,14 +810,18 @@ mod imp {
             viewport: super::super::overlay_builder("Companion Selftest Overlay")
                 .with_position(egui::pos2(100.0, 100.0))
                 .with_inner_size(egui::vec2(400.0, 300.0)),
-            renderer: renderer.into_eframe(),
             ..Default::default()
         };
-        let run_result = eframe::run_native(
+        let (run_result, used) = super::super::run_native_with_fallback(
             "companion-overlay-selftest",
             options,
-            Box::new(move |_cc| Ok(Box::new(SelftestApp::new(app_checks, app_evidence)))),
+            renderer,
+            SelftestApp::new(app_checks, app_evidence),
+            |_| {},
         );
+        // What the run promises is decided by the renderer that actually ran,
+        // which is wgpu after a glow fallback. Only glow gets per-pixel alpha.
+        let alpha_supported = used == RendererChoice::Glow;
 
         let checks = Arc::into_inner(checks)
             .expect("checks Arc has leaked clones")
@@ -756,6 +832,11 @@ mod imp {
             .into_inner()
             .expect("evidence mutex poisoned");
         let report = serde_json::json!({
+            "renderer": used.name(),
+            // Differs from `renderer` when glow could not initialise and the
+            // run fell back to wgpu; the log line above names the reason.
+            "renderer_requested": renderer.name(),
+            "alpha_supported": alpha_supported,
             "styles": {
                 "layered": checks.layered,
                 "transparent": checks.transparent,
@@ -768,6 +849,10 @@ mod imp {
                 "on_sets_transparent": checks.passthrough_on_sets,
             },
             "transparency": {
+                // Whether the renderer that ran can deliver the alpha this
+                // check proves. `false` on wgpu: the check is not applicable
+                // there, and the probes below are printed as measured.
+                "supported": alpha_supported,
                 "center_green": checks.center_green,
                 "edge_magenta": checks.edge_magenta,
                 // Informational, not a check: what the probe read and where the
@@ -805,16 +890,12 @@ mod imp {
                 // Informational, not a check: what the system says.
                 "system_reduced_motion": window::reduced_motion(),
             },
-            "renderer": match renderer {
-                RendererChoice::Wgpu => "wgpu",
-                RendererChoice::Glow => "glow",
-            },
         });
         println!(
             "{}",
             serde_json::to_string_pretty(&report).expect("json report shape is static")
         );
-        if run_result.is_ok() && checks.all_ok() {
+        if run_result.is_ok() && checks.all_ok(alpha_supported) {
             0
         } else {
             1

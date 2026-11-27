@@ -7,6 +7,14 @@
 //! window. `--selftest` (Windows only) probes the window styles,
 //! `--selftest-speech` synthesizes one callout without playing it. `--licenses`
 //! prints the license of the embedded font.
+//!
+//! The default renderer is `glow`, the only eframe backend that composites
+//! per-pixel alpha on Windows: the wgpu surface of an HWND is a DXGI flip swap
+//! chain that advertises `CompositeAlphaMode::Opaque` only, while the measured
+//! glow path keeps the clear colour transparent. `--renderer wgpu` selects the
+//! other backend, and a glow start that cannot create its GL context retries
+//! with wgpu (opaque, one log line) instead of aborting: a machine without an
+//! OpenGL driver still has to show the overlay.
 
 use std::path::PathBuf;
 
@@ -65,10 +73,13 @@ const WINDOW_RETRY: Duration = Duration::from_millis(200);
 /// Which rendering backend eframe should use. Parsed from `--renderer`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum RendererChoice {
-    /// Default; also what NativeOptions::default() would pick.
+    /// Default: the only eframe backend that gets per-pixel alpha from Windows
+    /// (ticket 08 measured the window as transparent through this path).
     #[default]
-    Wgpu,
     Glow,
+    /// Documented fallback and the CI's renderer. Its HWND surface composites
+    /// opaquely, so it cannot deliver the transparency promise.
+    Wgpu,
 }
 
 impl RendererChoice {
@@ -77,6 +88,14 @@ impl RendererChoice {
             "wgpu" => Some(Self::Wgpu),
             "glow" => Some(Self::Glow),
             _ => None,
+        }
+    }
+
+    /// The spelling the reports use.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Glow => "glow",
+            Self::Wgpu => "wgpu",
         }
     }
 
@@ -170,7 +189,8 @@ fn main() -> eframe::Result<()> {
 
     if args.selftest {
         // Windows builds the probe windows and prints the JSON report;
-        // everywhere else this prints "selftest requires Windows" (exit 0).
+        // elsewhere the run only proves which renderer starts (see
+        // `selftest::run`).
         let code = selftest::run(args.renderer);
         std::process::exit(code);
     }
@@ -195,16 +215,86 @@ fn main() -> eframe::Result<()> {
         } else {
             overlay_builder(OVERLAY_TITLE)
         },
-        renderer: args.renderer.into_eframe(),
         ..Default::default()
     };
-    eframe::run_native(
+    let (result, _) = run_native_with_fallback(
         "companion-overlay",
         options,
-        Box::new(move |cc| {
-            companion_overlay::theme::install_overlay_fonts(&cc.egui_ctx);
-            Ok(Box::new(app))
-        }),
+        args.renderer,
+        app,
+        companion_overlay::theme::install_overlay_fonts,
+    );
+    result
+}
+
+/// Context setup of the app creator: the shell needs the embedded font before
+/// the first frame, the selftest paints with the stock faces.
+type ContextSetup = fn(&egui::Context);
+
+/// Starts eframe with `requested` and reports the renderer that actually ran,
+/// which is a different one after a glow fallback.
+///
+/// `glow` cannot initialise where there is no OpenGL context or driver: eframe
+/// returns that error from `run_native` instead of painting, and a machine like
+/// that must still show the overlay. The app is therefore handed to the creator
+/// through a slot: a failed attempt that never reached the creator leaves it in
+/// place, and the retry with `wgpu` reuses the same instance (the pipe side has
+/// already spawned its reader and must not start twice). One log line names the
+/// reason and the opaque result.
+fn run_native_with_fallback<A: eframe::App + 'static>(
+    app_name: &str,
+    mut options: eframe::NativeOptions,
+    requested: RendererChoice,
+    app: A,
+    setup: ContextSetup,
+) -> (eframe::Result<()>, RendererChoice) {
+    // A renderer failure must come back as an error to be retried; with
+    // `run_and_return: false` eframe ends the process inside the event loop and
+    // the fallback could never run.
+    options.run_and_return = true;
+    let mut pending = Some(app);
+    let mut renderer = requested;
+    loop {
+        options.renderer = renderer.into_eframe();
+        let result = eframe::run_native(
+            app_name,
+            options.clone(),
+            Box::new(|cc| {
+                let app = pending
+                    .take()
+                    .ok_or("the overlay app was already created")?;
+                setup(&cc.egui_ctx);
+                Ok(Box::new(app) as Box<dyn eframe::App>)
+            }),
+        );
+        match result {
+            Ok(()) => return (Ok(()), renderer),
+            Err(error) if renderer == RendererChoice::Glow && pending.is_some() => {
+                if !is_glow_initialisation_error(&error) {
+                    // Nothing renderer-specific failed: without an event loop or
+                    // window there is nothing wgpu could paint on, and winit
+                    // refuses to build a second event loop after a failed one.
+                    return (Err(error), renderer);
+                }
+                eprintln!(
+                    "overlay: the glow renderer could not initialise ({error}); starting with wgpu instead - the overlay will be opaque there"
+                );
+                renderer = RendererChoice::Wgpu;
+            }
+            Err(error) => return (Err(error), renderer),
+        }
+    }
+}
+
+/// Whether `error` is glow failing to build its GL context or its painter: the
+/// only glow failure a wgpu attempt can still solve. `Winit` and
+/// `WinitEventLoop` happen before any renderer exists, and a failed event loop
+/// cannot be rebuilt (`EventLoopError::RecreationAttempt`, winit
+/// `event_loop.rs:119`), so those are returned unchanged.
+fn is_glow_initialisation_error(error: &eframe::Error) -> bool {
+    matches!(
+        error,
+        eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..) | eframe::Error::OpenGL(_)
     )
 }
 
