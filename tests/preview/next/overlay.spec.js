@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 
 // The overlay settings of the Dioxus app against the preview mock: what the
 // cards write, which commands they run and how they follow the backend. The
-// specs of the old UI (settings-previews, fullscreen-card, overlay-control)
+// cases of the old UI (settings-previews, fullscreen-card, overlay-control)
 // run beside this file through the parity manifest; these cover what the
 // Dioxus build adds or does differently: the native overlay switch, the write
 // queue behind every switch, the polled keys, the live-page switches and the
 // calibration proposal. The file runs inside the manifest-registered project
-// family "next".
+// family "app".
 
 async function openOverlay(page, scenario = "dashboard") {
   await page.goto(`/?preview=${scenario}&pet=off`);
@@ -29,14 +29,14 @@ const callsOf = (page, command) =>
 test("the native overlay switch writes overlayRenderer_v1 and asks for a restart", async ({ page }) => {
   await openOverlay(page);
   const native = page.locator("#overlay-renderer-native");
-  await expect(native).not.toBeChecked();
+  // Ticket 63: with the shell gone the native renderer is the default, so an
+  // untouched store shows the switch on; only its off position writes the
+  // old value.
+  await expect(native).toBeChecked();
   await expect(page.locator("#overlay-renderer-status")).toHaveText("");
-  await native.check();
-  await expect.poll(() => stored(page, "overlayRenderer_v1")).toBe("native");
-  await expect(page.locator("#overlay-renderer-status")).toHaveText("Saved. Restart Companion to apply.");
   await native.uncheck();
   await expect.poll(() => stored(page, "overlayRenderer_v1")).toBe("webview");
-  // The value survives a reload.
+  await expect(page.locator("#overlay-renderer-status")).toHaveText("Saved. Restart Companion to apply.");
   await native.check();
   await expect.poll(() => stored(page, "overlayRenderer_v1")).toBe("native");
   await page.evaluate(() => I18N.setLang("de"));

@@ -83,7 +83,7 @@ fn the_live_board_renders_the_dom_of_the_old_page_after_every_step() {
         .find(|case| case["id"] == "catalog")
         .expect("the catalog case")["result"];
     let fixture: Value = serde_json::from_str(include_str!(
-        "../../../ui/tests/fixtures/items-preview-16.18.1.json"
+        "../../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json"
     ))
     .expect("the item fixture parses");
     let (assets, db) = oracle_catalog(catalog, &fixture);

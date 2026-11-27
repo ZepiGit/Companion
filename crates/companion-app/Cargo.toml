@@ -4,7 +4,14 @@ version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
-description = "Dioxus app shell (Ticket 46): the Companion main window as a web build against the preview mock and a Windows desktop exe"
+description = "LoL Companion: the Dioxus app as a web build against the preview mock and as the Windows desktop product (lol-companion.exe)"
+
+[[bin]]
+# The product binary. dx names the bundle and the installer after this target
+# (executable_name -> "LolCompanion"); the legacy Tauri shell shipped the same
+# name.
+name = "lol-companion"
+path = "src/main.rs"
 
 [dependencies]
 # Renderer-free Dioxus core: rsx, components, hooks. The renderers are switched
@@ -84,7 +91,10 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 [dev-dependencies]
 dioxus-ssr = "0.7"
 
-# Own workspace root: this crate is excluded from the repo workspace because its
-# wry/tao pins cannot share a lockfile with src-tauri (webkit2gtk-sys links
-# conflict, see the root Cargo.toml comment and Ticket 09 Answer/D3).
+# Own workspace root: this crate stays excluded from the repo workspace. The
+# original reason was a webkit2gtk-sys links conflict with the Tauri shell
+# (Ticket 09 Answer/D3); the shell is gone, but the split is kept as the
+# decision of Ticket 63 — the app builds against its own lockfile and redirects
+# its target dir to the repo root (.cargo/config.toml), and nothing in the
+# remaining crates forces a shared resolve.
 [workspace]

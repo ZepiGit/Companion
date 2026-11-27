@@ -429,7 +429,7 @@ impl Theme {
 /// Registers the bundled JetBrains Mono files as the monospace family.
 ///
 /// The overlay plate spells `font-family: "JetBrains Mono", …` (ui/overlay.html:65).
-/// The files live in `ui/assets/fonts`; the caller passes the bytes so this
+/// The files live in `crates/companion-app/assets/fonts`; the caller passes the bytes so this
 /// module does no I/O of its own.
 pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
     install_fonts_with(
@@ -460,15 +460,16 @@ pub struct FontFiles {
 /// the binary. A runtime read from the source tree finds nothing on a machine
 /// that only has the executable, so the bytes travel inside it.
 const JETBRAINS_MONO_REGULAR: &[u8] =
-    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Regular.ttf");
+    include_bytes!("../../../crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf");
 const JETBRAINS_MONO_BOLD: &[u8] =
-    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Bold.ttf");
+    include_bytes!("../../../crates/companion-app/assets/fonts/JetBrainsMono-Bold.ttf");
 
 /// The SIL Open Font License text of JetBrains Mono. It sits next to the font
 /// files in the app's `assets/fonts`; the overlay embeds it in the same binary
 /// as the fonts and prints it for `--licenses`, so the notice the OFL asks for
 /// travels with every copy of the font.
-pub const FONT_LICENSE: &str = include_str!("../../../ui/assets/fonts/JetBrainsMono-OFL.txt");
+pub const FONT_LICENSE: &str =
+    include_str!("../../../crates/companion-app/assets/fonts/JetBrainsMono-OFL.txt");
 
 /// The font files of the overlay process: the embedded JetBrains Mono faces
 /// and `system_mono` (what [`read_system_mono`] found). Takes no path, so no

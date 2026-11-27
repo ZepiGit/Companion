@@ -72,7 +72,7 @@ fn spec_of(id: &str) -> Value {
 /// The `get_item_db` reply of the preview catalog behind the Playwright
 /// overlay specs.
 fn items_reply() -> Value {
-    let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
+    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
             .expect("preview catalog is JSON");
@@ -168,7 +168,7 @@ fn install_test_fonts(ctx: &egui::Context) {
 /// The fonts of the overlay process; `system_mono` stands for the Consolas
 /// file `read_system_mono` finds on Windows.
 fn install_test_fonts_with(ctx: &egui::Context, system_mono: Option<Vec<u8>>) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_files(
@@ -655,8 +655,10 @@ fn the_system_face_and_the_family_do_not_wait_for_the_jetbrains_files() {
 
     // The regular file alone leaves the family where it was; the bold file
     // alone only adds its family.
-    let regular = std::fs::read(repo_root().join("ui/assets/fonts/JetBrainsMono-Regular.ttf"))
-        .expect("regular font");
+    let regular = std::fs::read(
+        repo_root().join("crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf"),
+    )
+    .expect("regular font");
     let (_, css_with, _, bold) = installed_widths(
         FontFiles {
             regular: Some(regular),
@@ -671,8 +673,9 @@ fn the_system_face_and_the_family_do_not_wait_for_the_jetbrains_files() {
         "the family does not depend on JetBrains: {css_with} / {css_probe}"
     );
     assert!(!bold, "the regular file brings no bold family");
-    let bold_file = std::fs::read(repo_root().join("ui/assets/fonts/JetBrainsMono-Bold.ttf"))
-        .expect("bold font");
+    let bold_file =
+        std::fs::read(repo_root().join("crates/companion-app/assets/fonts/JetBrainsMono-Bold.ttf"))
+            .expect("bold font");
     let (_, _, _, bold) = installed_widths(
         FontFiles {
             bold: Some(bold_file),
@@ -969,7 +972,7 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
 
 #[test]
 fn the_panel_measures_match_the_css() {
-    let css = read("ui/item-diff.css");
+    let css = read("crates/companion-overlay/tests/fixtures/legacy-item-diff.css");
     let px = |selector: &str, property: &str| -> f32 {
         let value = declaration(&css, selector, property);
         value

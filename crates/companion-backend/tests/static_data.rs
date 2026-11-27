@@ -1546,7 +1546,7 @@ async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
     let preview: Value = serde_json::from_str(
         &std::fs::read_to_string(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../ui/tests/fixtures/items-preview-16.18.1.json"),
+                .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json"),
         )
         .expect("preview catalog"),
     )

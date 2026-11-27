@@ -1,4 +1,4 @@
-// Selection of the Dioxus web suite from tests/preview/next-parity.json: the
+// Selection of the Dioxus app suite from tests/preview/next-parity.json: the
 // manifest maps spec files to either "all" (run every test of the file) or a
 // list of test titles (run exactly those). Plain CJS because Playwright
 // transpiles its config to CJS, where importing ESM .mjs files is not
@@ -19,9 +19,10 @@ function selectNextRuns(specs) {
 }
 
 // The name of the per-manifest-file project; the runner passes it to
-// --project and it prefixes the grep title.
+// --project and it prefixes the grep title. Ticket 63 named the family after
+// the product ("app"); the manifest file keeps its name.
 function projectName(file) {
-  return `next:${file}`;
+  return `app:${file}`;
 }
 
 // The title filter for one file's registered tests. Playwright's grep matches

@@ -15,7 +15,7 @@ const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.js
 // the charts are `svg.trend-chart` inside the same `.trend-canvas-wrap`. The
 // mock answers `unavailable` for every series, so the commands are held at the
 // IPC boundary and the tests answer them. The file runs inside the manifest-
-// registered project family "next".
+// registered project family "app".
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -677,7 +677,10 @@ test("at autoscale 1.44 the axes are the ones the bundled Chart.js picks in the 
 
   // The old chart, built by the bundled library with makeTrendChart's options,
   // in a second container of the same card.
-  await page.addScriptTag({ content: readFileSync("ui/chart.umd.js", "utf8") });
+  // The Chart.js bundle the old page shipped, frozen under the test fixtures
+  // when Ticket 63 deleted `ui/`: the case proves the axes the bundled library
+  // picked in the same container.
+  await page.addScriptTag({ content: readFileSync("tests/preview/fixtures/chart.umd.js", "utf8") });
   const reference = async () => page.evaluate((rates) => {
     if (!window.__referenceChart) {
       const card = document.querySelector("#champion-trends-content .trend-chart-card");

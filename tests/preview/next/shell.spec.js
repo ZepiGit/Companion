@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 // of the rail, theme reactivity on the storage keys, and the height chain that
 // keeps the rail full height, pushes the settings entry to the bottom edge and
 // makes #main the only scroll container. The file runs inside the manifest-
-// registered project family "next" against the Dioxus web build.
+// registered project family "app" against the Dioxus web build.
 
 async function bootedApp(page) {
   await page.goto("/?preview=dashboard");

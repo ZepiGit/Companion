@@ -1,5 +1,5 @@
 //! The overlay draws with JetBrains Mono on a machine that only has the
-//! executable. These tests touch nothing under `ui/assets/fonts` at run time:
+//! executable. These tests touch nothing under `crates/companion-app/assets/fonts` at run time:
 //! the faces are compiled in, so they pass with the folder gone, and a read
 //! from the source tree sneaking back in fails the source guard below even
 //! when the folder is present.
@@ -688,11 +688,10 @@ fn font_folder_reads(source: &str) -> Vec<usize> {
 
 #[test]
 fn the_guard_accepts_an_include_however_it_is_laid_out() {
-    let one_line =
-        r#"const A: &[u8] = include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Regular.ttf");"#;
-    let wrapped = "const A: &[u8] = include_bytes!(\n    \"../../../ui/assets/fonts/JetBrainsMono-Regular.ttf\"\n);\n";
+    let one_line = r#"const A: &[u8] = include_bytes!("../../../crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf");"#;
+    let wrapped = "const A: &[u8] = include_bytes!(\n    \"../../../crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf\"\n);\n";
     let spaced =
-        "const L: &str = include_str! (\n  // the licence\n  \"../ui/assets/fonts/OFL.txt\",\n);\n";
+        "const L: &str = include_str! (\n  // the licence\n  \"../crates/companion-app/assets/fonts/OFL.txt\",\n);\n";
     for (name, source) in [
         ("one line", one_line),
         ("wrapped", wrapped),
@@ -704,18 +703,18 @@ fn the_guard_accepts_an_include_however_it_is_laid_out() {
 
 #[test]
 fn the_guard_ignores_comments_but_not_strings_that_look_like_them() {
-    let source = "// reads ui/assets/fonts at build time\n/* ui/assets/fonts,\n   ui\\assets\\fonts */\nfn f() {}\n";
+    let source = "// reads crates/companion-app/assets/fonts at build time\n/* crates/companion-app/assets/fonts,\n   ui\\assets\\fonts */\nfn f() {}\n";
     assert_eq!(font_folder_reads(source), Vec::<usize>::new());
     // A `//` inside a string literal starts no comment, so the path after it
     // is code.
-    let in_string = "fn f() { let _ = std::fs::read(\"http://x/../ui/assets/fonts/a.ttf\"); }\n";
+    let in_string = "fn f() { let _ = std::fs::read(\"http://x/../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(in_string), vec![1]);
 }
 
 #[test]
 fn the_guard_rejects_the_old_runtime_reader() {
-    let one_line = "fn install_fonts() {\n    let regular = std::fs::read(PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../ui/assets/fonts/JetBrainsMono-Regular.ttf\"));\n}\n";
-    let wrapped = "fn install_fonts() {\n    let dir = PathBuf::from(env!(\"CARGO_MANIFEST_DIR\"))\n        .join(\"../../ui/assets/fonts\");\n    let bytes = std::fs::read(\n        dir.join(\"JetBrainsMono-Regular.ttf\"),\n    );\n}\n";
+    let one_line = "fn install_fonts() {\n    let regular = std::fs::read(PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf\"));\n}\n";
+    let wrapped = "fn install_fonts() {\n    let dir = PathBuf::from(env!(\"CARGO_MANIFEST_DIR\"))\n        .join(\"../../crates/companion-app/assets/fonts\");\n    let bytes = std::fs::read(\n        dir.join(\"JetBrainsMono-Regular.ttf\"),\n    );\n}\n";
     assert_eq!(font_folder_reads(one_line), vec![2]);
     assert_eq!(font_folder_reads(wrapped), vec![3]);
 
@@ -727,35 +726,37 @@ fn the_guard_rejects_the_old_runtime_reader() {
     assert_eq!(font_folder_reads(raw), vec![1]);
 
     // Embedding one file does not excuse a run-time call elsewhere in the file.
-    let both = "const A: &[u8] = include_bytes!(\"../ui/assets/fonts/a.ttf\");\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    let both = "const A: &[u8] = include_bytes!(\"../crates/companion-app/assets/fonts/a.ttf\");\nfn f() { let _ = std::fs::read(\"../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(both), vec![2]);
 }
 
 #[test]
 fn the_guard_reads_strings_as_strings() {
     // A macro name and a bracket inside a string literal are text, not syntax.
-    let hidden_include = "const LABEL: &str = \"include_bytes!(\";\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    let hidden_include = "const LABEL: &str = \"include_bytes!(\";\nfn f() { let _ = std::fs::read(\"../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(hidden_include), vec![2]);
-    let raw_label = "const LABEL: &str = r#\"include_str!(\"#;\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    let raw_label = "const LABEL: &str = r#\"include_str!(\"#;\nfn f() { let _ = std::fs::read(\"../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(raw_label), vec![2]);
-    let escaped_quote = "const LABEL: &str = \"say \\\"include_bytes!(\\\" now\";\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    let escaped_quote = "const LABEL: &str = \"say \\\"include_bytes!(\\\" now\";\nfn f() { let _ = std::fs::read(\"../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(escaped_quote), vec![2]);
 
     // A raw literal that names the folder is checked like any other.
-    let raw_path = "fn f() { let _ = std::fs::read(r#\"../ui/assets/fonts/a.ttf\"#); }\n";
+    let raw_path =
+        "fn f() { let _ = std::fs::read(r#\"../crates/companion-app/assets/fonts/a.ttf\"#); }\n";
     assert_eq!(font_folder_reads(raw_path), vec![1]);
 
     // A `\"` char literal or a lifetime does not open a string, so a real
     // include behind them still counts as one.
     let quote_char =
-        "const Q: char = '\"';\nconst A: &[u8] = include_bytes!(\"../ui/assets/fonts/a.ttf\");\n";
+        "const Q: char = '\"';\nconst A: &[u8] = include_bytes!(\"../crates/companion-app/assets/fonts/a.ttf\");\n";
     assert_eq!(font_folder_reads(quote_char), Vec::<usize>::new());
     let lifetime =
-        "fn f<'a>(x: &'a str) -> &'a [u8] { include_bytes!(\"../ui/assets/fonts/a.ttf\") }\n";
+        "fn f<'a>(x: &'a str) -> &'a [u8] { include_bytes!(\"../crates/companion-app/assets/fonts/a.ttf\") }\n";
     assert_eq!(font_folder_reads(lifetime), Vec::<usize>::new());
 
     // The macro name must be the whole name.
-    let lookalike = "fn f() { let _ = my_include_bytes!(\"../ui/assets/fonts/a.ttf\"); }\n";
+    let lookalike =
+        "fn f() { let _ = my_include_bytes!(\"../crates/companion-app/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(lookalike), vec![1]);
 }
 

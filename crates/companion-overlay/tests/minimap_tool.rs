@@ -1400,8 +1400,12 @@ fn the_tool_colours_are_what_the_overlay_document_computes() {
 
 #[test]
 fn the_tool_measures_are_the_pages() {
-    let html = std::fs::read_to_string(minimap_replay::repo_root().join("ui/overlay.html"))
-        .expect("overlay.html");
+    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    let html = std::fs::read_to_string(
+        minimap_replay::repo_root()
+            .join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let rule = |selector: &str| {
         let start = html
             .find(&format!("{selector} {{"))

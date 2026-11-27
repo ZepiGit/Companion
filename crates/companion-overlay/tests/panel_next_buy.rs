@@ -3,7 +3,7 @@
 //!
 //! The numbers come from the scenario files the core crate records and from
 //! the preview item catalog the Playwright overlay specs use
-//! (`ui/tests/fixtures/items-preview-16.18.1.json`). Each case names the JS
+//! (`crates/companion-core/tests/fixtures/items-preview-16.18.1.json`). Each case names the JS
 //! assertion or `render` branch it replaces (ui/overlay.js:356-439).
 
 mod common;
@@ -45,7 +45,7 @@ fn repo_root() -> PathBuf {
 /// The preview catalog behind the Playwright overlay specs, pushed through the
 /// same reply shape `get_item_db` answers with.
 fn item_db() -> ItemDb {
-    let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
+    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
             .expect("preview catalog is JSON");
@@ -672,7 +672,7 @@ fn the_item_table_reply_becomes_a_priceable_database() {
 }
 
 fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);
@@ -1030,7 +1030,11 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
 
 #[test]
 fn the_panel_measures_match_overlay_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    let html = std::fs::read_to_string(
+        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let plate = rule(&html, "#panel, #timers, .opanel");
     assert!(plate.contains("padding: 7px 9px"));
     assert_eq!(next_buy::PLATE_PADDING, egui::vec2(9.0, 7.0));

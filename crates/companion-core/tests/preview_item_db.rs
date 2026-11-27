@@ -1,5 +1,5 @@
 //! The item table the preview mock answers `get_item_db` with
-//! (`ui/tests/fixtures/item-db-preview-16.18.1.json`) is what the backend
+//! (`crates/companion-core/tests/fixtures/item-db-preview-16.18.1.json`) is what the backend
 //! answers for the same documents: `ItemDb::from_data_dragon` over the Data
 //! Dragon items and the CommunityDragon evidence of the preview fixture, the
 //! rows serialized like the backend command serializes them. The narrow rows
@@ -17,7 +17,7 @@ use serde_json::Value;
 const VERSION: &str = "16.18.1";
 
 fn fixture_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/tests/fixtures")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/companion-core/tests/fixtures")
 }
 
 #[test]

@@ -46,7 +46,7 @@ fn checked_in(path: &str) -> Value {
 }
 
 fn preview_fixture() -> Value {
-    checked_in("../../ui/tests/fixtures/items-preview-16.18.1.json")
+    checked_in("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json")
 }
 
 /// The stubbed network of a case, changed by its `network` steps. An

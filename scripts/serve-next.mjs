@@ -1,6 +1,6 @@
 // Static file server for the Dioxus web build (Ticket 09).
 //
-// Serves dist-next/ on port 5174 for the Playwright project "next". Plain
+// Serves dist-next/ on port 5174 for the Playwright project family "app". Plain
 // node:http instead of vite: the dx build output is self-contained (wasm + JS
 // glue), and Chromium rejects WebAssembly unless it is served with the
 // application/wasm MIME type.

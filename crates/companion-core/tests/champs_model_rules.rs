@@ -956,7 +956,7 @@ fn the_champion_scope_lists_its_own_augments_and_keeps_the_pool() {
 fn the_hub_shows_ten_cards_before_it_scrolls() {
     assert_eq!(MAYHEM_VISIBLE_CARDS, 10);
     // The model and the stylesheet carry the same cap.
-    let css = include_str!("../../../ui/style.css");
+    let css = include_str!("../../../crates/companion-app/assets/style.css");
     assert!(
         css.contains("--aug-visible: 10;"),
         "the hub list cap in style.css is {MAYHEM_VISIBLE_CARDS} cards"

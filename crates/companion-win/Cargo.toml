@@ -14,7 +14,7 @@ companion-backend = { path = "../companion-backend" }
 # Event names and the window target of the overlay protocol.
 companion-ipc = { path = "../companion-ipc" }
 serde_json = "1"
-# Same crate version as src-tauri; only the namespaces win_overlay.rs calls.
+# Only the namespaces win_overlay.rs calls.
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

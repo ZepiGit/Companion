@@ -28,7 +28,7 @@ use tokio::sync::Notify;
 
 fn preview_fixture() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../ui/tests/fixtures/items-preview-16.18.1.json");
+        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
         .expect("preview catalog is JSON")
 }

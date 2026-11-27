@@ -1,25 +1,20 @@
 [workspace]
 resolver = "2"
-members = ["src-tauri", "crates/companion-core", "crates/companion-overlay", "crates/companion-ipc", "crates/companion-backend", "crates/companion-win"]
-# D3 (Ticket 09): companion-app (Dioxus) kann nicht im gemeinsamen Lock aufgeloest
-# werden. dioxus-desktop 0.7.10 pinnt wry 0.53.5 (webkit2gtk =2.0.1), src-tauri
-# braucht tauri-runtime-wry 2.11.2 (wry 0.55.1, webkit2gtk =2.0.2); webkit2gtk-sys
-# traegt links = "web_kit2", also kann nur eine Version der Kette existieren. Cargo
-# degradiert stattdessen tauri auf 2.9.5/2.9.3, und tauri-runtime-wry 2.9.3
-# kompiliert nicht gegen wry 0.53.5. Deshalb: exclude und eigenes Lockfile in
-# crates/companion-app.
+members = ["crates/companion-core", "crates/companion-overlay", "crates/companion-ipc", "crates/companion-backend", "crates/companion-win"]
+# Ticket 09/D3 kept companion-app (Dioxus) out of the shared lock: its
+# dioxus-desktop pin (wry 0.53.5, webkit2gtk =2.0.1) could not share a lockfile
+# with the shell's webview runtime (wry 0.55.1, webkit2gtk =2.0.2), because
+# webkit2gtk-sys links "web_kit2" and only one version of the chain can exist.
+# Ticket 63 removed the shell; nothing left in the workspace needs webkit2gtk,
+# so the conflict is gone. The split stays as that ticket decided: the app keeps
+# its own lockfile and target-dir redirect, so its Windows-only graph never
+# enters the workspace resolve.
 exclude = ["crates/companion-app"]
 
 [workspace.package]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
-
-# plist 1.9.0 pulls in quick-xml 0.39.x and therefore RUSTSEC-2026-0194/0195.
-# Upstream 1.10.0 already uses quick-xml 0.41 but is not yet on crates.io. Pinning
-# the exact upstream commit keeps the supply-chain pin reproducible.
-[patch.crates-io]
-plist = { git = "https://github.com/ebarnard/rust-plist.git", rev = "2881e175b61f159a8a958765168733c0d5abe641" }
 
 [profile.release]
 strip = true

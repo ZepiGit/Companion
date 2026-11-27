@@ -663,7 +663,10 @@ mod overlay {
                         .optional()
                         .map_err(|error| error.to_string())
                 });
-                return value.ok().flatten().as_deref().map(str::trim) == Some("native");
+                // Ticket 63: the webview overlay windows are gone with the
+                // shell, so every value but the switch's own off position
+                // (and every missing one) means the overlay process draws.
+                return value.ok().flatten().as_deref().map(str::trim) != Some("webview");
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }

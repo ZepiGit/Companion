@@ -37,17 +37,17 @@ pub const WRAPPER_CSS: &str =
 /// files now live in `assets/` beside this crate; the terminal block must stay
 /// behind style.css to keep the cascade.
 const SHELL_CSS: &str = concat!(
-    include_str!("../../../ui/tokens.css"),
-    include_str!("../../../ui/style.css"),
-    include_str!("../../../ui/themes.css"),
-    include_str!("../../../ui/variants.css"),
-    include_str!("../../../ui/settings.css"),
-    include_str!("../../../ui/profile.css"),
-    include_str!("../../../ui/terminal.css"),
-    include_str!("../../../ui/draft.css"),
-    include_str!("../../../ui/loading-view.css"),
-    include_str!("../../../ui/jungle-tracker.css"),
-    include_str!("../../../ui/overlay-cards.css"),
+    include_str!("../assets/tokens.css"),
+    include_str!("../assets/style.css"),
+    include_str!("../assets/themes.css"),
+    include_str!("../assets/variants.css"),
+    include_str!("../assets/settings.css"),
+    include_str!("../assets/profile.css"),
+    include_str!("../assets/terminal.css"),
+    include_str!("../assets/draft.css"),
+    include_str!("../assets/loading-view.css"),
+    include_str!("../assets/jungle-tracker.css"),
+    include_str!("../assets/overlay-cards.css"),
 );
 
 /// The class of the shell root; the Escape bridge of the pro rows leaves the

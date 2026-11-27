@@ -20,7 +20,7 @@ use crate::state::AppState;
 
 fn item_db() -> Rc<ItemDb> {
     let fixture: Value = serde_json::from_str(include_str!(
-        "../../../../../ui/tests/fixtures/items-preview-16.18.1.json"
+        "../../../../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json"
     ))
     .expect("the item fixture parses");
     Rc::new(

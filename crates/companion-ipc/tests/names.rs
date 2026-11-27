@@ -1,7 +1,8 @@
-//! Oracle for the wire names. The two enums must carry exactly the names the
-//! backend registers in `tauri::generate_handler!` (source of truth) and the
-//! names `contract.md` documents. Any spelling drift breaks one of these
-//! assertions before it can break a window.
+//! Oracle for the wire names. The two enums must carry exactly the names
+//! `contract.md` documents. Any spelling drift breaks one of these assertions
+//! before it can break a window. (Ticket 63 deleted the shell whose
+//! `generate_handler!` list this file also compared against; the command set is
+//! `CommandName::ALL` now.)
 
 use companion_ipc::{CommandName, EventName};
 use std::collections::HashSet;
@@ -12,23 +13,6 @@ use std::path::PathBuf;
 /// regardless of the working directory cargo was invoked from.
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// Extracts the command names from `generate_handler![…]` in `main.rs`.
-/// Entries are plain names or module paths (`storage::storage_set`); the wire
-/// name is the last path segment.
-fn handler_command_names(main_rs: &str) -> Vec<String> {
-    let start = main_rs
-        .find("generate_handler![")
-        .expect("generate_handler! block present in src-tauri/src/main.rs")
-        + "generate_handler![".len();
-    let rest = &main_rs[start..];
-    let end = rest.find(']').expect("generate_handler! block is closed");
-    rest[..end]
-        .split(',')
-        .map(|entry| entry.trim().rsplit("::").next().unwrap_or("").to_owned())
-        .filter(|name| !name.is_empty())
-        .collect()
 }
 
 /// The contract section between two headings.
@@ -57,20 +41,6 @@ fn contract_names(section: &str) -> Vec<String> {
 
 fn as_string_set(names: &[String]) -> HashSet<&str> {
     names.iter().map(String::as_str).collect()
-}
-
-#[test]
-fn command_names_match_the_registered_handler() {
-    let main_rs =
-        fs::read_to_string(repo_root().join("src-tauri/src/main.rs")).expect("main.rs readable");
-    let handler = handler_command_names(&main_rs);
-    assert_eq!(handler.len(), 63, "generate_handler! registers 63 commands");
-    let wired = as_string_set(&handler);
-    let contract: HashSet<&str> = CommandName::ALL.iter().map(|cmd| cmd.as_str()).collect();
-    assert_eq!(
-        wired, contract,
-        "CommandName must match generate_handler! exactly"
-    );
 }
 
 #[test]

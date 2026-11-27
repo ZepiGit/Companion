@@ -31,7 +31,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn item_db() -> ItemDb {
-    let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
+    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
             .expect("preview catalog is JSON");
@@ -148,7 +148,7 @@ impl Shell for RecordingShell {
 }
 
 fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);

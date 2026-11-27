@@ -325,15 +325,15 @@ fn a_tall_page_whose_walk_hits_the_step_cap_poses_on_its_pocket() {
     assert_eq!(grid.walk[from], 1, "the pose is a walkable cell");
 }
 
-/// `#pet-grass` paints the tuft as the hand-made `box-shadow` of
-/// `ui/pet.js:127`. The port keeps the list byte for byte; this reads the
-/// literal out of the page so a repaint of the art cannot drift.
+/// The `box-shadow` line `#pet-grass` carried in `ui/pet.js:127`, frozen when
+/// Ticket 63 deleted the page. The port keeps the list byte for byte; the
+/// literal stays here so a repaint of the art cannot drift.
+const PLANT_SPRITE_SHADOW: &str = "box-shadow:4px 0 0 0 #8c8c8c,4px 1px 0 0 #8c8c8c,3px 2px 0 0 #8c8c8c,5px 2px 0 0 #6f6f6f,3px 3px 0 0 #8c8c8c,5px 3px 0 0 #6f6f6f,1px 4px 0 0 #6f6f6f,3px 4px 0 0 #8c8c8c,6px 4px 0 0 #6f6f6f,1px 5px 0 0 #6f6f6f,3px 5px 0 0 #8c8c8c,6px 5px 0 0 #6f6f6f,2px 6px 0 0 #6f6f6f,4px 6px 0 0 #8c8c8c,6px 6px 0 0 #6f6f6f,2px 7px 0 0 #3c3c3c,4px 7px 0 0 #3c3c3c,6px 7px 0 0 #3c3c3c;";
+
 #[test]
 fn the_plant_sprite_is_the_page_literal() {
-    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/pet.js"))
-        .expect("ui/pet.js is in the repository");
     assert!(
-        page.contains(&format!("box-shadow:{};", pet::PLANT_SPRITE)),
+        PLANT_SPRITE_SHADOW == format!("box-shadow:{};", pet::PLANT_SPRITE),
         "the plant list is no longer the page's"
     );
     assert!(!pet::PLANT_SPRITE.is_empty());

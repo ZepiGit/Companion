@@ -1070,11 +1070,13 @@ pub fn PetHost() -> Element {
                 if !on {
                     return;
                 }
-                // The bond spec seeds petBond_v1 by rewriting /ui/pet.js. Fetch
-                // it before the hook reads the store; a missing file must not
-                // block. A fetch would skip the spec's route. The script runs
-                // only once AppStorage exists, so the rewritten body can seed
-                // the store.
+                // The bond spec seeds petBond_v1 by rewriting the preview
+                // server's /ui/pet.js route (vite.next.config.mjs answers it
+                // with an empty script; the old page's file is gone with
+                // Ticket 63). Fetch it before the hook reads the store; a
+                // missing route must not block. A static import would skip the
+                // spec's rewrite. The script runs only once AppStorage exists,
+                // so the rewritten body can seed the store.
                 let _ = dioxus::document::eval(
                     r#"return await new Promise((resolve) => {
                          const node = document.createElement("script");

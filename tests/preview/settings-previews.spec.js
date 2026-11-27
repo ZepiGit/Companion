@@ -26,7 +26,11 @@ async function openDetails(page, id) {
 }
 
 for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
-  test(`Settings graphics fit and retain toggle behavior at ${viewport.width}`, async ({ page }) => {
+  test(`Settings graphics fit and retain toggle behavior at ${viewport.width}`, async ({ page }, testInfo) => {
+    // The case drives every control of the grid, scans the tall page twice with axe and
+    // screenshots it: 31-35 s on the Dioxus build, so the 30 s limit cuts it off in the
+    // screenshot. Only the Dioxus project gets the longer limit, like the language case below.
+    test.slow(testInfo.project.name.startsWith("app:"), "every control, two axe scans, one tall screenshot");
     await page.setViewportSize(viewport);
     await openOverlaySettings(page);
     // The global section comes once before the grid, which has two computed columns.
@@ -164,7 +168,10 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
       // into the image. For the capture the document scrolls instead; column widths stay unchanged.
       + " html, body, .app-shell, .app-content, #main { height:auto !important; max-height:none !important; overflow:visible !important; }"
       + " .window-titlebar { position:static !important; }" });
-    await expect(page.locator("#overlay-cards-host")).toHaveScreenshot(`settings-graphics-${viewport.width}.png`, { animations: "disabled" });
+    // The element is 1419x5168 at the wide viewport: taking and comparing the image alone
+    // takes about 2.5 s, so the default 5 s expectation times out on a busy machine before
+    // it reaches the comparison. The comparison itself stays exact (default threshold).
+    await expect(page.locator("#overlay-cards-host")).toHaveScreenshot(`settings-graphics-${viewport.width}.png`, { animations: "disabled", timeout: 20_000 });
   });
 }
 
@@ -315,7 +322,7 @@ test("Settings offers a keyboard-operable hold control for every overlay panel a
 test("Settings preview captions and card texts follow every existing language, closed and opened", async ({ page }, testInfo) => {
   // About 900 browser round trips: 28-35 s on the old UI and the Dioxus build alike, so the 30 s limit
   // leaves no room for a busy machine. Only the Dioxus project gets the longer limit.
-  test.slow(testInfo.project.name.startsWith("next:"), "about 900 browser round trips");
+  test.slow(testInfo.project.name.startsWith("app:"), "about 900 browser round trips");
   await openOverlaySettings(page);
   const checkLanguage = async () => {
     for (const figure of await page.locator("#overlay-card-grid .settings-preview").all()) {

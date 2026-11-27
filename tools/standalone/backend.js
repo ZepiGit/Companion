@@ -1,656 +1,506 @@
-// Stands in for the Rust/Tauri core in the generated single-file HTML builds.
-// Command and event shapes must match the real backend; a mismatch shows up as
-// a visible UI bug.
+// Stands in for the Rust backend in the single-file build
+// (scripts/build-standalone.mjs), the way tools/preview/mock-bootstrap.js does
+// for the preview server. The wire shapes are the ones the Dioxus web build
+// reads (`companion-ipc`), the seeds and the simulated game come from the
+// checked-in preview oracle (crates/companion-core/tests/fixtures/
+// preview-runtime.json), and profile/history answers come from the preview
+// fixtures (tools/preview/fixtures.js). `?mode=classic|aram|arena` picks the
+// game the page starts with.
 //
-// Seeds mirror tools/preview/mock-bootstrap.js (seedStorage), so preview and
-// standalone start from the same state.
+// This file only ever runs in the standalone/preview artifact, never in the
+// product (Mock-Client rules of CLAUDE.md, Verifikationsregel 4).
 (function standaloneBackend() {
   "use strict";
 
+  if (window.__TAURI__ || window.__TAURI_INTERNALS__) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const mode = ["classic", "aram", "arena"].includes(String(params.get("mode")).toLowerCase())
+    ? String(params.get("mode")).toLowerCase()
+    : "classic";
+
+  const runtime = window.__STANDALONE_RUNTIME__ || {};
+  const catalog = window.__LOLCOMPANION_PREVIEW_FIXTURES__ || {};
+  const itemTable = window.__STANDALONE_ITEMS__ || {};
+  const staticMeta = runtime.staticMeta || { version: "16.18.1", champions: {}, runes: {}, spells: {}, runeTrees: [] };
+  const version = staticMeta.version || "16.18.1";
+
   const listeners = new Map();
   const storage = new Map();
-  let loadscreenLive = false, loadscreenLiveOnly = false;
-  const overlayControlKey = "standaloneOverlayControl_v1";
+  const OVERLAY_KEY = "standaloneOverlayControl_v1";
+  const MANIFEST_RECHECK_MS = 6 * 60 * 60 * 1000;
+
   let overlayControl = { enabled: true, revision: 0 };
-  // Public Blitz junglePaths sample per side (spec-jungle-route.md:58-95).
-  // The timestamp is synthetic fixture time.
-  const JUNGLE_ROUTE_FETCHED_AT_UNIX_MS = 1792108800000;
-  const JUNGLE_ROUTES = Object.freeze({
-    LeeSin: { blue: [[4, 105], [3, 119], [13, 152]], red: [[10, 105], [9, 119], [14, 152]] },
-  });
-  let overlayPreview = null;
-  const validControl = value => value && typeof value.enabled === "boolean"
-    && Number.isSafeInteger(value.revision) && value.revision >= 0;
-  try {
-    const saved = JSON.parse(localStorage.getItem(overlayControlKey));
-    if (validControl(saved)) overlayControl = saved;
-  } catch { /* Without readable storage, the local demo starts with the overlay on. */ }
-  window.addEventListener("storage", event => {
-    if (event.key !== overlayControlKey) return;
-    try {
-      const next = JSON.parse(event.newValue);
-      if (validControl(next) && next.revision > overlayControl.revision) {
-        overlayControl = next;
-        window.__TAURI__.event.emit("overlay-control", { ...next });
-      }
-    } catch { /* Invalid values written by other windows never change the overlay state. */ }
-  });
-
-  const CHAMP_ID = 103;
-  const CHAMP = "Ahri";
-  const BUILD_ITEMS = [6653, 3020, 3089];
-
-  storage.set("currentChamp", JSON.stringify({ id: CHAMP_ID, name: CHAMP }));
-  storage.set(
-    "builds_v2",
-    JSON.stringify({
-      default: { builds: [{ name: "Preview Build", items: BUILD_ITEMS, off: [] }], active: 0 },
-      perChamp: {
-        [CHAMP_ID]: { builds: [{ name: "Preview Build", items: BUILD_ITEMS, off: [], fav: true }], active: 0 },
-      },
-    })
-  );
-  // The default mode is hold on Tab. Without this seed, every overlay panel stays
-  // hidden until Tab is held (holdConfigFor in shared.js).
-  storage.set(
-    "overlayHold_v1",
-    JSON.stringify({
-      panel: { mode: "always", key: "Tab" },
-      skills: { mode: "always", key: "Tab" },
-      itemdiff: { mode: "always", key: "Tab" },
-      timers: { mode: "always", key: "Tab" },
-      inhibitors: { mode: "always", key: "Tab" },
-      jungler: { mode: "always", key: "Tab" },
-      mayhem: { mode: "always", key: "Tab" },
-    })
-  );
-  // renderSkills needs the full 18-entry order, or the panel stays empty.
-  storage.set(
-    "skillOrder_v1",
-    JSON.stringify({
-      103: {
-        order: ["Q", "W", "E", "Q", "Q", "R", "Q", "W", "Q", "W", "R", "W", "W", "E", "E", "R", "E", "E"],
-        priority: ["Q", "W", "E"],
-      },
-    })
-  );
-  storage.set("mayhemTier_v1", "1"); // Off by default, which would keep the Mayhem panel hidden
-
-  const patch = "15.1.1";
-  const item = (id, name, gold, from, final) => ({
-    name,
-    gold,
-    image: id + ".png",
-    sr: true,
-    from: from || [],
-    final: final !== false,
-    purchasable: true,
-    consumable: false,
-  });
-  const ITEMS = {
-    1055: item(1055, "Doran's Blade", 450),
-    1052: item(1052, "Amplifying Tome", 400, [], false),
-    1026: item(1026, "Blasting Wand", 850, [], false),
-    3108: item(3108, "Fiendish Codex", 900, [1052], false),
-    3020: item(3020, "Sorcerer's Shoes", 1100),
-    3006: item(3006, "Berserker's Greaves", 1100),
-    3158: item(3158, "Ionian Boots of Lucidity", 900),
-    3089: item(3089, "Rabadon's Deathcap", 3600, [1026, 1026]),
-    3157: item(3157, "Zhonya's Hourglass", 3250, [1026, 1052]),
-    3135: item(3135, "Void Staff", 3000, [1026]),
-    6653: item(6653, "Liandry's Torment", 3000, [1026, 3108]),
-    6656: item(6656, "Everfrost", 2800, [1026, 3108]),
-    6617: item(6617, "Moonstone Renewer", 2200, [3108]),
-    3504: item(3504, "Ardent Censer", 2300, [3108]),
-    3107: item(3107, "Redemption", 2300, [3108]),
-    3869: item(3869, "Celestial Opposition", 400),
-    3031: item(3031, "Infinity Edge", 3600),
-    3085: item(3085, "Runaan's Hurricane", 2600),
-    3036: item(3036, "Lord Dominik's Regards", 3000),
-    3123: item(3123, "Executioner's Calling", 800, [], false),
-    3340: item(3340, "Warding Totem", 0),
-    2052: item(2052, "Poro-Snax", 0),
-  };
-  const CHAMP_META = {
-    103: ["Ahri", "Ahri", "the Nine-Tailed Fox"],
-    40: ["Janna", "Janna", "the Storm's Fury"],
-    222: ["Jinx", "Jinx", "the Loose Cannon"],
-    51: ["Caitlyn", "Caitlyn", "the Sheriff of Piltover"],
-    15: ["Sivir", "Sivir", "the Battle Mistress"],
-    86: ["Garen", "Garen", "The Might of Demacia"],
-    64: ["LeeSin", "Lee Sin", "the Blind Monk"],
-    157: ["Yasuo", "Yasuo", "the Unforgiven"],
-    24: ["Jax", "Jax", "Grandmaster at Arms"],
-    81: ["Ezreal", "Ezreal", "the Prodigal Explorer"],
-    98: ["Shen", "Shen", "the Eye of Twilight"],
-  };
-  const CHAMPS = {};
-  for (const id of Object.keys(CHAMP_META)) {
-    const [slug, name, title] = CHAMP_META[id];
-    CHAMPS[id] = { slug, name, title, blurb: "", tags: [], info: {}, stats: {} };
-  }
-  const RUNE_META = {
-    8000: ["Precision", "perk-images/Styles/7201_Precision.png"],
-    8100: ["Domination", "perk-images/Styles/7200_Domination.png"],
-    8200: ["Sorcery", "perk-images/Styles/7202_Sorcery.png"],
-    8300: ["Inspiration", "perk-images/Styles/7203_Whimsy.png"],
-    8400: ["Resolve", "perk-images/Styles/7204_Resolve.png"],
-    8112: ["Electrocute", "perk-images/Styles/Domination/Electrocute/Electrocute.png"],
-    8126: ["Cheap Shot", "perk-images/Styles/Domination/CheapShot/CheapShot.png"],
-    8138: ["Eyeball Collection", "perk-images/Styles/Domination/EyeballCollection/EyeballCollection.png"],
-    8135: ["Treasure Hunter", "perk-images/Styles/Domination/TreasureHunter/TreasureHunter.png"],
-    8229: ["Arcane Comet", "perk-images/Styles/Sorcery/ArcaneComet/ArcaneComet.png"],
-    8226: ["Manaflow Band", "perk-images/Styles/Sorcery/ManaflowBand/ManaflowBand.png"],
-    8210: ["Transcendence", "perk-images/Styles/Sorcery/Transcendence/Transcendence.png"],
-    8237: ["Scorch", "perk-images/Styles/Sorcery/Scorch/Scorch.png"],
-    8345: ["Biscuit Delivery", "perk-images/Styles/Inspiration/BiscuitDelivery/BiscuitDelivery.png"],
-    8347: ["Cosmic Insight", "perk-images/Styles/Inspiration/CosmicInsight/CosmicInsight.png"],
-    8005: ["Press the Attack", "perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png"],
-    8009: ["Presence of Mind", "perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png"],
-    9104: ["Legend: Alacrity", "perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png"],
-    8014: ["Coup de Grace", "perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png"],
-  };
-  const RUNES = {};
-  for (const id of Object.keys(RUNE_META)) RUNES[id] = { name: RUNE_META[id][0], icon: RUNE_META[id][1] };
-  const SPELL_META = {
-    4: ["Flash", "SummonerFlash"],
-    7: ["Heal", "SummonerHeal"],
-    14: ["Ignite", "SummonerDot"],
-    11: ["Smite", "SummonerSmite"],
-    32: ["Mark", "SummonerSnowball"],
-    3: ["Exhaust", "SummonerExhaust"],
-    12: ["Teleport", "SummonerTeleport"],
-    6: ["Ghost", "SummonerHaste"],
-    21: ["Barrier", "SummonerBarrier"],
-  };
-  const SPELLS = {};
-  for (const id of Object.keys(SPELL_META)) SPELLS[id] = { name: SPELL_META[id][0], img: SPELL_META[id][1] };
-
-  window.__LOLDATA_FALLBACK__ = { patch, items: ITEMS, champs: CHAMPS, runes: RUNES, spells: SPELLS };
-
-  const profile = {
-    puuid: "preview-local-zeptarus",
-    gameName: "Zeptarus",
-    tagLine: "EUW",
-    level: 215,
-    profileIconId: 5062,
-    ranked: {
-      solo: { tier: "PLATINUM", division: "IV", lp: 73, wins: 142, losses: 110 },
-      flex: { tier: "EMERALD", division: "IV", lp: 12, wins: 45, losses: 32 },
-    },
-    mastery: [
-      { championId: 15, points: 693200, level: 7 },
-      { championId: 222, points: 351400, level: 7 },
-      { championId: 51, points: 202100, level: 6 },
-      { championId: 103, points: 197800, level: 6 },
-      { championId: 86, points: 92400, level: 5 },
-    ],
-    matches: [
-      { gameId: 1001, queueId: 450, gameMode: "ARAM", championId: 40, kills: 2, deaths: 6, assists: 34, cs: 9, durationSec: 980, gold: 13800, win: true, position: null, items: [3158, 3107, 6617, 3869, 3504, 3108], spells: [4, 32], createdAt: Date.now() - 54000000 },
-      { gameId: 1002, queueId: 420, gameMode: "CLASSIC", championId: 222, kills: 10, deaths: 10, assists: 11, cs: 178, durationSec: 1900, gold: 16000, win: true, position: "ADC", items: [3006, 3031, 3085, 3036, 3123, 3340], spells: [4, 7], createdAt: Date.now() - 172800000 },
-      { gameId: 1003, queueId: 420, gameMode: "CLASSIC", championId: 51, kills: 3, deaths: 7, assists: 5, cs: 171, durationSec: 1551, gold: 10200, win: false, position: "ADC", items: [3006, 3031, 3085, 3340, 1055], spells: [4, 7], createdAt: Date.now() - 250000000 },
-      { gameId: 1004, queueId: 420, gameMode: "CLASSIC", championId: 15, kills: 8, deaths: 3, assists: 14, cs: 210, durationSec: 2100, gold: 17500, win: true, position: "ADC", items: [3006, 3031, 3085, 3036, 3123, 3340], spells: [4, 7], createdAt: Date.now() - 350000000 },
-      { gameId: 1005, queueId: 450, gameMode: "ARAM", championId: 103, kills: 12, deaths: 8, assists: 22, cs: 15, durationSec: 1100, gold: 14200, win: true, position: null, items: [3020, 6653, 3089, 3157, 3135, 3108], spells: [4, 14], createdAt: Date.now() - 450000000 },
-    ],
-  };
-
-  const part = (participantId, teamId, name, championId, k, d, a, cs, gold, dmg, win, puuid, items, spells, primaryStyle, subStyle, perks) => ({
-    participantId, teamId, name, championId, kills: k, deaths: d, assists: a, cs, gold,
-    damageDealt: dmg, win, puuid, items, spells, runes: { primaryStyle, subStyle, perks },
-  });
-  const matchDetail = {
-    participants: [
-      part(1, 100, "Zeptarus#EUW", 40, 2, 6, 34, 9, 13800, 18500, true, "preview-local-zeptarus", [3158, 3107, 6617, 3869, 3504, 3108], [4, 32], 8200, 8300, [8229, 8226, 8210, 8237, 8345, 8347]),
-      part(2, 100, "AllyOne#EUW", 86, 8, 4, 12, 145, 14200, 22000, true, null, [3006, 3031, 3085, 3123, 3340], [4, 14], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(3, 100, "AllyTwo#EUW", 64, 6, 5, 18, 120, 13500, 19000, true, null, [3006, 3031, 3085, 3123, 3340], [4, 11], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(4, 100, "AllyThree#EUW", 103, 10, 3, 8, 180, 15800, 28000, true, null, [3020, 6653, 3089, 3157, 3135, 3108], [4, 14], 8100, 8200, [8112, 8126, 8138, 8135, 8226, 8210]),
-      part(5, 100, "AllyFour#EUW", 15, 4, 7, 20, 95, 11200, 12000, true, null, [3006, 3031, 3085, 3123, 3340], [4, 7], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(6, 200, "EnemyOne#EUW", 157, 7, 6, 5, 160, 14000, 24000, false, null, [3006, 3031, 3085, 3123, 3340], [4, 14], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(7, 200, "EnemyTwo#EUW", 222, 9, 5, 8, 190, 16500, 30000, false, null, [3006, 3031, 3085, 3036, 3123, 3340], [4, 7], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(8, 200, "EnemyThree#EUW", 51, 5, 8, 10, 155, 12800, 18000, false, null, [3006, 3031, 3085, 3123, 3340], [4, 7], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(9, 200, "EnemyFour#EUW", 24, 6, 7, 9, 140, 13200, 20000, false, null, [3006, 3031, 3085, 3123, 3340], [4, 14], 8000, 8100, [8005, 8009, 9104, 8014, 8126, 8138]),
-      part(10, 200, "EnemyFive#EUW", 40, 3, 9, 15, 80, 10500, 11000, false, null, [3158, 3107, 6617, 3869, 3504, 3108], [4, 32], 8200, 8300, [8229, 8226, 8210, 8237, 8345, 8347]),
-    ],
-  };
-
-  const matchTimeline = {
-    participants: {
-      1: {
-        skills: [{ slot: "Q", t: 65000 }, { slot: "W", t: 130000 }, { slot: "Q", t: 195000 }, { slot: "E", t: 260000 }, { slot: "Q", t: 325000 }, { slot: "R", t: 390000 }],
-        items: [{ itemId: 3869, t: 60000, kind: "buy" }, { itemId: 3158, t: 180000, kind: "buy" }, { itemId: 6617, t: 420000, kind: "buy" }, { itemId: 3107, t: 600000, kind: "buy" }],
-      },
-      4: {
-        skills: [{ slot: "Q", t: 60000 }, { slot: "E", t: 120000 }, { slot: "Q", t: 180000 }, { slot: "W", t: 240000 }, { slot: "Q", t: 300000 }, { slot: "R", t: 360000 }],
-        items: [{ itemId: 1052, t: 55000, kind: "buy" }, { itemId: 3020, t: 200000, kind: "buy" }, { itemId: 6653, t: 500000, kind: "buy" }],
-      },
-    },
-  };
-
-  const tierList = {
-    patch, queue: "SR", position: "ALL", source: "op.gg",
-    champions: [
-      { championId: 40, tier: "S", winRate: 0.531, pickRate: 0.084, banRate: 0.021, rank: 1 },
-      { championId: 103, tier: "S", winRate: 0.524, pickRate: 0.092, banRate: 0.035, rank: 2 },
-      { championId: 222, tier: "S", winRate: 0.518, pickRate: 0.142, banRate: 0.042, rank: 3 },
-      { championId: 51, tier: "A", winRate: 0.508, pickRate: 0.125, banRate: 0.051, rank: 4 },
-      { championId: 86, tier: "A", winRate: 0.512, pickRate: 0.071, banRate: 0.015, rank: 5 },
-      { championId: 64, tier: "A", winRate: 0.498, pickRate: 0.165, banRate: 0.082, rank: 6 },
-      { championId: 157, tier: "B", winRate: 0.489, pickRate: 0.112, banRate: 0.145, rank: 7 },
-      { championId: 15, tier: "B", winRate: 0.495, pickRate: 0.054, banRate: 0.008, rank: 8 },
-      { championId: 24, tier: "B", winRate: 0.492, pickRate: 0.068, banRate: 0.032, rank: 9 },
-      { championId: 81, tier: "C", winRate: 0.485, pickRate: 0.095, banRate: 0.018, rank: 10 },
-      { championId: 98, tier: "C", winRate: 0.488, pickRate: 0.042, banRate: 0.009, rank: 11 },
-    ],
-  };
-
-  // Same shape as tools/preview/mock-bootstrap.js. No invented win or pick rates,
-  // and more than 10 entries so the hub scroll cap gets exercised.
-  const augment = (id, name, tier, description, topChampions = []) =>
-    ({ id, name, tier, icon: "", description, topChampions });
-  const mayhemAram = [
-    augment(1001, "Blunt Force", "S", "Attacks deal bonus damage based on the target's maximum health.", ["Darius", "Garen"]),
-    augment(1002, "Critical Missile", "S", "Every 4 seconds, your next attack fires a missile that deals bonus physical damage.", ["Jinx", "Ashe"]),
-    augment(1003, "Deft", "S", "Attacks grant stacking attack speed."),
-    augment(1004, "Eureka", "A", "Takedowns reduce your ultimate cooldown."),
-    augment(1005, "Goliath", "A", "Gain bonus health and tenacity, but reduced movement speed."),
-    augment(1006, "Hypercharge", "A", "Gain attack speed and movement speed after casting an ability."),
-    augment(1007, "Iceborn", "B", "Attacks chill the target, slowing movement and attack speed."),
-    augment(1008, "Juggernaut", "B", "Gain health regeneration that scales with missing health."),
-    augment(1009, "Keystone", "B", "Your first attack on an enemy deals bonus damage."),
-    augment(1010, "Lethal", "C", "Critical strikes deal increased damage to low-health targets."),
-    augment(1011, "Momentum", "C", "Moving builds stacks that release as bonus damage on your next attack."),
-    augment(1012, "Nimbus", "D", "Gain a small shield after using an ability."),
-  ];
-  const mayhemArena = [
-    augment(1101, "Arena Blunt", "S", "Preview arena effect.", []),
-    augment(1102, "Arena Deft", "A", "Preview arena effect.", []),
-    augment(1103, "Arena Goliath", "B", "Preview arena effect.", []),
-  ];
-
-  const tp = (version, rank, rate) => ({ version, rank, rate });
-  const trends = {
-    position: "MID", population: 42000,
-    summary: { winRate: 0.524, pickRate: 0.092, banRate: 0.035, rankDelta: { winRate: -2, pickRate: 1, banRate: 0 } },
-    metrics: {
-      winRate: [tp("14.21", 8, 51.2), tp("14.22", 6, 51.8), tp("14.23", 5, 52.1), tp("14.24", 5, 52.0), tp("15.1", 3, 52.4)],
-      pickRate: [tp("14.21", 12, 8.1), tp("14.22", 10, 8.5), tp("14.23", 9, 8.9), tp("14.24", 9, 9.0), tp("15.1", 8, 9.2)],
-      banRate: [tp("14.21", 15, 2.8), tp("14.22", 14, 3.0), tp("14.23", 13, 3.2), tp("14.24", 12, 3.4), tp("15.1", 11, 3.5)],
-    },
-    gameLength: [
-      { game_length: 0, rate: 51.0, rank: 5 }, { game_length: 25, rate: 52.0, rank: 4 },
-      { game_length: 30, rate: 52.8, rank: 3 }, { game_length: 35, rate: 53.2, rank: 2 },
-      { game_length: 40, rate: 53.5, rank: 2 },
-    ],
-  };
-
-  const SKILL_ORDER = ["Q", "W", "E", "Q", "Q", "R", "Q", "W", "Q", "W", "R", "W", "W", "E", "E", "R", "E", "E"];
-  const probuilds = {
-    matches: [
-      { name: "Faker", team: "T1", league: "LCK", kills: 8, deaths: 1, assists: 5, win: true, opponentChampionId: 157, finalBuild: [6656, 3020, 3089, 3157, 3135, 3108, 2052], timestamp: Date.now() - 3600000, runes: { primary: [8112, 8126, 8138, 8135], secondary: [8226, 8210], shards: [5008, 5002, 5002] }, spells: [4, 14], itemPath: [1052, 1026, 6656, 3020, 3089], skillOrder: SKILL_ORDER, durationSec: 1800, cs: 245, gold: 16500 },
-      { name: "Chovy", team: "Gen.G", league: "LCK", kills: 5, deaths: 2, assists: 8, win: true, opponentChampionId: 81, finalBuild: [6653, 3020, 3089, 3157, 3135, 3108, 2052], timestamp: Date.now() - 7200000, runes: { primary: [8229, 8226, 8210, 8237], secondary: [8345, 8347], shards: [5008, 5002, 5002] }, spells: [4, 12], itemPath: [1052, 1026, 6653, 3020, 3089], skillOrder: SKILL_ORDER, durationSec: 2100, cs: 280, gold: 18200 },
-    ],
-  };
-
-  const synergies = {
-    position: "MID",
-    synergies: [{ championId: 64, position: "JUNGLE", winRate: 0.54 }, { championId: 86, position: "TOP", winRate: 0.53 }, { championId: 40, position: "SUPPORT", winRate: 0.52 }],
-    counters: [{ championId: 157, position: "MID", winRate: 0.44 }, { championId: 24, position: "MID", winRate: 0.46 }, { championId: 81, position: "MID", winRate: 0.47 }],
-  };
-
-  const draftIntel = {
-    heuristic: true, ally: { championId: 64 }, enemy: { championId: 157 },
-    matchups: [{ championId: 157, verdict: "hard" }, { championId: 24, verdict: "even" }],
-  };
-
-  function recommendation(championId) {
-    const ahri = Number(championId) === 103;
-    return {
-      provider: "OP.GG", position: ahri ? "MID" : "SUPPORT", patch,
-      runePages: [{ runes: ahri ? [8112, 8126, 8138, 8135] : [8229, 8226, 8210, 8237], secondary: ahri ? [8226, 8210] : [8345, 8347], shards: [5008, 5002, 5002], winRate: 0.528, pickRate: 0.084, games: 24800 }],
-      spells: [{ ids: [4, 14], winRate: 0.53, games: 18200 }],
-      skills: { priority: ["Q", "W", "E"], order: SKILL_ORDER, winRate: 0.53, games: 18200 },
-      starter: [{ ids: [1055], winRate: 0.51, games: 12000 }],
-      core: [{ ids: ahri ? [6656, 3020, 3089] : [3869, 3158, 6617], winRate: 0.55, games: 14000 }],
-      boots: [{ ids: [3020], winRate: 0.52, games: 9000 }],
-      situational: [3157, 3135, 3504, 3107],
-    };
-  }
-
-  const lsPlayer = (team, championId, name, tier, division, lp, masteryPoints, champGames, champWins, recentWinRate, k, d, a, mainRole) => ({
-    team, championId, name, tier, division, lp, prevTier: "", bot: false, masteryPoints,
-    champGames, champWins, recentGames: 10, recentWinRate, champKda: { k, d, a }, mainRole,
-  });
-  const loadscreenPlayers = [
-    // render() in loadscreen.js filters on team === 1 / === 2, not 100/200.
-    lsPlayer(1, 103, "Zeptarus", "PLATINUM", "IV", 73, 197800, 45, 28, 0.7, 6.2, 3.1, 7.8, "MID"),
-    lsPlayer(1, 64, "JungleMain", "DIAMOND", "II", 45, 450000, 120, 72, 0.6, 5.1, 3.8, 9.2, "JUNGLE"),
-    lsPlayer(1, 86, "TopLaner", "PLATINUM", "I", 88, 320000, 85, 48, 0.5, 4.5, 4.2, 6.1, "TOP"),
-    lsPlayer(1, 222, "AdcPlayer", "EMERALD", "III", 22, 280000, 95, 55, 0.6, 7.1, 3.5, 8.4, "ADC"),
-    lsPlayer(1, 40, "SupMain", "PLATINUM", "III", 55, 150000, 60, 35, 0.5, 2.1, 3.2, 12.5, "SUPPORT"),
-    lsPlayer(2, 157, "YasuoMain", "DIAMOND", "IV", 12, 890000, 200, 105, 0.5, 6.8, 5.2, 5.5, "MID"),
-    lsPlayer(2, 24, "JaxPlayer", "PLATINUM", "II", 65, 210000, 70, 38, 0.4, 5.5, 4.1, 4.8, "TOP"),
-    lsPlayer(2, 51, "CaitlynOne", "EMERALD", "I", 90, 180000, 55, 30, 0.6, 6.5, 3.8, 7.2, "ADC"),
-    lsPlayer(2, 15, "SivirFan", "PLATINUM", "IV", 30, 95000, 40, 22, 0.5, 5.8, 3.2, 9.1, "ADC"),
-    lsPlayer(2, 98, "ShenTop", "GOLD", "I", 78, 120000, 50, 26, 0.4, 3.2, 3.5, 10.8, "TOP"),
-  ].map((player, index) => ({ ...player, slot: index % 5, self: index === 0 }));
-  function loadingSnapshot() {
-    return { active: true, generation: 1, revision: 1, lifecycle: "loading", presentation: "visible",
-      reason: null, mode: "CLASSIC", mapId: 11, players: loadscreenPlayers };
-  }
-
-  // Demo data only. The heatmap is an invented pattern, not game state.
-  let jungleConfig = { enabled: false, heatmapEnabled: true, calloutsEnabled: true, lostAfterSeconds: 15 };
-  let jungleRevision = 0;
-  const JUNGLE_CELLS = [
-    { x: 0.62, y: 0.38, p: 0.34 }, { x: 0.58, y: 0.44, p: 0.22 }, { x: 0.7, y: 0.3, p: 0.14 },
-    { x: 0.5, y: 0.5, p: 0.1 }, { x: 0.36, y: 0.62, p: 0.08 }, { x: 0.28, y: 0.7, p: 0.06 },
-  ];
-  function jungleSnapshot() {
-    jungleRevision += 1;
-    const now = Date.now(), on = jungleConfig.enabled;
-    const mia = Math.max(0, Math.floor((now / 1000) % 90));
-    return {
-      schemaVersion: 1, revision: jungleRevision, sessionKey: on ? "standalone-demo" : null,
-      gameTime: on ? gameTime : null, status: on ? "tracking" : "disabled", reason: null,
-      config: { ...jungleConfig }, observedAtUnixMs: now,
-      geometry: on ? { gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 }, minimapRectPx: { x: 1520, y: 680, width: 380, height: 380 } } : null,
-      jungler: on ? { champion: "Hecarim", championId: 120, isDead: false, respawnSeconds: null, location: null, region: null,
-        lastKnownLocation: "Blue Raptors", miaDuration: mia, isMia: mia > 0, lastSeenAtGameTime: gameTime - mia } : null,
-      probability: on ? { type: "jungler_probability", champion: "Hecarim", cells: JUNGLE_CELLS, unseen_s: 6, spread: 0.12,
-        is_dead: false, respawn_in_s: null, game_time: gameTime, timestamp: now / 1000 } : null,
-      sighting: null,
-    };
-  }
-
-  // Same shapes and errors as the real backend and the preview mock. This build never observes the screen, so the status stops at waiting.
-  const RELIC_KEY = "relicTracker_v1";
-  const RELIC_IDS = ["heal:1", "heal:2", "heal:3", "heal:4"];
-  function relicSnapshot(revision, enabled) {
-    return {
-      schemaVersion: 1, sessionKey: null, revision, status: enabled ? "waiting" : "off", reason: null,
-      relics: RELIC_IDS.map((id) => ({ id, state: "unknown", pickupGameTime: null, nextSpawnGameTime: null, assumption: null })),
-      observedAtUnixMs: null,
-    };
-  }
+  let jungleConfig = { enabled: false };
   let relicEnabled = false;
-  try { relicEnabled = JSON.parse(storage.get(RELIC_KEY) || "null")?.enabled === true; } catch { relicEnabled = false; }
-  // Matches load_config: a saved opt-in starts at waiting with revision 1.
-  let relic = relicSnapshot(relicEnabled ? 1 : 0, relicEnabled);
+  let loadscreenLive = false;
+  let loadscreenLiveOnly = false;
+
+  // ---- events -------------------------------------------------------------
+
+  function emit(event, payload) {
+    const callbacks = listeners.get(event);
+    if (!callbacks) return;
+    for (const callback of [...callbacks]) callback({ event, payload, id: 0 });
+  }
+
+  async function listen(event, callback) {
+    const callbacks = listeners.get(event) || new Set();
+    callbacks.add(callback);
+    listeners.set(event, callbacks);
+    return () => callbacks.delete(callback);
+  }
+
+  // ---- the simulated game -------------------------------------------------
+
+  // The three modes ride on three preview scenarios: classic shows the Jinx
+  // game with its item diff, aram and arena reuse the Mayhem roster snapshot
+  // with their own mode fields, so every tab has a running game to render.
+  const MODE_SCENARIO = { classic: "ingame-jinx", aram: "ingame-aram-mayhem", arena: "ingame-aram-mayhem" };
+  const MODE_FIELDS = {
+    classic: {},
+    aram: { mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12, mapNumber: 12, modeVariant: null, role: null, position: null, sessionKey: "standalone-aram-1" },
+    arena: { mode: "ARENA", gameMode: "CHERRY", queueId: 1700, mapId: 30, mapNumber: 30, modeVariant: null, role: null, position: null, sessionKey: "standalone-arena-1" },
+  };
+
+  function scenario() {
+    return runtime.scenarios?.[MODE_SCENARIO[mode]] || null;
+  }
+
+  function scenarioEvents() {
+    const events = scenario()?.events || [];
+    if (mode === "classic") return events;
+    // A Mayhem snapshot carries the augment hub; ARAM and Arena only need the
+    // game context, so they take the live event alone under their own mode.
+    return events.filter(([name]) => name === "summoner" || name === "live")
+      .map(([name, payload]) => name === "live" ? [name, { ...payload, ...MODE_FIELDS[mode] }] : [name, payload]);
+  }
+
+  // The profile/history commands answer from the preview fixtures, the same
+  // data the preview mock hands out, so the standalone and the preview agree.
+  function fixture(name, fallback) {
+    return catalog[name] === undefined ? fallback : catalog[name];
+  }
+
+  let replayScheduled = false;
+  let ticker = null;
+
+  function emitScenario() {
+    for (const [name, payload] of scenarioEvents()) emit(name, payload);
+  }
+
+  function scheduleReplay() {
+    if (replayScheduled) return;
+    replayScheduled = true;
+    window.setTimeout(() => {
+      emitScenario();
+      window.setTimeout(() => {
+        emitScenario();
+        replayScheduled = false;
+        startTicker();
+      }, 250);
+    }, 0);
+  }
+
+  // The live tab repaints on a moving clock and a growing purse; the snapshot
+  // of the replay stays the base, so a reload always starts the same game.
+  function startTicker() {
+    if (ticker || mode === "classic") return;
+    const base = scenarioEvents().find(([name]) => name === "live")?.[1];
+    if (!base) return;
+    let gold = base.gold;
+    let gameTime = base.gameTime;
+    ticker = window.setInterval(() => {
+      gold += 25;
+      gameTime += 1;
+      emit("live", { ...base, gold, gameTime });
+    }, 1000);
+  }
+
+  // ---- command answers ----------------------------------------------------
+
+  function manifestFields() {
+    return { manifestVersion: version, manifestStale: false, manifestRecheckAfterMs: MANIFEST_RECHECK_MS };
+  }
+
+  function recommendation(championId, position) {
+    const own = [{ championId, position }];
+    return {
+      championId,
+      position,
+      patch: version,
+      primary: {
+        runes: { primary: [8112, 8126, 8137, 8135], secondary: [8009, 8014], shards: [5005, 5008, 5011] },
+        spells: [4, 14],
+        items: [6653, 3020, 3089, 3135, 4645],
+        skillOrder: ["Q", "W", "E", "Q", "Q", "R", "Q", "E", "Q", "E", "R", "E", "E", "W", "W", "R", "W", "W"],
+        runeNames: [],
+      },
+      sample: { games: 1200, wins: 620 },
+      picks: own,
+    };
+  }
+
+  function relicSnapshot() {
+    return {
+      schemaVersion: 1,
+      enabled: relicEnabled,
+      revision: relicEnabled ? 1 : 0,
+      matchSessionId: null,
+      observedAtUnixMs: Date.now(),
+      state: "idle",
+      nearbyAllies: 0,
+      respawnAtUnixMs: null,
+      cooldownEndsAtUnixMs: null,
+      charges: 0,
+    };
+  }
+
+  function jungleSnapshot(generation) {
+    return {
+      schemaVersion: 1,
+      enabled: !!jungleConfig.enabled,
+      revision: jungleConfig.revision || 0,
+      generation: generation || 0,
+      config: jungleConfig.enabled ? jungleConfig : null,
+      status: jungleConfig.enabled ? "waiting_game" : "disabled",
+      observedAtUnixMs: Date.now(),
+      freshnessAgeMs: null,
+      camps: [],
+      calibration: null,
+    };
+  }
+
+  const handlers = {
+    // App storage: the same map-and-write-queue contract as storage.rs.
+    storage_initialize: () => Object.fromEntries(storage),
+    storage_set: (args) => { storage.set(String(args.key), String(args.value)); return null; },
+    storage_remove: (args) => { storage.delete(String(args.key)); return null; },
+    export_settings: () => JSON.stringify({
+      version: 1,
+      exportedAt: Date.now(),
+      keys: Object.fromEntries(storage),
+    }, null, 2),
+    import_settings: (args) => {
+      const parsed = JSON.parse(String(args.jsonStr || "{}"));
+      const keys = parsed.keys || {};
+      if (args.mode === "replace") storage.clear();
+      for (const [key, value] of Object.entries(keys)) storage.set(String(key), String(value));
+      return { imported: Object.keys(keys).length, mode: args.mode };
+    },
+
+    // Catalogs. The static meta is the preview oracle's (173 champions, the
+    // rune boards and the spell index); the item table is the checked-in
+    // Data Dragon capture the preview serves as a fixture.
+    get_data_dragon_version: () => manifestFields(),
+    get_static_meta: (args) => args?.withStatus === true
+      ? { ...staticMeta, ...manifestFields() }
+      : staticMeta,
+    get_item_db: (args) => args?.withStatus === true
+      ? { items: itemTable, version, ...manifestFields(), evidenceComplete: true, evidenceRecheckAfterMs: MANIFEST_RECHECK_MS }
+      : itemTable,
+    get_image: () => "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+
+    // Profile, history and collection.
+    get_profile: () => fixture("ownProfile", null),
+    get_profile_for: () => null,
+    get_profile_stats: () => fixture("profileStats", null),
+    get_rank_history: (args) => String(args?.queue || "").toLowerCase().includes("flex")
+      ? []
+      : fixture("rankHistorySolo", []),
+    get_season_ranks: () => fixture("seasonRanks", []),
+    get_match_history: () => [],
+    get_match_details: () => null,
+    get_match_detail: (args) => fixture("matchDetail", null)?.gameId === args?.gameId
+      ? fixture("matchDetail", null) : null,
+    get_match_timeline: (args) => fixture("matchTimeline", null)?.gameId === args?.gameId
+      ? fixture("matchTimeline", null) : null,
+    get_match_v5_timeline: (args) => fixture("matchTimelineV5", null)?.gameId === args?.gameId
+      ? fixture("matchTimelineV5", null).timeline : null,
+    search_summoner: () => null,
+    sync_match_history: () => ({ synced: 0 }),
+    riot_backfill: () => ({ synced: 0, total: 0, stoppedAt: 0 }),
+    get_collection: () => fixture("collection", {}),
+    get_collection_asset: () => "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+
+    // Recommendations, tiers and the draft.
+    fetch_recommendations: (args) => recommendation(args?.championId ?? 103, args?.position ?? "MID"),
+    fetch_synergies: (args) => ({
+      position: args?.position,
+      synergies: [],
+      favored: [
+        { championId: 86, position: args?.position, winRate: 0.552, games: 8420 },
+        { championId: 64, position: args?.position, winRate: 0.541, games: 7350 },
+      ],
+      counters: [
+        { championId: 55, position: args?.position, winRate: 0.461, games: 9140 },
+        { championId: 51, position: args?.position, winRate: 0.468, games: 8060 },
+      ],
+      matchups: [
+        { championId: 86, position: args?.position, winRate: 0.552, games: 8420 },
+        { championId: 55, position: args?.position, winRate: 0.461, games: 9140 },
+        { championId: 117, position: args?.position, winRate: 0.503, games: 4110 },
+      ],
+    }),
+    fetch_champion_trends: (args) => ({
+      status: "unavailable",
+      reason: "standalone-no-trend-series",
+      mode: ["ARAM", "MAYHEM", "ARENA"].includes(args?.position) ? args.position : "RIFT",
+      position: args?.position,
+      patch: null,
+      winRate: [],
+      pickRate: [],
+      banRate: [],
+      gameLength: [],
+    }),
+    fetch_tier_list: (args) => ({
+      source: "Standalone",
+      queue: args?.queue || "SR",
+      position: args?.role || "MID",
+      patch: version,
+      champions: [
+        { championId: 103, tier: "S", winRate: 0.534, pickRate: 0.121, games: 8200, rank: 1 },
+        { championId: 157, tier: "S", winRate: 0.521, pickRate: 0.098, games: 6100, rank: 2 },
+        { championId: 222, tier: "A", winRate: 0.512, pickRate: 0.184, games: 12000, rank: 4 },
+        { championId: 51, tier: "A", winRate: 0.508, pickRate: 0.142, games: 9000, rank: 5 },
+        { championId: 55, tier: "B", winRate: 0.497, pickRate: 0.061, games: 4300, rank: 12 },
+        { championId: 64, tier: "B", winRate: 0.491, pickRate: 0.055, games: 3800, rank: 14 },
+        { championId: 86, tier: "C", winRate: 0.478, pickRate: 0.04, games: 2100, rank: 22 },
+        { championId: 15, tier: "C", winRate: 0.472, pickRate: 0.033, games: 1800, rank: 25 },
+        { championId: 40, tier: "D", winRate: 0.451, pickRate: 0.021, games: 900, rank: 40 },
+      ],
+    }),
+    fetch_probuilds: (args) => ({
+      championId: args?.championId ?? 103,
+      position: args?.position,
+      matches: ["Faker", "Chovy", "Zeka", "Knight", "Caps", "Humanoid"].map((name, index) => ({
+        name,
+        team: ["T1", "GEN", "HLE", "BLG", "G2", "FNC"][index],
+        league: "LCK",
+        win: index % 3 !== 2,
+        kills: 2 + (index % 5),
+        deaths: 1 + (index % 4),
+        assists: 4 + (index % 9),
+        opponentChampionId: [222, 103, 84, 55, 157, 238][index],
+        finalBuild: [6653, 3020, 3089, 3135, 4645, 3157, 3041],
+        runes: { primary: [8112, 8126, 8137, 8135], secondary: [8009, 8014], shards: [5005, 5008, 5011] },
+        spells: [4, 14],
+        itemPath: [1052, 3020, 6653, 3089],
+        skillOrder: ["Q", "W", "E", "Q", "Q", "R", "Q", "E", "Q", "E", "R", "E", "E", "W", "W", "R", "W", "W"],
+        timestamp: Date.now() - (index + 1) * 3 * 86400000,
+      })),
+    }),
+    get_draft_intel: (args) => ({
+      heuristic: true,
+      ally: { engage: 1, frontline: 1, peel: 0, scaling: 2, burst: 1, physical: 3, magic: 0, hybrid: 0, known: 3, unknown: 0 },
+      enemy: { engage: 1, frontline: 1, peel: 1, scaling: 1, burst: 1, physical: 2, magic: 1, hybrid: 0, known: 3, unknown: 0 },
+      matchups: (Array.isArray(args?.enemyIds) ? args.enemyIds : []).map((championId) => {
+        const id = Number(championId);
+        const early = id === 157 ? 1 : id === 51 ? -1 : 0;
+        const late = id === 157 ? 0 : id === 51 ? -1 : 0;
+        return {
+          championId: id,
+          name: null,
+          verdict: early + late > 0 ? "FAVORED" : early + late < 0 ? "UNFAVORED" : "EVEN",
+          early,
+          late,
+        };
+      }),
+      warnings: [],
+    }),
+    get_pick_suggestions: () => ({
+      suggestions: [
+        { championId: 103, name: "Ahri", score: 0.61, ownWinRate: 0.6, ownGames: 20, ownWins: 12, metaWinRate: 0.55, heuristic: "FAVORED" },
+        { championId: 222, name: "Jinx", score: 0.52, ownWinRate: 0.52, ownGames: 25, ownWins: 13, metaWinRate: 0.51, heuristic: "EVEN" },
+        { championId: 40, name: "Janna", score: 0.44, ownGames: 2, ownWins: 1, heuristic: "UNFAVORED" },
+      ],
+      enemyKnown: true,
+      poolSize: 12,
+    }),
+
+    // Augments (the Mayhem/Arena hub).
+    get_mayhem_tiers: () => ({ aram: [], arena: [] }),
+    fetch_mayhem_augments: (args) => ({
+      source: "standalone",
+      mode: "aram-mayhem",
+      championId: args?.championId ?? 0,
+      slug: args?.slug || "ahri",
+      augments: [
+        { id: 2001, name: "Prismatic Sample", tier: "S", icon: "", description: "Standalone sample augment.", topChampions: [] },
+        { id: 2002, name: "Gold Sample", tier: "A", icon: "", description: null, topChampions: [] },
+      ],
+    }),
+    fetch_champion_augment_tiers: (args) => ({
+      metadataSchema: 3,
+      sourcePopulation: "champion-mode",
+      sourceVariant: null,
+      applicability: "base-only",
+      source: "standalone",
+      mode: args?.mode || "arena",
+      championId: args?.championId ?? 0,
+      scope: "champion-base-only",
+      sourcePatch: version,
+      status: "available",
+      modeVariant: null,
+      sourceUrl: null,
+      sourceGeneratedAtUnixSeconds: Math.floor(Date.now() / 1000),
+      retrievedAtUnixSeconds: Math.floor(Date.now() / 1000),
+      evaluatedAtUnixSeconds: Math.floor(Date.now() / 1000),
+      ttlSeconds: 3600,
+      sourceMaxAgeSeconds: 172800,
+      scale: ["S", "A", "B", "C", "D"],
+      dataVersion: "standalone-champion-augments-v1",
+      augments: [
+        { id: 2001, name: "Prismatic Sample", tier: "S", tierId: 1, pickRate: null, icon: "" },
+        { id: 2002, name: "Gold Sample", tier: "A", tierId: 2, pickRate: null, icon: "" },
+      ],
+    }),
+    get_augment_selection_snapshot: () => ({
+      schemaVersion: 1,
+      generation: 0,
+      revision: 0,
+      matchSessionId: null,
+      offerId: null,
+      offerRevision: 0,
+      ratingRevision: 0,
+      mode: null,
+      queueId: null,
+      modeVariant: null,
+      championId: null,
+      championName: null,
+      gamePatch: null,
+      phase: "idle",
+      dialogVisibility: "unknown",
+      observationSequence: 0,
+      freshnessAgeMs: null,
+      visibilityAgeMs: null,
+      identityAgeMs: null,
+      evidenceTtlMs: 1200,
+      gameForeground: false,
+      gameMinimized: false,
+      choices: [],
+      geometry: null,
+      uncertaintyReason: null,
+    }),
+    set_augment_overlay_enabled: () => null,
+
+    // Overlay control and the load screen.
+    get_overlay_control: () => ({ ...overlayControl }),
+    set_overlay_control: (args) => {
+      if (overlayControl.enabled !== !!args.enabled) {
+        overlayControl = { enabled: !!args.enabled, revision: overlayControl.revision + 1 };
+        emit("overlay-control", { ...overlayControl });
+        if (!overlayControl.enabled) emit("move-mode", { on: false });
+      }
+      return { ...overlayControl };
+    },
+    set_overlay_move_mode: (args) => { emit("move-mode", { on: !!args.enable }); return null; },
+    preview_overlay: () => null,
+    set_monitored_keys: () => null,
+    publish_native_overlay_minimap: () => null,
+    get_loadscreen_enabled: () => true,
+    set_loadscreen_enabled: () => null,
+    get_loadscreen_live_enabled: () => loadscreenLive,
+    set_loadscreen_live_enabled: (args) => {
+      loadscreenLive = !!args.enable;
+      if (!loadscreenLive) loadscreenLiveOnly = false;
+      return null;
+    },
+    get_loadscreen_live_only_enabled: () => loadscreenLive && loadscreenLiveOnly,
+    set_loadscreen_live_only_enabled: (args) => {
+      if (args?.enable && !loadscreenLive) throw new Error("Enable the Live page first");
+      loadscreenLiveOnly = !!args.enable;
+      return null;
+    },
+
+    // Tracker snapshots: enough state for the panels to draw their off/idle look.
+    get_relic_timers_snapshot: () => relicSnapshot(),
+    set_relic_tracker_enabled: (args) => {
+      if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
+      const value = JSON.stringify({ enabled: args.enabled });
+      storage.set("relicTracker_v1", value);
+      emit("app-storage-changed", { key: "relicTracker_v1", value, sourceId: "backend" });
+      relicEnabled = args.enabled;
+      emit("relic-timers", relicSnapshot());
+      return relicSnapshot();
+    },
+    get_jungle_tracker_snapshot: () => jungleSnapshot(0),
+    set_jungle_tracker_config: (args) => {
+      jungleConfig = { ...(args?.config || {}), revision: (jungleConfig.revision || 0) + 1 };
+      emit("jungle-tracker", jungleSnapshot(jungleConfig.revision));
+      return jungleSnapshot(jungleConfig.revision);
+    },
+    detect_jungle_tracker_calibration: () => { throw new Error("Jungle tracker is disabled"); },
+    get_jungle_route: (args) => {
+      const key = args?.championKey;
+      if (typeof key !== "string") throw new Error("invalid args `championKey`");
+      const side = args?.side;
+      if (side !== "blue" && side !== "red") throw new Error("invalid args `side`");
+      const known = runtime.jungleRoutes?.[key]?.[side];
+      return known ? JSON.parse(JSON.stringify(known)) : { status: "unavailable", source: "standalone", fetchedAtUnixMs: null, steps: [] };
+    },
+
+    // Game configuration (Vanguard-relevant, opt-in): the standalone never
+    // touches a game, so every read says "default" and every write is a no-op.
+    check_game_config: () => false,
+    get_game_window_mode: () => 2,
+    set_borderless_windowed: () => false,
+    restore_game_config: () => null,
+    import_runes: () => null,
+    import_spells: () => null,
+
+    // App and updates.
+    check_update: () => null,
+    open_release: () => null,
+
+    // The replay hook: the app asks for it after the loading-screen listener
+    // is registered, which is when the simulated game may start.
+    replay_runtime_snapshot: () => { scheduleReplay(); return null; },
+  };
+
+  async function invoke(command, args) {
+    const handler = handlers[command];
+    if (!handler) throw new Error(`[Standalone] Unhandled invoke command: ${command}`);
+    return handler(args || {});
+  }
+
+  // ---- the boot seeds -----------------------------------------------------
+
+  // The scenario's storage seeds are what the preview plays in before boot;
+  // onboarding is marked done so the demo starts on the tabs, not on the sheet.
+  for (const [key, value] of Object.entries(scenario()?.storage || {})) storage.set(key, String(value));
+  storage.set("onboarded_v1", "1");
+  if (!storage.has("locale_v1")) storage.set("locale_v1", "en_US");
+  try {
+    const saved = JSON.parse(localStorage.getItem(OVERLAY_KEY));
+    if (saved && typeof saved.enabled === "boolean" && Number.isSafeInteger(saved.revision)) {
+      overlayControl = saved;
+    }
+  } catch { /* Unreadable storage keeps the overlay on. */ }
 
   window.__TAURI__ = {
-    core: {
-      async invoke(cmd, args) {
-        switch (cmd) {
-          case "replay_runtime_snapshot": emit("loading-screen", loadingSnapshot()); return null;
-          case "storage_initialize": return Object.fromEntries(storage);
-          case "storage_set": storage.set(String(args.key), String(args.value)); return null;
-          case "storage_remove": storage.delete(String(args.key)); return null;
-          case "get_app_version": return "0.2.0";
-          case "publish_native_overlay_minimap": return null;
-          case "get_jungle_tracker_snapshot": return jungleSnapshot();
-      case "set_jungle_tracker_config": {
-        const c = args?.config;
-        if (!c || typeof c.enabled !== "boolean" || typeof c.heatmapEnabled !== "boolean" || typeof c.calloutsEnabled !== "boolean"
-          || !Number.isFinite(c.lostAfterSeconds) || c.lostAfterSeconds < 10 || c.lostAfterSeconds > 300) {
-          throw new Error("Invalid jungle tracker config");
-        }
-        jungleConfig = { enabled: c.enabled, heatmapEnabled: c.heatmapEnabled, calloutsEnabled: c.calloutsEnabled, lostAfterSeconds: Math.round(c.lostAfterSeconds) };
-        storage.set("jungleTracker_v1", JSON.stringify(jungleConfig));
-        const next = jungleSnapshot();
-        await window.__TAURI__.event.emit("jungle-tracker", next);
-        return next;
-      }
-      case "detect_jungle_tracker_calibration":
-        if (!jungleConfig.enabled) throw new Error("Jungle tracker is disabled");
-        return { layoutKey: "11:Default:1920:1080:1000:1000:0", rect: { x: 1520, y: 680, width: 380, height: 380 }, confidence: 0.91 };
-      case "get_relic_timers_snapshot": return structuredClone(relic);
-      case "set_relic_tracker_enabled": {
-        if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
-        // Save first and mirror Storage::set_owned, then update the runtime. Repeating the same opt-in changes neither the revision nor the session.
-        const value = JSON.stringify({ enabled: args.enabled });
-        storage.set(RELIC_KEY, value);
-        await window.__TAURI__.event.emit("app-storage-changed", { key: RELIC_KEY, value, sourceId: "backend" });
-        if (relicEnabled !== args.enabled) {
-          relicEnabled = args.enabled;
-          relic = relicSnapshot(relic.revision + 1, relicEnabled);
-        }
-        const next = structuredClone(relic);
-        await window.__TAURI__.event.emit("relic-timers", next);
-        return structuredClone(relic);
-      }
-      case "get_overlay_control": return { ...overlayControl };
-          case "set_overlay_control": {
-            if (typeof args?.enabled !== "boolean") throw new Error("Invalid overlay state");
-            if (args.enabled === overlayControl.enabled) return { ...overlayControl };
-            const next = { enabled: args.enabled, revision: overlayControl.revision + 1 };
-            // As in the backend, a change takes effect only after a successful save.
-            localStorage.setItem(overlayControlKey, JSON.stringify(next));
-            overlayControl = next;
-            await window.__TAURI__.event.emit("overlay-control", { ...next });
-            if (!next.enabled) {
-              overlayPreview?.close();
-              overlayPreview = null;
-              await window.__TAURI__.event.emit("move-mode", { on: false });
-            }
-            return { ...next };
-          }
-          case "get_augment_selection_snapshot":
-            return { schemaVersion: 1, generation: 0, revision: 0, matchSessionId: null, offerId: null,
-              offerRevision: 0, ratingRevision: 0, mode: null, queueId: null, modeVariant: null,
-              championId: null, championName: null, gamePatch: null, phase: "idle", dialogVisibility: "unknown",
-              observationSequence: 0, freshnessAgeMs: null, visibilityAgeMs: null, identityAgeMs: null,
-              evidenceTtlMs: 1200, gameForeground: false, gameMinimized: false, choices: [], geometry: null,
-              uncertaintyReason: null };
-          case "get_profile":
-          case "get_profile_for":
-          case "search_summoner": return profile;
-          case "get_match_detail":
-          case "get_match_details": return matchDetail;
-          case "get_match_timeline": return matchTimeline;
-          case "get_match_history": return profile.matches;
-          case "sync_match_history": return { synced: profile.matches.length };
-          case "fetch_recommendations": return recommendation(args && args.championId != null ? args.championId : 103);
-          case "fetch_synergies": return synergies;
-          case "fetch_probuilds": return probuilds;
-          case "fetch_tier_list": return tierList;
-          case "fetch_mayhem_augments": return { source: "blitz.gg", mode: "aram-mayhem", augments: mayhemAram };
-          case "fetch_champion_trends": return trends;
-          case "get_mayhem_tiers": return { aram: mayhemAram, arena: mayhemArena };
-          // The single-file demo has no champion stats source, so the live section shows its empty state.
-          case "fetch_champion_augment_tiers": return null;
-          case "get_draft_intel": return draftIntel;
-          case "get_loadscreen_enabled": return true;
-          case "get_loadscreen_live_enabled": return loadscreenLive;
-          case "get_loadscreen_live_only_enabled": return loadscreenLive && loadscreenLiveOnly;
-          case "set_loadscreen_live_enabled":
-            loadscreenLive = !!args.enable;
-            if (!loadscreenLive) loadscreenLiveOnly = false;
-            return null;
-          case "set_loadscreen_live_only_enabled":
-            if (args.enable && !loadscreenLive) throw new Error("Enable the Live page first");
-            loadscreenLiveOnly = !!args.enable;
-            return null;
-          case "get_game_window_mode": return 2;
-          case "check_game_config": return false;
-          case "set_borderless_windowed": return false;
-          // No game.cfg in the simulation, so restoring is a no-op, as in the preview mock.
-          case "restore_game_config": return null;
-          // Same response shape as jungle_route.rs and the preview mock. Returns the static public Blitz junglePaths sample for LeeSin. No endpoint request is made.
-          case "get_jungle_route": {
-            // As in main.rs, a missing, null, or non-string championKey fails argument deserialization before side is checked.
-            const key = args && args.championKey;
-            if (typeof key !== "string") throw new Error("invalid args `championKey` for command `get_jungle_route`: expected a string");
-            const side = args && args.side;
-            if (side !== "blue" && side !== "red") throw new Error(`invalid args \`side\` for command \`get_jungle_route\`: unknown variant \`${side}\``);
-            const steps = /^[A-Za-z0-9]{1,64}$/.test(key) && Object.prototype.hasOwnProperty.call(JUNGLE_ROUTES, key) ? JUNGLE_ROUTES[key][side] : null;
-            return steps
-              ? { status: "ok", source: "blitz-junglePaths", fetchedAtUnixMs: JUNGLE_ROUTE_FETCHED_AT_UNIX_MS, steps: steps.map(([campId, expectedTime]) => ({ campId, expectedTime })) }
-              : { status: "unavailable", source: "blitz-junglePaths", fetchedAtUnixMs: null, steps: [] };
-          }
-          case "preview_overlay":
-            if (!args?.show || !overlayControl.enabled) {
-              overlayPreview?.close();
-              overlayPreview = null;
-              return null;
-            }
-            try { overlayPreview = window.open("lolcompanion_overlay.html", "lc_overlay", "width=1280,height=800"); } catch (e) { /* Popup blocked */ }
-            return null;
-          default: return null;
-        }
-      },
-    },
-    event: {
-      async listen(event, callback) {
-        const set = listeners.get(event) || new Set();
-        set.add(callback);
-        listeners.set(event, set);
-        return () => set.delete(callback);
-      },
-      async emit(event, payload) {
-        const set = listeners.get(event);
-        if (!set) return;
-        for (const cb of [...set]) cb({ event, payload });
-      },
-    },
+    core: { invoke },
+    event: { listen, emit },
     window: {
-      getCurrentWindow: () => ({
-        minimize() {}, maximize() {}, unmaximize() {},
-        close() { window.close(); },
-        async isMaximized() { return false; },
-        // The simulated game geometry sits at (0, 0), so the window origin is (0, 0) too. refreshOverlayOrigin() in ui/overlay.js needs both calls, or overlayOrigin stays null and the heatmap never appears.
-        async innerPosition() { return { x: 0, y: 0 }; },
-        async scaleFactor() { return window.devicePixelRatio || 1; },
-        setFullscreen() {}, async isFullscreen() { return false; },
-        setAlwaysOnTop() {}, setIgnoreCursorEvents() {}, startDragging() {},
-        onResized: () => () => {},
-        async listen() { return () => {}; },
-      }),
+      getCurrentWindow() {
+        return {
+          innerPosition: async () => ({ x: 0, y: 0 }),
+          scaleFactor: async () => window.devicePixelRatio || 1,
+          minimize: async () => {},
+          toggleMaximize: async () => {},
+          isMaximized: async () => false,
+          close: async () => {},
+        };
+      },
     },
   };
 
-  const emit = (event, payload) => window.__TAURI__.event.emit(event, payload);
-
-  // Live simulation. Contract: ActiveLiveSnapshot in ui/tauri-types.d.ts.
-  // Same shape as src-tauri/src/live_client.rs and tools/preview/fixtures.js:
-  // teams ORDER/CHAOS, players with key/isMe/championKey/scores/spells, and
-  // synthetic {id,count,slot} inventories, not computed back from itemGold.
-  const rawSpell = (name) => `GeneratedTip_SummonerSpell_Summoner${name}_DisplayName`;
-  const OWN_ITEMS = [1055, 3020, 6656];
-  const roster = [
-    { name: "Zeptarus", team: "ORDER", champion: "Ahri", position: "MID", itemGold: 6100, respawn: 0, kda: [6, 2, 9], ward: 14.5, spells: ["Flash", "Dot"], items: OWN_ITEMS.map((id, slot) => ({ id, count: 1, slot })), me: true },
-    { name: "Ally1", team: "ORDER", champion: "LeeSin", position: "JUNGLE", itemGold: 5800, respawn: 0, kda: [4, 3, 7], ward: 22, spells: ["Flash", "Smite"], items: [{ id: 3047, count: 1, slot: 0 }, { id: 1041, count: 1, slot: 1 }, { id: 2031, count: 2, slot: 5 }] },
-    { name: "Ally2", team: "ORDER", champion: "Garen", position: "TOP", itemGold: 5500, respawn: 0, kda: [5, 4, 3], ward: 9, spells: ["Flash", "Teleport"], items: [{ id: 3047, count: 1, slot: 0 }, { id: 1054, count: 1, slot: 1 }] },
-    { name: "Ally3", team: "ORDER", champion: "Jinx", position: "ADC", itemGold: 6400, respawn: 0, kda: [8, 3, 5], ward: 6, spells: ["Flash", "Heal"], items: [{ id: 3006, count: 1, slot: 0 }, { id: 1055, count: 1, slot: 1 }, { id: 2003, count: 3, slot: 2 }, { id: 3340, count: 1, slot: 6 }] },
-    { name: "Ally4", team: "ORDER", champion: "Janna", position: "SUPPORT", itemGold: 3900, respawn: 14, kda: [0, 5, 14], ward: 41.5, spells: ["Flash", "Exhaust"], items: [{ id: 3865, count: 1, slot: 0 }, { id: 3340, count: 1, slot: 6 }] },
-    { name: "Enemy1", team: "CHAOS", champion: "Yasuo", position: "MID", itemGold: 6000, respawn: 0, kda: [7, 4, 4], ward: 8, spells: ["Flash", "Dot"], items: [{ id: 3006, count: 1, slot: 0 }, { id: 1038, count: 1, slot: 1 }] },
-    { name: "Enemy2", team: "CHAOS", champion: "Jax", position: "TOP", itemGold: 5300, respawn: 0, kda: [3, 5, 2], ward: 7.5, spells: ["Flash", "Teleport"], items: [{ id: 3047, count: 1, slot: 0 }, { id: 1037, count: 1, slot: 1 }] },
-    { name: "Enemy3", team: "CHAOS", champion: "Caitlyn", position: "ADC", itemGold: 5900, respawn: 9, kda: [5, 6, 3], ward: 5, spells: ["Flash", "Heal"], items: [{ id: 3006, count: 1, slot: 0 }, { id: 1055, count: 1, slot: 1 }, { id: 2003, count: 1, slot: 2 }] },
-    { name: "Enemy4", team: "CHAOS", champion: "Lulu", position: "SUPPORT", itemGold: 4700, respawn: 0, kda: [1, 4, 10], ward: 33, spells: ["Flash", "Ignite"], items: [{ id: 3865, count: 1, slot: 0 }, { id: 3340, count: 1, slot: 6 }] },
-    { name: "Enemy5", team: "CHAOS", champion: "Shen", position: "JUNGLE", itemGold: 4100, respawn: 0, kda: [2, 3, 6], ward: 18, spells: ["Flash", "Smite"], items: [] },
-  ];
-  let gameTime = 1245;
-  let gold = 1750;
-  // gameMode decides which overlay panels are allowed at all:
-  // timers and ItemDiff only in CLASSIC|ARAM, Mayhem only in ARAM|CHERRY.
-  // Without this switch the Mayhem panel would never show in the standalone copy.
-  const MODES = { classic: "CLASSIC", aram: "ARAM", arena: "CHERRY" };
-  const requestedMode = new URLSearchParams(location.search).get("mode");
-  const gameMode = MODES[String(requestedMode || "").toLowerCase()] || "CLASSIC";
-  // mapNumber = allgamedata.gameData.mapNumber (11 Rift, 12 ARAM, 30 Arena).
-  const mapNumber = gameMode === "CLASSIC" ? 11 : gameMode === "ARAM" ? 12 : 30;
-  const runtimeMode = gameMode === "CLASSIC" ? "RIFT" : gameMode === "ARAM" ? "ARAM" : "ARENA";
-
-  function livePlayer(p) {
-    return {
-      champion: p.champion,
-      team: p.team,
-      position: runtimeMode === "RIFT" ? p.position : null,
-      level: 11,
-      respawn: p.respawn,
-      itemGold: p.itemGold,
-      key: p.me ? "Zeptarus#EUW" : `${p.name}#EUW`,
-      isMe: Boolean(p.me),
-      championKey: p.champion,
-      kills: p.kda[0], deaths: p.kda[1], assists: p.kda[2],
-      wardScore: p.ward + Math.floor((gameTime - 1245) / 60),
-      spells: [rawSpell(p.spells[0]), rawSpell(p.spells[1])],
-      items: p.items.map((item) => ({ ...item })),
-    };
-  }
-
-  function livePayload() {
-    const rift = runtimeMode === "RIFT";
-    return {
-      inGame: true, champion: CHAMP, championId: CHAMP_ID, gameMode, mode: runtimeMode,
-      gameId: 900024, sessionKey: "standalone-demo", mapId: mapNumber, mapNumber,
-      queueId: gameMode === "CLASSIC" ? 420 : gameMode === "ARAM" ? 450 : 1700, mapTerrain: "Default",
-      gamePatch: null, modeVariant: null, contextGeneration: 1,
-      role: rift ? "MID" : null, position: rift ? "MID" : null,
-      hud: { gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 }, gameForeground: true, minimapScaleMilli: 1000, globalScaleMilli: 1000, flipMinimap: false },
-      team: "ORDER", gameTime, gold, level: 11, items: [...OWN_ITEMS],
-      inventory: OWN_ITEMS.map((id) => ({ id, count: 1 })),
-      abilities: { Q: 5, W: 3, E: 1, R: 2, level: 11 },
-      // events[] is required: timerRowsData reads name/time/dragon/inhib.
-      // inhibTeam and inhibLane name the building, not the killer. They are null for dragon and baron events.
-      events: [
-        { id: 1, name: "DragonKill", time: gameTime - 140, dragon: "Infernal", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null },
-        { id: 2, name: "BaronKill", time: gameTime - 120, dragon: "", inhib: "", killerTeam: "CHAOS", inhibTeam: null, inhibLane: null },
-        { id: 3, name: "InhibKilled", time: gameTime - 60, dragon: "", inhib: "Barracks_T1_C1", killerTeam: "CHAOS", inhibTeam: "ORDER", inhibLane: "mid" },
-      ],
-      timerHistoryComplete: false,
-      players: roster.map(livePlayer),
-      // The wall clock is set only in emitLive(); livePayload() stays deterministic.
-      observedAtUnixMs: null,
-      evidenceBinding: null,
-    };
-  }
-
-  // The real app shows champ select only after the LCU handshake, by which time
-  // Data Dragon has loaded. Without this gate, icons render once with an empty
-  // URL (LolData.version still null) and never redraw. The gate checks version
-  // only: the loadscreen entry never calls LolData.load(), so LolData.items would
-  // stay null and the gate would never open.
-  function whenDataReady(run) {
-    const started = Date.now();
-    let kicked = false;
-    const poll = () => {
-      if (typeof LolData !== "undefined") {
-        // The loadscreen entry loads meta only inside its event handler. Without
-        // this trigger, the gate would wait for something that happens only later.
-        if (!kicked) { kicked = true; try { LolData.loadMeta(); } catch (e) { /* The fallback in loldata-fallback.js takes over. */ } }
-        if (LolData.version) return run();
-      }
-      if (Date.now() - started > 6000) return run();
-      setTimeout(poll, 50);
-    };
-    poll();
-  }
-
-  whenDataReady(() => {
-    emit("status", { source: "lcu", state: "connected" });
-    emit("summoner", { puuid: profile.puuid, gameName: "Zeptarus", tagLine: "EUW", level: 215, profileIconId: 5062 });
-    emit("gameflow", { phase: "ChampSelect" });
-    emit("champ-select", {
-      championId: 103, name: "Ahri", position: "middle",
-      enemies: [{ championId: 157, name: "Yasuo", position: "middle" }],
-      enemyPositions: [{ championId: 157, name: "Yasuo", position: "middle" }],
-      allies: [{ championId: 64, name: "LeeSin", position: "jungle", puuid: "ally1" }],
-    });
-    emit("mayhem-tiers", { aram: mayhemAram, arena: mayhemArena });
-    emit("loading-screen", loadingSnapshot());
-    emitLive();
+  // Test hook of the standalone page: the same shape the preview exposes, so a
+  // spec can drive the simulation without the query string.
+  window.standaloneRuntime = Object.freeze({
+    mode,
+    invoke,
+    emit,
+    scenarios: Object.keys(runtime.scenarios || {}),
   });
-
-  // Overlay layers check freshness, so the observation time is set at emit.
-  function emitLive() { emit("live", { ...livePayload(), observedAtUnixMs: Date.now() }); }
-
-  setInterval(() => {
-    gameTime += 1;
-    gold += 11;
-    for (const p of roster) if (p.respawn > 0) p.respawn -= 1;
-    emitLive();
-    if (jungleConfig.enabled) emit("jungle-tracker", jungleSnapshot());
-  }, 1000);
-
-  window.__STANDALONE__ = { emit, loadscreenPlayers, loadingSnapshot, livePayload };
 })();

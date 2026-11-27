@@ -38,7 +38,7 @@ fn repo_root() -> PathBuf {
 const WALL_MS: f64 = 1_700_000_000_000.0;
 
 fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);
@@ -906,9 +906,12 @@ fn the_colours_are_what_the_overlay_document_computes_for_the_plates() {
         ]
     );
 
-    // The rules the numbers in the panel come from.
-    let overlay =
-        std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+    // The rules the numbers in the panel come from: the frozen text of the
+    // deleted `ui/overlay.html` (Ticket 63).
+    let overlay = std::fs::read_to_string(
+        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let rule = &overlay[overlay.find("    .aug-badge {").expect("the plate rule")..];
     let rule = &rule[..rule.find('}').expect("rule ends")];
     for declaration in [

@@ -130,7 +130,7 @@ pub(super) fn answer_everything(state: &AppState, seq: u64, pro_key: &str, syn_k
 /// the load and the keys of its ProBuilds and synergies requests.
 pub(super) fn seed(state: &AppState) -> (u64, String, String) {
     let rows: Value = serde_json::from_str(include_str!(
-        "../../../../../ui/tests/fixtures/item-db-preview-16.18.1.json"
+        "../../../../../crates/companion-core/tests/fixtures/item-db-preview-16.18.1.json"
     ))
     .expect("the preview item rows parse");
     {

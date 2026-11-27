@@ -27,7 +27,7 @@ use companion_core::shell::normalize_mode;
 use serde_json::{json, Value};
 
 /// The full champion names of every meta locale, the file the oracle reads.
-const REAL_ROSTERS: &str = include_str!("../../../tools/oracle/data/champion_names.json");
+const REAL_ROSTERS: &str = include_str!("fixtures/champion_names.json");
 
 fn pairs(rows: &[Value]) -> Vec<ChampRef> {
     rows.iter()

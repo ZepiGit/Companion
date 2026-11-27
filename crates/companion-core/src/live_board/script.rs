@@ -49,7 +49,7 @@ pub fn card_rects(board: &LiveBoard) -> BTreeMap<String, Rect> {
 }
 
 /// The catalog the oracle page holds: the recorded `catalog` case and the
-/// preview item fixture (`ui/tests/fixtures/items-preview-16.18.1.json`).
+/// preview item fixture (`crates/companion-core/tests/fixtures/items-preview-16.18.1.json`).
 pub fn oracle_catalog(catalog: &Value, items_fixture: &Value) -> (Assets, ItemDb) {
     let meta = StaticMeta::from_value(catalog).expect("the recorded catalog parses");
     let slugs: BTreeMap<i64, String> = meta

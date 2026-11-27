@@ -15,8 +15,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 # here later reuse its types instead of re-modelling them.
 companion-core = { path = "../companion-core" }
 # `Backend::subscribe` returns `impl Stream` per the ticket; futures-core is the
-# trait-only crate (no executor, no I/O) and is already in the workspace lock
-# through tauri, so no new supply-chain surface is introduced.
+# trait-only crate (no executor, no I/O) and is already in the workspace lock,
+# so no new supply-chain surface is introduced.
 futures-core = "0.3"
 
 # `protocol::session` (ticket 22) drives the JSON-lines framing over any byte
@@ -32,8 +32,7 @@ tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
 
 # The named pipe (ticket 23) is Windows-only. `net` is what exposes
 # `tokio::net::windows::named_pipe`; the `windows` features are exactly the
-# namespaces the SID and SDDL helpers call, the same crate version src-tauri
-# already pins.
+# namespaces the SID and SDDL helpers call.
 [target.'cfg(windows)'.dependencies]
 tokio = { version = "1", features = ["net"] }
 windows = { version = "0.61", features = [

@@ -1,18 +1,18 @@
 /**
  * Design-sync build for LoLCompanion: a tokens-only design system.
  *
- * LoLCompanion is a vanilla HTML/CSS/JS Tauri app with no React, no dist/, and
- * no .d.ts exports. The design-sync skill's standard converter assumes a React
- * package, so this script builds the layout with the repo's own files. The
- * skill allows that for a repo "genuinely outside the converter's envelope".
- * The gates still run. There are no component previews to grade, because the
- * system has no components.
+ * LoLCompanion is a Dioxus app with no React, no dist/, and no .d.ts exports.
+ * The design-sync skill's standard converter assumes a React package, so this
+ * script builds the layout with the repo's own files. The skill allows that
+ * for a repo "genuinely outside the converter's envelope". The gates still run.
+ * There are no component previews to grade, because the system has no
+ * components.
  *
  * Output layout (the contract the claude.ai/design app reads):
  *   styles.css           Entry. Only its @import list reaches designs.
- *   tokens/tokens.css    All design tokens (from ui/tokens.css).
- *   tokens/themes.css    Fixed terminal theme (from ui/themes.css).
- *   _ds_bundle.css       Component stylesheet (copy of ui/style.css).
+ *   tokens/tokens.css    All design tokens (from the app's assets/tokens.css).
+ *   tokens/themes.css    Fixed terminal theme (from assets/themes.css).
+ *   _ds_bundle.css       Component stylesheet (copy of assets/style.css).
  *   grid-overlay.css     Alignment helper (design system only, not from ui/).
  *   README.md            Conventions header for the design agent.
  *   _ds_needs_recompile  Sentinel that triggers the app's self-check.
@@ -36,15 +36,17 @@ if (existsSync(out)) {
 }
 mkdirSync(join(out, 'tokens'), { recursive: true });
 
-// The markup decides which files are copied and in what order. A hand-kept
-// list drifts from the markup, so none is kept.
-const indexHtml = readFileSync(join(repo, 'ui/index.html'), 'utf8');
-const appCss = [...indexHtml.matchAll(/href="([^"]+\.css)"/g)].map(m => m[1]);
+// The shell decides which files are copied and in what order: `SHELL_CSS` of
+// crates/companion-app/src/app.rs concatenates the sheets in cascade order. A
+// hand-kept list drifts from it, so none is kept.
+const shellSource = readFileSync(join(repo, 'crates/companion-app/src/app.rs'), 'utf8');
+const appCss = [...shellSource.matchAll(/include_str!\("\.\.\/assets\/([\w-]+\.css)"\)/g)].map(m => m[1]);
+if (appCss.length === 0) throw new Error('[NO_SHEETS] app.rs names no stylesheet');
 const bundleCss = file => file === 'style.css' ? '_ds_bundle.css'
   : ['tokens.css', 'themes.css'].includes(file) ? `tokens/${file}` : file;
 const APP_STYLESHEETS = appCss.map(bundleCss);
 const copies = [
-  ...appCss.map(file => [`ui/${file}`, bundleCss(file)]),
+  ...appCss.map(file => [`crates/companion-app/assets/${file}`, bundleCss(file)]),
   ['.design-sync/grid-overlay.css', 'grid-overlay.css'],
 ];
 for (const [src, dst] of copies) {
@@ -54,15 +56,15 @@ for (const [src, dst] of copies) {
   console.log(`  copy  ${src} → ${dst}`);
 }
 
-// Entry stylesheet. The import order must match the <link> order in
-// ui/index.html exactly. The order matters: themes.css overrides tuning on
+// Entry stylesheet. The import order must match SHELL_CSS of app.rs exactly.
+// The order matters: themes.css overrides tuning on
 // purpose, and profile.css comes last. Reordering creates cascade conflicts
 // the app does not have. Designs receive only this @import list, so anything
 // not linked here does not exist for a rendered design.
 writeFileSync(join(out, 'styles.css'),
   `/* LoLCompanion design system — entry stylesheet.
-   Import order mirrors the <link> order in ui/index.html exactly, so the
-   cascade here matches the real app. The grid overlay is appended last: it is
+   Import order mirrors SHELL_CSS in crates/companion-app/src/app.rs exactly,
+   so the cascade here matches the real app. The grid overlay is appended last: it is
    a design-system review aid and has no counterpart in the app. */
 ${APP_STYLESHEETS.map(f => `@import url("${f}");`).join('\n')}
 @import url("grid-overlay.css");
@@ -91,7 +93,7 @@ for (const m of entry.matchAll(/@import url\("([^"]+)"\)/g)) {
 // [CSS_BUNDLE_UNREACHABLE]: component CSS must be reachable from styles.css.
 if (!entry.includes('_ds_bundle.css')) errs.push('[CSS_BUNDLE_UNREACHABLE] styles.css importiert _ds_bundle.css nicht');
 
-console.log(`  coverage: ${appCss.length}/${appCss.length} App-Stylesheets aus dem Markup übernommen`);
+console.log(`  coverage: ${appCss.length}/${appCss.length} App-Stylesheets aus app.rs übernommen`);
 
 const tokens = readFileSync(join(out, 'tokens/tokens.css'), 'utf8');
 // Guards the CSP: the app may not load remote fonts (tauri-config.spec).

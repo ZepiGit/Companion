@@ -13,7 +13,7 @@ const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.js
 // region replaced never renders, whether it succeeded or failed. The old cases
 // reach into `LolData` internals of the old UI (load, version, scope
 // containers); here the commands themselves are held at the IPC boundary. The
-// file runs inside the manifest-registered project family "next".
+// file runs inside the manifest-registered project family "app".
 
 // Holds the requests of the listed commands until the test settles them.
 // Installed before the mock bridge exists, so the boot requests can be held

@@ -18,7 +18,7 @@ use companion_core::trends::{TrendsChamp, TrendsNext};
 use dioxus::prelude::*;
 use serde_json::Value;
 
-const TOKENS: &str = include_str!("../../../ui/tokens.css");
+const TOKENS: &str = include_str!("../assets/tokens.css");
 const GOLDEN: &str = include_str!("../../companion-core/tests/golden/trends_view.json");
 const ICON: &str = "https://ddragon.example/img/champion/Aatrox.png";
 

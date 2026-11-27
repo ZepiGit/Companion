@@ -1,59 +1,71 @@
-import { expect, test } from "./live-suite.fixture.js";
-import { readFile, readdir, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+// Ticket 64, step 3: the desktop build carries no preview or mock file, and
+// the shell's navigation rules stay the ones ticket 62 shipped. CLAUDE.md,
+// Verifikationsregel 4: the mock client exists for preview and tests only.
+//
+// The checks are static (sources and include paths); the behaviour behind the
+// navigation rule is asserted by the Rust tests of the desktop shell
+// (`crates/companion-app/src/desktop`), and the wire contract of the two mocks
+// by runtime-contract.spec.js.
 
-const repoRoot = process.cwd();
-const uiRoot = join(repoRoot, "ui");
-const previewRoot = join(repoRoot, "tools", "preview");
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
-// These markers reveal the mock runtime. If one shows up under `ui/`, Tauri's
-// release bundle (frontendDist: ../ui) can ship preview code and replace real
-// Riot/LCU data in production.
-const forbiddenInProduction = [
-  "/dev/preview-runtime.js",
-  "mock-bootstrap",
-  "__LOLCOMPANION_PREVIEW_FIXTURES__",
-  "tools/preview",
-];
+const repo = resolve(import.meta.dirname, "../..");
+const read = (path) => readFileSync(resolve(repo, path), "utf8");
 
-async function filesUnder(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map(async (entry) => {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) return filesUnder(path);
-    return entry.isFile() ? [path] : [];
-  }));
-  return nested.flat();
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(path));
+    else out.push(path);
+  }
+  return out;
 }
 
-test("shipped ui/ never references the preview runtime", async () => {
-  // ui/tests/ holds node:test files that no HTML entry loads, so they may import
-  // the preview fixtures for contract tests.
-  const testsRoot = join(uiRoot, "tests") + sep;
-  const files = (await filesUnder(uiRoot)).filter((file) => !file.startsWith(testsRoot));
-  expect(files.length, "expected ui/ to contain files").toBeGreaterThan(0);
-
-  const offenders = [];
-  for (const file of files) {
-    if (!/\.(?:js|mjs|html|css|json)$/i.test(file)) continue;
-    const content = await readFile(file, "utf8");
-    for (const marker of forbiddenInProduction) {
-      if (content.includes(marker)) offenders.push(`${relative(repoRoot, file)} -> ${marker}`);
-    }
-  }
-
-  expect(offenders, offenders.join("\n")).toEqual([]);
+test("the web mock is compiled for wasm and the native build gets the stub", () => {
+  const source = read("crates/companion-app/src/backend_web.rs");
+  assert.match(source, /#\[cfg\(not\(target_arch = "wasm32"\)\)\]\s*pub use imp_native::StubBackend;/);
+  assert.match(source, /#\[cfg\(target_arch = "wasm32"\)\]\s*pub use imp_wasm::WebMockBackend;/);
+  const main = read("crates/companion-app/src/main.rs");
+  // The native entry boots the desktop host and never reaches the mock bridge.
+  assert.match(main, /let backend = companion_app::desktop::host::boot\(\)/);
+  assert.doesNotMatch(main, /WebMockBackend|__TAURI__/);
 });
 
-test("preview assets live outside the release bundle root", async () => {
-  const previewRelative = relative(uiRoot, previewRoot);
-  expect(
-    previewRelative.startsWith(`..${sep}`) || previewRelative.startsWith("../"),
-    `tools/preview must not resolve inside ui/ (got ${previewRelative})`,
-  ).toBe(true);
+test("no desktop source file mentions the preview or the mocks", () => {
+  const forbidden = /__TAURI__|mock-bootstrap|tools\/preview|tools\/standalone|dev-preview/;
+  const offenders = walk(resolve(repo, "crates/companion-app/src/desktop"))
+    .filter((path) => forbidden.test(readFileSync(path, "utf8")))
+    .map((path) => relative(repo, path));
+  assert.deepEqual(offenders, []);
+});
 
-  for (const asset of ["mock-bootstrap.js", "fixtures.js", "dev-preview.html"]) {
-    const info = await stat(join(previewRoot, asset));
-    expect(info.isFile(), `${asset} must exist under tools/preview/`).toBe(true);
+test("no compiled file embeds a preview or mock file", () => {
+  // `include_str!`/`include_bytes!` bake a file into the binary. Fixtures and
+  // assets of the other crates are legitimate; the preview tooling under
+  // tools/ is not — that is where a mock would sneak into the product.
+  const tools = resolve(repo, "tools") + "/";
+  const offenders = [];
+  for (const path of walk(resolve(repo, "crates")).filter((file) => file.endsWith(".rs"))) {
+    const source = readFileSync(path, "utf8");
+    for (const match of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"\s*\)/g)) {
+      const included = resolve(dirname(path), match[1]);
+      if (included.startsWith(tools) || /(?:^|\/)tools\/(?:preview|standalone)\//.test(match[1])) {
+        offenders.push(`${relative(repo, path)}: ${match[1]}`);
+      }
+    }
   }
+  assert.deepEqual(offenders, []);
+});
+
+test("the desktop shell keeps its one navigation origin", () => {
+  const source = read("crates/companion-app/src/desktop/navigation.rs");
+  assert.match(source, /pub const APP_ORIGIN: &str = "dioxus:\/\/";/);
+  const hosts = source.match(/const SHELL_HOSTS: \[&str; 3\] = \[([^\]]*)\];/);
+  assert.ok(hosts, "SHELL_HOSTS is declared");
+  const names = [...hosts[1].matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(names, ["", "index.html", "assets"]);
 });

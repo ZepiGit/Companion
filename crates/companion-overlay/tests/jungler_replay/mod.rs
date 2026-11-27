@@ -646,7 +646,8 @@ pub mod hangul_font;
 /// The fonts the overlay process installs, for a bare harness, with the
 /// Hangul face behind them as on Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
+    let dir =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);

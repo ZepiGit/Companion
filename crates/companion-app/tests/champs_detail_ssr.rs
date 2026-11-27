@@ -16,7 +16,50 @@ use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
-const OLD_MARKUP: &str = include_str!("../../../ui/index.html");
+/// The ids the old `ui/index.html` gave the right column, in document order
+/// and with the duplicates the page had, frozen when Ticket 63 deleted it. The
+/// column must still carry every one exactly once.
+const OLD_IDS: [&str; 39] = [
+    "rec-champion-head",
+    "rec-champion-icon",
+    "rec-champion-name",
+    "rec-champion-context",
+    "rec-act-save",
+    "rec-act-live",
+    "champion-detail-tabs",
+    "champion-view-build",
+    "champion-view-runes",
+    "champion-view-matchups",
+    "champion-view-trends",
+    "rec-empty",
+    "rec-content",
+    "rec-action-row",
+    "rec-action-meta",
+    "btn-auto-import",
+    "rec-act-overlay",
+    "champion-build-panel",
+    "rec-variants-sec",
+    "rec-adopt",
+    "rec-variants-list",
+    "rec-spells",
+    "rec-starter",
+    "rec-completed",
+    "sec-runes",
+    "rec-rune-head",
+    "rec-runes",
+    "rec-skill-head",
+    "rec-skills",
+    "rec-probuilds",
+    "rec-probuilds-toggle",
+    "sec-matchups",
+    "rec-matchup-meta",
+    "rec-col-favored",
+    "rec-favored",
+    "rec-col-ctr",
+    "rec-counters",
+    "champion-trends-panel",
+    "champion-trends-content",
+];
 
 /// Renders a component the way the renderers mount it, without the embedded
 /// stylesheet (its selectors name the classes the assertions look for).
@@ -80,23 +123,9 @@ fn html_escaped(text: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// The ids the old markup gives the right column.
+/// The ids the old markup gave the right column.
 fn old_ids() -> Vec<String> {
-    let start = OLD_MARKUP
-        .find(r#"<div class="champs-right">"#)
-        .expect("the old markup has the right column");
-    let end = start
-        + OLD_MARKUP[start..]
-            .find(r#"id="tab-builds""#)
-            .expect("the builds tab follows");
-    let block = &OLD_MARKUP[start..end];
-    block
-        .match_indices(r#" id=""#)
-        .map(|(at, marker)| {
-            let rest = &block[at + marker.len()..];
-            rest[..rest.find('"').expect("a closed id")].to_owned()
-        })
-        .collect()
+    OLD_IDS.iter().map(|id| (*id).to_owned()).collect()
 }
 
 /// The `get_static_meta` answer the preview mock builds for Ahri, Jinx and
@@ -230,7 +259,7 @@ fn seed(state: &AppState, lang: &str, mode: &str, answer: Answer) {
         let _ = prefs.set_item(PrefKeys::MODE_V1, mode);
     }
     let rows: Value = serde_json::from_str(include_str!(
-        "../../../ui/tests/fixtures/item-db-preview-16.18.1.json"
+        "../../../crates/companion-core/tests/fixtures/item-db-preview-16.18.1.json"
     ))
     .expect("the preview item rows parse");
     {

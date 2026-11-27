@@ -652,8 +652,8 @@ fn every_rarity_class_has_its_gem_rule_and_its_colour_token_in_the_stylesheets()
     // The class of a card names a rule of ui/profile.css, whose colour is a
     // `--rarity-*` token of ui/tokens.css; a class without them would show an
     // unstyled card.
-    let profile = include_str!("../../../ui/profile.css");
-    let tokens = include_str!("../../../ui/tokens.css");
+    let profile = include_str!("../../../crates/companion-app/assets/profile.css");
+    let tokens = include_str!("../../../crates/companion-app/assets/tokens.css");
     for rarity in companion_core::profile_collection::Rarity::ORDER {
         let class = rarity.class();
         let rule = profile

@@ -1732,11 +1732,14 @@ fn the_renderer_switch_writes_the_two_values_the_backend_reads() {
     assert_eq!(native::value(true), "native");
     assert_eq!(native::value(false), "webview");
     assert!(native::is_native(Some("native")));
-    for stored in [None, Some("webview"), Some(""), Some("Native"), Some("1")] {
-        assert!(
-            !native::is_native(stored),
-            "{stored:?} stays on the webview renderer"
-        );
+    assert!(
+        !native::is_native(Some("webview")),
+        "the switch's off position is the only value that keeps the webview renderer"
+    );
+    // Ticket 63: the shell is gone, so an untouched install (no value) and a
+    // value the switch never wrote both mean the native renderer.
+    for stored in [None, Some(""), Some("Native"), Some("1")] {
+        assert!(native::is_native(stored), "{stored:?} means native");
     }
 }
 
@@ -1797,7 +1800,7 @@ const ITEM_VERSION: &str = "16.18.1";
 /// oracle's `LolData.normalizeItemData`.
 fn preview_items() -> Rc<ItemDb> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../ui/tests/fixtures/items-preview-16.18.1.json");
+        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("the preview catalog exists"))
             .expect("the preview catalog is JSON");

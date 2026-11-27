@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // in, and again when the client locale changes. The web build publishes the
 // outcome as window.__companionData (the counterpart of the LolData global of
 // the old UI); the mock's invokeCalls prove which commands ran with which
-// locale. The file runs inside the manifest-registered project family "next".
+// locale. The file runs inside the manifest-registered project family "app".
 
 async function bootedApp(page) {
   await page.goto("/?preview=dashboard");

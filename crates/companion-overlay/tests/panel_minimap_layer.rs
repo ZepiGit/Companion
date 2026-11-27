@@ -368,7 +368,11 @@ fn the_colours_are_what_the_overlay_document_computes() {
 
 #[test]
 fn the_measures_are_the_pages() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    let html = std::fs::read_to_string(
+        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let marker = rule(&html, ".minimap-timer");
     assert!(marker.contains("font: 600 12px/1.4"), "{marker}");
     assert!(marker.contains("padding: 1px 4px"), "{marker}");
@@ -535,7 +539,7 @@ fn each_label_takes_the_family_its_css_stack_resolves_to() {
 /// The fonts of each minimap family after an install with `faces`.
 fn families_installed(faces: SystemFaces) -> [Vec<String>; 3] {
     let ctx = egui::Context::default();
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let files = FontFiles {
         regular: std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).ok(),
         bold: std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).ok(),
@@ -558,7 +562,8 @@ fn families_installed(faces: SystemFaces) -> [Vec<String>; 3] {
 
 /// A font file that stands in for a system face.
 fn probe_face() -> Vec<u8> {
-    std::fs::read(repo_root().join("ui/assets/fonts/JetBrainsMono-Regular.ttf")).expect("a font")
+    std::fs::read(repo_root().join("crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf"))
+        .expect("a font")
 }
 
 #[test]

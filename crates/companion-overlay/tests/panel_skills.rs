@@ -46,7 +46,7 @@ fn repo_root() -> PathBuf {
 
 /// The item table the host serves (`get_item_db`): the preview catalog.
 fn preview_items() -> Value {
-    let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
+    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
             .expect("preview catalog is JSON");
@@ -508,7 +508,7 @@ fn the_plate_follows_the_opacity_slider() {
 }
 
 fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);
@@ -727,7 +727,11 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
             "{key} differs from the computed overlay document"
         );
     }
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    let html = std::fs::read_to_string(
+        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let plate = rule(&html, "#panel, #timers, .opanel");
     assert!(plate.contains("padding: 7px 9px"));
     assert_eq!(skills::PLATE_PADDING, egui::vec2(9.0, 7.0));
@@ -735,7 +739,11 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
 
 #[test]
 fn the_panel_measures_match_overlay_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    let html = std::fs::read_to_string(
+        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
+    )
+    .expect("the frozen overlay rules");
     let key = rule(&html, ".sk-key");
     assert_eq!(declared(&key, "width"), "22px");
     assert_eq!(declared(&key, "height"), "20px");

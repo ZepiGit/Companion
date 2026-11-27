@@ -3,6 +3,11 @@
 // `docs/APP_TESTS.md` and `docs/OVERLAY_TESTS.md`; a row counts when it names
 // the case's title (normalised, the title is what the tables quote).
 //
+// Ticket 63 step 3 deleted `ui/tests/` after this check reported 680/680. The
+// script stays: it is the record of the 680 and must not be deleted. With the
+// folder gone it reports 0 cases and exits 0; against a restored folder it
+// still checks the tables.
+//
 // Usage: node scripts/mapping-check.mjs [--json]
 // Exit 0 when nothing is missing, 1 otherwise (the ticket says: stop and name
 // the case).
@@ -13,6 +18,15 @@ const ROOT = resolve(import.meta.dirname, "..");
 const TESTS = resolve(ROOT, "ui/tests");
 const TABLES = [resolve(ROOT, "docs/APP_TESTS.md"), resolve(ROOT, "docs/OVERLAY_TESTS.md")];
 const EXTRA = resolve(ROOT, "docs/mapping");
+
+/// The spec files of the old suite; empty once the cutover deleted the folder.
+function specFiles() {
+  try {
+    return readdirSync(TESTS).filter((entry) => entry.endsWith(".test.mjs"));
+  } catch {
+    return [];
+  }
+}
 
 const normalise = (text) =>
   text
@@ -66,7 +80,7 @@ const haystack = normalise(tableText());
 const rawTables = tableText();
 // Per source file, so a row in one fragment cannot vouch for a case of another.
 const perFile = new Map();
-for (const name of readdirSync(TESTS).filter((entry) => entry.endsWith(".test.mjs"))) {
+for (const name of specFiles()) {
   const base = name.replace(/\.test\.mjs$/, "");
   let own = "";
   try {
@@ -82,7 +96,7 @@ for (const name of readdirSync(TESTS).filter((entry) => entry.endsWith(".test.mj
 }
 const missing = [];
 let total = 0;
-for (const name of readdirSync(TESTS).filter((entry) => entry.endsWith(".test.mjs")).sort()) {
+for (const name of specFiles().sort()) {
   const base = name.replace(/\.test\.mjs$/, "");
   const own = perFile.get(name) ?? "";
   for (const testCase of casesOf(resolve(TESTS, name))) {
@@ -114,7 +128,7 @@ if (process.argv.includes("--fragments")) {
     text.split("\n").filter((line) => /^\|\s*[^|-]/.test(line) && !/^\|\s*(Alter Fall|---)/.test(line)).length;
   const mainDocs = TABLES.map((file) => readFileSync(file, "utf8"));
   const report = [];
-  for (const name of readdirSync(TESTS).filter((entry) => entry.endsWith(".test.mjs")).sort()) {
+  for (const name of specFiles().sort()) {
     const base = name.replace(/\.test\.mjs$/, "");
     let have = null;
     try {

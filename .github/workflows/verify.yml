@@ -16,49 +16,39 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    # The workspace pulls tauri, egui and dioxus; clippy already compiles every
-    # crate, and `cargo test` then generates code for every test binary — that
-    # is where 30, 60 and 90 minutes ran out (runs 45877901297, 45889525678,
-    # 45897886003, 45932538697). The cache makes later runs shorter.
+    # The workspace pulls egui; clippy already compiles every crate, and
+    # `cargo test` then generates code for every test binary — that is where
+    # 30, 60 and 90 minutes ran out (runs 45877901297, 45889525678,
+    # 45897886003, 45932538697).
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-          cache: npm
       - name: Install Rust
         # Warm-cache only: rust-toolchain.toml at the repo root decides which
         # toolchain cargo actually uses for the workspace (rustup auto-installs
         # on drift).
         run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
-      - run: npm ci
-      - name: Node tests and the standalone build
-        # Not `npm run verify`: that also runs the legacy preview suite and its
-        # hot-reload smoke in Chromium, which is flaky on a Windows runner and
-        # belongs to the Linux gate (`scripts/gates.sh live`). The suite is
-        # deleted with the cutover anyway; the node tests and the standalone
-        # bundle are the parts that must hold on Windows.
-        run: npm run test && npm run standalone
       - name: Check formatting
         run: cargo fmt --all -- --check
       # `cargo check` is gone: clippy type-checks the same graph with
       # `--all-targets --all-features`, and the Windows job rebuilds the whole
-      # Tauri workspace either way (three full builds pushed it into the
-      # timeout in run 45877901297).
+      # workspace either way (three full builds pushed it into the timeout in
+      # run 45877901297).
       - name: Lint Rust
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test Rust
-        # Without `lol-companion`: its tests cannot run here — the binary needs
-        # WebView2Loader.dll, which the runner's toolchain does not ship (D1,
-        # ticket 02) — and its Tauri/wry graph is the largest part of the build.
-        # Without debug info as well: the same lever that saved the Linux linker
-        # cuts the codegen of every test binary, which took 2h24 on this runner
+        # Without debug info: the same lever that saved the Linux linker cuts
+        # the codegen of every test binary, which took 2h24 on this runner
         # (run 45957480490, `Test Rust` 07:23→09:47 before the timeout).
+        # companion-app is not part of this workspace (own lockfile, see the
+        # root Cargo.toml); native-smoke builds it for the platform it needs.
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_TEST_DEBUG: "0"
-        run: cargo test --locked --workspace --exclude lol-companion --all-targets --all-features
+        run: cargo test --locked --workspace --all-targets --all-features
       - name: Check design bundle
         if: always()
         run: node .design-sync/build.mjs
@@ -99,12 +89,12 @@ jobs:
         run: scripts/gates.sh rust
 
   # Ticket 04: release-build both Windows executables and run the self-tests
-  # from tickets 08 and 09. companion-app is excluded from the workspace
-  # (Ticket 09, D3: webkit2gtk-sys links conflict with src-tauri) and keeps its
-  # own lockfile, so -p cannot see it and it is built from its own directory
-  # (see the build steps below). Both builds pass --target explicitly: without
-  # it cargo would place the executables in target/release/, not in the triple
-  # directory the smoke steps and the artifact below read from.
+  # from tickets 08 and 09. companion-app keeps its own workspace and lockfile
+  # (root Cargo.toml), so -p cannot see it and it is built from its own
+  # directory (see the build steps below). Both builds pass --target
+  # explicitly: without it cargo would place the executables in
+  # target/release/, not in the triple directory the smoke steps and the
+  # artifact below read from.
   native-smoke:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -125,14 +115,14 @@ jobs:
         # target/x86_64-pc-windows-msvc/release/, where the smoke steps and
         # the artifact read it (without it cargo uses target/release/).
         run: cargo build --locked --release --target x86_64-pc-windows-msvc -p companion-overlay
-      - name: Build the Dioxus shell
-        # companion-app is excluded from the workspace (Ticket 09, D3), so -p
-        # cannot see it. Like stage_rust/stage_win in gates.sh it is built from
-        # its own directory: cargo reads .cargo/config.toml from the working
-        # directory, and only there does its target-dir redirect to the repo
-        # root apply — a --manifest-path build from the root would not read it
-        # and would create a second target tree inside the crate. --target
-        # pins the triple (same convention as gates.sh stage_win).
+      - name: Build the app
+        # companion-app is excluded from the workspace, so -p cannot see it.
+        # Like stage_rust/stage_win in gates.sh it is built from its own
+        # directory: cargo reads .cargo/config.toml from the working directory,
+        # and only there does its target-dir redirect to the repo root apply — a
+        # --manifest-path build from the root would not read it and would create
+        # a second target tree inside the crate. --target pins the triple (same
+        # convention as gates.sh stage_win).
         working-directory: crates/companion-app
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
       # Ticket 08 answer: both renderers, JSON report, exit 0.
@@ -160,15 +150,15 @@ jobs:
         if: always()
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest-speech
       # Ticket 09 answer: --smoke exits 0 five seconds after the first render.
-      # The built binary is companion-app.exe; lol-companion.exe is a later rename.
+      # Ticket 63: the product binary is lol-companion.exe.
       - name: Shell smoke
         if: always()
-        run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke
+        run: target\x86_64-pc-windows-msvc\release\lol-companion.exe --smoke
       # Ticket 09: the port flag alone must still exit 0 under --smoke.
       # Ticket 62 reads the same port with Playwright, in the step below.
       - name: Shell smoke with the debugging port
         if: always()
-        run: target\x86_64-pc-windows-msvc\release\companion-app.exe --smoke --remote-debugging-port=9222
+        run: target\x86_64-pc-windows-msvc\release\lol-companion.exe --smoke --remote-debugging-port=9222
       # Ticket 62: the same port, read by Playwright over CDP while the window
       # is up. --smoke still ends the process; the spec only checks the page.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -178,13 +168,15 @@ jobs:
       - run: npm ci
       - name: Install Playwright
         run: npx playwright install chromium
-      - name: Stage the titlebar asset next to the exe
+      - name: Stage the assets next to the exe
         # Dioxus serves /assets/ from the directory beside the executable
-        # (dioxus-asset-resolver native.rs). The titlebar and the boot image
-        # both request assets/brand-mark.svg.
+        # (dioxus-asset-resolver native.rs): the titlebar and the boot image
+        # request assets/brand-mark.svg, the picker assets/ranks/*.svg and the
+        # terminal CSS assets/fonts/*.ttf. Idempotent when the build copied
+        # them already.
         run: |
           New-Item -ItemType Directory -Force -Path "target\x86_64-pc-windows-msvc\release\assets" | Out-Null
-          Copy-Item "ui\assets\brand-mark.svg" "target\x86_64-pc-windows-msvc\release\assets\brand-mark.svg"
+          Copy-Item -Recurse -Force "crates\companion-app\assets\*" "target\x86_64-pc-windows-msvc\release\assets\"
       - name: Desktop CDP smoke
         # Not with `--smoke`: that ends the process five seconds after the first
         # render, so the port can close between the readiness probe and
@@ -193,7 +185,7 @@ jobs:
         # stopped here.
         run: |
           $env:NATIVE_CDP_URL = "http://127.0.0.1:9222"
-          $proc = Start-Process -FilePath "target\x86_64-pc-windows-msvc\release\companion-app.exe" -ArgumentList "--remote-debugging-port=9222" -PassThru
+          $proc = Start-Process -FilePath "target\x86_64-pc-windows-msvc\release\lol-companion.exe" -ArgumentList "--remote-debugging-port=9222" -PassThru
           try {
             $up = $false
             foreach ($try in 1..60) {
@@ -213,7 +205,7 @@ jobs:
           name: companion-${{ github.sha }}
           path: |
             target/x86_64-pc-windows-msvc/release/companion-overlay.exe
-            target/x86_64-pc-windows-msvc/release/companion-app.exe
+            target/x86_64-pc-windows-msvc/release/lol-companion.exe
           if-no-files-found: error
 
   supply-chain:

@@ -1,7 +1,8 @@
 //! Oracle for `theme::Theme`: every colour of the palette is compared with
-//! what Chromium computes for `ui/overlay.html` running its own scripts
-//! (`tests/golden/overlay_theme.json`, written by `npm run oracle`). The overlay page carries no `data-theme`, so
-//! the terminal block of `ui/themes.css` never applies there; the golden is the
+//! what Chromium computed for the overlay page running its own scripts
+//! (`tests/golden/overlay_theme.json`, written by the oracle before Ticket 63
+//! deleted the old UI). The overlay page carried no `data-theme`, so the
+//! terminal block of `assets/themes.css` never applied there; the golden is the
 //! only authority for which cascade is in force, and nothing here rebuilds one.
 
 mod common;
@@ -16,8 +17,16 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The text the overlay page's rules lived in: the shared tokens moved to the
+/// app's assets, the page's own inline block is frozen under the test
+/// fixtures (Ticket 63 deleted `ui/`).
 fn css(name: &str) -> String {
-    let path = repo_root().join("ui").join(name);
+    let path = match name {
+        "overlay.html" => {
+            repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css")
+        }
+        other => repo_root().join("crates/companion-app/assets").join(other),
+    };
     std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("reading {}: {error}", path.display()))
 }

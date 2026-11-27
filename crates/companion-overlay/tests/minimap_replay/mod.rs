@@ -464,7 +464,7 @@ pub fn finished_until(case: &Case, index: usize) -> usize {
 /// The fonts of the panel tests, with the Hangul face behind them as on
 /// Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("ui/assets/fonts");
+    let dir = repo_root().join("crates/companion-app/assets/fonts");
     let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
     let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
     hangul_font::install_fonts(ctx, regular, bold);

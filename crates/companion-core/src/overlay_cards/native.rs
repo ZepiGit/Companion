@@ -1,16 +1,20 @@
 //! The switch for the native overlay renderer: `overlayRenderer_v1` holds
-//! `"webview"` (the Tauri overlay windows draw, the default) or `"native"`
-//! (the overlay process draws). The backend reads the key at start, so a
-//! change takes effect after a restart; the page only writes it.
+//! `"webview"` (the switch's off position) or `"native"` (the overlay process
+//! draws). The backend reads the key at start, so a change takes effect after
+//! a restart; the page only writes it.
+//!
+//! Ticket 63 removed the shell that hosted the webview overlay windows, so the
+//! native renderer is the product: a missing value — every install that never
+//! touched the switch — selects it.
 
 /// The storage key; the backend's `RENDERER_KEY`.
 pub const KEY: &str = "overlayRenderer_v1";
 
-/// Whether a stored value selects the native renderer. Only the exact value
-/// `native` does; anything else, a missing value included, stays on the
-/// webview renderer.
+/// Whether a stored value selects the native renderer. Only the switch's own
+/// `"webview"` selects the other one; a missing value and any value that was
+/// never written by the switch mean native, since nothing else can draw.
 pub fn is_native(stored: Option<&str>) -> bool {
-    stored == Some("native")
+    stored != Some("webview")
 }
 
 /// The value to store for a switch position.

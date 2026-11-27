@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 // backend; champ-detail.spec.js: the ARAM source line; interaction-contract
 // .spec.js: the deep dive drawer) and add the load-chain races the old UI
 // only guarded by sequence numbers. The file runs inside the manifest-
-// registered project family "next".
+// registered project family "app".
 
 async function openChamps(page, scenario = "dashboard") {
   await page.goto(`/?preview=${scenario}`);

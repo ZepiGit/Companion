@@ -8,7 +8,7 @@ import { expect, test } from "../live-suite.fixture.js";
 // the stored builds document carries their fixture builds — and only the
 // recommendation requests are held. The champion-page cases of the old file
 // live in next/champs-detail.spec.js. The file runs inside the manifest-
-// registered project family "next".
+// registered project family "app".
 
 // `cold` restores Jinx from the storage and holds the first names load (the
 // manifest version) until the test releases it with `releaseMeta`.

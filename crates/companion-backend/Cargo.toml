@@ -4,12 +4,12 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Companion backend without Tauri: static data, image cache, state, settings and SQLite storage, LCU and live client, trackers, vision and capture, overlay window logic"
+description = "Companion backend: static data, image cache, state, settings and SQLite storage, LCU and live client, trackers, vision and capture, overlay window logic"
 
 [features]
 # Enables the in-memory test helpers (storage::initialize_in_memory,
-# storage::test_connection) for tests in dependent crates. src-tauri turns it
-# on via its dev-dependencies; release builds carry no test code.
+# storage::test_connection) for tests in dependent crates; release builds carry
+# no test code.
 test-util = []
 
 [dependencies]
@@ -18,11 +18,9 @@ companion-core = { path = "../companion-core" }
 companion-ipc = { path = "../companion-ipc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Same version and features as src-tauri. Since 0.13 the default TLS backend is
-# rustls (aws-lc); the shipped client keeps native-tls (schannel on Windows) and
-# the HTTP/1.1-only behaviour of 0.12, hence default-features = false with the
-# old default set spelled out. tauri already pulls reqwest 0.13 into the
-# lockfile, so no second copy remains.
+# Since 0.13 the default TLS backend is rustls (aws-lc); the shipped client
+# keeps native-tls (schannel on Windows) and the HTTP/1.1-only behaviour of
+# 0.12, hence default-features = false with the old default set spelled out.
 reqwest = { version = "0.13", default-features = false, features = [
     "charset",
     "http2",
@@ -31,33 +29,28 @@ reqwest = { version = "0.13", default-features = false, features = [
     "json",
     "gzip",
 ] }
-# "rt" for spawn_forwarder: its loop task is spawned via tokio::spawn
-# (previously tauri::async_runtime::spawn in src-tauri — the same locked
-# tokio, no new crate).
+# "rt" for spawn_forwarder: its loop task is spawned via tokio::spawn on the
+# locked tokio, no new crate.
 tokio = { version = "1", features = ["fs", "time", "sync", "rt"] }
 sha2 = "0.10"
 base64 = "0.22"
 thiserror = "2.0"
 anyhow = "1"
-# Same version as src-tauri (already in the lockfile): the provider modules join
-# and share futures.
+# The provider modules join and share futures.
 futures-util = "0.3"
-# Same version and features as src-tauri (state.sqlite3 with bundled SQLite).
+# Bundled SQLite for state.sqlite3.
 rusqlite = { version = "0.41", features = ["bundled"] }
-# Logging for the moved storage mirror warnings, same crate as src-tauri uses.
+# Logging for the moved storage mirror warnings.
 tracing = "0.1"
-# Same versions and features as src-tauri (already in the lockfile): the LCU
-# WebSocket accepts Riot's self-signed certificate through native-tls.
+# The LCU WebSocket accepts Riot's self-signed certificate through native-tls.
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
-# Same version as src-tauri (already in the lockfile): the jungle vision decodes
-# the champion icon PNGs.
+# The jungle vision decodes the champion icon PNGs.
 png = "0.18.1"
 
 # The capture, OCR, registry, key-state and named-pipe modules are Windows-only.
-# Same crate version and namespace list as src-tauri, so the lockfile gains no
-# new crate; `net` and `io-util` are what the native overlay bridge's named pipe
-# needs from the same locked tokio.
+# `net` and `io-util` are what the native overlay bridge's named pipe needs from
+# the locked tokio.
 [target.'cfg(windows)'.dependencies]
 tokio = { version = "1", features = ["net", "io-util"] }
 windows = { version = "0.61", features = [
@@ -97,9 +90,7 @@ windows = { version = "0.61", features = [
 [dev-dependencies]
 # `io-util` for the in-memory duplex the overlay-window session tests run on.
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "io-util"] }
-# Same version as src-tauri's dev-dependency: the game.cfg tests write to a
-# temporary directory.
+# The game.cfg tests write to a temporary directory.
 tempfile = "3"
-# Same version and features as src-tauri: the log-filter test installs a real
-# EnvFilter.
+# The log-filter test installs a real EnvFilter.
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

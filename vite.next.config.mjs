@@ -12,9 +12,13 @@ import { defineConfig } from "vite";
 const port = Number(process.env.NEXT_PORT || process.env.VITE_PORT || 5174);
 const root = resolve(process.env.NEXT_DIST_DIR || "dist-next");
 const previewRoot = fileURLToPath(new URL("./tools/preview/", import.meta.url));
-// The old UI server roots at ui/, so its /tests/fixtures/ URL maps to ui/tests/fixtures/.
-const fixturesRoot = fileURLToPath(new URL("./ui/tests/fixtures/", import.meta.url));
-const uiAssetsRoot = fileURLToPath(new URL("./ui/assets/", import.meta.url));
+// The mock's /tests/fixtures/ URL maps to the checked-in item fixtures, which
+// live in the core crate's test folder (the old UI server rooted them at ui/).
+const fixturesRoot = fileURLToPath(new URL("./crates/companion-core/tests/fixtures/", import.meta.url));
+// The shell's own images and fonts, now beside the app crate. dx copies the
+// assets folder into its build when it knows them; this fallback serves the
+// ones it does not.
+const uiAssetsRoot = fileURLToPath(new URL("./crates/companion-app/assets/", import.meta.url));
 // Mount-gate tokens, one per served index.html (see configureServer below).
 let mountGateCounter = 0;
 
@@ -140,6 +144,9 @@ export default defineConfig({
     host: process.env.VITE_HOST || "127.0.0.1",
     port,
     strictPort: true,
+    // A rebuild keeps every file name (dx writes no content hash), so a cached
+    // copy would be the previous build — `npm run dev` rebuilds in place.
+    headers: { "Cache-Control": "no-store" },
   },
   plugins: [
     previewOnlyRoutes(),

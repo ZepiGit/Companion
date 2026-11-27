@@ -19,8 +19,8 @@ egui = "0.37"
 # runtime via NativeOptions::renderer (eframe docs: with both features enabled
 # you choose the backend through NativeOptions::renderer).
 eframe = { version = "0.37", features = ["glow", "wgpu"] }
-# Selftest JSON report; already in the workspace lock through src-tauri, so no
-# new supply-chain surface is introduced.
+# Selftest JSON report; already in the workspace lock, so no new supply-chain
+# surface is introduced.
 serde_json = { version = "1", features = ["raw_value"] }
 # Overlay state is the typed event vocabulary (ticket 26).
 companion-ipc = { path = "../companion-ipc" }

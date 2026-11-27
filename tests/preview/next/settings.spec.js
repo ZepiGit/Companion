@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 // preview mock: the sub-tab bar with its persisted choice, the card search,
 // the App and Appearance controls, the game-config actions (writes only after
 // a click), the settings backup and the onboarding overlay. The file runs
-// inside the manifest-registered project family "next". The web build
+// inside the manifest-registered project family "app". The web build
 // publishes the read surface of the old AppStorage global for the specs that
 // prove what was persisted.
 

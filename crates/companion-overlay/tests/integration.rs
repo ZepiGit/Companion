@@ -211,7 +211,7 @@ impl Rig {
             .with_size(egui::vec2(1920.0, 1080.0))
             .with_step_dt(0.05)
             .build_eframe(move |cc| {
-                let dir = repo_root().join("ui/assets/fonts");
+                let dir = repo_root().join("crates/companion-app/assets/fonts");
                 hangul_font::install_fonts(
                     &cc.egui_ctx,
                     std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font"),

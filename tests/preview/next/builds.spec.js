@@ -5,7 +5,7 @@ import { expect, test } from "../live-suite.fixture.js";
 // keyboard, text import, the live-build marker and the pro builds card. The
 // stored `builds_v2` is read back through the mock's storage, so the tests
 // see the bytes the old UI and the overlays would read. The file runs inside
-// the manifest-registered project family "next".
+// the manifest-registered project family "app".
 
 async function bootedApp(page, scenario = "dashboard") {
   await page.goto(`/?preview=${scenario}`);

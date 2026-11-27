@@ -68,10 +68,7 @@ fn dispatch(case: &common::GoldenCase) -> Value {
 /// read from its single source under src-tauri so both crates share one file.
 #[test]
 fn frontend_backend_share_mode_cases() {
-    let cases: Value = serde_json::from_str(include_str!(
-        "../../../src-tauri/src/fixtures/mode-context.json"
-    ))
-    .unwrap();
+    let cases: Value = serde_json::from_str(include_str!("fixtures/mode-context.json")).unwrap();
     for case in cases.as_array().unwrap() {
         let actual = serde_json::to_value(context::normalize_context(&case["input"])).unwrap();
         for (key, expected) in case["expected"].as_object().unwrap() {
