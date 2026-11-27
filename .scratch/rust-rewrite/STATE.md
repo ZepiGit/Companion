@@ -210,6 +210,17 @@ Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/la
 
 Was auf den Push wartet: die 45 Zeilen der Tabelle „Wartet auf Windows-CI" oben und die Entscheidungen im Abschnitt „Review durch Michel". Zwei Dinge sind dabei auseinanderzuhalten: der Rust-Rewrite ist für P0–P5 fertig (Tickets 39, 55, 56, 60, 61, 62, 67 und die Nachträge sind gemergt, die Gates stehen oben), aber der alte Node-Testbestand ist **nicht** vollständig zugeordnet — nach J3 haben 495 der 680 Registrierungsstellen in `ui/tests/*.test.mjs` keine Zuordnungszeile. Diese Lücke ist keine Windows-Frage, sondern Schritt 1 von Ticket 63: Zuordnungsarbeit auf dieser VM gegen den alten Testbestand (Zuordnungsskript gegen die dann gemergte Oberfläche); die Windows-Tabelle führt nur, was ohne Windows nicht prüfbar ist.
 
+### Die Windows-CI (Pull Request #4)
+
+| Job | Stand | Was er beweist |
+|---|---|---|
+| `supply-chain` | grün | beide Lockfiles, keine Schwachstelle, dieselbe Ignorier-Liste wie lokal |
+| `linux-core` | grün | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
+| `windows` | grün bis `Lint Rust`, dann `Test Rust` | Clippy über den ganzen Workspace grün; die Pipe-Tests laufen (Ablehnung grün, Handshake seit `mio` 1.2.4), `--selftest-speech` und beide `--smoke` grün. Der Test-Lauf braucht mehr Zeit, als der Runner in 90 Minuten gibt; 150 sind gesetzt. |
+| `native-smoke` | rot an einer Prüfung | Overlay-Selbsttest: alles `true` außer `transparency.edge_magenta` — das Fenster ist mit wgpu opak (D2) |
+
+Die Läufe haben bis hierher sieben echte Fehler gefunden und behoben: ein Pipe-Fenster, das eine abgelehnte Verbindung nicht überlebte, `mio` 1.2.1 mit verlorener Completion nach fehlgeschlagenem I/O, ein Selbsttest, der den Passthrough-Befehl nie schickte, ein Viewport, das nur einmal angefordert wurde, ein SIGSEGV-Race des Software-Vulkan-Treibers, ein Linker, der an der Objektgröße starb, und zwei CI-Grenzen (Zeit, doppelte Vollbauten).
+
 Danach in dieser Reihenfolge, jede Stufe erst nach der vorigen:
 
 - **63 — Cutover: Dioxus-App wird das Produkt** (`Status: blocked`). Voraussetzung wörtlich: „Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.md` ist die Liste ‚Wartet auf Windows-CI' leer."
