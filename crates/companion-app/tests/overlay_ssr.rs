@@ -7,11 +7,14 @@
 //! sides.
 
 use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
+use companion_app::settings::overlay::card::{OverlayCard, TIMER_ENTRY};
 use companion_app::settings::overlay::host::AppHost;
 use companion_app::settings::overlay::runtime;
-use companion_app::settings::overlay::OverlayPanel;
+use companion_app::settings::overlay::{Disclosures, OverlayPanel};
 use companion_app::settings::SettingsSignals;
 use companion_app::AppState;
+use companion_core::overlay_cards::control::ActionKind;
+use companion_core::overlay_cards::registry::CARDS;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -840,6 +843,99 @@ fn the_master_state_decides_the_status_the_buttons_and_the_checklist() {
             .modify(|model| model.control.move_mode(&json!({ "on": true })));
     });
     assert_eq!(text_of_node(page.node("ov-move")), "Save position");
+}
+
+/// The node `id` inside the node `parent` of a rendered tree.
+fn node_in<'a>(tree: &'a [Node], parent: &str, id: &str) -> &'a Node {
+    let parent_node = find_node(tree, parent).unwrap_or_else(|| panic!("#{parent} renders"));
+    match parent_node {
+        Node::Element { children, .. } => {
+            find_node(children, id).unwrap_or_else(|| panic!("#{id} renders inside #{parent}"))
+        }
+        Node::Text(_) => panic!("#{parent} is an element"),
+    }
+}
+
+fn timers_index() -> usize {
+    CARDS
+        .iter()
+        .position(|card| card.id == "timers")
+        .expect("the timers card is in the registry")
+}
+
+/// The timers card with its details opened or closed the way the customize
+/// button of the page flips them: the disclosure signal is the panel's, here set
+/// by the test.
+fn timers_card(open: bool, setup: impl Fn(&AppState, &AppHost) + Clone + 'static) -> Vec<Node> {
+    let index = timers_index();
+    parse(&render(move || {
+        let state = use_hook(AppState::new);
+        {
+            let mut prefs = state.prefs();
+            prefs.set(PrefStore::with_snapshot("main", Vec::<(&str, &str)>::new()));
+        }
+        use_context_provider(|| state.clone());
+        provide_diagnostic_log();
+        use_context_provider(SettingsSignals::new);
+        let host = AppHost::new(state.clone(), use_context::<DiagLog>());
+        setup(&state, &host);
+        let mut flags = vec![false; CARDS.len()];
+        flags[index] = open;
+        use_context_provider(|| Disclosures(Signal::new(flags)));
+        let lang = state.lang();
+        rsx! { OverlayCard { index, hidden: false, lang, bound: true } }
+    }))
+}
+
+#[test]
+fn the_timers_entry_opens_and_closes_only_the_companion_move_mode() {
+    // Closed, like the details of the old page: the entry sits in the timers
+    // card of the settings surface, but only the card shows.
+    let closed = timers_card(false, bound);
+    let details = find_node(&closed, "overlay-card-timers-details").expect("the timers details");
+    assert!(has(details, "hidden"), "the details start closed");
+    let entry = node_in(&closed, "overlay-card-timers-details", "minimap-mode");
+    assert_eq!(text_of_node(entry), "Minimap & manual timers");
+
+    // Opened through the disclosure the customize button flips: the entry shows,
+    // it is ready, and it asks for the Companion's own move mode — the same
+    // action as `#ov-move`, not the preview and not a control of the game.
+    let opened = timers_card(true, bound);
+    let details = find_node(&opened, "overlay-card-timers-details").expect("the timers details");
+    assert!(!has(details, "hidden"), "the details are open");
+    let entry = node_in(&opened, "overlay-card-timers-details", "minimap-mode");
+    assert!(
+        !has(entry, "disabled"),
+        "the bound master lets the entry act"
+    );
+    assert_eq!(TIMER_ENTRY, ActionKind::Move);
+    assert_eq!(TIMER_ENTRY.command(), "set_overlay_move_mode");
+    assert_eq!(TIMER_ENTRY.args(true), json!({ "enable": true }));
+
+    // The mode the entry opened is the Companion's move mode on the control
+    // row: the move button asks to save, the preview stays off.
+    let moving = Page::with(Vec::new(), |state, host| {
+        bound(state, host);
+        state
+            .overlay
+            .modify(|model| model.control.move_mode(&json!({ "on": true })));
+    });
+    assert_eq!(text_of_node(moving.node("ov-move")), "Save position");
+    assert_eq!(text_of_node(moving.node("ov-preview")), "Show preview");
+
+    // Closing it again returns to the previous surface: the move button reads
+    // the way it did before the entry was used.
+    let back = Page::with(Vec::new(), |state, host| {
+        bound(state, host);
+        state
+            .overlay
+            .modify(|model| model.control.move_mode(&json!({ "on": true })));
+        state
+            .overlay
+            .modify(|model| model.control.move_mode(&json!({ "on": false })));
+    });
+    assert_eq!(text_of_node(back.node("ov-move")), "Move overlay");
+    assert_eq!(text_of_node(back.node("ov-preview")), "Show preview");
 }
 
 #[test]

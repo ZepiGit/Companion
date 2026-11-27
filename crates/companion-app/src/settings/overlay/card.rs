@@ -243,13 +243,18 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
     }
 }
 
+/// The action of the timers card's entry: the Companion's own move mode, so the
+/// entry moves and saves the Companion overlay and never a control of the
+/// game's minimap.
+pub const TIMER_ENTRY: ActionKind = ActionKind::Move;
+
 #[component]
 fn TimersDetails(lang: Lang, bound: bool) -> Element {
     let state = use_context::<AppState>();
     let host = use_host();
     let disabled = bound
         && read_overlay(&state, |model: &OverlayModel, _, ctx| {
-            !model.control.can_change(ActionKind::Move, ctx.in_game)
+            !model.control.can_change(TIMER_ENTRY, ctx.in_game)
         });
     rsx! {
         button {
@@ -259,7 +264,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
             disabled,
             onclick: move |_| {
                 let host = host.clone();
-                spawn(async move { runtime::change_action(&host, ActionKind::Move).await });
+                spawn(async move { runtime::change_action(&host, TIMER_ENTRY).await });
             },
             {text(lang, "minimap.open").into_owned()}
         }
