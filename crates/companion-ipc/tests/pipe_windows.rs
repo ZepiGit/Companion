@@ -60,7 +60,7 @@ fn event(name: EventName, payload: &str) -> AppEvent {
 
 /// Server and client in this process exchange `Hello` and one event. The
 /// server accepts only this process's PID, which is exactly the client here.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn server_and_client_exchange_hello_and_one_event() {
     let _pipe = PIPE.lock().await;
     let mut server = listen().expect("the pipe server is created for the current user");
@@ -82,11 +82,16 @@ async fn server_and_client_exchange_hello_and_one_event() {
             .await
     });
 
-    let client = connect()
+    // Every step carries its own budget: a step that hangs must fail with a
+    // message that names it, not park the whole test binary (run 45977213309
+    // sat here for two hours without printing a line).
+    let client = tokio::time::timeout(Duration::from_secs(10), connect())
         .await
-        .expect("the client reaches the pipe within 20 attempts");
-    let session = ClientSession::new(client)
+        .expect("the client reaches the pipe within the test budget")
+        .expect("the client opens the pipe the server is listening on");
+    let session = tokio::time::timeout(Duration::from_secs(10), ClientSession::new(client))
         .await
+        .expect("the handshake runs within the test budget")
         .expect("the handshake matches the protocol version");
     let mut events = session.events().expect("the event stream is taken once");
     let received = tokio::time::timeout(Duration::from_secs(5), events.next())
@@ -108,7 +113,7 @@ async fn server_and_client_exchange_hello_and_one_event() {
 /// A client whose PID the server was not told to expect is disconnected. It
 /// never completes a handshake, and the server is still there afterwards for
 /// the real client.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_client_with_the_wrong_pid_is_rejected() {
     let _pipe = PIPE.lock().await;
     let mut server = listen().expect("the pipe server is created for the current user");
