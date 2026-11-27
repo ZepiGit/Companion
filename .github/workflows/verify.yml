@@ -186,17 +186,26 @@ jobs:
           New-Item -ItemType Directory -Force -Path "target\x86_64-pc-windows-msvc\release\assets" | Out-Null
           Copy-Item "ui\assets\brand-mark.svg" "target\x86_64-pc-windows-msvc\release\assets\brand-mark.svg"
       - name: Desktop CDP smoke
+        # Not with `--smoke`: that ends the process five seconds after the first
+        # render, so the port can close between the readiness probe and
+        # Playwright's connect (run 46048233176 got ECONNREFUSED on 9222). The
+        # window stays up until the spec has looked at it, then the process is
+        # stopped here.
         run: |
           $env:NATIVE_CDP_URL = "http://127.0.0.1:9222"
-          $proc = Start-Process -FilePath "target\x86_64-pc-windows-msvc\release\companion-app.exe" -ArgumentList "--smoke","--remote-debugging-port=9222" -PassThru
-          $up = $false
-          foreach ($try in 1..60) {
-            if (Get-NetTCPConnection -LocalPort 9222 -ErrorAction SilentlyContinue) { $up = $true; break }
-            Start-Sleep -Milliseconds 500
+          $proc = Start-Process -FilePath "target\x86_64-pc-windows-msvc\release\companion-app.exe" -ArgumentList "--remote-debugging-port=9222" -PassThru
+          try {
+            $up = $false
+            foreach ($try in 1..60) {
+              if (Get-NetTCPConnection -LocalPort 9222 -ErrorAction SilentlyContinue) { $up = $true; break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $up) { throw "WebView2 did not open port 9222" }
+            Start-Sleep -Seconds 2
+            npx playwright test --project=native-smoke --retries=0 --workers=1
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
           }
-          if (-not $up) { throw "WebView2 did not open port 9222" }
-          npx playwright test --project=native-smoke --retries=0 --workers=1
-          if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload the Windows executables
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
