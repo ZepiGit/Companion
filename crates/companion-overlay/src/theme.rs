@@ -455,8 +455,8 @@ pub struct FontFiles {
     pub system_mono: Option<Vec<u8>>,
 }
 
-/// The JetBrains Mono faces the old UI ships (`@font-face` in ui/variants.css
-/// and ui/loadscreen.html declare exactly these two weights), compiled into
+/// The JetBrains Mono faces the UI ships (`@font-face` in the app's
+/// `assets/variants.css` declares exactly these two weights), compiled into
 /// the binary. A runtime read from the source tree finds nothing on a machine
 /// that only has the executable, so the bytes travel inside it.
 const JETBRAINS_MONO_REGULAR: &[u8] =
@@ -464,10 +464,10 @@ const JETBRAINS_MONO_REGULAR: &[u8] =
 const JETBRAINS_MONO_BOLD: &[u8] =
     include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Bold.ttf");
 
-/// The SIL Open Font License text of JetBrains Mono. The old UI ships it next
-/// to the font files inside the bundled `ui` folder; the overlay embeds it in
-/// the same binary as the fonts and prints it for `--licenses`, so the notice
-/// the OFL asks for travels with every copy of the font.
+/// The SIL Open Font License text of JetBrains Mono. It sits next to the font
+/// files in the app's `assets/fonts`; the overlay embeds it in the same binary
+/// as the fonts and prints it for `--licenses`, so the notice the OFL asks for
+/// travels with every copy of the font.
 pub const FONT_LICENSE: &str = include_str!("../../../ui/assets/fonts/JetBrainsMono-OFL.txt");
 
 /// The font files of the overlay process: the embedded JetBrains Mono faces

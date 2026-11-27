@@ -22,18 +22,20 @@ use crate::topbar::Topbar;
 /// shell root, or the rail would only grow with its content, the settings
 /// entry would never reach the bottom edge and `#main` would have no bounded
 /// scroll area. The rules describe the Dioxus mount, not the old UI's markup,
-/// which is why they live here instead of `ui/*.css`. Public so the SSR oracle
-/// can pin every declaration of the rule against the rendered output.
+/// which is why they live here instead of `assets/*.css`. Public so the SSR
+/// oracle can pin every declaration of the rule against the rendered output.
 pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; } \
      #pet-root, #pet-settings-card { position: absolute; inset: auto; } \
      #pet-settings-card { pointer-events: none; } \
      #pet-settings-card input, #pet-settings-card button, #pet-settings-card label { pointer-events: auto; }";
 
-/// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, the draft board, then the loading view, jungle tracker and overlay cards sheets)
-/// followed by the wrapper chain rules. ui/ itself stays untouched; the
-/// terminal block must stay behind style.css to keep the old cascade.
+/// The stylesheets of the UI, embedded as one `<style>` element in the order
+/// the old `ui/index.html` head kept them (tokens, style, themes, variants,
+/// settings, profile, terminal, the draft board, then the loading view, jungle
+/// tracker and overlay cards sheets) followed by the wrapper chain rules. The
+/// files now live in `assets/` beside this crate; the terminal block must stay
+/// behind style.css to keep the cascade.
 const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/tokens.css"),
     include_str!("../../../ui/style.css"),

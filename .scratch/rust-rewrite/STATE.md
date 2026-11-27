@@ -214,12 +214,12 @@ Was auf den Push wartet: die 45 Zeilen der Tabelle „Wartet auf Windows-CI" obe
 
 | Job | Stand | Was er beweist |
 |---|---|---|
-| `supply-chain` | grün | beide Lockfiles, keine Schwachstelle, dieselbe Ignorier-Liste wie lokal |
-| `linux-core` | grün (10:30) | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
-| `windows` | **grün (22:04)** | Node-Tests, Standalone-Build, Clippy über den ganzen Workspace, alle Tests außer der Tauri-Shell (D1) — inklusive der vier Pipe-Fälle und der Karten-Snapshots |
-| `native-smoke` | rot an **einer** Prüfung | Overlay-Selbsttest unter wgpu: alles `true` außer `transparency.edge_magenta` — das Fenster ist opak (D2). Der `glow`-Lauf ist auf einem Runner ohne OpenGL nur ein Log (alle Prüfungen `false`) |
+| `supply-chain` | **grün** | beide Lockfiles, keine Schwachstelle, dieselbe Ignorier-Liste wie lokal |
+| `linux-core` | **grün (9:22)** | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
+| `windows` | **grün (19:08)** | Node-Tests, Standalone-Build, Clippy über den ganzen Workspace, alle Tests außer der Tauri-Shell (D1) — inklusive der vier Pipe-Fälle und der Karten-Snapshots |
+| `native-smoke` | **grün (19:09)** | Overlay-Selbsttest mit beiden Renderern, Sprach-Selbsttest, beide `--smoke`-Läufe und der Desktop-CDP-Smoke |
 
-Drei von vier Jobs sind grün. Der vierte hängt an der Renderer-Entscheidung, nicht an einem Fehler, den ich noch suchen müsste.
+**Lauf 46052158911: alle vier Jobs grün.** Damit ist die Windows-CI-Bedingung von Ticket 63 erfüllt; was in der Tabelle oben noch offen steht, ist die Abnahme auf einem Rechner mit Grafiktreiber, League-Client und Spiel — also Michels Teil.
 
 Die CI hat bis hierher elf echte Fehler gefunden und behoben: ein Pipe-Fenster, das eine abgelehnte Verbindung nicht überlebte, `mio` 1.2.1 mit verlorener Completion nach fehlgeschlagenem I/O, einen `accept`, der eine Pipe ohne Gegenüber herausgab, eine Sitzung ohne Schließpfad, einen Selbsttest, der den Passthrough-Befehl nie schickte, ein Viewport, das nur einmal angefordert wurde, eine Frame-Entscheidung, die das System statt des Stores fragte, fünf Karten-Snapshots ohne Windows-Toleranz, ein SIGSEGV-Race des Software-Vulkan-Treibers, einen Linker, der an der Objektgröße starb, und vier CI-Grenzen (Zeit, doppelte Vollbauten, verschluckte Diagnoseschritte, Legacy-Suite auf Windows).
 
