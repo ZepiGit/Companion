@@ -49,7 +49,12 @@ jobs:
       - name: Lint Rust
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test Rust
-        run: cargo test --locked --workspace --all-targets --all-features
+        # Without `lol-companion`: its tests cannot run here — the binary needs
+        # WebView2Loader.dll, which the runner's toolchain does not ship (D1,
+        # ticket 02) — and building its Tauri/wry test graph is what pushed this
+        # step past 150 minutes (runs 45897886003 … 45941605118). Clippy above
+        # still type-checks it.
+        run: cargo test --locked --workspace --exclude lol-companion --all-targets --all-features
       - name: Check design bundle
         run: node .design-sync/build.mjs
 
