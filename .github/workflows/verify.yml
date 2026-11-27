@@ -16,10 +16,11 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    # The workspace pulls tauri, egui and dioxus and the job runs npm, check,
-    # clippy and the whole test suite; 30 then 60 minutes were not enough (runs
-    # 45877901297, 45889525678, 45897886003). The cache makes later runs shorter.
-    timeout-minutes: 90
+    # The workspace pulls tauri, egui and dioxus; clippy already compiles every
+    # crate, and `cargo test` then generates code for every test binary — that
+    # is where 30, 60 and 90 minutes ran out (runs 45877901297, 45889525678,
+    # 45897886003, 45932538697). The cache makes later runs shorter.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
