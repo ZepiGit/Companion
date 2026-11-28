@@ -38,7 +38,6 @@ Der Mock-Client existiert nur für Preview und Tests, nie im Produkt (CLAUDE.md,
 
 ## Answer
 
-## Answer
 
 **Ausgeführt** (Commit `e39a1a1`).
 

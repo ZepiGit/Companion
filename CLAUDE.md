@@ -74,7 +74,7 @@ cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-f
 
 # Die gesammelten Stufen (ein Kommando je Stufe, `all` für alle)
 scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces
-scripts/gates.sh win      # clippy für alle Target-Triples inkl. x86_64-pc-windows-gnu
+scripts/gates.sh win      # clippy für das Windows-GNU-Triple, beide Workspaces
 scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (408 Fälle)
 scripts/gates.sh supply   # cargo deny check + cargo audit (beide Lockfiles)
 ```
@@ -87,10 +87,11 @@ Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
 CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs:
-- `windows` (windows-latest): fmt, Clippy und Tests des Wurzel- und des App-Workspace plus der
-  Design-Bundle-Check — die Versionsprüfung des Rust-Codes auf der Zielplattform.
-- `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über beide Workspaces, ein Test-Thread
-  wegen des Treiber-SIGSEGV; hier laufen auch die App-Tests.
+- `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace** plus der
+  Design-Bundle-Check — die Prüfung auf der Zielplattform, ohne das App-Crate (der Workflow
+  kommentiert, warum `companion-app` dort nicht teilnimmt).
+- `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über **beide** Workspaces, ein
+  Test-Thread wegen des Treiber-SIGSEGV; hier laufen die App-Tests.
 - `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build von Overlay und App, beide
   Overlay-Renderer, der Sprach-Selbsttest, beide `--smoke`-Läufe, der Desktop-CDP-Smoke und der
   Upload der beiden Exes.

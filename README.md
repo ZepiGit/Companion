@@ -28,10 +28,11 @@ Versprechen auf Zeit.
 
 ## Download
 
-Die jeweils aktuelle Windows-`.exe` liegt immer unter
-**[Releases → „latest"](../../releases/latest)** (von der CI bei jedem Push
-automatisch aktualisiert). Versionierte Releases mit NSIS-Installer entstehen
-zusätzlich bei `v*`-Tags.
+Die jeweils aktuelle Windows-`.exe` liegt unter
+**[Releases → „latest"](../../releases/latest)**, wenn ein Release veröffentlicht
+wurde. Die CI (`.github/workflows/verify.yml`) baut und testet nur — sie
+veröffentlicht nichts; Exes und NSIS-Installer entstehen lokal über
+`npm run live:build` bzw. `dx bundle` und werden von Hand an ein Release gehängt.
 
 **Updates:** Die App prüft beim Start die GitHub-Releases-API und zeigt bei
 einer neueren Version einen dezenten Badge im Header; ein Klick öffnet die
@@ -701,7 +702,7 @@ Vorwellen-PASS bis T3.5 und Gate B GO ohne Produktfindings fest. Das ist weder
 ein Gesamtgate dieses Endstands noch eine neue native oder Live-Abnahme.
 Alle folgenden Previewdaten sind synthetisch, kein Beleg echter Erkennung.
 
-| Feature → Vorlage | Datenquelle / reale Previewroute | Automatischer Nachweis / verbleibende Grenze |
+| Feature → Vorlage (historisch, Pfade der gelöschten JS-UI) | Datenquelle / reale Previewroute | Automatischer Nachweis / verbleibende Grenze |
 |---|---|---|
 | Grid → Terminal-Karten | [Dashboard](/?preview=dashboard), 11 Module/12 Kinder/8 Holdzeilen/11 Disclosures | `ui/tests/settings-previews.test.mjs`, `tests/preview/settings-previews.spec.js`, `interaction-contract.spec.js`; en/de/es/ko, Keyboard/Pointer, 1080×720 und 1568×1029. Win32-Effekte nicht bewiesen |
 | Inventar → Blitz-Komposition | Live-Items×DD, [Items](/overlay.html?preview=overlay-w2-items) | `ui/tests/item-diff.test.mjs`, `overlay-w2-integration.test.mjs`, `overlay-w2-contracts.test.mjs`, `tests/preview/overlay-w2.spec.js` (item diff); kein aktuelles Teamgold |
@@ -720,7 +721,7 @@ Auftragseintrag des CHANGELOG getrennt von den Vorwellenbelegen protokolliert.
 Route, Loading/Live-Shapes, Idle-Selection). Das ersetzt keinen Smoke der
 **generierten** Standalone-HTMLs. Keine Snapshotregeneration durch T4.1.
 
-**Aktueller Stand — Build 34 (2026-10-19):** `npm run verify` grün (Node 708/708,
+**Historisch — Build 34 der Tauri-Shell (2026-10-19):** `npm run verify` grün (Node 708/708,
 HMR-Smoke, Playwright 183/183, Standalone), cargo fmt/clippy `-D warnings`/test grün
 (133 + 494, 19 ignored). `%OUT%\lol-companion.exe` = `%OUT%\build-34\` (SHA-256
 `f56ff5e8e1195883…`), `WebView2Loader.dll` in beiden. Isolierter WebView2-CDP-Smoke

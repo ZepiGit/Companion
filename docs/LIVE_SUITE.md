@@ -66,8 +66,8 @@ explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/verify.yml` has four jobs: `windows` (fmt, Clippy and the tests of both
-workspaces plus the design check), `linux-core` (`scripts/gates.sh rust` with one test thread),
+`.github/workflows/verify.yml` has four jobs: `windows` (fmt, Clippy and the tests of the root
+workspace plus the design check), `linux-core` (`scripts/gates.sh rust` with one test thread),
 `native-smoke` (`npm ci`, the build of overlay and app, both overlay renderers, the speech
 self-test, both `--smoke` runs and the CDP walk of the main window on the real WebView2) and
 `supply-chain` (`deny` + `audit`).
