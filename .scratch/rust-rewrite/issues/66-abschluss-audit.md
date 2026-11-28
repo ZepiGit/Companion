@@ -1,5 +1,5 @@
 # 66 — Abschluss-Audit
-Status: ready
+Status: resolved
 Blocked by: 65
 Phase: P6
 Type: task
@@ -36,3 +36,18 @@ Ein Bericht belegt mit Zahlen, was der Umbau gebracht hat und was offen ist; ung
 Keine Verhaltensänderung. Messwerte, die Windows und ein laufendes Spiel brauchen, werden beschrieben, nicht behauptet.
 
 ## Answer
+
+**Ausgeführt.** Bericht und Messanleitung liegen vor, das tote Gewicht ist weg.
+
+**Erzeugt:** `.scratch/rust-rewrite/report.md` (Zahlen mit dem Befehl daneben; die drei Schlusslisten „Offen bis Push", „Review durch Michel", „Live-Abnahme im Spiel"; Windows-Werte ausdrücklich als „nur unter Windows" markiert) und `docs/MEASURING.md` (Startzeit, CPU-Zeit als 60-s-Delta, Private Bytes, Renderer getrennt, GPU-Zähler, im selben Verfahren wie die Changelog-Messungen, mit Fallstricken und dem Grundsatz „nichts aufrunden").
+
+**Entfernt:**
+- `scripts/serve-next.mjs` — seit dem Cutover ohne Aufrufer (`grep -rn serve-next` findet nur noch eine Ticketnotiz).
+- Feature `test-util` in `crates/companion-backend/Cargo.toml` — die Helfer `initialize_in_memory` und `test_connection` werden ausschließlich aus eigenen `#[cfg(test)]`-Modulen benutzt; die drei `cfg(any(test, feature = "test-util"))` sind `cfg(test)`, die Kommentare sagen das. `cargo check -p companion-backend` grün.
+- Fünf Begründungstexte in `tests/preview/interaction-manifest.js`, die auf gelöschte Specs zeigten (`ui/tests/*.test.mjs`, `minimap-timers.spec.js`, `jungle-route.spec.js`, `overlay-w2.spec.js`); sie nennen jetzt existierende Tests (`overlay_cards.rs`, `overlay_wards_panel.rs`, `panel_wards.rs`, `panel_timers.rs`, `panel_jungle_route.rs`, `panel_jungler.rs`, `gate.rs`, `relic_tracker.rs::relic_snapshot_contract`, `tests/preview/next/settings.spec.js`). `node --check` grün; der Contract-Test liest keine Begründungen, nur Selektoren und Zählungen — die sind unverändert.
+
+**Unbenutzte Dependencies:** keine gefunden. Die Prüfung je Crate (`grep -rn "<crate>::" <crate>/src <crate>/tests`) findet für jede Dependency des Wurzel-Workspaces und des App-Workspace mindestens eine Verwendung; die sechs Crates bleiben unverändert.
+
+**`deny.toml`:** unverändert. Die vier Ignores (`RUSTSEC-2026-0192`/`-0370`/`-0371`/`-0372`) sind weiterhin im `Cargo.lock` (`grep 'name = "<crate>"' Cargo.lock` → je 1 Treffer bei `ttf-parser`, `zvariant`, `zbus_names`, `zvariant_derive`), alle transitiv im eframe/winit-Stack und nur Linux/BSD; die Begründung im Kopf des Blocks gilt weiter.
+
+**Offen (im Bericht benannt):** Die Playwright-Familie `app` läuft nicht in der CI (Linux-Baselines wären die Voraussetzung), und die Windows-Tabelle in `STATE.md` hat weiterhin 45 Zeilen. Beides steht in `report.md` unter „Offen bis Push".

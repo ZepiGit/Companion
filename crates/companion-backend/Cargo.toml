@@ -6,12 +6,6 @@ license.workspace = true
 repository.workspace = true
 description = "Companion backend: static data, image cache, state, settings and SQLite storage, LCU and live client, trackers, vision and capture, overlay window logic"
 
-[features]
-# Enables the in-memory test helpers (storage::initialize_in_memory,
-# storage::test_connection) for tests in dependent crates; release builds carry
-# no test code.
-test-util = []
-
 [dependencies]
 companion-core = { path = "../companion-core" }
 # Event names and the AppEvent envelope for the event bus (events.rs).

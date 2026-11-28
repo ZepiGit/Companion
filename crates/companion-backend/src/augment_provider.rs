@@ -583,8 +583,8 @@ pub async fn fetch_champion_augment_tiers(
     champion_tiers(backend, champion_id, &mode, mode_variant.as_deref()).await
 }
 
-/// Test hook for the overlay tests of the shell crate, enabled by `test-util`.
-#[cfg(any(test, feature = "test-util"))]
+/// Test hook for the crate's own tests; the shipped binary carries no test code.
+#[cfg(test)]
 pub fn normalize_sample(
     body: &Value,
     champion_id: i64,

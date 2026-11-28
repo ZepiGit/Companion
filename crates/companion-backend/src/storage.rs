@@ -270,9 +270,9 @@ impl Storage {
         f(connection)
     }
 
-    /// In-memory variant for tests outside this crate (`relic_tracker`,
-    /// `game_watcher` in the Tauri shell). Gated like `test_connection` below.
-    #[cfg(any(test, feature = "test-util"))]
+    /// In-memory variant for the crate's own tests (`relic_tracker`,
+    /// `game_watcher`). Gated like `test_connection` below.
+    #[cfg(test)]
     pub fn initialize_in_memory(&self) -> Result<(), String> {
         self.install(Connection::open_in_memory().map_err(|e| e.to_string())?)
     }
@@ -684,10 +684,10 @@ fn run_migrations(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// Freshly migrated in-memory DB for tests in other crates (`riot_api`,
-/// `match_history` in the Tauri shell). Feature-gated like `initialize_in_memory`
-/// so the shipped binary carries no test helper.
-#[cfg(any(test, feature = "test-util"))]
+/// Freshly migrated in-memory DB for the crate's own tests (`riot_api`,
+/// `match_history`). Gated like `initialize_in_memory` so the shipped binary
+/// carries no test helper.
+#[cfg(test)]
 pub fn test_connection() -> Connection {
     let mut connection = Connection::open_in_memory().expect("In-Memory-DB");
     run_migrations(&mut connection).expect("Migrationen");
