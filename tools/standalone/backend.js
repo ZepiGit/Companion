@@ -105,7 +105,7 @@
   // The live tab repaints on a moving clock and a growing purse; the snapshot
   // of the replay stays the base, so a reload always starts the same game.
   function startTicker() {
-    if (ticker || mode === "classic") return;
+    if (ticker) return;
     const base = scenarioEvents().find(([name]) => name === "live")?.[1];
     if (!base) return;
     let gold = base.gold;
