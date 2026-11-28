@@ -6,14 +6,18 @@ Current documents are at the top of `docs/`. Older material lives under `docs/ar
 
 - `docs/DECISIONS.md`: decision log (D-01 onward), with the reason for each decision.
 - `docs/HISTORY.md`: project chronology from June to September 2026.
-- `docs/DEVELOPMENT.md`: commands and scenario URLs for the browser mock and the Live Suite.
-- `docs/LIVE_SUITE.md`: policy and architecture of the browser verification environment.
+- `docs/DEVELOPMENT.md`: commands and scenario URLs for the web build, the preview mocks and the native overlay preview.
+- `docs/LIVE_SUITE.md`: policy and architecture of the preview suite that verifies the wasm build.
+- `docs/APP_TESTS.md`: every one of the 680 old node cases and the test that carries it today.
+- `docs/OVERLAY_TESTS.md`: the old overlay cases and the native tests/snapshots that carry them.
+- `docs/mapping/`: the per-source-file mapping rows behind `APP_TESTS.md`.
+- `docs/architecture/CRATES.md`: one page per crate — what it owns, what it must not own.
 - `docs/RESEARCH-SUMMARY.md`: consolidated product and competitor research from July and August 2026.
 
 ## Folders
 
 - `docs/agents/`: configuration for agent skills (domain docs, issue tracker, triage labels).
-- `docs/architecture/`: UI architecture and annotation map (HTML), runtime architecture dump, and visual-check images.
+- `docs/architecture/`: `CRATES.md` (text overview), UI architecture and annotation map (HTML), runtime architecture dump, and visual-check images.
 - `docs/mockups/`: PNG mockups of the Builds, Live, and ProBuilds screens.
 - `docs/reference/`: current reference notes: `docs/reference/INGAME_OVERLAYS.md` (review of proposed in-game overlay features) and `docs/reference/TESTING_STRATEGY.md` (testing approach and checklists).
 - `docs/research/`: research notes. `docs/research/overlays/` holds the overlay investigation. Its `docs/research/overlays/2026-10-16/` subfolder is the active wave, with briefs, specs, implementation notes, tickets, and the verification log.

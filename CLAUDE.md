@@ -1,19 +1,21 @@
 # CLAUDE.md
 
 Leitfaden für die Arbeit an diesem Repository (Claude Code, Codex und andere Coding-Agents lesen
-diese Datei; `AGENTS.md` verweist hierher). Stand: Neuaufbau des Arbeitsordners am 2026-09-03 —
-die Vorgeschichte steht in `docs/HISTORY.md`, getroffene Entscheidungen in `docs/DECISIONS.md`.
+diese Datei; `AGENTS.md` verweist hierher). Die Vorgeschichte steht in `docs/HISTORY.md`,
+getroffene Entscheidungen in `docs/DECISIONS.md`, die Rust-Rewrite-Entscheidung in D-71/ADR 0001.
 
 ## Was das ist
 
-LoL Companion: eine leichtgewichtige, Vanguard-sichere League-of-Legends-Desktop-App für Windows
-(Tauri 2). **Strikt read-only gegenüber dem Spiel** — nur lokale Riot-APIs (LCU + Live Client
-Data), öffentliche Stats-Seiten und optional die Riot-Web-API mit persönlichem Key. Kein
-Memory-Read, keine Injection, keine Eingabe-Automation, keine Informationen, die das Spiel selbst
-nicht zeigt. Diese Grenze ist nicht verhandelbar; Änderungen an `src-tauri/src/lcu_client.rs`,
-`live_client.rs`, `hold_keys.rs`, `win_overlay.rs`, `game_config.rs` besonders sorgfältig prüfen.
-Bekannte Spannung: `import_runes`/`import_spells` (LCU-Write) und `set_borderless_windowed`
-(schreibt `game.cfg`) existieren als nutzerausgelöste Opt-ins — siehe `docs/DECISIONS.md` D-01.
+LoL Companion: eine leichtgewichtige, Vanguard-sichere League-of-Legends-Desktop-App für Windows,
+geschrieben in Rust (Dioxus für das Hauptfenster, egui für die nativen Overlays). **Strikt read-only
+gegenüber dem Spiel** — nur lokale Riot-APIs (LCU + Live Client Data), öffentliche Stats-Seiten und
+optional die Riot-Web-API mit persönlichem Key. Kein Memory-Read, keine Injection, keine
+Eingabe-Automation, keine Informationen, die das Spiel selbst nicht zeigt. Diese Grenze ist nicht
+verhandelbar; Änderungen an `crates/companion-backend/src/lcu_client.rs`, `live_client.rs`,
+`hold_keys.rs`, `game_config.rs` und `crates/companion-win/src/win_overlay.rs` besonders sorgfältig
+prüfen. Bekannte Spannung: `import_runes`/`import_spells` (LCU-Write) und
+`set_borderless_windowed` (schreibt `game.cfg`) existieren als nutzerausgelöste Opt-ins — siehe
+`docs/DECISIONS.md` D-01.
 
 **Auftragsbezogene Ausnahme vom 2026-10-10:** Michel hat für Fullscreen-Overlays
 ausdrücklich „injections und änderungen“ freigegeben und Game Bar als Lösung
@@ -25,190 +27,175 @@ keine zusätzlichen verborgenen Spieldaten. Siehe D-65.
 
 Kostenlos, Open Source (MIT), keine Werbung, keine Paywall — Grundprinzip, kein Versprechen auf Zeit.
 
-## Rust-Rewrite (Migrationszeit)
+## Aufbau
 
-Der Produktcode wird schrittweise nach Rust überführt (Hauptfenster Dioxus, Overlay/Loadscreen egui,
-Backend ohne Tauri) — Entscheidung D-71/ADR 0001; Maßnahmenplan und verbindliche Regeln:
-`.scratch/rust-rewrite/spec.md`. Während der Migration laufen die Gates über `scripts/gates.sh`
-(`js`, `rust`, `win`, `live`, `supply`); die Befehle oben gelten für die bestehende App weiter.
+Sechs Crates; `companion-app` baut aus einem eigenen Workspace (eigenes `Cargo.lock`,
+`.cargo/config.toml` lenkt `target/` an die Repo-Wurzel), die übrigen fünf aus dem Wurzel-Workspace.
+Dieselbe Crate wird für Windows und für das Web-Ziel (wasm) gebaut — das Web-Ziel ist der Weg, den
+die Preview-Suite testet.
+
+| Crate | Inhalt |
+|---|---|
+| `crates/companion-core` | Die fachliche Mitte ohne I/O: Prefs (`prefs.rs`, Keys `*_v1`), i18n (`assets/i18n.json` als eingebetteter Katalog), Items/Builds/Meta-Kette, Empfehlungen, Live-Board, Overlay-Karten-Modell, Haustier (Raster, A*, Bindung), Goldens |
+| `crates/companion-backend` | Die Geräte- und Netznaht: LCU-REST/WS, Live-Client-Poll, Provider (op.gg, blitz.gg, deeplol.gg, probuildstats, mobalytics, lolalytics), Data Dragon, Bildcache, SQLite-Persistenz, `host.rs` (Event-Strom, Replay), `inproc.rs` (Backend im App-Prozess) |
+| `crates/companion-app` | Die Dioxus-App: Fenster, Tabs (Live, Champions, Builds, Profil, Einstellungen), View-Models, Write-Queue, Push-Effekte in die Seiten (`document::eval`), Web-Mock für das Preview-Ziel |
+| `crates/companion-overlay` | Der eigene Overlay-Prozess: egui, Panels, Move-Mode, Gate-Uhr, Preview-Runner, Selbsttests |
+| `crates/companion-ipc` | Die Naht selbst: `CommandName`, `EventName`, Payloads, Backend-Trait — die eine Wahrheit über den Draht |
+| `crates/companion-win` | Die Win32-Schicht (Fenster, Klickdurchlass) ohne `crate::`-Referenzen nach oben — so lassen |
+
+Naht-Regeln: Command-/Event-Namen, Storage-Keys, JSON-Formen und SQLite-Migrationen sind byte-gleich
+zu halten; Erweiterungen additiv. Neue Commands gehören in `companion-ipc` (Name + Args/Payload),
+in die Handler von `companion-backend` und, wenn Nutzer-Doku betroffen ist, in die Tabellen von
+`README.md`.
 
 ## Befehle
 
-```powershell
-# Frontend (Repo-Wurzel). Die App hat keinen Bundler-Build; Vite ist nur Dev-Server
-# für Tauri devUrl und die Playwright Live Suite.
-npm test                  # check:js (node --check über ui/, tools/preview/, tests/preview/) + node --test ui/tests/*.test.mjs
-npm run dev               # Vite auf :5173 (= tauri.conf.json devUrl); Szenarien: /?preview=<fixture>, Panel: /dev-preview.html
-npm run test:hmr          # Vite-HMR-Smoke (startet eigenen Server)
-npm run test:ui           # Playwright Live Suite (chromium, workers=1) gegen Vite :5173
-npm run verify            # test + test:hmr + test:ui + standalone — DAS Pflicht-Gate vor jedem Commit
-npm run test:ui -- --update-snapshots   # Screenshots NUR nach beabsichtigter Layout-Änderung; danach test:ui erneut
+```bash
+# Frontend/Build (Repo-Wurzel; Node, kein Bundler für die App selbst)
+npm run dev               # wasm-Build (dx) + Vite auf :5173; Szenarien /?preview=<fixture>, Panel /dev-preview.html
+npm run next:build        # dx-Build des Web-Ziels → dist-next/ (was die Preview-Suite ausliefert)
+npm test                  # node --test: Wire-Contract, Grenzen, Live-Suite-Fixture, next-parity
+npm run test:next         # Playwright-Familie "app" gegen dist-next (Port 5174, workers=1)
+npm run standalone        # eine HTML-Datei mit wasm, Assets und Preview-Backend (+ --check: deterministisch)
+npm run test:standalone   # Playwright-Projekt "standalone" öffnet die Datei per file://
+npm run design            # Token-Sync in das Claude-Design-Projekt
+npm run verify            # design + test + next:build + standalone + test:next + test:standalone — DAS Pflicht-Gate vor jedem Commit
+npm run live:build        # Release-Build von App und Overlay + scripts/launch-latest.ps1 -Sync → %OUT%
 
-# Backend (Cargo-Workspace an der Repo-Wurzel; Quellcode in src-tauri/src/)
+# Rust (Wurzel-Workspace)
 cargo check
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets --all-features   # inkl. Provider-Integrationstests (Netzwerk nötig)
-cargo build --release     # NICHT shippable: cfg(dev) bleibt an → WebView lädt devUrl → ERR_CONNECTION_REFUSED
+cargo test --workspace --exclude lol-companion   # die App-Tests laufen aus ihrem eigenen Workspace
+cargo test --all-targets --all-features
 
-# Shippable Exe (Repo-Wurzel):
-npm run live:build        # = npx tauri build --no-bundle + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
+# Rust (App-Crate, eigenes Workspace)
+cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-features -- -D warnings && cargo test
+
+# Die gesammelten Stufen (ein Kommando je Stufe, `all` für alle)
+scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces
+scripts/gates.sh win      # clippy für alle Target-Triples inkl. x86_64-pc-windows-gnu
+scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (407 Fälle)
+scripts/gates.sh supply   # cargo deny check + cargo audit (beide Lockfiles)
 ```
 
-Einzelne Tests: `node --test ui/tests/shared.test.mjs` · `cargo test <name>` an der Repo-Wurzel.
+Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
+`cd crates/companion-app && cargo test --test theme_tokens`.
 
 **Windows/Git-Bash-Falle:** coreutils `link` verschattet MSVC `link.exe` → check/clippy/test aus
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
-Node + npm (kein Bun). Vite 8, Playwright 1.62, jsdom 26.
+Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
 CI (`.github/workflows/verify.yml`) gated Merges: `windows` (windows-latest: `npm ci`,
-Playwright-Chromium, `npm run verify`, danach `cargo check --locked`, `fmt --check`,
-`clippy -D warnings`, `test --all-targets --all-features`, abschließend Design-Bundle-Check) und
-`supply-chain` (ubuntu: `cargo deny check`, `cargo audit`). CI-Kommandos vor dem Push exakt so
-lokal ausführen.
+Playwright-Chromium, Gates, Overlay- und Sprach-Selbsttest, die `--smoke`-Läufe und der CDP-Smoke des
+Hauptfensters), `linux-core` (Mesa/Lavapipe, ein Test-Thread wegen des Treiber-SIGSEGV),
+`native-smoke` und `supply-chain` (`cargo deny check`, `cargo audit`). CI-Kommandos vor dem Push
+exakt so lokal ausführen.
 
 ## Verifikation — verbindliche Regeln
 
-1. **Jede Programmänderung wird durch Testen des Builds verifiziert.** Frontend/Preview/Config:
-   `npm run verify`. Rust: `cargo check`, `cargo test`, `clippy -D warnings`, `fmt --check`.
-2. **Die Live Suite deckt ALLE Pages ab** (Hauptfenster-Tabs, Overlay, Loadscreen). Layout-Änderungen
-   ⇒ Tests, `MAIN_TABS` und `tests/preview/interaction-manifest.js` ERWEITERN, nie kappen. Jedes
-   interaktive Element muss im Manifest klassifiziert sein (Contract-Test scannt `/?preview=dashboard`).
-3. **Snapshots** bewusst regenerieren und Stabilität per zweitem Lauf belegen.
-4. **Simulation nur im Test**: der Mock-Client (`Zeptarus#EUW`, `tools/preview/fixtures.js` +
-   `mock-bootstrap.js`) existiert ausschließlich für Vite/Playwright — niemals im Produktbetrieb.
-5. **Richtige Instanz testen** (`PLAYWRIGHT_BASE_URL`/`VITE_PORT`), nie gegen einen alten Release.
+1. **Jede Programmänderung wird durch Testen des Builds verifiziert.** Frontend/Build/Preview:
+   `npm run verify`. Rust: `cargo fmt --all -- --check`, `clippy -D warnings`, `cargo test` in
+   beiden Workspaces (oder `scripts/gates.sh rust`).
+2. **Die Preview-Suite deckt ALLE Seiten ab** (Hauptfenster-Tabs, Overlay, Loadscreen; Familie
+   `app` in `playwright.config.js`, Auswahl über `tests/preview/next-parity.json`). Neue Tabs,
+   Panels oder interaktive Elemente ⇒ Tests und `tests/preview/interaction-manifest.js` ERWEITERN,
+   nie kappen.
+3. **Snapshots** bewusst regenerieren und Stabilität per zweitem Lauf belegen; die Linux-Baselines
+   sind die Referenz, es gibt keine zweite Projektfamilie mehr.
+4. **Simulation nur im Test**: die Preview-Mocks (`tools/preview/fixtures.js`,
+   `mock-bootstrap.js`, `tools/standalone/backend.js`) existieren ausschließlich für Vite/Playwright
+   und die eine Standalone-Datei — niemals im Produktbetrieb.
+5. **Richtige Instanz testen** (`NEXT_PORT`/`NEXT_BASE_URL`), nie gegen einen alten Build.
 6. **Kein Fix auf Verdacht**: Befunde ohne Live-Beleg bleiben Beobachtung (siehe DECISIONS D-46).
 7. **Ein Strang:** Arbeit landet am Ende auf `main`; keine liegengebliebenen Branches. Nichts wird
-   gepusht, ohne dass Michel es freigibt.
-8. Nach jeder Änderung `CHANGELOG.md` pflegen (Build-Nummer, Was/Warum, Gates). Neue Events/Commands
-   in `README.md` nachziehen (Tabellen dort sind die Nutzer-Doku; `invoke_handler!` in `main.rs`
-   ist die Source of Truth).
+   gepusht, ohne dass Michel es freigibt (Freigabe 2026-11-27 für `rewrite/p0-fundament`).
+8. Nach jeder Änderung `CHANGELOG.md` pflegen (Was/Warum, Gates). Neue Commands/Events in `README.md`
+   nachziehen; `crates/companion-ipc` ist die Source of Truth, `crates/companion-backend/tests/names.rs`
+   prüft die Tabelle gegen das Enum.
 
 ## Architektur
 
-**Rust-Backend (`src-tauri/src/`), Vanilla-JS-Frontend (`ui/`), kein Frontend-Build.** Die UI ist
-reines HTML/CSS/JS, das der Tauri-WebView direkt lädt (`frontendDist: "../ui"`,
-`devUrl: http://127.0.0.1:5173`). Kein React, kein Bundler, keine Transpilation — Syntax muss
-Node-kompatibel sein (`check:js` ist buchstäblich `node --check`).
+**Ein Prozess für das Hauptfenster, ein zweiter für das Overlay.** `lol-companion` startet den
+Backend im selben Prozess (`companion-backend::inproc`), öffnet das rahmenlose 1080×720-Fenster,
+den Tray und die Dioxus-Oberfläche; `companion-overlay` läuft als eigener Prozess daneben und wird
+über eine Pipe versorgt (`crates/companion-overlay/src/backend_pipe.rs`). Schließen legt die App in
+den Tray (`minimizeTray_v1`), Beenden beendet beide. Der Overlay-Renderer ist `glow` (per-Pixel-
+Alpha auf Windows), `wgpu` ist der automatische Rückfall und der Renderer der CI.
 
-### Backend → Frontend: Events, kein Polling
+### Backend → App: Events, kein Polling
 
-Das Backend pusht Zustand per Tauri-Events (`app.emit(...)`), das Frontend lauscht. Events: `status`,
-`summoner`, `gameflow`, `champ-select`, `locale`, `live` (1-s-Poll der Live Client Data API, Port
-2999), `loading-screen`, `move-mode`, `overlay-hint`, `overlay-control`, `global-key`,
-`mayhem-tiers`, `augment-selection`, `jungle-tracker`, `relic-timers`, `augment-picks`,
-`match-history`, `app-storage-changed`. Payloads: Tabelle in `README.md`. Meist fließt die
-benötigte Information schon durch ein bestehendes Event — vor einem neuen Event dort nachsehen.
-
-Frontend-ausgelöste Arbeit läuft über `#[tauri::command]`-Funktionen, registriert im
-`invoke_handler!` in `main.rs`. Neuer Command ⇒ dort registrieren UND README-Tabelle ergänzen.
+Das Backend pusht Zustand als `AppEvent`s (`companion-ipc::EventName`: `status`, `summoner`,
+`gameflow`, `champ-select`, `locale`, `live`, `loading-screen`, `move-mode`, `overlay-hint`,
+`overlay-control`, `global-key`, `mayhem-tiers`, `augment-selection`, `jungle-tracker`,
+`relic-timers`, `augment-picks`, `match-history`, `app-storage-changed`), die App hängt je Event
+einen Handler aus `companion-app/src/state.rs` daran. App-ausgelöste Arbeit läuft über
+`CommandName` (Storage, Daten-Dragon-Kataloge, Bilder, Update-Check, Settings-Export/-Import und die
+Overlay-Abrufe). Beide Enums stehen in `crates/companion-ipc/src/names.rs`; die Tabelle in
+`README.md` beschreibt sie für Nutzer.
 
 ### Zustand — drei bewusst getrennte Schichten
 
-1. **`state::AppState`** — Laufzeitzustand im Speicher, ein `Mutex`/`Atomic` pro Feld. Nicht zu
-   einem `Mutex<Inner>` zusammenlegen (Modul-Doc in `state.rs`): enge Lock-Scopes, keine neue
-   Deadlock-Fläche. Locks kurz halten, nie über `.await`. Kein `.lock().unwrap()` —
-   `lock_recover()/read_recover()/write_recover()` aus `lock_ext.rs`. `app.emit` nie unter
-   gehaltenem Lock (Snapshot klonen, dann emitten).
-2. **`settings::Settings`** — kleines persistiertes JSON (`settings.json` im App-Config-Dir), beim
-   Start einmal in `AppState` geladen. `AppState` ist die einzige Laufzeitquelle (z. B.
-   `loadscreen_on`); `settings.json`/`OverlayPos` nur Persistenzform — nie beide unabhängig
-   schreiben, sonst driften sie (Kommentare in `main.rs` um `set_loadscreen_enabled`).
-3. **`storage::Storage`** — versioniertes SQLite (`state.sqlite3` im App-Config-Dir) für
-   Frontend-Zustand und Match-Historie. Forward-only `MIGRATIONS` in `storage.rs`: ausgelieferte
-   Migration nie editieren, nur anhängen. Init per `spawn_blocking`, weil der Erstzugriff durch
-   Windows Defender sonst den Tauri-Event-Loop einfriert.
+1. **`AppState` (`companion-app/src/state.rs`)** — Laufzeitzustand als Dioxus-Signale, ein Feld je
+   Belang, dazu das Speicher-Verdikt (`StorageVerdict`). Ein `Mutex<Inner>` gibt es nicht; wer ein
+   Feld anlegt, legt ein Signal an. Boot füllt den `PrefStore` aus `storage_initialize` und setzt
+   das Verdikt (`Initialised`/`Failed`), die erste zurückgerollte Schreibung stuft auf `MemoryOnly`.
+2. **`PrefStore` (`companion-core/src/prefs.rs`)** — der synchrone Spiegel der Persistenz plus die
+   Write-Queue (`companion-app/src/write_queue.rs`): ein FIFO, je Schreibung ein Ticket, Rollback
+   bei Fehler, `flush_errors_since` für die Overlay-Seiten. Kein Pfad schreibt am Queue vorbei.
+3. **SQLite (`companion-backend/src/storage.rs`)** — versioniert (`state.sqlite3` im App-Config-Dir),
+   forward-only `MIGRATIONS`: ausgelieferte Migration nie editieren, nur anhängen. Settings-JSON
+   (`settings.json`) und Overlay-Positionen sind reine Persistenzformen, die Laufzeitquelle ist
+   immer der `AppState`.
 
-### Modulkarte `src-tauri/src/`
+### View-Models und Push-Effekte
 
-- `game_watcher.rs` — Orchestrator: LCU-WebSocket + Live-Client-Poll; treibt die meisten Events,
-  leitet `in_game`/`gameflow` ab.
-- `lcu_client.rs` / `live_client.rs` — LCU-REST/WS und Live-Client-Data-Clients (die read-only-Fläche).
-- `local_http.rs` — gemeinsamer reqwest-Client für alle 127.0.0.1-Riot-APIs; absichtlich ohne
-  `crate::`-Abhängigkeiten (Zyklus `lcu_client ↔ loadscreen_manager`). Akzeptiert Riots
-  selbstsignierte Zertifikate; offenes TODO: Root-Zertifikat pinnen.
-- `game_config.rs` — findet/parst die lokale LoL-`game.cfg` (Registry, Cache, `thiserror`, `tracing`).
-- `recommendations.rs` — Provider-Fetcher (op.gg, blitz.gg, deeplol.gg, probuildstats.com) und
-  Normalisierung in eine Form; größtes Backend-Modul, eigene Netzwerk-Tests; Fixtures in `src/fixtures/`.
-- `mobalytics_direct.rs`, `lolalytics_direct.rs` — keylose Provider (Widget-GraphQL bzw. HTML); Auswahl/Fallback in `recommendations.rs`.
-- `season_archive.rs` — Saison-Endstände aller früheren Saisons aus der öffentlichen op.gg-Profilseite (Solo/Duo, Splits).
-- `loadscreen_manager.rs` — session-gebundener Ladebildschirm (Generation/Revision), speist natives Fenster und Live-Tab-Ansicht.
-- `match_history.rs`, `profile_parser.rs` — lokale Match-Historie (Sync/Parsing, SQLite).
-- `riot_api.rs` — optionale Riot-Web-API: Key-Status, Backfill, Match-v5-Timelines (Gold-Kurve).
-- `pick_advisor.rs` — Champ-Select-Pick-Advisor (eigene WR, Matchup-Heuristik, op.gg-Konsens).
-- `draft_intel.rs`, `mayhem.rs`, `data_dragon.rs` — Draft-Analyse, Arena-/Mayhem-Augment-Tiers,
-  Data-Dragon-ID→Name.
-- `overlay_window.rs`, `win_overlay.rs`, `loadscreen_manager.rs`, `hold_keys.rs` — Always-on-top-
-  Overlays + Loadscreen-Fenster inkl. Win32-Foreground-Hook (kein Fokusdiebstahl, Alt-Tab-sicher).
-  `win_overlay.rs` ist reine Win32-Schicht ohne `crate::`-Referenzen — so lassen.
-- `updates.rs` — GitHub-Releases-Update-Check; CI bettet `LOLCOMPANION_BUILD_NUMBER` ein.
-- `settings.rs`, `state.rs`, `storage.rs`, `lock_ext.rs`, `main.rs` — siehe oben.
+Jeder Tab rechnet seine Ansicht in einem View-Model aus `companion-core` (`champs_model`,
+`builds_model`, `live_board`, `profile_*`, `overlay_cards`) und rendert sie als `rsx!`; Tests
+prüfen das View-Model direkt und die gerenderte Seite über SSR (`crates/companion-app/tests/*_ssr.rs`).
+Was die Seite nicht in Markup ausdrücken kann (Messung der echten Rechtecke, Pointer-Capture,
+Fokusfallen, `prefers-reduced-motion`), läuft als Hook-Maschine über `document::eval` — die
+Skripte stehen als benannte Konstanten in der jeweiligen Moduldatei (`pet.rs` `machine_script`,
+`image.rs`, `remount.rs`), und die Tests pinnen ihre Entscheidungen.
 
-### Frontend `ui/`
+### i18n
 
-Klassische Skripte, gemeinsamer globaler Scope, **keine ES-Module** zwischen ui-Dateien
-(Begründung: DECISIONS D-26). `storage.js` ist der Bootloader: wartet `AppStorage.init()` (SQLite)
-ab und lädt dann die Skriptkette aus `ENTRYPOINTS` (`main` → shared, i18n, theme, dom, probuilds,
-window-chrome, tab-router, live-matchup, profile-view, main, trends · `overlay` → shared, theme,
-i18n, overlay · `loadscreen` → shared, dom, loadscreen). Ladereihenfolge trägt Bedeutung
-(Top-Level-`let` ist nicht gehoistet).
+Sichtbare Texte laufen über `i18n_ctx::tr(lang, key)`; die Schlüssel stehen in
+`crates/companion-core/assets/i18n.json` mit `{en,de,es,ko}` (fr ist Easter-Egg). Neue Schlüssel in
+alle vier Sprachen; die SSR-Tests rendern jede Sprache und schlagen bei Rohschlüsseln im Markup fehl.
 
-- `main.js` (~5k Zeilen) — Hauptfenster: Nav-Rail-Tabs Live, Champions, Builds, Profil, Einstellungen.
-- `shared.js` — `LolData`: Item-DB, Builds-Modell, Gold-Logik, Meta-Loader (Hauptfenster + Overlays).
-- `storage.js` — `AppStorage`, Wrapper um die `storage_*`-Commands.
-- `overlay.js`/`.html` — In-Game-Gold-Overlay · `loadscreen.js`/`.html` — Loadscreen-Overlay.
-- `live-matchup.js`, `trends.js`, `probuilds.js`, `profile-view.js`, `onboarding.js` — Feature-Module.
-- `tokens.css` (+ `themes.css`, `variants.css`, `style.css`, `settings.css`, `profile.css`, `index.css`).
-- `tab-router.js`, `dom.js`, `i18n.js`, `theme.js`, `window-chrome.js` — Infrastruktur.
-- `chart.umd.js` — vendored Chart.js per `<script>`. `loading-view.js`/`.css` — Ladephase im Live-Tab; `draft.css` — Live-Draft-Board; `loadscreen.js` — natives Fenster (Konzept „Spur").
-- `tauri-types.d.ts` — Typen der Commands (Doku, kein Build-Schritt).
+### Web-Ziel
 
-Tests: `ui/tests/*.test.mjs` (node:test, jsdom/vm); Playwright Live Suite in `tests/preview/`
-(Runtime-Contract, Tauri-Config, Interaction-Contract, WCAG/axe, Visual-Snapshots). Die UI muss
-in Tauri UND als Browser-Seite unter Vite laufen — Tests decken bewusst die Browser-Fallbacks ab.
+Dieselbe Crate baut als wasm (`dx build --platform web`); `crates/companion-app/src/backend_web.rs`
+liefert den Mock, der auf `tools/preview/*` zugreift. Das ist der Weg, den `npm run verify` testet —
+der Desk-Build hat seine eigenen Rust-Tests und den Windows-CI-Lauf.
 
 ## Konventionen
 
 - **Kommentare englisch**, erklären das *Warum* (Invarianten, Contract, Workarounds); keine Banner, keine Ticket- oder Build-Nummern.
-- **DOM nur über Helfer** `el()/imgEl()/svgEl()/stateCard()` aus `ui/dom.js`; nie `innerHTML` mit
-  Daten (`innerHTML = ""` nur zum Leeren). `stateCard(kind, titleKey, bodyKey, action?)` ist DAS
-  Muster für Lade-/Leer-/Fehler-Zustände.
-- **Semantische Zustands-Token** (`ui/tokens.css`): `--state-success|warning|danger|live|heuristic|
-  stale|disabled` + `.state-chip--*`; nie Rohfarben für Zustände. Terminal ist das feste Design
-  (`data-theme="terminal"` statisch im Markup, Token in `themes.css`, Regeln in `terminal.css`).
-  Kontrast ≥ 4.5:1 (axe prüft es).
-- **i18n**: sichtbare Strings über `data-i18n`/`I18N.t()`; neue Keys in `ui/i18n.js` mit
-  `{en,de,es,ko}` (fr = Easter-Egg). Dynamische Texte in `onI18nApply()` nachziehen. `const I18N`
-  ist KEIN `window.I18N` → `typeof I18N !== "undefined"` prüfen.
-- **Seq-Guards**: jede async Renderkette trägt eine Sequenznummer (`recSeq`, `historySeq`, …) — nur
-  die jüngste Antwort rendert.
-- **Persistenz-Keys stabil**: `AppStorage`-Keys sind versioniert (`recProvider_v1`, `builds_v2`,
-  `liveLayout_v1`, …) — nie umbenennen; neue Felder optional und rückwärtskompatibel.
-- **Rust**: Fehler als `Result<_, String>`/`thiserror`; Init-`expect()` auf Fenster/Tray bewusst.
-  Sechs Commands bleiben `Option<T>` (Frontend liest `null` als „Client getrennt", DECISIONS D-27).
-- **Keine neuen Dependencies ohne Not**: Cargo hält bewusste Pins/Patches (`plist`, bundled
-  SQLite); npm-devDeps minimal (kein `dependencies`-Block).
-- **CSP** (`tauri.conf.json`): Bilder nur von ddragon.leagueoflegends.com, raw.communitydragon.org,
-  blitz-cdn(-plain).blitz.gg.
-- **jsdom-Falle**: `scrollIntoView` fehlt dort — `el.scrollIntoView?.(...)`.
-- **Fenster**: Basis und Mindestgröße 1080×720 (3:2), frei skalier- und maximierbar; Layouts ab
-  1080 px ohne horizontales Scrollen; Preview-Viewports mindestens 1080×720 und 1568×1029.
+- **Keine Rohfarben für Zustände**: semantische Token (`--state-success|warning|danger|live|heuristic|stale|disabled`) aus `crates/companion-app/assets/tokens.css`; Terminal ist das feste Design (`data-theme="terminal"`, `themes.css`, `terminal.css`). Kontrast ≥ 4.5:1 — die Token-Tests rechnen es, axe prüft den gerenderten Text.
+- **Persistenz-Keys stabil**: `PrefKeys::*` sind versioniert (`recProvider_v1`, `builds_v2`, `liveLayout_v1`, …) — nie umbenennen; neue Felder optional und rückwärtskompatibel.
+- **Goldens**: `crates/companion-core/tests/golden/` und `crates/companion-overlay/tests/*-snapshots/` sind eingefroren. Ändern nur mit beabsichtigter Verhaltensänderung, Beleg und zweitem Lauf.
+- **Rust**: Fehler als `Result<_, String>`/`thiserror` nach außen; keine `unwrap()` außerhalb bewusster Init-`expect()`. `#[cfg(target_arch = "wasm32")]` für Seitencode, `desktop/` für die Windows-Shell.
+- **Keine neuen Dependencies ohne Not**: bewusste Pins in `Cargo.toml`/`deny.toml`; npm-devDeps minimal.
 - **Nichts erfinden** (DECISIONS D-04): keine Timer/Werte, die die Live-Client-API nicht liefert.
+- **Fenster**: Basis und Mindestgröße 1080×720 (3:2), frei skalier- und maximierbar; Layouts ab 1080 px ohne horizontales Scrollen.
 
-## Build-Ausgabe (nach jedem lokalen Exe-Build)
+## Build-Ausgabe (nach jedem lokalen Release-Build)
 
 Fester, git-ignorierter Live-Ordner mit dem wörtlichen Namen `%OUT%`:
 
 ```
 <repo>\%OUT%\lol-companion.exe          ← immer die neueste, direkt startbar
-<repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch (kein DLL-Import)
+<repo>\%OUT%\companion-overlay.exe      ← das Overlay, eigener Prozess daneben
+<repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch
 <repo>\%OUT%\LoL Companion (latest).lnk
 <repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv
 ```
 
-Nur die Tauri-CLI erzeugt eine shippable Exe (`npm run live:build`); `cargo build --release` allein
-lädt die Vite-devUrl. Die Live Suite testet den Browser-Preview, nicht die native Exe.
+`npm run live:build` baut beide Crates als Release und synct nach `%OUT%`. Der Installer entsteht
+separat über `dx bundle` aus `crates/companion-app` (NSIS, `Dioxus.toml`); die Version hat genau eine
+Quelle: `version` in `crates/companion-app/Cargo.toml`.
 
 ## Doku-Karte
 
@@ -219,11 +206,13 @@ lädt die Vite-devUrl. Die Live Suite testet den Browser-Preview, nicht die nati
 | `docs/HISTORY.md` | Projekt-Chronik Juni–September 2026 inkl. Arbeitsweise |
 | `docs/DECISIONS.md` | Architektur-/Produktentscheidungen (ADR-Stil) + offene Punkte |
 | `docs/RESEARCH-SUMMARY.md` | Konkurrenz-/Produktrecherche, bewertete Feature-Ideen |
-| `docs/DEVELOPMENT.md` | Preview-Szenarien, Ports, Test-Kommandos, Troubleshooting |
-| `docs/LIVE_SUITE.md` | Architektur und Gate-Regeln der Live Suite |
+| `docs/DEVELOPMENT.md` | Dev-Server, Preview-Szenarien, Ports, Test-Kommandos, Troubleshooting |
+| `docs/LIVE_SUITE.md` | Architektur und Gate-Regeln der Preview-Suite |
+| `docs/APP_TESTS.md` | Zuordnung aller 680 alten Node-Fälle auf ihre heutigen Tests |
+| `docs/OVERLAY_TESTS.md` | Zuordnung der alten Overlay-Fälle und der Szenario-Snapshots |
+| `docs/mapping/` | Die Zuordnungszeilen je Quelldatei (Rohmaterial zu `APP_TESTS.md`) |
 | `docs/reference/`, `docs/archive/reference/` | Technische Referenzen (Overlays, Fullscreen, DirectX-Plan [verworfen], A11y-Audit, Teststrategie) |
 | `docs/architecture/` | Runtime-Architekturdiagramm + UI-Architektur-Annotationen (HTML) |
-| `docs/archive/handoffs/` | Rohtext der Agent-Handoffs 2026-08-14 bis 2026-09-02 |
 | `docs/mockups/` | Design-Referenzbilder |
 | `.design-sync/` | Token-Sync in das Claude-Design-Projekt (`build.mjs`, `NOTES.md`) |
 

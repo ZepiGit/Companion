@@ -1,96 +1,103 @@
-# The Live Suite
+# The Preview Suite
 
 Canonical policy and architecture reference for LoLCompanion's browser-based
 verification environment. `docs/DEVELOPMENT.md` has exact commands and scenario URLs.
-This document defines when the Live Suite is mandatory and how it gates CI/releases.
+This document defines when the suite is mandatory and how it gates CI/releases.
 
 ## What it is
 
-The Live Suite is five pieces working together, none of which require a running League client or a Tauri build:
+The suite verifies the **same Rust app code** the desktop build ships, compiled for
+the web target (wasm) against deterministic mocks. It needs no League client and no
+Windows host. Its pieces:
 
-1. **Vite dev server** (`vite.config.mjs`) serving `ui/` with HMR.
-2. **Browser-only mock Tauri runtime** (`tools/preview/mock-bootstrap.js`,
-   `tools/preview/fixtures.js`) with deterministic scenarios and loud failures for unknown commands.
-3. **Development control panel** (`tools/preview/dev-preview.html`) linking every mandatory scenario.
-4. **Isolated HMR smoke** (`tests/preview/hmr-smoke.mjs`) proving CSS HMR and HTML/JavaScript reload, latency, restoration, and repository-source cleanliness.
-5. **Playwright regression suite** (`tests/preview/`) proving automatic runtime/network failure gating, every scenario, invoke/event parity, touchpoint classification, keyboard behavior, WCAG A/AA axe checks, native/fullscreen viewports, DOM/production boundaries, and reviewed visual baselines.
+1. **The web build** — `scripts/next-build.mjs` runs `dx build --platform web` and
+   stages `target/dx/lol-companion/debug/web/public` as `dist-next/`.
+2. **The dev server** — `vite.next.config.mjs` serves `dist-next/` and injects
+   `tools/preview/mock-bootstrap.js` plus `tools/preview/fixtures.js` before the app:
+   a mock backend with loud failures for unknown commands, deterministic scenarios,
+   and the frozen runtime snapshots.
+3. **The development panel** — `tools/preview/dev-preview.html` links every scenario
+   (`/?preview=<fixture>`).
+4. **The Playwright family `app`** — `tests/preview/**` (excluding the standalone
+   specs), one worker, port 5174, selection through `tests/preview/next-parity.json`:
+   every main-window tab, overlay and loadscreen scenario, invoke/event parity,
+   keyboard behaviour, WCAG A/AA axe checks, native/fullscreen viewports,
+   DOM/production boundaries and reviewed visual baselines (407 cases).
+5. **The node contracts** — `npm test`: the wire list (`runtime-contract`), the
+   browser/production boundaries, the Live-Suite failure collector and the
+   next-parity helper.
+6. **The standalone file** — `scripts/build-standalone.mjs` inlines wasm, glue,
+   assets and the preview backend into one HTML file; the Playwright family
+   `standalone` opens it from `file://`.
 
-The real Tauri/LCU runtime (`npm run tauri:dev` / `scripts/dev-tauri.ps1`) is
-only needed for native-only concerns
-(tray, global hooks, overlay windows, SQLite, foreground detection). The Live
-Suite exists so that verifying everything else never requires that runtime,
-a full `cargo tauri build`, or a live League session.
+A wasm page has no HMR: `npm run dev` rebuilds the module on a source change and the
+page has to be reloaded. That is why there is no HMR smoke test any more.
+
+The real runtime — Dioxus desktop, WebView2, LCU/Live Client, SQLite, tray, the
+egui overlay process — is covered by the Rust tests, the Windows CI job (which runs
+`--smoke`, the overlay and speech self-tests and a CDP walk of the main window) and,
+finally, by Michel in a live game. The preview suite exists so that everything else
+never needs that runtime.
 
 ## Mandatory usage policy
 
-Effective immediately, the Live Suite is the required verification gate for
-LoLCompanion, in two layers.
-
 ### 1. Every implementation — local/manual gate
 
-Any change to `ui/`, `tools/preview/`, `vite.config.mjs`,
-`playwright.config.js`, `src-tauri/tauri.conf.json`, or a Rust command whose
-payload shape is visible to the frontend, MUST be verified with the Live
-Suite before it is committed or handed off:
+Any change to `crates/companion-app/`, `crates/companion-core/` view models, the
+preview mocks, `vite.next.config.mjs`, `playwright.config.js` or a command/event
+payload visible to the app MUST be verified with the suite before it is committed:
 
-```powershell
+```bash
 npm run verify
-# equivalent to: npm test && npm run test:hmr && npm run test:ui
+# design → npm test → next:build → standalone → test:next → test:standalone
 ```
 
-At minimum:
+At minimum for UI work:
 
-1. Start or reuse the Vite preview (`npm run dev` / `scripts/dev-preview.ps1 -Port <port>`).
-2. Open the `?preview=` fixture(s) that exercise the changed state.
-3. Run the matching Playwright test(s) and read console/runtime/network output.
-4. Run `npm test` and `npm run test:hmr`.
-5. For Rust changes, additionally run `cargo check` and `cargo test` in `src-tauri/`.
+1. `npm run dev`, open the `?preview=` fixture(s) that exercise the changed state.
+2. Run the matching Playwright test(s) and read console/runtime/network output.
+3. Run `npm test`.
+4. For Rust changes, additionally `scripts/gates.sh rust` (or `cargo test` in both
+   workspaces).
 
-This is the named, authoritative gate; automated enforcement (below) makes
-sure it cannot be silently skipped before a release.
-
-Commit messages / CHANGELOG entries for UI/preview-affecting work should cite
-the exact commands and results. Doc-only or Rust-only changes with no
-frontend-visible payload change may skip the Playwright run — say so
+Commit messages / CHANGELOG entries for UI-affecting work should cite the exact
+commands and results. Doc-only changes may skip the Playwright run — say so
 explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/verify.yml` runs its `windows` job on every push to `main`
-and every pull request into `main`. It installs Chromium and runs
-`npm run verify` — which includes `npm test`, `npm run test:hmr`, and
-`npm run test:ui` — followed by the Rust checks. A red HMR or Playwright run
-fails the `windows` job.
+`.github/workflows/verify.yml` runs `scripts/gates.sh rust` on `linux-core`,
+`scripts/gates.sh supply`, and the `windows` job (build, overlay/speech self-tests,
+`--smoke`, CDP walk of the main window on the real WebView2). The `windows` job also
+runs `npm ci` and the Rust tiers for the app crate.
 
-This turns "check every new build/release with the Live Suite" from a
-convention into an enforced pipeline step: no installer or release asset can
-be produced from a commit whose Playwright suite failed.
-
-The job runs on `windows-latest` by necessity, not preference: Playwright
-appends the platform to every screenshot baseline
-(`…-chromium-win32.png`). A Linux runner would look for
-`…-chromium-linux.png`, find nothing, and fail all four visual tests.
-Windows is also the product's only shipping target (WebView2 + NSIS), so the
-browser gate runs on the same platform family as the release. On failure the
-job uploads `playwright-report/` and `test-results/` (traces, screenshots,
-videos) as the `live-suite-failure-artifacts` artifact.
+The preview suite itself is a Linux gate: its visual baselines are
+`…-app-…-linux.png`, so a run must happen on Linux. A job that runs
+`npm run next:build && npm run test:next` therefore belongs next to `linux-core` —
+and is where a red preview suite blocks the release.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Preview["Browser preview — daily loop"]
-        VITE["Vite dev server"] --> MOCK["mock-bootstrap.js + fixtures.js"]
-        MOCK --> UI["ui/*.js, *.html"]
+    subgraph Preview["Web build — daily loop"]
+        DX["dx build --platform web"] --> DIST["dist-next/"]
+        DIST --> VITE["vite.next.config.mjs"]
+        VITE --> MOCK["mock-bootstrap.js + fixtures.js"]
+        MOCK --> APP["Dioxus wasm app"]
         PANEL["dev-preview.html"] --> VITE
-        PW["Playwright tests"] --> VITE
+        PW["Playwright family app"] --> VITE
+        SA["Playwright family standalone"] --> FILE["lolcompanion_app.html"]
     end
-    subgraph Native["Real runtime — native smoke"]
-        TAURI["Tauri / LCU runtime"] --> UI2["ui/*.js, *.html"]
-        LCU["LCU WebSocket / Live Client API"] --> TAURI
+    subgraph Native["Real runtime — Rust tests + Windows CI"]
+        APP2["lol-companion.exe (WebView2)"] --> BACK["companion-backend in-process"]
+        OV["companion-overlay.exe (egui)"] --> PIPE["Pipe"]
+        LCU["LCU / Live Client API"] --> BACK
     end
     subgraph CI["verify.yml"]
-        PWCI["windows job: npm run verify"]
+        L["linux-core: gates.sh rust"]
+        W["windows: build + smoke + CDP"]
+        S["supply: deny + audit"]
     end
 ```
 
@@ -98,85 +105,64 @@ flowchart LR
 
 Before tagging `v<version>` or trusting a `main` build/release:
 
-1. `windows` and `supply-chain` are green in CI for the release commit
-   (GitHub Actions status on `verify.yml`).
-2. Locally, `scripts/test-preview.ps1` passes on
-   port `5173` as an independent double-check.
-3. A real Tauri smoke (`scripts/dev-tauri.ps1`) on a correctly provisioned
-   Windows host (Visual Studio/MSVC + Windows SDK) or the documented
-   LoLCompanion GCP VM: confirm the native window has no `DEV PREVIEW`
-   badge, Vite HMR still updates it, and LCU/overlay/loadscreen paths work
-   against a real client.
+1. `linux-core`, `windows`, `native-smoke` and `supply-chain` are green in CI for the
+   release commit.
+2. Locally: `scripts/gates.sh all` and `npm run verify` are green.
+3. A real runtime smoke on a provisioned Windows host (MSVC + Windows SDK or the
+   documented LoLCompanion GCP VM): the window has no `DEV PREVIEW` badge, LCU,
+   overlay and loadscreen work against a real client.
 4. Only then push the tag / trust the `main` release asset.
 
-Step 3 remains manual because it needs real League/LCU state that the Live
-Suite intentionally does not depend on.
+Step 3 remains manual because it needs real League/LCU state that the preview suite
+intentionally does not depend on.
 
 ## Ownership and maintenance
 
-- When a Rust command's payload shape changes, update the matching case in
-  `tools/preview/mock-bootstrap.js` and any affected fixture in
-  `tools/preview/fixtures.js` in the same change — an unmocked or
-  stale-shaped command fails loudly (`[PreviewRuntime] Unhandled invoke
-  command: ...`) instead of silently.
+- When a command's payload shape changes, update the matching case in
+  `tools/preview/mock-bootstrap.js`, `tools/standalone/backend.js` and any affected
+  fixture in `tools/preview/fixtures.js` in the same change — the node contract
+  (`npm test`) fails when a mock misses a command, and an unmocked call fails loudly
+  at runtime instead of silently.
 - When a new mandatory UI state is introduced, add its fixture, its link in
-  `tools/preview/dev-preview.html`, and a Playwright assertion in
-  `tests/preview/preview.spec.js` in the same change. The drift guard fails
-  if a fixture has no control-panel link or vice versa. Scenario-specific
-  backend failures belong in `fixtures.js`'s `failures` map; expected
-  failures reject `invoke()` without masquerading as an unhandled mock gap.
-- When a new main tab is added to `ui/index.html`, extend `MAIN_TABS` in
-  `tests/preview/preview.spec.js` so the all-tab smoke test covers it.
-- Screenshot baselines under `tests/preview/preview.spec.js-snapshots/` are
-  reviewed evidence, not a substitute for the DOM/console assertions;
-  regenerate them deliberately (`--update-snapshots`) and note why in the
-  handoff. They are platform-suffixed, so regenerate them on Windows to stay
-  compatible with the `windows-latest` CI job.
-- Main-window routes run with the product defaults from the 2026-09-04 design
-  handoff: theme `terminal`, `data-tight="1"` and `data-autoscale="1"` (CSS
-  `zoom` on `<html>`, 1.07 at the 1280×720 Playwright default, 1.44 at
-  1568×1029). Geometry assertions therefore measure the zoomed layout; use
-  `?scale=0` only when a test deliberately targets the unzoomed CSS layout.
-  The companion crawler (`pet.js`) is non-deterministic (position, time of
-  day, star field), so `expectStableScreenshot` hides `#pet-sky`/`#pet-layer`;
-  `?pet=off` disables it for a whole page load.
+  `tools/preview/dev-preview.html`, and a Playwright assertion in the same change.
+  Scenario-specific backend failures belong in `fixtures.js`'s `failures` map.
+- When a new tab is added, extend the tab smoke test and the manifest
+  (`tests/preview/next-parity.json`) so the gate covers it.
+- Screenshot baselines under `tests/preview/**/*-snapshots/` are reviewed evidence,
+  not a substitute for the DOM/console assertions; regenerate them deliberately
+  (`--update-snapshots`) with a second run as stability proof and note why. They are
+  platform-suffixed (`-linux`), so regenerate on Linux.
+- Main-window routes run with the product defaults: theme `terminal`, `data-tight="1"`
+  and `data-autoscale="1"` (CSS `zoom` on `<html>`, 1.07 at the 1280×720 Playwright
+  default, 1.44 at 1568×1029). Geometry assertions therefore measure the zoomed
+  layout; use `?scale=0` only when a test deliberately targets the unzoomed CSS layout.
+  The companion crawler is non-deterministic, so `expectStableScreenshot` hides its
+  layers; `?pet=off` disables it for a whole page load.
 
 ## Known limitations
 
-- The degraded-backend scenario covers rejected recommendation, tier-list,
-  and ARAM-Mayhem commands during Champion Select. Explicit timeout and
-  partial-payload variants are not yet modeled.
-- The merged General settings surface still exposes the pre-existing
-  `auto-start` and `minimize-tray` toggles, but `ui/main.js` does not wire
-  either control to state or backend commands. The About text also contains
-  the pre-existing static `Build 146+` label. These are tracked separately;
-  the duplicate-panel fix deliberately preserved existing behavior.
-- Native `cargo tauri dev`/`cargo tauri build` need Visual Studio/MSVC +
-  Windows SDK. From Git Bash use the GNU target for `cargo check`/`cargo test`
-  (coreutils `link` shadows MSVC `link.exe`).
-- The Live Suite cannot substitute for the real Tauri/LCU smoke — it is a browser-only functional/regression gate, not a
-  replacement for the native runtime checks in release-checklist step 3.
-- `verify.yml` is the single CI pipeline. The former
-  `.github/workflows/ci.yml` was deleted because it duplicated
-  `test-js`/`check-rust` on the same `main` push/PR triggers while being a
-  strict subset (no `cargo fmt --check`, no `npm audit`/`cargo audit`, no
-  `--all-targets --all-features`, no Live Suite). `main` carries no branch
-  protection, so no required status check referenced it.
+- The degraded-backend scenario covers rejected recommendation, tier-list and
+  ARAM-Mayhem commands during Champion Select. Explicit timeout and partial-payload
+  variants are not yet modeled.
+- The preview suite is a browser-only functional/regression gate, not a replacement
+  for the native runtime checks in release-checklist step 3.
+- `verify.yml` is the single CI pipeline. `main` carries no branch protection, so no
+  required status check references it.
 
 ## Native overlay
 
-The Rust rewrite paints the overlay and the loadscreen natively
-(`crates/companion-overlay`). Its tests do not run in the browser: they replay
-the same preview scenarios in the native shell (`crates/companion-overlay/tests/scenarios.rs`,
-1920×1080 and 2560×1440, with the surfaces the real page shows after the same
-round, recorded by `tools/oracle/export-preview-runtime.mjs`). Which native test
-carries each old overlay case of this suite is listed in
-[`docs/OVERLAY_TESTS.md`](OVERLAY_TESTS.md); `npm run oracle:check` fails when
-an old case has no row or a row names a test that does not exist. The old
-overlay specs stay in this suite and green until the cutover.
+The overlay and the loadscreen are painted natively (`crates/companion-overlay`).
+Their tests do not run in a browser: they replay the same preview scenarios in the
+native shell (`crates/companion-overlay/tests/scenarios.rs`, 1920×1080 and 2560×1440)
+against the frozen runtime snapshot in
+`crates/companion-core/tests/fixtures/preview-runtime.json`. Which native test carries
+each old overlay case is listed in [`docs/OVERLAY_TESTS.md`](OVERLAY_TESTS.md); which
+of the 680 old node cases each test carries is listed in [`docs/APP_TESTS.md`](APP_TESTS.md).
+`scripts/mapping-check.mjs` fails when a row names a test that does not exist, and
+`scripts/cutover-check.mjs` proves the Tauri shell and the JS UI stay gone.
 
 ## Reference
 
 - Exact commands, scenario URLs, and troubleshooting: `docs/DEVELOPMENT.md`.
-- Old overlay cases → native tests: `docs/OVERLAY_TESTS.md`.
+- Old cases → current tests: `docs/APP_TESTS.md`, `docs/OVERLAY_TESTS.md`.
 - Verification rules and gates: `CLAUDE.md` (section „Verifikation").

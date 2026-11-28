@@ -115,10 +115,12 @@ mit degradiertem Fallback. Frontend wartet `AppStorage.init()` ab, bevor Entry-S
 `win_overlay.rs` trägt keine `crate::`-Referenz. Der gemeldete Zyklus `game_watcher ↔ win_overlay`
 existierte nicht; `lazy_static` und `meta.rs` aus der Aufgabenstellung gab es nicht.
 
-**D-26 JS bleibt klassische Skripte, keine ES-Module (2026-08-01)** — Split von `main.js` über die
+**D-26 JS bleibt klassische Skripte, keine ES-Module (2026-08-01) — abgelöst durch D-71** — Split von `main.js` über die
 `ENTRYPOINTS`-Liste in `storage.js`. Grund: alle UI-Dateien teilen den globalen Scope, kein Test führt
 `main.js` aus (Regex-Tests), eine kaputte Modulauflösung wäre grün und die App tot. Ehrlich benannt:
 Gewinn ist Lesbarkeit, nicht Kapselung. Top-Level-`let` ist nicht gehoistet — Ladereihenfolge zählt.
+Mit dem Cutover (Ticket 63, 2026-11-27) ist `ui/` gelöscht; die Frage stellt sich für den Rust-Code
+nicht mehr. Siehe D-71.
 
 **D-27 Sechs Commands bleiben `Option<T>` statt `Result` (2026-08-01)** — Frontend wertet `null` als
 „Client getrennt"; `get_match_detail` fällt bei `null` auf die SQLite-Kopie zurück. Für Schritt 3
@@ -321,8 +323,9 @@ entsprechenden Quellen kommen. `sourcePatch:null` bleibt unbekannt; es gibt kein
 Mayhem/Arena-Frischeausnahme und keine erfundene Umrechnung16.x↔26.x. Herkunft und
 Fehler bleiben in geschlossenen Details; keine Providerwahl. Grund: eine präzise
 Teilantwort ist nützlicher als ein vollständig aussehender falscher Modus.
-Belege: `recommendations.rs`, `lolalytics_direct.rs`, `ui/trends.js` und die
-minimalen `provider-*-live`-/Mayhem-Fixtures unter `src-tauri/src/fixtures/`.
+Belege: `crates/companion-backend/src/recommendations.rs`,
+`crates/companion-backend/src/lolalytics_direct.rs`, `crates/companion-core/src/trends*` und die
+minimalen `provider-*-live`-/Mayhem-Fixtures unter `crates/companion-core/tests/fixtures/`.
 
 **D-57 Item-Erwerb und Assetversion sind keine Statistik (2026-09-23)** —
 Entscheidung: `itemAvailability(id,context,purpose)` ist die gemeinsame Grenze
@@ -580,8 +583,9 @@ Kontext: 48.787 Zeilen Rust-Backend, 30.458 Zeilen Vanilla-JS in drei WebView-Fe
 voller Rewrite in Rust — Hauptfenster in Dioxus 0.7, Overlay und Loadscreen in egui 0.37 als
 eigener Prozess, Backend ohne Tauri; Strangler über sechs Phasen, der IPC-Vertrag bleibt
 byte-gleich die Naht; Details in [ADR 0001](adr/0001-rust-rewrite-dioxus-egui.md) und
-`.scratch/rust-rewrite/spec.md`. Grund/Folgen: D-26 gilt nur noch für die bestehende `ui/` bis
-zum Cutover; `native-overlay/` bleibt eingefroren (D-70), Mock und Live Suite bleiben Node-Orakel, die read-only-Grenze (D-01) gilt unverändert.
+`.scratch/rust-rewrite/spec.md`. Grund/Folgen: D-26 galt nur bis zum Cutover (erledigt,
+Ticket 63: `src-tauri/` und `ui/` sind gelöscht); `native-overlay/` bleibt eingefroren (D-70), die
+Preview-Mocks bleiben das Node-Orakel der Web-Fassung, die read-only-Grenze (D-01) gilt unverändert.
 
 ## D. Offene Punkte
 

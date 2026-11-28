@@ -1,6 +1,6 @@
 # LoLCompanion Development Guide
 
-This document provides exact commands and scenario URLs for developing and testing LoLCompanion in the browser mock (Live Suite).
+This document provides exact commands and scenario URLs for developing and testing LoLCompanion in the browser mock (preview suite).
 
 ## Quick Start
 
@@ -44,7 +44,7 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 ### Appearance overrides (main window only)
 
 Every main-window route accepts the prototype's debug switches from the 2026-09-04 design handoff.
-They override the persisted setting for that page load only; the Tauri build loads without a query
+They override the persisted setting for that page load only; the desktop build loads without a query
 string, so there the setting alone applies.
 
 | Query | Effect |
@@ -55,23 +55,22 @@ string, so there the setting alone applies.
 | `?pet=debug` | Companion debug overlay: occupancy map, path, HUD (`window.LoLPet.state()`). |
 | `?pethour=2` | Force the companion's time of day (0–23), e.g. night visitor at 02:00. |
 
-### Loadscreen (Page: /loadscreen.html)
+### Native Overlay and Loadscreen (separate process)
 
-| Route | Meaning |
-|-------|---------|
-| `/loadscreen.html?preview=loadscreen` | Five players per team. Self player: Zeptarus#EUW. |
+The overlay and the loadscreen are painted natively (`crates/companion-overlay`), so their
+scenarios are not browser routes. Replay one in a normal window:
 
-### In-game Overlay (Page: /overlay.html)
+```bash
+cargo run -p companion-overlay -- --preview ingame-mid
+cargo run -p companion-overlay -- --preview loadscreen
+cargo run -p companion-overlay -- --preview overlay-visible
+```
 
-| Route | Meaning |
-|-------|---------|
-| `/overlay.html?preview=ingame-early` | Early-game overlay state. |
-| `/overlay.html?preview=ingame-mid` | Mid-game overlay with one completed item. |
-| `/overlay.html?preview=ingame-late` | Late-game overlay with two completed items. |
-| `/overlay.html?preview=ingame-gold-short` | Target item almost affordable. |
-| `/overlay.html?preview=ingame-full-build` | Completed recommendation hides the item panel. |
-| `/overlay.html?preview=overlay-visible` | Explicit visible-state contract. |
-| `/overlay.html?preview=overlay-hidden` | Explicit out-of-game hidden-state contract. |
+The names are the scenario files of the frozen preview runtime
+(`crates/companion-overlay/tests/fixtures/scenarios/`): `overlay-…`, `ingame-…`, `loading-…` and
+`loadscreen`. `--fixtures <ordner>` points at another folder. The first frame plays the event round
+once and both clocks start there (`--preview` is the frozen mode, not the 1-s ticks of the mock).
+`--selftest` checks the renderer and its transparency, `--selftest-speech` the speech output.
 
 ## Test Commands
 
@@ -94,13 +93,13 @@ npm run test:standalone
 npm run verify
 
 # One spec in headed mode, or with the interactive UI
-npx playwright test --project=app:next/shell.spec.js --headed
-npx playwright test --project=app:next/shell.spec.js --ui
+npx playwright test --project=app tests/preview/next/shell.spec.js --headed
+npx playwright test --project=app tests/preview/next/shell.spec.js --ui
 
 # Regenerate screenshots deliberately (after a layout change)
-npx playwright test --project=app:next/champs-detail.spec.js --update-snapshots
+npx playwright test --project=app tests/preview/next/champs-detail.spec.js --update-snapshots
 # Then re-run without the flag to confirm stability
-npx playwright test --project=app:next/champs-detail.spec.js
+npx playwright test --project=app tests/preview/next/champs-detail.spec.js
 ```
 
 ### Port Configuration

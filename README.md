@@ -77,8 +77,8 @@ Szenario der Browser-Vorschau (`overlay-…`, `ingame-…`, `loading-…` und de
 genauen Namen `loadscreen`) in einem normalen Fenster: mit dem Storage, dem
 Master-Schalter, der ersten Ereignisrunde und dem Item-Katalog, mit denen die
 Browser-Vorschau die Overlay-Seite startet
-(`crates/companion-core/tests/fixtures/preview-runtime.json`, erzeugt von
-`node tools/oracle/export-preview-runtime.mjs`). Die Runde wird einmal gespielt,
+(`crates/companion-core/tests/fixtures/preview-runtime.json`, der eingefrorene
+Laufzeit-Schnappschuss der Browser-Vorschau). Die Runde wird einmal gespielt,
 und zwar mit dem ersten Frame: beide Uhren beginnen dort, nicht schon während
 das Fenster gebaut wird. Danach steht die Vorschau. Das ist der Frozen-Modus
 der Browser-Vorschau (`&liveFrozen` bzw. `&jungleFrozen` in
@@ -311,14 +311,17 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
 ## Struktur
 
 ```
-src-tauri/                  Rust-Backend (Tauri 2) — Modulkarte in CLAUDE.md
-ui/                         Statisches Frontend (kein Node/Bundler nötig): index.html/main.js
-                            (Hauptfenster), overlay.*, loadscreen.*, shared.js, tokens.css,
-                            terminal.css (Terminal × Tight), pet.js (Begleiter) …
+crates/companion-core/      Fachliche Mitte (Prefs, i18n, Items, Builds, Live-Board, Overlay-Karten, Haustier)
+crates/companion-backend/   LCU/Live-Client, Provider, Data Dragon, SQLite, Event-Strom, Backend im App-Prozess
+crates/companion-app/       Dioxus-App: Fenster, Tabs, View-Models — eigenes Workspace, eigene Assets unter assets/
+crates/companion-overlay/   egui-Overlay als eigener Prozess (Panels, Move-Mode, Preview, Selbsttests)
+crates/companion-ipc/       Die Naht: CommandName, EventName, Payloads, Backend-Trait
+crates/companion-win/       Win32-Schicht (Fenster, Klickdurchlass)
 tools/preview/              Browser-Mock (Fixtures, mock-bootstrap, dev-preview.html)
-tests/preview/              Playwright Live Suite; ui/tests/ = node:test-Suiten
-scripts/                    Dev-/Test-/Launcher-Helfer (dev-preview, test-preview, launch-latest)
-docs/                       HISTORY, DECISIONS, RESEARCH-SUMMARY, DEVELOPMENT, LIVE_SUITE, reference/
+tools/standalone/           Preview-Backend der einen Standalone-HTML-Datei
+tests/preview/              Playwright-Familien "app" und "standalone", node --test-Verträge
+scripts/                    dev, next-build, next-test, build-standalone, live-build, gates, launch-latest
+docs/                       HISTORY, DECISIONS, DEVELOPMENT, LIVE_SUITE, APP_TESTS, OVERLAY_TESTS, mapping/, reference/
 ```
 
 Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): `CLAUDE.md`.
@@ -503,18 +506,24 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (`LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
-Vollständige Registrierung (Source of Truth): `invoke_handler!` in
-`src-tauri/src/main.rs` — neue Commands dort registrieren UND hier pflegen.
+Source of Truth für beide Tabellen: `crates/companion-ipc/src/names.rs`
+(`CommandName`, `EventName`) — neue Commands dort anlegen, in den Handlern von
+`crates/companion-backend` bedienen UND hier pflegen.
 
 ## Entwickeln & Bauen
 
-```powershell
-npm test                # JS-Syntax + Frontend-Unit-Tests (Repository-Wurzel)
-cd src-tauri
-cargo run               # Dev-Build + Start (Frontend aus ../ui)
-cargo test              # Provider-Integrationstests (Netzwerk nötig)
-cargo build --release   # NICHT shippable: cfg(dev) bleibt an → WebView lädt devUrl (Vite :5173) → ERR_CONNECTION_REFUSED
-npm run live:build      # Shippable Exe: npx tauri build --no-bundle + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
+```bash
+npm run dev             # wasm-Build (dx) + Vite auf :5173; /?preview=<fixture>, Panel /dev-preview.html
+npm test                # Wire-Contract, Grenzen, Live-Suite-Fixture und next-parity (node --test)
+npm run verify          # design + test + next:build + standalone + test:next + test:standalone — das Pflicht-Gate
+
+cd crates/companion-app && cargo run            # die App lokal starten (desktop)
+cargo test                                      # App-Tests (eigenes Workspace)
+cargo test --workspace --exclude lol-companion  # Core-, Backend-, IPC- und Overlay-Tests (Wurzel-Workspace)
+scripts/gates.sh rust|win|next|supply           # die gesammelten Stufen
+
+npm run live:build      # Release-Build von App und Overlay + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
+                        # Installer: `dx bundle` aus crates/companion-app (NSIS, Dioxus.toml)
 ```
 
 ## Augment-Tiers über den Auswahlkarten (Arena und Mayhem)
