@@ -22,7 +22,7 @@ Windows host. Its pieces:
    specs), one worker, port 5174, selection through `tests/preview/next-parity.json`:
    every main-window tab, overlay and loadscreen scenario, invoke/event parity,
    keyboard behaviour, WCAG A/AA axe checks, native/fullscreen viewports,
-   DOM/production boundaries and reviewed visual baselines (407 cases).
+   DOM/production boundaries and reviewed visual baselines (408 cases).
 5. **The node contracts** — `npm test`: the wire list (`runtime-contract`), the
    browser/production boundaries, the Live-Suite failure collector and the
    next-parity helper.
@@ -66,10 +66,11 @@ explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/verify.yml` runs `scripts/gates.sh rust` on `linux-core`,
-`scripts/gates.sh supply`, and the `windows` job (build, overlay/speech self-tests,
-`--smoke`, CDP walk of the main window on the real WebView2). The `windows` job also
-runs `npm ci` and the Rust tiers for the app crate.
+`.github/workflows/verify.yml` has four jobs: `windows` (fmt, Clippy and the tests of both
+workspaces plus the design check), `linux-core` (`scripts/gates.sh rust` with one test thread),
+`native-smoke` (`npm ci`, the build of overlay and app, both overlay renderers, the speech
+self-test, both `--smoke` runs and the CDP walk of the main window on the real WebView2) and
+`supply-chain` (`deny` + `audit`).
 
 The preview suite itself is a Linux gate: its visual baselines are
 `…-app-…-linux.png`, so a run must happen on Linux. A job that runs

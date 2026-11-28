@@ -93,13 +93,13 @@ npm run test:standalone
 npm run verify
 
 # One spec in headed mode, or with the interactive UI
-npx playwright test --project=app tests/preview/next/shell.spec.js --headed
-npx playwright test --project=app tests/preview/next/shell.spec.js --ui
+npx playwright test --project="app:next/shell.spec.js" --headed
+npx playwright test --project="app:next/shell.spec.js" --ui
 
 # Regenerate screenshots deliberately (after a layout change)
-npx playwright test --project=app tests/preview/next/champs-detail.spec.js --update-snapshots
+npx playwright test --project="app:next/champs-detail.spec.js" --update-snapshots
 # Then re-run without the flag to confirm stability
-npx playwright test --project=app tests/preview/next/champs-detail.spec.js
+npx playwright test --project="app:next/champs-detail.spec.js"
 ```
 
 ### Port Configuration

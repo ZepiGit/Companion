@@ -75,7 +75,7 @@ cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-f
 # Die gesammelten Stufen (ein Kommando je Stufe, `all` für alle)
 scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces
 scripts/gates.sh win      # clippy für alle Target-Triples inkl. x86_64-pc-windows-gnu
-scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (407 Fälle)
+scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (408 Fälle)
 scripts/gates.sh supply   # cargo deny check + cargo audit (beide Lockfiles)
 ```
 
@@ -86,13 +86,17 @@ Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
-CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs: `windows` (windows-latest: fmt,
-Clippy, Tests, Design-Bundle, dazu der eigene Windows-Build der App), `linux-core` (Mesa/Lavapipe,
-`scripts/gates.sh rust`-Äquivalent mit einem Test-Thread wegen des Treiber-SIGSEGV),
-`native-smoke` (Overlay- und Sprach-Selbsttest, beide `--smoke`-Läufe, CDP-Smoke des Hauptfensters)
-und `supply-chain` (`cargo deny check`, `cargo audit` beider Lockfiles). Die Playwright-Familie
-`app` läuft **nicht** in der CI — sie ist ein lokales Gate (`scripts/gates.sh next`). CI-Kommandos
-vor dem Push exakt so lokal ausführen.
+CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs:
+- `windows` (windows-latest): fmt, Clippy und Tests des Wurzel- und des App-Workspace plus der
+  Design-Bundle-Check — die Versionsprüfung des Rust-Codes auf der Zielplattform.
+- `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über beide Workspaces, ein Test-Thread
+  wegen des Treiber-SIGSEGV; hier laufen auch die App-Tests.
+- `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build von Overlay und App, beide
+  Overlay-Renderer, der Sprach-Selbsttest, beide `--smoke`-Läufe, der Desktop-CDP-Smoke und der
+  Upload der beiden Exes.
+- `supply-chain`: `cargo deny check` und `cargo audit` beider Lockfiles.
+Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales Gate
+(`scripts/gates.sh next`, 408 Fälle). CI-Kommandos vor dem Push exakt so lokal ausführen.
 
 ## Verifikation — verbindliche Regeln
 

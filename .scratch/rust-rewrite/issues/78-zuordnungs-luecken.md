@@ -138,7 +138,7 @@ Je Gruppe ein Test am genannten Ort, der die benannte Lücke schließt. Kein Tes
 `node scripts/mapping-check.mjs` bleibt bei 680/680; jede der 67 Zeilen verliert ihr `offen` und nennt statt dessen den neuen Test.
 
 ## Gates
-`scripts/gates.sh rust`, `win`, `js`, `next`, `live`
+`scripts/gates.sh rust`, `win`, `next`, `supply` — die Stufen `js` und `live` prüften die mit Ticket 63 gelöschte JS-UI und entfallen
 
 ## Fertig, wenn
 - Kein `offen` mehr in `docs/mapping/` und `docs/APP_TESTS.md` steht, ohne Test dahinter.
@@ -149,7 +149,7 @@ Kein Produktverhalten ändern: die Lücken sind Prüfungen, keine Features. Wo e
 
 ## Answer
 
-**67 Lücken, 67 Entscheidungen: 58 neu geschlossen, 6 waren bereits belegt, 3 als Abweichung dokumentiert.** 58 Gaps haben einen neuen Test (manche teilen sich einen, wenn sie denselben Pfad betreffen). 6 waren schon durch einen existierenden Test bewiesen — das Ticket hatte sie als `offen` geführt, weil die Zuordnungszeile den Test nicht nannte. 3 sind **Abweichung**: das Verhalten ist im Rust-Port bewusst anders (kein Biss-Zwischenzustand, kein Replay-Memo) oder nur im Browser/unter Windows beobachtbar — dafür wurde kein Test gefälscht.
+**67 Lücken, 67 Entscheidungen: 58 neu geschlossen, 6 waren bereits belegt, 3 als Abweichung dokumentiert.** Die Zuordnung führt 65 Tabellenzeilen, weil zwei Zeilen je zwei Gaps abdecken (Gap 1/2 und 26/47 teilen sich eine Zeile mit zwei Belegen). 58 Gaps haben einen neuen Test (manche teilen sich einen, wenn sie denselben Pfad betreffen). 6 waren schon durch einen existierenden Test bewiesen — das Ticket hatte sie als `offen` geführt, weil die Zuordnungszeile den Test nicht nannte. 3 sind **Abweichung**: das Verhalten ist im Rust-Port bewusst anders (kein Biss-Zwischenzustand, kein Replay-Memo) oder nur im Browser/unter Windows beobachtbar — dafür wurde kein Test gefälscht.
 
 ### Gruppe dom / feature-regressions (Gaps 1-7)
 - **1** `crates/companion-app/src/image.rs:535::a_source_less_image_renders_no_src_hides_itself_and_keeps_the_alt` — ohne Quelle kein `src=`, `hidden`, kein Broken-Glyph-Zustand, `alt` fällt auf `title` zurück.
@@ -178,8 +178,8 @@ Kein Produktverhalten ändern: die Lücken sind Prüfungen, keine Features. Wo e
 - **29/30** `gate.rs`/`evidence_clock.rs` (Heilrelikte nur mit Timer-Hold, dieselbe Sitzung + Tracking + frische Evidenz + Vordergrund) ergänzt; Abweichung: `relicTracker_v1.enabled` schließt die Heilzahlen nicht — das Opt-in reist im Snapshot (`status: off`).
 - **31** `crates/companion-overlay/tests/panel_jungle_route.rs:645::the_minimap_publish_carries_the_markers_and_never_the_route` — der Publish trägt nur `{evidenceBinding, markers}`, auch nach der Routen-Antwort.
 
-### Gruppe Pet (Gaps 32-45)
-7 neue Tests im Testmodul von `crates/companion-app/src/pet.rs` (`pet::`-Suite **43/43**), 4 belegt durch bestehende Tests, 4 als Abweichung: kein Biss-Zwischenzustand mehr (32), Browser-Timing beim versteckten Dokument (32/38/45), sekundenlanges Halten bei Mausbewegung (37), Aufschieben der Messung im hidden Zustand (45).
+### Gruppe Pet (Gaps 32-45, 14 Gaps)
+7 neue Tests im Testmodul von `crates/companion-app/src/pet.rs` (`pet::`-Suite **43/43**), 3 durch bestehende Tests belegt (37, 43 und der Rollback-Teil von 32), 4 als Abweichung (32, 38, 45 und der Zeiger-Teil von 41): kein Biss-Zwischenzustand mehr (32), Browser-Timing beim versteckten Dokument (32/38/45), sekundenlanges Halten bei Mausbewegung (37), Aufschieben der Messung im hidden Zustand (45).
 
 ### Gruppe settings/shared/storage (Gaps 46-54)
 - **46** `overlay_cards.rs::every_id_the_registry_mounts_is_unique`.
@@ -198,7 +198,7 @@ Elf Mutationen, jede einmal rot gesehen und byte-gleich zurückgesetzt (`cmp`): 
 Für die übrigen neuen Tests steht die Sensitivität als benannte Mutation im jeweiligen Agentenbericht (kein eigener Lauf im Ein-Lauf-Budget); sie sind zentral durch `scripts/gates.sh rust` grün bestätigt.
 
 ### Zuordnung
-Alle 65 `offen`-Zeilen in `docs/mapping/` verlieren ihr `offen` und nennen den Test, der das Verhalten prüft (oder die Abweichung mit Begründung). `docs/APP_TESTS.md` ist aus den Fragmenten neu erzeugt; `node scripts/mapping-check.mjs` bleibt grün.
+Alle 65 Tabellenzeilen (67 Gaps) in `docs/mapping/` verlieren ihr `offen` und nennen den Test, der das Verhalten prüft (oder die Abweichung mit Begründung). `docs/APP_TESTS.md` ist aus den Fragmenten neu erzeugt; `node scripts/mapping-check.mjs` bleibt grün.
 
 ### Grenzen eingehalten
 Kein Produktverhalten geändert (die einzigen Produktdatei-Änderungen sind `#[cfg(test)]`-Module), keine bestehenden Assertions abgeschwächt, keine Goldens/Baselines angefasst.

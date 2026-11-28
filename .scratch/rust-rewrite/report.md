@@ -36,7 +36,7 @@ Befehle: `for c in core backend app overlay ipc win; do find crates/companion-$c
 Goldens: **50** Dateien in `crates/companion-core/tests/golden` (`ls | wc -l`), **116** Panel-
 Snapshots in `crates/companion-overlay/tests/snapshots` (`find … -name '*.png' | wc -l`).
 
-Test-Suiten über die Goldens hinaus: **407** Playwright-Fälle der Familie `app`
+Test-Suiten über die Goldens hinaus: **408** Playwright-Fälle der Familie `app`
 (`npm run test:next`, `gates.sh next`), **4** Standalone-Fälle (`npm run test:standalone`,
 30,9 s), **23** Node-Verträge (`npm test`), **6** Theme-Token-Tests, **459** App-Lib-Tests
 (`cd crates/companion-app && cargo test --lib`).
@@ -52,15 +52,16 @@ hier nur der Nachher-Wert.
 |---|---|---|
 | rust | `scripts/gates.sh rust` | Exit 0 — fmt/clippy/Tests beider Workspaces |
 | win | `scripts/gates.sh win` | Exit 0 — clippy für `x86_64-pc-windows-gnu` |
-| next | `scripts/gates.sh next` | **407/407** nach dem Cutover |
+| next | `scripts/gates.sh next` | **408/408** auf dem Endstand |
 | supply | `scripts/gates.sh supply` | Exit 0 — `cargo deny check` + `cargo audit` beider Lockfiles |
-| verify | `npm run verify` | Exit 0 — 405 App-Fälle (56 min) + 4 Standalone (30,9 s) |
+| verify | `npm run verify` | Exit 0 — 405 App-Fälle (56 min, Stand `1474460`) + 4 Standalone (30,9 s) |
 | Cutover | `node scripts/cutover-check.mjs` | grün: kein `src-tauri`, kein `tauri` in `Cargo.toml`, Assets da, Binärname `lol-companion` |
 | Zuordnung | `node scripts/mapping-check.mjs` | 0/0 — nach dem Cutover prüft das Skript nichts mehr gegen `ui/tests/`; die 680 Zeilen sind der eingefrorene Eintrag, ihre Belege stehen in `docs/mapping/` |
 | Design | `node .design-sync/build.mjs` | Exit 0, `validate: clean` |
 
-CI (`verify.yml`): `linux-core`, `windows`, `native-smoke`, `supply-chain`. Der Windows-Job fährt
-`--smoke`, den Overlay- und Sprach-Selbsttest und den CDP-Smoke des Hauptfensters. Die
+CI (`verify.yml`): `windows` (fmt/Clippy/Tests beider Workspaces, Design-Check), `linux-core`
+(`gates.sh rust`), `native-smoke` (`npm ci`, Build beider Exes, Overlay- und Sprach-Selbsttest,
+beide `--smoke`-Läufe, CDP-Smoke) und `supply-chain`. Die
 Playwright-Familie `app` ist ein **lokales/Linux-Gate** (Linux-Baselines); ein eigener CI-Job dafür
 ist der offene Punkt unten.
 
@@ -84,7 +85,7 @@ ist der offene Punkt unten.
 ## 5. Offen bis Push / bis Windows
 
 - **Playwright-Familie `app` läuft nicht in der CI.** `verify.yml` fährt `gates.sh rust`,
-  `gates.sh supply`, den Windows-Build mit Selbsttests und den CDP-Smoke — die 407 App-Fälle
+  `gates.sh supply`, den Windows-Build mit Selbsttests und den CDP-Smoke — die 408 App-Fälle
   laufen nur lokal. Ein Linux-Job `npm run next:build && npm run test:next` fehlt; die
   Linux-Baselines sind die Voraussetzung dafür, dass er auf `ubuntu-latest` grün sein kann.
 - **Windows-Tabelle in `STATE.md`** (45 Zeilen): WebView2-Laufzeit der `document::eval`-Brücken,

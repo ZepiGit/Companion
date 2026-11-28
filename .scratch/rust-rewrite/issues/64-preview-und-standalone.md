@@ -1,5 +1,5 @@
 # 64 — Preview und Standalone-HTML auf dem Dioxus-Web-Build
-Status: ready
+Status: resolved
 Blocked by: 63
 Phase: P6
 Type: task
@@ -37,3 +37,14 @@ Type: task
 Der Mock-Client existiert nur für Preview und Tests, nie im Produkt (CLAUDE.md, Verifikationsregel 4).
 
 ## Answer
+
+## Answer
+
+**Ausgeführt** (Commit `e39a1a1`).
+
+- **`npm run dev`** (`scripts/dev.mjs`): beobachtet `crates/companion-app/src`, `assets`, `index.html`, `Dioxus.toml` und die Quellen von Core/IPC, baut debounced und serialisiert über `scripts/next-build.mjs` nach `dist-next/`, startet dann Vite (`vite.next.config.mjs`) mit den Preview-Mocks. Port 5173, `NEXT_PORT`/`VITE_PORT` überschreiben. Kein HMR (wasm); nach einem Rebuild lädt die Seite neu. Geprüft: Server auf :5281, `/` und `/?preview=dashboard` HTTP 200.
+- **`npm run standalone`** (`scripts/build-standalone.mjs`): eine HTML-Datei mit eingebettetem wasm (Base64 → `Response(application/wasm)`), der wasm-bindgen-Glue samt Snippets in einem Inline-Modul, den Assets als Data-URI, dem Preview-Backend (`tools/standalone/backend.js`, alle 63 Commands und 18 Events) und den Fixtures; `--check` ist deterministisch (Hash im Banner). Ergebnis: 52 025 203 Bytes, `--check` „current".
+- **`npm run verify`** Ende-zu-Ende: Exit 0, Familie `app` **405/405** (56 min, Stand `1474460`) und `standalone` **4/4** (30,9 s).
+- **`npm test`** deckt seither beide Mocks und die drei `?mode`-Replays; die Familie `standalone` öffnet die Datei aus `file://` über ihre fünf Tabs.
+
+Abweichungen (in `CHANGELOG.md` und `STATE.md` dokumentiert): kein HMR-Smoke (eine wasm-SPA hat keins), `tauri-config.spec.js` durch den statischen Grenztest in `boundaries.spec.js` ersetzt, das Standalone-Projekt bewusst nicht im Paritäts-Manifest (damit `gates.sh next` artefaktfrei bleibt).

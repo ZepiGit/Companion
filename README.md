@@ -1,6 +1,6 @@
 # LoL Companion
 
-Leichtgewichtige LoL-Desktop-App (Tauri 2). Die Datenerfassung verwendet lesende
+Leichtgewichtige LoL-Desktop-App (Rust: Dioxus + egui). Die Datenerfassung verwendet lesende
 Zugriffe auf lokale Riot-APIs (LCU + Live Client Data), öffentliche Statistikquellen
 und optional die offizielle Riot-Web-API mit persönlichem Key.
 Der separat gestartete native DirectX-Renderer verändert die Grafikausgabe über
@@ -42,7 +42,7 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
 ## Natives Overlay (Beta)
 
-Standardmäßig zeichnen die Tauri-Fenster `overlay` und `loadscreen` das Overlay
+Standardmäßig zeichnen die Fenster der App `overlay` und `loadscreen` das Overlay
 selbst. Das native Overlay (`companion-overlay.exe`, egui) zeichnet dieselben
 Panels in einem eigenen Programm: Next Buy, Skill-Reihenfolge, Item-Wert,
 Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker, Inhibitoren, Heilrelikte,
@@ -141,7 +141,7 @@ League-Renderer ist derzeit blockiert; das externe Overlay zeigte in derselben
 Zac-Custom-Partie weiterhin eigene B/C/S-Badges. Die lokalen Belege stehen
 im [Augment-Abnahmebericht](docs/research/overlays/augment-implementation-validation.md).
 Dieser Stand wurde nicht veröffentlicht.
-Der Tauri-Build 27 liegt lokal unter `%OUT%\lol-companion.exe`; Release-Target,
+Der Build 27 der alten Shell liegt lokal unter `%OUT%\lol-companion.exe`; Release-Target,
 Live-Exe und Build-27-Archiv haben SHA-256
 `008EA6480A8C409C95CFF39BE8EDFFEC3E5A116E18D07D714A4BE7BFD1284F15`.
 
@@ -459,7 +459,7 @@ neuer Feed, wird höchstens sein direkter Vorgänger versucht. `itemVersion` und
 Offline-Rückfälle sind ausdrücklich `stale`; `Retry-After` und begrenzte
 Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 
-## Tauri-Commands
+## Commands
 
 | Command | Zweck |
 |---|---|
@@ -491,7 +491,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_jungle_tracker_snapshot()` / `set_jungle_tracker_config(config)` | Revisionierten Jungle-Zustand lesen bzw. Opt-in, Heatmap, lokale Ansagen und Lost-after-Zeit (Backend 10–300 s, UI 10–30 s) persistent setzen; Aus verwirft Aufnahme und alte Positionsbelege |
 | `get_relic_timers_snapshot()` | Aktuellen `RelicTimersSnapshot` direkt lesen, kein Envelope |
 | `set_relic_tracker_enabled({enabled:boolean})` | Backend-owned `relicTracker_v1:{enabled}` persistieren; Speicher-/Validierungsfehler rejecten ohne Zustandswechsel. Erfolgreicher Wechsel löscht Session/Beobachtungen, erhöht Revision und liefert denselben Snapshot wie `relic-timers` (`off`/`waiting`); identischer Opt-in erhöht nicht |
-| `get_jungle_route({championKey,side:'blue'|'red'})` | `JungleRouteResponse:{status:'ok'|'unavailable',source:'blitz-junglePaths',fetchedAtUnixMs:number|null,steps:[{campId,expectedTime}]}`. Öffentlicher Backend-GET, Prozesscache 30 min; Fehler nutzt letzten erfolgreichen Root, nie eine andere Champion-/Seitenroute. Unbekannter/ungültiger Champion → unavailable/leere Schritte, ungültige Side → Rejection. Tauri 2.11 nutzt intern AppHandle statt async-Referenz-State (D-22), Frontendvertrag unverändert |
+| `get_jungle_route({championKey,side:'blue'|'red'})` | `JungleRouteResponse:{status:'ok'|'unavailable',source:'blitz-junglePaths',fetchedAtUnixMs:number|null,steps:[{campId,expectedTime}]}`. Öffentlicher Backend-GET, Prozesscache 30 min; Fehler nutzt letzten erfolgreichen Root, nie eine andere Champion-/Seitenroute. Unbekannter/ungültiger Champion → unavailable/leere Schritte, ungültige Side → Rejection. Der Vertrag ist gegenüber der alten Tauri-Shell unverändert (D-22) |
 | `detect_jungle_tracker_calibration()` | Einmalige, explizit ausgelöste Fensteraufnahme; liefert `{layoutKey, rect, confidence}` als clientrelativen Minimap-Vorschlag ohne Speicherung. Benötigt aktuelle Partie und verifiziertes Vordergrundfenster |
 | `get_augment_selection_snapshot` / `set_augment_overlay_enabled(enabled)` | Aktueller Auswahl-Snapshot fürs Overlay / Spiegel des Schalters „Augmente“; ohne ihn keine Fensteraufnahme |
 | `fetch_champion_augment_tiers(championId, mode, modeVariant)` | Champion-/Modus-Basisbewertung aus dem öffentlichen Blitz-JSON, Metadatenschema 3. Echte Champion-ID, Modus, Quellpatch, Quellpopulation, Erzeugungs-/Abrufzeit und exakte Quellen-URL werden gebunden. `modeVariant` darf unbekannt sein: die Quelle behauptet keine Variantenbewertung. Keine Winrate; nullable Arena-Champion-PR als unveränderter Anteil 0…1, Mayhem/allgemeine Population/ungültige Werte null. |

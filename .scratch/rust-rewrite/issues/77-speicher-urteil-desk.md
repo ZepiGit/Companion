@@ -30,7 +30,7 @@ Neuer Rust-Test am `AppState` (Verdikt je Startausgang) und ein Pet-Test für `s
 4. Tests und Abweichungen in den `## Answer` schreiben.
 
 ## Gates
-`scripts/gates.sh rust`, `win`, `js`, `next`
+`scripts/gates.sh rust`, `win`, `next` (die Stufen `js` und `live` gibt es seit dem Cutover nicht mehr)
 
 ## Fertig, wenn
 - Ein Desk-Bau ohne dauerhaften Speicher meldet `state().storage === "memory"` und zeigt den Hinweis.

@@ -57,7 +57,7 @@ README, CLAUDE.md und die Entwickler-Doku beschreiben die Rust-App so, wie sie i
 | `npm run standalone` + `npm run test:standalone` | Exit 0, 4/4 aus `file://` |
 | `npm run verify` (ganz) | Exit 0, 56 min |
 | `npm run dev` | Server auf :5281, `/` und `/?preview=dashboard` HTTP 200 |
-| `npx playwright test --project=app <spec>` | Befehl in den Docs korrigiert und so ausgeführt |
+| `npx playwright test --project="app:<datei>"` | Projekte heißen `app:<datei>` (`playwright.config.js:60`); die Docs wurden nach dem Review darauf korrigiert. Lokal lief die Suite über `npm run test:next` (408/408). |
 | `grep -rn "src-tauri\|tauri dev\|ui/main.js" README.md CLAUDE.md docs/DEVELOPMENT.md docs/LIVE_SUITE.md` | keine Treffer (nur der historische Satz in D-71 nennt die gelöschten Pfade) |
 | `npm run live:build` | nur unter Windows (PowerShell-Launcher, MSVC) — nicht ausgeführt |
 | `cargo run -p companion-overlay -- --preview …` | nur mit Anzeige; auf der VM ohne Display Exit 1 (im Ticket 39 dokumentiert) |

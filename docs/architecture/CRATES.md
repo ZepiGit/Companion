@@ -15,11 +15,14 @@ flowchart TB
     APP --> IPC
     APP --> BE
     OV --> IPC
-    IPC --> BE
+    BE --> IPC
+    IPC --> CORE
     BE --> CORE
     APP --> CORE
     OV --> CORE
     APP --> WIN
+    WIN --> BE
+    WIN --> IPC
 ```
 
 ## companion-core
@@ -81,8 +84,10 @@ fails until they do.
 ## companion-win
 
 The Win32 layer: window creation helpers, the click-through region, foreground detection. Only
-`companion-app` depends on it (`desktop/host.rs`); the backend reaches Win32 only through its own
-`cfg(windows)` code, and the crate itself has no dependency block of its own.
+`companion-app` depends on it (`desktop/host.rs`). Its own dependencies are target-scoped
+(`[target.'cfg(windows)'.dependencies]`): `companion-backend` for `Handle`/`AppState`/`OverlayWindows`,
+`companion-ipc` for the window target and event names, `serde_json`, and the `windows` FFI crate —
+on every other target the crate is empty.
 
 ## Build outputs
 
