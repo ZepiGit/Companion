@@ -86,11 +86,13 @@ Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
-CI (`.github/workflows/verify.yml`) gated Merges: `windows` (windows-latest: `npm ci`,
-Playwright-Chromium, Gates, Overlay- und Sprach-Selbsttest, die `--smoke`-Läufe und der CDP-Smoke des
-Hauptfensters), `linux-core` (Mesa/Lavapipe, ein Test-Thread wegen des Treiber-SIGSEGV),
-`native-smoke` und `supply-chain` (`cargo deny check`, `cargo audit`). CI-Kommandos vor dem Push
-exakt so lokal ausführen.
+CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs: `windows` (windows-latest: fmt,
+Clippy, Tests, Design-Bundle, dazu der eigene Windows-Build der App), `linux-core` (Mesa/Lavapipe,
+`scripts/gates.sh rust`-Äquivalent mit einem Test-Thread wegen des Treiber-SIGSEGV),
+`native-smoke` (Overlay- und Sprach-Selbsttest, beide `--smoke`-Läufe, CDP-Smoke des Hauptfensters)
+und `supply-chain` (`cargo deny check`, `cargo audit` beider Lockfiles). Die Playwright-Familie
+`app` läuft **nicht** in der CI — sie ist ein lokales Gate (`scripts/gates.sh next`). CI-Kommandos
+vor dem Push exakt so lokal ausführen.
 
 ## Verifikation — verbindliche Regeln
 

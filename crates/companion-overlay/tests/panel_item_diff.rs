@@ -1666,7 +1666,9 @@ fn swapped_items_a_stack_size_and_the_roster_order_repaint_at_the_same_sums() {
     let equal_sums = |harness: &Harness<'_, OverlayApp>| {
         count(harness, "16200") == 1
             && count(harness, "16100") == 1
-            && harness.query_by_label("Item value difference: +100").is_some()
+            && harness
+                .query_by_label("Item value difference: +100")
+                .is_some()
     };
     assert!(equal_sums(&rig.harness), "the base sums");
     assert_eq!(count(&rig.harness, "Berserker's Greaves"), 2);
@@ -1697,7 +1699,11 @@ fn swapped_items_a_stack_size_and_the_roster_order_repaint_at_the_same_sums() {
     // Two allies trade places in the roster: no number moves, the rows do.
     repaint_with(&mut rig, "w2-order-swapped");
     assert!(equal_sums(&rig.harness));
-    assert_eq!(count(&rig.harness, "Cloth Armor"), 1, "the rows are the base ones");
+    assert_eq!(
+        count(&rig.harness, "Cloth Armor"),
+        1,
+        "the rows are the base ones"
+    );
     assert!(
         rig.harness.get_by_label("LeeSin").rect().top()
             < rig.harness.get_by_label("Garen").rect().top(),

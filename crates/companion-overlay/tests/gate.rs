@@ -984,8 +984,13 @@ fn the_heal_relics_follow_only_the_timers_hold() {
     assert_eq!(Panel::Relics.hold_id(), "timers");
 
     let mut tab = base();
+    tab.hold_mode = default.mode;
+    tab.hold_key = default.key.clone();
     tab.down_keys = BTreeSet::from(["Tab".to_owned()]);
-    assert!(decide(Panel::Relics, tab), "the default Tab opens the relics");
+    assert!(
+        decide(Panel::Relics, tab),
+        "the default Tab opens the relics"
+    );
 
     let mut hold = OverlayHold::new();
     for (id, key) in [("timers", "F7"), ("inhibitors", "F9")] {

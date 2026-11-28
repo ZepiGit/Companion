@@ -753,10 +753,8 @@ mod tests {
     /// issued before the registration is gone for the later listener, and one
     /// issued after it arrives whole and in order.
     fn headless(name: &str) -> InProcBackend {
-        let dir = std::env::temp_dir().join(format!(
-            "companion-inproc-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("companion-inproc-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         InProcBackend::headless(
             dir.clone(),

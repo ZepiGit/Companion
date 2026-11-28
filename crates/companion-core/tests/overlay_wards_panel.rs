@@ -519,7 +519,10 @@ fn the_support_exclusion_survives_a_sale_and_keeps_counting_deltas() {
             { "id": 2055, "count": 2, "slot": 1 },
         ])),
     );
-    assert!(!supported.players["a"].trackable, "the support item excludes");
+    assert!(
+        !supported.players["a"].trackable,
+        "the support item excludes"
+    );
     // Sold: the exclusion is sticky, but a ward used meanwhile still counts.
     let sold = wards::update(
         supported,

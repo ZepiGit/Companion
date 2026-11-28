@@ -675,12 +675,15 @@ fn the_minimap_publish_carries_the_markers_and_never_the_route() {
         json!({ "evidenceBinding": binding, "markers": [] }),
         "the frame of the tick"
     );
+    // The event published this frame already (the pipe loop renders inside
+    // the event); an unchanged frame is not sent a second time, which proves
+    // the tick's frame went out with the event.
     assert_eq!(
         run.state
             .minimap_publisher_mut()
             .offer(Some(before.clone())),
-        Some(before.clone()),
-        "the frame of the tick goes out once"
+        None,
+        "the frame of the tick went out with the event and is not repeated"
     );
 
     // The route's answer arrives on the same tick.
@@ -706,6 +709,6 @@ fn the_minimap_publish_carries_the_markers_and_never_the_route() {
     assert_eq!(
         run.state.minimap_publisher_mut().offer(Some(after)),
         None,
-        "the route does not publish the same frame a second time"
+        "the route adds no frame to the publish"
     );
 }

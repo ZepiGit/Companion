@@ -1,5 +1,5 @@
 # 78 — Die Lücken, die die Zuordnung aufgedeckt hat
-Status: ready
+Status: resolved
 Blocked by: —
 Phase: P6
 Type: task
@@ -146,3 +146,59 @@ Je Gruppe ein Test am genannten Ort, der die benannte Lücke schließt. Kein Tes
 
 ## Grenzen
 Kein Produktverhalten ändern: die Lücken sind Prüfungen, keine Features. Wo ein Verhalten bewusst anders ist als im JS, wird das als Abweichung dokumentiert statt weggetestet.
+
+## Answer
+
+**67 Lücken, 67 Entscheidungen: 58 neu geschlossen, 6 waren bereits belegt, 3 als Abweichung dokumentiert.** 58 Gaps haben einen neuen Test (manche teilen sich einen, wenn sie denselben Pfad betreffen). 6 waren schon durch einen existierenden Test bewiesen — das Ticket hatte sie als `offen` geführt, weil die Zuordnungszeile den Test nicht nannte. 3 sind **Abweichung**: das Verhalten ist im Rust-Port bewusst anders (kein Biss-Zwischenzustand, kein Replay-Memo) oder nur im Browser/unter Windows beobachtbar — dafür wurde kein Test gefälscht.
+
+### Gruppe dom / feature-regressions (Gaps 1-7)
+- **1** `crates/companion-app/src/image.rs:535::a_source_less_image_renders_no_src_hides_itself_and_keeps_the_alt` — ohne Quelle kein `src=`, `hidden`, kein Broken-Glyph-Zustand, `alt` fällt auf `title` zurück.
+- **2** `crates/companion-app/tests/ssr.rs:268::the_titlebar_is_the_first_shell_element_and_owns_every_window_control` — Titelleiste als erstes Shell-Element, Drag-Region, drei Window-Controls, drei `click`- und vier `mousedown`-Listener; die nativen Fensteraktionen bleiben Windows-Sache.
+- **3** Build-Hotkeys: `crates/companion-core/tests/build.rs::a_build_hotkey_needs_the_companion_item_table`; der read-only Poller bleibt Win32-Eigenschaft (`hold_keys.rs`), dokumentiert.
+- **4** `champs_ssr.rs:1072::every_new_ui_text_of_the_central_list_exists_in_the_four_languages` (+ `:1008` für die Tab-Schlüssel) — 119 Schlüssel je Sprache roh aus dem Katalog; **7** `champs_detail_ssr.rs:542::the_mayhem_champion_state_texts_speak_every_language`.
+- **5** Replay: `crates/companion-backend/src/inproc.rs::a_replay_before_the_listener_drops_the_start_state` + `::a_replay_after_the_listener_delivers_the_start_state_in_order`; die Shell-Reihenfolge selbst bleibt Playwright-Beobachtung.
+- **6** `tests/preview/next/champs-left.spec.js:985::a role selection repaints the radiogroup without rebuilding it` — die Radio-Knoten überleben die Auswahl (Expando-Marken), nur `aria-checked` und der Tab-Stopp wandern.
+
+### Gruppe jungle-tracker (Gaps 8-12)
+- **8/9** abgedeckt durch `overlay_cards.rs::the_tracker_controller_reproduces_the_js_golden` (Goldens `jungle/controller-hydration`, `jungle/controller-set-ok`).
+- **10** abgedeckt durch `the_tracker_settings_reproduce_the_js_golden` (Golden `jungle/settings-detect-ok-then-confirm`).
+- **11** `crates/companion-app/src/live/jungle_card.rs::an_inactive_tab_keeps_the_previous_body`; Abweichung: die Dioxus-Sektion existiert immer (`hidden`) und hat keinen Timer.
+- **12** neuer Panel-Test in `crates/companion-overlay/tests/panel_jungler.rs` (Anzeigemodell trennt waiting/stale/unavailable/tracking).
+
+### Gruppe Infrastruktur (Gaps 13-24) und Theme (55-60)
+- **13-15** neue `tests/preview/live-suite-fixture.spec.js` (Sammler behält alles, eine Erwartung verbraucht genau einen Treffer, 0/2 Treffer werden abgelehnt).
+- **16-24** neue `tests/preview/next-parity.spec.js` (Manifest-Zuordnung, gemischte Auswahl, verankerte Grep-Titel, Escaping, Präfix-/Suffix-Kollision, leere Liste, Pipes/Brackets, harmlose Titel).
+- **55-60** neues `crates/companion-app/tests/theme_tokens.rs` (Alias-Token, Theme-Overrides, 16 Terminal-Werte, WCAG AA für `--off`/`--muted` je Fläche und Theme, globaler reduced-motion-Block).
+- Beide Node-Suiten laufen in `npm test` (**23/23**, vorher 11). Die Theme-Tests: **6/6**.
+
+### Gruppe Overlay (Gaps 25-31)
+- **25** neue `crates/companion-app/tests/overlay_card_disclosure.rs` (Sprachwechsel behält Suchtreffer und Markup; Escape/Klick geben den Fokus zurück) — 2/2 grün.
+- **27** `crates/companion-backend/src/relic_tracker.rs::the_enabled_setter_answers_with_the_snapshot_it_publishes` (Antwort == veröffentlichtes Ereignis, Default aus).
+- **28** `panel_item_diff.rs` (Redraw bei gleichen Summen über Slot/Item/Anzahl/Kills/Reihenfolge/Sprache) ergänzt.
+- **29/30** `gate.rs`/`evidence_clock.rs` (Heilrelikte nur mit Timer-Hold, dieselbe Sitzung + Tracking + frische Evidenz + Vordergrund) ergänzt; Abweichung: `relicTracker_v1.enabled` schließt die Heilzahlen nicht — das Opt-in reist im Snapshot (`status: off`).
+- **31** `crates/companion-overlay/tests/panel_jungle_route.rs:645::the_minimap_publish_carries_the_markers_and_never_the_route` — der Publish trägt nur `{evidenceBinding, markers}`, auch nach der Routen-Antwort.
+
+### Gruppe Pet (Gaps 32-45)
+7 neue Tests im Testmodul von `crates/companion-app/src/pet.rs` (`pet::`-Suite **43/43**), 4 belegt durch bestehende Tests, 4 als Abweichung: kein Biss-Zwischenzustand mehr (32), Browser-Timing beim versteckten Dokument (32/38/45), sekundenlanges Halten bei Mausbewegung (37), Aufschieben der Messung im hidden Zustand (45).
+
+### Gruppe settings/shared/storage (Gaps 46-54)
+- **46** `overlay_cards.rs::every_id_the_registry_mounts_is_unique`.
+- **47/48** `overlay_ssr.rs` (jede Karte komplett übersetzt, kein Rohschlüssel) erweitert.
+- **49** `crates/companion-backend/tests/static_data.rs::map_locale_covers_every_regular_ui_language`.
+- **50** `crates/companion-core/tests/build.rs::owned_counts_counts_physical_duplicates`.
+- **51** `crates/companion-core/tests/assets_url.rs::a_60000_range_id_takes_the_base_champions_icon`.
+- **52/53** `static_data.rs::a_meta_load_without_a_predecessor_asks_three_documents_exactly_once` und `::a_meta_load_with_three_patches_asks_six_documents_and_never_the_third`; Abweichung: das JS-Memo (0 Anfragen im Backoff-Fenster) hat der Rust-Loader nicht.
+- **54** mit Ticket 77 erledigt: `state.rs::a_failed_boot_keeps_the_store_empty_usable_and_honest`.
+
+### Gruppe Ward (Gaps 61-67)
+7 neue Store-Tests in `crates/companion-core/tests/overlay_wards_panel.rs` (12/12 mit den bestehenden): unbrauchbare Ticks, zwei 2055-Stacks, verletzter Inventarvertrag, genau die acht Support-IDs, Sticky-Ausschluss, leeres Roster, atomarer Tick-Verwurf.
+
+### Mutationsproben
+Elf Mutationen, jede einmal rot gesehen und byte-gleich zurückgesetzt (`cmp`): 61 in_game-Gate, 62 nur der erste 2055-Stack, 63 Doppelslot-Prüfung, 64/65 Support-Liste still, 66 Order überlebt leeres Roster, 67 doppelter Key faltet, 51 60xxx-Normalisierung, 50 Duplikate überschreiben, 29 `Panel::Relics.hold_id()` auf „inhibitors", 46 Beschreibungs-ID kollidiert mit der Titel-ID. Ergebnis: **11/11 rot**, danach alle Ziele wieder grün (`overlay_wards_panel` 12/12, `assets_url` 8/8, `build` 7/7, `gate`/`overlay_cards` je 1/1).
+Für die übrigen neuen Tests steht die Sensitivität als benannte Mutation im jeweiligen Agentenbericht (kein eigener Lauf im Ein-Lauf-Budget); sie sind zentral durch `scripts/gates.sh rust` grün bestätigt.
+
+### Zuordnung
+Alle 65 `offen`-Zeilen in `docs/mapping/` verlieren ihr `offen` und nennen den Test, der das Verhalten prüft (oder die Abweichung mit Begründung). `docs/APP_TESTS.md` ist aus den Fragmenten neu erzeugt; `node scripts/mapping-check.mjs` bleibt grün.
+
+### Grenzen eingehalten
+Kein Produktverhalten geändert (die einzigen Produktdatei-Änderungen sind `#[cfg(test)]`-Module), keine bestehenden Assertions abgeschwächt, keine Goldens/Baselines angefasst.

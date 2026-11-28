@@ -358,7 +358,11 @@ fn a_60000_range_id_takes_the_base_champions_icon() {
     .expect("the answer parses");
     let assets = Assets::from_catalogs(None, Some(meta));
     let icon = assets.champ_icon_url(60015);
-    assert_eq!(assets.champ_icon_url(15), icon, "both ids take the same row");
+    assert_eq!(
+        assets.champ_icon_url(15),
+        icon,
+        "both ids take the same row"
+    );
     assert_eq!(
         icon.as_deref(),
         Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Sivir.png")

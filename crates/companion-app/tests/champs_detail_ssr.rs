@@ -577,7 +577,8 @@ fn the_mayhem_champion_state_texts_speak_every_language() {
             },
             lang,
         );
-        let loading_text = replace_tokens(&t("mayhem.champ.loading", lang), &[("champion", "Ahri")]);
+        let loading_text =
+            replace_tokens(&t("mayhem.champ.loading", lang), &[("champion", "Ahri")]);
         assert!(
             loading.contains(&html_escaped(&loading_text)),
             "{lang:?}: the loading card names the champion ({loading_text})"

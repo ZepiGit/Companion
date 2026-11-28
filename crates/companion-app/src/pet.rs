@@ -3239,7 +3239,10 @@ mod tests {
     #[test]
     fn a_broken_record_is_read_only_and_never_rewritten() {
         let broken = pet::Bond::read(Some("{broken"));
-        assert!(!broken.writable, "a record that does not parse is read-only");
+        assert!(
+            !broken.writable,
+            "a record that does not parse is read-only"
+        );
         assert_eq!((broken.meals, broken.first_touch), (0, false));
         let script = hook_script(broken.meals, broken.first_touch, broken.writable);
         assert!(
@@ -3289,7 +3292,8 @@ mod tests {
             .nth(1)
             .expect("the machine saves");
         assert!(
-            save.find("if (!bondWritable) return false;").expect("the guard")
+            save.find("if (!bondWritable) return false;")
+                .expect("the guard")
                 < save.find("store.persist(KEY, text)").expect("the write"),
             "the read-only seed stops the write before it starts: {save}"
         );
@@ -3441,7 +3445,8 @@ mod tests {
             .find("// The page cannot enter")
             .expect("the invite follows the regrowth")];
         assert!(
-            regrow.find("if (settings().e5 === false || food.length >= 2) return;")
+            regrow
+                .find("if (settings().e5 === false || food.length >= 2) return;")
                 .expect("greens off returns early")
                 < regrow.find("food.push(").expect("the new tuft"),
             "greens off returns the same tuft, no second one: {regrow}"

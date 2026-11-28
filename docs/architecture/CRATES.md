@@ -13,12 +13,12 @@ flowchart TB
     OV["companion-overlay — egui process: panels, move mode, gate clock"]
     WIN["companion-win — Win32 windows, click-through"]
     APP --> IPC
+    APP --> BE
     OV --> IPC
     IPC --> BE
     BE --> CORE
     APP --> CORE
     OV --> CORE
-    BE --> WIN
     APP --> WIN
 ```
 
@@ -56,7 +56,9 @@ pointer/caret logic the markup cannot express. `desktop/` holds the Windows shel
 `backend_web.rs` the mock that lets the same crate build as wasm for the preview suite.
 
 It builds from its own workspace (`crates/companion-app/Cargo.toml`, own `Cargo.lock`) because
-its web and desktop dependencies are target-scoped and its assets are compiled in. It must not
+its web and desktop dependencies are target-scoped and its assets are compiled in:
+`companion-backend` is a `cfg(not(target_arch = "wasm32"))` dependency (the wasm build talks to the
+preview mock instead) and `companion-win` a `cfg(windows)` one. It must not
 duplicate model logic: if a rule belongs to the product, it lives in `companion-core`.
 
 ## companion-overlay
@@ -78,8 +80,9 @@ fails until they do.
 
 ## companion-win
 
-The Win32 layer: window creation helpers, the click-through region, foreground detection.
-It has no dependencies on the other crates, so it stays testable and swappable.
+The Win32 layer: window creation helpers, the click-through region, foreground detection. Only
+`companion-app` depends on it (`desktop/host.rs`); the backend reaches Win32 only through its own
+`cfg(windows)` code, and the crate itself has no dependency block of its own.
 
 ## Build outputs
 

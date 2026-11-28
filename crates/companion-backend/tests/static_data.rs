@@ -1778,10 +1778,7 @@ async fn a_meta_load_without_a_predecessor_asks_three_documents_exactly_once() {
     );
     for name in ["championFull.json", "runesReforged.json", "summoner.json"] {
         assert_eq!(
-            documents
-                .iter()
-                .filter(|url| url.ends_with(name))
-                .count(),
+            documents.iter().filter(|url| url.ends_with(name)).count(),
             1,
             "{name} is asked once: {documents:?}"
         );
@@ -1808,7 +1805,9 @@ async fn a_meta_load_with_three_patches_asks_six_documents_and_never_the_third()
             files.insert(url, body);
         }
         files.insert(
-            format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{LOCALE}/summoner.json"),
+            format!(
+                "https://ddragon.leagueoflegends.com/cdn/{version}/data/{LOCALE}/summoner.json"
+            ),
             Err(404),
         );
     }
@@ -1831,7 +1830,9 @@ async fn a_meta_load_with_three_patches_asks_six_documents_and_never_the_third()
         "three documents for the newest and three for the predecessor: {documents:?}"
     );
     assert!(
-        !documents.iter().any(|url| url.contains(&format!("/{THIRD}/"))),
+        !documents
+            .iter()
+            .any(|url| url.contains(&format!("/{THIRD}/"))),
         "the second predecessor is refused right away: {documents:?}"
     );
     for version in [VERSION, PREVIOUS] {

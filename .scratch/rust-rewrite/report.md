@@ -22,15 +22,15 @@ Modul für Modul nach `crates/`; D-71 nennt den Ausgangsstand mit 48 787 Zeilen 
 
 | Crate | src-Zeilen | Test-Zeilen | `#[test]`/`#[tokio::test]` |
 |---|---|---|---|
-| companion-core | 54 727 | 21 770 | 583 |
-| companion-backend | 54 819 | 3 960 | 762 |
-| companion-app | 50 088 | 9 225 | 623 |
-| companion-overlay | 17 048 | 30 874 | 869 |
+| companion-core | 54 727 | 22 122 | 594 |
+| companion-backend | 54 951 | 4 099 | 768 |
+| companion-app | 50 557 | 10 985 | 640 |
+| companion-overlay | 17 048 | 31 167 | 874 |
 | companion-ipc | 4 984 | 3 756 | 112 |
 | companion-win | 916 | 0 | 18 |
-| **Summe** | **182 582** | **69 585** | **2 967** |
+| **Summe** | **183 183** | **75 885** | **3 006** |
 
-Befehle: `for c in core backend app overlay ipc win; do find crates/companion-$c/src -name '*.rs' | xargs wc -l | tail -1; done` ·
+Befehle: `for c in core backend app overlay ipc win; do find crates/companion-$c/src -name '*.rs' | xargs wc -l | tail -1; find crates/companion-$c/tests -name '*.rs' | xargs wc -l | tail -1; done` ·
 `grep -rn '#\[test\]\|#\[tokio::test\]' crates/companion-<c>/{src,tests} | wc -l`.
 
 Goldens: **50** Dateien in `crates/companion-core/tests/golden` (`ls | wc -l`), **116** Panel-
@@ -38,7 +38,7 @@ Snapshots in `crates/companion-overlay/tests/snapshots` (`find … -name '*.png'
 
 Test-Suiten über die Goldens hinaus: **407** Playwright-Fälle der Familie `app`
 (`npm run test:next`, `gates.sh next`), **4** Standalone-Fälle (`npm run test:standalone`,
-30,9 s), **23** Node-Verträge (`npm test`), **459** App-Lib-Tests
+30,9 s), **23** Node-Verträge (`npm test`), **6** Theme-Token-Tests, **459** App-Lib-Tests
 (`cd crates/companion-app && cargo test --lib`).
 
 Dependencies: **387** eindeutige Crates im Wurzel-Workspace
@@ -56,7 +56,7 @@ hier nur der Nachher-Wert.
 | supply | `scripts/gates.sh supply` | Exit 0 — `cargo deny check` + `cargo audit` beider Lockfiles |
 | verify | `npm run verify` | Exit 0 — 405 App-Fälle (56 min) + 4 Standalone (30,9 s) |
 | Cutover | `node scripts/cutover-check.mjs` | grün: kein `src-tauri`, kein `tauri` in `Cargo.toml`, Assets da, Binärname `lol-companion` |
-| Zuordnung | `node scripts/mapping-check.mjs` | 680/680 Zeilen; was keinen Test hat, steht in Ticket 78 |
+| Zuordnung | `node scripts/mapping-check.mjs` | 0/0 — nach dem Cutover prüft das Skript nichts mehr gegen `ui/tests/`; die 680 Zeilen sind der eingefrorene Eintrag, ihre Belege stehen in `docs/mapping/` |
 | Design | `node .design-sync/build.mjs` | Exit 0, `validate: clean` |
 
 CI (`verify.yml`): `linux-core`, `windows`, `native-smoke`, `supply-chain`. Der Windows-Job fährt
@@ -71,7 +71,7 @@ ist der offene Punkt unten.
 - Feature `test-util` in `companion-backend` entfernt — die Helfer `initialize_in_memory` und
   `test_connection` werden ausschließlich aus den eigenen `#[cfg(test)]`-Modulen benutzt; die drei
   `cfg(any(test, feature = "test-util"))` sind jetzt `cfg(test)`.
-- Fünf Begründungstexte in `tests/preview/interaction-manifest.js` zeigten auf gelöschte Specs
+- Sechs Begründungstexte in `tests/preview/interaction-manifest.js` zeigten auf gelöschte Specs
   (`ui/tests/*.test.mjs`, `minimap-timers.spec.js`, `jungle-route.spec.js`, `overlay-w2.spec.js`);
   sie nennen jetzt die Tests, die es gibt (`overlay_cards.rs`, `overlay_wards_panel.rs`,
   `panel_wards.rs`, `panel_timers.rs`, `panel_jungle_route.rs`, `panel_jungler.rs`, `gate.rs`,

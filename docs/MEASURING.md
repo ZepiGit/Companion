@@ -45,20 +45,35 @@ kein Log vorliegt, gilt (a) als Zahl und (b) wird als „nicht gemessen" gemelde
 60 s im Dashboard, ohne Spiel, ohne Client:
 
 ```powershell
-$names = @("lol-companion","companion-overlay","msedgewebview2")
-function Sample-Tree([string[]]$names) {
-  $procs = Get-Process -Name $names -ErrorAction SilentlyContinue
-  $cpu = ($procs | Measure-Object CPU -Sum).Sum
-  $ws  = ($procs | Measure-Object WorkingSet64 -Sum).Sum
-  $priv = ($procs | ForEach-Object { $_.PrivateMemorySize64 } | Measure-Object -Sum).Sum
-  [pscustomobject]@{ CpuSeconds = [math]::Round($cpu,2); WorkingSetMB = [math]::Round($ws/1MB,1); PrivateMB = [math]::Round($priv/1MB,1); Count = $procs.Count }
+# Only this run counts: the app's PID and its descendants. A stale Companion
+# from an earlier start would otherwise inflate every number.
+$root = (Get-Process lol-companion -ErrorAction Stop |
+         Sort-Object StartTime -Descending | Select-Object -First 1).Id
+function Tree-Ids([int]$rootId) {
+  $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId
+  $ids = @($rootId); $frontier = @($rootId)
+  while ($frontier.Count -gt 0) {
+    $frontier = @($all | Where-Object { $frontier -contains $_.ParentProcessId } |
+                  ForEach-Object { $_.ProcessId } | Where-Object { $ids -notcontains $_ })
+    $ids += $frontier
+  }
+  $ids
 }
-$a = Sample-Tree $names
+function Sample-Tree {
+  $procs = Get-Process -Id (Tree-Ids $root) -ErrorAction SilentlyContinue
+  $cpu = ($procs | Measure-Object CPU -Sum).Sum
+  $priv = ($procs | ForEach-Object { $_.PrivateMemorySize64 } | Measure-Object -Sum).Sum
+  [pscustomobject]@{ CpuSeconds = [math]::Round($cpu,2); PrivateMB = [math]::Round($priv/1MB,1); Count = $procs.Count }
+}
+$a = Sample-Tree
 Start-Sleep -Seconds 60
-$b = Sample-Tree $names
+$b = Sample-Tree
 "CPU pro Sekunde: {0:N2} ms" -f ((($b.CpuSeconds - $a.CpuSeconds) / 60) * 1000)
 "Private Bytes:   {0:N1} MB (Delta {1:N1} MB)" -f $b.PrivateMB, ($b.PrivateMB - $a.PrivateMB)
 ```
+
+`companion-overlay.exe` ist ein Kind des Hauptprozesses (die App startet es), die
+`msedgewebview2`-Prozesse ebenso — die PID-Kette erfasst beide, ohne fremde Instanzen.
 
 `Get-Process ... CPU` ist die **Summe über alle Threads seit Prozessstart** — deshalb die Differenz
 über 60 s, nie der Absolutwert. Die Zahl im Bericht ist `ms CPU pro Sekunde`, wie in den alten

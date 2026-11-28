@@ -981,3 +981,24 @@ test("a language switch retranslates the column and keeps the data", async ({ pa
   await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveAttribute("placeholder", "Champion suchen…");
 });
+
+test("a role selection repaints the radiogroup without rebuilding it", async ({ page }) => {
+  await openChamps(page);
+  const row = page.locator("#tier-role-row");
+  await expect(row.locator('[role="radio"]')).toHaveCount(6);
+  // Tag the group and every radio: a row that is built again loses the marks,
+  // a repaint keeps them and only moves aria-checked and the tab stop.
+  await row.evaluate((node) => {
+    node.__keptThroughSelection = true;
+    for (const radio of node.querySelectorAll('[role="radio"]')) radio.__keptThroughSelection = true;
+  });
+  await row.locator('[data-value="MID"]').click();
+  await expect(row.locator('[data-value="MID"]')).toHaveAttribute("aria-checked", "true");
+  await expect(row.locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
+  const kept = await row.evaluate((node) => ({
+    group: node.__keptThroughSelection === true,
+    radios: [...node.querySelectorAll('[role="radio"]')].map((radio) => radio.__keptThroughSelection === true),
+  }));
+  expect(kept.group, "the group node survives the selection").toBe(true);
+  expect(kept.radios, "every radio node survives the selection").toEqual([true, true, true, true, true, true]);
+});

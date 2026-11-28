@@ -1341,5 +1341,9 @@ fn a_tracker_that_has_not_answered_yet_paints_no_card_and_asks_once() {
     assert_eq!(rig.host.count(), 1, "the first frame asked once");
     rig.advance(1_000.0);
     assert!(!rig.painted(TITLE), "a second of waiting builds no card");
-    assert_eq!(rig.host.count(), 1, "the pending answer is not asked for again");
+    assert_eq!(
+        rig.host.count(),
+        1,
+        "the pending answer is not asked for again"
+    );
 }

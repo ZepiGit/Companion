@@ -1055,3 +1055,154 @@ fn every_text_key_of_the_champs_tab_exists_in_the_four_languages() {
         }
     }
 }
+
+/// The embedded translation catalog as shipped: the per-language check reads
+/// the raw entries, because the lookup falls back to English.
+fn translation_catalog() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../companion-core/assets/i18n.json"))
+        .expect("the embedded catalog parses")
+}
+
+/// feature-regressions.test.mjs "Neue UI-Texte sind in allen regulaeren
+/// Sprachen vorhanden": the central list of the case — the window chrome,
+/// the profile, the live tab, the builds, the trends, the modes and the
+/// settings surfaces — has a text of its own in all four regular languages,
+/// and no `focus` key survives the old focus-mode rework.
+#[test]
+fn every_new_ui_text_of_the_central_list_exists_in_the_four_languages() {
+    let catalog = translation_catalog();
+    for key in [
+        "window.minimize",
+        "window.maximize",
+        "window.restore",
+        "window.close",
+        "profile.tabs.label",
+        "profile.tabs.overview",
+        "profile.tabs.pool",
+        "profile.tabs.lp",
+        "profile.side.statsTitle",
+        "profile.side.statsLoading",
+        "profile.side.lpTitle",
+        "profile.lp.viewFull",
+        "profile.lp.empty",
+        "profile.lp.current",
+        "live.variants",
+        "build.profile.ap",
+        "build.profile.ad",
+        "build.profile.crit",
+        "build.profile.attackspeed",
+        "build.profile.tank",
+        "build.profile.sustain",
+        "build.profile.pen",
+        "build.profile.haste",
+        "build.fallbackAram",
+        "live.bestAugments",
+        "live.compTitle",
+        "comp.noAp",
+        "comp.noAd",
+        "comp.noFrontline",
+        "builds.probuildsTitle",
+        "builds.proImport",
+        "builds.proEmpty",
+        "profile.side.queues",
+        "profile.side.recentN",
+        "profile.side.champPerf",
+        "profile.side.playedWith",
+        "profile.showMore",
+        "profile.showLess",
+        "rec.probuildsExpand",
+        "rec.probuildsCollapse",
+        "profile.pool.empty",
+        "profile.dpm",
+        "profile.gpm",
+        "profile.csmin",
+        "badge.mvp",
+        "badge.csMaster",
+        "badge.goodDamage",
+        "badge.cashMoney",
+        "settings.subtab.overlay",
+        "settings.subtab.appear",
+        "settings.subtab.app",
+        "settings.preflight",
+        "settings.loadscreenHint",
+        "settings.hotkeys.heading",
+        "settings.hotkeys.hint",
+        "settings.hotkeys.previous",
+        "settings.hotkeys.next",
+        "settings.hotkeys.unassigned",
+        "settings.hotkeys.saved",
+        "settings.hotkeys.conflict",
+        "settings.hotkeys.noTarget",
+        "settings.hotkeys.targetChanged",
+        "champions.detailNav",
+        "champions.view.overview",
+        "champions.view.build",
+        "champions.view.runes",
+        "champions.view.matchups",
+        "champions.view.trends",
+        "trends.winRate",
+        "trends.pickRate",
+        "trends.banRate",
+        "trends.byGameLength",
+        "trends.championAverage",
+        "trends.patch",
+        "trends.autoContext",
+        "trends.loading",
+        "trends.failed",
+        "trends.invalid",
+        "trends.retry",
+        "trends.empty",
+        "trends.notRanked",
+        "trends.rankImproved",
+        "trends.rankDeclined",
+        "trends.rankUnchanged",
+        "profile.perf.title",
+        "mode.rift",
+        "mode.riftShort",
+        "mode.alt",
+        "mode.aram",
+        "mode.mayhem",
+        "mode.arena",
+        "mode.classic",
+        "mode.classicComingSoon",
+        "patch.label",
+        "banner.phase.ChampSelect",
+        "settings.overlay.modules",
+        "settings.overlay.diagram.chain",
+        "settings.overlay.diagram.example",
+        "settings.gameConfig",
+        "profile.recent.title",
+        "profile.recent.open",
+        "profile.recent.cached",
+        "profile.recent.noSnapshot",
+        "profile.recent.forget",
+        "profile.recent.forgetNamed",
+        "profile.cache.offline",
+        "profile.cache.updated",
+        "profile.cache.unknownAge",
+        "tiers.loading",
+        "tiers.failed",
+        "tiers.roleUnavailable",
+        "mayhem.status.loading",
+        "mayhem.status.ready",
+        "mayhem.status.partial",
+        "mayhem.status.error",
+        "mayhem.description",
+        "mayhem.topChampions",
+        "mayhem.closeDetails",
+        "rec.itemTierGroup",
+    ] {
+        for lang in ["en", "de", "es", "ko"] {
+            let text = catalog[key][lang].as_str().unwrap_or_default().trim();
+            assert!(!text.is_empty(), "{key}:{lang} has no text of its own");
+        }
+    }
+    let focused: Vec<&str> = catalog
+        .as_object()
+        .expect("the catalog holds entries")
+        .keys()
+        .map(String::as_str)
+        .filter(|key| key.to_lowercase().contains("focus"))
+        .collect();
+    assert!(focused.is_empty(), "focus keys survive: {focused:?}");
+}

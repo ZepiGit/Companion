@@ -345,10 +345,7 @@ fn the_titlebar_is_the_first_shell_element_and_owns_every_window_control() {
         })
         .collect();
     assert_eq!(
-        names
-            .iter()
-            .filter(|name| name.as_str() == "click")
-            .count(),
+        names.iter().filter(|name| name.as_str() == "click").count(),
         3,
         "every window control has its click: {names:?}"
     );

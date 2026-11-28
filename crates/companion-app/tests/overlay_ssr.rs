@@ -1294,3 +1294,641 @@ fn the_populated_preview_renders_the_dom_of_the_old_page() {
         preview_page(id);
     }
 }
+
+// ---- W2 and preview texts, in every language ------------------------------------------------
+
+/// The embedded translation catalog as shipped: the per-language tests read
+/// `assets/i18n.json` directly, because the lookup falls back to English and
+/// would hide a language that has no text of its own.
+fn catalog() -> Value {
+    serde_json::from_str(include_str!("../../companion-core/assets/i18n.json"))
+        .expect("the embedded catalog parses")
+}
+
+/// One translation of the catalog, trimmed; empty when the key or the language
+/// has none.
+fn translated(catalog: &Value, key: &str, lang: &str) -> String {
+    catalog[key][lang]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// `overlay-w2-contracts.test.mjs` "every W2 i18n key exists in en/de/es/ko and
+/// reason codes never leak raw": the wards, item-diff and relic texts of the
+/// overlay windows and the card keys of the settings page have a text in all
+/// four languages, and a relic reason translates its code instead of echoing
+/// it.
+#[test]
+fn every_w2_key_exists_in_the_four_languages() {
+    use companion_core::i18n::{has_key, t, Lang};
+
+    let catalog = catalog();
+    for key in [
+        "overlay.panel.wards",
+        "overlay.panel.inhibitors",
+        "overlay.panel.aramHeal",
+        "overlay.inhibitors.limitations",
+        "overlay.wards.hint",
+        "overlay.wards.limitations",
+        "overlay.wards.unknown",
+        "overlay.wards.untrackable",
+        "overlay.wards.used",
+        "overlay.itemdiff.ally",
+        "overlay.itemdiff.difference",
+        "overlay.itemdiff.emptySlot",
+        "overlay.itemdiff.enemy",
+        "overlay.itemdiff.incomplete",
+        "overlay.itemdiff.kills",
+        "overlay.itemdiff.missingData",
+        "overlay.itemdiff.trinket",
+        "overlay.itemdiff.unknown",
+        "overlay.itemdiff.value",
+        "overlay.augments.pickRate",
+        "relic.enable",
+        "relic.enableHint",
+        "relic.assumption",
+        "relic.holdHint",
+        "relic.calibrate",
+        "relic.status.off",
+        "relic.status.waiting",
+        "relic.status.needs_calibration",
+        "relic.status.tracking",
+        "relic.status.unavailable",
+        "relic.reason.calibrationRead",
+        "relic.reason.capture",
+        "relic.reason.clock",
+        "relic.reason.context",
+        "relic.reason.foreground",
+        "relic.reason.geometry",
+        "relic.reason.live",
+        "relic.reason.master",
+        "relic.reason.platform",
+        "relic.reason.stale",
+        "relic.reason.unknown",
+        "settings.overlay.cards.augmentsDescription",
+        "settings.overlay.cards.busy",
+        "settings.overlay.cards.customize",
+        "settings.overlay.cards.disabled",
+        "settings.overlay.cards.enabled",
+        "settings.overlay.cards.failed",
+        "settings.overlay.cards.inhibitorsDescription",
+        "settings.overlay.cards.inhibitorsIllustration",
+        "settings.overlay.cards.itemdiffDescription",
+        "settings.overlay.cards.itemsDescription",
+        "settings.overlay.cards.junglerDescription",
+        "settings.overlay.cards.junglerIllustration",
+        "settings.overlay.cards.loadscreenDescription",
+        "settings.overlay.cards.relicDescription",
+        "settings.overlay.cards.relicIllustration",
+        "settings.overlay.cards.skillsDescription",
+        "settings.overlay.cards.timersDescription",
+        "settings.overlay.cards.unknown",
+        "settings.overlay.cards.wardsDescription",
+        "settings.overlay.cards.wardsIllustration",
+        "overlay.timer.lane.top",
+        "overlay.timer.lane.mid",
+        "overlay.timer.lane.bot",
+        "minimap.help",
+    ] {
+        for lang in ["en", "de", "es", "ko"] {
+            assert!(
+                !translated(&catalog, key, lang).is_empty(),
+                "{key}:{lang} has no text of its own"
+            );
+        }
+        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
+            assert_ne!(t(key, lang), key, "{key} is missing for {lang:?}");
+            if let Some(code) = key.strip_prefix("relic.reason.") {
+                assert_ne!(
+                    t(key, lang),
+                    code,
+                    "{lang:?} echoes the raw reason code {code}"
+                );
+            }
+        }
+    }
+
+    // The one rate label of the augments panel, in the words of the old dict,
+    // and the unrated badge every other view still reads.
+    assert_eq!(
+        ["en", "de", "es", "ko"].map(|lang| translated(
+            &catalog,
+            "overlay.augments.pickRate",
+            lang
+        )),
+        ["Pick Rate", "Pickrate", "Selección", "선택률"].map(str::to_owned)
+    );
+    assert!(
+        has_key("overlay.augments.badgeUnrated"),
+        "the unrated badge label stays for the other views"
+    );
+    // Only jungle camps can be started by hand, in both wordings of the page.
+    assert!(translated(&catalog, "minimap.help", "en")
+        .contains("Only jungle camps can be started manually"));
+    assert!(translated(&catalog, "minimap.help", "de")
+        .contains("Nur Jungle-Camps lassen sich manuell starten"));
+    for lang in ["en", "de", "es", "ko"] {
+        let help = translated(&catalog, "minimap.help", lang);
+        assert!(
+            !help.contains("click Start or their marker"),
+            "{lang} still points at the removed relic Start button"
+        );
+        assert!(
+            !help.contains("mit Start oder"),
+            "{lang} still points at the removed relic Start button"
+        );
+    }
+}
+
+/// `settings-previews.test.mjs` "the shared preview grammar keys exist in
+/// en/de/es/ko": every key of the preview grammar — the section, the anchors,
+/// the legend columns and the sample tags — has a text in all four languages.
+#[test]
+fn every_preview_grammar_key_exists_in_the_four_languages() {
+    use companion_core::i18n::{t, Lang};
+
+    let catalog = catalog();
+    for key in [
+        "settings.preview",
+        "settings.preview.anchor.aramHeal",
+        "settings.preview.anchor.augments",
+        "settings.preview.anchor.fullscreen",
+        "settings.preview.anchor.inhibitors",
+        "settings.preview.anchor.itemdiff",
+        "settings.preview.anchor.items",
+        "settings.preview.anchor.jungleRoute",
+        "settings.preview.anchor.jungler",
+        "settings.preview.anchor.loadscreen",
+        "settings.preview.anchor.skills",
+        "settings.preview.anchor.timers",
+        "settings.preview.anchor.wards",
+        "settings.preview.augments",
+        "settings.preview.illustrative",
+        "settings.preview.itemdiff",
+        "settings.preview.items",
+        "settings.preview.jungleRoute",
+        "settings.preview.legend.alsoHere",
+        "settings.preview.legend.decreases",
+        "settings.preview.legend.difference",
+        "settings.preview.legend.enemy",
+        "settings.preview.legend.estimate",
+        "settings.preview.legend.game",
+        "settings.preview.legend.location",
+        "settings.preview.legend.mayHide",
+        "settings.preview.legend.next",
+        "settings.preview.legend.ownWindow",
+        "settings.preview.legend.progress",
+        "settings.preview.legend.relic",
+        "settings.preview.legend.start",
+        "settings.preview.legend.tier",
+        "settings.preview.loading",
+        "settings.preview.next",
+        "settings.preview.sampleTag",
+        "settings.preview.skills",
+        "settings.preview.timers",
+        "settings.previewHide",
+        "settings.previewSample",
+    ] {
+        for lang in ["en", "de", "es", "ko"] {
+            assert!(
+                !translated(&catalog, key, lang).is_empty(),
+                "{key}:{lang} has no text of its own"
+            );
+        }
+        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
+            assert_ne!(t(key, lang), key, "{key} is missing for {lang:?}");
+        }
+    }
+
+    // The legend column is x 14..80 at font size 10, which fits eleven Latin
+    // characters; every language the column draws has to stay inside it.
+    for key in [
+        "settings.preview.legend.alsoHere",
+        "settings.preview.legend.decreases",
+        "settings.preview.legend.difference",
+        "settings.preview.legend.enemy",
+        "settings.preview.legend.estimate",
+        "settings.preview.legend.game",
+        "settings.preview.legend.location",
+        "settings.preview.legend.mayHide",
+        "settings.preview.legend.next",
+        "settings.preview.legend.ownWindow",
+        "settings.preview.legend.progress",
+        "settings.preview.legend.relic",
+        "settings.preview.legend.start",
+        "settings.preview.legend.tier",
+    ] {
+        for lang in ["en", "de", "es"] {
+            let label = translated(&catalog, key, lang);
+            assert!(
+                label.chars().count() <= 11,
+                "{key}:{lang} overflows the legend column: {label}"
+            );
+        }
+    }
+}
+
+/// `settings-previews.test.mjs` "all card keys exist in en/de/es/ko and no
+/// language shows raw keys after I18N.apply and refresh": the language is a
+/// signal, so a switch repaints the texts in place — the thirteen cards are
+/// not built again (not one listener of the page is recreated), the German
+/// texts are the German golden and no element shows its raw key.
+#[test]
+fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use companion_core::i18n::{has_key, t, Lang};
+    use dioxus::dioxus_core::Mutation;
+
+    // The card family of the old page, exactly: the twenty keys of the cards
+    // and nothing else, each with its own text in all four languages.
+    let catalog = catalog();
+    let mut card_keys: Vec<&str> = catalog
+        .as_object()
+        .expect("the catalog holds entries")
+        .keys()
+        .map(String::as_str)
+        .filter(|key| key.starts_with("settings.overlay.cards."))
+        .map(|key| key.trim_start_matches("settings.overlay.cards."))
+        .collect();
+    card_keys.sort_unstable();
+    assert_eq!(
+        card_keys,
+        [
+            "augmentsDescription",
+            "busy",
+            "customize",
+            "disabled",
+            "enabled",
+            "failed",
+            "inhibitorsDescription",
+            "inhibitorsIllustration",
+            "itemdiffDescription",
+            "itemsDescription",
+            "junglerDescription",
+            "junglerIllustration",
+            "loadscreenDescription",
+            "relicDescription",
+            "relicIllustration",
+            "skillsDescription",
+            "timersDescription",
+            "unknown",
+            "wardsDescription",
+            "wardsIllustration",
+        ]
+    );
+    for name in &card_keys {
+        let key = format!("settings.overlay.cards.{name}");
+        for lang in ["en", "de", "es", "ko"] {
+            assert!(
+                !translated(&catalog, &key, lang).is_empty(),
+                "{key}:{lang} has no text of its own"
+            );
+        }
+    }
+
+    // The dynamic error, status and tooltip texts the mount does not show at
+    // once: the English fallback does not count as a translation.
+    const FEATURE_PREFIXES: [&str; 10] = [
+        "settings.overlay.",
+        "settings.windowMode.",
+        "overlay.itemdiff.",
+        "overlay.wards.",
+        "overlay.inhibitors.",
+        "overlay.panel.",
+        "overlay.timer.lane.",
+        "relic.",
+        "jungleRoute.",
+        "fullscreen.",
+    ];
+    let mut feature_keys: Vec<&str> = catalog
+        .as_object()
+        .expect("the catalog holds entries")
+        .keys()
+        .map(String::as_str)
+        .filter(|key| {
+            FEATURE_PREFIXES
+                .iter()
+                .any(|prefix| key.starts_with(prefix))
+        })
+        .collect();
+    feature_keys.push("overlay.augments.pickRate");
+    feature_keys.push("minimap.help");
+    assert!(
+        feature_keys.len() >= 100,
+        "the feature surface of the page, found {}",
+        feature_keys.len()
+    );
+    for key in feature_keys {
+        for lang in ["en", "de", "es", "ko"] {
+            assert!(
+                !translated(&catalog, key, lang).is_empty(),
+                "{key}:{lang} has no text of its own"
+            );
+        }
+    }
+
+    // The route and fullscreen texts are exactly these nineteen keys, and the
+    // placeholders survive in every language.
+    let mut w3: Vec<&str> = catalog
+        .as_object()
+        .expect("the catalog holds entries")
+        .keys()
+        .map(String::as_str)
+        .filter(|key| key.starts_with("jungleRoute.") || key.starts_with("fullscreen."))
+        .collect();
+    w3.sort_unstable();
+    assert_eq!(
+        w3,
+        [
+            "fullscreen.already",
+            "fullscreen.applied",
+            "fullscreen.busy",
+            "fullscreen.configFound",
+            "fullscreen.configMissing",
+            "fullscreen.description",
+            "fullscreen.failed",
+            "fullscreen.limit",
+            "fullscreen.preview",
+            "fullscreen.restart",
+            "fullscreen.restoreConfirm",
+            "fullscreen.restored",
+            "jungleRoute.description",
+            "jungleRoute.expected",
+            "jungleRoute.fetched",
+            "jungleRoute.geometryMissing",
+            "jungleRoute.source",
+            "jungleRoute.static",
+            "jungleRoute.title",
+        ]
+    );
+    for (key, token) in [
+        ("jungleRoute.fetched", "{time}"),
+        ("fullscreen.configFound", "{mode}"),
+        ("fullscreen.failed", "{error}"),
+    ] {
+        for lang in ["en", "de", "es", "ko"] {
+            assert!(
+                translated(&catalog, key, lang).contains(token),
+                "{key}:{lang} keeps {token}"
+            );
+        }
+    }
+
+    /// One rendered settings page that can switch its language after the
+    /// render, with every listener it has created so far: a rebuilt element
+    /// creates its listeners again, a repainted one does not.
+    struct Repainting {
+        dom: VirtualDom,
+        created: Vec<String>,
+    }
+
+    impl Repainting {
+        fn new<F: Fn() -> Element + Clone + 'static>(component: F) -> Self {
+            let mut dom = VirtualDom::new_with_props(move |_| component(), ());
+            let created = listeners(dom.rebuild_to_vec().edits);
+            Self { dom, created }
+        }
+
+        fn html(&self) -> String {
+            dioxus_ssr::render(&self.dom)
+        }
+
+        fn update(&mut self, change: impl FnOnce()) {
+            self.dom.in_runtime(change);
+            let edits = self.dom.render_immediate_to_vec().edits;
+            self.created.extend(listeners(edits));
+        }
+    }
+
+    fn listeners(edits: Vec<Mutation>) -> Vec<String> {
+        edits
+            .into_iter()
+            .filter_map(|edit| match edit {
+                Mutation::NewEventListener { name, .. } => Some(name),
+                _ => None,
+            })
+            .collect()
+    }
+
+    let slot: Rc<RefCell<Option<AppState>>> = Rc::default();
+    let mut page = Repainting::new({
+        let slot = slot.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            {
+                let mut prefs = state.prefs();
+                prefs.set(PrefStore::with_snapshot("main", vec![("uiLang_v1", "en")]));
+            }
+            use_context_provider(|| state.clone());
+            provide_diagnostic_log();
+            use_context_provider(SettingsSignals::new);
+            let host = AppHost::new(state.clone(), use_context::<DiagLog>());
+            use_hook({
+                let state = state.clone();
+                let host = host.clone();
+                move || bound(&state, &host)
+            });
+            slot.borrow_mut().replace(state);
+            rsx! { OverlayPanel { hidden: Vec::new() } }
+        }
+    });
+
+    let english_html = page.html();
+    let english = card_texts(&english_html);
+    let expected: Vec<String> = golden("texts/bound/en")
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|text| text.as_str().expect("a text").to_owned())
+        .collect();
+    assert_eq!(english, expected, "the page starts in English");
+    assert!(
+        page.created.iter().any(|name| name.as_str() == "click"),
+        "the cards are wired before the switch"
+    );
+    let created = page.created.len();
+
+    page.update(|| {
+        let slot = slot.borrow();
+        let state = slot.as_ref().expect("the page rendered once");
+        let mut prefs = state.prefs();
+        let _ = prefs.write().set_item("uiLang_v1", "de");
+    });
+    assert_eq!(
+        page.created.len(),
+        created,
+        "the switch rebuilds no element, so it creates no listener: {:?}",
+        &page.created[created..]
+    );
+
+    let german_html = page.html();
+    let german = card_texts(&german_html);
+    assert_eq!(
+        german.len(),
+        english.len(),
+        "the switch adds or drops no card"
+    );
+    // Every render computes its texts from the page's language: all thirteen
+    // cards repaint their customize button in German.
+    let customize = t("settings.overlay.cards.customize", Lang::De);
+    assert_eq!(
+        german_html
+            .matches(&format!(">{customize}</button>"))
+            .count(),
+        CARDS.len(),
+        "every card repaints its German label, found {} English ones",
+        german_html
+            .matches(&format!(
+                ">{}</button>",
+                t("settings.overlay.cards.customize", Lang::En)
+            ))
+            .count()
+    );
+
+    // The element trace is unchanged: the switch repaints the same tree instead
+    // of building a new one, so nothing is remounted or collapsed on the way.
+    fn trace(nodes: &[Node], depth: usize, out: &mut Vec<String>) {
+        for node in nodes {
+            if let Node::Element {
+                name,
+                attrs,
+                children,
+            } = node
+            {
+                let id = attrs
+                    .iter()
+                    .find(|(key, _)| key == "id")
+                    .map(|(_, value)| value.as_str())
+                    .unwrap_or_default();
+                out.push(format!("{depth}:{name}#{id}"));
+                trace(children, depth + 1, out);
+            }
+        }
+    }
+    let mut before = Vec::new();
+    trace(&parse(&english_html), 0, &mut before);
+    let mut after = Vec::new();
+    trace(&parse(&german_html), 0, &mut after);
+    if let Some(index) = after
+        .iter()
+        .zip(&before)
+        .position(|(got, want)| got != want)
+    {
+        panic!(
+            "element {index} differs after the switch: {} vs {}",
+            after[index], before[index]
+        );
+    }
+    assert_eq!(
+        after.len(),
+        before.len(),
+        "the German page renders the same element count"
+    );
+
+    fn walk(nodes: &[Node], lang: Lang, seen: &mut usize) {
+        for node in nodes {
+            if let Node::Element {
+                attrs, children, ..
+            } = node
+            {
+                if let Some((_, key)) = attrs.iter().find(|(name, _)| name == "data-i18n") {
+                    // The dictionary is not the only source: the native switch
+                    // is served from `settings_model::extra_text` in all four
+                    // languages, which `label()` prefers over the catalog.
+                    assert!(
+                        has_key(key)
+                            || companion_core::overlay_cards::model::label(key, lang).as_ref()
+                                != key.as_str(),
+                        "data-i18n=\"{key}\" resolves to nothing in {lang:?}"
+                    );
+                    let text = text_of_node(node);
+                    assert_ne!(
+                        text.trim(),
+                        key.trim(),
+                        "the page still shows the raw key {key} in {lang:?}"
+                    );
+                    *seen += 1;
+                }
+                walk(children, lang, seen);
+            }
+        }
+    }
+    let mut seen = 0;
+    walk(&parse(&german_html), Lang::De, &mut seen);
+    assert!(seen >= 250, "the page carries its markers, found {seen}");
+    for key in [
+        "settings.overlay.cards.itemsDescription",
+        "settings.preview.sampleTag",
+    ] {
+        assert!(
+            german_html.contains(&format!(r#"data-i18n="{key}""#)),
+            "the language pass reached {key}"
+        );
+        assert_ne!(t(key, Lang::De), key, "{key} is translated");
+    }
+
+    // The disclosure is a flag of the page, not of an element: with the items
+    // details open, the switch keeps the node, its open state and its
+    // aria-expanded — the old page's "without remounting or collapsing".
+    let slot: Rc<RefCell<Option<AppState>>> = Rc::default();
+    let mut cards = Repainting::new({
+        let slot = slot.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            {
+                let mut prefs = state.prefs();
+                prefs.set(PrefStore::with_snapshot("main", vec![("uiLang_v1", "en")]));
+            }
+            use_context_provider(|| state.clone());
+            provide_diagnostic_log();
+            use_context_provider(SettingsSignals::new);
+            use_context_provider(|| Disclosures(Signal::new(vec![true; CARDS.len()])));
+            let host = AppHost::new(state.clone(), use_context::<DiagLog>());
+            use_hook({
+                let state = state.clone();
+                let host = host.clone();
+                move || bound(&state, &host)
+            });
+            slot.borrow_mut().replace(state.clone());
+            let lang = state.lang();
+            rsx! {
+                for index in 0..CARDS.len() {
+                    OverlayCard { key: "{index}", index, hidden: false, lang, bound: true }
+                }
+            }
+        }
+    });
+
+    fn open_items(page: &Repainting) {
+        let tree = parse(&page.html());
+        let button = find_node(&tree, "overlay-card-items-customize")
+            .expect("the items disclosure button renders");
+        assert_eq!(
+            attr(button, "aria-expanded"),
+            Some("true"),
+            "the items details stay expanded"
+        );
+        let details =
+            find_node(&tree, "overlay-card-items-details").expect("the items details render");
+        assert!(!has(details, "hidden"), "the open details are not hidden");
+    }
+    open_items(&cards);
+    let created = cards.created.len();
+    cards.update(|| {
+        let slot = slot.borrow();
+        let state = slot.as_ref().expect("the page rendered once");
+        let mut prefs = state.prefs();
+        let _ = prefs.write().set_item("uiLang_v1", "de");
+    });
+    assert_eq!(
+        cards.created.len(),
+        created,
+        "the switch rebuilds no card element: {:?}",
+        &cards.created[created..]
+    );
+    open_items(&cards);
+}
