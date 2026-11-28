@@ -41,6 +41,29 @@ pub type AppBackend = crate::desktop::backend::DesktopBackend;
 /// boots with `data-entry="main"` in ui/index.html.
 const SOURCE_ID: &str = "main";
 
+/// The durability the store can back, as `ui/storage.js` decides it for the
+/// page: the boot's `storage_initialize` speaks first (`Initialised`,
+/// `Failed`), and the first write the queue rolls back downgrades the store to
+/// `MemoryOnly` — the value lives in the page mirror for the session only.
+/// A later successful write does not restore the claim.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StorageVerdict {
+    Initialised,
+    Failed,
+    MemoryOnly,
+}
+
+impl StorageVerdict {
+    /// The word the pet machine's degraded probe reads
+    /// (`pet.rs` pushes it into `window.__companionPetStorage`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Initialised => "ready",
+            Self::Failed | Self::MemoryOnly => "memory",
+        }
+    }
+}
+
 /// Everything the shell components read. The struct is the single context; the
 /// signals make every reader re-render when its input moves.
 #[derive(Clone)]
@@ -68,6 +91,10 @@ pub struct AppState {
     pub locale_events: Signal<u64>,
     /// `#app-storage-error`. Stays until a later write succeeds.
     pub storage_error: Signal<bool>,
+    /// The durability the store can back (`StorageVerdict`): boot decides
+    /// between `Initialised` and `Failed`, the first rolled-back write
+    /// downgrades to `MemoryOnly`. The pet machine reads it.
+    pub storage_verdict: Signal<StorageVerdict>,
     /// `#update-badge`. `None` until `check_update` reports a newer release.
     pub update: Signal<Option<Value>>,
     /// True once the storage snapshot arrived — the boot screen fades out.
@@ -127,9 +154,13 @@ impl AppState {
         let prefs = Signal::new(PrefStore::new(SOURCE_ID));
         let overlay = OverlayHandle::new();
         let storage_error = Signal::new(false);
+        // The boot speaks before the first write: `Initialised` until then is
+        // the healthy claim, and a failed boot or write corrects it below.
+        let storage_verdict = Signal::new(StorageVerdict::Initialised);
         let settle: SettleWrite = {
             let overlay = overlay.clone();
             let storage_error = Rc::new(std::cell::Cell::new(storage_error));
+            let storage_verdict = Rc::new(std::cell::Cell::new(storage_verdict));
             Rc::new(move |ticket, command, outcome| {
                 let mut prefs = prefs;
                 match outcome {
@@ -142,6 +173,7 @@ impl AppState {
                         let rolled_back = prefs.write().write_failed(ticket);
                         log_error(&format!("storage write {command} failed: {error}"));
                         storage_error.get().set(true);
+                        storage_verdict.get().set(StorageVerdict::MemoryOnly);
                         // The cards hear about the rollback and the failure like
                         // the page's `change` and `persistence-error` events.
                         if let Some(change) = rolled_back {
@@ -175,6 +207,7 @@ impl AppState {
             locale: Signal::new(String::new()),
             locale_events: Signal::new(0),
             storage_error,
+            storage_verdict,
             update: Signal::new(None),
             boot_ready: Signal::new(false),
             active_tab: Signal::new(TabId::Live),
@@ -409,8 +442,13 @@ impl AppState {
                 let entries: BTreeMap<String, String> =
                     serde_json::from_value(snapshot).unwrap_or_default();
                 self.prefs.set(PrefStore::with_snapshot(SOURCE_ID, entries));
+                self.storage_verdict.set(StorageVerdict::Initialised);
             }
-            Err(error) => log_error(&format!("storage_initialize failed: {error}")),
+            Err(error) => {
+                // Nothing was loaded, so the store cannot claim durability.
+                self.storage_verdict.set(StorageVerdict::Failed);
+                log_error(&format!("storage_initialize failed: {error}"))
+            }
         }
         // The start restore of main.js: the last pick comes back before the
         // first render of any tab surface.
@@ -1283,6 +1321,68 @@ mod tests {
                 *state.storage_error.peek(),
                 "a later success does not clear the alert"
             );
+        });
+    }
+
+    #[test]
+    fn the_first_failed_write_downgrades_the_store_to_memory() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            assert_eq!(
+                *state.storage_verdict.peek(),
+                StorageVerdict::Initialised,
+                "the healthy claim stands until the boot or a write says otherwise"
+            );
+            state.store_set(PrefKeys::ITEM_PROGRESS_V1, "0");
+            host.settle();
+            host.answer(0, Err("disk full".to_owned()));
+            assert_eq!(
+                *state.storage_verdict.peek(),
+                StorageVerdict::MemoryOnly,
+                "a rolled-back write means the value lives in the mirror only"
+            );
+            // A later success does not restore the claim: the app cannot prove
+            // that everything it missed meanwhile was written back.
+            state.store_set(PrefKeys::ITEM_PROGRESS_V1, "1");
+            host.settle();
+            host.answer(1, Ok(Value::Null));
+            assert_eq!(*state.storage_verdict.peek(), StorageVerdict::MemoryOnly);
+        });
+    }
+
+    /// The verdict label is the word the pet machine's degraded probe reads
+    /// (`window.__companionPetStorage`): only an initialised store claims
+    /// durability.
+    #[test]
+    fn the_verdict_label_claims_ready_only_for_an_initialised_store() {
+        assert_eq!(StorageVerdict::Initialised.label(), "ready");
+        assert_eq!(StorageVerdict::Failed.label(), "memory");
+        assert_eq!(StorageVerdict::MemoryOnly.label(), "memory");
+    }
+
+    /// The stub backend fails every invoke, so the boot walks the failure
+    /// path: the store stays empty and usable, the verdict says memory, and
+    /// the app runs on — the degraded storage the old page kept working with
+    /// (`ui/storage.js` init rejects).
+    #[test]
+    fn a_failed_boot_keeps_the_store_empty_usable_and_honest() {
+        in_runtime(|| {
+            let state = AppState::new();
+            let mut boot = Box::pin(state.clone().boot_and_pump());
+            let mut cx = Context::from_waker(Waker::noop());
+            while matches!(boot.as_mut().poll(&mut cx), Poll::Pending) {}
+            assert_eq!(
+                *state.storage_verdict.peek(),
+                StorageVerdict::Failed,
+                "nothing was loaded, so the store cannot claim durability"
+            );
+            assert_eq!(state.storage_verdict.peek().label(), "memory");
+            assert!(
+                state.prefs().peek().entries().next().is_none(),
+                "the failed boot leaves the store empty instead of selling defaults"
+            );
+            assert!(*state.boot_ready.peek(), "the app runs on past the failed boot");
         });
     }
 

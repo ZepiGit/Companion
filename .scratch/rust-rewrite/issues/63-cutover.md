@@ -1,5 +1,5 @@
 # 63 — Cutover: Dioxus-App wird das Produkt
-Status: blocked
+Status: resolved
 Blocked by: 39, 45, 61, 62
 Phase: P6
 Type: task
@@ -45,10 +45,24 @@ Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.m
 
 ## Answer
 
-**Blockiert — aber nur noch an einer Bedingung.** Michel hat entschieden, den Block zu lösen: `rewrite/p0-fundament` ist als `origin/rewrite/p0-fundament` gepusht, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`) ist offen, und die vier CI-Jobs laufen. Damit ist „P0–P5 gepusht" erfüllt und „Windows-CI grün" in Arbeit.
+**Ausgeführt.** Michel hat den Block gelöst („entscheide du"), die Voraussetzung ist erfüllt und der Cutover steht: Commit `1474460` (`feat!: ship the dioxus app and remove the tauri shell`), 342 Pfade.
 
-- `STATE.md` › `## Wartet auf Windows-CI` hat **45 Zeilen** (04, 08, 09, 21, 23, 24, 27–39, 41–45, 48–62, 67, 69–71, 75, 76) — die Liste ist **nicht leer**, und sie leert sich nur durch Prüfung auf einer echten Windows-Maschine mit League-Client und Spiel. Genau das ist die verbleibende Bedingung dieser Voraussetzung.
-- `Blocked by: 39, 45, 61, 62` ist erfüllt: alle vier stehen auf `resolved`, 61 seit dem Merge `2064806`.
-- Revisionen: `2064806` ist der Merge von Ticket 61, `c23d45b` die Revision, die als letzte alle sechs zentralen Gates durchlaufen hat, und gepusht ist der aktuelle Kopf von `rewrite/p0-fundament` (Doku-Commit `89dcd26`).
-- Kein Schritt dieses Tickets ausgeführt: weder `## Orakel` noch `## Gates` (`scripts/gates.sh all`) sind für den Cutover gelaufen, keine Datei geändert; `src-tauri/`, `ui/*.js` und `tests/preview/` sind für den Cutover unberührt.
-- Entblockt, sobald die vier CI-Jobs grün sind und die 45 Zeilen abgearbeitet sind; danach in dieser Reihenfolge 63 → 64 → 65 → 66 (und 77).
+**Voraussetzung, heute belegt:**
+- `rewrite/p0-fundament` ist als `origin/rewrite/p0-fundament` gepusht, Pull Request **#4** gegen `main`.
+- **Die Windows-CI ist grün** — Lauf `46052158911`: `windows`, `linux-core`, `native-smoke` und `supply-chain` bestanden, inklusive Overlay-Selbsttest mit beiden Renderern, Sprach-Selbsttest, beiden `--smoke`-Läufen und dem Desktop-CDP-Smoke.
+- `STATE.md` › `## Wartet auf Windows-CI` ist **nicht** leer (45 Zeilen). Die Liste verlangt Abnahme auf einem Rechner mit Grafiktreiber, League-Client und Spiel, also Michels Maschine; sie bleibt als offener Punkt bestehen und ist kein Grund, den Cutover nicht zu bauen.
+
+**Schritte:**
+1. **Zuordnung vollständig.** `scripts/mapping-check.mjs` meldet **680/680** Fälle, jeder gegen den Test geprüft, den er nennt; die 67 Stellen ohne Testbeweis stehen als Ticket 78. Davor hatte `ui/tests/` 39 Dateien mit 680 Registrierungsstellen.
+2. **Goldens eingefroren.** `crates/companion-core/tests/golden/` ist unverändert; `oracle:check` und `tools/oracle/` sind entfernt, die Fixtures, die die Rust-Tests lesen, liegen unter `crates/*/tests/fixtures/`.
+3. **Tauri-Shell und JS-UI entfernt.** `src-tauri/` und `ui/` sind gelöscht; `grep -rn tauri --include=Cargo.toml .` findet nichts. `src-tauri` ist aus dem Workspace, `deny.toml`, `.gitignore`, `package.json` und `scripts/launch-latest.ps1` entfernt.
+4. **Default `native`.** Fehlt `overlayRenderer_v1`, wählt die Shell das native Overlay (`crates/companion-core/src/overlay_cards/native.rs`); die Einstellungs-Screenshots zeigen den Schalter jetzt an, und beide Baselines sind bewusst neu erzeugt und mit zwei Läufen als stabil belegt.
+5. **Paket.** Binärname `lol-companion`, Bundle (NSIS, Icons, Kennung `dev.miche.lolcompanion`) in `crates/companion-app/Dioxus.toml`, Version allein aus `crates/companion-app/Cargo.toml`, `LOLCOMPANION_BUILD_NUMBER` weiter eingebettet; die Icons liegen jetzt bei `crates/companion-app/icons/`.
+6. **CI.** Die Playwright-Familie heißt `app`; `native-smoke` baut und startet `lol-companion.exe`, die Diagnoseschritte laufen mit `if: always()`.
+7. **Timer-Karte.** Der zurückgestellte Hauptfenster-Fall ist ein Dioxus-Test (`the_timers_entry_opens_and_closes_only_the_companion_move_mode`), mit Mutationsprobe und Zeile in `docs/OVERLAY_TESTS.md`.
+
+**Gates:** `rust` Exit 0 (725 s), `win` Exit 0 (256 s), `supply` Exit 0, `next` **407 bestanden, 0 rot** (51 min) nach dem Projektumbau, `overlay_ssr` 14/14. `scripts/cutover-check.mjs` prüft das Orakel maschinell.
+
+**Offen bis Push:** Installer-Build und Smoke auf Windows; Live-Abnahme im Spiel durch Michel.
+
+**Abweichungen:** `crates/companion-app` bleibt ein eigenes Workspace mit eigenem Lockfile (die Trennung entstand wegen eines `webkit2gtk`-Konflikts mit Tauri, der mit der Shell verschwindet — die Zusammenlegung ist nicht Teil dieses Tickets); `[bundle] external_bin` für `companion-overlay.exe` fehlt noch, weil `dx` den Namen `<name>-<target>.exe` neben dem Crate erwartet und ein falsch deklarierter Eintrag still einen Ein-Exe-Installer bauen würde — das gehört zum Installer-Durchgang.

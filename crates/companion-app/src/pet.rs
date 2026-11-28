@@ -1105,8 +1105,12 @@ pub fn PetHost() -> Element {
                 .get(PrefKeys::PET_SETTINGS_V1)
                 .map(str::to_owned);
             let bond = prefs.read().get(PrefKeys::PET_BOND_V1).map(str::to_owned);
+            // Reading the verdict subscribes the push to it: a downgrade after
+            // a rolled-back write re-pushes without a storage change.
+            let storage = prefs_state.storage_verdict.read().label().to_owned();
             let _ = dioxus::document::eval(&format!(
                 "window.__companionPetPrefs = {{ settings: {settings}, bond: {bond} }};\
+                 window.__companionPetStorage = \"{storage}\";\
                  window.__companionPetSync?.(window.__companionPetPrefs.bond);",
                 settings = serde_json::to_string(&settings).unwrap_or_else(|_| "null".to_owned()),
                 bond = serde_json::to_string(&bond).unwrap_or_else(|_| "null".to_owned()),
@@ -1270,10 +1274,10 @@ pub fn hook_script(meals: u32, first_touch: bool, writable: bool) -> String {
 /// The same machine for the desk build, whose page has no `AppStorage`. The
 /// record is read from the store snapshot the shell pushes into
 /// `window.__companionPetPrefs`; a write travels over the eval channel to
-/// `store_set` and is answered with the keys `flush` rolled back. The desk
-/// build has no degraded input — `state.rs` logs a failed `storage_initialize`
-/// and its bridge carries no verdict — so this machine never claims the memory
-/// store of the web path: its verdict is the queue's, `ready` or `error`.
+/// `store_set` and is answered with the keys `flush` rolled back. The shell
+/// carries the storage verdict (`state.rs` sets it at boot and on the first
+/// rolled-back write) into `window.__companionPetStorage`, so this machine
+/// claims the memory store only when the shell says so.
 pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> String {
     machine_script(meals, first_touch, writable, NATIVE_STORE, NATIVE_DEGRADED)
 }
@@ -1283,14 +1287,12 @@ pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> Stri
 /// machine reports `memory` and says so in `#pet-notice`.
 const WEB_DEGRADED: &str = r#"const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"#;
 
-/// The desk build's answer to the same question: there is no page `AppStorage`
-/// and no degraded input from the shell, so a memory-only store is not a state
-/// this build can report. The verdict stays the queue's — `ready`, `invalid`
-/// for a foreign record and `error` for a refused write — which is the claim
-/// the native bridge can back. The web path keeps `WEB_DEGRADED`.
-const NATIVE_DEGRADED: &str = r#"// No page AppStorage in this build: a memory-only store is the web path's
-// verdict, so the desk machine reports the queue's instead of inventing one.
-const degraded = () => false;"#;
+/// The desk build's answer to the same question: there is no page
+/// `AppStorage`, so the probe reads the verdict the shell pushes into
+/// `window.__companionPetStorage` (`state.rs` `StorageVerdict`). A missing
+/// push answers `false`, like the machine before the shell has spoken. The
+/// web path keeps `WEB_DEGRADED`.
+const NATIVE_DEGRADED: &str = r#"const degraded = () => window.__companionPetStorage === "memory";"#;
 
 /// The web store: `AppStorage` is the read the Live Suite drives; the write
 /// travels on `WEB_BRIDGE`, the one channel that also serves
@@ -1354,11 +1356,16 @@ window.__companionPetStoreAnswer = (id, failed) => {
   if (done) { answers.delete(id); done(failed); }
 };
 // A snapshot that arrives after the hook started: adopted only while the
-// hook has not written a bond of its own.
+// hook has not written a bond of its own. The pushed storage verdict
+// (`window.__companionPetStorage`) applies whatever the hook wrote: a
+// foreign record or a refused write keeps its stronger verdict, otherwise
+// the shell's claim stands.
 window.__companionPetSync = (text) => {
-  if (wrote) return;
-  memory.bond = text;
-  bond = read();
+  if (!wrote) { memory.bond = text; bond = read(); }
+  const pushed = window.__companionPetStorage;
+  if (storageStatus !== "invalid" && storageStatus !== "error") {
+    storageStatus = pushed === "memory" ? "memory" : (degraded() ? "memory" : "ready");
+  }
   applyMode();
 };
 const store = {
@@ -2503,26 +2510,42 @@ mod tests {
         assert!(hook_script_native(0, false, true).contains("dioxus.send({ op: \"invite\" })"));
     }
 
-    /// The memory verdict belongs to the web path (`AppStorage.isDegraded`).
-    /// The desk build has no page store and no degraded input — `state.rs`
-    /// logs a failed `storage_initialize` only — so its machine reports the
-    /// queue's verdict instead of claiming a store it cannot see.
+    /// The memory verdict is the shell's to hand down: the web machine probes
+    /// `AppStorage.isDegraded`, the desk machine probes the verdict the shell
+    /// pushes into `window.__companionPetStorage`. A missing push answers
+    /// `false`, a pushed `memory` claims the store, and a foreign record or a
+    /// refused write keeps its stronger verdict over the push.
     #[test]
-    fn only_the_web_machine_reports_a_memory_store() {
+    fn the_desk_machine_claims_the_memory_store_only_from_the_shell() {
         let web = hook_script(0, false, true);
         assert!(
             web.contains("window.AppStorage?.isDegraded === true"),
             "{web}"
         );
         let native = hook_script_native(0, false, true);
-        assert!(native.contains("const degraded = () => false;"), "{native}");
-        assert!(!native.contains("isDegraded"), "{native}");
-        // The verdict itself still travels: a refused write is an error.
         assert!(
-            native.contains("let storageStatus = degraded() ? \"memory\" : \"ready\";"),
+            native.contains("const degraded = () => window.__companionPetStorage === \"memory\";"),
             "{native}"
         );
-        assert!(native.contains("pet.storageError"), "{native}");
+        assert!(!native.contains("isDegraded"), "{native}");
+        // The pushed verdict applies through the same sync the bond uses.
+        assert!(
+            native.contains("const pushed = window.__companionPetStorage;"),
+            "{native}"
+        );
+        assert!(
+            native.contains(
+                "storageStatus = pushed === \"memory\" ? \"memory\" : (degraded() ? \"memory\" : \"ready\");"
+            ),
+            "{native}"
+        );
+        // A foreign record or a refused write outranks the pushed verdict.
+        assert!(
+            native.contains("if (storageStatus !== \"invalid\" && storageStatus !== \"error\") {"),
+            "{native}"
+        );
+        // The verdict reaches `state().storage` and the page's notice.
+        assert!(native.contains("pet.memoryOnly"), "{native}");
     }
 
     /// One mount owns one interval and one listener set, and the drop releases

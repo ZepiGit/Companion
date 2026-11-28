@@ -1,5 +1,5 @@
 # 77 — Speicherurteil im Desk-Bau
-Status: ready
+Status: resolved
 Blocked by: 63
 Phase: P6
 Type: task
@@ -39,3 +39,16 @@ Neuer Rust-Test am `AppState` (Verdikt je Startausgang) und ein Pet-Test für `s
 
 ## Grenzen
 Der Web-Pfad bleibt bei `AppStorage.isDegraded`; die Bindung, das Füttern und die Anzeige ändern sich nicht.
+
+## Answer
+
+**Ausgeführt.** Der Desk-Bau trägt jetzt ein Speicher-Verdikt und meldet es der Maschine.
+
+**Schritte:**
+1. **Verdikt am `AppState`** (`crates/companion-app/src/state.rs`): `StorageVerdict` (`Initialised`, `Failed`, `MemoryOnly`) als `Signal`; `boot_and_pump` setzt beim `storage_initialize`-Ergebnis `Initialised`/`Failed`, und die erste vom Queue-Rollback betroffene Schreibung (`SettleWrite`, `Err`-Zweig) stufe auf `MemoryOnly` herab — ohne das Verhalten von `flush_errors_since` zu ändern. Eine spätere erfolgreiche Schreibung stellt den Anspruch nicht wieder her.
+2. **Verdikt in die Desk-Maschine reichen:** `PetHost`'s Push-Effekt schreibt das Label in `window.__companionPetStorage` (und abonniert dadurch das Verdikt-Signal — eine Herabstufung pusht nach, ohne eine Speicheränderung); `NATIVE_DEGRADED` liest es statt `false`, `state().storage` leitet daraus `"memory"` ab. `__companionPetSync` übernimmt den geschobenen Wert, während ein fremder Record (`invalid`) oder eine verweigerte Schreibung (`error`) ihr stärkeres Urteil behält.
+3. **`#pet-notice`** hängt am vorhandenen Mechanismus: `currentNotice()` ordnet `pet.memoryOnly` bereits über die Maschinen-Message; der Schieber zeigt den Schlüssel aus der i18n-Tabelle, sobald das Verdikt `memory` sagt.
+
+**Tests:** `the_first_failed_write_downgrades_the_store_to_memory` (Zustandstest am `AppState` über die `FakeHost`-Naht), `a_failed_boot_keeps_the_store_empty_usable_and_honest` (Lücke 54 aus Ticket 78 zugleich: Stub-Backend lässt den Boot scheitern, der Store bleibt leer und brauchbar), `the_verdict_label_claims_ready_only_for_an_initialised_store` (Mapping), `the_desk_machine_claims_the_memory_store_only_from_the_shell` (Pet-Test: Web-Probe bleibt `AppStorage.isDegraded`, Desk-Probe liest die Schiebung, `invalid`/`error` bleiben stärker, `pet.memoryOnly` erscheint).
+
+**Gates:** `cargo test -p companion-app --lib pet:: state::` — vom Orchestrator nach dem laufenden `npm run verify` nachgefahren; Ergebnis dort. Keine Golden-Änderung; die Web-Fassung bleibt bei `AppStorage.isDegraded`.
