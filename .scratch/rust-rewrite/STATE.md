@@ -1,6 +1,6 @@
 # STATE — Rust-Rewrite
 
-Stand: 2026-11-26 · Branch: `rewrite/p0-fundament`, gepusht, Pull Request #4 gegen `main` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, gemergt). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
+Stand: 2026-11-28 · Branch: `rewrite/p0-fundament`, gepusht, Pull Request #4 gegen `main` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, gemergt). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
 
 ## Vorgaben von Michel
 
@@ -203,7 +203,7 @@ Die übrigen 24 Dateien stellen die anderen 96 von 188 Stellen — sie sind dami
 
 ## Übergabe an Michel
 
-Stand: Branch `rewrite/p0-fundament`, **gepusht** als `origin/rewrite/p0-fundament`, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`). Letzte Ticket-Merges `2064806` (Ticket 61) und `d09eab0` (Ticket 76), gestapelt auf `chore/ci-supply-chain-gates` (PR #3, gemergt). Die vier CI-Jobs laufen mit dem Push: `supply-chain` war nach 42 s grün, `windows`, `linux-core` und `native-smoke` folgen.
+Stand: Branch `rewrite/p0-fundament`, **gepusht** als `origin/rewrite/p0-fundament`, Pull Request **#4** gegen `main` (`https://github.com/ZepiGit/Companion/pull/4`). Die P6-Arbeit liegt in `1474460` (Cutover), `e39a1a1` (Preview/Standalone), `a21bf8e` (Doku), `371758b` (Audit), `44a5a02` (Speicherurteil), `652ca70` (Zuordnungslücken) und den Doku-Nachträgen bis `2530b01`; gestapelt auf `chore/ci-supply-chain-gates` (PR #3, gemergt). CI-Lauf `46100914061` auf `59d2192`: alle vier Jobs grün (`windows` 12:38, `linux-core` 11:06, `native-smoke` 23:33, `supply-chain` 0:43).
 
 Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/last-gate-<stufe>.log`; der frühere Durchlauf liegt als `/tmp/final-gate-<stufe>.log`):
 
