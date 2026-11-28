@@ -1325,3 +1325,21 @@ fn a_failed_request_is_sent_again_by_the_frame_after_5_seconds() {
     rig.advance(300.0);
     assert_eq!(rig.host.count(), 2, "the retry went out");
 }
+
+#[test]
+fn a_tracker_that_has_not_answered_yet_paints_no_card_and_asks_once() {
+    // `jungle.status.loading`: no snapshot means no game and no card — neither
+    // a loading plate nor a stand-in note — while the one request is out. The
+    // display model of waiting, stale, unavailable and tracking starts from an
+    // answer; the empty one is none of them.
+    let mut rig = Rig::new(&json!({}), egui::vec2(1920.0, 1080.0));
+    assert!(!rig.painted(TITLE), "no snapshot, no card");
+    assert!(
+        !rig.painted("No enemy jungler identified"),
+        "and no stand-in for a tracking card"
+    );
+    assert_eq!(rig.host.count(), 1, "the first frame asked once");
+    rig.advance(1_000.0);
+    assert!(!rig.painted(TITLE), "a second of waiting builds no card");
+    assert_eq!(rig.host.count(), 1, "the pending answer is not asked for again");
+}

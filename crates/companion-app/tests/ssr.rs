@@ -258,3 +258,106 @@ fn ssr_renders_the_state_card() {
         "a state card without a body must not render the body element: {status}"
     );
 }
+
+/// feature-regressions.test.mjs "Custom Titlebar ist das erste Body-Element und
+/// besitzt alle Tauri-Aktionen": the titlebar is the first element of the
+/// shell, ahead of the skip links and the tab hulls; it carries the drag
+/// region; and the three controls register their own clicks on top of the
+/// drag region's mousedown, so minimize, maximize and close stay wired.
+#[test]
+fn the_titlebar_is_the_first_shell_element_and_owns_every_window_control() {
+    use companion_app::titlebar::Titlebar;
+    use companion_app::AppState;
+    use dioxus::dioxus_core::Mutation;
+
+    let html = render(|| rsx! { App {} });
+    let after_style = html
+        .find("</style>")
+        .map(|end| &html[end + "</style>".len()..])
+        .expect("the shell carries its stylesheet");
+    assert!(
+        after_style
+            .trim_start()
+            .starts_with(r#"<div id="window-titlebar""#),
+        "the titlebar is the first element of the shell: {}",
+        &after_style[..80.min(after_style.len())]
+    );
+    let titlebar = html
+        .find(r#"id="window-titlebar""#)
+        .expect("the titlebar renders");
+    for hull in [
+        r#"class="sr-only skip-link""#,
+        r#"id="app-loading-screen""#,
+        r#"id="tabs-nav""#,
+    ] {
+        assert!(
+            titlebar < html.find(hull).expect("the hull renders"),
+            "the titlebar comes ahead of {hull}"
+        );
+    }
+
+    let bar = &html[titlebar..];
+    assert!(
+        bar.contains(r#"data-tauri-drag-region"#),
+        "the titlebar starts the native window drag"
+    );
+    assert_eq!(
+        bar.matches(r#"class="window-control""#).count(),
+        2,
+        "minimize and maximize share the control class"
+    );
+    assert!(
+        bar.contains(r#"class="window-control window-close""#),
+        "the close button carries its own class"
+    );
+    for (id, key) in [
+        ("window-minimize", "window.minimize"),
+        ("window-maximize", "window.maximize"),
+        ("window-close", "window.close"),
+    ] {
+        assert!(
+            bar.contains(&format!(r#"id="{id}""#)),
+            "the {id} control renders"
+        );
+        assert!(
+            bar.contains(&format!(r#"data-i18n-aria="{key}""#)),
+            "the {id} control carries its accessible name key"
+        );
+    }
+
+    // The wiring: each control registers a click, and the drag region plus
+    // each control's own mousedown guard register four mousedown listeners.
+    let mut dom = VirtualDom::new_with_props(
+        |_| {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state);
+            rsx! { Titlebar {} }
+        },
+        (),
+    );
+    let names: Vec<String> = dom
+        .rebuild_to_vec()
+        .edits
+        .into_iter()
+        .filter_map(|edit| match edit {
+            Mutation::NewEventListener { name, .. } => Some(name),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| name.as_str() == "click")
+            .count(),
+        3,
+        "every window control has its click: {names:?}"
+    );
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| name.as_str() == "mousedown")
+            .count(),
+        4,
+        "the drag region and each control's own mousedown guard: {names:?}"
+    );
+}

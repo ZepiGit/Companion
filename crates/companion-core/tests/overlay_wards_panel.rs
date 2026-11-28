@@ -382,3 +382,214 @@ fn the_golden_file_keeps_the_named_cases() {
         );
     }
 }
+
+// Ticket 78, gaps 61-67: the store's own contract, which the panel tests only
+// render. Every case drives `update` the way `live` ticks arrive.
+
+fn tick(value: Value) -> WardTick {
+    serde_json::from_value(value).expect("a tick")
+}
+
+/// One ally "a" of the own team with the given inventory.
+fn roster(items: Value) -> WardTick {
+    tick(json!({
+        "inGame": true, "sessionKey": "S", "team": "ORDER",
+        "players": [{ "key": "a", "team": "ORDER", "champion": "Ahri", "items": items }],
+    }))
+}
+
+/// `n` control ward entries, one per slot.
+fn ward_stacks(counts: &[u64]) -> Value {
+    Value::Array(
+        counts
+            .iter()
+            .enumerate()
+            .map(|(slot, count)| json!({ "id": 2055, "count": count, "slot": slot }))
+            .collect(),
+    )
+}
+
+/// The state after two ticks: three control wards, then two.
+fn after_one_use() -> WardState {
+    wards::update(
+        wards::update(WardState::default(), &roster(ward_stacks(&[3]))),
+        &roster(ward_stacks(&[2])),
+    )
+}
+
+#[test]
+fn an_unusable_tick_returns_the_state_it_was_given() {
+    let started = after_one_use();
+    assert_eq!(started.players["a"].used, 1);
+    let unusable = [
+        json!({ "inGame": false, "sessionKey": "S", "team": "ORDER", "players": [] }),
+        json!({ "inGame": true, "team": "ORDER", "players": [] }),
+        json!({ "inGame": true, "sessionKey": "", "team": "ORDER", "players": [] }),
+        json!({ "inGame": true, "sessionKey": "S", "team": "NEUTRAL", "players": [] }),
+        json!({ "inGame": true, "sessionKey": "S", "team": "ORDER" }),
+        json!({ "inGame": true, "sessionKey": "S", "team": "ORDER", "players": { "a": 1 } }),
+        json!("live"),
+        json!(null),
+    ];
+    for value in unusable {
+        let parsed: WardTick = serde_json::from_value(value.clone()).unwrap_or_default();
+        assert_eq!(
+            wards::update(started.clone(), &parsed),
+            started,
+            "the unusable tick changed the state: {value}"
+        );
+    }
+}
+
+#[test]
+fn every_control_ward_stack_counts_toward_the_inventory() {
+    let two_stacks = json!([
+        { "id": 2055, "count": 2, "slot": 0 },
+        { "id": 2055, "count": 1, "slot": 1 },
+        { "id": 3340, "count": 1, "slot": 2 },
+    ]);
+    let state = wards::update(WardState::default(), &roster(two_stacks));
+    assert_eq!(state.players["a"].previous_count, Some(3));
+    assert!(state.players["a"].inventory_known);
+    // The other item does not move the count, and neither does its slot going
+    // to zero: the sum of the 2055 stacks decides.
+    let next = json!([
+        { "id": 2055, "count": 2, "slot": 0 },
+        { "id": 2055, "count": 1, "slot": 1 },
+        { "id": 3340, "count": 0, "slot": 2 },
+    ]);
+    let after = wards::update(state, &roster(next));
+    assert_eq!(after.players["a"].previous_count, Some(3));
+    assert_eq!(after.players["a"].used, 0, "an unchanged sum is no use");
+}
+
+#[test]
+fn a_broken_inventory_counts_exactly_like_an_unknown_one() {
+    let started = after_one_use();
+    let broken = [
+        json!([{ "id": 2055, "count": 1, "slot": 7 }]),
+        json!([{ "id": 2055, "count": 1, "slot": 0 }, { "id": 3340, "count": 1, "slot": 0 }]),
+        json!([{ "id": 2055, "count": -1, "slot": 0 }]),
+        json!([{ "id": 2055, "count": 1.5, "slot": 0 }]),
+        json!([{ "id": 0, "count": 1, "slot": 1 }]),
+        json!([{ "id": -3, "count": 1, "slot": 1 }]),
+        json!([{ "id": 2055, "count": 1 }]),
+        json!("live"),
+        json!(7),
+        json!({}),
+        json!(null),
+    ];
+    for items in broken {
+        let state = wards::update(started.clone(), &roster(items.clone()));
+        let player = &state.players["a"];
+        assert!(!player.inventory_known, "unknown, not broken: {items}");
+        assert_eq!(player.previous_count, Some(2), "no sale: {items}");
+        assert_eq!(player.used, 1, "no use: {items}");
+        assert!(player.trackable, "no exclusion: {items}");
+    }
+}
+
+#[test]
+fn exactly_the_eight_support_items_exclude_a_player() {
+    assert_eq!(
+        wards::SUPPORT_ITEM_IDS,
+        [3865.0, 3866.0, 3867.0, 3869.0, 3870.0, 3871.0, 3876.0, 3877.0]
+    );
+    let trackable_with = |id: f64| {
+        let items = json!([
+            { "id": id, "count": 0, "slot": 0 },
+            { "id": 2055, "count": 1, "slot": 1 },
+        ]);
+        wards::update(WardState::default(), &roster(items)).players["a"].trackable
+    };
+    for id in wards::SUPPORT_ITEM_IDS {
+        assert!(!trackable_with(id), "{id} must exclude the player");
+    }
+    for id in [3864.0, 3868.0, 3878.0, 3340.0, 2055.0] {
+        assert!(trackable_with(id), "{id} must not exclude the player");
+    }
+}
+
+#[test]
+fn the_support_exclusion_survives_a_sale_and_keeps_counting_deltas() {
+    let supported = wards::update(
+        WardState::default(),
+        &roster(json!([
+            { "id": 3865, "count": 1, "slot": 0 },
+            { "id": 2055, "count": 2, "slot": 1 },
+        ])),
+    );
+    assert!(!supported.players["a"].trackable, "the support item excludes");
+    // Sold: the exclusion is sticky, but a ward used meanwhile still counts.
+    let sold = wards::update(
+        supported,
+        &roster(json!([{ "id": 2055, "count": 1, "slot": 1 }])),
+    );
+    assert!(!sold.players["a"].trackable, "a sale does not re-enable it");
+    assert_eq!(sold.players["a"].used, 1, "the delta still counts");
+    // Membership, not count: a zero-count support item excludes too.
+    let zero = wards::update(
+        WardState::default(),
+        &roster(json!([
+            { "id": 3865, "count": 0, "slot": 0 },
+            { "id": 2055, "count": 2, "slot": 1 },
+        ])),
+    );
+    assert!(!zero.players["a"].trackable);
+}
+
+#[test]
+fn an_empty_roster_clears_the_order_and_keeps_the_players() {
+    let started = after_one_use();
+    assert_eq!(started.order, ["a"]);
+    let empty = wards::update(
+        started,
+        &tick(json!({ "inGame": true, "sessionKey": "S", "team": "ORDER", "players": [] })),
+    );
+    assert!(empty.order.is_empty(), "the roster order is empty");
+    assert_eq!(empty.players["a"].used, 1, "an empty roster sells nothing");
+    assert_eq!(empty.players["a"].previous_count, Some(2));
+    assert!(empty.players["a"].inventory_known);
+}
+
+#[test]
+fn a_duplicate_or_missing_key_discards_the_whole_tick() {
+    let healthy = tick(json!({
+        "inGame": true, "sessionKey": "S", "team": "ORDER",
+        "players": [
+            { "key": "a", "team": "ORDER", "items": [{ "id": 2055, "count": 2, "slot": 0 }] },
+            { "key": "b", "team": "ORDER", "items": [{ "id": 2055, "count": 2, "slot": 0 }] },
+        ],
+    }));
+    let after = wards::update(after_one_use(), &healthy);
+    assert_eq!(after.players["a"].used, 1, "the same count is no use");
+    assert_eq!(after.order, ["a", "b"]);
+    // A tick where one row loses its key, or a key appears twice, must change
+    // nothing at all: no partial fold, no order rewrite.
+    for broken in [
+        json!({
+            "inGame": true, "sessionKey": "S", "team": "ORDER",
+            "players": [
+                { "key": "a", "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 0 }] },
+                { "key": "a", "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 1 }] },
+            ],
+        }),
+        json!({
+            "inGame": true, "sessionKey": "S", "team": "ORDER",
+            "players": [
+                { "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 0 }] },
+                { "key": "b", "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 1 }] },
+            ],
+        }),
+        json!({
+            "inGame": true, "sessionKey": "S", "team": "ORDER",
+            "players": [
+                { "key": "", "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 0 }] },
+                { "key": "b", "team": "ORDER", "items": [{ "id": 2055, "count": 0, "slot": 1 }] },
+            ],
+        }),
+    ] {
+        let state = wards::update(after.clone(), &tick(broken.clone()));
+        assert_eq!(state, after, "the broken tick changed the state: {broken}");
+    }
+}

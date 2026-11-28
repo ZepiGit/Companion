@@ -1710,3 +1710,141 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     assert!(!meta_plain.trim_start().starts_with('{'), "{meta_plain}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn map_locale_covers_every_regular_ui_language() {
+    // Ticket 78, gap 49: `LolData.mapLocale` of ui/shared.js. German, Spanish
+    // and Korean keep their file; everything else, `en_GB` and the empty
+    // string included, falls back to en_US. The match is a prefix match on the
+    // lowercased locale, so a region suffix never changes the file.
+    let table = [
+        ("de_DE", "de_DE"),
+        ("de_AT", "de_DE"),
+        ("DE_de", "de_DE"),
+        ("es_ES", "es_ES"),
+        ("es_MX", "es_ES"),
+        ("ko_KR", "ko_KR"),
+        ("en_US", "en_US"),
+        ("en_GB", "en_US"),
+        ("fr_FR", "en_US"),
+        ("", "en_US"),
+    ];
+    for (locale, expected) in table {
+        assert_eq!(
+            static_data::map_locale(locale),
+            expected,
+            "locale {locale:?}"
+        );
+    }
+}
+
+/// Ticket 78, gap 52: `LolData.loadMeta` without any usable predecessor asks
+/// each of the three documents exactly once and gives up on that one patch
+/// (`ui/shared.js:500-560`, the `versions.length === 1` case). A retry of a
+/// read document inside the run would show up as a second hit.
+#[tokio::test]
+async fn a_meta_load_without_a_predecessor_asks_three_documents_exactly_once() {
+    let _serial = serial().await;
+    fresh();
+    let base = format!("https://ddragon.leagueoflegends.com/cdn/{VERSION}/data/{LOCALE}");
+    let spells = format!("{base}/summoner.json");
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::new();
+    files.insert(
+        VERSIONS_URL.to_owned(),
+        Ok(serde_json::to_vec(&json!([VERSION])).unwrap()),
+    );
+    for (url, body) in meta_files(VERSION, "Only", Ok(())) {
+        files.insert(url, body);
+    }
+    // The one patch fails on its last document, so the two readable ones stay.
+    files.insert(spells.clone(), Err(404));
+
+    let fetch = FakeFetch::new(files);
+    let dir = temp_dir("static-meta-no-predecessor");
+    let error = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect_err("the only listed patch is unusable");
+    assert!(format!("{error:#}").contains("summoner"), "{error:#}");
+
+    let documents: Vec<String> = fetch
+        .hits()
+        .into_iter()
+        .filter(|url| url.as_str() != VERSIONS_URL)
+        .collect();
+    assert_eq!(
+        documents.len(),
+        3,
+        "one request per document of the single patch: {documents:?}"
+    );
+    for name in ["championFull.json", "runesReforged.json", "summoner.json"] {
+        assert_eq!(
+            documents
+                .iter()
+                .filter(|url| url.ends_with(name))
+                .count(),
+            1,
+            "{name} is asked once: {documents:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Ticket 78, gap 53: three listed patches, the first two unusable on the same
+/// document. `loadMeta` tries the newest and its direct predecessor, three
+/// documents each, and never the third patch (`versions.length === 3` case of
+/// the same golden).
+#[tokio::test]
+async fn a_meta_load_with_three_patches_asks_six_documents_and_never_the_third() {
+    const THIRD: &str = "16.16.1";
+    let _serial = serial().await;
+    fresh();
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::new();
+    files.insert(
+        VERSIONS_URL.to_owned(),
+        Ok(serde_json::to_vec(&json!([VERSION, PREVIOUS, THIRD])).unwrap()),
+    );
+    for version in [VERSION, PREVIOUS] {
+        for (url, body) in meta_files(version, "Partial", Ok(())) {
+            files.insert(url, body);
+        }
+        files.insert(
+            format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{LOCALE}/summoner.json"),
+            Err(404),
+        );
+    }
+
+    let fetch = FakeFetch::new(files);
+    let dir = temp_dir("static-meta-three-patches");
+    let error = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect_err("both tried patches are unusable");
+    assert!(format!("{error:#}").contains("summoner"), "{error:#}");
+
+    let documents: Vec<String> = fetch
+        .hits()
+        .into_iter()
+        .filter(|url| url.as_str() != VERSIONS_URL)
+        .collect();
+    assert_eq!(
+        documents.len(),
+        6,
+        "three documents for the newest and three for the predecessor: {documents:?}"
+    );
+    assert!(
+        !documents.iter().any(|url| url.contains(&format!("/{THIRD}/"))),
+        "the second predecessor is refused right away: {documents:?}"
+    );
+    for version in [VERSION, PREVIOUS] {
+        for name in ["championFull.json", "runesReforged.json", "summoner.json"] {
+            assert_eq!(
+                documents
+                    .iter()
+                    .filter(|url| url.contains(&format!("/{version}/")) && url.ends_with(name))
+                    .count(),
+                1,
+                "{version} {name} is asked once: {documents:?}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

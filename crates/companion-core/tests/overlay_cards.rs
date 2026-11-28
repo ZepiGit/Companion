@@ -1925,3 +1925,53 @@ fn the_settings_preview_reproduces_the_js_golden() {
         assert_replay(&case.id, steps, &Value::Array(expected));
     }
 }
+
+// ---- the mounted registry ids (ticket 78, gap 46) --------------------------------------------
+
+/// Ticket 78, gap 46: mounting the old page created the global section and
+/// twelve grid children, and the old case asserted that no two of the ids it
+/// collected were equal (`new Set(ids).size`). The order and the counts are
+/// pinned by the registry goldens; this scan adds the uniqueness over every
+/// id the registry hands to the markup, the consent hint and the fullscreen
+/// proxies included.
+#[test]
+fn every_id_the_registry_mounts_is_unique() {
+    let mut ids: Vec<String> = Vec::new();
+    for card in CARDS.iter() {
+        ids.push(card.toggle_id.to_owned());
+        ids.push(card.root_id());
+        ids.push(card.title_id());
+        ids.push(card.description_id());
+        ids.push(card.status_id());
+        ids.push(card.customize_id());
+        ids.push(card.details_id());
+        ids.push(card.caption_id.to_owned());
+        if let Some(hint) = card.hint {
+            ids.push(hint.id.to_owned());
+        }
+    }
+    // The jungler card is bound by the tracker settings, so its hint and
+    // status do not come from a `CardDef`; they are still ids of the page.
+    ids.extend(["jungle-enabled-hint", "jungle-status"].map(str::to_owned));
+    for row in HOLD_ROWS.iter() {
+        ids.push(row.label_id());
+    }
+    ids.push(FULLSCREEN.root_id.to_owned());
+    ids.push(FULLSCREEN.title_id.to_owned());
+    ids.push(FULLSCREEN.caption_id.to_owned());
+    for proxy in FULLSCREEN.proxies.iter() {
+        ids.push(proxy.id.to_owned());
+    }
+
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for id in &ids {
+        *counts.entry(id.clone()).or_insert(0) += 1;
+    }
+    let duplicates: Vec<&String> = counts
+        .iter()
+        .filter(|(_, count)| **count > 1)
+        .map(|(id, _)| id)
+        .collect();
+    assert!(duplicates.is_empty(), "ids mounted twice: {duplicates:?}");
+    assert_eq!(ids.len(), counts.len());
+}

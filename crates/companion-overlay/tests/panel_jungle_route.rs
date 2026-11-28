@@ -640,3 +640,72 @@ fn snapshot_path_single_step() {
         160.0,
     );
 }
+
+#[test]
+fn the_minimap_publish_carries_the_markers_and_never_the_route() {
+    use companion_overlay::bridge_frame;
+
+    // overlay-w3-integration.test.mjs: the native minimap publish
+    // (`publish_native_overlay_minimap`) is the marker frame of
+    // ui/overlay.js:1128-1139. A route that shows on the same tick adds no
+    // field to it and does not make the bridge send the frame again.
+    let golden = case("blue-route-appears-with-the-answer");
+    let mut setup = golden.setup.clone();
+    setup["storage"]["timers_v1"] = json!("1");
+    // The setup stores every value as the JSON text the prefs store holds.
+    setup["storage"]["overlayHold_v1"] = json!(
+        "{\"jungle-route\":{\"mode\":\"always\",\"key\":\"Tab\"},\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+    );
+    let mut run = Run::new(&setup);
+    let binding = json!({
+        "gameId": 900041,
+        "sessionKey": "preview-jungle-route-blue",
+        "observedAtUnixMs": 1_800_000_000_000i64,
+        "gameClientRectPx": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+    });
+    let mut tick = golden.ops[0].clone();
+    tick["payload"]["evidenceBinding"] = binding.clone();
+    run.apply(&tick);
+
+    // The tick alone publishes the marker frame, with the live binding.
+    let now = run.state.evidence_now();
+    let before = bridge_frame::payload(&run.state, now).expect("a bound tick publishes");
+    assert_eq!(
+        before,
+        json!({ "evidenceBinding": binding, "markers": [] }),
+        "the frame of the tick"
+    );
+    assert_eq!(
+        run.state
+            .minimap_publisher_mut()
+            .offer(Some(before.clone())),
+        Some(before.clone()),
+        "the frame of the tick goes out once"
+    );
+
+    // The route's answer arrives on the same tick.
+    run.play_from(&golden, 1, 2);
+    let (view, _) = run.view();
+    let view = view.expect("the route shows");
+    assert!(view.path().is_some(), "the minimap path is on screen");
+
+    let after = bridge_frame::payload(&run.state, now).expect("still bound");
+    assert_eq!(after, before, "a showing route adds nothing to the publish");
+    let mut keys: Vec<&str> = after
+        .as_object()
+        .expect("an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["evidenceBinding", "markers"],
+        "only the frame's own two fields"
+    );
+    assert_eq!(
+        run.state.minimap_publisher_mut().offer(Some(after)),
+        None,
+        "the route does not publish the same frame a second time"
+    );
+}

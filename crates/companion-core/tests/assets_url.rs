@@ -340,3 +340,37 @@ fn parse_rejects_shapeless_responses() {
     assert!(companion_core::assets_url::StaticMeta::from_value(&json!({})).is_err());
     assert!(companion_core::assets_url::parse_item_db(&json!([])).is_err());
 }
+
+#[test]
+fn a_60000_range_id_takes_the_base_champions_icon() {
+    use companion_core::assets_url::StaticMeta;
+    // The 60xxx block names the base champion: `champ_by_id` subtracts 60000.
+    // The icon builder has to follow the same rule instead of failing on the
+    // raw id (Ticket 78, gap 51).
+    let meta = StaticMeta::from_value(&json!({
+        "version": "16.18.1",
+        "champions": {
+            "15": { "slug": "Sivir", "name": "Sivir", "title": "the Battle Mistress" },
+        },
+        "runes": {},
+        "spells": {},
+    }))
+    .expect("the answer parses");
+    let assets = Assets::from_catalogs(None, Some(meta));
+    let icon = assets.champ_icon_url(60015);
+    assert_eq!(assets.champ_icon_url(15), icon, "both ids take the same row");
+    assert_eq!(
+        icon.as_deref(),
+        Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Sivir.png")
+    );
+    assert_eq!(
+        assets.champ_icon_url(60016),
+        None,
+        "the range alone is no champion: 60016 needs a base row 16"
+    );
+    assert_eq!(
+        assets.champ_icon_url(61015),
+        None,
+        "the range ends at 60999"
+    );
+}

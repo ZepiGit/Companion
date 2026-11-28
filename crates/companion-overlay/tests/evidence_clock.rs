@@ -729,3 +729,94 @@ fn a_scenario_payload_that_is_no_object_is_left_alone() {
     scenario.play_into(&mut state, now);
     assert_eq!(state.live().expect("live played").value.raw, Value::Null);
 }
+
+/// The rig's storage with the relic switch and the timers hold as given; the
+/// rest is what [`Rig::state`] seeds.
+fn storage_of(relics: bool, timers_key: Option<&str>) -> Vec<(&'static str, String)> {
+    let always = |key: &str| json!({ "mode": "always", "key": key });
+    let timers = match timers_key {
+        Some(key) => json!({ "mode": "hold", "key": key }),
+        None => always("Tab"),
+    };
+    vec![
+        (
+            "overlayHold_v1",
+            json!({
+                "timers": timers,
+                "inhibitors": always("Tab"),
+                "itemdiff": always("Tab"),
+                "augment-badges": always("Tab"),
+            })
+            .to_string(),
+        ),
+        ("timers_v1", "0".to_owned()),
+        ("mayhemTier_v1", "1".to_owned()),
+        (
+            "relicTracker_v1",
+            json!({ "enabled": relics }).to_string(),
+        ),
+        (
+            "minimapCalibration_v1",
+            json!({ "12:Default:1280:720:1000:1000:0": {
+                "rect": { "x": 1000, "y": 440, "width": 260, "height": 260 },
+                "anchors": { "heal:1": { "x": 0.5, "y": 0.5 } },
+            } })
+            .to_string(),
+        ),
+    ]
+}
+
+#[test]
+fn the_heal_numbers_keep_their_own_switch_and_the_timers_hold() {
+    // ui/overlay.js:1084 — `relicRemainingMs` wants the relic tracker's own
+    // config (`relicTracker_v1.enabled`) and rides the `timers` entry of
+    // `overlayHold_v1`; `timers_v1` is the timeline's switch and never closes
+    // the heal layer (`Rig::state` keeps it "0").
+    let mut rig = Rig::new();
+    rig.receive_relic_live();
+    rig.receive(EventName::RelicTimers, relic_snapshot(1, rig.clock.unix_now()));
+    let timeline_switch = rig
+        .shared
+        .lock()
+        .expect("state")
+        .prefs()
+        .get("timers_v1")
+        .map(str::to_owned);
+    assert_eq!(
+        timeline_switch.as_deref(),
+        Some("0"),
+        "the timeline switch is off in this store"
+    );
+    assert!(
+        rig.painted(RELICS),
+        "a tracking snapshot of this session paints past the timeline switch"
+    );
+
+    // The tracker turned off closes the numbers; the timeline switch stays as
+    // it was.
+    rig.shared
+        .lock()
+        .expect("state")
+        .apply_storage_snapshot(storage_of(false, None));
+    assert!(
+        !rig.painted(RELICS),
+        "relicTracker_v1.enabled false hides the heal numbers"
+    );
+
+    // On the timers hold the numbers wait for the timer key; the inhibitors
+    // key does not open them.
+    rig.shared
+        .lock()
+        .expect("state")
+        .apply_storage_snapshot(storage_of(true, Some("F7")));
+    assert!(!rig.painted(RELICS), "the hold is closed");
+    rig.receive(EventName::GlobalKey, json!({ "key": "F9", "down": true }));
+    assert!(
+        !rig.painted(RELICS),
+        "the inhibitors key alone never opens the heal relics"
+    );
+    rig.receive(EventName::GlobalKey, json!({ "key": "F7", "down": true }));
+    assert!(rig.painted(RELICS), "the timer key opens them");
+    rig.receive(EventName::GlobalKey, json!({ "key": "F7", "down": false }));
+    assert!(!rig.painted(RELICS), "releasing it takes them away");
+}

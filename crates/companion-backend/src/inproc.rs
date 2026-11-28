@@ -738,3 +738,88 @@ impl Stream for EventStream {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lock_ext::LockExt;
+    use companion_ipc::backend::Backend;
+    use futures_util::StreamExt;
+    use std::time::Duration;
+
+    /// Ticket 78, gap 5: the replay loads the start state into whatever
+    /// listens at that moment, so the shell asks for it only after the UI
+    /// registered its listeners. The lossless queue has no history: a replay
+    /// issued before the registration is gone for the later listener, and one
+    /// issued after it arrives whole and in order.
+    fn headless(name: &str) -> InProcBackend {
+        let dir = std::env::temp_dir().join(format!(
+            "companion-inproc-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        InProcBackend::headless(
+            dir.clone(),
+            dir,
+            "0.0.0-test",
+            tokio::runtime::Handle::current(),
+        )
+    }
+
+    fn store_start_state(app: &InProcBackend) {
+        let state = app.handle().backend().state;
+        let mut runtime = state.runtime.lock_recover();
+        runtime.lcu_status = Some("connected".into());
+        runtime.gameflow = Some(json!({ "phase": "Lobby" }));
+        runtime.locale = Some(json!("en_US"));
+        runtime.summoner = Some(json!({ "name": "Test" }));
+        runtime.champ_select = Some(json!({ "active": false }));
+    }
+
+    #[tokio::test]
+    async fn a_replay_before_the_listener_drops_the_start_state() {
+        let backend = headless("replay-early");
+        store_start_state(&backend);
+        backend
+            .invoke(CommandName::ReplayRuntimeSnapshot, json!({}))
+            .await
+            .expect("the replay runs");
+        let mut late = Box::pin(backend.subscribe());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), late.next())
+                .await
+                .is_err(),
+            "nothing is kept for a listener that registers afterwards"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_replay_after_the_listener_delivers_the_start_state_in_order() {
+        let backend = headless("replay-late");
+        store_start_state(&backend);
+        let mut listener = Box::pin(backend.subscribe());
+        backend
+            .invoke(CommandName::ReplayRuntimeSnapshot, json!({}))
+            .await
+            .expect("the replay runs");
+        let mut names = Vec::new();
+        for _ in 0..6 {
+            let event = tokio::time::timeout(Duration::from_secs(1), listener.next())
+                .await
+                .expect("the replay event arrives")
+                .expect("the stream stays open");
+            names.push(event.name);
+        }
+        assert_eq!(
+            names,
+            vec![
+                EventName::Status,
+                EventName::Gameflow,
+                EventName::Locale,
+                EventName::Summoner,
+                EventName::ChampSelect,
+                EventName::LoadingScreen,
+            ]
+        );
+    }
+}

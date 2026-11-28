@@ -1986,3 +1986,52 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod setter_publishes {
+    use super::*;
+
+    /// Ticket 78, gap 27: the opt-in setter answers with exactly the snapshot
+    /// it publishes. The preview contract reads the answer and the pushed
+    /// `relic-timers` event as the same state, so a second, different snapshot
+    /// on the bus must not exist (`ui/shared.js` reload, ticket 40). The
+    /// default of a fresh tracker is off, and a rejected write publishes
+    /// nothing (`relic_snapshot_contract` covers the rejection itself).
+    #[tokio::test]
+    async fn the_enabled_setter_answers_with_the_snapshot_it_publishes() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        app.backend()
+            .storage
+            .initialize_in_memory()
+            .expect("in-memory storage");
+        let seen = crate::host::fake::wire_shell(&app);
+
+        let before = get_snapshot(app.backend().relic_tracker);
+        assert_eq!(before.status, RelicStatus::Off, "the default is off");
+        assert_eq!(before.revision, 0, "nothing was published yet");
+
+        let enabled = crate::shell_commands::set_relic_tracker_enabled(&app, true)
+            .expect("enabling persists");
+        assert_eq!(enabled.status, RelicStatus::Waiting);
+        let disabled = crate::shell_commands::set_relic_tracker_enabled(&app, false)
+            .expect("disabling persists");
+        assert_eq!(disabled.status, RelicStatus::Off);
+
+        crate::host::fake::settle().await;
+        let published: Vec<String> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|delivery| delivery.name == EVENT)
+            .map(|delivery| delivery.payload.clone())
+            .collect();
+        assert_eq!(
+            published,
+            vec![
+                serde_json::to_string(&enabled).unwrap(),
+                serde_json::to_string(&disabled).unwrap(),
+            ],
+            "each answer is the one published event, byte for byte, in call order"
+        );
+    }
+}

@@ -3196,4 +3196,311 @@ mod tests {
         assert!(!hour_override("?preview=dashboard&notpethour=12"));
         assert!(!hour_override("?preview=dashboard"));
     }
+
+    /// A refused write is the storage verdict, not only a returned tuft: the
+    /// refused branch turns `storageStatus` to `error` and re-shows the line
+    /// before it returns, `state()` reports that verdict as `storage`, and the
+    /// notice priority names `pet.storageError`. The shell draws only the keys
+    /// in `NOTICE_KEYS`, so the error line has to travel there.
+    #[test]
+    fn a_refused_write_reports_the_error_storage() {
+        let script = hook_script(0, false, true);
+        assert!(
+            script.contains("if (!(await store.persist(KEY, text))) { storageStatus = \"error\"; showNotice(currentNotice()); return false; }"),
+            "a refused write turns the verdict before it returns: {script}"
+        );
+        assert!(
+            script.contains("storage: storageStatus"),
+            "state() reports the verdict the refusal set: {script}"
+        );
+        assert!(
+            script.contains(": storageStatus === \"error\" ? \"pet.storageError\""),
+            "the error verdict outranks the machine's own message: {script}"
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "pet.storageError" })),
+            StoreMessage::Notice {
+                key: "pet.storageError"
+            },
+            "the shell knows the error line a refused write announces"
+        );
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "pet.invalidBond" })),
+            StoreMessage::Notice {
+                key: "pet.invalidBond"
+            }
+        );
+    }
+
+    /// A record the reader refuses is read-only end to end: the shell seeds the
+    /// machine with `writable` false, and `save` returns before it builds or
+    /// persists a record, so the broken bytes stay where they are. The reader
+    /// itself repairs nothing: the invalid record throws and leaves the seed.
+    #[test]
+    fn a_broken_record_is_read_only_and_never_rewritten() {
+        let broken = pet::Bond::read(Some("{broken"));
+        assert!(!broken.writable, "a record that does not parse is read-only");
+        assert_eq!((broken.meals, broken.first_touch), (0, false));
+        let script = hook_script(broken.meals, broken.first_touch, broken.writable);
+        assert!(
+            script.contains("let bondWritable = false;"),
+            "the shell's verdict seeds the machine read-only: {script}"
+        );
+        let save = script
+            .split("const save = async (next) => {")
+            .nth(1)
+            .expect("the machine saves");
+        let guard = save
+            .find("if (!bondWritable) return false;")
+            .expect("the read-only guard");
+        let persist = save.find("store.persist(KEY, text)").expect("the write");
+        assert!(
+            guard < persist,
+            "a read-only bond never reaches the store: {save}"
+        );
+        assert!(
+            script.contains("if (!valid) throw new Error(\"foreign bond\");"),
+            "the reader refuses the record instead of repairing it: {script}"
+        );
+        assert!(
+            script.contains("bondWritable = false;\n      storageStatus = \"invalid\";"),
+            "a refused record answers with the invalid verdict: {script}"
+        );
+    }
+
+    /// The meal count is a safe integer, not the JSON number: `-1` is a foreign
+    /// record and takes the same read-only verdict as a broken one, so neither
+    /// the machine nor the shell ever writes over it.
+    #[test]
+    fn a_negative_meal_count_is_read_only() {
+        let raw = r#"{"schemaVersion":1,"mealsAccepted":-1,"firstTouch":false,"milestones":{}}"#;
+        let stale = pet::Bond::read(Some(raw));
+        assert!(!stale.writable, "-1 is no meal count this app wrote");
+        assert_eq!(stale.meals, 0, "the count never reaches the state");
+        let script = hook_script(stale.meals, stale.first_touch, stale.writable);
+        assert!(
+            script.contains(
+                "&& Number.isSafeInteger(value.mealsAccepted) && value.mealsAccepted >= 0"
+            ),
+            "the machine's own reader refuses the negative count: {script}"
+        );
+        let save = script
+            .split("const save = async (next) => {")
+            .nth(1)
+            .expect("the machine saves");
+        assert!(
+            save.find("if (!bondWritable) return false;").expect("the guard")
+                < save.find("store.persist(KEY, text)").expect("the write"),
+            "the read-only seed stops the write before it starts: {save}"
+        );
+    }
+
+    /// A match start suspends the feeding and touches no record: the flag is
+    /// the whole state, the open input is cancelled, and neither the start nor
+    /// the `applyMode` it runs issues a write or a milestone. The relationship
+    /// therefore survives a game unchanged, which the meals counter alone
+    /// shows only after the fact.
+    #[test]
+    fn a_match_start_never_writes_the_bond() {
+        let script = hook_script(4, false, true);
+        let start = script
+            .find("setMatchActive: (value) => {")
+            .expect("the hook exposes the match");
+        let body = &script[start..];
+        let body = &body[..body
+            .find("measure: () =>")
+            .expect("measure follows setMatchActive")];
+        for forbidden in ["save(", "store.persist", "bond =", "announce(", "lastMeal"] {
+            assert!(
+                !body.contains(forbidden),
+                "a match start must not write: {forbidden} in {body}"
+            );
+        }
+        assert!(
+            body.contains("if (window.__companionMatch) cancel();"),
+            "the pending food is cancelled, not saved: {body}"
+        );
+        let apply = script
+            .split("const applyMode = () => {")
+            .nth(1)
+            .expect("the machine applies its mode");
+        let apply = &apply[..apply
+            .find("// The line `#pet-notice`")
+            .expect("the notice line follows applyMode")];
+        for forbidden in ["save(", "store.persist", "bond ="] {
+            assert!(
+                !apply.contains(forbidden),
+                "a mode change writes no bond: {forbidden} in {apply}"
+            );
+        }
+    }
+
+    /// One touch reaction per cooldown: the cooldown check runs before the shy
+    /// branch and stamps the second it spent, the milestone guard stops every
+    /// later offer, and a running offer is not re-entered — so fifteen clicks
+    /// produce one reaction and one write instead of a queue.
+    #[test]
+    fn the_touch_cooldown_lets_one_reaction_through() {
+        let script = hook_script(6, false, true);
+        assert!(
+            script.contains("const FEED_COOLDOWN = 30, TOUCH_COOLDOWN = 2;"),
+            "the touch cooldown is its own constant: {script}"
+        );
+        let offer = script
+            .split("const offer = async () => {")
+            .nth(1)
+            .expect("the machine offers a touch");
+        let body = &offer[..offer
+            .find("const onGrass")
+            .expect("the tuft follows the offer")];
+        let cooldown = body
+            .find("if (active - lastTouch < TOUCH_COOLDOWN) return;")
+            .expect("the cooldown check");
+        let stamp = body
+            .find("lastTouch = active;")
+            .expect("the spent second is stamped");
+        let shy = body
+            .find("if (bond.mealsAccepted < 6) { announce(\"pet.shy\"); return; }")
+            .expect("the shy branch");
+        let first = body
+            .find("if (bond.firstTouch) return;")
+            .expect("the milestone guard");
+        let write = body.find("await save(next)").expect("the milestone write");
+        assert!(
+            cooldown < stamp && stamp < shy && shy < first && first < write,
+            "cooldown, stamp, shy, guard, one write: {body}"
+        );
+        assert_eq!(
+            body.matches("await save(").count(),
+            1,
+            "one reaction issues one write: {body}"
+        );
+        assert!(
+            script.contains("if (mode === \"off\" || !shown() || writing) return;"),
+            "a running offer is not re-entered from a click: {script}"
+        );
+    }
+
+    /// A decorative toggle changes the drawing only: the change handler cancels
+    /// nothing but the on switch, `applyMode` hides the grass for `e5` without
+    /// rebuilding or clearing it, and the regrowth returns before another tuft
+    /// while greens are off. The reserved tuft, the held pointer and the spawn
+    /// counter therefore survive a switch, and the tuft keeps its place because
+    /// the grass transform is the pose's alone.
+    #[test]
+    fn a_decorative_toggle_leaves_the_pointer_and_the_grass_alone() {
+        let script = hook_script(6, false, true);
+        let change = script
+            .split("on(document, \"change\", (event) => {")
+            .nth(1)
+            .expect("the machine follows the switches");
+        let change = &change[..change
+            .find("// The shell writes")
+            .expect("the class observer follows")];
+        assert!(
+            change.contains("if (control.id === \"pet-on\") cancel();"),
+            "only the on switch ends the input: {change}"
+        );
+        assert_eq!(
+            change.matches("cancel()").count(),
+            1,
+            "a decorative switch cancels nothing: {change}"
+        );
+        for forbidden in ["input", "pointer", "reserved", "food", "markGrass"] {
+            assert!(
+                !change.contains(forbidden),
+                "a decorative toggle touches {forbidden}: {change}"
+            );
+        }
+        let apply = script
+            .split("const applyMode = () => {")
+            .nth(1)
+            .expect("the machine applies its mode");
+        let apply = &apply[..apply
+            .find("// The line `#pet-notice`")
+            .expect("the notice line follows applyMode")];
+        assert!(
+            apply.contains("if (node) node.hidden = off || stored.e5 === false || !food.length;"),
+            "greens off hides the tuft instead of consuming it: {apply}"
+        );
+        for forbidden in ["markGrass", "spawn", "reserved"] {
+            assert!(
+                !apply.contains(forbidden),
+                "a mode change leaves {forbidden} alone: {apply}"
+            );
+        }
+        assert!(
+            !apply.contains("food =") && !apply.contains("food.push"),
+            "no tuft is consumed or rebuilt by a mode change: {apply}"
+        );
+        let regrow = script
+            .split("const regrow = () => {")
+            .nth(1)
+            .expect("the machine grows grass");
+        let regrow = &regrow[..regrow
+            .find("// The page cannot enter")
+            .expect("the invite follows the regrowth")];
+        assert!(
+            regrow.find("if (settings().e5 === false || food.length >= 2) return;")
+                .expect("greens off returns early")
+                < regrow.find("food.push(").expect("the new tuft"),
+            "greens off returns the same tuft, no second one: {regrow}"
+        );
+        assert!(
+            regrow.contains("food.push({ id: String(nextFood++), slot, reserved: false })"),
+            "a new tuft starts unreserved: {regrow}"
+        );
+        assert!(
+            !regrow.contains("reserved = false"),
+            "growing never clears the held reservation: {regrow}"
+        );
+        // The tuft's place is the pose's: a stride or a facing moves the body,
+        // never the grass anchor.
+        let pose = pet::Pose {
+            x: 40.0,
+            y: 60.0,
+            off: 0.0,
+        };
+        assert_eq!(
+            frame_at(&pose).grass,
+            "translate(60.0px, 52.0px)",
+            "the tuft anchors 20 px right and 8 px above the feet"
+        );
+        assert_eq!(frame_keyed(&pose, "walk2").grass, frame_at(&pose).grass);
+        assert_eq!(frame_at(&pose).grass, pet::transforms(pose, None).2);
+    }
+
+    /// A hidden document holds the walk and the same loop resumes: the report
+    /// carries `document.hidden`, a hidden tick is not free (a lost answer is
+    /// read as hidden, so a gone bridge never walks the pet away), and the
+    /// timer installs exactly one interval with one teardown — a return from
+    /// hidden restarts no loop.
+    #[test]
+    fn a_hidden_document_holds_the_walk_and_the_same_loop_resumes() {
+        let hidden = PageTick::read(r#"{"hidden":true,"busy":false}"#);
+        assert!(hidden.hidden);
+        assert!(!hidden.free(), "a hidden page holds the walk");
+        let back = PageTick::read(r#"{"hidden":false,"busy":false}"#);
+        assert!(back.free(), "the same tick walks again after the return");
+        assert!(
+            !PageTick::read("nonsense").free(),
+            "a lost answer freezes instead of walking"
+        );
+        let timer = page_timer(WALK_MS);
+        assert!(timer.contains("hidden: document.hidden"), "{timer}");
+        assert_eq!(
+            timer.matches("setInterval(").count(),
+            1,
+            "one loop, not one per return: {timer}"
+        );
+        assert_eq!(
+            timer.matches("clearInterval(timer)").count(),
+            1,
+            "one teardown for the one loop: {timer}"
+        );
+        assert!(
+            !timer.contains("visibilitychange"),
+            "the timer never restarts on a visibility change: {timer}"
+        );
+    }
 }

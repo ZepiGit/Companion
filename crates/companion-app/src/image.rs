@@ -527,4 +527,34 @@ mod tests {
         assert!(!attempt.failed());
         assert_eq!(attempt.shown(), Shown::Empty);
     }
+
+    /// `imgEl` leaves `src` off an image without a URL — an empty source would
+    /// reload the page — and hides it; the title becomes the alternative text
+    /// and an image without a class carries no `class` attribute.
+    #[test]
+    fn a_source_less_image_renders_no_src_hides_itself_and_keeps_the_alt() {
+        let page = Page::new(|| {
+            rsx! {
+                FallbackImg { class: String::new(), title: "Icon".to_owned(), primary: None }
+            }
+        });
+        let html = page.html();
+        assert!(
+            !html.contains("src="),
+            "a source-less image has no src attribute: {html}"
+        );
+        assert!(html.contains("hidden"), "it hides itself: {html}");
+        assert!(
+            !html.contains("img-missing"),
+            "an image that was never sourced is not the broken-glyph state: {html}"
+        );
+        assert!(
+            html.contains(r#"alt="Icon""#),
+            "the title is the alternative text: {html}"
+        );
+        assert!(
+            !html.contains("class="),
+            "an empty class leaves the attribute off: {html}"
+        );
+    }
 }

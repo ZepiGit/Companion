@@ -1643,3 +1643,64 @@ fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
         "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
     }))
 }
+
+/// Feeds the `live` payload of golden case `id` into a running shell, then
+/// lets it paint two frames.
+fn repaint_with(rig: &mut ShellRig, id: &str) {
+    let live = spec_of(id)["live"].clone();
+    let now = rig.harness.ctx.input(|input| input.time);
+    rig.shared
+        .lock()
+        .expect("state")
+        .apply(&event(EventName::Live, live), Duration::from_secs_f64(now));
+    rig.harness.run_steps(2);
+}
+
+#[test]
+fn swapped_items_a_stack_size_and_the_roster_order_repaint_at_the_same_sums() {
+    // overlay-w2.spec.js:17-19 — the JS variants keep both sums and the
+    // difference and still show the new rows: an item swapped in the same
+    // slot, a different stack size, and a changed roster order. (The kills
+    // variant is `a_new_live_event_redraws_even_when_the_sums_stay_equal`.)
+    let mut rig = running("w2-base");
+    let equal_sums = |harness: &Harness<'_, OverlayApp>| {
+        count(harness, "16200") == 1
+            && count(harness, "16100") == 1
+            && harness.query_by_label("Item value difference: +100").is_some()
+    };
+    assert!(equal_sums(&rig.harness), "the base sums");
+    assert_eq!(count(&rig.harness, "Berserker's Greaves"), 2);
+    assert_eq!(count(&rig.harness, "Sorcerer's Shoes"), 1);
+    assert_eq!(count(&rig.harness, "Cloth Armor"), 1);
+    assert_eq!(count(&rig.harness, "2"), 1, "one stack badge");
+    assert!(
+        rig.harness.get_by_label("Garen").rect().top()
+            < rig.harness.get_by_label("LeeSin").rect().top(),
+        "the base rows are in the roster's order"
+    );
+
+    // Garen's and Yasuo's first item swap for shoes: the names change, the
+    // values and the sums do not.
+    repaint_with(&mut rig, "w2-swap");
+    assert!(equal_sums(&rig.harness), "the swapped rows keep both sums");
+    assert_eq!(count(&rig.harness, "Berserker's Greaves"), 0);
+    assert_eq!(count(&rig.harness, "Sorcerer's Shoes"), 3);
+
+    // LeeSin's two Cloth Armors become one Cloak of Agility: same value, no
+    // badge.
+    repaint_with(&mut rig, "w2-count");
+    assert!(equal_sums(&rig.harness));
+    assert_eq!(count(&rig.harness, "Cloth Armor"), 0);
+    assert_eq!(count(&rig.harness, "Cloak of Agility"), 1);
+    assert_eq!(count(&rig.harness, "2"), 0, "the stack badge is gone");
+
+    // Two allies trade places in the roster: no number moves, the rows do.
+    repaint_with(&mut rig, "w2-order-swapped");
+    assert!(equal_sums(&rig.harness));
+    assert_eq!(count(&rig.harness, "Cloth Armor"), 1, "the rows are the base ones");
+    assert!(
+        rig.harness.get_by_label("LeeSin").rect().top()
+            < rig.harness.get_by_label("Garen").rect().top(),
+        "the rows follow the new roster order"
+    );
+}

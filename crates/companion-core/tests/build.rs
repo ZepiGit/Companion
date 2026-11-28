@@ -331,3 +331,54 @@ fn named_types_serialize_like_js() {
     );
     let _ = BuildError::Corrupt("active".to_owned());
 }
+
+#[test]
+fn owned_counts_counts_physical_duplicates() {
+    // Ticket 78, gap 50: `ownedCounts` of ui/shared.js counts physical
+    // entries, so two control wards are two, and the map is keyed by id in
+    // ascending order.
+    let counts = companion_core::build::owned_counts(&[6653, 3020, 6653, 6653, 3853]);
+    assert_eq!(counts.keys().copied().collect::<Vec<_>>(), [3020, 3853, 6653]);
+    assert_eq!(counts[&6653], 3);
+    assert_eq!(counts[&3020], 1);
+    assert!(companion_core::build::owned_counts(&[]).is_empty());
+}
+
+/// Ticket 78, gap 3: the build hotkeys stay a companion feature. The old case
+/// pinned the handler's early return for a missing item table
+/// (`!wasInGame || !LolData.items`) next to the read-only key poller; the
+/// game half and the successful press are pinned by
+/// `overlay_next_buy`'s golden cases (`press-outside-a-game`, `press-next`).
+/// Here a bound press without the table writes nothing and leaves
+/// `flexTarget_v1`/`targetMode_v1` untouched.
+#[test]
+fn a_build_hotkey_needs_the_companion_item_table() {
+    let mut store = BTreeMap::new();
+    store.insert(
+        "buildHotkeys_v1".to_owned(),
+        json!({ "previous": "F7", "next": "F8" }).to_string(),
+    );
+    store.insert(
+        "builds_v2".to_owned(),
+        json!({
+            "default": { "builds": [{ "name": "Preview Build", "items": [6653], "off": [] }], "active": 0 },
+            "perChamp": {},
+        })
+        .to_string(),
+    );
+    let mut prefs = companion_core::prefs::PrefStore::with_snapshot("overlay", store);
+    let live = json!({
+        "inGame": true, "championId": 103, "champion": "Ahri",
+        "gold": 900, "items": [], "gameTime": 360,
+    });
+
+    let writes = companion_core::overlay::next_buy::press_build_hotkey(
+        &mut prefs,
+        None,
+        Some(&live),
+        "F8",
+    );
+    assert!(writes.is_empty(), "no table, no write");
+    assert_eq!(prefs.get("flexTarget_v1"), None);
+    assert_eq!(prefs.get("targetMode_v1"), None);
+}

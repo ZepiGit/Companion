@@ -999,3 +999,59 @@ fn ssr_renders_the_whole_tab_from_a_seeded_state() {
     // The tab does not draw the stale marker for a fresh list.
     assert!(!html.contains("Stale"));
 }
+
+/// feature-regressions.test.mjs "Neue UI-Texte sind in allen regulaeren
+/// Sprachen vorhanden", for the keys of this tab: the champions column and the
+/// Mayhem hub read their texts from the embedded catalog, so every one of them
+/// has a text in all four regular languages instead of falling back to its key.
+#[test]
+fn every_text_key_of_the_champs_tab_exists_in_the_four_languages() {
+    use companion_core::i18n::t;
+
+    for key in [
+        "champions.customize",
+        "champions.detailNav",
+        "champions.search",
+        "champions.tier.all",
+        "champions.tierLabel",
+        "champions.view.build",
+        "champions.view.matchups",
+        "champions.view.overview",
+        "champions.view.runes",
+        "champions.view.trends",
+        "champions.view.variants",
+        "mayhem.augment",
+        "mayhem.champ.failed",
+        "mayhem.champ.loading",
+        "mayhem.champ.note",
+        "mayhem.champ.unavailable",
+        "mayhem.champClear",
+        "mayhem.champPlaceholder",
+        "mayhem.closeDetails",
+        "mayhem.description",
+        "mayhem.detailsNoStats",
+        "mayhem.detailsTitle",
+        "mayhem.empty",
+        "mayhem.hint",
+        "mayhem.live.champTiers",
+        "mayhem.live.champTiersTitle",
+        "mayhem.mode.aram",
+        "mayhem.scope.champion",
+        "mayhem.scope.general",
+        "mayhem.search",
+        "mayhem.status.empty",
+        "mayhem.status.error",
+        "mayhem.status.loading",
+        "mayhem.status.partial",
+        "mayhem.status.ready",
+        "mayhem.tier",
+        "mayhem.title",
+        "mayhem.topChampions",
+    ] {
+        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
+            let text = t(key, lang);
+            assert_ne!(text, key, "{key} is missing for {lang:?}");
+            assert!(!text.is_empty(), "{key} is empty for {lang:?}");
+        }
+    }
+}

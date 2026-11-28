@@ -533,3 +533,74 @@ fn ssr_translates_every_i18n_marked_text_and_attribute_for_each_language() {
         );
     }
 }
+
+/// feature-regressions.test.mjs "Neue i18n-Keys fuer Icon-Rows und
+/// Mayhem-Champion-Scope sind vollstaendig", the state path: the four
+/// champion-scope keys carry a text in every regular language, and the hub
+/// paints that text — not the key — in each language.
+#[test]
+fn the_mayhem_champion_state_texts_speak_every_language() {
+    use companion_app::champs::mayhem_hub::HubBody;
+    use companion_app::champs::DrawerState;
+    use companion_core::champs_model::{replace_tokens, HubView};
+
+    fn hub(view: HubView, lang: Lang) -> String {
+        render(move || {
+            let view = view.clone();
+            rsx! {
+                HubBody {
+                    view,
+                    lang,
+                    drawer: DrawerState::default(),
+                    on_retry: |_| {},
+                    on_card: |_| {},
+                }
+            }
+        })
+    }
+
+    for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
+        for key in [
+            "mayhem.champ.loading",
+            "mayhem.champ.failed",
+            "mayhem.champ.note",
+            "mayhem.champ.unavailable",
+        ] {
+            let text = t(key, lang);
+            assert_ne!(text, key, "{key} is missing for {lang:?}");
+            assert!(!text.is_empty(), "{key} is empty for {lang:?}");
+        }
+
+        let loading = hub(
+            HubView::Loading {
+                champion: Some("Ahri".to_owned()),
+            },
+            lang,
+        );
+        let loading_text = replace_tokens(&t("mayhem.champ.loading", lang), &[("champion", "Ahri")]);
+        assert!(
+            loading.contains(&html_escaped(&loading_text)),
+            "{lang:?}: the loading card names the champion ({loading_text})"
+        );
+
+        let failed = hub(HubView::Error { champion: true }, lang);
+        assert!(
+            failed.contains(r#"data-i18n="mayhem.champ.failed""#),
+            "{lang:?}: the failed card carries the champion key"
+        );
+        assert!(
+            failed.contains(&html_escaped(&t("mayhem.champ.failed", lang))),
+            "{lang:?}: the failed card paints its text"
+        );
+
+        let unavailable = hub(HubView::Unavailable, lang);
+        assert!(
+            unavailable.contains(r#"data-i18n="mayhem.champ.unavailable""#),
+            "{lang:?}: the unavailable card carries the champion key"
+        );
+        assert!(
+            unavailable.contains(&html_escaped(&t("mayhem.champ.unavailable", lang))),
+            "{lang:?}: the unavailable card paints its text"
+        );
+    }
+}

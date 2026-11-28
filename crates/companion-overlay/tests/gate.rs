@@ -972,3 +972,50 @@ fn a_hold_config_lets_a_panel_show_when_it_is_always_on_or_its_key_is_down() {
     assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Tab"), &none));
     assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Alt"), &held));
 }
+
+#[test]
+fn the_heal_relics_follow_only_the_timers_hold() {
+    // ui/shared.js's hold registry: `#heal-relics` rides the `timers` entry, so
+    // Tab shows it by default, a custom timer key replaces Tab, and the
+    // inhibitors key on its own never opens the layer.
+    let default = PanelGate::hold_for(&OverlayHold::new(), Panel::Relics);
+    assert_eq!(default.mode, HoldMode::Hold);
+    assert_eq!(default.key, "Tab");
+    assert_eq!(Panel::Relics.hold_id(), "timers");
+
+    let mut tab = base();
+    tab.down_keys = BTreeSet::from(["Tab".to_owned()]);
+    assert!(decide(Panel::Relics, tab), "the default Tab opens the relics");
+
+    let mut hold = OverlayHold::new();
+    for (id, key) in [("timers", "F7"), ("inhibitors", "F9")] {
+        hold.insert(
+            id.to_owned(),
+            OverlayHoldEntry {
+                mode: Some("hold".to_owned()),
+                key: Some(key.to_owned()),
+            },
+        );
+    }
+    let timers = PanelGate::hold_for(&hold, Panel::Relics);
+    assert_eq!(timers.mode, HoldMode::Hold);
+    assert_eq!(timers.key, "F7", "the timers key replaces Tab");
+
+    let mut timers_key = base();
+    timers_key.hold_mode = timers.mode;
+    timers_key.hold_key = timers.key.clone();
+    timers_key.down_keys = BTreeSet::from(["F7".to_owned()]);
+    assert!(
+        decide(Panel::Relics, timers_key),
+        "the timers key opens the heal layer"
+    );
+
+    let mut inhibitors_key = base();
+    inhibitors_key.hold_mode = timers.mode;
+    inhibitors_key.hold_key = timers.key;
+    inhibitors_key.down_keys = BTreeSet::from(["F9".to_owned()]);
+    assert!(
+        !decide(Panel::Relics, inhibitors_key),
+        "the inhibitors key alone never opens the heal relics"
+    );
+}
