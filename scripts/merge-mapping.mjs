@@ -33,11 +33,14 @@ const added = [];
 for (const fragment of fragments) {
   const source = `${fragment.replace(/\.md$/, "")}.test.mjs`;
   const text = readFileSync(resolve(FRAGMENTS, fragment), "utf8").trimEnd();
-  // The fragment's own heading becomes the section heading.
-  const body = text.startsWith("# ") ? `## ${text.slice(2).trim()}\n${text.slice(text.indexOf("\n"))}` : `## ${source}\n\n${text}`;
+  // The fragment's own heading becomes the section heading; the rest of the
+  // fragment follows once (the earlier construction pasted the body twice).
+  const body = text.startsWith("# ") ? text.replace(/^# /, "## ") : `## ${source}\n\n${text}`;
   const existing = sectionOf(target, source);
   if (existing !== null) {
-    target = target.replace(existing, `${body}\n`);
+    // A function replacer: the fragments carry literal `$&` (an old JS test
+    // title), which String.replace would expand to the matched section.
+    target = target.replace(existing, () => `${body}\n`);
     replaced.push(source);
   } else {
     target = `${target.trimEnd()}\n\n${body}\n`;
