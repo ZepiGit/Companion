@@ -46,9 +46,7 @@ fn theme_blocks() -> Vec<(&'static str, &'static str)> {
     let mut rest = THEMES;
     while let Some(idx) = rest.find(":root[data-theme=\"") {
         let after = &rest[idx + ":root[data-theme=\"".len()..];
-        let name_end = after
-            .find('"')
-            .expect("the theme selector name is quoted");
+        let name_end = after.find('"').expect("the theme selector name is quoted");
         let name = &after[..name_end];
         let tail = &after[name_end + 1..];
         let brace = tail.find('{').expect("a theme selector block opens");
@@ -85,15 +83,11 @@ fn declared_in(block: &str, name: &str) -> Option<String> {
 
 fn to_rgb(hex: &str) -> Option<[f64; 3]> {
     let raw = hex.trim().strip_prefix('#')?;
-    let full;
-    if raw.len() == 3 {
-        let doubled: String = raw.chars().flat_map(|c| [c, c]).collect();
-        full = doubled;
-    } else if raw.len() == 6 {
-        full = raw.to_string();
-    } else {
-        return None;
-    }
+    let full: String = match raw.len() {
+        3 => raw.chars().flat_map(|c| [c, c]).collect(),
+        6 => raw.to_string(),
+        _ => return None,
+    };
     let value = u32::from_str_radix(&full, 16).ok()?;
     Some([
         ((value >> 16) & 0xff) as f64,
@@ -116,7 +110,10 @@ fn luminance(rgb: [f64; 3]) -> f64 {
 }
 
 fn contrast(a: &str, b: &str) -> f64 {
-    let (x, y) = (luminance(to_rgb(a).expect("hex color")), luminance(to_rgb(b).expect("hex color")));
+    let (x, y) = (
+        luminance(to_rgb(a).expect("hex color")),
+        luminance(to_rgb(b).expect("hex color")),
+    );
     (x.max(y) + 0.05) / (y.min(x) + 0.05)
 }
 
@@ -128,8 +125,9 @@ fn tokens_css_defines_the_state_tokens_that_components_consume() {
         ("--bg-hover", "--hover"),
         ("--text-secondary", "--muted"),
     ] {
-        let value = declared_in(root, name)
-            .unwrap_or_else(|| panic!("{name} is missing from :root — consumers would render transparent"));
+        let value = declared_in(root, name).unwrap_or_else(|| {
+            panic!("{name} is missing from :root — consumers would render transparent")
+        });
         assert!(
             value.contains(&format!("var({base})")),
             "{name} must alias {base} so it follows every theme, got {value:?}"
@@ -252,7 +250,11 @@ fn prefers_reduced_motion_switches_durations_off_globally() {
         .find("@media (prefers-reduced-motion: reduce)")
         .expect("tokens.css lost the global reduced-motion guard");
     let guard = &TOKENS[at..];
-    for property in ["animation-duration", "transition-duration", "scroll-behavior"] {
+    for property in [
+        "animation-duration",
+        "transition-duration",
+        "scroll-behavior",
+    ] {
         let prop_at = guard
             .find(property)
             .unwrap_or_else(|| panic!("the reduced-motion guard does not set {property}"));
@@ -268,7 +270,10 @@ fn prefers_reduced_motion_switches_durations_off_globally() {
     // style.css keeps its targeted reduced-motion downgrades next to the
     // global guard; they must not disappear unnoticed.
     assert!(
-        STYLE.matches("@media (prefers-reduced-motion: reduce)").count() >= 4,
+        STYLE
+            .matches("@media (prefers-reduced-motion: reduce)")
+            .count()
+            >= 4,
         "style.css lost its component-specific reduced-motion blocks"
     );
 }

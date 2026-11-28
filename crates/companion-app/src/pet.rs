@@ -1292,7 +1292,8 @@ const WEB_DEGRADED: &str = r#"const degraded = () => { try { return window.AppSt
 /// `window.__companionPetStorage` (`state.rs` `StorageVerdict`). A missing
 /// push answers `false`, like the machine before the shell has spoken. The
 /// web path keeps `WEB_DEGRADED`.
-const NATIVE_DEGRADED: &str = r#"const degraded = () => window.__companionPetStorage === "memory";"#;
+const NATIVE_DEGRADED: &str =
+    r#"const degraded = () => window.__companionPetStorage === "memory";"#;
 
 /// The web store: `AppStorage` is the read the Live Suite drives; the write
 /// travels on `WEB_BRIDGE`, the one channel that also serves

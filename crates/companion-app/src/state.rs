@@ -1382,7 +1382,10 @@ mod tests {
                 state.prefs().peek().entries().next().is_none(),
                 "the failed boot leaves the store empty instead of selling defaults"
             );
-            assert!(*state.boot_ready.peek(), "the app runs on past the failed boot");
+            assert!(
+                *state.boot_ready.peek(),
+                "the app runs on past the failed boot"
+            );
         });
     }
 
