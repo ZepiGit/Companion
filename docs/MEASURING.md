@@ -83,8 +83,16 @@ Einträgen (z. B. „375,26 ms CPU/s" → „76,69 ms CPU/s").
 
 1. Eine Partie starten (Übungsmodus oder Custom Game reicht), Live-Tab offen.
 2. Während des Spiels die Messung aus Schritt 2 ausführen (60 s, dieselben Namen).
-3. Zusätzlich den Renderer getrennt: `(Get-Process msedgewebview2).CPU`-Delta allein nennen, wie in
-   „Spiel-Last des Haustiers" (Renderer 289,02 → 39,48 ms CPU/s).
+3. Zusätzlich den Renderer getrennt: das 60-s-CPU-Delta **nur** der `msedgewebview2`-Prozesse aus
+   `Tree-Ids $root` (dieselbe PID-Kette wie in Schritt 2), wie in „Spiel-Last des Haustiers"
+   (Renderer 289,02 → 39,48 ms CPU/s); `Get-Process -Name msedgewebview2` allein würde Teams,
+   Widgets und jede andere App mitzählen.
+
+   ```powershell
+   $renderers = Tree-Ids $root | Where-Object {
+     (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -eq "msedgewebview2"
+   }
+   ```
 4. GPU-Auslastung, wenn ein Vergleich zu früher nötig ist:
 
 ```powershell
@@ -109,8 +117,8 @@ Dreimal messen, Median nennen, die drei Einzelwerte in eine Zeile schreiben (`76
 
 ## 5. Fallstricke
 
-- **WebView2-Kinder:** `msedgewebview2` startet mehrere Prozesse; die Summe über alle ist der
-  Renderer-Anteil. Nach dem ersten Start 10 s warten, sonst fehlen Prozesse im ersten Sample.
+- **WebView2-Kinder:** `msedgewebview2` startet mehrere Prozesse; die Summe über die Kinder aus
+  `Tree-Ids $root` ist der Renderer-Anteil (nicht über alle WebView2-Prozesse der Maschine). Nach dem ersten Start 10 s warten, sonst fehlen Prozesse im ersten Sample.
 - **Overlay an/aus:** `companion-overlay.exe` läuft nur mit dem Overlay-Schalter; beide Zustände
   getrennt messen und im Bericht sagen, welcher gemessen wurde.
 - **Sitzung gesperrt/entsperrt:** die alten Zahlen entstanden bei gesperrter Sitzung; wer entsperrt
