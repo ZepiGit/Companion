@@ -1,0 +1,2 @@
+R	crates/companion-overlay/tests/fixtures/legacy-item-diff.css
+R	crates/companion-overlay/tests/fixtures/legacy-overlay.css

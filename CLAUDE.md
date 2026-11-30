@@ -66,7 +66,7 @@ npm run live:build        # Release-Build von App und Overlay + scripts/launch-l
 cargo check
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo test --workspace --exclude lol-companion   # die App-Tests laufen aus ihrem eigenen Workspace
+cargo test --workspace                      # die App-Tests laufen aus ihrem eigenen Workspace
 cargo test --all-targets --all-features
 
 # Rust (App-Crate, eigenes Workspace)
@@ -74,6 +74,7 @@ cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-f
 
 # Die gesammelten Stufen (ein Kommando je Stufe, `all` für alle)
 scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces
+scripts/gates.sh js       # node --check über Tooling, Preview-Specs und Skripte
 scripts/gates.sh win      # clippy für das Windows-GNU-Triple, beide Workspaces
 scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (408 Fälle)
 scripts/gates.sh supply   # cargo deny check + cargo audit (beide Lockfiles)
@@ -87,9 +88,9 @@ Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
 CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs:
-- `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace** plus der
-  Design-Bundle-Check — die Prüfung auf der Zielplattform, ohne das App-Crate (der Workflow
-  kommentiert, warum `companion-app` dort nicht teilnimmt).
+- `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace**, die
+  Node-Verträge (`npm test`) und der Design-Bundle-Check — die Prüfung auf der Zielplattform,
+  ohne das App-Crate (der Workflow kommentiert, warum `companion-app` dort nicht teilnimmt).
 - `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über **beide** Workspaces, ein
   Test-Thread wegen des Treiber-SIGSEGV; hier laufen die App-Tests.
 - `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build von Overlay und App, beide
@@ -97,7 +98,8 @@ CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs:
   Upload der beiden Exes.
 - `supply-chain`: `cargo deny check` und `cargo audit` beider Lockfiles.
 Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales Gate
-(`scripts/gates.sh next`, 408 Fälle). CI-Kommandos vor dem Push exakt so lokal ausführen.
+(`scripts/gates.sh next`, 408 Fälle); die Node-Verträge darunter (`npm test`, Sekunden)
+laufen im `windows`-Job. CI-Kommandos vor dem Push exakt so lokal ausführen.
 
 ## Verifikation — verbindliche Regeln
 
@@ -118,16 +120,16 @@ Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales 
 7. **Ein Strang:** Arbeit landet am Ende auf `main`; keine liegengebliebenen Branches. Nichts wird
    gepusht, ohne dass Michel es freigibt (Freigabe 2026-11-27 für `rewrite/p0-fundament`).
 8. Nach jeder Änderung `CHANGELOG.md` pflegen (Was/Warum, Gates). Neue Commands/Events in `README.md`
-   nachziehen; `crates/companion-ipc` ist die Source of Truth, `crates/companion-backend/tests/names.rs`
-   prüft die Tabelle gegen das Enum.
+   nachziehen; `crates/companion-ipc` ist die Source of Truth (`src/commands.rs`, `src/events.rs`),
+   `crates/companion-ipc/tests/names.rs` prüft beide Tabellen gegen die Enums.
 
 ## Architektur
 
 **Ein Prozess für das Hauptfenster, ein zweiter für das Overlay.** `lol-companion` startet den
 Backend im selben Prozess (`companion-backend::inproc`), öffnet das rahmenlose 1080×720-Fenster,
 den Tray und die Dioxus-Oberfläche; `companion-overlay` läuft als eigener Prozess daneben und wird
-über eine Pipe versorgt (`crates/companion-overlay/src/backend_pipe.rs`). Schließen legt die App in
-den Tray (`minimizeTray_v1`), Beenden beendet beide. Der Overlay-Renderer ist `glow` (per-Pixel-
+über eine Pipe versorgt (`crates/companion-overlay/src/backend_pipe.rs`). Schließen beendet die App;
+nur `minimizeTray_v1 = "1"` legt sie in den Tray (Default aus), Beenden beendet beide. Der Overlay-Renderer ist `glow` (per-Pixel-
 Alpha auf Windows), `wgpu` ist der automatische Rückfall und der Renderer der CI.
 
 ### Backend → App: Events, kein Polling
@@ -138,7 +140,7 @@ Das Backend pusht Zustand als `AppEvent`s (`companion-ipc::EventName`: `status`,
 `relic-timers`, `augment-picks`, `match-history`, `app-storage-changed`), die App hängt je Event
 einen Handler aus `companion-app/src/state.rs` daran. App-ausgelöste Arbeit läuft über
 `CommandName` (Storage, Daten-Dragon-Kataloge, Bilder, Update-Check, Settings-Export/-Import und die
-Overlay-Abrufe). Beide Enums stehen in `crates/companion-ipc/src/names.rs`; die Tabelle in
+Overlay-Abrufe). Beide Enums stehen in `crates/companion-ipc/src/commands.rs` und `src/events.rs`; die Tabelle in
 `README.md` beschreibt sie für Nutzer.
 
 ### Zustand — drei bewusst getrennte Schichten

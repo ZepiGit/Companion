@@ -1,0 +1,3 @@
+R	crates/companion-core/tests/fixtures/items-16.18.1.json
+R	crates/companion-core/tests/fixtures/items-preview-16.18.1.json
+R	crates/companion-core/tests/fixtures/mode-context.json

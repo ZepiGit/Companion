@@ -1,0 +1,3 @@
+A	crates/companion-win/Cargo.toml
+A	crates/companion-win/src/lib.rs
+R	crates/companion-win/src/win_overlay.rs

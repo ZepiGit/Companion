@@ -157,8 +157,10 @@ versioniert/immutable statt rollendem „latest".
 `tracing` statt `println`, `tokio::fs`, 5-s-Cache für Config-Reads, Registry-Lookup für den
 LoL-Pfad.
 
-**D-35 CSP aktiv (2026-07-08)** — `csp` in `tauri.conf.json` gesetzt (`default-src 'self'`, Data
-Dragon/CDragon in `img-src`). TECHNICAL_DEBT_AUDIT meldete `csp: null` — heute nicht mehr zutreffend.
+**D-35 CSP aktiv (2026-07-08; abgelöst 2026-11-30)** — `csp` in `tauri.conf.json` gesetzt
+(`default-src 'self'`, Data Dragon/CDragon in `img-src`). Mit dem Cutover (`1474460`) ging die
+Datei; der Gesamtdiff-Review hat die Policy als `<meta>` im Desktop-Index
+(`crates/companion-app/src/desktop/index.rs`) wiederhergestellt und mit zwei Tests gepinnt.
 
 ## C. Qualität, Tests, Prozess
 

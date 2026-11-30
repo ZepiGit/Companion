@@ -1,8 +1,8 @@
 # Contract — die Naht zwischen Backend und UI
 
-Stand der Inventur: 2026-11-11, Commit `826fe93`, plus drei Commands aus Ticket 25. Quelle der Wahrheit bleibt der Code:
-`tauri::generate_handler!` in `src-tauri/src/main.rs` (der Block ab `invoke_handler`). Stimmt eine Zeile hier nicht mehr,
-gilt der Code; korrigiere die Zeile im selben Commit.
+Stand der Inventur: 2026-11-11, Commit `826fe93`, plus drei Commands aus Ticket 25. Quelle der Wahrheit ist heute der
+Rust-Code: `crates/companion-ipc/src/commands.rs` und `src/events.rs` (geprüft von `crates/companion-ipc/tests/names.rs`);
+die `Datei:Zeile`-Spalten der Tabellen benennen den zur Inventur gültigen Tauri-Baum (mit `1474460` gelöscht).
 
 Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State`-Typen, die der Command liest.
 
@@ -164,7 +164,7 @@ Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R
 | Gruppe | Keys (Form) |
 |---|---|
 | Overlay-Schalter (`"1"`/`"0"`) | `timers_v1`, `inhibitors_v1`, `skills_v1`, `itemdiff_v1`, `wards_v1`, `jungleRoute_v1`, `mayhemTier_v1`, `itemProgress_v1` |
-| Overlay-Darstellung | `overlayOpacity_v1` (`"0"`–`"100"`, Default `"55"`), `overlayHold_v1` (JSON `{panelId: key}`, R), `overlayItemMode_v1` (`name`/`gold`), `targetMode_v1` (`build`/`item`), `buildHotkeys_v1` (JSON `{previous, next}`), `overlayPanelPos_v1` (JSON `{panelId: {x, y}}`), `overlayRenderer_v1` (`webview`/`native`, Default `webview`, R) |
+| Overlay-Darstellung | `overlayOpacity_v1` (`"0"`–`"100"`, Default `"55"`), `overlayHold_v1` (JSON `{panelId: key}`, R), `overlayItemMode_v1` (`name`/`gold`), `targetMode_v1` (`build`/`item`), `buildHotkeys_v1` (JSON `{previous, next}`), `overlayPanelPos_v1` (JSON `{panelId: {x, y}}`), `overlayRenderer_v1` (`webview`/`native`, Default `native` (fehlender Wert ⇒ native), R) |
 | Minimap und Loadscreen | `minimapCalibration_v1` (JSON `{enabled, x, y, size, mode}`), `minimapDuration_v1` (Zahl-String), `loadingCalibration_v1` (JSON `{enabled, scale, x, y}`, R; scale 25–200, x/y ±50, wie `LolData.loadingCalibration()` liest und `ui/loading-view.js` schreibt), `lsField_<field>` (`"1"`/`"0"`) |
 | Tracker | `jungleTracker_v1` (JSON `Config`, R), `relicTracker_v1` (JSON `{enabled}`, R) |
 | Geheimnisse | `riotApiKey_v1` (R, nie exportiert), `parsebotApiKey_v1` (Legacy, R) |

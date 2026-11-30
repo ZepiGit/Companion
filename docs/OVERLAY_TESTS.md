@@ -2,7 +2,7 @@
 
 Jeder Testfall der alten Overlay-Suite hat hier genau eine Zeile: Datei und Titel des alten
 Falls, daneben die Tests, die ihn im nativen Overlay (`crates/companion-overlay`, Rechenkern in
-`crates/companion-core`) tragen. Die alten Tests bleiben bis zum Cutover bestehen und grün.
+`crates/companion-core`) tragen. Die alten Tests bestanden bis zum Cutover (Commit 1474460) und sind mit `ui/` gelöscht.
 
 **Umfang und Zählung.** Alle Fälle aus `tests/preview/overlay-w2.spec.js`,
 `jungle-route.spec.js`, `minimap-timers.spec.js`, `jungle-pulse.spec.js`,

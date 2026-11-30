@@ -18,9 +18,8 @@ gemäß L-15; D-69 ist proposed, keine Memory-Read-Freigabe und keine Produktkar
 
 **Riot-Web-API (optional):** Mit hinterlegtem persönlichen Riot-Dev-Key
 (developer.riotgames.com) sind vollständiger Match-Historien-Backfill (über das
-LCU-Fenster hinaus) und echte Gold-Verlaufskurven im Match-Detail verfügbar. In
-`ui/index.html` und `ui/overlay-cards.js` gibt es keine Eingabefläche für den
-Key. Ohne Key läuft alles wie bisher LCU-only.
+LCU-Fenster hinaus) und echte Gold-Verlaufskurven im Match-Detail verfügbar. In der
+Dioxus-Oberfläche (Einstellungen) gibt es keine Eingabefläche für den Key. Ohne Key läuft alles wie bisher LCU-only.
 
 **Kostenlos, Open Source, keine Werbung, keine Paywall.** Alle Features sind
 und bleiben frei verfügbar — das ist ein Grundprinzip dieses Projekts, kein
@@ -278,7 +277,7 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
   speichert nur seine eigenen Einstellungen (Häufigkeit, Gedankenblasen,
   Bausteine, Bewegung reduzieren).
 - **Tray-App**: Tray-Icon holt das Hauptfenster per Linksklick wieder nach
-  vorn. Schließen (X) beendet die App vollständig — Watcher und Overlays
+  vorn. Schließen (X) beendet die App vollständig; der Schalter „Im Tray minimieren" (`minimizeTray_v1`) legt sie stattdessen in den Tray — Watcher und Overlays
   werden mitbeendet.
 
 ## Struktur
@@ -314,10 +313,11 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `overlay-hint` | Overlay-Sichtbarkeits-/Ziel-Hinweis | Overlay-Steuerung im Backend |
 | `overlay-control` | `{ enabled, revision }`; monotone Revision innerhalb der App-Sitzung | Persistenter Hauptschalter; alle Fenster verwerfen ältere Antworten |
 | `global-key` | Tastenflanken der registrierten Item-Hotkeys (rein lesend) | `hold_keys.rs` |
-| `mayhem-tiers` | `{ aram, arena, updated, aramUpdated, arenaUpdated, metadata, status }`; je Modus Quelle, HTML-Datenversion, Abfragezeit/TTL und bekannte bzw. unbekannte Tiers | `mayhem.rs`, beim Update; allgemeine Modusliste, keine Champion- oder situative Bewertung |
+| `mayhem-tiers` | `{ ready, cached, status:{aram,arena}, error }`; `status` trägt je Modus Quelle, HTML-Datenversion, Abfragezeit/TTL und bekannte bzw. unbekannte Tiers (die Pool-Listen liefert nur der Command `get_mayhem_tiers`) | `mayhem.rs`, beim Update; allgemeine Modusliste, keine Champion- oder situative Bewertung |
 | `augment-selection` | `SelectionState`-Snapshot (schemaVersion 1): Phase, Generation/Revision, Kartenrahmen in Capture-Pixeln, Geometrie, Identität und nullable Bewertung; Rating-Metadatenschema 3 mit Quelle, Population, Patch, Datenversion, Quellen-/Abrufalter sowie `tierId:1…5|null`, `pickRate:number|null` (Arena-Championanteil 0…1) | `augment_overlay.rs`, 4 Hz bei sichtbarer Auswahl; fehlende/abgelaufene Evidenz oder unbewertete Choice erzeugt kein Badge |
 | `jungle-tracker` | `{schemaVersion, revision, sessionKey, gameTime, status, reason, config, observedAtUnixMs, geometry, jungler, probability, sighting}`; getrennte Sichtungs- und Schätzbelege, niemals eine beobachtete Position aus der Heatmap | `jungle_tracker.rs`, opt-in; Pixelanalyse bis 6 Hz, Positionsfilter 0,5 s, Snapshot 1 Hz; Spiel-/Geometrie-/Fokuswechsel verwerfen alte Evidenz |
 | `augment-picks` | `{ mode, gameId, players: [{ name, champion, championId, local, ids, names }] }` | LCU-EOG nach Partieende; Mayhem `PLAYER_AUGMENT_*`, Arena `augmentPlatformIds`. Keine angebotenen Karten. |
+| `match-history` | `{ synced, total, detailBackfilled }` bzw. `{ error }` | LCU-Match-Sync nach Partieende: neu gespeicherte Spiele, Gesamtzahl im Fenster und nachgeladene Details |
 | `app-storage-changed` | `{key,value:string|null,sourceId}`; Änderungs-Fanout nach SQLite-Writes, backend-owned Keys mit `sourceId:'backend'` | `storage.rs`; alle Fenster resyncen |
 | `relic-timers` | `{schemaVersion:1,sessionKey,revision,status,reason,relics:[{id,state,pickupGameTime,nextSpawnGameTime,assumption}],observedAtUnixMs}`; vier `heal:1…4`, nullable Zeiten, `state:present|absent|unknown`, `status:off|waiting|needs_calibration|tracking|unavailable` | Opt-in-WGC-Reliktbeobachtung; Default off/Revision 0/Session null/vier unknown. Nur beobachtetes present→absent erzeugt pickup+92.5 mit `assumption:'wiki-beam-2.5s'`; keine Erstspawnannahme |
 
@@ -451,7 +451,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_match_detail` / `get_match_timeline` | Match-Details bzw. -Timeline (LCU) |
 | `search_summoner` / `get_profile_for` | Beschwörer suchen / Profil eines anderen Accounts (Multi-Account-Viewer) |
 | `import_runes` / `import_spells` | Runenseite bzw. Beschwörerzauber per LCU übernehmen |
-| `get_season_ranks` / `get_collection` / `get_collection_asset` | Season-Ränge, Champion-Kollektion und -Assets (LCU) |
+| `get_collection` / `get_collection_asset` | Champion-Kollektion und -Assets (LCU); die Saison-Ränge liefert die Zeile mit `get_season_ranks(puuid?)` |
 | `sync_match_history` / `get_match_history` / `get_match_details` | lokale Match-Historie synchronisieren/lesen (SQLite) |
 | `get_profile_stats` / `get_rank_history` | Profil-Statistiken und Rang-Verlauf |
 | `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald) |
@@ -479,7 +479,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (`LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
-Source of Truth für beide Tabellen: `crates/companion-ipc/src/names.rs`
+Source of Truth für beide Tabellen: `crates/companion-ipc/src/commands.rs` und `src/events.rs` (geprüft von `tests/names.rs`)
 (`CommandName`, `EventName`) — neue Commands dort anlegen, in den Handlern von
 `crates/companion-backend` bedienen UND hier pflegen.
 
@@ -492,7 +492,7 @@ npm run verify          # design + test + next:build + standalone + test:next + 
 
 cd crates/companion-app && cargo run            # die App lokal starten (desktop)
 cargo test                                      # App-Tests (eigenes Workspace)
-cargo test --workspace --exclude lol-companion  # Core-, Backend-, IPC- und Overlay-Tests (Wurzel-Workspace)
+cargo test --workspace  # Core-, Backend-, IPC- und Overlay-Tests (Wurzel-Workspace)
 scripts/gates.sh rust|win|next|supply           # die gesammelten Stufen
 
 npm run live:build      # Release-Build von App und Overlay + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
@@ -679,17 +679,14 @@ ca. 250–380 ms pro Bild inklusive Szenen-OCR des Diagnosewerkzeugs; die Runtim
 liest nur die drei Namensbänder und nur bei Änderung. Eine Ingame-p95-Messung
 steht aus. Keine pauschale Riot-/Vanguard-Freigabe wird behauptet.
 
-Diagnose mit genau diesem Code (Visual-Studio-Developer-PowerShell, MSVC):
-
-```powershell
-# Gespeicherte Aufnahmen gegen eine Fixture-Liste prüfen:
-.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -FixtureRoot C:\Pfad\Aufnahmen -Fixtures .\tools\augment-probe\fixtures-2026-09-23.json
-# Ein einzelnes Bild:
-.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -Mode arena -Image C:\Pfad\auswahl.png
-```
-
-`-ObserveLeague -Mode arena|mayhem` nimmt einmalig am laufenden Spiel auf und
-lässt den gelben Windows-Rahmen bewusst sichtbar. Die seit Build 26 verfügbare
+Die Offline-Fixture-Diagnose (früher `tools/augment-probe/run.ps1` und
+`augment_probe.exe`) ist **nicht** nach Rust portiert: das Beispiel und der
+PowerShell-Wrapper wurden mit `src-tauri/` gelöscht, ihre Fixture-Labels
+(`tools/augment-probe/fixtures-2026-09-23.json`) bleiben als Referenz. Die
+Bilderkennung selbst lebt in `crates/companion-backend/src/augment_vision.rs`
+und `augment_capture.rs` und wird dort gegen Fixtures getestet; die manuelle
+Aufnahme am laufenden Spiel (`-ObserveLeague`, gelber Windows-Rahmen bewusst
+sichtbar) ist bis zu einem neuen Probe-Wrapper nicht verfügbar. Die seit Build 26 verfügbare
 Minimapebene verwendet den vermessenen Map12-Bezug oder eine ausdrücklich
 gespeicherte Kalibrierung; `game.cfg` allein liefert kein Inhaltsrechteck.
 
