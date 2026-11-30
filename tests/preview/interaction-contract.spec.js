@@ -26,7 +26,10 @@ test("every shipped main-window touchpoint is classified", async ({ page }) => {
     const overlaps = [];
     for (const entry of manifest) {
       const elements = [...document.querySelectorAll(entry.selector)];
-      if (elements.length !== entry.count) {
+      // `dynamic` entries classify their elements but do not pin a count:
+      // their number depends on the fixture or on a condition (build tags,
+      // search hits, the fullscreen warning).
+      if (!entry.dynamic && elements.length !== entry.count) {
         countMismatches.push({ key: entry.key, expected: entry.count, actual: elements.length });
       }
       for (const element of elements) {

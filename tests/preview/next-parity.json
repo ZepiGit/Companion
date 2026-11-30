@@ -24,7 +24,10 @@
       "Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lobby-Scout",
       "Live-Board bleibt frei von WCAG-Verstößen",
       "Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab",
-      "Draft-Board bleibt außerhalb des Champ Selects unsichtbar"
+      "Draft-Board bleibt außerhalb des Champ Selects unsichtbar",
+      "Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts",
+      "Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine Builds",
+      "ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenherkunft"
     ],
     "versions.spec.js": [
       "Settings shows the version the running preview runtime serves (not a stale literal)",
@@ -46,13 +49,17 @@
       "EOG never substitutes a non-local player for the local Mayhem picks",
       "browse champion and mode remain separate from the authoritative live pick",
       "champion-select fixtures render Ahri and Jinx recommendations",
-      "main preview boots without Tauri and exposes navigation"
+      "main preview boots without Tauri and exposes navigation",
+      "every control-panel scenario boots its requested stable state",
+      "preview runtime emits events, coalesces replays, and rejects unknown commands"
     ],
     "next/champs-left.spec.js": "all",
     "next/champs-detail.spec.js": "all",
     "next/context-repair.spec.js": "all",
     "interaction-contract.spec.js": [
-      "Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape"
+      "Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape",
+      "every shipped main-window touchpoint is classified",
+      "customize drawer docks at the bottom and keeps cards full-width"
     ],
     "next/profile.spec.js": "all",
     "next/history.spec.js": "all",
@@ -82,5 +89,51 @@
     "next/pet-life.spec.js": "all",
     "next/pet-measure.spec.js": "all",
     "next/pet-notice.spec.js": "all"
+  },
+  "omitted": {
+    "preview.spec.js": [
+      {
+        "title": "every main tab activates and renders without runtime errors",
+        "reason": "Duplikat: next/shell.spec.js aktiviert jeden Tab (all)."
+      },
+      {
+        "title": "Settings exposes only supported controls and an authoritative version",
+        "reason": "Duplikat: next/settings.spec.js + versions.spec.js."
+      },
+      {
+        "title": "Overlay opacity slider updates the colocated inline preview",
+        "reason": "Duplikat: next/overlay.spec.js (Regler und Inline-Preview)."
+      },
+      {
+        "title": "Overlay hotkey diagram previews real build targets and cycles them",
+        "reason": "Duplikat: next/overlay.spec.js (Hotkey-Diagramm)."
+      },
+      {
+        "title": "Terminal is the fixed design and autoscale toggles from Settings",
+        "reason": "Duplikat: next/settings.spec.js (Autoscale) und next/shell.spec.js (Terminal)."
+      },
+      {
+        "title": "companion crawler mounts, exposes its settings card, and switches off persistently",
+        "reason": "Duplikat: next/pet-bond-store/pet-life/pet-notice.spec.js."
+      },
+      {
+        "title": "degraded backend keeps the UI usable and surfaces the failure",
+        "reason": "Duplikat: next/data.spec.js (degraded-backend-Szenario)."
+      }
+    ],
+    "interaction-contract.spec.js": [
+      {
+        "title": "main navigation and settings subtabs implement roving keyboard focus",
+        "reason": "Duplikat: next/shell.spec.js (Roving-Fokus aller Tab-Reihen)."
+      },
+      {
+        "title": "customize drawer traps focus, closes with Escape, and restores focus",
+        "reason": "Duplikat: next/live.spec.js (Drawer-Fokus/ESC)."
+      },
+      {
+        "title": "main, loadscreen, and overlay previews have no WCAG A or AA axe violations",
+        "reason": "Ersatz: die axe-Scans je Seite in next/*.spec.js; loadscreen/overlay sind nativ (kein Browser-DOM)."
+      }
+    ]
   }
 }

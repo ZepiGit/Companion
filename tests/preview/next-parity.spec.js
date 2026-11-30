@@ -173,3 +173,68 @@ describe("escapeRegExp", () => {
     assert.equal(escapeRegExp("main preview boots without Tauri and exposes navigation"), "main preview boots without Tauri and exposes navigation");
   });
 });
+
+describe("interaction manifest hygiene", () => {
+  it("names only live coverage and never a deleted suite", async () => {
+    const { interactionManifest, profileInteractionManifest } = await import("./interaction-manifest.js");
+    const entries = [
+      ...interactionManifest,
+      ...Object.values(profileInteractionManifest).flat(),
+    ];
+    const keys = new Set();
+    for (const entry of entries) {
+      assert.match(entry.key, /^[a-z0-9]+(-[a-z0-9]+)*$/, `key ${entry.key}`);
+      assert.ok(!keys.has(entry.key), `duplicate manifest key ${entry.key}`);
+      keys.add(entry.key);
+      // Only two values mean anything after the cutover: a browser test in the
+      // app family, or a static/native fact. "node" named suites that no
+      // longer exist (ui/tests/ died with the UI).
+      assert.ok(
+        entry.coverage === "automated" || entry.coverage === "static",
+        `${entry.key}: coverage "${entry.coverage}" names a suite that does not exist`,
+      );
+      const reason = entry.reason ?? "";
+      assert.ok(
+        !/(ui\/tests|released-interactions|feature-regressions)/.test(reason),
+        `${entry.key}: reason names a deleted suite`,
+      );
+    }
+    assert.ok(entries.length >= 60, `the manifest covers the main window (${entries.length} entries)`);
+  });
+});
+
+describe("manifest registration", () => {
+  it("every static test title is registered or explicitly omitted", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(import.meta.dirname, "next-parity.json"), "utf8"),
+    );
+    const omitted = new Map(
+      Object.entries(manifest.omitted ?? {}).flatMap(([file, entries]) =>
+        entries.map((entry) => [`${file}\u0000${entry.title}`, entry.reason]),
+      ),
+    );
+    const problems = [];
+    for (const [file, entry] of Object.entries(manifest.specs)) {
+      const source = fs.readFileSync(path.join(import.meta.dirname, file), "utf8");
+      // Static titles only: a title built by concatenation cannot be checked
+      // here and is covered by the scenario-set comparison instead.
+      const titles = [...source.matchAll(/(?:^|\n)\s*test\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+      const registered = entry === "all" ? null : entry;
+      for (const title of titles) {
+        if (registered?.includes(title)) continue;
+        if (registered === null) continue;
+        if (omitted.has(`${file}\u0000${title}`)) continue;
+        problems.push(`${file}: "${title}"`);
+      }
+      // An omitted entry must name a live title; a stale omission is drift too.
+      for (const key of omitted.keys()) {
+        const [omittedFile, title] = key.split("\u0000");
+        if (omittedFile !== file) continue;
+        if (!titles.includes(title)) problems.push(`${file}: stale omission "${title}"`);
+      }
+    }
+    assert.deepEqual(problems, [], `unregistered or stale test titles: ${problems.join("; ")}`);
+  });
+});
