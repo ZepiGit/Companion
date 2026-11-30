@@ -129,6 +129,13 @@ pub fn listen() -> io::Result<PipeServer> {
 }
 
 impl PipeServer {
+    /// The pipe name with the user SID redacted. Diagnostics keep the prefix
+    /// that identifies the pipe family; the account identifier stays out of
+    /// the logs.
+    fn log_name(&self) -> &'static str {
+        r"\\.\pipe\LoLCompanion.Overlay.<sid>"
+    }
+
     /// Waits until a client connects whose process id is `expected_pid`, and
     /// returns that connection. Any other client is disconnected and the wait
     /// continues, so a guessed pipe name never becomes a session.
@@ -163,7 +170,7 @@ impl PipeServer {
         // happened before the wait began.
         eprintln!(
             "companion-ipc: listening on {} for pid {expected_pid}",
-            self.name
+            self.log_name()
         );
         let mut rejected = 0_u32;
         let mut failed_connects = 0_u32;
@@ -211,20 +218,20 @@ impl PipeServer {
                 if !is_transient_connect(error) {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("connecting a client to {} failed: {error}", self.name),
+                        format!("connecting a client to {} failed: {error}", self.log_name()),
                     ));
                 }
                 failed_connects += 1;
                 if failed_connects >= MAX_CONNECT_FAILURES {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {failed_connects} connects failed in a row, last error: {error}",
-                        self.name
+                        self.log_name()
                     );
                     return Err(io::Error::new(
                         error.kind(),
                         format!(
                             "{} connects failed {failed_connects} times in a row, last error: {error}",
-                            self.name
+                            self.log_name()
                         ),
                     ));
                 }
@@ -241,18 +248,18 @@ impl PipeServer {
                 rejected += 1;
                 eprintln!(
                     "companion-ipc: rejecting a client on {}: its process id is {pid} (expected pid {expected_pid})",
-                    self.name
+                    self.log_name()
                 );
                 if rejected >= MAX_REJECTIONS {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {rejected} rejected clients; the expected pid {expected_pid} never connected",
-                        self.name
+                        self.log_name()
                     );
                     return Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
                         format!(
                             "{} turned away {rejected} clients without seeing pid {expected_pid}",
-                            self.name
+                            self.log_name()
                         ),
                     ));
                 }
@@ -264,18 +271,18 @@ impl PipeServer {
                 failed_connects += 1;
                 eprintln!(
                     "companion-ipc: resetting the listener on {}: no client is attached after the wait ({waited:?})",
-                    self.name
+                    self.log_name()
                 );
                 if failed_connects >= MAX_CONNECT_FAILURES {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {failed_connects} spent instances in a row",
-                        self.name
+                        self.log_name()
                     );
                     return Err(io::Error::new(
                         io::ErrorKind::TimedOut,
                         format!(
                             "{} spent {failed_connects} instances in a row without a client that stayed",
-                            self.name
+                            self.log_name()
                         ),
                     ));
                 }
@@ -283,7 +290,7 @@ impl PipeServer {
             if let Err(error) = self.reset_instance().await {
                 eprintln!(
                     "companion-ipc: replacing the listener on {}: {error}",
-                    self.name
+                    self.log_name()
                 );
                 self.instance = Some(self.create_instance().await?);
             }
@@ -312,7 +319,10 @@ impl PipeServer {
                 self.instance = Some(pipe);
                 return Err(io::Error::new(
                     error.kind(),
-                    format!("disconnecting a client on {} failed: {error}", self.name),
+                    format!(
+                        "disconnecting a client on {} failed: {error}",
+                        self.log_name()
+                    ),
                 ));
             }
         }
@@ -343,20 +353,20 @@ impl PipeServer {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("creating {} failed: {error}", self.name),
+                        format!("creating {} failed: {error}", self.log_name()),
                     ));
                 }
             }
         }
         eprintln!(
             "companion-ipc: creating {} failed {CREATE_ATTEMPTS} times, the name is still held: {last}",
-            self.name
+            self.log_name()
         );
         Err(io::Error::new(
             last.kind(),
             format!(
                 "creating {} failed after {CREATE_ATTEMPTS} attempts, the name is still held: {last}",
-                self.name
+                self.log_name()
             ),
         ))
     }

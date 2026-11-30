@@ -237,9 +237,29 @@ pub struct MetaStatus {
 
 impl MetaStatus {
     /// The status of a `get_static_meta` reply; a reply without the fields
-    /// (an older host) says nothing.
+    /// (an older host) says nothing. Only the status keys are copied out: the
+    /// reply also carries the champion/rune/spell catalogs (hundreds of KiB),
+    /// and cloning it per meta load was the whole cost.
     pub fn of_reply(reply: &Value) -> Self {
-        serde_json::from_value(reply.clone()).unwrap_or_default()
+        const STATUS_KEYS: [&str; 7] = [
+            "version",
+            "manifestVersion",
+            "manifestStale",
+            "manifestRecheckAfterMs",
+            "manifestPrevious",
+            "fallbackError",
+            "retryAfterMs",
+        ];
+        let Some(object) = reply.as_object() else {
+            return Self::default();
+        };
+        let mut status = serde_json::Map::new();
+        for key in STATUS_KEYS {
+            if let Some(value) = object.get(key) {
+                status.insert(key.to_owned(), value.clone());
+            }
+        }
+        serde_json::from_value(Value::Object(status)).unwrap_or_default()
     }
 
     /// How the load ended, for `companion_core::meta_chain`: the catalog of

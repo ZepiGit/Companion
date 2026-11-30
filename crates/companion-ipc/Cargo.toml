@@ -25,8 +25,8 @@ futures-core = "0.3"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["io-util", "sync", "time", "rt", "macros"] }
 
-# `test-util` pausiert die Uhr nur in protocol.rs. Ein Release-Build zieht sie
-# nicht mit.
+# `test-util` only pauses the clock in protocol.rs; a release build never
+# carries it.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
 

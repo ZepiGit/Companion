@@ -208,8 +208,9 @@ where
 
     /// Runs one command on the host and resolves to its JSON result, or to
     /// the error the host's handler reported ([`SessionError::Command`]).
-    /// Gives up after [`INVOKE_TIMEOUT`]; a dead session reports why instead
-    /// of waiting.
+    /// Gives up after [`INVOKE_TIMEOUT`] for the write and again for the wait
+    /// (up to two windows in the worst case); a dead session reports why
+    /// instead of waiting.
     pub async fn invoke(&self, cmd: impl Into<String>, args: Value) -> Result<Value, SessionError> {
         // Fast path: the session is already dead; report why.
         if let Some(error) = self.shared.closed_rx.borrow().clone() {

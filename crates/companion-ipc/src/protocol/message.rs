@@ -60,6 +60,11 @@ pub enum Message {
         protocol: u32,
         role: Role,
         pid: u32,
+        /// Reserved for the HWND exchange the spec keeps for the overlay
+        /// child (spec.md: the child reports its windows back). Both sides
+        /// send an empty list today; the field exists so the wire shape does
+        /// not change when the exchange lands (`protocol` would have to
+        /// change with it, since nothing reads the list yet).
         hwnds: Vec<u64>,
     },
     /// An event from the host to the overlay: the wire name plus the payload

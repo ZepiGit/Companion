@@ -80,3 +80,74 @@ fn name_counts_match_the_contract_headings() {
     assert_eq!(EventName::ALL.len(), 18);
     assert_eq!(CommandName::ALL.len(), 63);
 }
+
+/// Splits a markdown table row into cells; a `|` inside backticks (a cell
+/// like `side:'blue'|'red'`) does not close the cell.
+fn table_cells(line: &str) -> Vec<&str> {
+    let mut cells = Vec::new();
+    let mut start = 0;
+    let mut in_code = false;
+    for (index, ch) in line.char_indices() {
+        match ch {
+            '`' => in_code = !in_code,
+            '|' if !in_code => {
+                cells.push(&line[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    cells.push(&line[start..]);
+    cells
+}
+
+/// Every backticked name in a README table row's first cell. A cell may list
+/// several names (`set_overlay_move_mode` / `preview_overlay`) and a call
+/// spelling (`get_overlay_control()`); both strip to the bare name.
+fn readme_table_names(rows: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for line in rows.lines() {
+        if !line.trim_start().starts_with('|') {
+            continue;
+        }
+        let cells = table_cells(line);
+        let Some(cell) = cells.get(1) else { continue };
+        let mut rest = *cell;
+        while let Some(open) = rest.find('`') {
+            let after = &rest[open + 1..];
+            let Some(close) = after.find('`') else { break };
+            let name = after[..close].trim();
+            let name = name.split('(').next().unwrap_or(name).trim();
+            if !name.is_empty() && !name.contains(' ') {
+                names.push(name.to_owned());
+            }
+            rest = &after[close + 1..];
+        }
+    }
+    names
+}
+
+/// The README documents every command and event for users, and nothing checked
+/// the tables against the enums: `match-history` was missing from the event
+/// table and `mayhem-tiers` described the command payload. Both tables now
+/// live under the same oracle as `contract.md`.
+#[test]
+fn readme_tables_match_the_enums() {
+    let readme = fs::read_to_string(repo_root().join("README.md")).expect("README.md readable");
+    let command_rows = contract_section(&readme, "## Commands", "## Entwickeln");
+    let event_rows = contract_section(&readme, "## Backend-Events \u{2192} Frontend", "## Modus-");
+    let command_names = readme_table_names(command_rows);
+    let event_names = readme_table_names(event_rows);
+    let readme_commands = as_string_set(&command_names);
+    let readme_events = as_string_set(&event_names);
+    let enum_commands: HashSet<&str> = CommandName::ALL.iter().map(|cmd| cmd.as_str()).collect();
+    let enum_events: HashSet<&str> = EventName::ALL.iter().map(|event| event.as_str()).collect();
+    assert_eq!(
+        readme_commands, enum_commands,
+        "the README command table must list exactly CommandName::ALL"
+    );
+    assert_eq!(
+        readme_events, enum_events,
+        "the README event table must list exactly EventName::ALL"
+    );
+}

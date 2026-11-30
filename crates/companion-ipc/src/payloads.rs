@@ -354,6 +354,13 @@ pub enum Field<T> {
     Value(T),
 }
 
+// This `Field` is the strict wire companion of
+// `companion_core::profile_history::field::Field` (`Missing` there). The ipc
+// side is strict: a correctly-typed value is `Value`, a wrong type is
+// `Absent`-by-serde-error. The core twin is tolerant and reads a mistyped
+// value as `Missing`. Pick the strict one for wire payloads and the tolerant
+// one for history rows.
+
 impl<T> Field<T> {
     pub fn is_absent(&self) -> bool {
         matches!(self, Self::Absent)
