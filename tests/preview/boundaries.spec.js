@@ -30,8 +30,9 @@ test("the web mock is compiled for wasm and the native build gets the stub", () 
   assert.match(source, /#\[cfg\(not\(target_arch = "wasm32"\)\)\]\s*pub use imp_native::StubBackend;/);
   assert.match(source, /#\[cfg\(target_arch = "wasm32"\)\]\s*pub use imp_wasm::WebMockBackend;/);
   const main = read("crates/companion-app/src/main.rs");
-  // The native entry boots the desktop host and never reaches the mock bridge.
-  assert.match(main, /let backend = companion_app::desktop::host::boot\(\)/);
+  // The native entry boots the desktop host and never reaches the mock bridge
+  // (boot also hands the WebView data directory to window_config).
+  assert.match(main, /let \(backend, webview_data\) = companion_app::desktop::host::boot\(\)/);
   assert.doesNotMatch(main, /WebMockBackend|__TAURI__/);
 });
 
