@@ -8,7 +8,7 @@
 
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-// `pub` instead of `pub(crate)`: the Tauri shell reaches the helpers through its
+// `pub` instead of `pub(crate)`: the app shell reaches the helpers through its
 // re-export modules and locks the same fields of the moved state.
 pub trait LockExt<T> {
     /// Like `Mutex::lock().unwrap()`, but returns the last written data on a

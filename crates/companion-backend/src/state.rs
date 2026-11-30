@@ -1,5 +1,6 @@
-//! Shared runtime state of the app. Lives in `companion-backend`; the Tauri
-//! shell (and later the standalone backend) registers it with `manage()`.
+//! Shared runtime state of the app. Lives in `companion-backend`; the
+//! in-process backend owns one instance and every task reads it through the
+//! `Handle` (`handle.backend().state`).
 //!
 //! This state used to live in module-level `static`s spread across
 //! `game_watcher`, `win_overlay` and `hold_keys`. That coupled unrelated modules

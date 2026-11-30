@@ -52,7 +52,40 @@ pub async fn get<F: Fetch>(fetch: &F, cache_dir: &Path, url: &str) -> anyhow::Re
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, &path)?;
+    prune_image_cache(cache_dir);
     Ok(bytes)
+}
+
+/// Files kept in `cache/img` before the oldest are dropped. The URLs are
+/// immutable keys, so every patch and locale adds files and nothing ever
+/// removed them; the cap keeps the folder bounded. Best effort: a failed scan
+/// only costs a re-download later.
+const IMG_CACHE_MAX_FILES: usize = 512;
+
+/// Drops the oldest quarter of `cache/img` once the cap is exceeded.
+fn prune_image_cache(cache_dir: &Path) {
+    let root = cache_dir.join("cache").join("img");
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_file() {
+                return None;
+            }
+            Some((entry.metadata().ok()?.modified().ok()?, path))
+        })
+        .collect();
+    if files.len() <= IMG_CACHE_MAX_FILES {
+        return;
+    }
+    files.sort_by_key(|entry| entry.0);
+    let drop_count = files.len() - (IMG_CACHE_MAX_FILES * 3 / 4);
+    for (_, path) in files.into_iter().take(drop_count) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// `cache/img/<sha256(url)>`, hex. The URL is the cache key, not a path, so a

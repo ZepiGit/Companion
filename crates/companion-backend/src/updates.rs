@@ -15,7 +15,7 @@ fn user_agent(version: &str) -> String {
     format!("LoLCompanion/{version}")
 }
 
-/// The repo was renamed from `ZepiGit/Companion` to `ZepiGit/Companion`. Both
+/// The repo was renamed from `ZepiGit/LoLCompanion` to `ZepiGit/Companion`. Both
 /// the releases endpoint and the asset-URL prefix derive from this one constant,
 /// so the name cannot drift between the two checks again.
 const REPO: &str = "ZepiGit/Companion";

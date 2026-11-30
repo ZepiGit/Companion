@@ -376,7 +376,7 @@ fn record_rank_snapshots(backend: &Backend<'_>, profile: &Value) {
     }
 }
 
-/// Tauri command: fetch the summoner profile for the profile view. A thin wrapper
+/// Command: fetch the summoner profile for the profile view. A thin wrapper
 /// around `fetch_profile`. Null means the client is not connected. The current rank is
 /// also logged as a snapshot, and the backend deduplicates it.
 pub async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
@@ -413,9 +413,9 @@ pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
     }
 }
 
-/// Tauri command: fetch the detail data for one match. A thin wrapper around
+/// Command: fetch the detail data for one match. A thin wrapper around
 /// `fetch_match_detail`. Null means the client is not connected or the game was not
-/// found. Tauri camelCases the command arguments, so the frontend calls
+/// found. The command binding camelCases the arguments, so the frontend calls
 /// invoke("get_match_detail", { gameId }).
 pub async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
     match fetch_match_detail(backend.state, game_id).await {
@@ -569,9 +569,9 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
     }
 }
 
-/// Tauri command: fetch the item and skill timeline of a match. A thin wrapper around
+/// Command: fetch the item and skill timeline of a match. A thin wrapper around
 /// `fetch_match_timeline`. Null means the client is not connected or the timeline is not
-/// available. Tauri camelCases the command arguments, so the frontend calls
+/// available. The command binding camelCases the arguments, so the frontend calls
 /// invoke("get_match_timeline", { gameId }).
 pub async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
     match fetch_match_timeline(backend.storage, backend.state, game_id).await {
@@ -699,9 +699,9 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
     Value::Null
 }
 
-/// Tauri command: search for another summoner by Riot ID or name. A thin wrapper around
+/// Command: search for another summoner by Riot ID or name. A thin wrapper around
 /// `fetch_summoner_search`. Null means the client is disconnected or nothing was found.
-/// Tauri camelCases the command arguments, so the frontend calls
+/// The command binding camelCases the arguments, so the frontend calls
 /// invoke("search_summoner", { query }).
 pub async fn search_summoner(backend: &Backend<'_>, query: String) -> Option<Value> {
     match fetch_summoner_search(backend.state, query).await {
@@ -730,7 +730,7 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
         }
     };
 
-    // The puuid arrives as a raw Tauri command argument from the frontend. Encode it so
+    // The puuid arrives as a raw command argument from the frontend. Encode it so
     // a crafted "/", "?" or "#" cannot redirect the LCU path.
     let puuid = url_encode(&puuid);
 
@@ -772,9 +772,9 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     )
 }
 
-/// Tauri command: fetch another summoner's profile by puuid. A thin wrapper around
+/// Command: fetch another summoner's profile by puuid. A thin wrapper around
 /// `fetch_foreign_profile`. Null means the client is disconnected or the summoner was not
-/// found. Tauri camelCases the command arguments, so the frontend calls
+/// found. The command binding camelCases the arguments, so the frontend calls
 /// invoke("get_profile_for", { puuid }).
 pub async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Value> {
     match fetch_foreign_profile(backend.state, puuid).await {
