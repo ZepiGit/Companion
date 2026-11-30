@@ -1302,3 +1302,9 @@ Handoff: `docs/agent-handoffs/2026-09-01-phase-2-5-hardening.md`.
 ## [0.2.0] - Previous Release
 
 See git history for previous changes.
+- **Supply-Stage über beide Graphen (Doku-Review 08):** `cargo deny` prüft jetzt auch das
+  App-Lockfile — der dioxus/wry-Baum bracht **MPL-2.0** (HTML/CSS-Parser-Pfad) und **NCSA**
+  (libfuzzer-sys unter image/rav1e, AVIF) als erlaubt; die drei unmaintained Advisories des
+  App-Graphen (fxhash, paste unter dioxus, proc-macro-error unter den gtk3-Macros) sind
+  dokumentiert ignoriert. Ohne die Erweiterung war der App-Graph (165 KB Lockfile) licensetechnisch
+  ungeprüft.

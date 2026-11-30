@@ -51,10 +51,12 @@ SUPPLY_IGNORE="--ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RU
 # The app builds from its own lockfile (`crates/companion-app/Cargo.lock`), so
 # the audit covers both; a finding in one of them is a finding.
 stage_supply() {
-  (cd "$CARGO_DIR" && cargo deny check && cargo audit $SUPPLY_IGNORE)
+  (cd "$CARGO_DIR" && cargo deny check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
   # The app graph has its own lockfile and its own license risk (dioxus, wry,
   # webview2); deny does not search upwards for deny.toml, so point at it.
-  (cd "$APP_DIR" && cargo deny --config "$CARGO_DIR/deny.toml" check && cargo audit $SUPPLY_IGNORE)
+  # The advisory ignores below only match the root graph; the app graph reports
+  # them as "not encountered", which is a warning, not a finding.
+  (cd "$APP_DIR" && cargo deny --config "$CARGO_DIR/deny.toml" check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
 }
 
 case "${1:-all}" in
