@@ -98,6 +98,7 @@ pub fn AppWithState(state: SharedState) -> Element {
     // Theme switches follow the store: uiAnim_v1 and uiAutoscale_v1 apply on
     // boot and on every storage change.
     theme::use_theme(&state);
+    theme::use_html_lang(&state);
     // `body[data-mode]` carries the selected mode for the stylesheet rules
     // (which hosts, rank dropdown and position tabs show).
     theme::use_body_mode(&state);
@@ -162,8 +163,12 @@ pub fn AppWithState(state: SharedState) -> Element {
                 r#"(() => {
     const loader = document.getElementById("app-loading-screen");
     if (!loader) return;
+    // The fade-out class hides the node (display:none, visibility:hidden).
+    // Never remove() it: Dioxus owns this element, and a later render (the
+    // language switch re-renders the loading screen) would patch a detached
+    // node.
     loader.classList.add("fade-out");
-    setTimeout(() => loader.remove(), 600);
+    loader.hidden = true;
 })()"#,
             )
             .await;

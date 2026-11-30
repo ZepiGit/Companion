@@ -632,9 +632,11 @@ impl AppState {
 fn log_error(message: &str) {
     #[cfg(any(target_arch = "wasm32", windows))]
     {
-        let escaped = message.replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!(r#"console.error("{escaped}");"#);
-        let _ = dioxus::document::eval(&script);
+        // JSON quoting, not a hand-rolled `\\`/`"` pass: a newline (a serde
+        // error with a position) used to turn the eval into a SyntaxError and
+        // the line vanished.
+        let line = serde_json::to_string(message).expect("a message serializes");
+        let _ = dioxus::document::eval(&format!("console.error({line});"));
     }
     #[cfg(not(any(target_arch = "wasm32", windows)))]
     {

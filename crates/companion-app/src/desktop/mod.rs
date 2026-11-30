@@ -27,6 +27,7 @@ pub mod backend;
 pub mod chrome;
 #[cfg(windows)]
 pub mod host;
+pub mod index;
 #[cfg(windows)]
 mod smoke;
 mod tray;

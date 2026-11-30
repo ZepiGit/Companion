@@ -1248,14 +1248,16 @@ pub fn PetHost() -> Element {
                     "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()
                 }
             }
-            // The line ui/pet.js paints in its settings card (`pet.js:980`):
-            // the machine names the key, the shell draws the translation, so a
-            // memory store says so where the bond is talked about.
+            // The machine names the key, the shell draws the translation (as
+            // ui/pet.js did in its settings card, pet.js:980). Deviation: the
+            // line is a fixed status band over the page, so it is visible when
+            // the settings card is not; it uses the surface tokens instead of
+            // raw colours.
             p {
                 id: "pet-notice",
                 role: "status",
                 hidden: notice.read().is_none_or(str::is_empty),
-                style: "position: fixed; left: 16px; bottom: 16px; z-index: 62; margin: 0; max-width: 24rem; padding: 4px 8px; border-radius: 6px; background: rgba(20, 22, 28, 0.88); color: var(--text, #e8e8e8); font-size: 12px; line-height: 1.35; pointer-events: none",
+                style: "position: fixed; left: 16px; bottom: 16px; z-index: 62; margin: 0; max-width: 24rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 12px; line-height: 1.35; pointer-events: none",
                 {i18n_ctx::tr(label_state.lang_peek(), notice.read().unwrap_or_default()).to_string()}
             }
         }
@@ -1322,7 +1324,7 @@ const WEB_STORE: &str = r#"const store = {
 /// (`__companionPetStoreAnswer`, `__companionFlushQueue`), never the page's
 /// optimistic mirror. Compiled for the host too, so its notice sender stays
 /// testable off the browser; only the wasm build evaluates it.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[cfg(any(test, target_arch = "wasm32"))]
 const WEB_BRIDGE: &str = r#"window.__companionFlushQueue = [];
 window.__companionPetAnswers = new Map();
 window.__companionPetSeq = 0;

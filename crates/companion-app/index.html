@@ -14,6 +14,28 @@
         <meta charset="UTF-8">
     </head>
     <body>
+        <!-- Pre-paint autoscale: the old ui/index.html set data-autoscale and
+             the zoom inline before the first paint (no flash). The Rust theme
+             hook is authoritative and corrects the values afterwards; the
+             localStorage read here is a best-effort mirror of the pre-SQLite
+             era and only closes the window between first paint and mount. -->
+        <script>
+            (function () {
+                var root = document.documentElement;
+                var q = new URLSearchParams(location.search);
+                var flag = q.get("scale");
+                var stored = null;
+                try { stored = localStorage.getItem("uiAutoscale_v1"); } catch (e) { /* private mode */ }
+                var on = flag === "0" ? false : flag === "1" ? true : stored !== "0";
+                root.dataset.autoscale = on ? "1" : "0";
+                if (on) {
+                    var w = window.innerWidth || 1080;
+                    var h = window.innerHeight || 720;
+                    var z = (w / 1080) * 0.4 + (h / 720) * 0.6;
+                    root.style.zoom = String(Math.max(1, Math.round(Math.min(2, w / 1080, z) * 100) / 100));
+                }
+            })();
+        </script>
         <div id="dioxus-root"></div>
     </body>
 </html>
