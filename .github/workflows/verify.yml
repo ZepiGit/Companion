@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +33,18 @@ jobs:
         # toolchain cargo actually uses for the workspace (rustup auto-installs
         # on drift).
         run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The root workspace only; companion-app keeps its own lockfile and is
+          # built by native-smoke.
+          workspaces: "."
+      # The node contracts need no install: they import node:test/node:fs only.
+      # They guard the wire contract, the manifest selection and the suite's
+      # own drift checks, none of which have another CI gate.
+      - name: Node contracts
+        run: npm test
+      - name: JavaScript syntax
+        run: bash scripts/gates.sh js
       - name: Check formatting
         run: cargo fmt --all -- --check
       # `cargo check` is gone: clippy type-checks the same graph with
@@ -64,7 +78,7 @@ jobs:
       # egui_kittest pulls wgpu, whose default backend probes Vulkan at build
       # time; the headless runner has no GPU, so the software driver stands in.
       - name: Install Vulkan software driver
-        run: sudo apt-get install -y mesa-vulkan-drivers lld
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
       # After the toolchain install: the cache key includes the active rustc version.
@@ -200,6 +214,8 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload the Windows executables
+        # A red self-test must still ship its exe and logs for diagnosis.
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: companion-${{ github.sha }}

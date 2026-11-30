@@ -49,8 +49,14 @@ for (const fragment of fragments) {
 }
 
 if (process.argv.includes("--check")) {
-  console.log(`${added.length} Abschnitte neu, ${replaced.length} ersetzt.`);
-  process.exit(0);
+  // Compare the result with the file: "replaced" counts found sections, not
+  // changed ones, so it cannot decide drift on its own.
+  const current = readFileSync(TARGET, "utf8");
+  const changed = added.length > 0 || target.trimEnd() !== current.trimEnd();
+  console.log(
+    `${added.length} Abschnitte neu, ${replaced.length} Sections gefunden, Drift: ${changed ? "ja" : "nein"}.`,
+  );
+  process.exit(changed ? 1 : 0);
 }
 
 writeFileSync(TARGET, target);

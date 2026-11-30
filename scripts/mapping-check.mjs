@@ -11,7 +11,7 @@
 // Usage: node scripts/mapping-check.mjs [--json]
 // Exit 0 when nothing is missing, 1 otherwise (the ticket says: stop and name
 // the case).
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -74,6 +74,35 @@ function section(text, file) {
   const rest = text.slice(start + 3);
   const end = rest.indexOf("\n## ");
   return end < 0 ? rest : rest.slice(0, end);
+}
+
+// The cutover deleted `ui/tests/`; from then on this script checks the other
+// half of the promise: every code reference of the mapping docs names a file,
+// and a `::name` reference names a test that exists in it. A row pointing at a
+// vanished test is a mapping that only looks mapped.
+if (specFiles().length === 0) {
+  const docs = [...TABLES, ...fragmentFiles()];
+  const reference = /(crates\/[A-Za-z0-9_.\/-]+\.rs)(?:::([A-Za-z0-9_]+))?/g;
+  const problems = [];
+  let references = 0;
+  for (const file of docs) {
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(reference)) {
+      references += 1;
+      const target = resolve(ROOT, match[1]);
+      if (!existsSync(target)) {
+        problems.push(`${file}: ${match[1]} fehlt`);
+        continue;
+      }
+      if (match[2] && !readFileSync(target, "utf8").includes(match[2])) {
+        problems.push(`${file}: ${match[1]}::${match[2]} nicht gefunden`);
+      }
+    }
+  }
+  if (references === 0) problems.push("keine Code-Referenz in den Zuordnungstabellen");
+  for (const problem of problems) console.log(problem);
+  console.log(`\n${references} Code-Referenzen, ${problems.length} Probleme.`);
+  process.exit(problems.length === 0 ? 0 : 1);
 }
 
 const haystack = normalise(tableText());

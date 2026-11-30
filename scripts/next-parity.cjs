@@ -12,10 +12,16 @@ function escapeRegExp(title) {
 // One run entry per manifest file: titles === null means "all" tests of the
 // file, otherwise exactly the listed titles. Order follows the manifest.
 function selectNextRuns(specs) {
-  return Object.entries(specs ?? {}).map(([file, value]) => ({
-    file,
-    titles: Array.isArray(value) ? value : null,
-  }));
+  return Object.entries(specs ?? {}).map(([file, value]) => {
+    // Only the two documented kinds exist. A typo ("All", true, "al") used to
+    // fall through to "all" and quietly widened the run; refuse it instead.
+    if (value === "all" || Array.isArray(value)) {
+      return { file, titles: Array.isArray(value) ? value : null };
+    }
+    throw new Error(
+      `next-parity.json: ${file} must be "all" or a title list, got ${JSON.stringify(value)}`,
+    );
+  });
 }
 
 // The name of the per-manifest-file project; the runner passes it to

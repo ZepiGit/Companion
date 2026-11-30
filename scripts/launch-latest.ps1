@@ -44,9 +44,10 @@ function Find-AllCompanionExes {
 }
 
 function Find-NewestSource {
-    # Never use the live copy as a source, or the sync would feed itself.
+    # Never use the live copy or the archive folders as a source, or the sync
+    # would feed itself (OUT/build-N/lol-companion.exe matches the filter).
     Find-AllCompanionExes |
-        Where-Object { $_.FullName -ne $liveExe } |
+        Where-Object { $_.FullName -ne $liveExe -and -not $_.FullName.StartsWith($outDir) } |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
 }
@@ -147,8 +148,13 @@ function Sync-LiveBuild {
     # build does not copy them, so the live folder must carry them.
     $assetsSrc = Join-Path $repoRoot "crates\companion-app\assets"
     if (Test-Path $assetsSrc) {
-        Copy-Item -Recurse -Force $assetsSrc (Join-Path $outDir "assets")
-        Copy-Item -Recurse -Force $assetsSrc (Join-Path $buildDir "assets")
+        # Copy the CONTENTS: copying the directory into an existing "assets"
+        # nests it as assets/assets on the second sync (and grows every run).
+        foreach ($target in @($outDir, $buildDir)) {
+            $dst = Join-Path $target "assets"
+            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+            Copy-Item -Path (Join-Path $assetsSrc "*") -Destination $dst -Recurse -Force
+        }
     } else {
         Write-Warning "assets-Ordner fehlt: $assetsSrc"
     }
