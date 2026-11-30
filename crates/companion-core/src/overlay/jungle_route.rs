@@ -264,7 +264,10 @@ pub fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
     } else {
         None
     };
-    let tuple = format!("[\"{session}\",\"{player_key}\",\"{champion}\",\"{side}\"]");
+    // The JS builds the ledger key with `JSON.stringify([…])`
+    // (ui/jungle-route.js:108); serialising keeps its escaping for quotes and
+    // backslashes instead of hand-pasting the strings.
+    let tuple = serde_json::to_string(&[session, player_key, champion, side]).ok()?;
     let mut out = Map::new();
     out.insert("sessionKey".to_string(), Value::String(session.to_string()));
     out.insert(

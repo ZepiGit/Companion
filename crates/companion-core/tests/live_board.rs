@@ -9,7 +9,6 @@
 //! active tab, and how often each DOM rebuild boundary ran. The DOM itself is
 //! compared line by line by the app's SSR test over the same script.
 
-#[allow(dead_code)]
 mod common;
 
 use common::{load_golden, GoldenCase};
@@ -32,10 +31,8 @@ fn catalog(
         .find(|case| case.id == "catalog")
         .expect("the golden file records the catalog")
         .result;
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json"
-    ))
-    .expect("the item fixture parses");
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/items-preview-16.18.1.json"))
+        .expect("the item fixture parses");
     oracle_catalog(recorded, &fixture)
 }
 
@@ -122,4 +119,75 @@ fn the_live_board_reproduces_the_old_page_after_every_step() {
         }
     }
     assert!(checked > 150, "the golden file has its steps ({checked})");
+}
+
+/// One deliberate deviation from the recorded JS: its `onI18nApply` did not
+/// retitle the drawer's widget list (the golden shows the build language
+/// "Next buy" after a switch to de). Ticket 79 fixes exactly that; the golden
+/// step `customize-closes-when-the-tab-changes` carries the German title now.
+/// Ticket 79 (dashboard gap): the customize drawer lists hidden widgets by
+/// their per-language title. A live switch must retitle them without a layout
+/// rebuild; before the fix the labels kept the build language until the tab
+/// was reopened.
+#[test]
+fn a_language_switch_retitles_the_hidden_widgets() {
+    use companion_core::i18n::Lang;
+    use companion_core::live_board::dashboard::{card_title, Dashboard};
+    use companion_core::prefs::PrefStore;
+
+    let mut store = PrefStore::new("live");
+    // Two widgets are hidden, the rest keeps the default layout.
+    store.set_item(
+        companion_core::prefs::keys::LIVE_HIDDEN_V1,
+        r#"["live-runes-card","live-skills-card"]"#,
+    );
+    let mut dashboard = Dashboard::default();
+    dashboard.setup(&mut store, Lang::En);
+    let english: Vec<String> = dashboard.widgets.iter().map(|w| w.label.clone()).collect();
+    assert!(
+        english.iter().any(|label| !label.is_empty()),
+        "the hidden widgets carry titles"
+    );
+    // The switch goes through the board path the app calls, so a missing
+    // `relabel` in `language_changed` fails this test too.
+    let mut board = companion_core::live_board::LiveBoard::default();
+    board.dashboard = dashboard;
+    let assets = companion_core::assets_url::Assets::default();
+    let env = companion_core::live_board::Env {
+        assets: &assets,
+        db: None,
+        lang: Lang::De,
+        mode: companion_core::shell::Mode::Rift,
+        rec_pos: "",
+        region: "",
+        tier: "",
+        live_tab_visible: false,
+        live_tab_active: false,
+        browse_rec: None,
+        browse_champion: None,
+        browse_syn: None,
+        builds_champion: None,
+        perf_ms: 0.0,
+        wall_s: 0.0,
+    };
+    let session = companion_core::draft_board::DraftSession::default();
+    board.language_changed(&mut store, &session, &env);
+    for widget in &board.dashboard.widgets {
+        assert_eq!(
+            widget.label,
+            card_title(&widget.id, Lang::De),
+            "{} keeps the switch language",
+            widget.id
+        );
+    }
+    assert_ne!(
+        english,
+        board
+            .dashboard
+            .widgets
+            .iter()
+            .map(|w| w.label.clone())
+            .collect::<Vec<_>>(),
+        "the German titles differ from the English ones"
+    );
 }

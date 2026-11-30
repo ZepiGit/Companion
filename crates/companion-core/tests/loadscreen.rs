@@ -168,12 +168,16 @@ fn loadscreen_reproduces_the_js_golden() {
     }
 }
 
+/// One `loading-screen` snapshot for the revision-rule tests.
+fn snapshot(generation: u64, revision: u64, active: bool) -> Value {
+    json!({ "active": active, "generation": generation, "revision": revision, "players": [] })
+}
+
 /// An older snapshot of a generation never replaces a newer one (the
 /// revision rule of `receive`), pinned without the DOM: the controller's own
 /// counters say what it kept.
 #[test]
 fn an_older_snapshot_never_replaces_a_newer_one() {
-    let snapshot = |generation: u64, revision: u64, active: bool| json!({ "active": active, "generation": generation, "revision": revision, "players": [] });
     let mut controller = Controller::new();
     assert!(controller.receive(&snapshot(2, 3, true)));
     assert!(
@@ -202,7 +206,6 @@ fn an_older_snapshot_never_replaces_a_newer_one() {
 /// A generation that saw an end stays dead until a newer one starts.
 #[test]
 fn an_ended_generation_stays_dead() {
-    let snapshot = |generation: u64, revision: u64, active: bool| json!({ "active": active, "generation": generation, "revision": revision, "players": [] });
     let mut controller = Controller::new();
     assert!(controller.receive(&snapshot(2, 3, true)));
     assert!(controller.receive(&snapshot(2, 4, false)));

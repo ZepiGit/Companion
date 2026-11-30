@@ -1,8 +1,14 @@
 //! Shared helpers for the golden tests: load the oracle files and compare
 //! their JSON against the Rust ports.
+//!
+//! Every test binary includes this module as its own `mod common`, so a helper
+//! is dead in the binaries that do not use it even though the tree uses it.
+#![allow(dead_code)]
 
+use companion_core::prefs::PrefStore;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -75,4 +81,47 @@ pub fn assert_json_close(actual: &Value, expected: &Value) {
         }
         _ => assert_eq!(actual, expected, "JSON values differ"),
     }
+}
+
+/// Golden equality with the case id in the message, so a red run names its
+/// offender; the numeric tolerance stays with `assert_json_close`.
+pub fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        assert_json_close(actual, expected);
+    }));
+    if let Err(panic) = result {
+        let message = panic
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        panic!("case {case_id} diverges: {message}");
+    }
+}
+
+/// Runs every recorded case through the port and compares it with the golden;
+/// the case id reaches the panic message through `assert_case`.
+pub fn check(cases: &[GoldenCase], minimum: usize, run: impl Fn(&GoldenCase) -> Value) {
+    assert!(
+        cases.len() >= minimum,
+        "the golden file must record at least {minimum} cases, has {}",
+        cases.len()
+    );
+    for case in cases {
+        assert_case(&case.id, &run(case), &case.result);
+    }
+}
+
+/// The `store` half of an oracle case as a pref snapshot for `overlay`.
+pub fn prefs_of(spec: &Value) -> PrefStore {
+    let store: BTreeMap<String, String> = spec["store"]
+        .as_object()
+        .map(|store| {
+            store
+                .iter()
+                .map(|(key, value)| (key.clone(), value.as_str().expect("raw string").to_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    PrefStore::with_snapshot("overlay", store)
 }

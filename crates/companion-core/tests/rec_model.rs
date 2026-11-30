@@ -35,10 +35,8 @@ fn golden() -> Vec<GoldenCase> {
 }
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json"
-    ))
-    .expect("the preview item fixture parses")
+    serde_json::from_str(include_str!("fixtures/items-preview-16.18.1.json"))
+        .expect("the preview item fixture parses")
 }
 
 /// The catalog the oracle page holds: the recorded `catalog` case.

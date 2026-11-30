@@ -8,7 +8,6 @@
 //! the observation after every op is compared to the DOM projection the
 //! oracle took from the real script.
 
-#[allow(dead_code)]
 mod common;
 
 use common::{load_golden, GoldenCase};
@@ -1800,7 +1799,7 @@ const ITEM_VERSION: &str = "16.18.1";
 /// oracle's `LolData.normalizeItemData`.
 fn preview_items() -> Rc<ItemDb> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
+        .join("tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("the preview catalog exists"))
             .expect("the preview catalog is JSON");

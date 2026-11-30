@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{assert_case, load_golden};
 use companion_core::profile::{LpPoint, MatchRow, Teammate};
 use companion_core::profile_overview::accounts::{self, StringRead, StringStore};
 use companion_core::profile_overview::lp_chart::{lp_sparkline, SparkShape};
@@ -33,22 +33,6 @@ fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
 /// identity, so a recorded text carries the key the port passes through.
 fn key_only(key: &str) -> String {
     key.to_owned()
-}
-
-/// Golden equality with the case id in the message, so a red run names its
-/// offender.
-fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        assert_json_close(actual, expected);
-    }));
-    if let Err(panic) = result {
-        let message = panic
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        panic!("case {case_id} diverges: {message}");
-    }
 }
 
 /// The storage the oracle recorded against: a plain map of raw strings.

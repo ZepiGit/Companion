@@ -108,6 +108,11 @@ pub fn js_fixed(value: f64, digits: usize) -> String {
 
 /// JS `String(number)` for labels: the shortest round-trip decimal, which for
 /// integral doubles is the plain integer form ("52", not "52.0").
+///
+/// Known port limit: Rust never switches to the JS exponential form
+/// (>= 1e21 or < 1e-7 print as `1e21`/`0.0000001` here, `1e+21`/`1e-7` in JS)
+/// and prints `-0` as `-0` where JS prints `0`. Only extreme values reach it;
+/// prices, percentages and counts do not.
 pub fn js_number_string(value: f64) -> String {
     format!("{value}")
 }

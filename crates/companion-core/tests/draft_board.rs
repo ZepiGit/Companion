@@ -6,7 +6,6 @@
 //! and the commands, storage writes, log lines, tab switches and selections
 //! of the step must be the ones the old page made.
 
-#[allow(dead_code)]
 mod common;
 
 use common::{load_golden, GoldenCase};

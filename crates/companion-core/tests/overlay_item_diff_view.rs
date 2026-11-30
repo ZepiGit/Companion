@@ -12,10 +12,9 @@
 
 mod common;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::{
@@ -23,14 +22,13 @@ use companion_core::overlay::item_diff::view::{
 };
 use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
-use companion_core::prefs::PrefStore;
 use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
 
 fn fixture() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
     serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
         .expect("preview catalog is JSON")
 }
@@ -118,19 +116,6 @@ fn versions_of(spec: &Value) -> AssetVersions {
         version: patch("version"),
         meta_version: patch("metaVersion"),
     }
-}
-
-fn prefs_of(spec: &Value) -> PrefStore {
-    let store: BTreeMap<String, String> = spec["store"]
-        .as_object()
-        .map(|store| {
-            store
-                .iter()
-                .map(|(key, value)| (key.clone(), value.as_str().expect("raw string").to_owned()))
-                .collect()
-        })
-        .unwrap_or_default();
-    PrefStore::with_snapshot("overlay", store)
 }
 
 fn team_json(team: &TeamView) -> Value {

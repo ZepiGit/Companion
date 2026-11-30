@@ -7,7 +7,6 @@
 //! lines, the 50% line) and with the axes the bundled Chart.js computed from it
 //! on the old canvas (chart area, the y ticks and the x labels it keeps).
 
-#[allow(dead_code)]
 mod common;
 
 use std::collections::BTreeMap;

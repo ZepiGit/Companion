@@ -64,8 +64,9 @@ fn dispatch(case: &common::GoldenCase) -> Value {
 /// JS contract test (`ui/tests/shared.test.mjs`, "Frontend und Backend
 /// verwenden denselben Modusvertrag") also reads must hold field-by-field.
 /// The golden file pins the same inputs against the full JS output; this test
-/// keeps the fixture itself the two-sided admission contract. The fixture is
-/// read from its single source under src-tauri so both crates share one file.
+/// keeps the fixture itself the two-sided admission contract. The fixture's
+/// only copy lives next to this file since the cutover (1474460); the JS
+/// counterpart is gone with `ui/`, the golden keeps it pinned.
 #[test]
 fn frontend_backend_share_mode_cases() {
     let cases: Value = serde_json::from_str(include_str!("fixtures/mode-context.json")).unwrap();
@@ -75,4 +76,33 @@ fn frontend_backend_share_mode_cases() {
             assert_eq!(&actual[key], expected, "{} field {key}", case["input"]);
         }
     }
+}
+
+/// The queue-less Rift admission normalises the game name like the JS does
+/// (`gameMode.trim().toUpperCase()`, ui/shared.js:36): a case- or
+/// whitespace-variant "classic" on map 11 must still admit RIFT.
+#[test]
+fn a_queue_less_classic_admits_rift_regardless_of_case_and_whitespace() {
+    for raw in ["CLASSIC", "classic", " classic ", "Classic"] {
+        let input = serde_json::json!({ "queueId": null, "gameMode": raw, "mapId": 11 });
+        let context = context::normalize_context(&input);
+        assert_eq!(
+            context.mode, "RIFT",
+            "gameMode {raw:?} lost its Rift admission"
+        );
+    }
+    // The map gate still holds: without map 11 the same name stays unknown.
+    let input = serde_json::json!({ "queueId": null, "gameMode": "classic", "mapId": 12 });
+    assert_eq!(context::normalize_context(&input).mode, "UNKNOWN");
+}
+
+/// JS numbers are doubles: `Number.isInteger(420.0)` is true, so a
+/// float-backed queue id must normalise like the integer one.
+#[test]
+fn a_float_backed_queue_id_counts_as_an_integer() {
+    let input = serde_json::json!({ "queueId": 420.0, "gameMode": "CLASSIC", "mapId": 11.0 });
+    let context = context::normalize_context(&input);
+    assert_eq!(context.mode, "RIFT");
+    assert_eq!(context.queue_id, Some(420));
+    assert_eq!(context.map_id, Some(11));
 }

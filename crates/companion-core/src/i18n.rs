@@ -16,6 +16,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use crate::context::is_js_whitespace;
 use serde_json::Value;
 
 const I18N_JSON: &str = include_str!("../assets/i18n.json");
@@ -196,24 +197,6 @@ pub fn baguettify(s: &str) -> String {
         }
     }
     out
-}
-
-/// The ECMAScript `\s` character class (WhiteSpace plus U+FEFF, per spec).
-/// Duplicated from context.rs on purpose: that helper is module-private and
-/// this ticket may not touch existing modules, and the set is spelled out to
-/// keep golden parity (`char::is_whitespace()` differs at U+FEFF/U+0085).
-fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
 }
 
 fn leak_str(s: &str) -> &'static str {

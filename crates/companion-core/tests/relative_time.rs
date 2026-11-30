@@ -6,7 +6,6 @@
 
 // The shared helpers also serve the numeric golden tests; this file needs only
 // the loader.
-#[allow(dead_code)]
 mod common;
 
 use common::load_golden;

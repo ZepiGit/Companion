@@ -6,27 +6,11 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{assert_case, load_golden};
 use companion_core::draft;
 use companion_core::draft::live_matchup::{self, LaneKind, LiveMatch, Slot};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-
-/// Golden equality with the case id in the message, so a red run names its
-/// offender; the numeric tolerance stays with `assert_json_close`.
-fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        assert_json_close(actual, expected);
-    }));
-    if let Err(panic) = result {
-        let message = panic
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        panic!("case {case_id} diverges: {message}");
-    }
-}
 
 fn to_json<T: serde::Serialize>(value: T) -> Value {
     serde_json::to_value(value).expect("serialisable result")

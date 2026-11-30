@@ -421,8 +421,18 @@ impl MetaChain {
                     began: Some(chain),
                 }
             }
-            ask => MetaOpen {
-                start: ask.start().expect("met, joined or refused"),
+            // The three terminal asks carry their start explicitly; only
+            // `Begin` starts a load (handled above).
+            MetaAsk::Loaded => MetaOpen {
+                start: MetaStart::Loaded,
+                began: None,
+            },
+            MetaAsk::Join(chain) => MetaOpen {
+                start: MetaStart::Chain(chain),
+                began: None,
+            },
+            MetaAsk::Refused(error) => MetaOpen {
+                start: MetaStart::Failed(error),
                 began: None,
             },
         }
