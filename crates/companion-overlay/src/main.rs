@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview;
+use companion_overlay::renderer::{is_glow_initialisation_error, RendererChoice};
 use companion_overlay::store::OverlayState;
 use eframe::egui;
 
@@ -69,43 +70,6 @@ const OVERLAY_SOURCE_ID: &str = "overlay";
 /// is still being created.
 #[cfg(windows)]
 const WINDOW_RETRY: Duration = Duration::from_millis(200);
-
-/// Which rendering backend eframe should use. Parsed from `--renderer`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum RendererChoice {
-    /// Default: the only eframe backend that gets per-pixel alpha from Windows
-    /// (ticket 08 measured the window as transparent through this path).
-    #[default]
-    Glow,
-    /// Documented fallback and the CI's renderer. Its HWND surface composites
-    /// opaquely, so it cannot deliver the transparency promise.
-    Wgpu,
-}
-
-impl RendererChoice {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "wgpu" => Some(Self::Wgpu),
-            "glow" => Some(Self::Glow),
-            _ => None,
-        }
-    }
-
-    /// The spelling the reports use.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Glow => "glow",
-            Self::Wgpu => "wgpu",
-        }
-    }
-
-    fn into_eframe(self) -> eframe::Renderer {
-        match self {
-            Self::Wgpu => eframe::Renderer::Wgpu,
-            Self::Glow => eframe::Renderer::Glow,
-        }
-    }
-}
 
 struct Args {
     selftest: bool,
@@ -284,18 +248,6 @@ fn run_native_with_fallback<A: eframe::App + 'static>(
             Err(error) => return (Err(error), renderer),
         }
     }
-}
-
-/// Whether `error` is glow failing to build its GL context or its painter: the
-/// only glow failure a wgpu attempt can still solve. `Winit` and
-/// `WinitEventLoop` happen before any renderer exists, and a failed event loop
-/// cannot be rebuilt (`EventLoopError::RecreationAttempt`, winit
-/// `event_loop.rs:119`), so those are returned unchanged.
-fn is_glow_initialisation_error(error: &eframe::Error) -> bool {
-    matches!(
-        error,
-        eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..) | eframe::Error::OpenGL(_)
-    )
 }
 
 /// Prints what `speech::selftest` found: 0 when a callout was synthesized or
@@ -624,6 +576,13 @@ fn spawn_pipe_app() -> OverlayApp {
                 Ok(pipe) => pipe,
                 Err(error) => {
                     eprintln!("pipe connect failed: {error}");
+                    // Without a session nothing will ever arrive; close the
+                    // window instead of leaving an invisible zombie that
+                    // repaints an empty store forever.
+                    shared
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .note_host_eof();
                     return;
                 }
             };
@@ -633,6 +592,10 @@ fn spawn_pipe_app() -> OverlayApp {
                 Ok(backend) => backend,
                 Err(error) => {
                     eprintln!("pipe session failed: {error}");
+                    shared
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .note_host_eof();
                     return;
                 }
             };
@@ -807,7 +770,17 @@ fn spawn_pipe_app() -> OverlayApp {
                                 apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
                             }
                         },
-                        _ => break,
+                        _ => {
+                            // Both streams die together (one session, one
+                            // reader task), and `select!` may pick this arm
+                            // first. Without the EOF note the frame keeps the
+                            // last store up as a topmost zombie.
+                            shared
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .note_host_eof();
+                            break;
+                        }
                     },
                     _ = retry.tick() => {
                         apply_pending_window(&mut pending_window, OVERLAY_TITLE);

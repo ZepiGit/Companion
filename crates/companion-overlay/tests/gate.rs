@@ -909,8 +909,6 @@ fn switch_keys_match_the_storage_contract() {
 #[test]
 fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off() {
     let gate = PanelGate::new();
-    let empty = OverlayHold::new();
-    let _ = empty;
 
     // Default on: anything but the literal "0" enables the panel.
     for panel in [
