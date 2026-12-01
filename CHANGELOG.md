@@ -1308,3 +1308,7 @@ See git history for previous changes.
   App-Graphen (fxhash, paste unter dioxus, proc-macro-error unter den gtk3-Macros) sind
   dokumentiert ignoriert. Ohne die Erweiterung war der App-Graph (165 KB Lockfile) licensetechnisch
   ungeprüft.
+- **Loader-Vertrag (Review 06a/07):** der Boot-Screen verlässt das DOM wieder (`remove()`, wie
+  `storage.js boot()`); die Live-Suite pinnt `toHaveCount(0)` — die `hidden`-Variante des
+  Reviews brach 392 Fälle. Der Dioxus-Hinweis (entfernter Knoten bleibt im VDOM) ist als
+  Anmerkung in der Review-Tabelle dokumentiert.

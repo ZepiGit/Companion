@@ -163,12 +163,12 @@ pub fn AppWithState(state: SharedState) -> Element {
                 r#"(() => {
     const loader = document.getElementById("app-loading-screen");
     if (!loader) return;
-    // The fade-out class hides the node (display:none, visibility:hidden).
-    // Never remove() it: Dioxus owns this element, and a later render (the
-    // language switch re-renders the loading screen) would patch a detached
-    // node.
+    // storage.js boot() removes the loader node, and the Live Suite's
+    // `toHaveCount(0)` contract pins exactly that. The node is Dioxus-rendered;
+    // removing it leaves a detached element behind, which is the documented
+    // trade: the boot screen never re-renders (boot_ready is final).
     loader.classList.add("fade-out");
-    loader.hidden = true;
+    setTimeout(() => loader.remove(), 600);
 })()"#,
             )
             .await;
