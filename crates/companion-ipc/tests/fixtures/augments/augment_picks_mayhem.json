@@ -1,0 +1,34 @@
+{
+  "mode": "mayhem",
+  "gameId": 7992645476,
+  "players": [
+    {
+      "name": "Zeptarus",
+      "champion": "Zaahen",
+      "championId": 904,
+      "local": true,
+      "ids": [
+        1152,
+        1181,
+        1315
+      ],
+      "names": [
+        "Steel Your Heart",
+        "Goliath",
+        null
+      ]
+    },
+    {
+      "name": "GardSamJa",
+      "champion": "Heimerdinger",
+      "championId": 74,
+      "local": false,
+      "ids": [
+        1180
+      ],
+      "names": [
+        "Escape Plan"
+      ]
+    }
+  ]
+}

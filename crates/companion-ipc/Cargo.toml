@@ -1,0 +1,44 @@
+[package]
+name = "companion-ipc"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Typed IPC contract between the backend and the UI: event and command names, payload types, and the Backend seam"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# raw_value keeps AppEvent payloads as untouched JSON text, so a forwarded event
+# stays byte-identical instead of being rebuilt from a parsed Value tree.
+serde_json = { version = "1", features = ["raw_value"] }
+# Path dependency to the view-model crate; payload structs that UI tickets add
+# here later reuse its types instead of re-modelling them.
+companion-core = { path = "../companion-core" }
+# `Backend::subscribe` returns `impl Stream` per the ticket; futures-core is the
+# trait-only crate (no executor, no I/O) and is already in the workspace lock,
+# so no new supply-chain surface is introduced.
+futures-core = "0.3"
+
+# `protocol::session` (ticket 22) drives the JSON-lines framing over any byte
+# transport. The wasm build ships only `message` and `codec`, which need no
+# async runtime, so tokio stays behind the non-wasm target gate.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["io-util", "sync", "time", "rt", "macros"] }
+
+# `test-util` pausiert die Uhr nur in protocol.rs. Ein Release-Build zieht sie
+# nicht mit.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
+
+# The named pipe (ticket 23) is Windows-only. `net` is what exposes
+# `tokio::net::windows::named_pipe`; the `windows` features are exactly the
+# namespaces the SID and SDDL helpers call.
+[target.'cfg(windows)'.dependencies]
+tokio = { version = "1", features = ["net"] }
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

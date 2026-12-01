@@ -1,0 +1,2484 @@
+{
+  "module": "profile",
+  "cases": [
+    {
+      "id": "compact-en-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        0,
+        "en"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-en-999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999,
+        "en"
+      ],
+      "result": "999"
+    },
+    {
+      "id": "compact-en-1000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000,
+        "en"
+      ],
+      "result": "1K"
+    },
+    {
+      "id": "compact-en-1500",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500,
+        "en"
+      ],
+      "result": "1.5K"
+    },
+    {
+      "id": "compact-en-2050",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        2050,
+        "en"
+      ],
+      "result": "2.1K"
+    },
+    {
+      "id": "compact-en-9999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        9999,
+        "en"
+      ],
+      "result": "10K"
+    },
+    {
+      "id": "compact-en-10000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        10000,
+        "en"
+      ],
+      "result": "10K"
+    },
+    {
+      "id": "compact-en-12345",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        12345,
+        "en"
+      ],
+      "result": "12.3K"
+    },
+    {
+      "id": "compact-en-250000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        250000,
+        "en"
+      ],
+      "result": "250K"
+    },
+    {
+      "id": "compact-en-999499",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999499,
+        "en"
+      ],
+      "result": "999.5K"
+    },
+    {
+      "id": "compact-en-999950",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999950,
+        "en"
+      ],
+      "result": "1M"
+    },
+    {
+      "id": "compact-en-999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999,
+        "en"
+      ],
+      "result": "1M"
+    },
+    {
+      "id": "compact-en-1000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000000,
+        "en"
+      ],
+      "result": "1M"
+    },
+    {
+      "id": "compact-en-1050000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1050000,
+        "en"
+      ],
+      "result": "1.1M"
+    },
+    {
+      "id": "compact-en-1500000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000,
+        "en"
+      ],
+      "result": "1.5M"
+    },
+    {
+      "id": "compact-en-999999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999999,
+        "en"
+      ],
+      "result": "1B"
+    },
+    {
+      "id": "compact-en-1500000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000000,
+        "en"
+      ],
+      "result": "1.5B"
+    },
+    {
+      "id": "compact-de-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        0,
+        "de"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-de-999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999,
+        "de"
+      ],
+      "result": "999"
+    },
+    {
+      "id": "compact-de-1000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000,
+        "de"
+      ],
+      "result": "1000"
+    },
+    {
+      "id": "compact-de-1500",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500,
+        "de"
+      ],
+      "result": "1500"
+    },
+    {
+      "id": "compact-de-2050",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        2050,
+        "de"
+      ],
+      "result": "2050"
+    },
+    {
+      "id": "compact-de-9999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        9999,
+        "de"
+      ],
+      "result": "9999"
+    },
+    {
+      "id": "compact-de-10000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        10000,
+        "de"
+      ],
+      "result": "10.000"
+    },
+    {
+      "id": "compact-de-12345",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        12345,
+        "de"
+      ],
+      "result": "12.345"
+    },
+    {
+      "id": "compact-de-250000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        250000,
+        "de"
+      ],
+      "result": "250.000"
+    },
+    {
+      "id": "compact-de-999499",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999499,
+        "de"
+      ],
+      "result": "999.499"
+    },
+    {
+      "id": "compact-de-999950",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999950,
+        "de"
+      ],
+      "result": "999.950"
+    },
+    {
+      "id": "compact-de-999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999,
+        "de"
+      ],
+      "result": "999.999"
+    },
+    {
+      "id": "compact-de-1000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000000,
+        "de"
+      ],
+      "result": "1 Mio."
+    },
+    {
+      "id": "compact-de-1050000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1050000,
+        "de"
+      ],
+      "result": "1,1 Mio."
+    },
+    {
+      "id": "compact-de-1500000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000,
+        "de"
+      ],
+      "result": "1,5 Mio."
+    },
+    {
+      "id": "compact-de-999999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999999,
+        "de"
+      ],
+      "result": "1 Mrd."
+    },
+    {
+      "id": "compact-de-1500000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000000,
+        "de"
+      ],
+      "result": "1,5 Mrd."
+    },
+    {
+      "id": "compact-fr-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        0,
+        "fr"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-fr-999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999,
+        "fr"
+      ],
+      "result": "999"
+    },
+    {
+      "id": "compact-fr-1000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000,
+        "fr"
+      ],
+      "result": "1 k"
+    },
+    {
+      "id": "compact-fr-1500",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500,
+        "fr"
+      ],
+      "result": "1,5 k"
+    },
+    {
+      "id": "compact-fr-2050",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        2050,
+        "fr"
+      ],
+      "result": "2,1 k"
+    },
+    {
+      "id": "compact-fr-9999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        9999,
+        "fr"
+      ],
+      "result": "10 k"
+    },
+    {
+      "id": "compact-fr-10000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        10000,
+        "fr"
+      ],
+      "result": "10 k"
+    },
+    {
+      "id": "compact-fr-12345",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        12345,
+        "fr"
+      ],
+      "result": "12,3 k"
+    },
+    {
+      "id": "compact-fr-250000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        250000,
+        "fr"
+      ],
+      "result": "250 k"
+    },
+    {
+      "id": "compact-fr-999499",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999499,
+        "fr"
+      ],
+      "result": "999,5 k"
+    },
+    {
+      "id": "compact-fr-999950",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999950,
+        "fr"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-fr-999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999,
+        "fr"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-fr-1000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000000,
+        "fr"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-fr-1050000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1050000,
+        "fr"
+      ],
+      "result": "1,1 M"
+    },
+    {
+      "id": "compact-fr-1500000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000,
+        "fr"
+      ],
+      "result": "1,5 M"
+    },
+    {
+      "id": "compact-fr-999999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999999,
+        "fr"
+      ],
+      "result": "1 Md"
+    },
+    {
+      "id": "compact-fr-1500000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000000,
+        "fr"
+      ],
+      "result": "1,5 Md"
+    },
+    {
+      "id": "compact-ko-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        0,
+        "ko"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-ko-999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999,
+        "ko"
+      ],
+      "result": "999"
+    },
+    {
+      "id": "compact-ko-1000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000,
+        "ko"
+      ],
+      "result": "1천"
+    },
+    {
+      "id": "compact-ko-1500",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500,
+        "ko"
+      ],
+      "result": "1.5천"
+    },
+    {
+      "id": "compact-ko-2050",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        2050,
+        "ko"
+      ],
+      "result": "2.1천"
+    },
+    {
+      "id": "compact-ko-9999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        9999,
+        "ko"
+      ],
+      "result": "1만"
+    },
+    {
+      "id": "compact-ko-10000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        10000,
+        "ko"
+      ],
+      "result": "1만"
+    },
+    {
+      "id": "compact-ko-12345",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        12345,
+        "ko"
+      ],
+      "result": "1.2만"
+    },
+    {
+      "id": "compact-ko-250000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        250000,
+        "ko"
+      ],
+      "result": "25만"
+    },
+    {
+      "id": "compact-ko-999499",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999499,
+        "ko"
+      ],
+      "result": "99.9만"
+    },
+    {
+      "id": "compact-ko-999950",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999950,
+        "ko"
+      ],
+      "result": "100만"
+    },
+    {
+      "id": "compact-ko-999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999,
+        "ko"
+      ],
+      "result": "100만"
+    },
+    {
+      "id": "compact-ko-1000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000000,
+        "ko"
+      ],
+      "result": "100만"
+    },
+    {
+      "id": "compact-ko-1050000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1050000,
+        "ko"
+      ],
+      "result": "105만"
+    },
+    {
+      "id": "compact-ko-1500000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000,
+        "ko"
+      ],
+      "result": "150만"
+    },
+    {
+      "id": "compact-ko-999999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999999,
+        "ko"
+      ],
+      "result": "10억"
+    },
+    {
+      "id": "compact-ko-1500000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000000,
+        "ko"
+      ],
+      "result": "15억"
+    },
+    {
+      "id": "compact-es-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        0,
+        "es"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-es-999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999,
+        "es"
+      ],
+      "result": "999"
+    },
+    {
+      "id": "compact-es-1000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000,
+        "es"
+      ],
+      "result": "1 mil"
+    },
+    {
+      "id": "compact-es-1500",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500,
+        "es"
+      ],
+      "result": "1,5 mil"
+    },
+    {
+      "id": "compact-es-2050",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        2050,
+        "es"
+      ],
+      "result": "2,1 mil"
+    },
+    {
+      "id": "compact-es-9999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        9999,
+        "es"
+      ],
+      "result": "10 mil"
+    },
+    {
+      "id": "compact-es-10000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        10000,
+        "es"
+      ],
+      "result": "10 mil"
+    },
+    {
+      "id": "compact-es-12345",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        12345,
+        "es"
+      ],
+      "result": "12,3 mil"
+    },
+    {
+      "id": "compact-es-250000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        250000,
+        "es"
+      ],
+      "result": "250 mil"
+    },
+    {
+      "id": "compact-es-999499",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999499,
+        "es"
+      ],
+      "result": "999,5 mil"
+    },
+    {
+      "id": "compact-es-999950",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999950,
+        "es"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-es-999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999,
+        "es"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-es-1000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1000000,
+        "es"
+      ],
+      "result": "1 M"
+    },
+    {
+      "id": "compact-es-1050000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1050000,
+        "es"
+      ],
+      "result": "1,1 M"
+    },
+    {
+      "id": "compact-es-1500000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000,
+        "es"
+      ],
+      "result": "1,5 M"
+    },
+    {
+      "id": "compact-es-999999999",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        999999999,
+        "es"
+      ],
+      "result": "1000 M"
+    },
+    {
+      "id": "compact-es-1500000000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        1500000000,
+        "es"
+      ],
+      "result": "1500 M"
+    },
+    {
+      "id": "compact-en-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        -250000,
+        "en"
+      ],
+      "result": "-250K"
+    },
+    {
+      "id": "compact-de-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        -250000,
+        "de"
+      ],
+      "result": "-250.000"
+    },
+    {
+      "id": "compact-fr-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        -250000,
+        "fr"
+      ],
+      "result": "-250 k"
+    },
+    {
+      "id": "compact-ko-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        -250000,
+        "ko"
+      ],
+      "result": "-25만"
+    },
+    {
+      "id": "compact-es-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        -250000,
+        "es"
+      ],
+      "result": "-250 mil"
+    },
+    {
+      "id": "compact-en-string",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        "abc",
+        "en"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "compact-en-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "fmtCompact",
+        null,
+        "en"
+      ],
+      "result": "0"
+    },
+    {
+      "id": "winrate-60",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        120,
+        200
+      ],
+      "result": 60
+    },
+    {
+      "id": "winrate-no-games",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        0,
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-wins-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        null,
+        2
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-wins-over-games",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        3,
+        2
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-fractional-wins",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        2.5,
+        10
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-fractional-games",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        10,
+        2.5
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        -1,
+        10
+      ],
+      "result": null
+    },
+    {
+      "id": "winrate-round-down",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        1,
+        3
+      ],
+      "result": 33
+    },
+    {
+      "id": "winrate-round-up",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        2,
+        3
+      ],
+      "result": 67
+    },
+    {
+      "id": "winrate-zero",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        0,
+        1
+      ],
+      "result": 0
+    },
+    {
+      "id": "winrate-all",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "statsWinrate",
+        5,
+        5
+      ],
+      "result": 100
+    },
+    {
+      "id": "wrclass-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        null
+      ],
+      "result": ""
+    },
+    {
+      "id": "wrclass-54",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        54
+      ],
+      "result": ""
+    },
+    {
+      "id": "wrclass-55",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        55
+      ],
+      "result": " wr-good"
+    },
+    {
+      "id": "wrclass-46",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        46
+      ],
+      "result": ""
+    },
+    {
+      "id": "wrclass-45",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        45
+      ],
+      "result": " wr-bad"
+    },
+    {
+      "id": "wrclass-100",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        100
+      ],
+      "result": " wr-good"
+    },
+    {
+      "id": "wrclass-0",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "winrateClass",
+        0
+      ],
+      "result": " wr-bad"
+    },
+    {
+      "id": "number-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "number-string",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        "2"
+      ],
+      "result": null
+    },
+    {
+      "id": "number-empty-string",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        ""
+      ],
+      "result": null
+    },
+    {
+      "id": "number-bool",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        false
+      ],
+      "result": null
+    },
+    {
+      "id": "number-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        -1
+      ],
+      "result": null
+    },
+    {
+      "id": "number-zero",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        0
+      ],
+      "result": 0
+    },
+    {
+      "id": "number-fraction",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        2.5
+      ],
+      "result": 2.5
+    },
+    {
+      "id": "number-large",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileNumber",
+        4250000
+      ],
+      "result": 4250000
+    },
+    {
+      "id": "minutes-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "minutes-zero",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "minutes-one-second",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "minutes-59",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        59
+      ],
+      "result": null
+    },
+    {
+      "id": "minutes-60",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        60
+      ],
+      "result": 1
+    },
+    {
+      "id": "minutes-61",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        61
+      ],
+      "result": 1.0166666666666666
+    },
+    {
+      "id": "minutes-10800",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        10800
+      ],
+      "result": 180
+    },
+    {
+      "id": "minutes-10801",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        10801
+      ],
+      "result": null
+    },
+    {
+      "id": "minutes-1800000",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileDurationMinutes",
+        1800000
+      ],
+      "result": null
+    },
+    {
+      "id": "kda-twenty",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10
+        }
+      ],
+      "result": 20
+    },
+    {
+      "id": "kda-zeros",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": 0,
+          "deaths": 0,
+          "assists": 0
+        }
+      ],
+      "result": 0
+    },
+    {
+      "id": "kda-empty",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "kda-fraction-deaths",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": 2,
+          "deaths": 0.2,
+          "assists": 3
+        }
+      ],
+      "result": 5
+    },
+    {
+      "id": "kda-simple",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": 2,
+          "deaths": 1,
+          "assists": 3
+        }
+      ],
+      "result": 5
+    },
+    {
+      "id": "kda-missing-kill",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": null,
+          "deaths": 1,
+          "assists": 3
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "kda-negative",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileKda",
+        {
+          "kills": -1,
+          "deaths": 1,
+          "assists": 3
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "aggkda-stored",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileAggregateKda",
+        {
+          "kda": 2.5,
+          "kills": 1,
+          "deaths": 9,
+          "assists": 1
+        }
+      ],
+      "result": 2.5
+    },
+    {
+      "id": "aggkda-scaled",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileAggregateKda",
+        {
+          "kills": 2,
+          "deaths": 0.2,
+          "assists": 3,
+          "games": 10
+        }
+      ],
+      "result": 25
+    },
+    {
+      "id": "aggkda-no-sample",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileAggregateKda",
+        {
+          "kills": 2,
+          "deaths": 0.2,
+          "assists": 3
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "aggkda-kdagames",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileAggregateKda",
+        {
+          "kda": null,
+          "kdaGames": 2,
+          "kills": 1,
+          "deaths": 1,
+          "assists": 1
+        }
+      ],
+      "result": 2
+    },
+    {
+      "id": "aggkda-games-sample",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "profileAggregateKda",
+        {
+          "kills": 1,
+          "deaths": 2,
+          "assists": 1,
+          "games": 3
+        }
+      ],
+      "result": 1
+    },
+    {
+      "id": "summary-test-rows",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        [
+          {
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "championId": 103,
+            "durationSec": 1200,
+            "kills": 10,
+            "deaths": 0,
+            "assists": 10,
+            "gameId": 1,
+            "win": true
+          },
+          {
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "championId": 103,
+            "durationSec": 1200,
+            "kills": 10,
+            "deaths": 0,
+            "assists": 10,
+            "gameId": 1,
+            "win": true
+          },
+          {
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "championId": 103,
+            "durationSec": 1200,
+            "kills": null,
+            "deaths": 0,
+            "assists": 10,
+            "gameId": 2,
+            "win": null
+          },
+          {
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "championId": 103,
+            "durationSec": 1200,
+            "kills": 2,
+            "deaths": 1,
+            "assists": 3,
+            "gameId": 3,
+            "win": false
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 103,
+          "games": 3,
+          "wins": null,
+          "resultGames": 2,
+          "kdaGames": 2,
+          "k": 12,
+          "d": 1,
+          "a": 13,
+          "kda": 25
+        }
+      ]
+    },
+    {
+      "id": "summary-sort-games-then-wins",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        [
+          {
+            "championId": 950,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 1,
+            "win": false,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          },
+          {
+            "championId": 103,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 2,
+            "win": true,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          },
+          {
+            "championId": 103,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 3,
+            "win": true,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          },
+          {
+            "championId": 1,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 4,
+            "win": false,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          },
+          {
+            "championId": 1,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 5,
+            "win": true,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 103,
+          "games": 2,
+          "wins": 2,
+          "resultGames": 2,
+          "kdaGames": 2,
+          "k": 2,
+          "d": 2,
+          "a": 2,
+          "kda": 2
+        },
+        {
+          "championId": 1,
+          "games": 2,
+          "wins": 1,
+          "resultGames": 2,
+          "kdaGames": 2,
+          "k": 2,
+          "d": 2,
+          "a": 2,
+          "kda": 2
+        },
+        {
+          "championId": 950,
+          "games": 1,
+          "wins": 0,
+          "resultGames": 1,
+          "kdaGames": 1,
+          "k": 1,
+          "d": 1,
+          "a": 1,
+          "kda": 2
+        }
+      ]
+    },
+    {
+      "id": "summary-tie-champion-id",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        [
+          {
+            "championId": 950,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 1,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          },
+          {
+            "championId": 103,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 2,
+            "kills": 1,
+            "deaths": 1,
+            "assists": 1
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 103,
+          "games": 1,
+          "wins": null,
+          "resultGames": 0,
+          "kdaGames": 1,
+          "k": 1,
+          "d": 1,
+          "a": 1,
+          "kda": 2
+        },
+        {
+          "championId": 950,
+          "games": 1,
+          "wins": null,
+          "resultGames": 0,
+          "kdaGames": 1,
+          "k": 1,
+          "d": 1,
+          "a": 1,
+          "kda": 2
+        }
+      ]
+    },
+    {
+      "id": "summary-skips-unknown-champion",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        [
+          {
+            "championId": null,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 1
+          },
+          {
+            "championId": 103,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 2,
+            "win": true
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 103,
+          "games": 1,
+          "wins": 1,
+          "resultGames": 1,
+          "kdaGames": 0,
+          "k": 0,
+          "d": 0,
+          "a": 0,
+          "kda": null
+        }
+      ]
+    },
+    {
+      "id": "summary-null-rows",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "summary-string-win",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "championSummaryFromMatches",
+        [
+          {
+            "championId": 103,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "gameId": 1,
+            "win": "yes"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 103,
+          "games": 1,
+          "wins": null,
+          "resultGames": 0,
+          "kdaGames": 0,
+          "k": 0,
+          "d": 0,
+          "a": 0,
+          "kda": null
+        }
+      ]
+    },
+    {
+      "id": "seed-empty-plus-solo",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-null-history",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        null,
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-identical-last",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [
+            {
+              "tier": "EMERALD",
+              "division": "II",
+              "lp": 41,
+              "wins": 120,
+              "losses": 110,
+              "capturedAt": 1000
+            }
+          ],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-lp-change",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [
+            {
+              "tier": "EMERALD",
+              "division": "II",
+              "lp": 41,
+              "wins": 120,
+              "losses": 110,
+              "capturedAt": 1000
+            }
+          ],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 63,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 63,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-tier-change",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [
+            {
+              "tier": "EMERALD",
+              "division": "II",
+              "lp": 41,
+              "wins": 120,
+              "losses": 110,
+              "capturedAt": 1000
+            }
+          ],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "DIAMOND",
+            "division": "IV",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "DIAMOND",
+            "division": "IV",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-flex-untouched",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": [
+            {
+              "tier": "PLATINUM",
+              "division": "III",
+              "lp": 12,
+              "capturedAt": 900
+            }
+          ]
+        },
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": [
+          {
+            "tier": "PLATINUM",
+            "division": "III",
+            "lp": 12,
+            "capturedAt": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "seed-both-queues",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110
+          },
+          "flex": {
+            "tier": "GOLD",
+            "division": "I",
+            "lp": 77,
+            "wins": 40,
+            "losses": 44
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": [
+          {
+            "tier": "GOLD",
+            "division": "I",
+            "lp": 77,
+            "wins": 40,
+            "losses": 44,
+            "capturedAt": 1700000000
+          }
+        ]
+      }
+    },
+    {
+      "id": "seed-ranked-null",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [
+            {
+              "tier": "EMERALD",
+              "division": "II",
+              "lp": 41,
+              "wins": 120,
+              "losses": 110,
+              "capturedAt": 500
+            }
+          ],
+          "flex": []
+        },
+        null
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 500
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-ranked-no-tier",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [
+            {
+              "tier": "EMERALD",
+              "division": "II",
+              "lp": 41,
+              "wins": 120,
+              "losses": 110,
+              "capturedAt": 500
+            }
+          ],
+          "flex": []
+        },
+        {
+          "solo": {
+            "lp": 41,
+            "wins": 1,
+            "losses": 1
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "EMERALD",
+            "division": "II",
+            "lp": 41,
+            "wins": 120,
+            "losses": 110,
+            "capturedAt": 500
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-broken-entries",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": []
+        },
+        {
+          "solo": null,
+          "flex": "kaputt"
+        }
+      ],
+      "result": {
+        "solo": [],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-zero-lp",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "SILVER",
+            "division": "IV",
+            "lp": 0,
+            "wins": 300,
+            "losses": 290
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "SILVER",
+            "division": "IV",
+            "lp": 0,
+            "wins": 300,
+            "losses": 290,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "seed-missing-lp",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "seedRankHistoryFromRanked",
+        {
+          "solo": [],
+          "flex": []
+        },
+        {
+          "solo": {
+            "tier": "IRON",
+            "division": "I",
+            "wins": 3,
+            "losses": 5
+          }
+        }
+      ],
+      "result": {
+        "solo": [
+          {
+            "tier": "IRON",
+            "division": "I",
+            "wins": 3,
+            "losses": 5,
+            "capturedAt": 1700000000
+          }
+        ],
+        "flex": []
+      }
+    },
+    {
+      "id": "badges-rift-high-kda",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": [
+          "badge.highKda"
+        ]
+      }
+    },
+    {
+      "id": "badges-short-remake",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 1,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": []
+      }
+    },
+    {
+      "id": "badges-arena",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 1740,
+          "gameMode": "CHERRY",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 999
+        }
+      ],
+      "result": {
+        "mode": "ARENA",
+        "badges": []
+      }
+    },
+    {
+      "id": "badges-mayhem",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 2400,
+          "gameMode": "KIWI",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 999
+        }
+      ],
+      "result": {
+        "mode": "MAYHEM",
+        "badges": []
+      }
+    },
+    {
+      "id": "badges-unknown-stats",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": null,
+          "deaths": 0,
+          "assists": 10,
+          "cs": null,
+          "damageDealt": null,
+          "gold": null
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": []
+      }
+    },
+    {
+      "id": "badges-cap-two",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 200,
+          "damageDealt": 20000,
+          "gold": 12000
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": [
+          "badge.highKda",
+          "badge.csMaster"
+        ]
+      }
+    },
+    {
+      "id": "badges-aram-kda-only",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 450,
+          "gameMode": "ARAM",
+          "championId": 103,
+          "durationSec": 1200,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 500
+        }
+      ],
+      "result": {
+        "mode": "ARAM",
+        "badges": [
+          "badge.highKda"
+        ]
+      }
+    },
+    {
+      "id": "badges-exact-five-minutes",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 300,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 40
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": [
+          "badge.highKda",
+          "badge.csMaster"
+        ]
+      }
+    },
+    {
+      "id": "badges-under-five-minutes",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 299,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "cs": 999
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": []
+      }
+    },
+    {
+      "id": "badges-exact-damage",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "matchBadges",
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 103,
+          "durationSec": 600,
+          "kills": 10,
+          "deaths": 0,
+          "assists": 10,
+          "damageDealt": 7000
+        }
+      ],
+      "result": {
+        "mode": "RIFT",
+        "badges": [
+          "badge.highKda",
+          "badge.goodDamage"
+        ]
+      }
+    },
+    {
+      "id": "self-by-displayed-puuid",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "findSelfParticipant",
+        [
+          {
+            "participantId": 1,
+            "championId": 103,
+            "name": "Same #EUW",
+            "puuid": "logged-in"
+          },
+          {
+            "participantId": 2,
+            "championId": 103,
+            "name": "Old #NA1",
+            "puuid": "foreign"
+          }
+        ],
+        {
+          "championId": 103
+        },
+        {
+          "puuid": "foreign",
+          "gameName": "Renamed",
+          "tagLine": "NA1"
+        }
+      ],
+      "result": {
+        "index": 1
+      }
+    },
+    {
+      "id": "self-puuid-absent-ambiguous",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "findSelfParticipant",
+        [
+          {
+            "participantId": 1,
+            "championId": 103,
+            "name": "Same #EUW",
+            "puuid": "logged-in"
+          },
+          {
+            "participantId": 2,
+            "championId": 103,
+            "name": "Old #NA1",
+            "puuid": "foreign"
+          }
+        ],
+        {
+          "championId": 103,
+          "puuid": "absent"
+        },
+        {
+          "puuid": "logged-in",
+          "gameName": "Same",
+          "tagLine": "EUW"
+        }
+      ],
+      "result": {
+        "index": null
+      }
+    },
+    {
+      "id": "self-no-account-ambiguous",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "findSelfParticipant",
+        [
+          {
+            "championId": 103
+          },
+          {
+            "championId": 103
+          }
+        ],
+        {
+          "championId": 103
+        },
+        null
+      ],
+      "result": {
+        "index": null
+      }
+    },
+    {
+      "id": "self-no-account-unique-champion",
+      "fn": "Date.__profileOracle",
+      "args": [
+        "findSelfParticipant",
+        [
+          {
+            "championId": 950
+          },
+          {
+            "championId": 103
+          }
+        ],
+        {
+          "championId": 103
+        },
+        null
+      ],
+      "result": {
+        "index": 1
+      }
+    }
+  ]
+}

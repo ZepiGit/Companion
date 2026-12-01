@@ -1,0 +1,1952 @@
+use crate::data_dragon::ChampInfo;
+use crate::host::Handle;
+use crate::local_http::local_client;
+use crate::lock_ext::{LockExt, RwLockExt};
+use crate::state::{AppState, LoadingState, QueueModeState};
+use companion_ipc::EventName;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use crate::game_watcher::live_poll_backoff;
+use std::time::Duration;
+
+/// Polls the Live Client Data API, which exists only while a game is running.
+/// It is independent of the LCU, so it also covers a crashed client while the game runs.
+pub(crate) async fn poll_live_client(app: Handle) {
+    let state = app.backend().state;
+    let http = local_client();
+    let mut in_game = false;
+    let mut idle_streak: u32 = 0;
+    let mut session = LiveSession::default();
+
+    loop {
+        let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
+        let request_generation = loading_ticket.generation;
+        let request_queue_generation = state.queue_generation.load(Ordering::SeqCst);
+        let request_lcu = state.current_lcu.lock_recover().clone();
+        let native_evidence_control = state.overlay_snapshot();
+        let jungle_ticket = app.jungle_poll_ticket();
+        // Bind the relic generation BEFORE the request. A late response must not
+        // reconfigure a newer session or reset after an off/on toggle.
+        let relic_request = RelicRequest {
+            loading_generation: request_generation,
+            queue_generation: request_queue_generation,
+            ticket: app.relic_generation(),
+        };
+        match http.get(LIVE_CLIENT_URL).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let Ok(v) = resp.json::<Value>().await.map(Arc::new) else {
+                    relic_failure(&app, relic_request, LiveFailure::Unavailable);
+                    app.jungle_on_game_end();
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue;
+                };
+                let same_transport = {
+                    let current = state.current_lcu.lock_recover();
+                    match (request_lcu.as_ref(), current.as_ref()) {
+                        (Some(old), Some(new)) => old.port == new.port && old.token == new.token,
+                        (None, None) => true,
+                        _ => false,
+                    }
+                };
+                if !same_transport
+                    || !live_reply_is_current(state, request_generation, request_queue_generation)
+                    || state.loading.lock_recover().connection_revision
+                        != loading_ticket.connection_revision
+                {
+                    app.jungle_on_game_end();
+                    continue;
+                }
+                idle_streak = 0;
+                let game_time = v["gameData"]["gameTime"].as_f64().unwrap_or(0.0);
+                // Identity and unchanged RAW events are checked even when the clock is 0.
+                // The clock still controls only the existing live content.
+                let active = &v["activePlayer"];
+                let players = v["allPlayers"].as_array();
+                let me_player = active_player(&v);
+                let champion_id = {
+                    let champs = app.backend().champions;
+                    let map = champs.read_recover();
+                    me_player.and_then(|player| champion_id(player, &map))
+                };
+                let queue = state.queue_mode.lock_recover().clone();
+                if game_time.is_finite() && game_time >= 0.0 {
+                    session.observe(
+                        game_time,
+                        v["gameData"]["gameId"].as_i64().filter(|id| *id > 0),
+                        request_queue_generation,
+                    );
+                }
+                let connected = state.current_lcu.lock_recover().is_some();
+                let connected = connected || {
+                    let loading = state.loading.lock_recover();
+                    loading.queue_generation == request_queue_generation
+                        && matches!(
+                            loading.lifecycle,
+                            crate::state::LoadingLifecycle::AwaitTarget
+                                | crate::state::LoadingLifecycle::Loading
+                                | crate::state::LoadingLifecycle::Reconnecting
+                                | crate::state::LoadingLifecycle::Started
+                        )
+                };
+                let binding = session.bind_lcu(&v, &queue, champion_id, connected);
+                let mut context = {
+                    let loading = state.loading.lock_recover();
+                    live_context_bound(&v, &queue, &loading, binding)
+                };
+                context["sessionKey"] = json!(session.key());
+                context["championId"] = json!(champion_id);
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
+                    continue;
+                }
+                let same_transport = {
+                    let current = state.current_lcu.lock_recover();
+                    match (request_lcu.as_ref(), current.as_ref()) {
+                        (Some(old), Some(new)) => old.port == new.port && old.token == new.token,
+                        (None, None) => true,
+                        _ => false,
+                    }
+                };
+                if same_transport
+                    && live_reply_is_current(state, request_generation, request_queue_generation)
+                    && crate::loadscreen_manager::request_is_current(&app, loading_ticket)
+                {
+                    let events = v["events"]["Events"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+                    crate::loadscreen_manager::observe_loading_start(
+                        &app,
+                        crate::loadscreen_manager::LoadingStartEvidence {
+                            ticket: loading_ticket,
+                            bound_game_id: v["gameData"]["gameId"]
+                                .as_i64()
+                                .filter(|id| *id > 0)
+                                .or(binding),
+                            events,
+                        },
+                    );
+                }
+                if game_time <= 0.0 || !game_time.is_finite() {
+                    // A missing, non-finite, or non-positive clock means no relic capture.
+                    relic_failure(&app, relic_request, LiveFailure::InvalidClock);
+                    app.jungle_on_game_end();
+                    app.native_overlay_invalidate();
+                    crate::loadscreen_manager::sync_window(&app);
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    continue;
+                }
+                if !in_game {
+                    in_game = true;
+                    state
+                        .in_game
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                    if app.league_game_is_foreground() {
+                        app.show_overlay();
+                    }
+                }
+                // Reassert the overlay in the topmost band and check fullscreen. Only when
+                // no League game window is found does the older simple overlay toggle run as a fallback.
+                if !app.reassert_and_check() {
+                    app.assert_overlay_on_top();
+                }
+                let game_mode = context["gameMode"].as_str().unwrap_or("").to_string();
+                let mode = context["mode"].as_str().unwrap_or("UNKNOWN").to_string();
+                let gold = v["activePlayer"]["currentGold"].as_f64().unwrap_or(0.0);
+                // Champion and items are not in activePlayer. They are in allPlayers. Find the
+                // active player reliably: newer clients provide riotId or riotIdGameName instead
+                // of the often empty summonerName. Match the UNIQUE riotId ("Name#TAG") first,
+                // because a tagless name could confuse two players with the same name.
+                let champ = me_player
+                    .and_then(|p| p["championName"].as_str())
+                    .unwrap_or("?");
+                let items: Vec<i64> = me_player
+                    .and_then(|p| p["items"].as_array())
+                    .map(|arr| arr.iter().filter_map(|i| i["itemID"].as_i64()).collect())
+                    .unwrap_or_default();
+                // Inventory with counts. This is needed to detect purchases of stackable
+                // consumables such as potions. The flat items list above stays unchanged for
+                // existing users.
+                let inventory: Vec<Value> = me_player
+                    .and_then(|p| p["items"].as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|i| {
+                                Some(json!({
+                                    "id": i["itemID"].as_i64()?,
+                                    "count": i["count"].as_i64().unwrap_or(1),
+                                }))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
+                    continue;
+                }
+                // The active player's team (ORDER or CHAOS), taken directly from the known
+                // me_player. The overlay uses it to color death timers as team or enemy, with no
+                // fragile champion matching.
+                let my_team = me_player.and_then(|p| p["team"].as_str()).unwrap_or("");
+                // The player's own lane (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY), taken straight
+                // from the Live Client API. Unlike champ select in the LCU, it also reveals the
+                // ENEMY assignments (per player in `players` below) once the game is running.
+                // This feeds the automatic lane-opponent detection in the compare tab. It is
+                // empty in ARAM, Arena, and custom games.
+                let my_position = if mode == "RIFT" {
+                    me_player
+                        .and_then(|p| p["position"].as_str())
+                        .and_then(crate::game_context::role)
+                } else {
+                    None
+                };
+                context["role"] = json!(my_position);
+                // The existing detector still checks the strict augment queue.
+                app.augment_overlay_on_live(
+                    &game_mode,
+                    champ,
+                    me_player
+                        .and_then(|p| p["rawChampionName"].as_str())
+                        .unwrap_or(""),
+                    &context,
+                );
+                // All players, read-only, as a scoreboard equivalent: champion, team,
+                // position, level, respawn time left, and item gold (the sum of carried items,
+                // taken directly from the price fields). This feeds the death timers, the item
+                // value difference, and the compare-tab detection. respawn > 0 means dead.
+                let players: Vec<Value> = players
+                    .map(|ps| {
+                        ps.iter()
+                            .enumerate()
+                            .map(|(index, p)| {
+                                let is_me = me_player.is_some_and(|me| std::ptr::eq(me, p));
+                                player_summary(p, &mode, index, is_me)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                // Objective and inhibitor events for the respawn timers. Only names with a fixed
+                // respawn duration are passed on. The overlay computes the time left live
+                // against gameTime. Herald does not respawn, so it is not passed on.
+                let events = minimap_events(&v, game_time);
+                let observed_at_unix_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .and_then(|time| u64::try_from(time.as_millis()).ok());
+                // The player's own ability levels (Q, W, E, R) and champion level, for the
+                // skill order recommendation (which ability to level next).
+                let ab = &active["abilities"];
+                let abilities = json!({
+                    "Q": ab["Q"]["abilityLevel"].as_i64().unwrap_or(0),
+                    "W": ab["W"]["abilityLevel"].as_i64().unwrap_or(0),
+                    "E": ab["E"]["abilityLevel"].as_i64().unwrap_or(0),
+                    "R": ab["R"]["abilityLevel"].as_i64().unwrap_or(0),
+                    "level": active["level"].as_i64().unwrap_or(0),
+                });
+                let hud = app.minimap_hud();
+                context["hud"] = json!(hud);
+                context["overlayRevision"] = json!(native_evidence_control.revision);
+                context["jungleTicket"] = json!(jungle_ticket);
+                bind_raw_map(&mut context, &v);
+                app.jungle_on_live(&v, &context);
+                if live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.observe_relics(&v, &context, relic_request.ticket);
+                }
+                let evidence_binding = app.native_overlay_record_live(
+                    native_evidence_control,
+                    &context,
+                    observed_at_unix_ms,
+                    hud.as_ref(),
+                );
+                let _ = app.backend().events.publish_sync(
+                    EventName::Live,
+                    json!({
+                        "inGame": true,
+                        "gameTime": game_time,
+                        "gameMode": game_mode,
+                        "mode": mode,
+                        "queueId": context["queueId"],
+                        "mapId": context["mapId"],
+                        "mapNumber": live_map_number(&v),
+                        "mapTerrain": v["gameData"]["mapTerrain"].as_str().filter(|s| s.len() <= 64),
+                        "gameId": context["gameId"],
+                        "gamePatch": context["gamePatch"],
+                        "modeVariant": context["modeVariant"],
+                        "contextGeneration": context["contextGeneration"],
+                        "sessionKey": context["sessionKey"],
+                        "championId": champion_id,
+                        "role": my_position,
+                        "gold": gold,
+                        "champion": champ,
+                        "items": items,
+                        "inventory": inventory,
+                        "team": my_team,
+                        "position": my_position,
+                        "players": players,
+                        "events": events,
+                        "timerHistoryComplete": minimap_history_complete(&v, game_time),
+                        "abilities": abilities,
+                        "observedAtUnixMs": observed_at_unix_ms,
+                        "evidenceBinding": evidence_binding,
+                        "hud": hud
+                    }),
+                );
+            }
+            _ => {
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
+                    continue;
+                }
+                // A transport error does not confirm the game ended. It is only unavailable.
+                relic_failure(&app, relic_request, LiveFailure::Unavailable);
+                // No game, or the endpoint is gone. Invalidate the native overlay bridge.
+                app.native_overlay_invalidate();
+                // Count the failed attempt. live_poll_backoff lengthens the pause instead of
+                // firing at the dead port every second forever.
+                idle_streak = idle_streak.saturating_add(1);
+                session.observe_boundary(false);
+                app.jungle_on_game_end();
+                if in_game {
+                    in_game = false;
+                    state
+                        .in_game
+                        .store(false, std::sync::atomic::Ordering::Relaxed);
+                    // A single API failure never reactivates the loading screen. Only the next real
+                    // ChampSelect or gameId session resets it.
+                    app.hide_overlay();
+                    app.augment_overlay_on_game_end();
+                    let _ = app
+                        .backend()
+                        .events
+                        .publish_sync(EventName::Live, json!({ "inGame": false }));
+                }
+            }
+        }
+        tokio::time::sleep(live_poll_backoff(idle_streak)).await;
+    }
+}
+
+const LIVE_CLIENT_URL: &str = "https://127.0.0.1:2999/liveclientdata/allgamedata";
+
+/// Inhibitor prefixes per OP.GG 3.1.4 (LoL bundle 5006–5020). The time source stays the
+/// Riot EventTime. The prefix contract is case-sensitive: `Inhib_T{Order|Chaos}_L{0,1,2}_P1_`
+/// followed by a non-empty suffix. There is no hash allowlist, so the ARAM aliases
+/// `…_L1_P1_2432143522` and `…_L1_P1_196971597` also map to mid. L2=top, L1=mid, L0=bot.
+fn parse_inhib_prefix(raw: &str) -> Option<(&'static str, &'static str)> {
+    let (team, rest) = if let Some(rest) = raw.strip_prefix("Inhib_TOrder_") {
+        ("ORDER", rest)
+    } else {
+        ("CHAOS", raw.strip_prefix("Inhib_TChaos_")?)
+    };
+    let rest = rest.strip_prefix('L')?;
+    let mut chars = rest.chars();
+    let lane = match chars.next()? {
+        '2' => "top",
+        '1' => "mid",
+        '0' => "bot",
+        _ => return None,
+    };
+    let suffix = chars.as_str().strip_prefix("_P1_")?;
+    (!suffix.is_empty()).then_some((team, lane))
+}
+
+/// Exact grammar of `^Barracks_T([12])_([LCR])\d+$` (ASCII digits). The L/C/R meaning
+/// (left=top, middle=mid, right=bot) comes from `ui/minimap-timers.js`, not from the numeric
+/// inhibitor lane mapping.
+fn parse_barracks(raw: &str) -> Option<(&'static str, &'static str)> {
+    let rest = raw.strip_prefix("Barracks_T")?;
+    let mut chars = rest.chars();
+    let team = match chars.next()? {
+        '1' => "ORDER",
+        '2' => "CHAOS",
+        _ => return None,
+    };
+    let rest = chars.as_str().strip_prefix('_')?;
+    let mut chars = rest.chars();
+    let lane = match chars.next()? {
+        'L' => "top",
+        'C' => "mid",
+        'R' => "bot",
+        _ => return None,
+    };
+    let digits = chars.as_str();
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some((team, lane))
+}
+
+/// Building team (not the killer's) and lane from the raw identifier. The two grammars stay
+/// separate. An unknown identifier returns `None`.
+fn parse_inhib_target(raw: &str) -> Option<(&'static str, &'static str)> {
+    parse_inhib_prefix(raw).or_else(|| parse_barracks(raw))
+}
+
+/// Passes on only observed start times. A missing time is never treated as game start.
+/// Camp or relic use is not inferred from this data.
+fn minimap_events(data: &Value, game_time: f64) -> Vec<Value> {
+    let killer_team = |name: &str| -> Option<&str> {
+        if name.is_empty() {
+            return None;
+        }
+        let players = data["allPlayers"].as_array()?;
+        for field in ["riotId", "riotIdGameName", "summonerName"] {
+            let mut found = players.iter().filter(|p| p[field].as_str() == Some(name));
+            if let Some(player) = found.next() {
+                if found.next().is_some() {
+                    return None;
+                }
+                return player["team"]
+                    .as_str()
+                    .filter(|team| matches!(*team, "ORDER" | "CHAOS"));
+            }
+        }
+        None
+    };
+    data["events"]["Events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(10_000)
+        .filter_map(|event| {
+            let name = event["EventName"].as_str()?;
+            if !matches!(
+                name,
+                "DragonKill" | "BaronKill" | "InhibKilled" | "InhibRespawned"
+            ) {
+                return None;
+            }
+            let time = event["EventTime"]
+                .as_f64()
+                .filter(|time| time.is_finite() && *time >= 0.0 && *time <= game_time)?;
+            // The target comes only from the event's own field. Dragon and Baron have none.
+            // An InhibRespawned without a parsable target is dropped. It is never guessed from
+            // the killer's team, the event name, or the last destroyed inhibitor.
+            let inhib = match name {
+                "InhibKilled" => event["InhibKilled"].as_str().unwrap_or(""),
+                "InhibRespawned" => event["InhibRespawned"].as_str().unwrap_or(""),
+                _ => "",
+            };
+            let target = if matches!(name, "InhibKilled" | "InhibRespawned") {
+                parse_inhib_target(inhib)
+            } else {
+                None
+            };
+            if name == "InhibRespawned" && target.is_none() {
+                return None;
+            }
+            Some(json!({
+                "id":event["EventID"].as_u64(), "name":name, "time":time,
+                "dragon":event["DragonType"].as_str().unwrap_or(""),
+                "inhib":inhib,
+                "killerTeam":killer_team(event["KillerName"].as_str().unwrap_or("")),
+                "inhibTeam":target.map(|(team, _)| team),
+                "inhibLane":target.map(|(_, lane)| lane)
+            }))
+        })
+        .collect()
+}
+
+fn minimap_history_complete(data: &Value, game_time: f64) -> bool {
+    let Some(events) = data["events"]["Events"].as_array() else {
+        return false;
+    };
+    events.len() <= 10_000
+        && events.first().is_some_and(|event| {
+            event["EventName"] == "GameStart"
+                && event["EventTime"]
+                    .as_f64()
+                    .is_some_and(|time| (0.0..=1.0).contains(&time))
+        })
+        && events.iter().all(|event| {
+            event["EventTime"]
+                .as_f64()
+                .is_some_and(|time| time.is_finite() && time >= 0.0 && time <= game_time)
+        })
+}
+
+fn live_reply_is_current(state: &AppState, loading_generation: u64, queue_generation: u64) -> bool {
+    state.loading.lock_recover().generation == loading_generation
+        && state.queue_generation.load(Ordering::SeqCst) == queue_generation
+}
+
+/// Tokens captured before the HTTP request, for the relic hook.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RelicRequest {
+    loading_generation: u64,
+    queue_generation: u64,
+    ticket: u64,
+}
+
+/// Current but invalid live evidence. None of these cases confirms the game ended. Only
+/// the gameflow does that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LiveFailure {
+    /// HTTP, transport, or JSON error.
+    Unavailable,
+    /// The game clock is missing, not finite, or not positive.
+    InvalidClock,
+}
+
+/// Only a reply that still matches the current loading and queue tokens AND an unchanged
+/// relic generation may reset the tracker. Otherwise a late reply could wipe out a newer
+/// session or a quick off/on toggle. Stale replies are discarded.
+fn relic_failure_reset(
+    state: &AppState,
+    request: RelicRequest,
+    current_ticket: u64,
+    failure: LiveFailure,
+) -> Option<crate::host::RelicReset> {
+    if request.ticket != current_ticket
+        || !live_reply_is_current(state, request.loading_generation, request.queue_generation)
+    {
+        return None;
+    }
+    Some(crate::host::RelicReset::Invalidate(match failure {
+        LiveFailure::Unavailable => "live_unavailable",
+        LiveFailure::InvalidClock => "invalid_live_clock",
+    }))
+}
+
+fn relic_failure(app: &Handle, request: RelicRequest, failure: LiveFailure) {
+    let current = app.relic_generation();
+    if let Some(reset) = relic_failure_reset(app.backend().state, request, current, failure) {
+        app.reset_relic_tracker(reset);
+    }
+}
+
+/// mapNumber is the raw gameplay admission. The geometry key stays unchanged. Only
+/// `gameData.mapNumber` as a number counts. There is no fallback to mapId or the LCU, so a
+/// missing, null, or string value cannot unlock a Map12 capture.
+fn bind_raw_map(context: &mut Value, raw: &Value) {
+    context["mapNumber"] = json!(live_map_number(raw));
+    context["mapTerrain"] = json!(raw["gameData"]["mapTerrain"]
+        .as_str()
+        .filter(|terrain| terrain.len() <= 64));
+}
+
+#[cfg(test)]
+fn live_context(data: &Value, queue: &QueueModeState, loading: &LoadingState) -> Value {
+    live_context_bound(data, queue, loading, None)
+}
+
+/// Native live data usually has no ID. Only the LCU binding checked earlier may supply the
+/// real ID. Direct API fields keep priority.
+fn live_context_bound(
+    data: &Value,
+    queue: &QueueModeState,
+    loading: &LoadingState,
+    binding: Option<i64>,
+) -> Value {
+    let game = &data["gameData"];
+    let game_id = game["gameId"].as_i64().filter(|id| *id > 0).or(binding);
+    let same_queue = game_id.is_some() && game_id == queue.game_id;
+    let same_loading = game_id.is_some_and(|id| id == loading.game_id);
+    let queue_id = game["queueId"]
+        .as_i64()
+        .or_else(|| same_queue.then_some(queue.queue_id).flatten());
+    let map_id = game["mapNumber"]
+        .as_i64()
+        .or_else(|| game["mapId"].as_i64())
+        .filter(|id| *id > 0)
+        .or_else(|| same_queue.then_some(queue.map_id).flatten())
+        .or_else(|| same_loading.then_some(loading.map_id).flatten());
+    let raw_mode = game["gameMode"]
+        .as_str()
+        .filter(|raw| !raw.is_empty())
+        .or_else(|| {
+            same_queue
+                .then_some(queue.mode.as_str())
+                .filter(|raw| !raw.is_empty())
+        })
+        .or_else(|| same_loading.then_some(loading.mode.as_deref()).flatten())
+        .unwrap_or("");
+    let game_patch = game["gameVersion"]
+        .as_str()
+        .or_else(|| game["gamePatch"].as_str())
+        .filter(|patch| !patch.is_empty())
+        .or_else(|| same_queue.then_some(queue.game_patch.as_deref()).flatten());
+    let mode_variant = game["modeVariant"]
+        .as_str()
+        .filter(|variant| !variant.is_empty())
+        .or_else(|| {
+            same_queue
+                .then_some(queue.mode_variant.as_deref())
+                .flatten()
+        });
+    json!({"gameId":game_id,"queueId":queue_id,"mapId":map_id,"gameMode":raw_mode,
+        "gamePatch":game_patch,"contextGeneration":queue.generation,
+        "modeVariant":mode_variant,
+        "mode":crate::game_context::mode_with_map(queue_id, raw_mode, map_id)})
+}
+
+pub fn active_player(data: &Value) -> Option<&Value> {
+    let active = &data["activePlayer"];
+    let players = data["allPlayers"].as_array()?;
+    for field in ["riotId", "riotIdGameName", "summonerName"] {
+        let Some(value) = active[field].as_str().filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let mut matches = players.iter().filter(|player| {
+            player[field].as_str() == Some(value)
+                && !matches!((active["riotId"].as_str(), player["riotId"].as_str()),
+                    (Some(a), Some(b)) if !a.is_empty() && !b.is_empty() && a != b)
+        });
+        if let Some(player) = matches.next() {
+            return if matches.next().is_none() {
+                Some(player)
+            } else {
+                None
+            };
+        }
+    }
+    None
+}
+
+pub fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> Option<i64> {
+    if let Some(id) = player["championId"]
+        .as_i64()
+        .or_else(|| player["championID"].as_i64())
+        .filter(|id| *id > 0)
+    {
+        return Some(id);
+    }
+    let slug = player["rawChampionName"]
+        .as_str()
+        .and_then(|raw| raw.strip_prefix("game_character_displayname_"));
+    let name = player["championName"]
+        .as_str()
+        .filter(|name| !name.is_empty());
+    let mut matches = champs.iter().filter(|(_, info)| {
+        slug.is_some_and(|slug| info.slug.eq_ignore_ascii_case(slug))
+            || (slug.is_none() && name.is_some_and(|name| info.name == name))
+    });
+    let (&id, _) = matches.next()?;
+    (matches.next().is_none() && id > 0).then_some(id)
+}
+
+/// The local session counter is not a Riot gameId. It also separates two games without an
+/// LCU or ID when the game clock resets, without treating short HTTP failures as a new game.
+/// LCU generations also invalidate the old context.
+#[derive(Default)]
+struct LiveSession {
+    epoch: u64,
+    game_time: Option<f64>,
+    game_id: Option<i64>,
+    queue_generation: u64,
+    last_bound_game_id: Option<i64>,
+    last_bound_generation: Option<u64>,
+    retired_game_id: Option<i64>,
+    boundary_observed: bool,
+}
+
+impl LiveSession {
+    fn observe(&mut self, game_time: f64, game_id: Option<i64>, queue_generation: u64) {
+        let clock_reset = self.game_time.is_some_and(|previous| game_time < previous);
+        if clock_reset {
+            self.observe_boundary(true);
+        }
+        if self.game_time.is_none()
+            || clock_reset
+            || matches!((self.game_id, game_id), (Some(old), Some(new)) if old != new)
+            || self.queue_generation != queue_generation
+        {
+            self.epoch += 1;
+        }
+        self.game_time = Some(game_time);
+        self.game_id = game_id;
+        self.queue_generation = queue_generation;
+    }
+
+    fn observe_boundary(&mut self, clock_reset: bool) {
+        self.boundary_observed = true;
+        if clock_reset {
+            self.retired_game_id = self.last_bound_game_id;
+        }
+    }
+
+    fn bind_lcu(
+        &mut self,
+        data: &Value,
+        queue: &QueueModeState,
+        champion_id: Option<i64>,
+        connected: bool,
+    ) -> Option<i64> {
+        let game_id = queue.game_id.filter(|id| *id > 0)?;
+        if !connected
+            || queue.generation != self.queue_generation
+            || !matches!(
+                queue.phase.as_str(),
+                "GameStart" | "InProgress" | "Reconnect"
+            )
+            || !(queue.draft_transition || queue.own_roster_proven)
+            || champion_id.filter(|id| *id > 0).is_none()
+            || champion_id != queue.local_champion_id
+            || self.retired_game_id == Some(game_id)
+        {
+            return None;
+        }
+        let game = &data["gameData"];
+        let raw = game["gameMode"].as_str().filter(|mode| !mode.is_empty())?;
+        let map = game["mapNumber"]
+            .as_i64()
+            .or_else(|| game["mapId"].as_i64())
+            .filter(|id| *id > 0)?;
+        if queue.map_id != Some(map)
+            || game
+                .get("mapId")
+                .filter(|value| !value.is_null())
+                .is_some_and(|value| value.as_i64() != Some(map))
+            || game
+                .get("queueId")
+                .filter(|value| !value.is_null())
+                .is_some_and(|value| value.as_i64() != queue.queue_id)
+            || game
+                .get("gameId")
+                .filter(|value| !value.is_null())
+                .is_some_and(|value| value.as_i64() != Some(game_id))
+            || matches!((queue.mode_variant.as_deref(), game["modeVariant"].as_str()), (Some(a), Some(b)) if a != b)
+        {
+            return None;
+        }
+        let mode = crate::game_context::mode_with_map(queue.queue_id, &queue.mode, queue.map_id);
+        if mode == "UNKNOWN"
+            || crate::game_context::mode_with_map(queue.queue_id, raw, Some(map)) != mode
+        {
+            return None;
+        }
+        // The same champion and mode do not identify a game. A new LCU ID must not bind old,
+        // still-running live bytes without an observed boundary.
+        if self
+            .last_bound_generation
+            .is_some_and(|generation| generation != queue.generation)
+            && queue.draft_transition
+            && (self.last_bound_game_id == Some(game_id) || !self.boundary_observed)
+        {
+            return None;
+        }
+        if self
+            .last_bound_game_id
+            .is_some_and(|previous| previous != game_id)
+            && !self.boundary_observed
+        {
+            return None;
+        }
+        self.last_bound_game_id = Some(game_id);
+        self.last_bound_generation = Some(queue.generation);
+        self.boundary_observed = false;
+        Some(game_id)
+    }
+
+    fn key(&self) -> String {
+        format!("live:{}", self.epoch)
+    }
+}
+
+/// Pure conversion of an `allPlayers[]` entry into the compact scoreboard shape the frontend
+/// uses. It is a named function rather than an inline closure, so it can be tested without a
+/// running Live Client server.
+///
+/// `is_me` comes from the already resolved `active_player`. No second identity lookup happens
+/// here. `index` is the global input index. It is only the fallback for the player key and is
+/// stable as long as the order is stable.
+fn player_summary(p: &Value, mode: &str, index: usize, is_me: bool) -> Value {
+    let team = p["team"].as_str().unwrap_or("");
+    let key = ["riotId", "riotIdGameName", "summonerName"]
+        .iter()
+        .find_map(|field| p[*field].as_str().filter(|s| !s.is_empty()))
+        .map_or_else(|| format!("{team}:{index}"), str::to_owned);
+    let champion_key = p["rawChampionName"]
+        .as_str()
+        .and_then(|s| s.strip_prefix("game_character_displayname_"))
+        .filter(|s| !s.is_empty());
+    let spell = |slot: &str| {
+        p["summonerSpells"][slot]["rawDisplayName"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+    };
+    let item_gold: i64 = p["items"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .map(|i| i["price"].as_i64().unwrap_or(0) * i["count"].as_i64().unwrap_or(1))
+                .sum()
+        })
+        .unwrap_or(0);
+    json!({
+        "champion": p["championName"].as_str().unwrap_or(""),
+        "team": team,
+        "position": if mode == "RIFT" { p["position"].as_str().and_then(crate::game_context::role) } else { None },
+        "level": p["level"].as_i64().unwrap_or(0),
+        "respawn": p["respawnTimer"].as_f64().unwrap_or(0.0),
+        "itemGold": item_gold,
+        "key": key,
+        "isMe": is_me,
+        "championKey": champion_key,
+        "kills": p["scores"]["kills"].as_i64().unwrap_or(0),
+        "deaths": p["scores"]["deaths"].as_i64().unwrap_or(0),
+        "assists": p["scores"]["assists"].as_i64().unwrap_or(0),
+        "wardScore": p["scores"]["wardScore"].as_f64(),
+        "spells": [spell("summonerSpellOne"), spell("summonerSpellTwo")],
+        "items": player_items(p),
+    })
+}
+
+/// Full inventory snapshot `{id,count,slot}` per player. `None` means the source is missing or
+/// invalid (unknown). `Some(vec![])` means verified empty. A missing inventory therefore never
+/// produces an artificial ward or item drop. An invalid entry or a duplicate slot makes the whole
+/// inventory unknown, rather than filtering it into something that looks complete. Item ID 0 is
+/// an empty slot and is not kept.
+fn player_items(p: &Value) -> Option<Vec<Value>> {
+    let entries = p["items"].as_array()?;
+    let mut used = [false; 7];
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let id = entry["itemID"].as_i64()?;
+        // ID 0 is an empty slot. Its count and slot are not checked, and it never enters the inventory.
+        if id == 0 {
+            continue;
+        }
+        if id < 0 {
+            return None;
+        }
+        let count = entry["count"].as_i64().filter(|count| *count >= 0)?;
+        let slot = entry["slot"]
+            .as_i64()
+            .filter(|slot| (0..=6).contains(slot))?;
+        let seen = &mut used[slot as usize];
+        if std::mem::replace(seen, true) {
+            return None;
+        }
+        out.push(json!({"id": id, "count": count, "slot": slot}));
+    }
+    Some(out)
+}
+
+/// `gameData.mapNumber` from the Live Client. It is independent of the LCU `mapId`.
+fn live_map_number(data: &Value) -> Option<i64> {
+    data["gameData"]["mapNumber"].as_i64()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minimap_events_reject_missing_future_and_negative_start_times() {
+        let data = json!({"allPlayers":[{"riotId":"A#EUW","team":"ORDER"}],"events":{"Events":[
+            {"EventID":1,"EventName":"DragonKill"},
+            {"EventID":2,"EventName":"BaronKill","EventTime":601},
+            {"EventID":3,"EventName":"InhibKilled","EventTime":-1},
+            {"EventID":4,"EventName":"DragonKill","EventTime":590,"DragonType":"Fire","KillerName":"A#EUW"},
+            {"EventID":5,"EventName":"JungleKill","EventTime":590}
+        ]}});
+        let out = minimap_events(&data, 600.0);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["id"], 4);
+        assert_eq!(out[0]["time"], 590.0);
+        assert_eq!(out[0]["killerTeam"], "ORDER");
+    }
+
+    #[test]
+    fn minimap_events_do_not_invent_a_team_from_ambiguous_player_names() {
+        let data = json!({"allPlayers":[{"riotIdGameName":"Same","team":"ORDER"},
+            {"riotIdGameName":"Same","team":"CHAOS"}],"events":{"Events":[
+            {"EventName":"DragonKill","EventTime":10,"KillerName":"Same"}
+        ]}});
+        assert!(minimap_events(&data, 20.0)[0]["killerTeam"].is_null());
+    }
+
+    #[test]
+    fn minimap_history_requires_game_start_and_valid_complete_times() {
+        let mut data = json!({"events":{"Events":[
+            {"EventName":"GameStart","EventTime":0.03},
+            {"EventName":"DragonKill","EventTime":10.0}
+        ]}});
+        assert!(minimap_history_complete(&data, 20.0));
+        data["events"]["Events"][1]["EventTime"] = json!(21.0);
+        assert!(!minimap_history_complete(&data, 20.0));
+        data["events"]["Events"] = json!([{ "EventName":"DragonKill", "EventTime":10.0 }]);
+        assert!(!minimap_history_complete(&data, 20.0));
+    }
+
+    #[test]
+    fn player_summary_carries_position_and_sums_item_gold() {
+        let p = json!({
+            "championName": "Jinx",
+            "team": "ORDER",
+            "position": "BOTTOM",
+            "level": 9,
+            "respawnTimer": 0.0,
+            "items": [{ "price": 300, "count": 1 }, { "price": 400, "count": 2 }]
+        });
+        let out = player_summary(&p, "RIFT", 0, false);
+        assert_eq!(out["champion"], json!("Jinx"));
+        assert_eq!(out["team"], json!("ORDER"));
+        assert_eq!(out["position"], json!("ADC"));
+        assert_eq!(out["itemGold"], json!(1100));
+    }
+
+    #[test]
+    fn non_rift_scoreboard_never_exposes_lane_assignments() {
+        let player = json!({"championName":"Amumu","team":"CHAOS","position":"JUNGLE"});
+        for mode in ["ARAM", "MAYHEM", "ARENA", "UNKNOWN"] {
+            assert!(player_summary(&player, mode, 0, false)["position"].is_null());
+        }
+        assert!(
+            player_summary(&json!({"championName":"Amumu"}), "RIFT", 0, false)["position"]
+                .is_null()
+        );
+    }
+
+    #[test]
+    fn player_summary_exports_identity_scores_spells_and_champion_key() {
+        let p = json!({
+            "riotId":"Full#EUW","riotIdGameName":"Full","summonerName":"Full",
+            "championName":"Jinx","rawChampionName":"game_character_displayname_Jinx",
+            "team":"CHAOS","scores":{"kills":3,"deaths":1,"assists":7,"wardScore":12.5},
+            "summonerSpells":{"summonerSpellOne":{"rawDisplayName":"GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"},
+                "summonerSpellTwo":{"rawDisplayName":"GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"}},
+            "items":[]
+        });
+        let out = player_summary(&p, "RIFT", 4, true);
+        assert_eq!(out["key"], "Full#EUW");
+        assert_eq!(out["isMe"], true);
+        assert_eq!(out["championKey"], "Jinx");
+        assert_eq!(out["kills"], 3);
+        assert_eq!(out["deaths"], 1);
+        assert_eq!(out["assists"], 7);
+        assert_eq!(out["wardScore"], 12.5);
+        assert_eq!(
+            out["spells"],
+            json!([
+                "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+                "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+            ])
+        );
+        assert_eq!(out["items"], json!([]));
+        // Legacy fields are unchanged.
+        assert_eq!(out["champion"], "Jinx");
+        assert_eq!(out["itemGold"], 0);
+    }
+
+    #[test]
+    fn player_summary_key_priority_and_index_fallback() {
+        let key = |p: Value, index| player_summary(&p, "RIFT", index, false)["key"].clone();
+        assert_eq!(
+            key(
+                json!({"riotId":"A#1","riotIdGameName":"A","summonerName":"S"}),
+                0
+            ),
+            "A#1"
+        );
+        assert_eq!(
+            key(
+                json!({"riotId":"","riotIdGameName":"A","summonerName":"S"}),
+                0
+            ),
+            "A"
+        );
+        assert_eq!(
+            key(
+                json!({"riotId":"","riotIdGameName":"","summonerName":"S"}),
+                0
+            ),
+            "S"
+        );
+        assert_eq!(key(json!({"riotId":7,"summonerName":"S"}), 0), "S");
+        // The fallback uses the global input index, not the team index.
+        assert_eq!(
+            key(json!({"riotId":"","summonerName":"","team":"CHAOS"}), 7),
+            "CHAOS:7"
+        );
+        assert_eq!(key(json!({}), 3), ":3");
+        // No normalization.
+        assert_eq!(key(json!({"riotId":" Mixed#Case "}), 0), " Mixed#Case ");
+    }
+
+    #[test]
+    fn player_summary_champion_key_requires_exact_prefix_and_rest() {
+        let ck = |raw: Value| {
+            player_summary(
+                &json!({"rawChampionName":raw,"championName":"Lokal"}),
+                "RIFT",
+                0,
+                false,
+            )["championKey"]
+                .clone()
+        };
+        assert_eq!(
+            ck(json!("game_character_displayname_MonkeyKing")),
+            "MonkeyKing"
+        );
+        assert_eq!(ck(json!("game_character_displayname_")), Value::Null);
+        assert_eq!(ck(json!("Jinx")), Value::Null);
+        assert_eq!(ck(json!("GAME_CHARACTER_DISPLAYNAME_Jinx")), Value::Null);
+        assert_eq!(ck(json!(5)), Value::Null);
+        assert_eq!(
+            player_summary(&json!({"championName":"Jinx"}), "RIFT", 0, false)["championKey"],
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn player_summary_scores_and_spells_are_partial_safe() {
+        let out = player_summary(
+            &json!({"scores":{"kills":2,"deaths":"x","wardScore":"9"},
+            "summonerSpells":{"summonerSpellOne":{"rawDisplayName":""},
+                "summonerSpellTwo":{"rawDisplayName":"Heal"}}}),
+            "RIFT",
+            0,
+            false,
+        );
+        assert_eq!(out["kills"], 2);
+        assert_eq!(out["deaths"], 0);
+        assert_eq!(out["assists"], 0);
+        assert!(out["wardScore"].is_null());
+        assert_eq!(out["spells"], json!([null, "Heal"]));
+        let none = player_summary(&json!({}), "RIFT", 0, false);
+        assert_eq!(none["kills"], 0);
+        assert!(none["wardScore"].is_null());
+        assert_eq!(none["spells"], json!([null, null]));
+        let zero = player_summary(&json!({"scores":{"wardScore":0.0}}), "RIFT", 0, false);
+        assert_eq!(zero["wardScore"], 0.0);
+    }
+
+    #[test]
+    fn player_items_distinguish_unknown_from_empty_and_never_invent() {
+        assert_eq!(player_items(&json!({})), None);
+        assert_eq!(player_items(&json!({"items":null})), None);
+        assert_eq!(player_items(&json!({"items":{"0":1}})), None);
+        assert_eq!(player_items(&json!({"items":[]})), Some(vec![]));
+        let items = player_items(&json!({"items":[
+            {"itemID":3865,"count":1,"slot":6,"price":0,"displayName":"x"},
+            {"itemID":2003,"count":3,"slot":0},
+            {"itemID":0,"count":1,"slot":2},
+            {"itemID":3340,"count":0,"slot":5}
+        ]}))
+        .unwrap();
+        assert_eq!(
+            items,
+            vec![
+                json!({"id":3865,"count":1,"slot":6}),
+                json!({"id":2003,"count":3,"slot":0}),
+                json!({"id":3340,"count":0,"slot":5}),
+            ]
+        );
+        // No price in the new inventory. The legacy field stays untouched.
+        let out = player_summary(
+            &json!({"items":[{"itemID":2003,"count":2,"slot":0,"price":50}]}),
+            "RIFT",
+            0,
+            false,
+        );
+        assert_eq!(out["itemGold"], 100);
+        assert_eq!(out["items"], json!([{"id":2003,"count":2,"slot":0}]));
+    }
+
+    #[test]
+    fn player_items_invalid_entry_or_duplicate_slot_makes_whole_inventory_unknown() {
+        let bad = [
+            json!({"count":1,"slot":0}),
+            json!({"itemID":"1","count":1,"slot":0}),
+            json!({"itemID":1001.5,"count":1,"slot":0}),
+            json!({"itemID":1001,"slot":0}),
+            json!({"itemID":1001,"count":-1,"slot":0}),
+            json!({"itemID":1001,"count":1.5,"slot":0}),
+            json!({"itemID":1001,"count":1}),
+            json!({"itemID":1001,"count":1,"slot":7}),
+            json!({"itemID":1001,"count":1,"slot":-1}),
+            json!({"itemID":-5,"count":1,"slot":1}),
+            json!(null),
+        ];
+        for entry in bad {
+            let p = json!({"items":[{"itemID":3865,"count":1,"slot":6}, entry.clone()]});
+            assert_eq!(player_items(&p), None, "{entry}");
+        }
+        let dup = json!({"items":[{"itemID":1001,"count":1,"slot":2},{"itemID":3006,"count":1,"slot":2}]});
+        assert_eq!(player_items(&dup), None);
+        assert!(player_summary(&dup, "RIFT", 0, false)["items"].is_null());
+    }
+
+    #[test]
+    fn player_items_id_zero_is_an_empty_slot_before_any_other_check() {
+        // Only empty slots (even incomplete ones) mean a known empty inventory, not null.
+        assert_eq!(player_items(&json!({"items":[{"itemID":0}]})), Some(vec![]));
+        assert_eq!(
+            player_items(&json!({"items":[{"itemID":0,"count":0,"slot":0},{"itemID":0,"slot":0}]})),
+            Some(vec![])
+        );
+        // An empty slot does not occupy its slot, and it does not block a real item.
+        let items = player_items(&json!({"items":[
+            {"itemID":0,"count":1,"slot":2},
+            {"itemID":3006,"count":1,"slot":2}
+        ]}));
+        assert_eq!(items, Some(vec![json!({"id":3006,"count":1,"slot":2})]));
+        // A missing itemID stays an invalid entry. It is not guessed to be empty.
+        assert_eq!(player_items(&json!({"items":[{"count":1,"slot":0}]})), None);
+        assert!(
+            player_summary(&json!({"items":[{"itemID":0}]}), "RIFT", 0, false)["items"]
+                .as_array()
+                .is_some_and(Vec::is_empty)
+        );
+    }
+
+    #[test]
+    fn active_player_marks_exactly_one_roster_entry_or_none() {
+        let export = |data: &Value| -> Vec<bool> {
+            let me = active_player(data);
+            data["allPlayers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let is_me = me.is_some_and(|me| std::ptr::eq(me, p));
+                    player_summary(p, "RIFT", i, is_me)["isMe"]
+                        .as_bool()
+                        .unwrap()
+                })
+                .collect()
+        };
+        // Unique match. The same champion on another player selects nothing.
+        let unique = json!({"activePlayer":{"riotId":"B#EUW"},"allPlayers":[
+            {"riotId":"A#EUW","championName":"Jinx"},
+            {"riotId":"B#EUW","championName":"Jinx"},
+            {"riotId":"C#EUW","championName":"Jinx"}]});
+        assert_eq!(export(&unique), vec![false, true, false]);
+        // Duplicate names are ambiguous, so none match.
+        let ambiguous = json!({"activePlayer":{"riotIdGameName":"Same"},"allPlayers":[
+            {"riotIdGameName":"Same","team":"ORDER"},{"riotIdGameName":"Same","team":"CHAOS"}]});
+        assert_eq!(export(&ambiguous), vec![false, false]);
+        // A conflicting full Riot ID gives no match.
+        let conflict = json!({"activePlayer":{"riotId":"X#1","summonerName":"X"},"allPlayers":[
+            {"riotId":"X#2","summonerName":"X"}]});
+        assert_eq!(export(&conflict), vec![false]);
+        // A tagless name is unique.
+        let tagless = json!({"activePlayer":{"summonerName":"Solo"},"allPlayers":[
+            {"summonerName":"Other"},{"summonerName":"Solo"}]});
+        assert_eq!(export(&tagless), vec![false, true]);
+    }
+
+    #[test]
+    fn inhib_prefix_table_covers_all_team_lane_combinations_and_aram_aliases() {
+        let table = [
+            ("Inhib_TOrder_L2_P1_2669080337", ("ORDER", "top")),
+            ("Inhib_TOrder_L1_P1_2786523670", ("ORDER", "mid")),
+            ("Inhib_TOrder_L0_P1_2971077479", ("ORDER", "bot")),
+            ("Inhib_TChaos_L2_P1_2351107073", ("CHAOS", "top")),
+            ("Inhib_TChaos_L1_P1_1931666598", ("CHAOS", "mid")),
+            ("Inhib_TChaos_L0_P1_2116220407", ("CHAOS", "bot")),
+            // Any non-empty suffix is accepted under the prefix contract. There is no hash list.
+            ("Inhib_TOrder_L2_P1_x", ("ORDER", "top")),
+            ("Inhib_TChaos_L0_P1_abc_9", ("CHAOS", "bot")),
+            // The ARAM aliases go through the same parser and map to mid.
+            ("Inhib_TChaos_L1_P1_2432143522", ("CHAOS", "mid")),
+            ("Inhib_TOrder_L1_P1_196971597", ("ORDER", "mid")),
+        ];
+        for (raw, want) in table {
+            assert_eq!(parse_inhib_prefix(raw), Some(want), "{raw}");
+            assert_eq!(parse_inhib_target(raw), Some(want), "{raw}");
+            assert_eq!(parse_barracks(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn inhib_prefix_rejects_everything_outside_the_prefix_contract() {
+        for raw in [
+            "",
+            "Inhib_TOrder_L3_P1_1",
+            "Inhib_TChaos_L3_P1_1",
+            "Inhib_TOrder_L2_P2_1",
+            "Inhib_TOrder_L2_P1_",
+            "Inhib_TOrder_L2_P1",
+            "Inhib_TNeutral_L1_P1_1",
+            "Inhib_TOrder_L_P1_1",
+            "Inhib_TOrder_L12_P1_1",
+            "Inhib_TOrder_X1_P1_1",
+            " Inhib_TOrder_L1_P1_1",
+            "xInhib_TOrder_L1_P1_1",
+            "inhib_torder_l1_p1_1",
+            "Inhib_torder_L1_P1_1",
+            "Inhib_TOrder_l1_P1_1",
+            "Inhib_TOrder_L1_p1_1",
+            "Inhib_Order_L1_P1_1",
+            "Inhib_TOrder_L1__P1_1",
+        ] {
+            assert_eq!(parse_inhib_prefix(raw), None, "{raw}");
+            assert_eq!(parse_inhib_target(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn barracks_table_covers_all_team_lane_combinations_with_lcr_semantics() {
+        let table = [
+            ("Barracks_T1_L1", ("ORDER", "top")),
+            ("Barracks_T1_C1", ("ORDER", "mid")),
+            ("Barracks_T1_R1", ("ORDER", "bot")),
+            ("Barracks_T2_L1", ("CHAOS", "top")),
+            ("Barracks_T2_C1", ("CHAOS", "mid")),
+            ("Barracks_T2_R1", ("CHAOS", "bot")),
+            ("Barracks_T1_C0123456789", ("ORDER", "mid")),
+        ];
+        for (raw, want) in table {
+            assert_eq!(parse_barracks(raw), Some(want), "{raw}");
+            assert_eq!(parse_inhib_target(raw), Some(want), "{raw}");
+            assert_eq!(parse_inhib_prefix(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn barracks_rejects_everything_outside_the_regex_language() {
+        for raw in [
+            "",
+            "Barracks_T3_L1",
+            "Barracks_T0_L1",
+            "Barracks_T1_X1",
+            "Barracks_T1_C",
+            "Barracks_T1_C1x",
+            "Barracks_T1_C1 ",
+            " Barracks_T1_C1",
+            "xBarracks_T1_C1",
+            "Barracks_T1_c1",
+            "barracks_T1_C1",
+            "Barracks_t1_C1",
+            "Barracks_T1C1",
+            "Barracks_T12_C1",
+            "Barracks_T1__C1",
+            "Barracks_T1_C1_2",
+            "Barracks_T1_C١",
+            "Barracks_T1_C-1",
+        ] {
+            assert_eq!(parse_barracks(raw), None, "{raw}");
+            assert_eq!(parse_inhib_target(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn inhib_kill_events_keep_raw_field_and_add_normalized_target() {
+        let data = json!({"allPlayers":[{"riotId":"A#EUW","team":"ORDER"}],"events":{"Events":[
+            {"EventID":1,"EventName":"InhibKilled","EventTime":100,"InhibKilled":"Inhib_TChaos_L2_P1_2351107073","KillerName":"A#EUW"},
+            {"EventID":2,"EventName":"InhibKilled","EventTime":110,"InhibKilled":"Barracks_T1_C1","KillerName":"A#EUW"},
+            {"EventID":3,"EventName":"InhibKilled","EventTime":120,"InhibKilled":"Inhib_TOrder_L1_P1_196971597"},
+            {"EventID":4,"EventName":"InhibKilled","EventTime":130,"InhibKilled":"Mystery_Building"},
+            {"EventID":5,"EventName":"InhibKilled","EventTime":140}
+        ]}});
+        let out = minimap_events(&data, 200.0);
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[0]["inhib"], "Inhib_TChaos_L2_P1_2351107073");
+        assert_eq!(
+            (out[0]["inhibTeam"].clone(), out[0]["inhibLane"].clone()),
+            (json!("CHAOS"), json!("top"))
+        );
+        // inhibTeam is the building's team, not the killer's team.
+        assert_eq!(out[0]["killerTeam"], "ORDER");
+        assert_eq!(
+            (out[1]["inhibTeam"].clone(), out[1]["inhibLane"].clone()),
+            (json!("ORDER"), json!("mid"))
+        );
+        assert_eq!(out[1]["inhib"], "Barracks_T1_C1");
+        assert_eq!(
+            (out[2]["inhibTeam"].clone(), out[2]["inhibLane"].clone()),
+            (json!("ORDER"), json!("mid"))
+        );
+        // Unparsable kill targets stay backward compatible with null/null.
+        assert_eq!(out[3]["inhib"], "Mystery_Building");
+        assert!(out[3]["inhibTeam"].is_null() && out[3]["inhibLane"].is_null());
+        assert_eq!(out[4]["inhib"], "");
+        assert!(out[4]["inhibTeam"].is_null() && out[4]["inhibLane"].is_null());
+    }
+
+    #[test]
+    fn inhib_respawn_events_require_own_parsable_target() {
+        let data = json!({"allPlayers":[{"riotId":"A#EUW","team":"ORDER"}],"events":{"Events":[
+            {"EventID":1,"EventName":"InhibKilled","EventTime":100,"InhibKilled":"Inhib_TChaos_L2_P1_2351107073"},
+            {"EventID":2,"EventName":"InhibRespawned","EventTime":400,"InhibRespawned":"Inhib_TChaos_L2_P1_2351107073","KillerName":"A#EUW"},
+            {"EventID":3,"EventName":"InhibRespawned","EventTime":401,"InhibRespawned":"Barracks_T2_R3"},
+            {"EventID":4,"EventName":"InhibRespawned","EventTime":402,"InhibRespawned":"Inhib_TOrder_L1_P1_196971597"},
+            {"EventID":5,"EventName":"InhibRespawned","EventTime":403},
+            {"EventID":6,"EventName":"InhibRespawned","EventTime":404,"InhibRespawned":"Unknown_Thing"},
+            {"EventID":7,"EventName":"InhibRespawned","EventTime":405,"InhibKilled":"Inhib_TChaos_L2_P1_2351107073"},
+            {"EventID":8,"EventName":"InhibRespawned","EventTime":406,"InhibRespawned":""},
+            {"EventID":9,"EventName":"InhibRespawned","EventTime":999,"InhibRespawned":"Inhib_TChaos_L2_P1_2351107073"},
+            {"EventID":10,"EventName":"InhibRespawned","EventTime":-1,"InhibRespawned":"Inhib_TChaos_L2_P1_2351107073"},
+            {"EventID":11,"EventName":"InhibRespawned","InhibRespawned":"Inhib_TChaos_L2_P1_2351107073"}
+        ]}});
+        let out = minimap_events(&data, 500.0);
+        let ids: Vec<_> = out.iter().map(|e| e["id"].as_u64().unwrap()).collect();
+        // Only kill 1 plus respawns 2, 3, and 4. There is no fallback to the killer's team, the
+        // last destroyed inhibitor, or the InhibKilled field. The time bounds apply.
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(out[1]["name"], "InhibRespawned");
+        assert_eq!(out[1]["inhib"], "Inhib_TChaos_L2_P1_2351107073");
+        assert_eq!(
+            (out[1]["inhibTeam"].clone(), out[1]["inhibLane"].clone()),
+            (json!("CHAOS"), json!("top"))
+        );
+        assert_eq!(out[1]["killerTeam"], "ORDER");
+        assert_eq!(
+            (out[2]["inhibTeam"].clone(), out[2]["inhibLane"].clone()),
+            (json!("CHAOS"), json!("bot"))
+        );
+        assert_eq!(
+            (out[3]["inhibTeam"].clone(), out[3]["inhibLane"].clone()),
+            (json!("ORDER"), json!("mid"))
+        );
+    }
+
+    #[test]
+    fn dragon_and_baron_events_carry_null_normalized_inhib_fields() {
+        let data = json!({"allPlayers":[],"events":{"Events":[
+            {"EventID":1,"EventName":"DragonKill","EventTime":10,"DragonType":"Fire",
+                "InhibKilled":"Inhib_TOrder_L1_P1_196971597","InhibRespawned":"Barracks_T1_C1"},
+            {"EventID":2,"EventName":"BaronKill","EventTime":20}
+        ]}});
+        let out = minimap_events(&data, 30.0);
+        assert_eq!(out.len(), 2);
+        for event in &out {
+            assert_eq!(event["inhib"], "");
+            assert!(event["inhibTeam"].is_null() && event["inhibLane"].is_null());
+        }
+        assert_eq!(out[0]["dragon"], "Fire");
+    }
+
+    #[test]
+    fn minimap_events_keep_the_ten_thousand_event_bound_with_inhib_events() {
+        let events: Vec<Value> = (0..10_001)
+            .map(|i| {
+                json!({"EventID":i,"EventName":"InhibRespawned","EventTime":1,
+                "InhibRespawned":"Barracks_T1_L1"})
+            })
+            .collect();
+        let data = json!({"events":{"Events":events}});
+        assert_eq!(minimap_events(&data, 5.0).len(), 10_000);
+    }
+
+    #[test]
+    fn live_map_number_reads_native_shape_independent_of_map_id() {
+        assert_eq!(live_map_number(&native_live_shape(1.0)), Some(12));
+        for number in [11, 12, 30] {
+            let mut data = native_live_shape(1.0);
+            data["gameData"]["mapNumber"] = json!(number);
+            data["gameData"]["mapId"] = json!(99);
+            assert_eq!(live_map_number(&data), Some(number));
+        }
+        let mut data = native_live_shape(1.0);
+        data["gameData"]["mapNumber"] = Value::Null;
+        data["gameData"]["mapId"] = json!(11);
+        assert_eq!(live_map_number(&data), None);
+        data["gameData"]["mapNumber"] = json!("11");
+        assert_eq!(live_map_number(&data), None);
+        data["gameData"]
+            .as_object_mut()
+            .unwrap()
+            .remove("mapNumber");
+        assert_eq!(live_map_number(&data), None);
+        assert_eq!(live_map_number(&json!({})), None);
+        // Only mapId, no mapNumber: no fallback, not even to an integer mapId.
+        assert_eq!(live_map_number(&json!({"gameData":{"mapId":12}})), None);
+        assert_eq!(
+            live_map_number(&json!({"gameData":{"mapId":11,"mapName":"Map11"}})),
+            None
+        );
+    }
+
+    // Schema of allgamedata.gameData as read on 2026-09-23. Synthetic test values only.
+    // The live reply deliberately has NO queueId, gameId, or version.
+    fn native_live_shape(time: f64) -> Value {
+        json!({"gameData":{"gameMode":"KIWI","gameTime":time,"mapName":"Map12",
+            "mapNumber":12,"mapTerrain":"Default"},
+            "activePlayer":{"riotId":"fixture#TEST"},
+            "allPlayers":[{"riotId":"fixture#TEST","championName":"Diana",
+                "rawChampionName":"game_character_displayname_Diana","position":""}]})
+    }
+
+    fn bound_queue(id: i64, generation: u64) -> QueueModeState {
+        QueueModeState {
+            generation,
+            mode: "KIWI".into(),
+            queue_id: Some(3270),
+            map_id: Some(12),
+            game_id: Some(id),
+            local_champion_id: Some(131),
+            draft_transition: true,
+            phase: "InProgress".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn native_shape_binds_actual_lcu_id_without_loading_or_variant_guess() {
+        let data = native_live_shape(100.0);
+        let queue = bound_queue(99, 7);
+        let mut champs = HashMap::new();
+        champs.insert(
+            131,
+            ChampInfo {
+                slug: "Diana".into(),
+                name: "Diana".into(),
+                ..Default::default()
+            },
+        );
+        let champion = champion_id(active_player(&data).unwrap(), &champs);
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        let binding = session.bind_lcu(&data, &queue, champion, true);
+        let out = live_context_bound(&data, &queue, &LoadingState::default(), binding);
+        assert_eq!(out["gameId"], 99);
+        assert_eq!(out["queueId"], 3270);
+        assert_eq!(out["mode"], "MAYHEM");
+        assert!(out["modeVariant"].is_null());
+        assert!(out["gamePatch"].is_null());
+    }
+
+    #[test]
+    fn fresh_own_roster_can_bind_without_witnessing_draft() {
+        let mut data = native_live_shape(100.0);
+        data["gameData"]["gameMode"] = json!("CHERRY");
+        data["gameData"]["mapNumber"] = json!(30);
+        let queue = QueueModeState {
+            mode: "CHERRY".into(),
+            queue_id: Some(1740),
+            map_id: Some(30),
+            own_roster_proven: true,
+            draft_transition: false,
+            ..bound_queue(123, 7)
+        };
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        let binding = session.bind_lcu(&data, &queue, Some(131), true);
+        let out = live_context_bound(&data, &queue, &LoadingState::default(), binding);
+        assert_eq!(out["gameId"], 123);
+        assert_eq!(out["queueId"], 1740);
+        assert_eq!(out["mode"], "ARENA");
+        assert!(out["modeVariant"].is_null());
+    }
+
+    #[test]
+    fn native_binding_rejects_missing_proof_and_explicit_conflicts() {
+        let data = native_live_shape(100.0);
+        for (label, queue, champion, connected) in [
+            ("stale generation", bound_queue(99, 6), Some(131), true),
+            ("no local identity", bound_queue(99, 7), None, true),
+            (
+                "different local champion",
+                bound_queue(99, 7),
+                Some(222),
+                true,
+            ),
+            ("LCU disconnected", bound_queue(99, 7), Some(131), false),
+            (
+                "no actual game ID",
+                QueueModeState {
+                    game_id: None,
+                    ..bound_queue(99, 7)
+                },
+                Some(131),
+                true,
+            ),
+            (
+                "no draft or roster proof",
+                QueueModeState {
+                    draft_transition: false,
+                    ..bound_queue(99, 7)
+                },
+                Some(131),
+                true,
+            ),
+            (
+                "inactive phase",
+                QueueModeState {
+                    phase: "ChampSelect".into(),
+                    ..bound_queue(99, 7)
+                },
+                Some(131),
+                true,
+            ),
+            (
+                "wrong map",
+                QueueModeState {
+                    map_id: Some(11),
+                    ..bound_queue(99, 7)
+                },
+                Some(131),
+                true,
+            ),
+        ] {
+            let mut session = LiveSession::default();
+            session.observe(100.0, None, 7);
+            assert_eq!(
+                session.bind_lcu(&data, &queue, champion, connected),
+                None,
+                "{label}"
+            );
+        }
+        for (field, value) in [
+            ("queueId", json!(450)),
+            ("gameId", json!(100)),
+            ("gameMode", json!("CHERRY")),
+            ("mapId", json!(30)),
+            ("mapNumber", json!(30)),
+        ] {
+            let mut conflicting = data.clone();
+            conflicting["gameData"][field] = value;
+            let mut session = LiveSession::default();
+            session.observe(100.0, None, 7);
+            assert_eq!(
+                session.bind_lcu(&conflicting, &bound_queue(99, 7), Some(131), true),
+                None,
+                "{field}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_champion_new_generation_needs_live_boundary_and_retires_old_id() {
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(100.0),
+                &bound_queue(99, 7),
+                Some(131),
+                true
+            ),
+            Some(99)
+        );
+        session.observe(101.0, None, 8);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(101.0),
+                &bound_queue(99, 8),
+                Some(131),
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(101.0),
+                &bound_queue(100, 8),
+                Some(131),
+                true
+            ),
+            None
+        );
+        session.observe(1.0, None, 8);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(1.0),
+                &bound_queue(99, 8),
+                Some(131),
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(1.0),
+                &bound_queue(100, 8),
+                Some(131),
+                true
+            ),
+            Some(100)
+        );
+    }
+
+    #[test]
+    fn clock_reset_and_disconnect_never_reuse_unproved_cached_identity() {
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(100.0),
+                &bound_queue(99, 7),
+                Some(131),
+                true
+            ),
+            Some(99)
+        );
+        session.observe(1.0, None, 7);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(1.0),
+                &bound_queue(99, 7),
+                Some(131),
+                true
+            ),
+            None
+        );
+        session.observe_boundary(false);
+        session.observe(2.0, None, 8);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(2.0),
+                &bound_queue(99, 7),
+                Some(131),
+                false
+            ),
+            None
+        );
+        let reset = QueueModeState {
+            generation: 8,
+            ..Default::default()
+        };
+        let binding = session.bind_lcu(&native_live_shape(2.0), &reset, Some(131), true);
+        assert!(live_context_bound(
+            &native_live_shape(2.0),
+            &reset,
+            &LoadingState::default(),
+            binding
+        )["gameId"]
+            .is_null());
+    }
+
+    #[test]
+    fn reconnect_requires_fresh_roster_and_can_restore_the_same_actual_match() {
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        assert_eq!(
+            session.bind_lcu(
+                &native_live_shape(100.0),
+                &bound_queue(99, 7),
+                Some(131),
+                true
+            ),
+            Some(99)
+        );
+        session.observe(101.0, None, 8);
+        let mut reconnect = QueueModeState {
+            draft_transition: false,
+            phase: "Reconnect".into(),
+            ..bound_queue(99, 8)
+        };
+        assert!(session
+            .bind_lcu(&native_live_shape(101.0), &reconnect, Some(131), true)
+            .is_none());
+        reconnect.own_roster_proven = true;
+        assert_eq!(
+            session.bind_lcu(&native_live_shape(101.0), &reconnect, Some(131), true),
+            Some(99)
+        );
+    }
+
+    #[test]
+    fn only_direct_variant_fields_survive_native_context_binding() {
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 7);
+        let mut queue = bound_queue(99, 7);
+        queue.mode_variant = Some("verified-fixture-variant".into());
+        let data = native_live_shape(100.0);
+        let binding = session.bind_lcu(&data, &queue, Some(131), true);
+        assert_eq!(
+            live_context_bound(&data, &queue, &LoadingState::default(), binding)["modeVariant"],
+            "verified-fixture-variant"
+        );
+        assert!(live_context(&data, &queue, &LoadingState::default())["modeVariant"].is_null());
+        let mut conflicting = data.clone();
+        conflicting["gameData"]["modeVariant"] = json!("different-fixture-variant");
+        assert!(session
+            .bind_lcu(&conflicting, &queue, Some(131), true)
+            .is_none());
+    }
+
+    #[test]
+    fn live_evidence_resolves_modes_without_lcu_and_never_invents_ids() {
+        for (raw, map, expected) in [
+            ("KIWI", 12, "MAYHEM"),
+            ("CHERRY", 30, "ARENA"),
+            ("ARAM", 12, "ARAM"),
+            ("CLASSIC", 11, "RIFT"),
+            ("CLASSIC", 12, "UNKNOWN"),
+            ("", 11, "UNKNOWN"),
+        ] {
+            let out = live_context(
+                &json!({"gameData":{"gameMode":raw,"mapNumber":map}}),
+                &QueueModeState::default(),
+                &LoadingState::default(),
+            );
+            assert_eq!(out["mode"], expected);
+            assert!(out["queueId"].is_null());
+            assert!(out["gameId"].is_null());
+            assert!(out["gamePatch"].is_null());
+        }
+        let unknown = live_context(
+            &json!({"gameData":{"gameMode":"CLASSIC","mapNumber":11,"queueId":99999}}),
+            &QueueModeState::default(),
+            &LoadingState::default(),
+        );
+        assert_eq!(unknown["mode"], "UNKNOWN");
+    }
+
+    #[test]
+    fn cached_queue_and_loading_require_the_same_actual_game_id() {
+        let queue = QueueModeState {
+            generation: 7,
+            mode: "KIWI".into(),
+            queue_id: Some(2400),
+            map_id: Some(12),
+            game_id: Some(99),
+            game_patch: Some("16.18.1".into()),
+            ..Default::default()
+        };
+        let loading = LoadingState {
+            game_id: 99,
+            map_id: Some(12),
+            mode: Some("KIWI".into()),
+            ..Default::default()
+        };
+        let same = live_context(
+            &json!({"gameData":{"gameId":99,"gameMode":"ARAM"}}),
+            &queue,
+            &loading,
+        );
+        assert_eq!(same["mode"], "MAYHEM");
+        assert_eq!(same["queueId"], 2400);
+        assert_eq!(same["mapId"], 12);
+        assert_eq!(same["gamePatch"], "16.18.1");
+        for game_id in [Value::Null, json!(100)] {
+            let other = live_context(
+                &json!({"gameData":{"gameId":game_id,"gameMode":"ARAM"}}),
+                &queue,
+                &loading,
+            );
+            assert_eq!(other["mode"], "ARAM");
+            assert!(other["queueId"].is_null());
+            assert!(other["mapId"].is_null());
+            assert!(other["gamePatch"].is_null());
+        }
+        let authoritative = live_context(
+            &json!({"gameData":{"gameId":99,"gameMode":"ARAM",
+            "queueId":450,"mapNumber":12,"gameVersion":"16.19.2"}}),
+            &queue,
+            &loading,
+        );
+        assert_eq!(authoritative["mode"], "ARAM");
+        assert_eq!(authoritative["gamePatch"], "16.19.2");
+        let conflicting = live_context(
+            &json!({"gameData":{"gameId":99,"gameMode":"CLASSIC","mapNumber":11}}),
+            &queue,
+            &loading,
+        );
+        assert_eq!(conflicting["mode"], "UNKNOWN");
+    }
+
+    #[test]
+    fn loading_fallback_is_session_bound_even_without_queue_context() {
+        let loading = LoadingState {
+            game_id: 123,
+            map_id: Some(11),
+            mode: Some("CLASSIC".into()),
+            ..Default::default()
+        };
+        let matched = live_context(
+            &json!({"gameData":{"gameId":123}}),
+            &QueueModeState::default(),
+            &loading,
+        );
+        assert_eq!(matched["mode"], "RIFT");
+        assert!(matched["queueId"].is_null());
+        let stale = live_context(
+            &json!({"gameData":{"gameId":124}}),
+            &QueueModeState::default(),
+            &loading,
+        );
+        assert_eq!(stale["mode"], "UNKNOWN");
+        assert!(stale["mapId"].is_null());
+    }
+
+    fn w2_context(raw: &Value) -> Value {
+        let mut context = live_context(raw, &bound_queue(77, 1), &LoadingState::default());
+        bind_raw_map(&mut context, raw);
+        context
+    }
+
+    #[test]
+    fn w2_raw_map_number_context_has_no_fallback() {
+        let mut raw = native_live_shape(5.0);
+        raw["gameData"]["gameId"] = json!(77);
+        let context = w2_context(&raw);
+        assert_eq!(context["mapNumber"], 12);
+        assert_eq!(context["mapId"], 12);
+        assert_eq!(context["mapTerrain"], "Default");
+
+        // 11 and 12: raw Map11 stays 11, even when the LCU queue reports Map12.
+        raw["gameData"]["mapNumber"] = json!(11);
+        let context = w2_context(&raw);
+        assert_eq!(context["mapNumber"], 11);
+        assert_ne!(context["mapNumber"], 12);
+
+        // Missing, null, string, or float: mapId may come from the queue, but mapNumber stays
+        // null and so unlocks no Map12 capture.
+        for value in [Value::Null, json!("12"), json!(12.5)] {
+            raw["gameData"]["mapNumber"] = value;
+            let context = w2_context(&raw);
+            assert!(context["mapNumber"].is_null(), "{context}");
+            assert_eq!(context["mapId"], 12);
+        }
+        raw["gameData"].as_object_mut().unwrap().remove("mapNumber");
+        raw["gameData"]["mapId"] = json!(12);
+        let context = w2_context(&raw);
+        assert!(context["mapNumber"].is_null());
+        assert_eq!(context["mapId"], 12);
+
+        raw["gameData"]["mapTerrain"] = json!(7);
+        assert!(w2_context(&raw)["mapTerrain"].is_null());
+        raw["gameData"]["mapTerrain"] = json!("x".repeat(65));
+        assert!(w2_context(&raw)["mapTerrain"].is_null());
+    }
+
+    #[test]
+    fn w2_raw_map_binding_keeps_existing_context_fields() {
+        let mut raw = native_live_shape(5.0);
+        raw["gameData"]["gameId"] = json!(77);
+        let mut context = live_context(&raw, &bound_queue(77, 1), &LoadingState::default());
+        context["sessionKey"] = json!("live:3");
+        context["overlayRevision"] = json!(4);
+        context["hud"] = json!({"gameForeground":true});
+        let before = context.clone();
+        bind_raw_map(&mut context, &raw);
+        for key in [
+            "sessionKey",
+            "gameId",
+            "mapId",
+            "gameMode",
+            "queueId",
+            "hud",
+            "overlayRevision",
+        ] {
+            assert_eq!(context[key], before[key], "{key}");
+        }
+        assert_eq!(context["gameMode"], "KIWI");
+        assert_eq!(context["queueId"], 3270);
+    }
+
+    #[test]
+    fn w2_relic_failure_resets_only_current_request() {
+        let state = AppState::default();
+        let request = RelicRequest {
+            loading_generation: 0,
+            queue_generation: 0,
+            ticket: 5,
+        };
+        assert_eq!(
+            relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),
+            Some(crate::host::RelicReset::Invalidate("live_unavailable"))
+        );
+        assert_eq!(
+            relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
+            Some(crate::host::RelicReset::Invalidate("invalid_live_clock"))
+        );
+        // A quick off/on or a new binding during the request: discard only.
+        assert_eq!(
+            relic_failure_reset(&state, request, 6, LiveFailure::Unavailable),
+            None
+        );
+        // A stale queue or loading token also gives no reset.
+        state.queue_generation.store(1, Ordering::SeqCst);
+        assert_eq!(
+            relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),
+            None
+        );
+        state.queue_generation.store(0, Ordering::SeqCst);
+        state.loading.lock_recover().generation = 1;
+        assert_eq!(
+            relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
+            None
+        );
+    }
+
+    #[test]
+    fn w2_relic_failure_never_reports_game_end() {
+        let state = AppState::default();
+        let request = RelicRequest {
+            loading_generation: 0,
+            queue_generation: 0,
+            ticket: 0,
+        };
+        for failure in [LiveFailure::Unavailable, LiveFailure::InvalidClock] {
+            assert!(!matches!(
+                relic_failure_reset(&state, request, 0, failure),
+                Some(crate::host::RelicReset::GameEnd)
+            ));
+        }
+    }
+
+    #[test]
+    fn reply_generation_rejects_reset_during_live_request() {
+        let state = AppState::default();
+        assert!(live_reply_is_current(&state, 0, 0));
+        state.queue_generation.store(1, Ordering::SeqCst);
+        assert!(!live_reply_is_current(&state, 0, 0));
+        assert!(live_reply_is_current(&state, 0, 1));
+        state.loading.lock_recover().generation = 1;
+        assert!(!live_reply_is_current(&state, 0, 1));
+    }
+
+    #[test]
+    fn loadscreen_repeated_zero_clock_is_not_a_new_boundary() {
+        let mut session = LiveSession::default();
+        session.observe(0.0, Some(99), 1);
+        let key = session.key();
+        session.boundary_observed = false;
+        session.observe(0.0, Some(99), 1);
+        assert_eq!(session.key(), key);
+        assert!(!session.boundary_observed);
+        session.observe(42.0, Some(99), 1);
+        session.observe(0.0, Some(99), 1);
+        assert!(session.boundary_observed);
+    }
+
+    #[test]
+    fn live_session_preserves_ticks_but_resets_on_new_game_or_queue() {
+        let mut session = LiveSession::default();
+        session.observe(100.0, None, 1);
+        let first = session.key();
+        session.observe(101.0, None, 1);
+        assert_eq!(session.key(), first);
+        session.observe(1.0, None, 1);
+        assert_ne!(session.key(), first);
+        session.observe(2.0, Some(99), 1);
+        let identified = session.key();
+        session.observe(3.0, Some(100), 1);
+        assert_ne!(session.key(), identified);
+        let before_queue_change = session.key();
+        session.observe(4.0, Some(100), 2);
+        assert_ne!(session.key(), before_queue_change);
+    }
+
+    #[test]
+    fn champion_resolution_uses_exact_identity_and_rejects_ambiguous_names() {
+        let data = json!({"activePlayer":{"riotId":"Same#A","riotIdGameName":"Same"},
+            "allPlayers":[{"riotId":"Same#B","riotIdGameName":"Same","championId":222},
+                {"riotId":"Same#A","riotIdGameName":"Same","rawChampionName":"game_character_displayname_Diana"}]});
+        let mut champs = HashMap::new();
+        champs.insert(
+            131,
+            ChampInfo {
+                slug: "Diana".into(),
+                name: "Diana".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            champion_id(active_player(&data).unwrap(), &champs),
+            Some(131)
+        );
+        assert!(active_player(
+            &json!({"activePlayer":{"riotIdGameName":"Same"},"allPlayers":data["allPlayers"]})
+        )
+        .is_none());
+        assert!(champion_id(&json!({"championName":"Unknown"}), &champs).is_none());
+        champs.insert(
+            9999,
+            ChampInfo {
+                name: "Diana".into(),
+                ..Default::default()
+            },
+        );
+        assert!(champion_id(&json!({"championName":"Diana"}), &champs).is_none());
+        assert_eq!(champion_id(&json!({"championId":222}), &champs), Some(222));
+    }
+}

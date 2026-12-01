@@ -1,0 +1,6176 @@
+{
+  "advisor.badge": {
+    "en": "Suggestion",
+    "de": "Vorschlag",
+    "es": "Sugerencia",
+    "ko": "제안"
+  },
+  "advisor.even": {
+    "en": "Even",
+    "de": "Ausgeglichen",
+    "es": "Igualado",
+    "ko": "대등"
+  },
+  "advisor.favored": {
+    "en": "Favored",
+    "de": "Im Vorteil",
+    "es": "Favorecido",
+    "ko": "유리"
+  },
+  "advisor.hint": {
+    "en": "Ranked from your own winrate, matchup heuristics, and statistical matchup consensus against the known enemy picks.",
+    "de": "Gereiht aus eigener Winrate, Matchup-Heuristik und statistischem Matchup-Konsens gegen die bekannten Gegner-Picks.",
+    "es": "Ordenado según tu winrate, heurística de enfrentamientos y consenso estadístico contra los picks enemigos conocidos.",
+    "ko": "본인 승률, 매치업 휴리스틱, 알려진 적 픽에 대한 통계적 매치업 컨센서스로 순위를 매깁니다."
+  },
+  "advisor.loading": {
+    "en": "Ranking your champion pool…",
+    "de": "Reihe deinen Champion-Pool…",
+    "es": "Clasificando tu grupo de campeones…",
+    "ko": "챔피언 풀 순위 계산 중…"
+  },
+  "advisor.title": {
+    "en": "Pick advisor",
+    "de": "Pick-Berater",
+    "es": "Asesor de selección",
+    "ko": "픽 어드바이저"
+  },
+  "advisor.unfavored": {
+    "en": "Unfavored",
+    "de": "Im Nachteil",
+    "es": "Desfavorecido",
+    "ko": "불리"
+  },
+  "badge.cashMoney": {
+    "en": "Cash Money",
+    "de": "Goldgrube",
+    "es": "Forrado",
+    "ko": "부자"
+  },
+  "badge.client": {
+    "en": "Client",
+    "de": "Client",
+    "es": "Cliente",
+    "ko": "클라이언트"
+  },
+  "badge.csMaster": {
+    "en": "CS Master",
+    "de": "CS-Meister",
+    "es": "Maestro de CS",
+    "ko": "CS 마스터"
+  },
+  "badge.goodDamage": {
+    "en": "Good Damage",
+    "de": "Starker Schaden",
+    "es": "Buen daño",
+    "ko": "높은 피해량"
+  },
+  "badge.highKda": {
+    "en": "High KDA",
+    "de": "Hohe KDA",
+    "es": "KDA alto",
+    "ko": "높은 KDA"
+  },
+  "badge.ingame": {
+    "en": "In-Game",
+    "de": "In-Game",
+    "es": "En partida",
+    "ko": "게임 중"
+  },
+  "badge.mvp": {
+    "en": "MVP",
+    "de": "MVP",
+    "es": "MVP",
+    "ko": "MVP"
+  },
+  "banner.noPick": {
+    "en": "No pick",
+    "de": "Kein Pick",
+    "es": "Sin elección",
+    "ko": "선택 없음"
+  },
+  "banner.phase.ChampSelect": {
+    "en": "Champion select",
+    "de": "Champion-Auswahl",
+    "es": "Selección de campeones",
+    "ko": "챔피언 선택"
+  },
+  "banner.phase.GameComplete": {
+    "en": "Ending",
+    "de": "Endet",
+    "es": "Finalizando",
+    "ko": "종료 중"
+  },
+  "banner.phase.InProgress": {
+    "en": "In game",
+    "de": "Im Spiel",
+    "es": "En partida",
+    "ko": "게임 중"
+  },
+  "banner.vs": {
+    "en": "vs",
+    "de": "vs",
+    "es": "vs",
+    "ko": "vs"
+  },
+  "build.fallbackAram": {
+    "en": "Using ARAM data",
+    "de": "ARAM-Daten",
+    "es": "Datos de ARAM",
+    "ko": "칼바람 데이터"
+  },
+  "build.profile.ad": {
+    "en": "AD",
+    "de": "AD",
+    "es": "AD",
+    "ko": "AD"
+  },
+  "build.profile.ap": {
+    "en": "AP",
+    "de": "AP",
+    "es": "AP",
+    "ko": "AP"
+  },
+  "build.profile.attackspeed": {
+    "en": "Attack speed",
+    "de": "Angriffstempo",
+    "es": "Velocidad de ataque",
+    "ko": "공격 속도"
+  },
+  "build.profile.crit": {
+    "en": "Crit",
+    "de": "Krit",
+    "es": "Crítico",
+    "ko": "치명타"
+  },
+  "build.profile.haste": {
+    "en": "Haste",
+    "de": "Tempo",
+    "es": "Aceleración",
+    "ko": "가속"
+  },
+  "build.profile.pen": {
+    "en": "Penetration",
+    "de": "Durchdringung",
+    "es": "Penetración",
+    "ko": "관통력"
+  },
+  "build.profile.sustain": {
+    "en": "Sustain",
+    "de": "Sustain",
+    "es": "Sostenimiento",
+    "ko": "유지력"
+  },
+  "build.profile.tank": {
+    "en": "Tank",
+    "de": "Tank",
+    "es": "Tanque",
+    "ko": "탱커"
+  },
+  "builds.addItem": {
+    "en": "Add item",
+    "de": "Item hinzufügen",
+    "es": "Añadir objeto",
+    "ko": "아이템 추가"
+  },
+  "builds.champSearch": {
+    "en": "Choose a champion to create builds…",
+    "de": "Champion wählen, um Builds zu erstellen…",
+    "es": "Elige un campeón para crear builds…",
+    "ko": "빌드를 만들 챔피언 선택…"
+  },
+  "builds.delete": {
+    "en": "Delete",
+    "de": "Löschen",
+    "es": "Eliminar",
+    "ko": "삭제"
+  },
+  "builds.empty": {
+    "en": "Choose a champion above — or pick one in champ select. Then create builds here and mark one as ★ favorite (used automatically in the Live tab).",
+    "de": "Oben einen Champion wählen — oder im Champ Select picken. Dann hier Builds anlegen und einen als ★ Favorit markieren (wird im Live-Tab automatisch genutzt).",
+    "es": "Elige un campeón arriba — o en la selección. Luego crea builds aquí y marca uno como ★ favorito (se usa solo en la pestaña En vivo).",
+    "ko": "위에서 챔피언을 선택하거나 챔피언 선택 화면에서 골라보세요. 여기서 빌드를 만들고 하나를 ★ 즐겨찾기로 지정하면 라이브 탭에서 자동으로 사용됩니다."
+  },
+  "builds.favBadge": {
+    "en": "FAVORITE",
+    "de": "FAVORIT",
+    "es": "FAVORITO",
+    "ko": "즐겨찾기"
+  },
+  "builds.favRemovedToast": {
+    "en": "★ Favorite removed",
+    "de": "★ Favorit aufgehoben",
+    "es": "★ Favorito quitado",
+    "ko": "★ 즐겨찾기 해제됨"
+  },
+  "builds.favTitleOff": {
+    "en": "Set as favorite",
+    "de": "Als Favorit setzen",
+    "es": "Marcar como favorito",
+    "ko": "즐겨찾기로 설정"
+  },
+  "builds.favTitleOn": {
+    "en": "Favorite — active in the Live tab (click to unset)",
+    "de": "Favorit — im Live-Tab aktiv (klicken zum Aufheben)",
+    "es": "Favorito — activo en Live (clic para quitar)",
+    "ko": "즐겨찾기 — 라이브 탭에서 사용 중 (클릭하여 해제)"
+  },
+  "builds.favToast": {
+    "en": "★ Favorite set — shown in the Live tab",
+    "de": "★ Favorit gesetzt — im Live-Tab aktiv",
+    "es": "★ Favorito establecido — visible en Live",
+    "ko": "★ 즐겨찾기 설정됨 — 라이브 탭에 표시"
+  },
+  "builds.import": {
+    "en": "Import via text / item-set JSON",
+    "de": "Per Text / Item-Set-JSON importieren",
+    "es": "Importar por texto / JSON de set de objetos",
+    "ko": "텍스트 / 아이템 세트 JSON으로 가져오기"
+  },
+  "builds.importBtn": {
+    "en": "Load into active build",
+    "de": "In aktiven Build laden",
+    "es": "Cargar en el build activo",
+    "ko": "활성 빌드에 불러오기"
+  },
+  "builds.importFailed": {
+    "en": "Import failed — no items recognized",
+    "de": "Import fehlgeschlagen — keine Items erkannt",
+    "es": "Importación fallida — no se reconocieron objetos",
+    "ko": "가져오기 실패 — 인식된 아이템 없음"
+  },
+  "builds.importedToast": {
+    "en": "Items imported into the active build",
+    "de": "Items in den aktiven Build importiert",
+    "es": "Objetos importados a la build activa",
+    "ko": "아이템을 현재 빌드로 가져옴"
+  },
+  "builds.includeItem": {
+    "en": "Include item in purchase plan",
+    "de": "Item in Kaufplanung berücksichtigen",
+    "es": "Incluir objeto en el plan de compra",
+    "ko": "구매 계획에 아이템 포함"
+  },
+  "builds.itemPickRate": {
+    "en": "Item pick rate",
+    "de": "Item-Auswahlrate",
+    "es": "Tasa de selección",
+    "ko": "아이템 선택률"
+  },
+  "builds.itemPopularity": {
+    "en": "Item popularity",
+    "de": "Itemhäufigkeit",
+    "es": "Popularidad de objetos",
+    "ko": "아이템 빈도"
+  },
+  "builds.itemQp": {
+    "en": "Most bought",
+    "de": "Meistgekauft",
+    "es": "Más comprados",
+    "ko": "최다 구매"
+  },
+  "builds.itemQpEmpty": {
+    "en": "All popular items are already in the build.",
+    "de": "Alle beliebten Items sind schon im Build.",
+    "es": "Todos los objetos populares ya están en el build.",
+    "ko": "인기 아이템이 모두 빌드에 있습니다."
+  },
+  "builds.itemSearch": {
+    "en": "Empty = finished items · type = all (incl. components)…",
+    "de": "Leer = fertige Items · tippen = alle (auch Komponenten)…",
+    "es": "Vacío = objetos completos · escribe = todos (incl. componentes)…",
+    "ko": "비움 = 완성 아이템 · 입력 = 전체…"
+  },
+  "builds.itemUnavailable": {
+    "en": "Not a purchasable target in this mode",
+    "de": "In diesem Modus kein kaufbares Ziel",
+    "es": "No se puede comprar en este modo",
+    "ko": "이 모드에서 구매할 수 없는 대상"
+  },
+  "builds.lastItemPicks": {
+    "en": "Last-item pick rate",
+    "de": "Auswahlrate später Items",
+    "es": "Selección de objetos finales",
+    "ko": "후반 아이템 선택률"
+  },
+  "builds.modeBuild": {
+    "en": "Build order",
+    "de": "Build-Reihenfolge",
+    "es": "Orden de build",
+    "ko": "빌드 순서"
+  },
+  "builds.modeManual": {
+    "en": "Manual target (click item)",
+    "de": "Manuelles Ziel (Item anklicken)",
+    "es": "Objetivo manual (clic en objeto)",
+    "ko": "수동 목표 (아이템 클릭)"
+  },
+  "builds.new": {
+    "en": "+ Build",
+    "de": "+ Build",
+    "es": "+ Build",
+    "ko": "+ 빌드"
+  },
+  "builds.newPrompt": {
+    "en": "Name for the new build:",
+    "de": "Name für den neuen Build:",
+    "es": "Nombre de la nueva build:",
+    "ko": "새 빌드 이름:"
+  },
+  "builds.orderTitle": {
+    "en": "Build order",
+    "de": "Build-Reihenfolge",
+    "es": "Orden de build",
+    "ko": "빌드 순서"
+  },
+  "builds.origin.custom": {
+    "en": "Custom",
+    "de": "Eigen",
+    "es": "Propio",
+    "ko": "커스텀"
+  },
+  "builds.origin.meta": {
+    "en": "Meta",
+    "de": "Meta",
+    "es": "Meta",
+    "ko": "메타"
+  },
+  "builds.origin.pro": {
+    "en": "Pro",
+    "de": "Pro",
+    "es": "Pro",
+    "ko": "프로"
+  },
+  "builds.popularityError": {
+    "en": "Item statistics could not be loaded. The catalog remains available.",
+    "de": "Itemstatistiken konnten nicht geladen werden. Der Katalog bleibt verfügbar.",
+    "es": "No se cargaron las estadísticas. El catálogo sigue disponible.",
+    "ko": "아이템 통계를 불러오지 못했습니다. 목록은 사용할 수 있습니다."
+  },
+  "builds.popularityIncluded": {
+    "en": "All statistically listed items are already included or unavailable in this context.",
+    "de": "Alle statistisch erfassten Items sind bereits enthalten oder in diesem Kontext nicht verfügbar.",
+    "es": "Todos los objetos registrados ya están incluidos o no están disponibles.",
+    "ko": "통계에 포함된 모든 아이템이 이미 있거나 이 환경에서 사용할 수 없습니다."
+  },
+  "builds.popularityLoading": {
+    "en": "Loading champion item popularity…",
+    "de": "Champion-Itemhäufigkeit wird geladen…",
+    "es": "Cargando popularidad de objetos…",
+    "ko": "챔피언 아이템 빈도 불러오는 중…"
+  },
+  "builds.popularityUnavailable": {
+    "en": "No independent item popularity statistics for this champion and mode.",
+    "de": "Keine unabhängigen Itemhäufigkeiten für diesen Champion und Modus verfügbar.",
+    "es": "Sin estadísticas independientes de objetos para este campeón y modo.",
+    "ko": "이 챔피언과 모드의 독립적인 아이템 빈도 통계가 없습니다."
+  },
+  "builds.proEmpty": {
+    "en": "No pro matches found for this champion.",
+    "de": "Keine Profi-Matches für diesen Champion.",
+    "es": "No hay partidas pro para este campeón.",
+    "ko": "이 챔피언의 프로 경기가 없습니다."
+  },
+  "builds.proImport": {
+    "en": "Import top build",
+    "de": "Top-Build importieren",
+    "es": "Importar build principal",
+    "ko": "상위 빌드 가져오기"
+  },
+  "builds.probuildsHint": {
+    "en": "Top pro item build for this champion — import into the active build.",
+    "de": "Top-Profi-Itembuild für diesen Champion — in den aktiven Build importieren.",
+    "es": "Mejor build pro de este campeón — importar al build activo.",
+    "ko": "이 챔피언의 프로 아이템 빌드 — 활성 빌드로 가져오기."
+  },
+  "builds.probuildsTitle": {
+    "en": "Pro builds",
+    "de": "ProBuilds",
+    "es": "Builds pro",
+    "ko": "프로 빌드"
+  },
+  "builds.rename": {
+    "en": "Rename",
+    "de": "Umbenennen",
+    "es": "Renombrar",
+    "ko": "이름 변경"
+  },
+  "builds.renamePrompt": {
+    "en": "Rename build:",
+    "de": "Build umbenennen:",
+    "es": "Renombrar build:",
+    "ko": "빌드 이름 변경:"
+  },
+  "builds.savedToast": {
+    "en": "Build saved — active for this champion",
+    "de": "Build gespeichert — für diesen Champion aktiv",
+    "es": "Build guardada — activa para este campeón",
+    "ko": "빌드 저장됨 — 이 챔피언에 적용"
+  },
+  "builds.savedVersion": {
+    "en": "Stored version {patch}",
+    "de": "Gespeicherte Version {patch}",
+    "es": "Versión guardada {patch}",
+    "ko": "저장된 버전 {patch}"
+  },
+  "builds.setLive": {
+    "en": "Active in Live & overlay",
+    "de": "Aktiv in Live & Overlay",
+    "es": "Activo en Live y overlay",
+    "ko": "라이브·오버레이에 적용"
+  },
+  "builds.setTarget": {
+    "en": "Set as purchase target",
+    "de": "Als Kaufziel setzen",
+    "es": "Establecer como objetivo de compra",
+    "ko": "구매 대상으로 설정"
+  },
+  "builds.tagPrompt": {
+    "en": "Custom tag (e.g. Lethality, Tank):",
+    "de": "Eigener Tag (z. B. Lethality, Tank):",
+    "es": "Etiqueta propia (p. ej. Letalidad, Tanque):",
+    "ko": "커스텀 태그 (예: 치명, 탱커):"
+  },
+  "builds.target": {
+    "en": "Target",
+    "de": "Ziel",
+    "es": "Objetivo",
+    "ko": "목표"
+  },
+  "builds.total": {
+    "en": "Total",
+    "de": "Gesamt",
+    "es": "Total",
+    "ko": "합계"
+  },
+  "calibration.enable": {
+    "en": "Use calibrated grid",
+    "de": "Kalibriertes Raster verwenden",
+    "es": "Usar cuadrícula calibrada",
+    "ko": "보정된 격자 사용"
+  },
+  "calibration.hint": {
+    "en": "Enable a custom grid for non-16:9 game windows. Offsets are relative to the game window; changes apply immediately.",
+    "de": "Eigenes Raster für Spielfenster abseits von 16:9. Versätze beziehen sich auf das Spielfenster; Änderungen wirken sofort.",
+    "es": "Activa una cuadrícula propia para ventanas de juego que no sean 16:9. Los desplazamientos son relativos a la ventana del juego y se aplican al instante.",
+    "ko": "16:9가 아닌 게임 창을 위한 사용자 격자를 활성화합니다. 오프셋은 게임 창 기준이며 즉시 적용됩니다."
+  },
+  "calibration.preview": {
+    "en": "Schematic grid preview — no player statistics are simulated.",
+    "de": "Schematische Rastervorschau — es werden keine Spielerstatistiken simuliert.",
+    "es": "Vista previa esquemática de la cuadrícula; no se simulan estadísticas de jugadores.",
+    "ko": "격자 미리보기 도식 — 플레이어 통계는 시뮬레이션하지 않습니다."
+  },
+  "calibration.reset": {
+    "en": "Reset calibration",
+    "de": "Kalibrierung zurücksetzen",
+    "es": "Restablecer calibración",
+    "ko": "보정 초기화"
+  },
+  "calibration.scale": {
+    "en": "Scale",
+    "de": "Skalierung",
+    "es": "Escala",
+    "ko": "배율"
+  },
+  "calibration.title": {
+    "en": "Calibrate loading grid",
+    "de": "Laderaster kalibrieren",
+    "es": "Calibrar la cuadrícula de carga",
+    "ko": "로딩 격자 보정"
+  },
+  "calibration.x": {
+    "en": "Horizontal offset",
+    "de": "Horizontaler Versatz",
+    "es": "Desplazamiento horizontal",
+    "ko": "가로 오프셋"
+  },
+  "calibration.y": {
+    "en": "Vertical offset",
+    "de": "Vertikaler Versatz",
+    "es": "Desplazamiento vertical",
+    "ko": "세로 오프셋"
+  },
+  "champ.unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt",
+    "es": "Desconocido",
+    "ko": "알 수 없음"
+  },
+  "champions.customize": {
+    "en": "Customize",
+    "de": "Anpassen",
+    "es": "Personalizar",
+    "ko": "사용자 지정"
+  },
+  "champions.detailNav": {
+    "en": "Champion detail sections",
+    "de": "Champion-Details",
+    "es": "Secciones del campeón",
+    "ko": "챔피언 상세 섹션"
+  },
+  "champions.search": {
+    "en": "Search champion…",
+    "de": "Champion suchen…",
+    "es": "Buscar campeón…",
+    "ko": "챔피언 검색…"
+  },
+  "champions.tier.all": {
+    "en": "All ranks",
+    "de": "Alle Ränge",
+    "es": "Todos los rangos",
+    "ko": "모든 티어"
+  },
+  "champions.tierLabel": {
+    "en": "Rank filter",
+    "de": "Rang-Filter",
+    "es": "Filtro de rango",
+    "ko": "랭크 필터"
+  },
+  "champions.view.build": {
+    "en": "Builds",
+    "de": "Builds",
+    "es": "Builds",
+    "ko": "빌드"
+  },
+  "champions.view.matchups": {
+    "en": "Matchups",
+    "de": "Matchups",
+    "es": "Enfrentamientos",
+    "ko": "매치업"
+  },
+  "champions.view.overview": {
+    "en": "Overview",
+    "de": "Übersicht",
+    "es": "Resumen",
+    "ko": "개요"
+  },
+  "champions.view.runes": {
+    "en": "Runes",
+    "de": "Runen",
+    "es": "Runas",
+    "ko": "룬"
+  },
+  "champions.view.trends": {
+    "en": "Trends",
+    "de": "Trends",
+    "es": "Tendencias",
+    "ko": "추세"
+  },
+  "champions.view.variants": {
+    "en": "Variants",
+    "de": "Varianten",
+    "es": "Variantes",
+    "ko": "변형"
+  },
+  "common.close": {
+    "en": "Close",
+    "de": "Schließen",
+    "es": "Cerrar",
+    "ko": "닫기"
+  },
+  "common.understood": {
+    "en": "Got it",
+    "de": "Verstanden",
+    "es": "Entendido",
+    "ko": "확인"
+  },
+  "comp.noAd": {
+    "en": "Almost no physical damage — armor stackers will be comfortable.",
+    "de": "Kaum physischer Schaden — Rüstungsstacker haben leichtes Spiel.",
+    "es": "Casi ningún daño físico — los tanques de armadura estarán cómodos.",
+    "ko": "물리 피해가 거의 없습니다."
+  },
+  "comp.noAp": {
+    "en": "Almost no magic damage — AP threats and magic shred will be missing.",
+    "de": "Kaum Magieschaden — AP-Druck und Magic-Shred fehlen.",
+    "es": "Casi ningún daño mágico — faltará presión AP.",
+    "ko": "마법 피해가 거의 없습니다."
+  },
+  "comp.noFrontline": {
+    "en": "No frontline — the backline has no one to soak engage.",
+    "de": "Keine Frontline — die Backline muss Engage selbst aushalten.",
+    "es": "Sin primera línea — la retaguardia no tiene quién absorba el engage.",
+    "ko": "프론트라인이 없습니다."
+  },
+  "compare.vs": {
+    "en": "VS",
+    "de": "VS",
+    "es": "VS",
+    "ko": "VS"
+  },
+  "customize.addWidget": {
+    "en": "Add",
+    "de": "Hinzufügen",
+    "es": "Añadir",
+    "ko": "추가"
+  },
+  "customize.button": {
+    "en": "Customize",
+    "de": "Anpassen",
+    "es": "Personalizar",
+    "ko": "사용자 지정"
+  },
+  "customize.closeDrawer": {
+    "en": "Close customize drawer",
+    "de": "Anpassen-Leiste schließen",
+    "es": "Cerrar panel de personalización",
+    "ko": "사용자 지정 패널 닫기"
+  },
+  "customize.done": {
+    "en": "Done",
+    "de": "Fertig",
+    "es": "Listo",
+    "ko": "완료"
+  },
+  "customize.dragHint": {
+    "en": "Drag to reorder",
+    "de": "Zum Sortieren ziehen",
+    "es": "Arrastra para reordenar",
+    "ko": "드래그하여 순서 변경"
+  },
+  "customize.drawerHint": {
+    "en": "Add hidden widgets back — or reorder cards with the ▲/▼ buttons on each card.",
+    "de": "Ausgeblendete Widgets wieder hinzufügen — oder Karten mit den ▲/▼-Knöpfen sortieren.",
+    "es": "Vuelve a añadir widgets ocultos — o reordena las tarjetas con los botones ▲/▼.",
+    "ko": "숨긴 위젯을 다시 추가하거나 카드의 ▲/▼ 버튼으로 순서를 바꾸세요."
+  },
+  "customize.drawerTitle": {
+    "en": "Hidden widgets",
+    "de": "Ausgeblendete Widgets",
+    "es": "Widgets ocultos",
+    "ko": "숨긴 위젯"
+  },
+  "customize.hiddenToast": {
+    "en": "Widget hidden",
+    "de": "Widget ausgeblendet",
+    "es": "Widget oculto",
+    "ko": "위젯 숨김"
+  },
+  "customize.hideWidget": {
+    "en": "Hide widget",
+    "de": "Widget ausblenden",
+    "es": "Ocultar widget",
+    "ko": "위젯 숨기기"
+  },
+  "customize.moveDown": {
+    "en": "Move down",
+    "de": "Nach unten",
+    "es": "Bajar",
+    "ko": "아래로"
+  },
+  "customize.moveUp": {
+    "en": "Move up",
+    "de": "Nach oben",
+    "es": "Subir",
+    "ko": "위로"
+  },
+  "customize.reorderToast": {
+    "en": "Layout updated",
+    "de": "Layout geändert",
+    "es": "Diseño actualizado",
+    "ko": "레이아웃 변경됨"
+  },
+  "customize.resetToast": {
+    "en": "Layout reset",
+    "de": "Layout zurückgesetzt",
+    "es": "Diseño restablecido",
+    "ko": "레이아웃 초기화됨"
+  },
+  "customize.restoredToast": {
+    "en": "Layout restored",
+    "de": "Layout wiederhergestellt",
+    "es": "Diseño restaurado",
+    "ko": "레이아웃 복원됨"
+  },
+  "draft.ally": {
+    "en": "Your team",
+    "de": "Dein Team",
+    "es": "Tu equipo",
+    "ko": "우리 팀"
+  },
+  "draft.bans.mine": {
+    "en": "Bans",
+    "de": "Bans",
+    "es": "Bloqueos",
+    "ko": "밴"
+  },
+  "draft.bans.theirs": {
+    "en": "Enemy bans",
+    "de": "Gegnerische Bans",
+    "es": "Bloqueos enemigos",
+    "ko": "적 밴"
+  },
+  "draft.board": {
+    "en": "Draft",
+    "de": "Draft",
+    "es": "Draft",
+    "ko": "드래프트"
+  },
+  "draft.early": {
+    "en": "Early",
+    "de": "Early",
+    "es": "Temprano",
+    "ko": "초반"
+  },
+  "draft.enemy": {
+    "en": "Enemy team",
+    "de": "Gegnerteam",
+    "es": "Equipo enemigo",
+    "ko": "상대 팀"
+  },
+  "draft.heuristic": {
+    "en": "Heuristic",
+    "de": "Heuristik",
+    "es": "Heurística",
+    "ko": "휴리스틱"
+  },
+  "draft.late": {
+    "en": "Late",
+    "de": "Late",
+    "es": "Tardío",
+    "ko": "후반"
+  },
+  "draft.pick.title": {
+    "en": "Pick",
+    "de": "Pick",
+    "es": "Elección",
+    "ko": "픽"
+  },
+  "draft.plan.action.earlyAggro": {
+    "en": "Ahead early — trade and pressure the lane",
+    "de": "Früh vorn — traden und Lane-Druck machen",
+    "es": "Ventaja temprana: cambia golpes y presiona la línea",
+    "ko": "초반 우위 — 견제하고 라인을 압박하세요"
+  },
+  "draft.plan.action.earlyFarm": {
+    "en": "Even lane — focus on farm and vision",
+    "de": "Ausgeglichene Lane — auf Farm und Vision achten",
+    "es": "Línea pareja: céntrate en farmear y visión",
+    "ko": "대등한 라인 — 파밍과 시야에 집중하세요"
+  },
+  "draft.plan.action.earlySafe": {
+    "en": "Behind early — farm safely, avoid trades",
+    "de": "Früh hinten — sicher farmen, Trades meiden",
+    "es": "Desventaja temprana: farmea seguro y evita cambios",
+    "ko": "초반 열세 — 안전하게 파밍하고 교전을 피하세요"
+  },
+  "draft.plan.action.lateDefensive": {
+    "en": "Behind late — play safe, defend and scale",
+    "de": "Spät hinten — sicher spielen, verteidigen und skalieren",
+    "es": "Desventaja tardía: juega seguro, defiende y escala",
+    "ko": "후반 열세 — 안전하게 수비하며 성장하세요"
+  },
+  "draft.plan.action.lateGroup": {
+    "en": "Late game — group and force teamfights",
+    "de": "Lategame — gruppieren und Teamfights erzwingen",
+    "es": "Juego tardío: agrúpate y fuerza peleas de equipo",
+    "ko": "후반 — 모여서 한타를 유도하세요"
+  },
+  "draft.plan.action.midRotate": {
+    "en": "Mid game — rotate, take objectives, group",
+    "de": "Midgame — rotieren, Objectives nehmen, gruppieren",
+    "es": "Juego medio: rota, toma objetivos y agrúpate",
+    "ko": "중반 — 로밍하고 오브젝트를 챙기며 모이세요"
+  },
+  "draft.plan.action.spikePower": {
+    "en": "Ability maxed — power spike, press advantage",
+    "de": "Skill gemaxt — Powerspike, Vorteil nutzen",
+    "es": "Habilidad al máximo: pico de poder, aprovecha",
+    "ko": "스킬 마스터 — 파워 스파이크, 이점을 활용하세요"
+  },
+  "draft.plan.action.spikeUlt": {
+    "en": "Ultimate up — look for a play",
+    "de": "Ultimate verfügbar — Play suchen",
+    "es": "Definitiva lista: busca una jugada",
+    "ko": "궁극기 확보 — 플레이를 노리세요"
+  },
+  "draft.plan.heuristic": {
+    "en": "Heuristic",
+    "de": "Heuristik",
+    "es": "Heurística",
+    "ko": "휴리스틱"
+  },
+  "draft.plan.level": {
+    "en": "Level",
+    "de": "Level",
+    "es": "Nivel",
+    "ko": "레벨"
+  },
+  "draft.plan.spike": {
+    "en": "Power spike",
+    "de": "Powerspike",
+    "es": "Pico de poder",
+    "ko": "파워 스파이크"
+  },
+  "draft.plan.title": {
+    "en": "Level-by-level plan",
+    "de": "Level-für-Level-Plan",
+    "es": "Plan nivel por nivel",
+    "ko": "레벨별 플랜"
+  },
+  "draft.pred.adv.down": {
+    "en": "disadvantage",
+    "de": "Nachteil",
+    "es": "desventaja",
+    "ko": "불리"
+  },
+  "draft.pred.adv.even": {
+    "en": "even",
+    "de": "ausgeglichen",
+    "es": "igualado",
+    "ko": "대등"
+  },
+  "draft.pred.adv.up": {
+    "en": "advantage",
+    "de": "Vorteil",
+    "es": "ventaja",
+    "ko": "유리"
+  },
+  "draft.pred.early": {
+    "en": "Early game",
+    "de": "Early Game",
+    "es": "Inicio de partida",
+    "ko": "초반"
+  },
+  "draft.pred.late": {
+    "en": "Late game",
+    "de": "Late Game",
+    "es": "Final de partida",
+    "ko": "후반"
+  },
+  "draft.pred.tip.endEarly": {
+    "en": "Your team is stronger early but falls off — force fights and objectives, close the game before late game.",
+    "de": "Euer Team ist früh stärker, fällt aber ab — Kämpfe und Objectives erzwingen, das Spiel vor dem Late Game beenden.",
+    "es": "Tu equipo es más fuerte al inicio pero decae: fuerza peleas y objetivos, cierra la partida antes del final.",
+    "ko": "팀이 초반에 강하지만 후반에 약해집니다 — 교전과 오브젝트를 강제하고 후반 전에 게임을 끝내세요."
+  },
+  "draft.pred.tip.even": {
+    "en": "Team profiles are even — the better macro decides.",
+    "de": "Die Team-Profile sind ausgeglichen — das bessere Makro entscheidet.",
+    "es": "Los perfiles de equipo están igualados: decide el mejor macro.",
+    "ko": "팀 구성이 대등합니다 — 더 나은 운영이 승부를 가릅니다."
+  },
+  "draft.pred.tip.playCareful": {
+    "en": "Enemy team profile is ahead — play around your strengths and avoid forced fights.",
+    "de": "Das gegnerische Team-Profil liegt vorn — um die eigenen Stärken spielen und erzwungene Kämpfe meiden.",
+    "es": "El perfil del equipo enemigo va por delante: juega en torno a tus fortalezas y evita peleas forzadas.",
+    "ko": "상대 팀 구성이 앞서 있습니다 — 아군의 강점 위주로 플레이하고 무리한 교전을 피하세요."
+  },
+  "draft.pred.tip.pressLead": {
+    "en": "Your team profile is ahead — take the initiative and press your advantage.",
+    "de": "Euer Team-Profil liegt vorn — Initiative übernehmen und den Vorteil ausspielen.",
+    "es": "El perfil de tu equipo va por delante: toma la iniciativa y aprovecha la ventaja.",
+    "ko": "팀 구성이 앞서 있습니다 — 주도권을 잡고 이점을 밀어붙이세요."
+  },
+  "draft.pred.tip.scaleSafe": {
+    "en": "Your team scales better — play safe early, avoid risky fights and reach the late game.",
+    "de": "Euer Team skaliert besser — früh sicher spielen, riskante Kämpfe meiden und das Late Game erreichen.",
+    "es": "Tu equipo escala mejor: juega seguro al inicio, evita peleas arriesgadas y llega al final de la partida.",
+    "ko": "팀이 더 잘 성장합니다 — 초반은 안전하게, 위험한 교전을 피하고 후반까지 버티세요."
+  },
+  "draft.slot.empty": {
+    "en": "Open",
+    "de": "Offen",
+    "es": "Abierto",
+    "ko": "미정"
+  },
+  "draft.slot.unknown": {
+    "en": "Hidden",
+    "de": "Verdeckt",
+    "es": "Oculto",
+    "ko": "미공개"
+  },
+  "draft.state.hovering": {
+    "en": "Hover",
+    "de": "Hover",
+    "es": "Hover",
+    "ko": "고려 중"
+  },
+  "draft.state.locked": {
+    "en": "Locked",
+    "de": "Gesperrt",
+    "es": "Confirmado",
+    "ko": "확정"
+  },
+  "draft.state.locking": {
+    "en": "Picking",
+    "de": "Wählt",
+    "es": "Eligiendo",
+    "ko": "선택 중"
+  },
+  "draft.teamTraits": {
+    "en": "Team composition",
+    "de": "Team-Zusammensetzung",
+    "es": "Composición de equipo",
+    "ko": "팀 구성"
+  },
+  "draft.timer.ban_pick": {
+    "en": "Ban / pick",
+    "de": "Ban / Pick",
+    "es": "Bloqueo / elección",
+    "ko": "밴 / 픽"
+  },
+  "draft.timer.finalization": {
+    "en": "Finalizing",
+    "de": "Abschluss",
+    "es": "Finalizando",
+    "ko": "마무리"
+  },
+  "draft.timer.game_starting": {
+    "en": "Game starting",
+    "de": "Spiel startet",
+    "es": "Comenzando partida",
+    "ko": "게임 시작 중"
+  },
+  "draft.timer.planning": {
+    "en": "Planning",
+    "de": "Planung",
+    "es": "Planificación",
+    "ko": "계획"
+  },
+  "draft.trinket.blue": {
+    "en": "Farsight Alteration (blue)",
+    "de": "Weitsicht-Alteration (blau)",
+    "es": "Alteración de vista lejana (azul)",
+    "ko": "원시 시야 개조 (파란색)"
+  },
+  "draft.trinket.reason.burstSwap": {
+    "en": "Swap to sweeper after laning against heavy burst",
+    "de": "Nach der Lane-Phase gegen viel Burst auf Sweeper wechseln",
+    "es": "Cambia a barredor tras la fase de línea contra mucho daño explosivo",
+    "ko": "폭딜 상대로 라인전 이후 스위퍼로 교체하세요"
+  },
+  "draft.trinket.reason.jungleTracking": {
+    "en": "Deny enemy wards before ganks and objectives",
+    "de": "Gegner-Wards vor Ganks und Objectives räumen",
+    "es": "Elimina guardianes enemigos antes de emboscadas y objetivos",
+    "ko": "갱킹과 오브젝트 전에 상대 와드를 제거하세요"
+  },
+  "draft.trinket.reason.standard": {
+    "en": "Standard lane vision",
+    "de": "Standard-Lane-Vision",
+    "es": "Visión de línea estándar",
+    "ko": "기본 라인 시야"
+  },
+  "draft.trinket.reason.visionControl": {
+    "en": "Clear enemy vision and control the map",
+    "de": "Gegner-Vision räumen und die Karte kontrollieren",
+    "es": "Limpia la visión enemiga y controla el mapa",
+    "ko": "상대 시야를 제거하고 맵을 장악하세요"
+  },
+  "draft.trinket.sweeper": {
+    "en": "Oracle Lens (sweeper)",
+    "de": "Orakel-Linse (Sweeper)",
+    "es": "Lente del oráculo (barredor)",
+    "ko": "예언자의 렌즈 (스위퍼)"
+  },
+  "draft.trinket.title": {
+    "en": "Trinket & wards",
+    "de": "Trinket & Wards",
+    "es": "Baratija y guardianes",
+    "ko": "장신구 & 와드"
+  },
+  "draft.trinket.yellow": {
+    "en": "Stealth Ward (yellow)",
+    "de": "Tarn-Ward (gelb)",
+    "es": "Guardián invisible (amarillo)",
+    "ko": "은신 와드 (노란색)"
+  },
+  "draft.unknown": {
+    "en": "{n} champions not identified",
+    "de": "{n} Champions nicht erkannt",
+    "es": "{n} campeones sin identificar",
+    "ko": "미확인 챔피언 {n}명"
+  },
+  "draft.verdict.EVEN": {
+    "en": "Even",
+    "de": "Ausgeglichen",
+    "es": "Igualado",
+    "ko": "대등"
+  },
+  "draft.verdict.FAVORED": {
+    "en": "Favored",
+    "de": "Im Vorteil",
+    "es": "Favorable",
+    "ko": "유리"
+  },
+  "draft.verdict.UNFAVORED": {
+    "en": "Unfavored",
+    "de": "Im Nachteil",
+    "es": "Desfavorable",
+    "ko": "불리"
+  },
+  "draft.waiting": {
+    "en": "Champion select started — waiting for the first picks and bans.",
+    "de": "Champion-Auswahl gestartet — warte auf die ersten Picks und Bans.",
+    "es": "Selección de campeones iniciada: esperando las primeras elecciones y bloqueos.",
+    "ko": "챔피언 선택이 시작되었습니다 — 첫 픽과 밴을 기다리는 중."
+  },
+  "draft.ward.bottom.dragonSetup": {
+    "en": "Ward around dragon before it spawns",
+    "de": "Rund um den Drachen vor dem Spawn warden",
+    "es": "Coloca guardianes alrededor del dragón antes de que aparezca",
+    "ko": "드래곤이 생성되기 전에 주변에 와드하세요"
+  },
+  "draft.ward.bottom.riverBush": {
+    "en": "Ward the river bush against ganks",
+    "de": "Fluss-Busch gegen Ganks warden",
+    "es": "Coloca un guardián en el arbusto del río contra emboscadas",
+    "ko": "갱킹 대비 강 수풀에 와드하세요"
+  },
+  "draft.ward.bottom.triBush": {
+    "en": "Ward the tri-bush to protect the lane",
+    "de": "Dreiecks-Busch zum Schutz der Lane warden",
+    "es": "Coloca un guardián en el arbusto triple para proteger la línea",
+    "ko": "라인을 보호하려면 삼거리 수풀에 와드하세요"
+  },
+  "draft.ward.engage.defensive": {
+    "en": "Ward deeper on defense against heavy engage",
+    "de": "Gegen viel Engage defensiver und tiefer warden",
+    "es": "Coloca guardianes más profundos en defensa contra mucha iniciación",
+    "ko": "강한 이니시 대비 수비적으로 더 깊게 와드하세요"
+  },
+  "draft.ward.jungle.buffEntrances": {
+    "en": "Ward the entrances to the enemy buffs",
+    "de": "Eingänge zu den Gegner-Buffs warden",
+    "es": "Coloca guardianes en las entradas de los buffs enemigos",
+    "ko": "상대 버프 입구에 와드하세요"
+  },
+  "draft.ward.jungle.crossmap": {
+    "en": "Track the enemy jungler on the opposite side of the map",
+    "de": "Gegner-Jungler auf der gegenüberliegenden Kartenseite verfolgen",
+    "es": "Rastrea al jungla enemigo en el lado opuesto del mapa",
+    "ko": "맵 반대편에서 상대 정글러를 추적하세요"
+  },
+  "draft.ward.jungle.objectivePits": {
+    "en": "Ward dragon and Baron pits before they spawn",
+    "de": "Drachen- und Baron-Gruben vor dem Spawn warden",
+    "es": "Coloca guardianes en las fosas de dragón y Barón antes de que aparezcan",
+    "ko": "드래곤과 바론 둥지가 생성되기 전에 와드하세요"
+  },
+  "draft.ward.middle.riverEntrances": {
+    "en": "Ward the river entrances against jungle ganks",
+    "de": "Fluss-Eingänge gegen Jungle-Ganks warden",
+    "es": "Coloca guardianes en las entradas del río contra emboscadas de la jungla",
+    "ko": "정글 갱킹 대비 강 입구에 와드하세요"
+  },
+  "draft.ward.middle.roamTracking": {
+    "en": "Ward to track enemy mid roams",
+    "de": "Warden, um Roams des Gegner-Midlaners zu verfolgen",
+    "es": "Coloca guardianes para rastrear las rotaciones del medio enemigo",
+    "ko": "상대 미드의 로밍을 추적하려면 와드하세요"
+  },
+  "draft.ward.middle.sideBushes": {
+    "en": "Ward both side bushes of mid lane",
+    "de": "Beide Seiten-Büsche der Midlane warden",
+    "es": "Coloca guardianes en ambos arbustos laterales de la línea central",
+    "ko": "미드 라인 양쪽 측면 수풀에 와드하세요"
+  },
+  "draft.ward.top.flank": {
+    "en": "Deep-ward to spot flanks and teleport plays",
+    "de": "Tief warden, um Flanken und Teleport-Plays zu sehen",
+    "es": "Coloca guardianes profundos para detectar flancos y jugadas de teletransporte",
+    "ko": "측면 기습과 텔레포트를 포착하려면 깊게 와드하세요"
+  },
+  "draft.ward.top.riverBush": {
+    "en": "Ward the river bush against ganks",
+    "de": "Fluss-Busch gegen Ganks warden",
+    "es": "Coloca un guardián en el arbusto del río contra emboscadas",
+    "ko": "갱킹 대비 강 수풀에 와드하세요"
+  },
+  "draft.ward.top.triBush": {
+    "en": "Ward the tri-bush when pushing past the river",
+    "de": "Dreiecks-Busch beim Überschieben des Flusses warden",
+    "es": "Coloca un guardián en el arbusto triple al empujar más allá del río",
+    "ko": "강 너머로 밀 때 삼거리 수풀에 와드하세요"
+  },
+  "draft.ward.utility.laneBushes": {
+    "en": "Ward the lane bushes early, then the river",
+    "de": "Zuerst die Lane-Büsche warden, dann den Fluss",
+    "es": "Coloca guardianes primero en los arbustos de línea y luego en el río",
+    "ko": "먼저 라인 수풀에, 그다음 강에 와드하세요"
+  },
+  "draft.ward.utility.riverControl": {
+    "en": "Keep river vision for objective control",
+    "de": "Fluss-Vision für die Objective-Kontrolle halten",
+    "es": "Mantén la visión del río para el control de objetivos",
+    "ko": "오브젝트 장악을 위해 강 시야를 유지하세요"
+  },
+  "draft.ward.utility.roamCoverage": {
+    "en": "Cover roam paths to mid with vision",
+    "de": "Roam-Wege zur Mid mit Vision abdecken",
+    "es": "Cubre las rutas de rotación al medio con visión",
+    "ko": "미드로 향하는 로밍 경로를 시야로 커버하세요"
+  },
+  "draft.wrVs": {
+    "en": "Winrate vs",
+    "de": "Winrate gegen",
+    "es": "Tasa de victorias contra",
+    "ko": "상대 승률"
+  },
+  "draft.you": {
+    "en": "You",
+    "de": "Du",
+    "es": "Tú",
+    "ko": "나"
+  },
+  "fullscreen.already": {
+    "en": "League is already configured for borderless mode.",
+    "de": "League ist bereits auf Randlosmodus eingestellt.",
+    "es": "League ya está configurado en modo sin bordes.",
+    "ko": "League가 이미 테두리 없는 모드로 설정되어 있습니다."
+  },
+  "fullscreen.applied": {
+    "en": "Borderless mode saved. Restart League to apply it.",
+    "de": "Randlosmodus gespeichert. League zum Übernehmen neu starten.",
+    "es": "Modo sin bordes guardado. Reinicia League para aplicarlo.",
+    "ko": "테두리 없는 모드를 저장했습니다. League를 다시 시작하세요."
+  },
+  "fullscreen.busy": {
+    "en": "Checking or updating the game config…",
+    "de": "Spielkonfiguration wird geprüft oder geändert…",
+    "es": "Comprobando o actualizando la configuración…",
+    "ko": "게임 설정을 확인하거나 변경하는 중…"
+  },
+  "fullscreen.configFound": {
+    "en": "Config found. Current mode: {mode}",
+    "de": "Konfiguration gefunden. Aktueller Modus: {mode}",
+    "es": "Configuración encontrada. Modo actual: {mode}",
+    "ko": "설정을 찾았습니다. 현재 모드: {mode}"
+  },
+  "fullscreen.configMissing": {
+    "en": "League config not found.",
+    "de": "League-Konfiguration nicht gefunden.",
+    "es": "No se encontró la configuración de League.",
+    "ko": "League 설정을 찾지 못했습니다."
+  },
+  "fullscreen.description": {
+    "en": "Companion draws in separate windows; windowed or borderless mode is recommended.",
+    "de": "Companion zeichnet in eigenen Fenstern; Fenster- oder Randlosmodus wird empfohlen.",
+    "es": "Companion se dibuja en ventanas independientes; se recomienda el modo ventana o sin bordes.",
+    "ko": "Companion은 별도 창에 표시됩니다. 창 모드나 테두리 없는 모드를 권장합니다."
+  },
+  "fullscreen.failed": {
+    "en": "Game config action failed: {error}",
+    "de": "Aktion an der Spielkonfiguration fehlgeschlagen: {error}",
+    "es": "Falló la acción de configuración: {error}",
+    "ko": "게임 설정 작업 실패: {error}"
+  },
+  "fullscreen.limit": {
+    "en": "Exclusive fullscreen can hide these windows. Native rendering in League is not supported by this feature.",
+    "de": "Exklusives Vollbild kann diese Fenster verdecken. Diese Funktion unterstützt keine native Darstellung in League.",
+    "es": "La pantalla completa exclusiva puede ocultar estas ventanas. Esta función no admite renderizado nativo en League.",
+    "ko": "독점 전체 화면에서는 이 창이 가려질 수 있습니다. 이 기능은 League 내부 렌더링을 지원하지 않습니다."
+  },
+  "fullscreen.preview": {
+    "en": "Not in the game: Companion draws in its own windows on top. Exclusive fullscreen can hide them. Not proof of fullscreen support.",
+    "de": "Nicht im Spiel: Companion zeichnet in eigenen Fenstern darüber. Exklusives Vollbild kann sie verdecken. Kein Vollbild-Funktionsnachweis.",
+    "es": "No en el juego: Companion dibuja en ventanas propias encima. La pantalla completa exclusiva puede ocultarlas. No prueba compatibilidad.",
+    "ko": "게임 내부가 아님: Companion은 위에 별도 창으로 표시합니다. 독점 전체 화면에서는 가려질 수 있으며 지원을 증명하지 않습니다."
+  },
+  "fullscreen.restart": {
+    "en": "Borderless and restore actions modify the existing game config only after your click. Restart League for changes to take effect.",
+    "de": "Randlos und Wiederherstellen ändern die vorhandene Spielkonfiguration nur nach deinem Klick. League neu starten, damit Änderungen wirksam werden.",
+    "es": "Las acciones de modo sin bordes y restauración cambian la configuración solo tras pulsarlas. Reinicia League para aplicar los cambios.",
+    "ko": "버튼을 눌러야 테두리 없는 모드 설정이나 복원으로 게임 설정이 변경됩니다. 적용하려면 League를 다시 시작하세요."
+  },
+  "fullscreen.restoreConfirm": {
+    "en": "Restore the original League config from its backup?",
+    "de": "Ursprüngliche League-Konfiguration aus dem Backup wiederherstellen?",
+    "es": "¿Restaurar la configuración original de League desde su copia de seguridad?",
+    "ko": "백업에서 원래 League 설정을 복원할까요?"
+  },
+  "fullscreen.restored": {
+    "en": "Original config restored. Restart League to apply it.",
+    "de": "Ursprüngliche Konfiguration wiederhergestellt. League zum Übernehmen neu starten.",
+    "es": "Configuración original restaurada. Reinicia League para aplicarla.",
+    "ko": "원래 설정을 복원했습니다. League를 다시 시작하세요."
+  },
+  "history.all": {
+    "en": "All queues",
+    "de": "Alle",
+    "es": "Todas",
+    "ko": "전체"
+  },
+  "history.disconnected": {
+    "en": "Client not connected — cannot sync",
+    "de": "Client nicht verbunden — Sync nicht möglich",
+    "es": "Cliente no conectado — no se puede sincronizar",
+    "ko": "클라이언트 미연결 — 동기화 불가"
+  },
+  "history.empty": {
+    "en": "No games found — pick another queue or sync again.",
+    "de": "Keine Spiele gefunden — wähle eine andere Warteschlange oder synchronisiere erneut.",
+    "es": "No se encontraron partidas: elige otra cola o sincroniza de nuevo.",
+    "ko": "게임을 찾지 못했습니다. 다른 큐를 선택하거나 다시 동기화하세요."
+  },
+  "history.failed": {
+    "en": "Sync failed",
+    "de": "Sync fehlgeschlagen",
+    "es": "Fallo al sincronizar",
+    "ko": "동기화 실패"
+  },
+  "history.filter": {
+    "en": "Queue",
+    "de": "Warteschlange",
+    "es": "Cola",
+    "ko": "대기열"
+  },
+  "history.live": {
+    "en": "Live from client — not synced yet",
+    "de": "Live aus dem Client — noch nicht synchronisiert",
+    "es": "En vivo desde el cliente — sin sincronizar",
+    "ko": "클라이언트 실시간 — 아직 동기화 안 됨"
+  },
+  "history.riotBackfill": {
+    "en": "Full history (Riot API)",
+    "de": "Vollständige Historie (Riot API)",
+    "es": "Historial completo (Riot API)",
+    "ko": "전체 히스토리 (Riot API)"
+  },
+  "history.riotBackfillDone": {
+    "en": "{n} games added via Riot API",
+    "de": "{n} Spiele über die Riot API ergänzt",
+    "es": "{n} partidas añadidas vía Riot API",
+    "ko": "Riot API로 경기 {n}개 추가"
+  },
+  "history.riotBackfillFailed": {
+    "en": "Riot backfill failed",
+    "de": "Riot-Backfill fehlgeschlagen",
+    "es": "Backfill de Riot falló",
+    "ko": "Riot 백필 실패"
+  },
+  "history.riotBackfillPartial": {
+    "en": "Backfill stopped early (partial success)",
+    "de": "Backfill vorzeitig gestoppt (Teilerfolg)",
+    "es": "Backfill detenido antes (éxito parcial)",
+    "ko": "백필 조기 중단 (부분 성공)"
+  },
+  "history.riotBackfilling": {
+    "en": "Downloading…",
+    "de": "Lade herunter…",
+    "es": "Descargando…",
+    "ko": "다운로드 중…"
+  },
+  "history.stored": {
+    "en": "{n} games stored locally",
+    "de": "{n} Spiele lokal gespeichert",
+    "es": "{n} partidas guardadas localmente",
+    "ko": "로컬에 저장된 경기 {n}개"
+  },
+  "history.sync": {
+    "en": "Sync",
+    "de": "Synchronisieren",
+    "es": "Sincronizar",
+    "ko": "동기화"
+  },
+  "history.syncedN": {
+    "en": "{n} new games added",
+    "de": "{n} neue Spiele ergänzt",
+    "es": "{n} partidas nuevas añadidas",
+    "ko": "새 경기 {n}개 추가"
+  },
+  "history.syncing": {
+    "en": "Syncing…",
+    "de": "Synchronisiere…",
+    "es": "Sincronizando…",
+    "ko": "동기화 중…"
+  },
+  "history.unavailable": {
+    "en": "Local history unavailable",
+    "de": "Lokale Historie nicht verfügbar",
+    "es": "Historial local no disponible",
+    "ko": "로컬 기록 사용 불가"
+  },
+  "history.upToDate": {
+    "en": "Already up to date",
+    "de": "Bereits aktuell",
+    "es": "Ya está al día",
+    "ko": "이미 최신 상태"
+  },
+  "import.auto": {
+    "en": "Auto-Import",
+    "de": "Auto-Import",
+    "es": "Auto-Importar",
+    "ko": "자동 가져오기"
+  },
+  "import.failed": {
+    "en": "Import failed — is the League client open?",
+    "de": "Import fehlgeschlagen — ist der League-Client offen?",
+    "es": "La importación falló: ¿está abierto el cliente de League?",
+    "ko": "가져오기 실패 — 리그 클라이언트가 열려 있나요?"
+  },
+  "import.incomplete": {
+    "en": "Rune page incomplete — runes not imported",
+    "de": "Runenseite unvollständig — Runen nicht importiert",
+    "es": "Página de runas incompleta: runas no importadas",
+    "ko": "룬 페이지가 불완전하여 룬을 가져오지 않았습니다"
+  },
+  "import.nothing": {
+    "en": "Nothing to import — no complete rune page or spell pair",
+    "de": "Nichts zu importieren — keine vollständige Runenseite und kein Zauberpaar",
+    "es": "Nada que importar: no hay una página de runas completa ni un par de hechizos",
+    "ko": "가져올 항목이 없습니다 — 완전한 룬 페이지나 주문 조합이 없습니다"
+  },
+  "import.runesSent": {
+    "en": "Runes sent to the client",
+    "de": "Runen an den Client übergeben",
+    "es": "Runas enviadas al cliente",
+    "ko": "룬을 클라이언트로 보냈습니다"
+  },
+  "import.runesSentSpellsFailed": {
+    "en": "Runes sent; summoner spells failed — is the League client open?",
+    "de": "Runen übergeben; Beschwörerzauber fehlgeschlagen — ist der League-Client offen?",
+    "es": "Runas enviadas; los hechizos de invocador fallaron: ¿está abierto el cliente de League?",
+    "ko": "룬은 보냈지만 소환사 주문은 실패했습니다 — 리그 클라이언트가 열려 있나요?"
+  },
+  "import.sent": {
+    "en": "Runes and summoner spells sent to the client",
+    "de": "Runen und Beschwörerzauber an den Client übergeben",
+    "es": "Runas y hechizos enviados al cliente",
+    "ko": "룬과 소환사 주문을 클라이언트로 보냈습니다"
+  },
+  "import.spellsSent": {
+    "en": "Summoner spells sent to the client",
+    "de": "Beschwörerzauber an den Client übergeben",
+    "es": "Hechizos de invocador enviados al cliente",
+    "ko": "소환사 주문을 클라이언트로 보냈습니다"
+  },
+  "import.spellsSentRunesFailed": {
+    "en": "Summoner spells sent; runes failed — is the League client open?",
+    "de": "Beschwörerzauber übergeben; Runen fehlgeschlagen — ist der League-Client offen?",
+    "es": "Hechizos de invocador enviados; las runas fallaron: ¿está abierto el cliente de League?",
+    "ko": "소환사 주문은 보냈지만 룬은 실패했습니다 — 리그 클라이언트가 열려 있나요?"
+  },
+  "import.spellsSentRunesIncomplete": {
+    "en": "Summoner spells sent — rune page incomplete, runes not imported",
+    "de": "Beschwörerzauber übergeben — Runenseite unvollständig, Runen nicht importiert",
+    "es": "Hechizos de invocador enviados: página de runas incompleta, runas no importadas",
+    "ko": "소환사 주문을 보냈습니다 — 룬 페이지가 불완전하여 룬은 가져오지 않았습니다"
+  },
+  "items.acquisition.offer": {
+    "en": "Anvil offer",
+    "de": "Amboss-Angebot",
+    "es": "Oferta de yunque",
+    "ko": "모루 제공"
+  },
+  "items.acquisition.transformation": {
+    "en": "Transformation",
+    "de": "Transformation",
+    "es": "Transformación",
+    "ko": "변환"
+  },
+  "items.boots": {
+    "en": "Boots",
+    "de": "Stiefel",
+    "es": "Botas",
+    "ko": "장화"
+  },
+  "items.buyRate": {
+    "en": "{n} purchases / match",
+    "de": "{n} Käufe / Partie",
+    "es": "{n} compras / partida",
+    "ko": "경기당 {n}회 구매"
+  },
+  "items.completed": {
+    "en": "Completed Items",
+    "de": "Fertige Items",
+    "es": "Objetos completos",
+    "ko": "완성 아이템"
+  },
+  "items.pickRate": {
+    "en": "Pick {n}",
+    "de": "Auswahl {n}",
+    "es": "Selección {n}",
+    "ko": "선택 {n}"
+  },
+  "items.prismatic": {
+    "en": "Prismatic items",
+    "de": "Prismatische Items",
+    "es": "Objetos prismáticos",
+    "ko": "프리즘 아이템"
+  },
+  "items.situational": {
+    "en": "Situational Items",
+    "de": "Situative Items",
+    "es": "Objetos situacionales",
+    "ko": "상황별 아이템"
+  },
+  "items.starting": {
+    "en": "Starting Items",
+    "de": "Startgegenstände",
+    "es": "Objetos iniciales",
+    "ko": "시작 아이템"
+  },
+  "jungle.calibration.hint": {
+    "en": "The heatmap uses the same minimap frame as the manual timers. Detecting only proposes a frame; nothing changes until you confirm.",
+    "de": "Die Heatmap nutzt denselben Minimap-Rahmen wie die manuellen Timer. Die Erkennung schlägt nur einen Rahmen vor; erst deine Bestätigung ändert etwas.",
+    "es": "El mapa de calor usa el mismo marco del minimapa que los temporizadores manuales. Detectar solo propone un marco; nada cambia hasta que confirmes.",
+    "ko": "히트맵은 수동 타이머와 같은 미니맵 프레임을 사용합니다. 감지는 프레임을 제안할 뿐이며 확인하기 전에는 아무것도 바뀌지 않습니다."
+  },
+  "jungle.calibration.open": {
+    "en": "Open minimap tool",
+    "de": "Minimap-Werkzeug öffnen",
+    "es": "Abrir herramienta del minimapa",
+    "ko": "미니맵 도구 열기"
+  },
+  "jungle.calibration.title": {
+    "en": "Minimap calibration",
+    "de": "Minimap-Kalibrierung",
+    "es": "Calibración del minimapa",
+    "ko": "미니맵 보정"
+  },
+  "jungle.callouts": {
+    "en": "Announce jungler sightings",
+    "de": "Jungler-Sichtungen ansagen",
+    "es": "Anunciar avistamientos de la jungla",
+    "ko": "정글러 목격 음성 알림"
+  },
+  "jungle.calloutsHint": {
+    "en": "Spoken locally by your system voice when the jungler appears anywhere on the map. No audio leaves your PC.",
+    "de": "Wird lokal von deiner Systemstimme gesprochen, sobald der Jungler irgendwo auf der Karte auftaucht. Kein Audio verlässt deinen PC.",
+    "es": "Lo dice localmente la voz del sistema cuando la jungla aparece en cualquier parte del mapa. Ningún audio sale de tu PC.",
+    "ko": "정글러가 맵 어디에서든 나타나면 시스템 음성이 로컬로 읽어 줍니다. 오디오는 PC 밖으로 나가지 않습니다."
+  },
+  "jungle.detect.button": {
+    "en": "Detect minimap",
+    "de": "Minimap erkennen",
+    "es": "Detectar minimapa",
+    "ko": "미니맵 감지"
+  },
+  "jungle.detect.confirm": {
+    "en": "Use this frame",
+    "de": "Diesen Rahmen verwenden",
+    "es": "Usar este marco",
+    "ko": "이 프레임 사용"
+  },
+  "jungle.detect.confirmFailed": {
+    "en": "Could not save the frame: {error}",
+    "de": "Rahmen konnte nicht gespeichert werden: {error}",
+    "es": "No se pudo guardar el marco: {error}",
+    "ko": "프레임을 저장하지 못했습니다: {error}"
+  },
+  "jungle.detect.discard": {
+    "en": "Discard",
+    "de": "Verwerfen",
+    "es": "Descartar",
+    "ko": "버리기"
+  },
+  "jungle.detect.failed": {
+    "en": "Detection failed: {error}",
+    "de": "Erkennung fehlgeschlagen: {error}",
+    "es": "Falló la detección: {error}",
+    "ko": "감지 실패: {error}"
+  },
+  "jungle.detect.invalid": {
+    "en": "The detector returned an unusable frame.",
+    "de": "Die Erkennung lieferte einen unbrauchbaren Rahmen.",
+    "es": "El detector devolvió un marco inutilizable.",
+    "ko": "감지기가 사용할 수 없는 프레임을 반환했습니다."
+  },
+  "jungle.detect.needsEnabled": {
+    "en": "Enable the tracker to detect the minimap.",
+    "de": "Aktiviere den Tracker, um die Minimap zu erkennen.",
+    "es": "Activa el rastreador para detectar el minimapa.",
+    "ko": "미니맵을 감지하려면 추적기를 켜세요."
+  },
+  "jungle.detect.needsGame": {
+    "en": "Detection needs a running game.",
+    "de": "Die Erkennung braucht eine laufende Partie.",
+    "es": "La detección necesita una partida en curso.",
+    "ko": "감지에는 진행 중인 게임이 필요합니다."
+  },
+  "jungle.detect.proposal": {
+    "en": "Proposed frame for layout {layout}: x {x}, y {y}, {w}×{h} px, confidence {c}%. Not saved yet.",
+    "de": "Vorgeschlagener Rahmen für Layout {layout}: x {x}, y {y}, {w}×{h} px, Konfidenz {c} %. Noch nicht gespeichert.",
+    "es": "Marco propuesto para el diseño {layout}: x {x}, y {y}, {w}×{h} px, confianza {c} %. Aún sin guardar.",
+    "ko": "레이아웃 {layout}의 제안 프레임: x {x}, y {y}, {w}×{h}px, 신뢰도 {c}%. 아직 저장되지 않음."
+  },
+  "jungle.detect.running": {
+    "en": "Detecting…",
+    "de": "Erkenne…",
+    "es": "Detectando…",
+    "ko": "감지 중…"
+  },
+  "jungle.detect.saved": {
+    "en": "Frame saved for layout {layout}.",
+    "de": "Rahmen für Layout {layout} gespeichert.",
+    "es": "Marco guardado para el diseño {layout}.",
+    "ko": "레이아웃 {layout}의 프레임을 저장했습니다."
+  },
+  "jungle.detect.stale": {
+    "en": "The game or HUD layout changed. Detect the minimap again before saving.",
+    "de": "Partie oder HUD-Layout geändert. Minimap vor dem Speichern erneut erkennen.",
+    "es": "La partida o el diseño del HUD ha cambiado. Detecta el minimapa de nuevo antes de guardar.",
+    "ko": "게임 또는 HUD 레이아웃이 변경되었습니다. 저장하기 전에 미니맵을 다시 감지하세요."
+  },
+  "jungle.enable": {
+    "en": "Enable jungler tracker (screen capture)",
+    "de": "Jungler-Tracker aktivieren (Bildschirmaufnahme)",
+    "es": "Activar rastreador de jungla (captura de pantalla)",
+    "ko": "정글러 추적기 켜기 (화면 캡처)"
+  },
+  "jungle.enableHint": {
+    "en": "Opt-in. Off by default; nothing is captured while it is off.",
+    "de": "Opt-in. Standardmäßig aus; solange aus, wird nichts aufgenommen.",
+    "es": "Opcional. Desactivado por defecto; no se captura nada mientras esté desactivado.",
+    "ko": "선택 사항. 기본값은 꺼짐이며 꺼져 있는 동안 아무것도 캡처하지 않습니다."
+  },
+  "jungle.estimate.note": {
+    "en": "Heatmap is an estimate, not observed.",
+    "de": "Die Heatmap ist eine Schätzung, keine Beobachtung.",
+    "es": "El mapa de calor es una estimación, no una observación.",
+    "ko": "히트맵은 관측이 아닌 추정입니다."
+  },
+  "jungle.estimate.tag": {
+    "en": "Estimate",
+    "de": "Schätzung",
+    "es": "Estimación",
+    "ko": "추정"
+  },
+  "jungle.heatmap": {
+    "en": "Enemy jungler heatmap",
+    "de": "Heatmap des gegnerischen Junglers",
+    "es": "Mapa de calor de la jungla enemiga",
+    "ko": "적 정글러 히트맵"
+  },
+  "jungle.heatmap.respawning": {
+    "en": "Respawning in {seconds}s",
+    "de": "Respawn in {seconds} s",
+    "es": "Reaparece en {seconds} s",
+    "ko": "{seconds}초 후 부활"
+  },
+  "jungle.heatmap.respawningUnknown": {
+    "en": "Respawning…",
+    "de": "Respawn…",
+    "es": "Reapareciendo…",
+    "ko": "부활 중…"
+  },
+  "jungle.heatmapHint": {
+    "en": "Estimate based on sightings, item gold changes and objective timers. Drawn on your minimap from 1:15.",
+    "de": "Schätzung aus Sichtungen, Item-Gold-Änderungen und Objektiv-Timern. Wird ab 1:15 auf deine Minimap gezeichnet.",
+    "es": "Estimación basada en avistamientos, cambios de oro en objetos y temporizadores de objetivos. Se dibuja en tu minimapa desde 1:15.",
+    "ko": "목격, 아이템 골드 변화, 목표 타이머를 기반으로 한 추정입니다. 1:15부터 미니맵에 표시됩니다."
+  },
+  "jungle.live.title": {
+    "en": "Enemy jungler",
+    "de": "Gegnerischer Jungler",
+    "es": "Jungla enemigo",
+    "ko": "적 정글러"
+  },
+  "jungle.lostAfter": {
+    "en": "Lost after",
+    "de": "Verloren nach",
+    "es": "Perdido tras",
+    "ko": "놓친 것으로 간주"
+  },
+  "jungle.lostAfterHint": {
+    "en": "Unseen time before the jungler counts as lost and the next appearance is announced.",
+    "de": "Unsichtbare Zeit, bevor der Jungler als verloren gilt und das nächste Auftauchen angesagt wird.",
+    "es": "Tiempo sin verlo antes de darlo por perdido y anunciar la siguiente aparición.",
+    "ko": "정글러를 놓친 것으로 보고 다음 등장을 알리기까지의 미목격 시간입니다."
+  },
+  "jungle.panel.agoShort": {
+    "en": "{time} ago",
+    "de": "vor {time}",
+    "es": "hace {time}",
+    "ko": "{time} 전"
+  },
+  "jungle.panel.dead": {
+    "en": "Dead",
+    "de": "Tot",
+    "es": "Muerto",
+    "ko": "사망"
+  },
+  "jungle.panel.lastSeen": {
+    "en": "Last seen: {location}",
+    "de": "Zuletzt gesehen: {location}",
+    "es": "Visto por última vez: {location}",
+    "ko": "마지막 목격: {location}"
+  },
+  "jungle.panel.mia": {
+    "en": "MIA",
+    "de": "MIA",
+    "es": "MIA",
+    "ko": "실종"
+  },
+  "jungle.panel.none": {
+    "en": "No enemy jungler identified",
+    "de": "Kein gegnerischer Jungler erkannt",
+    "es": "Sin jungla enemigo identificado",
+    "ko": "적 정글러를 확인하지 못했습니다"
+  },
+  "jungle.panel.notSeen": {
+    "en": "No sightings yet",
+    "de": "Noch nicht gesehen",
+    "es": "Sin avistamientos todavía",
+    "ko": "아직 목격 없음"
+  },
+  "jungle.panel.respawnIn": {
+    "en": "Respawns in {seconds}s",
+    "de": "Respawn in {seconds} s",
+    "es": "Reaparece en {seconds} s",
+    "ko": "{seconds}초 후 부활"
+  },
+  "jungle.panel.respawnUnknown": {
+    "en": "Respawn time unknown",
+    "de": "Respawn-Zeit unbekannt",
+    "es": "Tiempo de reaparición desconocido",
+    "ko": "부활 시간을 알 수 없음"
+  },
+  "jungle.panel.spotted": {
+    "en": "Spotted",
+    "de": "Gesehen",
+    "es": "Visto",
+    "ko": "발견"
+  },
+  "jungle.panel.title": {
+    "en": "Enemy jungler",
+    "de": "Gegnerischer Jungler",
+    "es": "Jungla enemigo",
+    "ko": "적 정글러"
+  },
+  "jungle.save.failed": {
+    "en": "Could not save: {error}",
+    "de": "Speichern fehlgeschlagen: {error}",
+    "es": "No se pudo guardar: {error}",
+    "ko": "저장 실패: {error}"
+  },
+  "jungle.save.saving": {
+    "en": "Saving…",
+    "de": "Speichere…",
+    "es": "Guardando…",
+    "ko": "저장 중…"
+  },
+  "jungle.settings.title": {
+    "en": "Enemy jungler tracker",
+    "de": "Tracker für den gegnerischen Jungler",
+    "es": "Rastreador de la jungla enemiga",
+    "ko": "적 정글러 추적기"
+  },
+  "jungle.speech.error": {
+    "en": "Voice callout failed: {error}",
+    "de": "Sprachansage fehlgeschlagen: {error}",
+    "es": "Falló el aviso de voz: {error}",
+    "ko": "음성 알림 실패: {error}"
+  },
+  "jungle.speech.unavailable": {
+    "en": "Voice callouts unavailable: this system has no speech synthesis.",
+    "de": "Sprachansagen nicht verfügbar: Dieses System hat keine Sprachausgabe.",
+    "es": "Avisos de voz no disponibles: este sistema no tiene síntesis de voz.",
+    "ko": "음성 알림을 사용할 수 없습니다: 이 시스템에 음성 합성이 없습니다."
+  },
+  "jungle.speech.unavailableMain": {
+    "en": "Voice callouts are spoken in the overlay window; check that this system provides a speech voice.",
+    "de": "Sprachansagen werden im Overlay-Fenster gesprochen; prüfe, ob dieses System eine Sprachausgabe bereitstellt.",
+    "es": "Los avisos de voz suenan en la ventana del overlay; comprueba que el sistema ofrezca una voz.",
+    "ko": "음성 알림은 오버레이 창에서 재생됩니다. 시스템에 음성이 있는지 확인하세요."
+  },
+  "jungle.status.disabled": {
+    "en": "Off — turn it on in Settings › Overlay",
+    "de": "Aus — in Einstellungen › Overlay aktivieren",
+    "es": "Desactivado — actívalo en Ajustes › Overlay",
+    "ko": "꺼짐 — 설정 › 오버레이에서 켜세요"
+  },
+  "jungle.status.disabledBody": {
+    "en": "Tracker is off.",
+    "de": "Tracker ist aus.",
+    "es": "El rastreador está desactivado.",
+    "ko": "추적기가 꺼져 있습니다."
+  },
+  "jungle.status.loading": {
+    "en": "Loading",
+    "de": "Lädt",
+    "es": "Cargando",
+    "ko": "불러오는 중"
+  },
+  "jungle.status.loadingBody": {
+    "en": "Waiting for the tracker state from the app backend…",
+    "de": "Warte auf den Tracker-Zustand vom App-Backend…",
+    "es": "Esperando el estado del rastreador del backend…",
+    "ko": "앱 백엔드의 추적기 상태를 기다리는 중…"
+  },
+  "jungle.status.loading_icons": {
+    "en": "Loading champion icons",
+    "de": "Lade Champion-Symbole",
+    "es": "Cargando iconos de campeones",
+    "ko": "챔피언 아이콘 불러오는 중"
+  },
+  "jungle.status.loading_iconsBody": {
+    "en": "Preparing icon references; tracking starts afterwards.",
+    "de": "Symbolvorlagen werden vorbereitet; danach startet die Verfolgung.",
+    "es": "Preparando referencias de iconos; el rastreo empieza después.",
+    "ko": "아이콘 참조를 준비하는 중입니다. 이후 추적이 시작됩니다."
+  },
+  "jungle.status.needs_calibration": {
+    "en": "Needs minimap calibration",
+    "de": "Minimap-Kalibrierung nötig",
+    "es": "Requiere calibrar el minimapa",
+    "ko": "미니맵 보정 필요"
+  },
+  "jungle.status.needs_calibrationBody": {
+    "en": "Calibrate the minimap frame in Settings › Overlay. Nothing is guessed.",
+    "de": "Kalibriere den Minimap-Rahmen unter Einstellungen › Overlay. Es wird nichts geraten.",
+    "es": "Calibra el marco del minimapa en Ajustes › Overlay. No se adivina nada.",
+    "ko": "설정 › 오버레이에서 미니맵 프레임을 보정하세요. 추측하지 않습니다."
+  },
+  "jungle.status.stale": {
+    "en": "No fresh game data",
+    "de": "Keine aktuellen Spieldaten",
+    "es": "Sin datos de partida recientes",
+    "ko": "최신 게임 데이터 없음"
+  },
+  "jungle.status.staleBody": {
+    "en": "The game clock has not advanced recently; showing nothing until data is fresh again.",
+    "de": "Die Spieluhr lief zuletzt nicht weiter; es wird nichts angezeigt, bis wieder frische Daten vorliegen.",
+    "es": "El reloj de la partida no avanza; no se muestra nada hasta tener datos recientes.",
+    "ko": "게임 시계가 최근 갱신되지 않아 데이터가 갱신될 때까지 표시하지 않습니다."
+  },
+  "jungle.status.tracking": {
+    "en": "Tracking",
+    "de": "Verfolgt",
+    "es": "Rastreando",
+    "ko": "추적 중"
+  },
+  "jungle.status.unavailable": {
+    "en": "Unavailable",
+    "de": "Nicht verfügbar",
+    "es": "No disponible",
+    "ko": "사용 불가"
+  },
+  "jungle.status.unavailableBody": {
+    "en": "Tracker unavailable: {error}",
+    "de": "Tracker nicht verfügbar: {error}",
+    "es": "Rastreador no disponible: {error}",
+    "ko": "추적기를 사용할 수 없음: {error}"
+  },
+  "jungle.status.unsupported": {
+    "en": "Unsupported map or mode",
+    "de": "Karte oder Modus nicht unterstützt",
+    "es": "Mapa o modo no compatible",
+    "ko": "지원하지 않는 맵 또는 모드"
+  },
+  "jungle.status.unsupportedBody": {
+    "en": "The tracker only supports Summoner's Rift.",
+    "de": "Der Tracker unterstützt nur Summoner's Rift.",
+    "es": "El rastreador solo admite la Grieta del Invocador.",
+    "ko": "추적기는 소환사의 협곡만 지원합니다."
+  },
+  "jungle.status.waiting_game": {
+    "en": "Waiting for a game",
+    "de": "Warte auf eine Partie",
+    "es": "Esperando una partida",
+    "ko": "게임 대기 중"
+  },
+  "jungle.status.waiting_gameBody": {
+    "en": "The tracker starts when a game is running.",
+    "de": "Der Tracker startet, sobald eine Partie läuft.",
+    "es": "El rastreador empieza cuando hay una partida en curso.",
+    "ko": "게임이 시작되면 추적기가 작동합니다."
+  },
+  "jungle.strip.ago": {
+    "en": "{seconds}s ago",
+    "de": "vor {seconds} s",
+    "es": "hace {seconds} s",
+    "ko": "{seconds}초 전"
+  },
+  "jungle.strip.seen": {
+    "en": "Enemy jungler — {location}",
+    "de": "Gegnerischer Jungler — {location}",
+    "es": "Jungla enemigo — {location}",
+    "ko": "적 정글러 — {location}"
+  },
+  "jungleRoute.description": {
+    "en": "Static camp order for your champion with Smite on Summoner’s Rift.",
+    "de": "Statische Campfolge für deinen Champion mit Smite in der Kluft der Beschwörer.",
+    "es": "Orden estático de campamentos para tu campeón con Aplastar en la Grieta del Invocador.",
+    "ko": "소환사의 협곡에서 강타를 든 내 챔피언의 고정 캠프 순서입니다."
+  },
+  "jungleRoute.expected": {
+    "en": "Expected",
+    "de": "Sollzeit",
+    "es": "Tiempo previsto",
+    "ko": "예상 시간"
+  },
+  "jungleRoute.fetched": {
+    "en": "Fetched (UTC): {time}",
+    "de": "Abgerufen (UTC): {time}",
+    "es": "Consulta (UTC): {time}",
+    "ko": "조회 시각(UTC): {time}"
+  },
+  "jungleRoute.geometryMissing": {
+    "en": "Minimap position unavailable; showing the route as a list.",
+    "de": "Minimap-Position nicht verfügbar; Route nur als Liste.",
+    "es": "Posición de la minimapa no disponible; se muestra la ruta en una lista.",
+    "ko": "미니맵 위치를 확인할 수 없어 목록만 표시합니다."
+  },
+  "jungleRoute.source": {
+    "en": "Source: Blitz junglePaths",
+    "de": "Quelle: Blitz junglePaths",
+    "es": "Fuente: Blitz junglePaths",
+    "ko": "출처: Blitz junglePaths"
+  },
+  "jungleRoute.static": {
+    "en": "Static recommendation — no camp completion tracking",
+    "de": "Statische Empfehlung — keine Campabschluss-Erkennung",
+    "es": "Recomendación estática — no detecta campamentos completados",
+    "ko": "고정 추천 — 캠프 완료를 추적하지 않음"
+  },
+  "jungleRoute.title": {
+    "en": "Recommended jungle route",
+    "de": "Empfohlene Jungle-Route",
+    "es": "Ruta de jungla recomendada",
+    "ko": "추천 정글 동선"
+  },
+  "key.alt": {
+    "en": "Alt",
+    "de": "Alt",
+    "es": "Alt",
+    "ko": "Alt"
+  },
+  "key.capslock": {
+    "en": "Caps Lock",
+    "de": "Feststelltaste",
+    "es": "Bloq Mayús",
+    "ko": "Caps Lock"
+  },
+  "key.ctrl": {
+    "en": "Ctrl",
+    "de": "Strg",
+    "es": "Ctrl",
+    "ko": "Ctrl"
+  },
+  "key.shift": {
+    "en": "Shift",
+    "de": "Umschalt",
+    "es": "Shift",
+    "ko": "Shift"
+  },
+  "key.space": {
+    "en": "Space",
+    "de": "Leertaste",
+    "es": "Espacio",
+    "ko": "스페이스"
+  },
+  "key.tab": {
+    "en": "Tab",
+    "de": "Tab",
+    "es": "Tab",
+    "ko": "Tab"
+  },
+  "live.abilityOrder": {
+    "en": "Ability max order",
+    "de": "Fähigkeiten-Max-Reihenfolge",
+    "es": "Orden de habilidades",
+    "ko": "스킬 마스터 순서"
+  },
+  "live.activeBuild": {
+    "en": "Active build",
+    "de": "Aktiver Build",
+    "es": "Build activo",
+    "ko": "활성 빌드"
+  },
+  "live.augments.hidden": {
+    "en": "Selection hidden; no choice confirmed",
+    "de": "Auswahl verborgen; keine Wahl bestätigt",
+    "es": "Selección oculta; elección sin confirmar",
+    "ko": "선택창 숨김 · 선택 미확인"
+  },
+  "live.augments.offer": {
+    "en": "Last observed choices",
+    "de": "Zuletzt erkannte Auswahl",
+    "es": "Últimas opciones observadas",
+    "ko": "마지막으로 관찰된 선택지"
+  },
+  "live.augments.picked": {
+    "en": "Chosen this game",
+    "de": "In dieser Partie gewählt",
+    "es": "Elegidos en esta partida",
+    "ko": "이번 게임에서 선택"
+  },
+  "live.bestAugments": {
+    "en": "Best augments",
+    "de": "Beste Augmente",
+    "es": "Mejores aumentos",
+    "ko": "최고 증강"
+  },
+  "live.browseChampions": {
+    "en": "Browse champion catalog",
+    "de": "Champion-Katalog öffnen",
+    "es": "Ver catálogo de campeones",
+    "ko": "챔피언 목록 보기"
+  },
+  "live.buildContextUnknown": {
+    "en": "game mode not verified",
+    "de": "Spielmodus nicht belegt",
+    "es": "modo de partida no verificado",
+    "ko": "게임 모드 확인되지 않음"
+  },
+  "live.buildUnverified": {
+    "en": "saved build: item data not verified",
+    "de": "gespeicherter Build: Itemdaten nicht belegt",
+    "es": "build guardada: datos de objetos no verificados",
+    "ko": "저장된 빌드: 아이템 데이터 미확인"
+  },
+  "live.buyable": {
+    "en": "buy now!",
+    "de": "kaufbar!",
+    "es": "¡comprable!",
+    "ko": "구매 가능!"
+  },
+  "live.champion": {
+    "en": "Champion",
+    "de": "Champion",
+    "es": "Campeón",
+    "ko": "챔피언"
+  },
+  "live.compTitle": {
+    "en": "Team composition",
+    "de": "Teamkomposition",
+    "es": "Composición del equipo",
+    "ko": "팀 구성"
+  },
+  "live.componentOwned": {
+    "en": "Owned",
+    "de": "Im Besitz",
+    "es": "En posesión",
+    "ko": "보유 중"
+  },
+  "live.components": {
+    "en": "Components",
+    "de": "Komponenten",
+    "es": "Componentes",
+    "ko": "하위 아이템"
+  },
+  "live.counters": {
+    "en": "Counters",
+    "de": "Konter",
+    "es": "Counters",
+    "ko": "카운터"
+  },
+  "live.empty": {
+    "en": "No active match. As soon as a game starts, gold and the next item appear here — the overlay shows up automatically.",
+    "de": "Keine laufende Partie. Sobald ein Spiel startet, erscheinen hier Gold und nächstes Item — das Overlay blendet sich automatisch ein.",
+    "es": "No hay partida activa. En cuanto empiece una, aquí aparecen el oro y el siguiente objeto — el overlay se muestra solo.",
+    "ko": "진행 중인 게임이 없습니다. 게임이 시작되면 골드와 다음 아이템이 여기 표시되고, 오버레이는 자동으로 나타납니다."
+  },
+  "live.favored": {
+    "en": "Favored",
+    "de": "Vorteilhaft",
+    "es": "Favorables",
+    "ko": "유리"
+  },
+  "live.gameTime": {
+    "en": "Game time",
+    "de": "Spielzeit",
+    "es": "Tiempo de juego",
+    "ko": "게임 시간"
+  },
+  "live.gold": {
+    "en": "Gold",
+    "de": "Gold",
+    "es": "Oro",
+    "ko": "골드"
+  },
+  "live.goldToGo": {
+    "en": "{g} G to go",
+    "de": "noch {g} G",
+    "es": "faltan {g} G",
+    "ko": "{g} G 남음"
+  },
+  "live.haveIt": {
+    "en": "Have it",
+    "de": "Hab ich",
+    "es": "Lo tengo",
+    "ko": "보유"
+  },
+  "live.heldGold": {
+    "en": "{g} g held",
+    "de": "{g} g verfügbar",
+    "es": "{g} g disponibles",
+    "ko": "보유 골드 {g} g"
+  },
+  "live.mayhemTitle": {
+    "en": "Mayhem augments",
+    "de": "Mayhem-Augments",
+    "es": "Aumentos Mayhem",
+    "ko": "메이헴 증강"
+  },
+  "live.nextBuy": {
+    "en": "Next buy",
+    "de": "Nächster Kauf",
+    "es": "Próxima compra",
+    "ko": "다음 구매"
+  },
+  "live.noBuild": {
+    "en": "no build imported",
+    "de": "kein Build importiert",
+    "es": "sin build importada",
+    "ko": "빌드 없음"
+  },
+  "live.openBuilds": {
+    "en": "Open local builds",
+    "de": "Lokale Builds öffnen",
+    "es": "Abrir builds locales",
+    "ko": "저장된 빌드 열기"
+  },
+  "live.powerSpikes": {
+    "en": "Power spikes",
+    "de": "Power-Spikes",
+    "es": "Picos de poder",
+    "ko": "파워 스파이크"
+  },
+  "live.runes": {
+    "en": "Runes",
+    "de": "Runen",
+    "es": "Runas",
+    "ko": "룬"
+  },
+  "live.spellRationale": {
+    "en": "Recommended for this matchup",
+    "de": "Für dieses Matchup empfohlen",
+    "es": "Recomendado para este enfrentamiento",
+    "ko": "이 매치업 추천"
+  },
+  "live.spells": {
+    "en": "Summoner spells",
+    "de": "Beschwörerzauber",
+    "es": "Hechizos de invocador",
+    "ko": "소환사 주문"
+  },
+  "live.then": {
+    "en": "Then",
+    "de": "Danach",
+    "es": "Después",
+    "ko": "그다음"
+  },
+  "live.topCombos": {
+    "en": "top 2 combos",
+    "de": "Top-2-Kombos",
+    "es": "2 mejores combos",
+    "ko": "상위 2 조합"
+  },
+  "live.variantN": {
+    "en": "Build {n}",
+    "de": "Build {n}",
+    "es": "Build {n}",
+    "ko": "빌드 {n}"
+  },
+  "live.variants": {
+    "en": "Build variants",
+    "de": "Build-Varianten",
+    "es": "Variantes de build",
+    "ko": "빌드 변형"
+  },
+  "loading.startup": {
+    "en": "Starting LoL Companion...",
+    "de": "Starte LoL Companion...",
+    "es": "Iniciando LoL Companion...",
+    "ko": "LoL Companion 시작 중..."
+  },
+  "loadingView.blueSide": {
+    "en": "Blue side",
+    "de": "Blaue Seite",
+    "es": "Lado azul",
+    "ko": "블루 진영"
+  },
+  "loadingView.bot": {
+    "en": "Bot",
+    "de": "Bot",
+    "es": "Bot",
+    "ko": "봇"
+  },
+  "loadingView.enemyTeam": {
+    "en": "Enemy team",
+    "de": "Gegnerteam",
+    "es": "Equipo rival",
+    "ko": "적군"
+  },
+  "loadingView.loadingRoster": {
+    "en": "Loading player list",
+    "de": "Spielerliste wird geladen",
+    "es": "Cargando jugadores",
+    "ko": "플레이어 목록 로딩 중"
+  },
+  "loadingView.loadingRosterBody": {
+    "en": "Player statistics appear as the League client supplies them.",
+    "de": "Spielerstatistiken erscheinen, sobald der League-Client sie liefert.",
+    "es": "Las estadísticas aparecen a medida que las entrega el cliente de League.",
+    "ko": "League 클라이언트에서 제공하는 순서대로 통계가 표시됩니다."
+  },
+  "loadingView.loss": {
+    "en": "Loss",
+    "de": "Niederlage",
+    "es": "Derrota",
+    "ko": "패배"
+  },
+  "loadingView.mastery": {
+    "en": "Mastery points",
+    "de": "Mastery-Punkte",
+    "es": "Puntos de maestría",
+    "ko": "숙련도 점수"
+  },
+  "loadingView.ownTeam": {
+    "en": "Your team",
+    "de": "Dein Team",
+    "es": "Tu equipo",
+    "ko": "아군"
+  },
+  "loadingView.provenance": {
+    "en": "Local League client · loading phase only",
+    "de": "Lokaler League-Client · nur während des Ladens",
+    "es": "Cliente local de League · solo durante la carga",
+    "ko": "로컬 League 클라이언트 · 로딩 중에만 표시"
+  },
+  "loadingView.rankPrevSeason": {
+    "en": "Previous season",
+    "de": "Vorsaison",
+    "es": "Temporada anterior",
+    "ko": "지난 시즌"
+  },
+  "loadingView.recent": {
+    "en": "Recent matches, newest first",
+    "de": "Letzte Partien, neueste zuerst",
+    "es": "Partidas recientes, más reciente primero",
+    "ko": "최근 경기, 최신순"
+  },
+  "loadingView.redSide": {
+    "en": "Red side",
+    "de": "Rote Seite",
+    "es": "Lado rojo",
+    "ko": "레드 진영"
+  },
+  "loadingView.title": {
+    "en": "Loading match",
+    "de": "Partie lädt",
+    "es": "Cargando partida",
+    "ko": "게임 로딩 중"
+  },
+  "loadingView.unknownName": {
+    "en": "Name unavailable",
+    "de": "Name nicht verfügbar",
+    "es": "Nombre no disponible",
+    "ko": "이름 정보 없음"
+  },
+  "loadingView.win": {
+    "en": "Win",
+    "de": "Sieg",
+    "es": "Victoria",
+    "ko": "승리"
+  },
+  "map.aram": {
+    "en": "Howling Abyss",
+    "de": "Heulende Schlucht",
+    "es": "Abismo de los Lamentos",
+    "ko": "칼바람 나락"
+  },
+  "map.arena": {
+    "en": "Rings of Wrath",
+    "de": "Ringe des Zorns",
+    "es": "Círculos de la Ira",
+    "ko": "분노의 고리"
+  },
+  "map.rift": {
+    "en": "Summoner's Rift",
+    "de": "Kluft der Beschwörer",
+    "es": "Grieta del Invocador",
+    "ko": "소환사의 협곡"
+  },
+  "mayhem.augment": {
+    "en": "Augment",
+    "de": "Augment",
+    "es": "Aumento",
+    "ko": "증강"
+  },
+  "mayhem.champ.failed": {
+    "en": "Could not load champion-specific tiers",
+    "de": "Champion-spezifische Tiers konnten nicht geladen werden",
+    "es": "No se pudieron cargar los niveles del campeón",
+    "ko": "챔피언별 티어를 불러올 수 없습니다"
+  },
+  "mayhem.champ.loading": {
+    "en": "Loading augment tiers for {champion}…",
+    "de": "Lade Augment-Tiers für {champion}…",
+    "es": "Cargando niveles para {champion}…",
+    "ko": "{champion} 증강 티어 불러오는 중…"
+  },
+  "mayhem.champ.note": {
+    "en": "Per-champion ARAM Mayhem tiers · no win/pick rates",
+    "de": "Champion-bezogene ARAM-Mayhem-Tiers · ohne Win/Pick-Rates",
+    "es": "Niveles por campeón para ARAM Mayhem · sin tasas de victoria/selección",
+    "ko": "챔피언별 ARAM 메이헴 티어 · 승률/선택률 없음"
+  },
+  "mayhem.champ.unavailable": {
+    "en": "No champion-specific data available",
+    "de": "Keine champion-spezifischen Daten verfügbar",
+    "es": "No hay datos específicos del campeón",
+    "ko": "챔피언별 데이터가 없습니다"
+  },
+  "mayhem.champClear": {
+    "en": "Clear champion filter",
+    "de": "Champion-Filter zurücksetzen",
+    "es": "Borrar filtro de campeón",
+    "ko": "챔피언 필터 지우기"
+  },
+  "mayhem.champPlaceholder": {
+    "en": "Champion (optional)…",
+    "de": "Champion (optional)…",
+    "es": "Campeón (opcional)…",
+    "ko": "챔피언 (선택 사항)…"
+  },
+  "mayhem.closeDetails": {
+    "en": "Close augment details",
+    "de": "Augment-Details schließen",
+    "es": "Cerrar detalles del aumento",
+    "ko": "증강 세부 정보 닫기"
+  },
+  "mayhem.description": {
+    "en": "What it does",
+    "de": "Was es macht",
+    "es": "Qué hace",
+    "ko": "효과"
+  },
+  "mayhem.detailsNoStats": {
+    "en": "This source currently provides a tier, but no win-rate or pick-rate statistics.",
+    "de": "Diese Quelle liefert derzeit ein Tier, aber keine Winrate- oder Pickrate-Statistik.",
+    "es": "Esta fuente ofrece un nivel, pero no estadísticas de victorias o selección.",
+    "ko": "현재 이 출처는 티어만 제공하며 승률이나 선택률 통계는 제공하지 않습니다."
+  },
+  "mayhem.detailsTitle": {
+    "en": "Augment details",
+    "de": "Augment-Details",
+    "es": "Detalles del aumento",
+    "ko": "증강 세부 정보"
+  },
+  "mayhem.empty": {
+    "en": "No augments match this search.",
+    "de": "Keine Augmente entsprechen dieser Suche.",
+    "es": "Ningún aumento coincide con la búsqueda.",
+    "ko": "검색과 일치하는 증강이 없습니다."
+  },
+  "mayhem.hint": {
+    "en": "Explore the ARAM Mayhem augment ranking. Select an augment for details.",
+    "de": "Erkunde die ARAM-Mayhem-Augment-Rangliste. Wähle ein Augment für Details.",
+    "es": "Explora la clasificación de aumentos de ARAM Mayhem. Elige uno para ver detalles.",
+    "ko": "ARAM 메이헴 증강 순위를 살펴보고 증강을 선택해 세부 정보를 확인하세요."
+  },
+  "mayhem.live.champTiers": {
+    "en": "Champion tiers",
+    "de": "Champion-Tiers",
+    "es": "Niveles del campeón",
+    "ko": "챔피언 티어"
+  },
+  "mayhem.live.champTiersTitle": {
+    "en": "Augment tiers specifically for {champion}",
+    "de": "Augment-Tiers speziell für {champion}",
+    "es": "Niveles de aumentos específicos para {champion}",
+    "ko": "{champion} 전용 증강 티어"
+  },
+  "mayhem.mode.aram": {
+    "en": "ARAM Mayhem",
+    "de": "ARAM Mayhem",
+    "es": "ARAM Mayhem",
+    "ko": "아람 메이헴"
+  },
+  "mayhem.scope.champion": {
+    "en": "For {champion}",
+    "de": "Für {champion}",
+    "es": "Para {champion}",
+    "ko": "{champion}용"
+  },
+  "mayhem.scope.general": {
+    "en": "Mode ranking",
+    "de": "Modus-Rangliste",
+    "es": "Clasificación del modo",
+    "ko": "모드 랭킹"
+  },
+  "mayhem.search": {
+    "en": "Search augments…",
+    "de": "Augmente suchen…",
+    "es": "Buscar aumentos…",
+    "ko": "증강 검색…"
+  },
+  "mayhem.status.empty": {
+    "en": "No augment tier data is available yet.",
+    "de": "Noch keine Augment-Tier-Daten verfügbar.",
+    "es": "Aún no hay datos de niveles de aumentos.",
+    "ko": "아직 증강 티어 데이터가 없습니다."
+  },
+  "mayhem.status.error": {
+    "en": "Could not load augment tier data",
+    "de": "Augment-Tier-Daten konnten nicht geladen werden",
+    "es": "No se pudieron cargar los niveles de aumentos",
+    "ko": "증강 티어 데이터를 불러올 수 없습니다"
+  },
+  "mayhem.status.loading": {
+    "en": "Loading augment tiers…",
+    "de": "Lade Augment-Tiers…",
+    "es": "Cargando niveles de aumentos…",
+    "ko": "증강 티어 불러오는 중…"
+  },
+  "mayhem.status.partial": {
+    "en": "Tier data incomplete: {aram} ARAM · {arena} Arena",
+    "de": "Tier-Daten unvollständig: {aram} ARAM · {arena} Arena",
+    "es": "Datos incompletos: {aram} ARAM · {arena} Arena",
+    "ko": "티어 데이터 일부만 로드됨: ARAM {aram}개 · 아레나 {arena}개"
+  },
+  "mayhem.status.ready": {
+    "en": "Tier data: {aram} ARAM · {arena} Arena",
+    "de": "Tier-Daten: {aram} ARAM · {arena} Arena",
+    "es": "Datos de niveles: {aram} ARAM · {arena} Arena",
+    "ko": "티어 데이터: ARAM {aram}개 · 아레나 {arena}개"
+  },
+  "mayhem.tier": {
+    "en": "Tier {tier}",
+    "de": "Tier {tier}",
+    "es": "Nivel {tier}",
+    "ko": "{tier} 티어"
+  },
+  "mayhem.title": {
+    "en": "ARAM Mayhem Hub",
+    "de": "ARAM Mayhem Hub",
+    "es": "ARAM Mayhem Hub",
+    "ko": "아람 메이헴 허브"
+  },
+  "mayhem.topChampions": {
+    "en": "Top champions (provider)",
+    "de": "Top-Champions (Anbieter)",
+    "es": "Mejores campeones (proveedor)",
+    "ko": "상위 챔피언 (제공자)"
+  },
+  "minimap.anchor": {
+    "en": "Set location",
+    "de": "Position setzen",
+    "es": "Fijar ubicación",
+    "ko": "위치 지정"
+  },
+  "minimap.baron": {
+    "en": "Baron",
+    "de": "Baron",
+    "es": "Barón",
+    "ko": "바론"
+  },
+  "minimap.blue": {
+    "en": "Blue",
+    "de": "Blau",
+    "es": "Azul",
+    "ko": "블루"
+  },
+  "minimap.blueBuff": {
+    "en": "Blue buff",
+    "de": "Blauer Buff",
+    "es": "Mejora azul",
+    "ko": "블루 버프"
+  },
+  "minimap.clear": {
+    "en": "Clear manual timers",
+    "de": "Manuelle Timer löschen",
+    "es": "Borrar temporizadores manuales",
+    "ko": "수동 타이머 지우기"
+  },
+  "minimap.dragon": {
+    "en": "Dragon",
+    "de": "Drache",
+    "es": "Dragón",
+    "ko": "드래곤"
+  },
+  "minimap.duration": {
+    "en": "Manual duration (seconds)",
+    "de": "Manuelle Dauer (Sekunden)",
+    "es": "Duración manual (segundos)",
+    "ko": "수동 시간(초)"
+  },
+  "minimap.finish": {
+    "en": "Done",
+    "de": "Fertig",
+    "es": "Listo",
+    "ko": "완료"
+  },
+  "minimap.frame": {
+    "en": "Minimap calibration frame",
+    "de": "Kalibrierungsrahmen der Minimap",
+    "es": "Marco de calibración del minimapa",
+    "ko": "미니맵 보정 프레임"
+  },
+  "minimap.gromp": {
+    "en": "Gromp",
+    "de": "Gromp",
+    "es": "Gromp",
+    "ko": "두꺼비"
+  },
+  "minimap.heal": {
+    "en": "Health relic",
+    "de": "Heilrelikt",
+    "es": "Reliquia de vida",
+    "ko": "체력 유물"
+  },
+  "minimap.height": {
+    "en": "Height",
+    "de": "Höhe",
+    "es": "Alto",
+    "ko": "높이"
+  },
+  "minimap.help": {
+    "en": "Align the frame and save it. Inhibitor and relic points only calibrate positions. Only jungle camps can be started manually; M means manual. Relic timers require screen-capture opt-in and an observed icon disappearance.",
+    "de": "Rahmen ausrichten und speichern. Inhibitor- und Reliktpunkte kalibrieren nur Positionen. Nur Jungle-Camps lassen sich manuell starten; M bedeutet manuell. Reliktimer benötigen die Freigabe zur Bildschirmaufnahme und ein beobachtetes Verschwinden des Symbols.",
+    "es": "Alinea el marco y guárdalo. Los puntos de inhibidores y reliquias solo calibran posiciones. Solo los campamentos de jungla se inician manualmente; M significa manual. Las reliquias requieren autorizar la captura y observar desaparecer su icono.",
+    "ko": "프레임을 맞추고 저장하세요. 억제기와 유물 지점은 위치 보정용입니다. 정글 캠프만 수동으로 시작하며 M은 수동을 뜻합니다. 유물 타이머에는 화면 캡처 동의와 아이콘이 사라지는 관측이 필요합니다."
+  },
+  "minimap.inhibitor": {
+    "en": "Inhibitor",
+    "de": "Inhibitor",
+    "es": "Inhibidor",
+    "ko": "억제기"
+  },
+  "minimap.invalid": {
+    "en": "Keep the frame inside the game area (minimum 64 × 64).",
+    "de": "Rahmen innerhalb der Spielfläche halten (mindestens 64 × 64).",
+    "es": "Mantén el marco dentro del juego (mínimo 64 × 64).",
+    "ko": "프레임을 게임 영역 안에 두세요(최소 64 × 64)."
+  },
+  "minimap.krugs": {
+    "en": "Krugs",
+    "de": "Kruggs",
+    "es": "Krugs",
+    "ko": "돌거북"
+  },
+  "minimap.manual": {
+    "en": "Manual timer",
+    "de": "Manueller Timer",
+    "es": "Temporizador manual",
+    "ko": "수동 타이머"
+  },
+  "minimap.needCalibration": {
+    "en": "Align and save the frame before starting timers.",
+    "de": "Vor dem Timerstart den Rahmen ausrichten und speichern.",
+    "es": "Alinea y guarda el marco antes de iniciar temporizadores.",
+    "ko": "타이머를 시작하기 전에 프레임을 맞추고 저장하세요."
+  },
+  "minimap.needGame": {
+    "en": "Start a supported match to calibrate its minimap.",
+    "de": "Zum Kalibrieren eine unterstützte Partie starten.",
+    "es": "Inicia una partida compatible para calibrar su minimapa.",
+    "ko": "지원되는 경기를 시작하면 미니맵을 보정할 수 있습니다."
+  },
+  "minimap.observed": {
+    "en": "Observed event",
+    "de": "Beobachtetes Ereignis",
+    "es": "Evento observado",
+    "ko": "관측된 이벤트"
+  },
+  "minimap.open": {
+    "en": "Minimap & manual timers",
+    "de": "Minimap und manuelle Timer",
+    "es": "Minimapa y temporizadores manuales",
+    "ko": "미니맵 및 수동 타이머"
+  },
+  "minimap.pickAnchor": {
+    "en": "Click this location inside the minimap frame.",
+    "de": "Diese Position im Minimap-Rahmen anklicken.",
+    "es": "Haz clic en esta ubicación dentro del marco.",
+    "ko": "미니맵 프레임 안에서 해당 위치를 클릭하세요."
+  },
+  "minimap.raptors": {
+    "en": "Raptors",
+    "de": "Raptoren",
+    "es": "Picuchillos",
+    "ko": "칼날부리"
+  },
+  "minimap.ready": {
+    "en": "Frame available for this HUD layout.",
+    "de": "Rahmen für dieses HUD-Layout vorhanden.",
+    "es": "Marco disponible para esta disposición.",
+    "ko": "이 HUD 배치에 사용할 프레임이 있습니다."
+  },
+  "minimap.red": {
+    "en": "Red",
+    "de": "Rot",
+    "es": "Rojo",
+    "ko": "레드"
+  },
+  "minimap.redBuff": {
+    "en": "Red buff",
+    "de": "Roter Buff",
+    "es": "Mejora roja",
+    "ko": "레드 버프"
+  },
+  "minimap.resize": {
+    "en": "Resize frame",
+    "de": "Rahmengröße ändern",
+    "es": "Cambiar tamaño del marco",
+    "ko": "프레임 크기 변경"
+  },
+  "minimap.riverCamp": {
+    "en": "River camp",
+    "de": "Flusscamp",
+    "es": "Campamento del río",
+    "ko": "강 캠프"
+  },
+  "minimap.save": {
+    "en": "Save frame",
+    "de": "Rahmen speichern",
+    "es": "Guardar marco",
+    "ko": "프레임 저장"
+  },
+  "minimap.saved": {
+    "en": "Frame saved for this HUD layout.",
+    "de": "Rahmen für dieses HUD-Layout gespeichert.",
+    "es": "Marco guardado para esta disposición.",
+    "ko": "이 HUD 배치의 프레임을 저장했습니다."
+  },
+  "minimap.start": {
+    "en": "Start",
+    "de": "Start",
+    "es": "Iniciar",
+    "ko": "시작"
+  },
+  "minimap.startMissing": {
+    "en": "Save the frame and location, then enter 1–3600 seconds.",
+    "de": "Rahmen und Position speichern, dann 1–3600 Sekunden eingeben.",
+    "es": "Guarda el marco y la ubicación e introduce 1–3600 segundos.",
+    "ko": "프레임과 위치를 저장한 뒤 1~3600초를 입력하세요."
+  },
+  "minimap.target": {
+    "en": "Location",
+    "de": "Position",
+    "es": "Ubicación",
+    "ko": "위치"
+  },
+  "minimap.title": {
+    "en": "Minimap timers",
+    "de": "Minimap-Timer",
+    "es": "Temporizadores del minimapa",
+    "ko": "미니맵 타이머"
+  },
+  "minimap.width": {
+    "en": "Width",
+    "de": "Breite",
+    "es": "Ancho",
+    "ko": "너비"
+  },
+  "minimap.wolves": {
+    "en": "Wolves",
+    "de": "Wölfe",
+    "es": "Lobos",
+    "ko": "늑대"
+  },
+  "minimap.x": {
+    "en": "X",
+    "de": "X",
+    "es": "X",
+    "ko": "X"
+  },
+  "minimap.y": {
+    "en": "Y",
+    "de": "Y",
+    "es": "Y",
+    "ko": "Y"
+  },
+  "mode.alt": {
+    "en": "ARAM & Arena",
+    "de": "ARAM & Arena",
+    "es": "ARAM y Arena",
+    "ko": "ARAM & 아레나"
+  },
+  "mode.aram": {
+    "en": "ARAM",
+    "de": "ARAM",
+    "es": "ARAM",
+    "ko": "ARAM"
+  },
+  "mode.arena": {
+    "en": "Arena",
+    "de": "Arena",
+    "es": "Arena",
+    "ko": "아레나"
+  },
+  "mode.classic": {
+    "en": "LoL Classic",
+    "de": "LoL Classic",
+    "es": "LoL Classic",
+    "ko": "LoL 클래식"
+  },
+  "mode.classicComingSoon": {
+    "en": "Coming soon",
+    "de": "Demnächst",
+    "es": "Próximamente",
+    "ko": "출시 예정"
+  },
+  "mode.label": {
+    "en": "Game mode",
+    "de": "Spielmodus",
+    "es": "Modo de juego",
+    "ko": "게임 모드"
+  },
+  "mode.mayhem": {
+    "en": "Mayhem",
+    "de": "Mayhem",
+    "es": "Mayhem",
+    "ko": "메이헴"
+  },
+  "mode.rift": {
+    "en": "Summoner's Rift",
+    "de": "Summoner's Rift",
+    "es": "Summoner's Rift",
+    "ko": "소환사의 협곡"
+  },
+  "mode.riftShort": {
+    "en": "Rift",
+    "de": "Rift",
+    "es": "Grieta",
+    "ko": "협곡"
+  },
+  "onboarding.done": {
+    "en": "Let's go",
+    "de": "Los geht's",
+    "es": "Vamos",
+    "ko": "시작하기"
+  },
+  "onboarding.intro": {
+    "en": "Choose your language and data region. Companion uses the Terminal design.",
+    "de": "Wähle Sprache und Datenregion. Companion verwendet das Terminal-Design.",
+    "es": "Elige tu idioma y región de datos. Companion utiliza el diseño Terminal.",
+    "ko": "언어와 데이터 지역을 선택하세요. Companion은 Terminal 디자인을 사용합니다."
+  },
+  "onboarding.skip": {
+    "en": "Skip",
+    "de": "Überspringen",
+    "es": "Omitir",
+    "ko": "건너뛰기"
+  },
+  "onboarding.title": {
+    "en": "Welcome to LoL Companion",
+    "de": "Willkommen bei LoL Companion",
+    "es": "Bienvenido a LoL Companion",
+    "ko": "LoL Companion에 오신 것을 환영합니다"
+  },
+  "overlay.augments.badgeChampion": {
+    "en": "Champion",
+    "de": "Champion",
+    "es": "Campeón",
+    "ko": "챔피언"
+  },
+  "overlay.augments.badgeForChampion": {
+    "en": "For {champion}",
+    "de": "Für {champion}",
+    "es": "Para {champion}",
+    "ko": "{champion} 기준"
+  },
+  "overlay.augments.badgeGeneral": {
+    "en": "General",
+    "de": "Allgemein",
+    "es": "General",
+    "ko": "모드 기준"
+  },
+  "overlay.augments.badgeUnrated": {
+    "en": "Unrated",
+    "de": "Ohne Bewertung",
+    "es": "Sin valoración",
+    "ko": "평가 없음"
+  },
+  "overlay.augments.baseTier": {
+    "en": "Base tier · action/level not evaluated",
+    "de": "Basis-Tier · Aktion/Stufe nicht bewertet",
+    "es": "Nivel base · acción/nivel sin evaluar",
+    "ko": "기본 티어 · 행동/단계 미평가"
+  },
+  "overlay.augments.championTierShort": {
+    "en": "Champion tier",
+    "de": "Champion-Tier",
+    "es": "Tier de campeón",
+    "ko": "챔피언 티어"
+  },
+  "overlay.augments.modeTierShort": {
+    "en": "Mode tier",
+    "de": "Modus-Tier",
+    "es": "Tier de modo",
+    "ko": "모드 티어"
+  },
+  "overlay.augments.pickRate": {
+    "en": "Pick Rate",
+    "de": "Pickrate",
+    "es": "Selección",
+    "ko": "선택률"
+  },
+  "overlay.fullscreenDesc1": {
+    "en": "Windows reported a possible display conflict. If Companion is visible over the game, you can dismiss this message.",
+    "de": "Windows meldet einen möglichen Anzeigekonflikt. Wenn Companion über dem Spiel sichtbar ist, kannst du diesen Hinweis schließen.",
+    "es": "Windows indica un posible conflicto de visualización. Si Companion aparece sobre el juego, puedes cerrar este aviso.",
+    "ko": "Windows에서 화면 표시 충돌 가능성을 감지했습니다. 게임 위에 Companion이 보이면 이 안내를 닫아도 됩니다."
+  },
+  "overlay.fullscreenDesc2": {
+    "en": "Please switch the League of Legends window mode in the Video settings to Borderless or Windowed so the Vanguard-safe overlays can work.",
+    "de": "Bitte wechsle in den League of Legends Einstellungen unter \"Video\" den Fenster-Modus auf Randlos (Borderless) oder Fenstermodus (Windowed), damit die Vanguard-sicheren Overlays funktionieren können.",
+    "es": "Cambia el modo de ventana de League of Legends en Ajustes → Video a Sin bordes o Ventana para que funcionen los overlays seguros de Vanguard.",
+    "ko": "Vanguard 안전 오버레이가 작동하도록 LoL 설정의 영상에서 창 모드를 테두리 없음/창 모드로 바꾸세요."
+  },
+  "overlay.fullscreenTitle": {
+    "en": "Possible fullscreen conflict",
+    "de": "Möglicher Vollbild-Konflikt",
+    "es": "Posible conflicto de pantalla completa",
+    "ko": "전체 화면 충돌 가능성"
+  },
+  "overlay.hintBadge": {
+    "en": "Fullscreen",
+    "de": "Vollbild",
+    "es": "Pantalla completa",
+    "ko": "전체 화면"
+  },
+  "overlay.hintTooltip": {
+    "en": "Possible fullscreen conflict. If the overlay is missing, choose “Borderless” or “Windowed” in League’s Video settings (click to dismiss).",
+    "de": "Möglicher Vollbild-Konflikt. Falls das Overlay fehlt, in Leagues Video-Einstellungen „Randlos“ oder „Fenstermodus“ wählen (Klick blendet den Hinweis aus).",
+    "es": "Posible conflicto de pantalla completa. Si falta el overlay, elige “Sin bordes” o “Ventana” en los ajustes de vídeo de League (clic para cerrar).",
+    "ko": "전체 화면 충돌 가능성이 있습니다. 오버레이가 보이지 않으면 리그 영상 설정에서 테두리 없음 또는 창 모드를 선택하세요 (클릭하면 닫힘)."
+  },
+  "overlay.hold.always": {
+    "en": "Always show",
+    "de": "Immer anzeigen",
+    "es": "Mostrar siempre",
+    "ko": "항상 표시"
+  },
+  "overlay.hold.desc": {
+    "en": "Per overlay panel: always visible, or only while a chosen key is held down (default: Tab). Great for peeking without cluttering the screen.",
+    "de": "Pro Overlay-Panel: immer sichtbar oder nur solange eine gewählte Taste gedrückt ist (Standard: Tab). Ideal zum kurzen Nachschauen, ohne den Bildschirm vollzustellen.",
+    "es": "Por panel del overlay: siempre visible, o solo mientras se mantiene pulsada una tecla (por defecto: Tab). Ideal para echar un vistazo sin saturar la pantalla.",
+    "ko": "오버레이 패널별 설정: 항상 표시하거나 선택한 키를 누르고 있는 동안만 표시(기본값: Tab). 화면을 어지럽히지 않고 잠깐 확인하기에 좋습니다."
+  },
+  "overlay.hold.heading": {
+    "en": "Show only while a key is held",
+    "de": "Nur anzeigen wenn Taste gedrückt",
+    "es": "Mostrar solo con una tecla pulsada",
+    "ko": "키를 누를 때만 표시"
+  },
+  "overlay.hold.hold": {
+    "en": "Only while key held",
+    "de": "Nur bei gedrückter Taste",
+    "es": "Solo con tecla pulsada",
+    "ko": "키를 누를 때만"
+  },
+  "overlay.inhibitors.limitations": {
+    "en": "Starts only from a live inhibitor-destroyed event plus 300 s. Unknown team or lane shows no timer.",
+    "de": "Startet nur durch ein Live-Ereignis „Inhibitor zerstört“ plus 300 s. Unbekanntes Team oder unbekannte Lane zeigt keinen Timer.",
+    "es": "Solo empieza con un evento en vivo de inhibidor destruido más 300 s. Si el equipo o la línea son desconocidos, no se muestra temporizador.",
+    "ko": "실시간 억제기 파괴 이벤트 이후 300초로만 시작합니다. 팀이나 라인을 알 수 없으면 타이머를 표시하지 않습니다."
+  },
+  "overlay.itemdiff.ally": {
+    "en": "Your team",
+    "de": "Eigenes Team",
+    "es": "Tu equipo",
+    "ko": "아군"
+  },
+  "overlay.itemdiff.difference": {
+    "en": "Item value difference",
+    "de": "Inventarwert-Differenz",
+    "es": "Diferencia de valor de objetos",
+    "ko": "아이템 가치 차이"
+  },
+  "overlay.itemdiff.emptySlot": {
+    "en": "Empty slot",
+    "de": "Leerer Slot",
+    "es": "Espacio vacío",
+    "ko": "빈 슬롯"
+  },
+  "overlay.itemdiff.enemy": {
+    "en": "Enemy team",
+    "de": "Gegnerteam",
+    "es": "Equipo rival",
+    "ko": "적군"
+  },
+  "overlay.itemdiff.incomplete": {
+    "en": "Incomplete",
+    "de": "Unvollständig",
+    "es": "Incompleto",
+    "ko": "불완전"
+  },
+  "overlay.itemdiff.kills": {
+    "en": "Kills",
+    "de": "Kills",
+    "es": "Asesinatos",
+    "ko": "킬"
+  },
+  "overlay.itemdiff.missingData": {
+    "en": "Incomplete data",
+    "de": "Daten unvollständig",
+    "es": "Datos incompletos",
+    "ko": "데이터 불완전"
+  },
+  "overlay.itemdiff.trinket": {
+    "en": "Trinket",
+    "de": "Schmuckstück",
+    "es": "Talismán",
+    "ko": "장신구"
+  },
+  "overlay.itemdiff.unknown": {
+    "en": "Item value unknown",
+    "de": "Inventarwert unbekannt",
+    "es": "Valor de objetos desconocido",
+    "ko": "아이템 가치 알 수 없음"
+  },
+  "overlay.itemdiff.value": {
+    "en": "Item value",
+    "de": "Inventarwert",
+    "es": "Valor del inventario",
+    "ko": "아이템 가치"
+  },
+  "overlay.panel.aramHeal": {
+    "en": "ARAM heal relic timers",
+    "de": "ARAM-Heilrelikt-Timer",
+    "es": "Temporizadores de reliquias de curación de ARAM",
+    "ko": "ARAM 체력 유물 타이머"
+  },
+  "overlay.panel.inhibitors": {
+    "en": "Inhibitor timers",
+    "de": "Inhibitor-Timer",
+    "es": "Temporizadores de inhibidores",
+    "ko": "억제기 타이머"
+  },
+  "overlay.panel.itemdiff": {
+    "en": "Item difference",
+    "de": "Item-Differenz",
+    "es": "Diferencia de objetos",
+    "ko": "아이템 차이"
+  },
+  "overlay.panel.items": {
+    "en": "Item progress",
+    "de": "Item-Fortschritt",
+    "es": "Progreso de objetos",
+    "ko": "아이템 진행"
+  },
+  "overlay.panel.mayhem": {
+    "en": "Augments",
+    "de": "Augmente",
+    "es": "Aumentos",
+    "ko": "증강"
+  },
+  "overlay.panel.skills": {
+    "en": "Skill order",
+    "de": "Skill-Reihenfolge",
+    "es": "Orden de habilidades",
+    "ko": "스킬 순서"
+  },
+  "overlay.panel.timers": {
+    "en": "Timers",
+    "de": "Timer",
+    "es": "Temporizadores",
+    "ko": "타이머"
+  },
+  "overlay.panel.wards": {
+    "en": "Control wards used",
+    "de": "Kontrollaugen verbraucht",
+    "es": "Guardianes de control usados",
+    "ko": "사용한 제어 와드"
+  },
+  "overlay.skillsMaxed": {
+    "en": "All skills maxed",
+    "de": "Alle Skills maximiert",
+    "es": "Todas las habilidades al máximo",
+    "ko": "모든 스킬 최대 레벨"
+  },
+  "overlay.skillsNext": {
+    "en": "Next: ",
+    "de": "Als Nächstes: ",
+    "es": "Siguiente: ",
+    "ko": "다음: "
+  },
+  "overlay.timer.lane.bot": {
+    "en": "Bot",
+    "de": "Unten",
+    "es": "Inferior",
+    "ko": "하단"
+  },
+  "overlay.timer.lane.mid": {
+    "en": "Mid",
+    "de": "Mitte",
+    "es": "Central",
+    "ko": "중앙"
+  },
+  "overlay.timer.lane.top": {
+    "en": "Top",
+    "de": "Oben",
+    "es": "Superior",
+    "ko": "상단"
+  },
+  "overlay.timers.now": {
+    "en": "NOW",
+    "de": "JETZT",
+    "es": "AHORA",
+    "ko": "지금"
+  },
+  "overlay.wards.hint": {
+    "en": "Since observation began",
+    "de": "Seit Beobachtungsbeginn",
+    "es": "Desde el inicio de la observación",
+    "ko": "관측 시작 이후"
+  },
+  "overlay.wards.limitations": {
+    "en": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+    "de": "Zählt Inventarrückgänge, keine nachgewiesenen Platzierungen. Verkäufe können mitzählen; Käufe und Verbrauch zwischen Updates können sich ausgleichen.",
+    "es": "Cuenta disminuciones del inventario, no colocaciones confirmadas. Las ventas pueden contar; las compras y el uso entre actualizaciones pueden compensarse.",
+    "ko": "설치가 확인된 횟수가 아니라 인벤토리 감소량입니다. 판매가 포함될 수 있으며, 업데이트 사이의 구매와 사용은 상쇄될 수 있습니다."
+  },
+  "overlay.wards.unknown": {
+    "en": "Inventory unavailable",
+    "de": "Inventar nicht verfügbar",
+    "es": "Inventario no disponible",
+    "ko": "인벤토리 정보 없음"
+  },
+  "overlay.wards.untrackable": {
+    "en": "Not trackable with a support item",
+    "de": "Mit Supportitem nicht verfolgbar",
+    "es": "No se puede seguir con un objeto de apoyo",
+    "ko": "서포터 아이템 보유 시 추적 불가"
+  },
+  "overlay.wards.used": {
+    "en": "Control wards used",
+    "de": "Kontrollaugen verbraucht",
+    "es": "Guardianes de control usados",
+    "ko": "사용한 제어 와드"
+  },
+  "patch.label": {
+    "en": "Patch {v}",
+    "de": "Patch {v}",
+    "es": "Parche {v}",
+    "ko": "패치 {v}"
+  },
+  "pet.accepted": {
+    "en": "Grass accepted.",
+    "de": "Gras angenommen.",
+    "es": "Hierba aceptada.",
+    "ko": "풀을 받아먹었습니다."
+  },
+  "pet.bond.connected": {
+    "en": "Bonded",
+    "de": "Verbunden",
+    "es": "Unido",
+    "ko": "유대 형성"
+  },
+  "pet.bond.familiar": {
+    "en": "Familiar",
+    "de": "Vertraut",
+    "es": "Familiar",
+    "ko": "익숙함"
+  },
+  "pet.bond.label": {
+    "en": "Trust",
+    "de": "Vertrauen",
+    "es": "Confianza",
+    "ko": "신뢰"
+  },
+  "pet.bond.skeptical": {
+    "en": "Skeptical",
+    "de": "Skeptisch",
+    "es": "Desconfiado",
+    "ko": "경계 중"
+  },
+  "pet.bond.stranger": {
+    "en": "Stranger",
+    "de": "Fremd",
+    "es": "Desconocido",
+    "ko": "낯선 사이"
+  },
+  "pet.bond.tame": {
+    "en": "Trusting",
+    "de": "Zutraulich",
+    "es": "Confiado",
+    "ko": "잘 따름"
+  },
+  "pet.bubbles": {
+    "en": "Thought bubbles",
+    "de": "Gedankenblasen",
+    "es": "Burbujas de pensamiento",
+    "ko": "생각 말풍선"
+  },
+  "pet.cancelled": {
+    "en": "Grass put back.",
+    "de": "Gras zurückgelegt.",
+    "es": "Hierba guardada de nuevo.",
+    "ko": "풀을 제자리에 돌려놓았습니다."
+  },
+  "pet.e1": {
+    "en": "Time-of-day background",
+    "de": "Zeitfenster-Hintergrund",
+    "es": "Fondo según la hora del día",
+    "ko": "시간대 배경"
+  },
+  "pet.e4": {
+    "en": "Home nook",
+    "de": "Home-Nische",
+    "es": "Rincón de casa",
+    "ko": "아늑한 집 구석"
+  },
+  "pet.e5": {
+    "en": "Greens to nibble",
+    "de": "Grünzeug",
+    "es": "Hierbas para mordisquear",
+    "ko": "갉아먹을 풀"
+  },
+  "pet.e6": {
+    "en": "Night visitor",
+    "de": "Nachtbesucher",
+    "es": "Visitante nocturno",
+    "ko": "밤손님"
+  },
+  "pet.footer": {
+    "en": "Main window only · settings and companion relationship are saved locally · no data is sent · no additional League queries.",
+    "de": "Nur im Hauptfenster · Einstellungen und die Beziehung zum Begleiter werden lokal gespeichert · keine Daten werden gesendet · keine neuen League-Abfragen.",
+    "es": "Solo en la ventana principal · los ajustes y la relación con el compañero se guardan localmente · no se envían datos · no se hacen nuevas consultas a League.",
+    "ko": "메인 창에서만 · 설정과 동반자 관계는 로컬에 저장 · 데이터 전송 없음 · 새로운 League 조회 없음."
+  },
+  "pet.freq": {
+    "en": "Frequency:",
+    "de": "Häufigkeit:",
+    "es": "Frecuencia:",
+    "ko": "빈도:"
+  },
+  "pet.freq.normal": {
+    "en": "Normal",
+    "de": "Normal",
+    "es": "Normal",
+    "ko": "보통"
+  },
+  "pet.freq.often": {
+    "en": "Often",
+    "de": "Oft",
+    "es": "Frecuente",
+    "ko": "자주"
+  },
+  "pet.freq.rare": {
+    "en": "Rare",
+    "de": "Selten",
+    "es": "Rara",
+    "ko": "드물게"
+  },
+  "pet.full": {
+    "en": "Full for now — the grass will stay for later.",
+    "de": "Gerade satt – das Gras bleibt für später.",
+    "es": "Ahora está satisfecho; la hierba se guardará para más tarde.",
+    "ko": "지금은 배가 부릅니다. 풀은 나중을 위해 남겨 둡니다."
+  },
+  "pet.grass": {
+    "en": "Select grass",
+    "de": "Gras auswählen",
+    "es": "Seleccionar hierba",
+    "ko": "풀 선택"
+  },
+  "pet.hint": {
+    "en": "A cautious pixel crawler roams the free areas of this window. Feed it grass to earn its trust. It never covers text, icons or controls.",
+    "de": "Ein vorsichtiger Pixel-Krabbler streift über die freien Flächen dieses Fensters. Füttere ihn mit Gras, um sein Vertrauen zu gewinnen. Er verdeckt nie Text, Icons oder Bedienelemente.",
+    "es": "Un cauteloso bicho de píxeles recorre las zonas libres de esta ventana. Dale hierba para ganarte su confianza. Nunca tapa texto, iconos ni controles.",
+    "ko": "조심스러운 픽셀 벌레가 이 창의 빈 공간을 돌아다닙니다. 풀을 먹여 신뢰를 얻어 보세요. 텍스트, 아이콘, 조작 요소를 가리지 않습니다."
+  },
+  "pet.horizon": {
+    "en": "Rift horizon (pixel skyline)",
+    "de": "Rift-Horizont (Pixel-Skyline)",
+    "es": "Horizonte de la Grieta (silueta en píxeles)",
+    "ko": "협곡 지평선 (픽셀 스카이라인)"
+  },
+  "pet.instructions": {
+    "en": "Drag a tuft of grass to the Scuttler, or click the grass first and then the Scuttler. You can also use Tab and Enter. Press Escape to cancel.",
+    "de": "Ziehe ein Grasbüschel zum Scuttler oder klicke erst Gras und dann Scuttler. Auch mit Tab und Enter bedienbar. Escape bricht ab.",
+    "es": "Arrastra un manojo de hierba hasta el Scuttler o haz clic primero en la hierba y después en el Scuttler. También se puede usar con Tab e Intro. Escape cancela.",
+    "ko": "풀 한 포기를 스커틀러에게 끌어다 놓거나, 풀을 먼저 클릭한 다음 스커틀러를 클릭하세요. Tab 키와 Enter 키로도 조작할 수 있습니다. Escape 키를 누르면 취소됩니다."
+  },
+  "pet.invalidBond": {
+    "en": "The saved memory is unknown or corrupted. It remains unchanged; new progress is locked for now.",
+    "de": "Gespeicherte Erinnerung ist unbekannt oder beschädigt. Sie bleibt unverändert; neue Fortschritte sind vorerst gesperrt.",
+    "es": "El recuerdo guardado es desconocido o está dañado. Se mantendrá sin cambios; por ahora no se puede avanzar.",
+    "ko": "저장된 기억을 인식할 수 없거나 데이터가 손상되었습니다. 기존 내용은 변경하지 않으며, 당분간 새로운 진행은 잠깁니다."
+  },
+  "pet.invite": {
+    "en": "He stays with you. One more click can pet him.",
+    "de": "Er bleibt bei dir. Ein neuer Klick darf ihn streicheln.",
+    "es": "Se queda contigo. Otro clic permite acariciarlo.",
+    "ko": "곁에 머뭅니다. 한 번 더 클릭하면 쓰다듬을 수 있습니다."
+  },
+  "pet.meals": {
+    "en": "{n} meals accepted",
+    "de": "{n} angenommene Mahlzeiten",
+    "es": "{n} comidas aceptadas",
+    "ko": "받아먹은 식사 {n}회"
+  },
+  "pet.memoryOnly": {
+    "en": "This session only: persistent storage is unavailable.",
+    "de": "Nur für diese Sitzung: dauerhafter Speicher nicht verfügbar.",
+    "es": "Solo durante esta sesión: el almacenamiento permanente no está disponible.",
+    "ko": "이번 세션에만 적용됩니다. 영구 저장소를 사용할 수 없습니다."
+  },
+  "pet.milestone.invitation": {
+    "en": "Approached on its own",
+    "de": "Eigene Annäherung",
+    "es": "Se acercó por su cuenta",
+    "ko": "스스로 다가옴"
+  },
+  "pet.milestone.meal": {
+    "en": "First grass",
+    "de": "Erstes Gras",
+    "es": "Primera hierba",
+    "ko": "첫 풀"
+  },
+  "pet.milestone.touch": {
+    "en": "First touch",
+    "de": "Erste Berührung",
+    "es": "Primer contacto",
+    "ko": "첫 손길"
+  },
+  "pet.milestones": {
+    "en": "Memories",
+    "de": "Erinnerungen",
+    "es": "Recuerdos",
+    "ko": "추억"
+  },
+  "pet.offer": {
+    "en": "Scuttler – offer grass",
+    "de": "Scuttler – Gras anbieten",
+    "es": "Scuttler – ofrecer hierba",
+    "ko": "스커틀러 – 풀 주기"
+  },
+  "pet.on": {
+    "en": "Show companion",
+    "de": "Begleiter anzeigen",
+    "es": "Mostrar compañero",
+    "ko": "동반자 표시"
+  },
+  "pet.petted": {
+    "en": "First touch — trust gained.",
+    "de": "Erste Berührung – Vertrauen gewonnen.",
+    "es": "Primer contacto — confianza ganada.",
+    "ko": "첫 손길 — 신뢰를 얻었습니다."
+  },
+  "pet.reduce": {
+    "en": "Reduce motion — calm reactions, no walking animation",
+    "de": "Bewegung reduzieren — Ruhige Reaktionen, keine Laufanimation",
+    "es": "Reducir movimiento — reacciones tranquilas, sin animación al caminar",
+    "ko": "움직임 줄이기 — 차분한 반응, 걷기 애니메이션 없음"
+  },
+  "pet.reunion": {
+    "en": "Good to see you again.",
+    "de": "Schön, dich wiederzusehen.",
+    "es": "Qué alegría volver a verte.",
+    "ko": "다시 만나서 반갑습니다."
+  },
+  "pet.selected": {
+    "en": "Grass selected. Click the Scuttler, or focus it with Tab and press Enter. Press Escape to cancel.",
+    "de": "Gras ausgewählt. Klicke auf den Scuttler oder fokussiere ihn mit Tab und drücke Enter. Escape bricht ab.",
+    "es": "Hierba seleccionada. Haz clic en el Scuttler o enfócalo con Tab y pulsa Intro. Escape cancela.",
+    "ko": "풀이 선택되었습니다. 스커틀러를 클릭하거나 Tab 키로 포커스를 옮긴 뒤 Enter 키를 누르세요. Escape 키를 누르면 취소됩니다."
+  },
+  "pet.shy": {
+    "en": "Still a little shy. Grass helps you get acquainted.",
+    "de": "Noch etwas scheu. Gras hilft beim Kennenlernen.",
+    "es": "Todavía es un poco tímido. La hierba ayuda a ganarse su confianza.",
+    "ko": "아직 조금 수줍어합니다. 풀을 주면 가까워질 수 있습니다."
+  },
+  "pet.storageError": {
+    "en": "The memory could not be saved. The offering was returned.",
+    "de": "Die Erinnerung konnte nicht gespeichert werden. Das Angebot wurde zurückgegeben.",
+    "es": "No se pudo guardar el recuerdo. La ofrenda se ha devuelto.",
+    "ko": "기억을 저장할 수 없습니다. 건넨 풀을 돌려놓았습니다."
+  },
+  "pet.title": {
+    "en": "Companion",
+    "de": "Begleiter",
+    "es": "Compañero",
+    "ko": "동반자"
+  },
+  "pet.touch": {
+    "en": "Scuttler – touch",
+    "de": "Scuttler – berühren",
+    "es": "Scuttler – tocar",
+    "ko": "스커틀러 – 만지기"
+  },
+  "pos.adc": {
+    "en": "ADC",
+    "de": "ADC",
+    "es": "ADC",
+    "ko": "원딜"
+  },
+  "pos.auto": {
+    "en": "Auto",
+    "de": "Auto",
+    "es": "Auto",
+    "ko": "자동"
+  },
+  "pos.jungle": {
+    "en": "Jgl",
+    "de": "Jgl",
+    "es": "Jgl",
+    "ko": "정글"
+  },
+  "pos.mid": {
+    "en": "Mid",
+    "de": "Mid",
+    "es": "Mid",
+    "ko": "미드"
+  },
+  "pos.sup": {
+    "en": "Sup",
+    "de": "Sup",
+    "es": "Sup",
+    "ko": "서폿"
+  },
+  "pos.top": {
+    "en": "Top",
+    "de": "Top",
+    "es": "Top",
+    "ko": "탑"
+  },
+  "profile.avgCsMin": {
+    "en": "Avg CS/min",
+    "de": "Ø CS/min",
+    "es": "CS/min prom.",
+    "ko": "분당 CS 평균"
+  },
+  "profile.avgKda": {
+    "en": "Avg KDA",
+    "de": "Ø KDA",
+    "es": "KDA prom.",
+    "ko": "평균 KDA"
+  },
+  "profile.cache.offline": {
+    "en": "Offline profile",
+    "de": "Offline-Profil",
+    "es": "Perfil sin conexión",
+    "ko": "오프라인 프로필"
+  },
+  "profile.cache.unknownAge": {
+    "en": "unknown time",
+    "de": "unbekannter Zeitpunkt",
+    "es": "hora desconocida",
+    "ko": "알 수 없는 시간"
+  },
+  "profile.cache.updated": {
+    "en": "Last updated: {date}",
+    "de": "Zuletzt aktualisiert: {date}",
+    "es": "Última actualización: {date}",
+    "ko": "마지막 업데이트: {date}"
+  },
+  "profile.col.all": {
+    "en": "All",
+    "de": "Alle",
+    "es": "Todos",
+    "ko": "전체"
+  },
+  "profile.col.cat.emotes": {
+    "en": "Emotes",
+    "de": "Emotes",
+    "es": "Emotes",
+    "ko": "감정표현"
+  },
+  "profile.col.cat.icons": {
+    "en": "Profile icons",
+    "de": "Profil-Icons",
+    "es": "Iconos de perfil",
+    "ko": "프로필 아이콘"
+  },
+  "profile.col.cat.skins": {
+    "en": "Skins",
+    "de": "Skins",
+    "es": "Skins",
+    "ko": "스킨"
+  },
+  "profile.col.cat.wards": {
+    "en": "Ward skins",
+    "de": "Ward-Skins",
+    "es": "Aspectos de centinela",
+    "ko": "와드 스킨"
+  },
+  "profile.col.catAria": {
+    "en": "Collection category",
+    "de": "Sammlungskategorie",
+    "es": "Categoría de colección",
+    "ko": "컬렉션 카테고리"
+  },
+  "profile.col.catalogLoading": {
+    "en": "Loading full catalog…",
+    "de": "Gesamtkatalog wird geladen…",
+    "es": "Cargando catálogo completo…",
+    "ko": "전체 카탈로그 불러오는 중…"
+  },
+  "profile.col.champAria": {
+    "en": "Filter by champion",
+    "de": "Nach Champion filtern",
+    "es": "Filtrar por campeón",
+    "ko": "챔피언별 필터"
+  },
+  "profile.col.champLabel": {
+    "en": "Champion",
+    "de": "Champion",
+    "es": "Campeón",
+    "ko": "챔피언"
+  },
+  "profile.col.chromas": {
+    "en": "{n} chromas available",
+    "de": "{n} Chromas verfügbar",
+    "es": "{n} cromas disponibles",
+    "ko": "크로마 {n}개 제공"
+  },
+  "profile.col.close": {
+    "en": "Close",
+    "de": "Schließen",
+    "es": "Cerrar",
+    "ko": "닫기"
+  },
+  "profile.col.groupAria": {
+    "en": "Grouping",
+    "de": "Gruppierung",
+    "es": "Agrupación",
+    "ko": "그룹화"
+  },
+  "profile.col.groupChamp": {
+    "en": "Champion",
+    "de": "Champion",
+    "es": "Campeón",
+    "ko": "챔피언"
+  },
+  "profile.col.groupRarity": {
+    "en": "Rarity",
+    "de": "Seltenheit",
+    "es": "Rareza",
+    "ko": "희귀도"
+  },
+  "profile.col.hits.all": {
+    "en": "{n} skins · {owned} owned",
+    "de": "{n} Skins · {owned} im Besitz",
+    "es": "{n} skins · {owned} en posesión",
+    "ko": "스킨 {n}개 · 보유 {owned}개"
+  },
+  "profile.col.hits.owned": {
+    "en": "{n} of {total}",
+    "de": "{n} von {total}",
+    "es": "{n} de {total}",
+    "ko": "{n}/{total}"
+  },
+  "profile.col.notOwned": {
+    "en": "Not owned",
+    "de": "Nicht im Besitz",
+    "es": "No en posesión",
+    "ko": "미보유"
+  },
+  "profile.col.preview": {
+    "en": "View splash",
+    "de": "Splash ansehen",
+    "es": "Ver ilustración",
+    "ko": "일러스트 보기"
+  },
+  "profile.col.previewAria": {
+    "en": "View splash art of {name}",
+    "de": "Splash-Art von {name} ansehen",
+    "es": "Ver la ilustración de {name}",
+    "ko": "{name} 일러스트 보기"
+  },
+  "profile.col.railAria": {
+    "en": "Collection filters",
+    "de": "Sammlungsfilter",
+    "es": "Filtros de colección",
+    "ko": "컬렉션 필터"
+  },
+  "profile.col.rarityAria": {
+    "en": "Skins by rarity",
+    "de": "Skins nach Seltenheit",
+    "es": "Skins por rareza",
+    "ko": "희귀도별 스킨"
+  },
+  "profile.col.resetSearch": {
+    "en": "Reset search",
+    "de": "Suche zurücksetzen",
+    "es": "Restablecer búsqueda",
+    "ko": "검색 초기화"
+  },
+  "profile.col.search.generic": {
+    "en": "Search collection…",
+    "de": "Sammlung durchsuchen…",
+    "es": "Buscar en la colección…",
+    "ko": "컬렉션 검색…"
+  },
+  "profile.col.search.skins": {
+    "en": "Search skin or champion…",
+    "de": "Skin oder Champion suchen…",
+    "es": "Buscar skin o campeón…",
+    "ko": "스킨 또는 챔피언 검색…"
+  },
+  "profile.col.showAll": {
+    "en": "Show all skins",
+    "de": "Alle Skins anzeigen",
+    "es": "Mostrar todas las skins",
+    "ko": "모든 스킨 표시"
+  },
+  "profile.col.sum.champs": {
+    "en": "Champions",
+    "de": "Champions",
+    "es": "Campeones",
+    "ko": "챔피언"
+  },
+  "profile.col.sum.champsUnit": {
+    "en": "with skins",
+    "de": "mit Skins",
+    "es": "con skins",
+    "ko": "스킨 보유"
+  },
+  "profile.col.sum.emotes": {
+    "en": "Emotes owned",
+    "de": "Emotes im Besitz",
+    "es": "Emotes en posesión",
+    "ko": "보유 감정표현"
+  },
+  "profile.col.sum.icons": {
+    "en": "Icons owned",
+    "de": "Icons im Besitz",
+    "es": "Iconos en posesión",
+    "ko": "보유 아이콘"
+  },
+  "profile.col.sum.shown": {
+    "en": "Shown",
+    "de": "Angezeigt",
+    "es": "Mostrado",
+    "ko": "표시됨"
+  },
+  "profile.col.sum.shownUnit": {
+    "en": "after filter",
+    "de": "nach Filter",
+    "es": "tras filtro",
+    "ko": "필터 적용"
+  },
+  "profile.col.sum.skins": {
+    "en": "Skins owned",
+    "de": "Skins im Besitz",
+    "es": "Skins en posesión",
+    "ko": "보유 스킨"
+  },
+  "profile.col.sum.wards": {
+    "en": "Ward skins owned",
+    "de": "Ward-Skins im Besitz",
+    "es": "Centinelas en posesión",
+    "ko": "보유 와드 스킨"
+  },
+  "profile.col.unit.emotes": {
+    "en": "emotes",
+    "de": "Emotes",
+    "es": "emotes",
+    "ko": "감정표현"
+  },
+  "profile.col.unit.emotes.one": {
+    "en": "emote",
+    "de": "Emote",
+    "es": "emote",
+    "ko": "감정표현"
+  },
+  "profile.col.unit.icons": {
+    "en": "icons",
+    "de": "Icons",
+    "es": "iconos",
+    "ko": "아이콘"
+  },
+  "profile.col.unit.icons.one": {
+    "en": "icon",
+    "de": "Icon",
+    "es": "icono",
+    "ko": "아이콘"
+  },
+  "profile.col.unit.skins": {
+    "en": "skins",
+    "de": "Skins",
+    "es": "skins",
+    "ko": "스킨"
+  },
+  "profile.col.unit.skins.one": {
+    "en": "skin",
+    "de": "Skin",
+    "es": "skin",
+    "ko": "스킨"
+  },
+  "profile.col.unit.wards": {
+    "en": "ward skins",
+    "de": "Ward-Skins",
+    "es": "centinelas",
+    "ko": "와드 스킨"
+  },
+  "profile.col.unit.wards.one": {
+    "en": "ward skin",
+    "de": "Ward-Skin",
+    "es": "centinela",
+    "ko": "와드 스킨"
+  },
+  "profile.col.zoomAria": {
+    "en": "Splash preview",
+    "de": "Splash-Vorschau",
+    "es": "Vista previa de ilustración",
+    "ko": "일러스트 미리보기"
+  },
+  "profile.collection.emotes": {
+    "en": "Emotes",
+    "de": "Emotes",
+    "es": "Emotes",
+    "ko": "감정표현"
+  },
+  "profile.collection.empty": {
+    "en": "Nothing here yet.",
+    "de": "Hier ist noch nichts.",
+    "es": "Aún no hay nada.",
+    "ko": "아직 없습니다."
+  },
+  "profile.collection.icons": {
+    "en": "Icons",
+    "de": "Icons",
+    "es": "Iconos",
+    "ko": "아이콘"
+  },
+  "profile.collection.loading": {
+    "en": "Loading collection…",
+    "de": "Sammlung wird geladen…",
+    "es": "Cargando colección…",
+    "ko": "컬렉션 불러오는 중…"
+  },
+  "profile.collection.rarity.epic": {
+    "en": "Epic",
+    "de": "Episch",
+    "es": "Épico",
+    "ko": "에픽"
+  },
+  "profile.collection.rarity.legendary": {
+    "en": "Legendary",
+    "de": "Legendär",
+    "es": "Legendario",
+    "ko": "레전더리"
+  },
+  "profile.collection.rarity.mythic": {
+    "en": "Mythic",
+    "de": "Mythisch",
+    "es": "Mítico",
+    "ko": "신화"
+  },
+  "profile.collection.rarity.prestige": {
+    "en": "Prestige",
+    "de": "Prestige",
+    "es": "Prestigio",
+    "ko": "프레스티지"
+  },
+  "profile.collection.rarity.rare": {
+    "en": "Rare",
+    "de": "Selten",
+    "es": "Raro",
+    "ko": "레어"
+  },
+  "profile.collection.rarity.ultimate": {
+    "en": "Ultimate",
+    "de": "Ultimativ",
+    "es": "Definitivo",
+    "ko": "얼티메이트"
+  },
+  "profile.collection.skins": {
+    "en": "Skins",
+    "de": "Skins",
+    "es": "Skins",
+    "ko": "스킨"
+  },
+  "profile.collection.unavailable": {
+    "en": "Collection unavailable.",
+    "de": "Sammlung nicht verfügbar.",
+    "es": "Colección no disponible.",
+    "ko": "컬렉션을 사용할 수 없습니다."
+  },
+  "profile.collection.wards": {
+    "en": "Ward skins",
+    "de": "Ward-Skins",
+    "es": "Aspectos de centinela",
+    "ko": "와드 스킨"
+  },
+  "profile.cs": {
+    "en": "CS",
+    "de": "CS",
+    "es": "CS",
+    "ko": "CS"
+  },
+  "profile.csmin": {
+    "en": "CS/min",
+    "de": "CS/min",
+    "es": "CS/min",
+    "ko": "분당 CS"
+  },
+  "profile.detail.chip": {
+    "en": "Details",
+    "de": "Details",
+    "es": "Detalles",
+    "ko": "상세"
+  },
+  "profile.detail.collapse": {
+    "en": "Hide match details",
+    "de": "Match-Details ausblenden",
+    "es": "Ocultar detalles de la partida",
+    "ko": "경기 상세 숨기기"
+  },
+  "profile.detail.expand": {
+    "en": "Show match details",
+    "de": "Match-Details anzeigen",
+    "es": "Ver detalles de la partida",
+    "ko": "경기 상세 보기"
+  },
+  "profile.detail.expandParticipant": {
+    "en": "Show player rune details",
+    "de": "Runendetails des Spielers anzeigen",
+    "es": "Ver detalles de runas del jugador",
+    "ko": "플레이어 룬 상세 보기"
+  },
+  "profile.detail.failed": {
+    "en": "Could not load details",
+    "de": "Details konnten nicht geladen werden",
+    "es": "No se pudieron cargar los detalles",
+    "ko": "상세 정보를 불러올 수 없습니다"
+  },
+  "profile.detail.loading": {
+    "en": "Loading details…",
+    "de": "Lade Details…",
+    "es": "Cargando detalles…",
+    "ko": "상세 정보 불러오는 중…"
+  },
+  "profile.detail.notAvailable": {
+    "en": "Details not available",
+    "de": "Details nicht verfügbar",
+    "es": "Detalles no disponibles",
+    "ko": "상세 정보 없음"
+  },
+  "profile.detail.openProfile": {
+    "en": "Open profile",
+    "de": "Profil öffnen",
+    "es": "Abrir perfil",
+    "ko": "프로필 열기"
+  },
+  "profile.detail.team": {
+    "en": "Team {n}",
+    "de": "Team {n}",
+    "es": "Equipo {n}",
+    "ko": "팀 {n}"
+  },
+  "profile.dpm": {
+    "en": "DPM",
+    "de": "DPM",
+    "es": "DPM",
+    "ko": "분당 피해"
+  },
+  "profile.favorite.add": {
+    "en": "★ Add favorite",
+    "de": "★ Als Favorit",
+    "es": "★ Añadir favorito",
+    "ko": "★ 즐겨찾기 추가"
+  },
+  "profile.favorite.empty": {
+    "en": "No favorites yet — open a summoner profile and mark it as a favorite.",
+    "de": "Noch keine Favoriten — öffne ein Beschwörerprofil und markiere es als Favorit.",
+    "es": "Aún no hay favoritos: abre un perfil de invocador y márcalo como favorito.",
+    "ko": "아직 즐겨찾기가 없습니다 — 소환사 프로필을 열고 즐겨찾기로 표시하세요."
+  },
+  "profile.favorite.remove": {
+    "en": "★ Remove favorite",
+    "de": "★ Favorit entfernen",
+    "es": "★ Quitar favorito",
+    "ko": "★ 즐겨찾기 해제"
+  },
+  "profile.favorite.title": {
+    "en": "Favorite summoners",
+    "de": "Favorisierte Beschwörer",
+    "es": "Invocadores favoritos",
+    "ko": "즐겨찾는 소환사"
+  },
+  "profile.flex": {
+    "en": "Flex",
+    "de": "Flex",
+    "es": "Flexible",
+    "ko": "자유랭크"
+  },
+  "profile.games": {
+    "en": "{n} games",
+    "de": "{n} Spiele",
+    "es": "{n} partidas",
+    "ko": "{n} 게임"
+  },
+  "profile.gold": {
+    "en": "gold",
+    "de": "Gold",
+    "es": "oro",
+    "ko": "골드"
+  },
+  "profile.gpm": {
+    "en": "GPM",
+    "de": "GPM",
+    "es": "GPM",
+    "ko": "분당 골드"
+  },
+  "profile.kda": {
+    "en": "KDA",
+    "de": "KDA",
+    "es": "KDA",
+    "ko": "KDA"
+  },
+  "profile.level": {
+    "en": "Level {n}",
+    "de": "Level {n}",
+    "es": "Nivel {n}",
+    "ko": "레벨 {n}"
+  },
+  "profile.loadout.aria": {
+    "en": "Runes, summoner spells and items",
+    "de": "Runen, Beschwörerzauber und Items",
+    "es": "Runas, hechizos de invocador y objetos",
+    "ko": "룬, 소환사 주문, 아이템"
+  },
+  "profile.losses": {
+    "en": "L",
+    "de": "N",
+    "es": "D",
+    "ko": "패"
+  },
+  "profile.lp.current": {
+    "en": "Current rank",
+    "de": "Aktueller Rang",
+    "es": "Rango actual",
+    "ko": "현재 랭크"
+  },
+  "profile.lp.empty": {
+    "en": "Current rank is shown as soon as the client is connected. The sparkline grows after the next LP change.",
+    "de": "Der aktuelle Rang erscheint, sobald der Client verbunden ist. Die Sparkline wächst ab der nächsten LP-Änderung.",
+    "es": "El rango actual se muestra en cuanto el cliente está conectado. La gráfica crece tras el siguiente cambio de LP.",
+    "ko": "클라이언트가 연결되면 현재 랭크가 바로 표시됩니다. 스파크라인은 다음 LP 변화부터 늘어납니다."
+  },
+  "profile.lp.viewFull": {
+    "en": "View full history",
+    "de": "Vollen Verlauf anzeigen",
+    "es": "Ver historial completo",
+    "ko": "전체 기록 보기"
+  },
+  "profile.lp.window": {
+    "en": "LP history · {n} games",
+    "de": "LP-Verlauf · {n} Spiele",
+    "es": "Historial de LP · {n} partidas",
+    "ko": "LP 기록 · {n}판"
+  },
+  "profile.mastery": {
+    "en": "Champion mastery",
+    "de": "Champion-Mastery",
+    "es": "Maestría de campeón",
+    "ko": "챔피언 숙련도"
+  },
+  "profile.match.damage": {
+    "en": "Damage",
+    "de": "Schaden",
+    "es": "Daño",
+    "ko": "피해량"
+  },
+  "profile.match.defeat": {
+    "en": "Defeat",
+    "de": "Niederlage",
+    "es": "Derrota",
+    "ko": "패배"
+  },
+  "profile.match.enemyTeam": {
+    "en": "Enemy team",
+    "de": "Gegner-Team",
+    "es": "Equipo enemigo",
+    "ko": "상대 팀"
+  },
+  "profile.match.goldCurve": {
+    "en": "Gold curve",
+    "de": "Gold-Verlauf",
+    "es": "Curva de oro",
+    "ko": "골드 곡선"
+  },
+  "profile.match.goldPoints": {
+    "en": "data points",
+    "de": "Datenpunkte",
+    "es": "puntos de datos",
+    "ko": "데이터 포인트"
+  },
+  "profile.match.noDetail": {
+    "en": "No details available for this match.",
+    "de": "Für diese Partie liegen keine Details vor.",
+    "es": "No hay detalles de esta partida.",
+    "ko": "이 경기의 세부 정보가 없습니다."
+  },
+  "profile.match.placement": {
+    "en": "Place {n}",
+    "de": "Platz {n}",
+    "es": "Puesto {n}",
+    "ko": "{n}위"
+  },
+  "profile.match.runes": {
+    "en": "Runes",
+    "de": "Runen",
+    "es": "Runas",
+    "ko": "룬"
+  },
+  "profile.match.runesMissing": {
+    "en": "Historical rune data unavailable",
+    "de": "Historische Runendaten fehlen",
+    "es": "Runas históricas no disponibles",
+    "ko": "과거 룬 데이터 없음"
+  },
+  "profile.match.skillOrder": {
+    "en": "Skill order",
+    "de": "Skill-Reihenfolge",
+    "es": "Orden de habilidades",
+    "ko": "스킬 순서"
+  },
+  "profile.match.unknownResult": {
+    "en": "Result unknown",
+    "de": "Ergebnis unbekannt",
+    "es": "Resultado desconocido",
+    "ko": "결과 알 수 없음"
+  },
+  "profile.match.unknownTeam": {
+    "en": "Duo unknown",
+    "de": "Duo unbekannt",
+    "es": "Dúo desconocido",
+    "ko": "듀오 알 수 없음"
+  },
+  "profile.match.victory": {
+    "en": "Victory",
+    "de": "Sieg",
+    "es": "Victoria",
+    "ko": "승리"
+  },
+  "profile.match.you": {
+    "en": "You",
+    "de": "Du",
+    "es": "Tú",
+    "ko": "나"
+  },
+  "profile.match.yourTeam": {
+    "en": "Your team",
+    "de": "Dein Team",
+    "es": "Tu equipo",
+    "ko": "내 팀"
+  },
+  "profile.matches": {
+    "en": "Recent matches",
+    "de": "Letzte Spiele",
+    "es": "Partidas recientes",
+    "ko": "최근 경기"
+  },
+  "profile.mates.aria": {
+    "en": "Frequent teammates and shared win rate",
+    "de": "Häufige Mitspieler und gemeinsame Siegrate",
+    "es": "Compañeros frecuentes y tasa de victorias conjunta",
+    "ko": "자주 함께한 팀원과 공동 승률"
+  },
+  "profile.mates.empty": {
+    "en": "No frequent teammates in the window.",
+    "de": "Keine häufigen Mitspieler im Fenster.",
+    "es": "No hay compañeros frecuentes en la ventana.",
+    "ko": "기간 내 자주 함께한 팀원이 없습니다."
+  },
+  "profile.mates.games": {
+    "en": "{n} games together",
+    "de": "{n} gemeinsame Spiele",
+    "es": "{n} partidas juntos",
+    "ko": "함께한 게임 {n}판"
+  },
+  "profile.most.empty": {
+    "en": "No games in this queue yet.",
+    "de": "Noch keine Spiele in dieser Warteschlange.",
+    "es": "Aún no hay partidas en esta cola.",
+    "ko": "이 큐에는 아직 게임이 없습니다."
+  },
+  "profile.most.tabsAria": {
+    "en": "Queue for most played champions",
+    "de": "Warteschlange für meistgespielte Champions",
+    "es": "Cola para campeones más jugados",
+    "ko": "가장 많이 플레이한 챔피언의 큐"
+  },
+  "profile.most.title": {
+    "en": "Most played champions",
+    "de": "Meistgespielte Champions",
+    "es": "Campeones más jugados",
+    "ko": "가장 많이 플레이한 챔피언"
+  },
+  "profile.openTrends": {
+    "en": "Open champion & trends",
+    "de": "Champion & Trends öffnen",
+    "es": "Abrir campeón y tendencias",
+    "ko": "챔피언 & 트렌드 열기"
+  },
+  "profile.perf.axes": {
+    "en": "Left: KDA ratio · Right: champion damage · gaps: missing data",
+    "de": "Links: KDA-Verhältnis · Rechts: Championschaden · Lücken: fehlende Daten",
+    "es": "Izquierda: KDA · Derecha: daño a campeones · huecos: datos ausentes",
+    "ko": "왼쪽: KDA · 오른쪽: 챔피언 피해량 · 공백: 데이터 없음"
+  },
+  "profile.perf.damage": {
+    "en": "Damage",
+    "de": "Schaden",
+    "es": "Daño",
+    "ko": "피해량"
+  },
+  "profile.perf.kda": {
+    "en": "KDA",
+    "de": "KDA",
+    "es": "KDA",
+    "ko": "KDA"
+  },
+  "profile.perf.kdaRaw": {
+    "en": "KDA ratio",
+    "de": "KDA-Verhältnis",
+    "es": "Proporción KDA",
+    "ko": "KDA 비율"
+  },
+  "profile.perf.title": {
+    "en": "Performance (last 50 games)",
+    "de": "Performance (letzte 50 Spiele)",
+    "es": "Rendimiento (últimas 50 partidas)",
+    "ko": "퍼포먼스 (최근 50게임)"
+  },
+  "profile.pool.empty": {
+    "en": "No local games recorded yet — play a few games with the app running.",
+    "de": "Noch keine lokalen Spiele erfasst — ein paar Spiele mit laufender App spielen.",
+    "es": "Aún no hay partidas locales — juega algunas con la app abierta.",
+    "ko": "아직 기록된 로컬 경기가 없습니다 — 앱을 켠 채로 몇 판 플레이하세요."
+  },
+  "profile.pool.expand": {
+    "en": "Show champion details",
+    "de": "Champion-Details anzeigen",
+    "es": "Ver detalles del campeón",
+    "ko": "챔피언 세부 정보 보기"
+  },
+  "profile.pool.matches": {
+    "en": "Recent games on {champ}",
+    "de": "Letzte Partien mit {champ}",
+    "es": "Partidas recientes con {champ}",
+    "ko": "{champ} 최근 게임"
+  },
+  "profile.pool.noMatches": {
+    "en": "No recent games on this champion in the loaded history.",
+    "de": "Keine aktuellen Partien auf diesem Champion in der geladenen Historie.",
+    "es": "Sin partidas recientes con este campeón en el historial cargado.",
+    "ko": "불러온 기록에 이 챔피언의 최근 경기가 없습니다."
+  },
+  "profile.pool.openBuilds": {
+    "en": "Open builds & recommendations",
+    "de": "Builds & Empfehlungen öffnen",
+    "es": "Abrir builds y recomendaciones",
+    "ko": "빌드·추천 열기"
+  },
+  "profile.pool.stats": {
+    "en": "Averages",
+    "de": "Durchschnitte",
+    "es": "Promedios",
+    "ko": "평균"
+  },
+  "profile.recap": {
+    "en": "Last {n} games",
+    "de": "Letzte {n} Spiele",
+    "es": "Últimas {n} partidas",
+    "ko": "최근 {n} 게임"
+  },
+  "profile.recapSummary": {
+    "en": "Last {n} games: {wr}% win rate, avg KDA {kda}. Most played: {champ} ({games} games, {cwr}%).",
+    "de": "Letzte {n} Spiele: {wr}% Winrate, Ø-KDA {kda}. Meistgespielt: {champ} ({games} Spiele, {cwr}%).",
+    "es": "Últimas {n} partidas: {wr}% de victorias, KDA medio {kda}. Más jugado: {champ} ({games} partidas, {cwr}%).",
+    "ko": "최근 {n}게임: 승률 {wr}%, 평균 KDA {kda}. 최다 플레이: {champ} ({games}게임, {cwr}%)."
+  },
+  "profile.recapSummaryNoChamp": {
+    "en": "Last {n} games: {wr}% win rate, avg KDA {kda}.",
+    "de": "Letzte {n} Spiele: {wr}% Winrate, Ø-KDA {kda}.",
+    "es": "Últimas {n} partidas: {wr}% de victorias, KDA medio {kda}.",
+    "ko": "최근 {n}게임: 승률 {wr}%, 평균 KDA {kda}."
+  },
+  "profile.recent.cached": {
+    "en": "Cached {date}",
+    "de": "Gespeichert {date}",
+    "es": "Guardado {date}",
+    "ko": "저장됨 {date}"
+  },
+  "profile.recent.forget": {
+    "en": "Forget account",
+    "de": "Account vergessen",
+    "es": "Olvidar cuenta",
+    "ko": "계정 삭제"
+  },
+  "profile.recent.forgetNamed": {
+    "en": "Forget account: {name}",
+    "de": "Account vergessen: {name}",
+    "es": "Olvidar cuenta: {name}",
+    "ko": "계정 삭제: {name}"
+  },
+  "profile.recent.noSnapshot": {
+    "en": "No offline snapshot yet",
+    "de": "Noch kein Offline-Snapshot",
+    "es": "Aún no hay instantánea sin conexión",
+    "ko": "오프라인 스냅샷 없음"
+  },
+  "profile.recent.open": {
+    "en": "Open profile: {name}",
+    "de": "Profil öffnen: {name}",
+    "es": "Abrir perfil: {name}",
+    "ko": "프로필 열기: {name}"
+  },
+  "profile.recent.title": {
+    "en": "Recent accounts",
+    "de": "Kürzlich verwendete Accounts",
+    "es": "Cuentas recientes",
+    "ko": "최근 계정"
+  },
+  "profile.search.back": {
+    "en": "Back to my profile",
+    "de": "Zurück zu meinem Profil",
+    "es": "Volver a mi perfil",
+    "ko": "내 프로필로 돌아가기"
+  },
+  "profile.search.go": {
+    "en": "Search",
+    "de": "Suchen",
+    "es": "Buscar",
+    "ko": "검색"
+  },
+  "profile.search.loading": {
+    "en": "Searching…",
+    "de": "Suche läuft…",
+    "es": "Buscando…",
+    "ko": "검색 중…"
+  },
+  "profile.search.notAvailable": {
+    "en": "Profile not available",
+    "de": "Profil nicht verfügbar",
+    "es": "Perfil no disponible",
+    "ko": "프로필을 사용할 수 없습니다"
+  },
+  "profile.search.notFound": {
+    "en": "Summoner not found",
+    "de": "Beschwörer nicht gefunden",
+    "es": "Invocador no encontrado",
+    "ko": "소환사를 찾을 수 없습니다"
+  },
+  "profile.search.placeholder": {
+    "en": "Search summoner (Name#TAG)…",
+    "de": "Beschwörer suchen (Name#TAG)…",
+    "es": "Buscar invocador (Nombre#TAG)…",
+    "ko": "소환사 검색 (이름#태그)…"
+  },
+  "profile.search.toggleTitle": {
+    "en": "Search for another summoner",
+    "de": "Nach anderem Beschwörer suchen",
+    "es": "Buscar otro invocador",
+    "ko": "다른 소환사 검색"
+  },
+  "profile.season.title": {
+    "en": "Seasons",
+    "de": "Saisons",
+    "es": "Temporadas",
+    "ko": "시즌"
+  },
+  "profile.showLess": {
+    "en": "Show less",
+    "de": "Weniger anzeigen",
+    "es": "Mostrar menos",
+    "ko": "간략히"
+  },
+  "profile.showMore": {
+    "en": "Show more",
+    "de": "Mehr anzeigen",
+    "es": "Mostrar más",
+    "ko": "더 보기"
+  },
+  "profile.side.champPerf": {
+    "en": "Champion performance",
+    "de": "Champion-Performance",
+    "es": "Rendimiento por campeón",
+    "ko": "챔피언 성적"
+  },
+  "profile.side.lpTitle": {
+    "en": "LP history",
+    "de": "LP-Verlauf",
+    "es": "Historial de LP",
+    "ko": "LP 기록"
+  },
+  "profile.side.playedWith": {
+    "en": "Recently played with",
+    "de": "Zuletzt zusammen gespielt",
+    "es": "Jugado recientemente con",
+    "ko": "최근 함께한 플레이어"
+  },
+  "profile.side.queues": {
+    "en": "Queues",
+    "de": "Warteschlangen",
+    "es": "Colas",
+    "ko": "큐"
+  },
+  "profile.side.recentN": {
+    "en": "Recent {n}",
+    "de": "Letzte {n}",
+    "es": "Últimas {n}",
+    "ko": "최근 {n}"
+  },
+  "profile.side.statsLoading": {
+    "en": "Crunching your local match history…",
+    "de": "Lokale Match-Historie wird ausgewertet…",
+    "es": "Analizando tu historial local…",
+    "ko": "로컬 경기 기록 분석 중…"
+  },
+  "profile.side.statsTitle": {
+    "en": "Player stats",
+    "de": "Spieler-Statistiken",
+    "es": "Estadísticas del jugador",
+    "ko": "플레이어 통계"
+  },
+  "profile.skill.sub": {
+    "en": "Max priority · R at {levels}",
+    "de": "Max-Priorität · R auf {levels}",
+    "es": "Prioridad máx. · R en {levels}",
+    "ko": "최대 우선순위 · R {levels}"
+  },
+  "profile.solo": {
+    "en": "Solo/Duo",
+    "de": "Solo/Duo",
+    "es": "Solo/Dúo",
+    "ko": "솔로랭크"
+  },
+  "profile.state.loading": {
+    "en": "Syncing profile…",
+    "de": "Profil wird synchronisiert…",
+    "es": "Sincronizando perfil…",
+    "ko": "프로필 동기화 중…"
+  },
+  "profile.state.loadingBody": {
+    "en": "Updating match history and rank data.",
+    "de": "Matchverlauf und Rangdaten werden aktualisiert.",
+    "es": "Actualizando historial y datos de rango.",
+    "ko": "매치 기록과 랭크 데이터를 업데이트하는 중입니다."
+  },
+  "profile.stats.sample": {
+    "en": "{n}/{total} matches with data",
+    "de": "{n}/{total} Spiele mit Daten",
+    "es": "{n}/{total} partidas con datos",
+    "ko": "{total}경기 중 {n}경기 데이터"
+  },
+  "profile.tabs.collection": {
+    "en": "Collection",
+    "de": "Sammlung",
+    "es": "Colección",
+    "ko": "컬렉션"
+  },
+  "profile.tabs.label": {
+    "en": "Profile sections",
+    "de": "Profilbereiche",
+    "es": "Secciones del perfil",
+    "ko": "프로필 섹션"
+  },
+  "profile.tabs.lp": {
+    "en": "LP History",
+    "de": "LP-Verlauf",
+    "es": "Historial de LP",
+    "ko": "LP 기록"
+  },
+  "profile.tabs.overview": {
+    "en": "Overview",
+    "de": "Übersicht",
+    "es": "Resumen",
+    "ko": "개요"
+  },
+  "profile.tabs.pool": {
+    "en": "Champion Pool",
+    "de": "Champion-Pool",
+    "es": "Pool de campeones",
+    "ko": "챔피언 풀"
+  },
+  "profile.tier.BRONZE": {
+    "en": "Bronze",
+    "de": "Bronze",
+    "es": "Bronce",
+    "ko": "브론즈"
+  },
+  "profile.tier.CHALLENGER": {
+    "en": "Challenger",
+    "de": "Herausforderer",
+    "es": "Retador",
+    "ko": "챌린저"
+  },
+  "profile.tier.DIAMOND": {
+    "en": "Diamond",
+    "de": "Diamant",
+    "es": "Diamante",
+    "ko": "다이아몬드"
+  },
+  "profile.tier.EMERALD": {
+    "en": "Emerald",
+    "de": "Smaragd",
+    "es": "Esmeralda",
+    "ko": "에메랄드"
+  },
+  "profile.tier.GOLD": {
+    "en": "Gold",
+    "de": "Gold",
+    "es": "Oro",
+    "ko": "골드"
+  },
+  "profile.tier.GRANDMASTER": {
+    "en": "Grandmaster",
+    "de": "Großmeister",
+    "es": "Gran maestro",
+    "ko": "그랜드마스터"
+  },
+  "profile.tier.IRON": {
+    "en": "Iron",
+    "de": "Eisen",
+    "es": "Hierro",
+    "ko": "아이언"
+  },
+  "profile.tier.MASTER": {
+    "en": "Master",
+    "de": "Meister",
+    "es": "Maestro",
+    "ko": "마스터"
+  },
+  "profile.tier.PLATINUM": {
+    "en": "Platinum",
+    "de": "Platin",
+    "es": "Platino",
+    "ko": "플래티넘"
+  },
+  "profile.tier.SILVER": {
+    "en": "Silver",
+    "de": "Silber",
+    "es": "Plata",
+    "ko": "실버"
+  },
+  "profile.unranked": {
+    "en": "Unranked",
+    "de": "Unplatziert",
+    "es": "Sin clasificar",
+    "ko": "언랭크"
+  },
+  "profile.welcome.body": {
+    "en": "Start the League client once to record your profile — it stays available here afterwards, even offline. Or search a summoner below.",
+    "de": "Starte den League-Client einmal, damit dein Profil gespeichert wird — danach bleibt es hier auch offline verfügbar. Oder suche unten einen Beschwörer.",
+    "es": "Inicia el cliente de League una vez para registrar tu perfil; después seguirá disponible aquí, incluso sin conexión. O busca un invocador abajo.",
+    "ko": "리그 클라이언트를 한 번 실행하면 프로필이 저장되고 이후 오프라인에서도 여기에서 볼 수 있습니다. 또는 아래에서 소환사를 검색하세요."
+  },
+  "profile.welcome.title": {
+    "en": "No profile yet",
+    "de": "Noch kein Profil",
+    "es": "Aún no hay perfil",
+    "ko": "아직 프로필이 없습니다"
+  },
+  "profile.window.cachedClient": {
+    "en": "Cached client · {n} matches",
+    "de": "Client-Cache · {n} Spiele",
+    "es": "Cliente en caché · {n} partidas",
+    "ko": "클라이언트 캐시 · {n}경기"
+  },
+  "profile.window.client": {
+    "en": "Client · {n} matches",
+    "de": "Client · {n} Spiele",
+    "es": "Cliente · {n} partidas",
+    "ko": "클라이언트 · {n}경기"
+  },
+  "profile.window.local": {
+    "en": "Local · last {n} matches",
+    "de": "Lokal · letzte {n} Spiele",
+    "es": "Local · últimas {n} partidas",
+    "ko": "로컬 · 최근 {n}경기"
+  },
+  "profile.window.pool": {
+    "en": "Entire local history · all eligible queues · Arena/Mayhem excluded",
+    "de": "Gesamte lokale Historie · alle geeigneten Queues · ohne Arena/Mayhem",
+    "es": "Historial local completo · colas compatibles · sin Arena/Mayhem",
+    "ko": "전체 로컬 기록 · 해당 대기열 합산 · 아레나/메이헴 제외"
+  },
+  "profile.winrate": {
+    "en": "WR",
+    "de": "WR",
+    "es": "WR",
+    "ko": "승률"
+  },
+  "profile.wins": {
+    "en": "W",
+    "de": "S",
+    "es": "V",
+    "ko": "승"
+  },
+  "qp.fav": {
+    "en": "Add to favorites",
+    "de": "Zu Favoriten hinzufügen",
+    "es": "Añadir a favoritos",
+    "ko": "즐겨찾기에 추가"
+  },
+  "qp.hideAll": {
+    "en": "Show fewer",
+    "de": "Weniger anzeigen",
+    "es": "Mostrar menos",
+    "ko": "간략히 보기"
+  },
+  "qp.showAll": {
+    "en": "All champions",
+    "de": "Alle Champions",
+    "es": "Todos los campeones",
+    "ko": "모든 챔피언"
+  },
+  "qp.title": {
+    "en": "Quick pick",
+    "de": "Schnellauswahl",
+    "es": "Selección rápida",
+    "ko": "빠른 선택"
+  },
+  "qp.unfav": {
+    "en": "Remove from favorites",
+    "de": "Aus Favoriten entfernen",
+    "es": "Quitar de favoritos",
+    "ko": "즐겨찾기에서 제거"
+  },
+  "queue.aram": {
+    "en": "ARAM",
+    "de": "ARAM",
+    "es": "ARAM",
+    "ko": "칼바람 나락"
+  },
+  "queue.arena": {
+    "en": "Arena",
+    "de": "Arena",
+    "es": "Arena",
+    "ko": "아레나"
+  },
+  "queue.flex": {
+    "en": "Ranked Flex",
+    "de": "Flex",
+    "es": "Flexible",
+    "ko": "자유랭크"
+  },
+  "queue.mayhem": {
+    "en": "ARAM: Mayhem",
+    "de": "ARAM: Mayhem",
+    "es": "ARAM: Mayhem",
+    "ko": "무작위 총력전: 아수라장"
+  },
+  "queue.normal": {
+    "en": "Normal",
+    "de": "Normal",
+    "es": "Normal",
+    "ko": "일반"
+  },
+  "queue.rift": {
+    "en": "Summoner’s Rift",
+    "de": "Kluft der Beschwörer",
+    "es": "Grieta del Invocador",
+    "ko": "소환사의 협곡"
+  },
+  "queue.solo": {
+    "en": "Ranked Solo/Duo",
+    "de": "Solo/Duo",
+    "es": "Solo/Dúo",
+    "ko": "솔로랭크"
+  },
+  "queue.unknown": {
+    "en": "Match",
+    "de": "Spiel",
+    "es": "Partida",
+    "ko": "경기"
+  },
+  "queue.urf": {
+    "en": "URF",
+    "de": "URF",
+    "es": "URF",
+    "ko": "우르프"
+  },
+  "rec.actions.overlay": {
+    "en": "Overlay settings",
+    "de": "Overlay-Einstellungen",
+    "es": "Ajustes de overlay",
+    "ko": "오버레이 설정"
+  },
+  "rec.actions.useLive": {
+    "en": "Use in Live",
+    "de": "Im Live-Tab nutzen",
+    "es": "Usar en Live",
+    "ko": "라이브에서 사용"
+  },
+  "rec.adopt": {
+    "en": "★ Save as build",
+    "de": "★ Als Build speichern",
+    "es": "★ Guardar como build",
+    "ko": "★ 빌드로 저장"
+  },
+  "rec.current": {
+    "en": "Current source patch",
+    "de": "Aktueller Quellpatch",
+    "es": "Versión de origen actual",
+    "ko": "현재 원본 패치"
+  },
+  "rec.data": {
+    "en": "Data",
+    "de": "Daten",
+    "es": "Datos",
+    "ko": "데이터"
+  },
+  "rec.empty": {
+    "en": "Search a champion above or pick one in champ select — recommendations load automatically.",
+    "de": "Champion oben suchen oder im Champ Select picken — Empfehlungen laden automatisch.",
+    "es": "Busca un campeón arriba o elígelo en la selección — las recomendaciones se cargan solas.",
+    "ko": "위에서 챔피언을 검색하거나 챔피언 선택 화면에서 골라보세요 — 추천이 자동으로 로드됩니다."
+  },
+  "rec.emptyTitle": {
+    "en": "Choose a champion",
+    "de": "Wähle einen Champion",
+    "es": "Elige un campeón",
+    "ko": "챔피언 선택"
+  },
+  "rec.enemies": {
+    "en": "Your enemies",
+    "de": "Deine Gegner",
+    "es": "Tus enemigos",
+    "ko": "당신의 상대"
+  },
+  "rec.failed": {
+    "en": "Recommendations failed",
+    "de": "Empfehlungen fehlgeschlagen",
+    "es": "Fallaron las recomendaciones",
+    "ko": "추천 실패"
+  },
+  "rec.freshnessUnknown": {
+    "en": "Freshness not confirmed",
+    "de": "Aktualität nicht bestätigt",
+    "es": "Actualidad sin confirmar",
+    "ko": "최신 여부 미확인"
+  },
+  "rec.itemTierGroup": {
+    "en": "Tier {tier}",
+    "de": "Tier {tier}",
+    "es": "Nivel {tier}",
+    "ko": "{tier} 티어"
+  },
+  "rec.itemTiers": {
+    "en": "Published item tiers",
+    "de": "Veröffentlichte Item-Tiers",
+    "es": "Niveles de objetos publicados",
+    "ko": "게시된 아이템 티어"
+  },
+  "rec.itemTiersHint": {
+    "en": "Provider rating, not purchase frequency or a build order",
+    "de": "Quellenbewertung, keine Kaufhäufigkeit oder Build-Reihenfolge",
+    "es": "Valoración de la fuente, no frecuencia ni orden de compra",
+    "ko": "원본 평가이며 구매 빈도나 빌드 순서가 아닙니다"
+  },
+  "rec.liveUnavailable": {
+    "en": "No compatible live recommendation",
+    "de": "Keine passende Live-Empfehlung",
+    "es": "Sin recomendación compatible en vivo",
+    "ko": "호환 실시간 추천 없음"
+  },
+  "rec.loading": {
+    "en": "Loading recommendations…",
+    "de": "Lade Empfehlungen…",
+    "es": "Cargando recomendaciones…",
+    "ko": "추천 불러오는 중…"
+  },
+  "rec.matchups": {
+    "en": "Matchups",
+    "de": "Matchups",
+    "es": "Enfrentamientos",
+    "ko": "상대 전적"
+  },
+  "rec.metaPatch": {
+    "en": "Patch {patch}",
+    "de": "Patch {patch}",
+    "es": "Parche {patch}",
+    "ko": "패치 {patch}"
+  },
+  "rec.metaStale": {
+    "en": "Offline Cache",
+    "de": "Offline-Cache",
+    "es": "Caché sin conexión",
+    "ko": "오프라인 캐시"
+  },
+  "rec.noCompatibleSource": {
+    "en": "No compatible recommendations from the available sources",
+    "de": "Keine passenden Empfehlungen aus den verfügbaren Quellen",
+    "es": "No hay recomendaciones compatibles de las fuentes disponibles",
+    "ko": "사용 가능한 출처에 호환되는 추천이 없습니다"
+  },
+  "rec.patchOutdated": {
+    "en": "Source patch is older",
+    "de": "Quellpatch ist älter",
+    "es": "La versión de origen es anterior",
+    "ko": "원본 패치가 이전 버전입니다"
+  },
+  "rec.patchUnknown": {
+    "en": "Source patch unknown",
+    "de": "Quellpatch unbekannt",
+    "es": "Versión de origen desconocida",
+    "ko": "원본 패치 알 수 없음"
+  },
+  "rec.probuilds": {
+    "en": "Pro builds",
+    "de": "ProBuilds",
+    "es": "Builds pro",
+    "ko": "프로 빌드"
+  },
+  "rec.probuildsCollapse": {
+    "en": "Show less",
+    "de": "Weniger anzeigen",
+    "es": "Mostrar menos",
+    "ko": "간략히"
+  },
+  "rec.probuildsExpand": {
+    "en": "Show more",
+    "de": "Mehr anzeigen",
+    "es": "Mostrar más",
+    "ko": "더 보기"
+  },
+  "rec.probuildsLoading": {
+    "en": "Loading pro matches…",
+    "de": "Lade Profi-Matches…",
+    "es": "Cargando partidas profesionales…",
+    "ko": "프로 매치 불러오는 중…"
+  },
+  "rec.recommendation": {
+    "en": "Recommendation",
+    "de": "Empfehlung",
+    "es": "Recomendación",
+    "ko": "추천"
+  },
+  "rec.runes": {
+    "en": "Runes",
+    "de": "Runen",
+    "es": "Runas",
+    "ko": "룬"
+  },
+  "rec.sectionUnavailable": {
+    "en": "This source does not offer compatible data for this section.",
+    "de": "Die Quelle bietet für diesen Bereich keine passenden Daten.",
+    "es": "La fuente no ofrece datos compatibles para esta sección.",
+    "ko": "이 항목에 호환되는 원본 데이터가 없습니다."
+  },
+  "rec.skillGridAria": {
+    "en": "Skill order, levels 1 to 18",
+    "de": "Skill-Reihenfolge Level 1 bis 18",
+    "es": "Orden de habilidades, niveles 1 a 18",
+    "ko": "스킬 순서, 1~18레벨"
+  },
+  "rec.skillPrioAria": {
+    "en": "Max priority",
+    "de": "Max-Priorität",
+    "es": "Prioridad de mejora",
+    "ko": "우선 마스터"
+  },
+  "rec.skillPriority": {
+    "en": "Priority: {skills}",
+    "de": "Priorität: {skills}",
+    "es": "Prioridad: {skills}",
+    "ko": "우선순위: {skills}"
+  },
+  "rec.skills": {
+    "en": "Skill order",
+    "de": "Skill-Reihenfolge",
+    "es": "Orden de habilidades",
+    "ko": "스킬 순서"
+  },
+  "rec.sources": {
+    "en": "Data status",
+    "de": "Datenstatus",
+    "es": "Estado de datos",
+    "ko": "데이터 상태"
+  },
+  "rec.spells": {
+    "en": "Summoner spells",
+    "de": "Beschwörerzauber",
+    "es": "Hechizos de invocador",
+    "ko": "소환사 주문"
+  },
+  "rec.variants": {
+    "en": "Build variants",
+    "de": "Build-Varianten",
+    "es": "Variantes de build",
+    "ko": "빌드 변형"
+  },
+  "relic.assumption": {
+    "en": "Timing assumes 90 s plus a 2.5 s beam delay from the LoL Wiki; the delay is not measured in the image.",
+    "de": "Die Zeitrechnung nimmt 90 s plus 2,5 s Beam-Verzögerung aus dem LoL-Wiki an; die Verzögerung wird nicht im Bild gemessen.",
+    "es": "El cálculo supone 90 s más 2,5 s de retraso del haz según LoL Wiki; el retraso no se mide en la imagen.",
+    "ko": "LoL 위키의 90초와 광선 지연 2.5초를 가정하며, 이미지에서 지연을 측정하지 않습니다."
+  },
+  "relic.calibrate": {
+    "en": "Open minimap calibration",
+    "de": "Minimap-Kalibrierung öffnen",
+    "es": "Abrir calibración del minimapa",
+    "ko": "미니맵 보정 열기"
+  },
+  "relic.enable": {
+    "en": "Enable relic tracker (screen capture)",
+    "de": "Relikt-Tracker aktivieren (Bildschirmaufnahme)",
+    "es": "Activar rastreador de reliquias (captura de pantalla)",
+    "ko": "유물 추적기 켜기 (화면 캡처)"
+  },
+  "relic.enableHint": {
+    "en": "Opt-in, off by default. Reads only visible minimap pixels; no game memory or inputs. Nothing captured while off.",
+    "de": "Opt-in, standardmäßig aus. Liest nur sichtbare Minimap-Pixel; kein Spielspeicher und keine Eingaben. Solange aus, wird nichts aufgenommen.",
+    "es": "Opcional, desactivado por defecto. Solo lee píxeles visibles del minimapa; sin memoria del juego ni entradas. No captura nada mientras está desactivado.",
+    "ko": "선택 사항이며 기본값은 꺼짐입니다. 보이는 미니맵 픽셀만 읽으며 게임 메모리나 입력을 사용하지 않습니다. 꺼져 있으면 캡처하지 않습니다."
+  },
+  "relic.holdHint": {
+    "en": "Uses the Timers hold key. No separate relic hold setting.",
+    "de": "Verwendet die Haltetaste der Timer. Keine separate Relikt-Halteeinstellung.",
+    "es": "Usa la tecla de los temporizadores. No hay una tecla aparte para las reliquias.",
+    "ko": "타이머의 표시 키를 사용합니다. 유물 전용 키 설정은 없습니다."
+  },
+  "relic.reason.calibrationRead": {
+    "en": "Minimap calibration could not be read.",
+    "de": "Minimap-Kalibrierung konnte nicht gelesen werden.",
+    "es": "No se pudo leer la calibración del minimapa.",
+    "ko": "미니맵 보정을 읽지 못했습니다."
+  },
+  "relic.reason.capture": {
+    "en": "Screen capture is unavailable.",
+    "de": "Bildschirmaufnahme ist nicht verfügbar.",
+    "es": "La captura de pantalla no está disponible.",
+    "ko": "화면 캡처를 사용할 수 없습니다."
+  },
+  "relic.reason.clock": {
+    "en": "A valid advancing game clock is unavailable.",
+    "de": "Keine gültige fortschreitende Spieluhr verfügbar.",
+    "es": "No hay un reloj de partida válido que avance.",
+    "ko": "유효하게 진행되는 게임 시간을 사용할 수 없습니다."
+  },
+  "relic.reason.context": {
+    "en": "This map or match context is not supported.",
+    "de": "Diese Karte oder dieser Partiekontext wird nicht unterstützt.",
+    "es": "Este mapa o contexto de partida no es compatible.",
+    "ko": "이 맵 또는 게임 환경은 지원되지 않습니다."
+  },
+  "relic.reason.foreground": {
+    "en": "Game window is not visible in the foreground.",
+    "de": "Spielfenster ist nicht sichtbar im Vordergrund.",
+    "es": "La ventana del juego no está visible en primer plano.",
+    "ko": "게임 창이 전경에 보이지 않습니다."
+  },
+  "relic.reason.geometry": {
+    "en": "Save a valid minimap frame and relic points for this HUD layout.",
+    "de": "Speichere für dieses HUD-Layout einen gültigen Minimap-Rahmen und Reliktpunkte.",
+    "es": "Guarda un marco del minimapa y puntos de reliquias válidos para este diseño del HUD.",
+    "ko": "이 HUD 배치에 유효한 미니맵 프레임과 유물 지점을 저장하세요."
+  },
+  "relic.reason.live": {
+    "en": "Live game data is unavailable.",
+    "de": "Live-Spieldaten sind nicht verfügbar.",
+    "es": "Los datos de la partida en vivo no están disponibles.",
+    "ko": "실시간 게임 데이터를 사용할 수 없습니다."
+  },
+  "relic.reason.master": {
+    "en": "Overlays are off; screen observation is stopped.",
+    "de": "Overlays sind aus; die Bildschirmbeobachtung ist gestoppt.",
+    "es": "Los overlays están desactivados; la observación de pantalla está detenida.",
+    "ko": "오버레이가 꺼져 화면 관측이 중지되었습니다."
+  },
+  "relic.reason.platform": {
+    "en": "Screen observation is unavailable on this platform.",
+    "de": "Bildschirmbeobachtung ist auf dieser Plattform nicht verfügbar.",
+    "es": "La observación de pantalla no está disponible en esta plataforma.",
+    "ko": "이 플랫폼에서는 화면을 관측할 수 없습니다."
+  },
+  "relic.reason.stale": {
+    "en": "Observation expired; waiting for fresh evidence.",
+    "de": "Beobachtung abgelaufen; wartet auf frische Evidenz.",
+    "es": "Observación caducada; esperando datos recientes.",
+    "ko": "관측이 만료되어 새로운 근거를 기다립니다."
+  },
+  "relic.reason.unknown": {
+    "en": "Observation is unavailable; no timer is inferred.",
+    "de": "Beobachtung nicht verfügbar; es wird kein Timer abgeleitet.",
+    "es": "La observación no está disponible; no se deduce ningún temporizador.",
+    "ko": "관측할 수 없어 타이머를 추정하지 않습니다."
+  },
+  "relic.status.needs_calibration": {
+    "en": "Minimap calibration required",
+    "de": "Minimap-Kalibrierung erforderlich",
+    "es": "Se necesita calibrar el minimapa",
+    "ko": "미니맵 보정 필요"
+  },
+  "relic.status.off": {
+    "en": "Off",
+    "de": "Aus",
+    "es": "Desactivado",
+    "ko": "꺼짐"
+  },
+  "relic.status.tracking": {
+    "en": "Observing relic icons; uncertain icons show no timer",
+    "de": "Beobachtet Reliktsymbole; bei Unsicherheit kein Timer",
+    "es": "Observando iconos de reliquias; sin temporizador si hay dudas",
+    "ko": "유물 아이콘 관측 중이며 불확실한 아이콘에는 타이머를 표시하지 않습니다"
+  },
+  "relic.status.unavailable": {
+    "en": "Observation unavailable",
+    "de": "Beobachtung nicht verfügbar",
+    "es": "Observación no disponible",
+    "ko": "관측 불가"
+  },
+  "relic.status.waiting": {
+    "en": "Waiting for a supported match",
+    "de": "Wartet auf eine unterstützte Partie",
+    "es": "Esperando una partida compatible",
+    "ko": "지원되는 게임 대기 중"
+  },
+  "scout.error": {
+    "en": "unavailable",
+    "de": "nicht verfügbar",
+    "es": "no disponible",
+    "ko": "사용 불가"
+  },
+  "scout.level": {
+    "en": "Lv.",
+    "de": "Lv.",
+    "es": "Nv.",
+    "ko": "Lv."
+  },
+  "scout.live": {
+    "en": "Live",
+    "de": "Live",
+    "es": "En vivo",
+    "ko": "라이브"
+  },
+  "scout.loading": {
+    "en": "loading…",
+    "de": "lädt…",
+    "es": "cargando…",
+    "ko": "불러오는 중…"
+  },
+  "scout.noData": {
+    "en": "no data",
+    "de": "keine Daten",
+    "es": "sin datos",
+    "ko": "데이터 없음"
+  },
+  "scout.title": {
+    "en": "Lobby Scout",
+    "de": "Lobby Scout",
+    "es": "Explorador de lobby",
+    "ko": "로비 스카우트"
+  },
+  "scout.topMastery": {
+    "en": "Top mastery",
+    "de": "Top-Mastery",
+    "es": "Mayor maestría",
+    "ko": "최고 숙련도"
+  },
+  "scout.unranked": {
+    "en": "Unranked",
+    "de": "Unranked",
+    "es": "Sin clasificar",
+    "ko": "언랭크"
+  },
+  "settings.about.title": {
+    "en": "About",
+    "de": "Über",
+    "es": "Acerca de",
+    "ko": "정보"
+  },
+  "settings.animations": {
+    "en": "Enable animations (smooth, subtle transitions)",
+    "de": "Animationen aktivieren (sanfte, dezente Übergänge)",
+    "es": "Activar animaciones (transiciones suaves y sutiles)",
+    "ko": "애니메이션 활성화(부드럽고 미묘한 전환)"
+  },
+  "settings.autoscale": {
+    "en": "Layout scales with the window size",
+    "de": "Layout skaliert mit Fenstergröße",
+    "es": "El diseño se escala con el tamaño de la ventana",
+    "ko": "창 크기에 맞춰 레이아웃 확대"
+  },
+  "settings.autoscaleHint": {
+    "en": "Larger windows scale the whole layout proportionally (up to 2×) instead of spreading small elements across empty space. Overlay and loadscreen are not affected.",
+    "de": "Größere Fenster skalieren das gesamte Layout proportional mit (bis 2×), statt kleine Elemente in viel Leerfläche zu verteilen. Overlay und Loadscreen bleiben unverändert.",
+    "es": "Las ventanas grandes escalan todo el diseño proporcionalmente (hasta 2×) en lugar de repartir elementos pequeños en espacio vacío. El overlay y la pantalla de carga no cambian.",
+    "ko": "큰 창에서는 작은 요소를 빈 공간에 흩어 놓는 대신 레이아웃 전체를 비례해서(최대 2배) 확대합니다. 오버레이와 로딩 화면은 영향을 받지 않습니다."
+  },
+  "settings.backup.export": {
+    "en": "Export settings",
+    "de": "Einstellungen exportieren",
+    "es": "Exportar ajustes",
+    "ko": "설정 내보내기"
+  },
+  "settings.backup.exported": {
+    "en": "✓ Settings exported",
+    "de": "✓ Einstellungen exportiert",
+    "es": "✓ Ajustes exportados",
+    "ko": "✓ 설정을 내보냈습니다"
+  },
+  "settings.backup.failed": {
+    "en": "Backup failed",
+    "de": "Backup fehlgeschlagen",
+    "es": "Copia fallida",
+    "ko": "백업 실패"
+  },
+  "settings.backup.hint": {
+    "en": "Export your builds, display preferences and overlay layout as a shareable JSON file, or restore them on another machine. API keys stay on this PC.",
+    "de": "Builds, Anzeige-Einstellungen und Overlay-Layout als teilbare JSON-Datei exportieren oder auf einem anderen Rechner wiederherstellen. API-Schlüssel bleiben auf diesem PC.",
+    "es": "Exporta builds, preferencias de visualización y la distribución del overlay a un archivo JSON, o restáuralos en otro equipo. Las claves API permanecen en este PC.",
+    "ko": "빌드, 표시 설정 및 오버레이 배치를 JSON 파일로 내보내거나 다른 PC에서 복원하세요. API 키는 이 PC에만 남습니다."
+  },
+  "settings.backup.import": {
+    "en": "Import settings…",
+    "de": "Einstellungen importieren…",
+    "es": "Importar ajustes…",
+    "ko": "설정 가져오기…"
+  },
+  "settings.backup.imported": {
+    "en": "✓ {n} settings imported — restart the app to apply them",
+    "de": "✓ {n} Einstellungen importiert — zum Anwenden App neu starten",
+    "es": "✓ {n} ajustes importados — reinicia la aplicación para aplicarlos",
+    "ko": "✓ 설정 {n}개 가져옴 — 적용하려면 앱을 다시 시작하세요"
+  },
+  "settings.backup.replacePrompt": {
+    "en": "Replace ALL current settings with the file? Cancel = merge (only keys from the file are overwritten).",
+    "de": "ALLE aktuellen Einstellungen durch die Datei ersetzen? Abbrechen = zusammenführen (nur Keys aus der Datei werden überschrieben).",
+    "es": "¿Reemplazar TODOS los ajustes actuales por el archivo? Cancelar = fusionar (solo se sobrescriben las claves del archivo).",
+    "ko": "현재 설정을 파일로 모두 교체할까요? 취소 = 병합(파일에 있는 키만 덮어씀)."
+  },
+  "settings.backup.title": {
+    "en": "Settings backup",
+    "de": "Einstellungs-Backup",
+    "es": "Copia de ajustes",
+    "ko": "설정 백업"
+  },
+  "settings.elem.matchups": {
+    "en": "Matchups",
+    "de": "Matchups",
+    "es": "Enfrentamientos",
+    "ko": "상대"
+  },
+  "settings.elem.probuilds": {
+    "en": "Pro builds",
+    "de": "ProBuilds",
+    "es": "Builds pro",
+    "ko": "프로 빌드"
+  },
+  "settings.elem.runes": {
+    "en": "Runes",
+    "de": "Runen",
+    "es": "Runas",
+    "ko": "룬"
+  },
+  "settings.elem.skills": {
+    "en": "Skill order",
+    "de": "Skill-Reihenfolge",
+    "es": "Habilidades",
+    "ko": "스킬"
+  },
+  "settings.elem.spells": {
+    "en": "Summoner spells",
+    "de": "Beschwörerzauber",
+    "es": "Hechizos",
+    "ko": "주문"
+  },
+  "settings.gameConfig": {
+    "en": "Game config",
+    "de": "Spielkonfiguration",
+    "es": "Configuración del juego",
+    "ko": "게임 설정"
+  },
+  "settings.gameConfigHint": {
+    "en": "Borderless is recommended for overlays. Exclusive fullscreen can hide them; Windows Fullscreen Optimizations may allow them to remain visible.",
+    "de": "Für Overlays wird Randlos empfohlen. Exklusives Vollbild kann sie verdecken; mit Windows-Vollbildoptimierungen können sie sichtbar bleiben.",
+    "es": "Se recomienda Sin bordes para los overlays. La pantalla completa exclusiva puede ocultarlos; las optimizaciones de Windows pueden mantenerlos visibles.",
+    "ko": "오버레이에는 테두리 없음을 권장합니다. 독점 전체 화면에서는 가려질 수 있지만 Windows 전체 화면 최적화를 사용하면 표시될 수 있습니다."
+  },
+  "settings.hotkeys.conflict": {
+    "en": "Each direction needs a different key. The other assignment was cleared.",
+    "de": "Jede Richtung benötigt eine eigene Taste. Die andere Belegung wurde entfernt.",
+    "es": "Cada dirección necesita una tecla diferente. Se eliminó la otra asignación.",
+    "ko": "각 방향에는 서로 다른 키가 필요합니다. 다른 키 지정이 해제되었습니다."
+  },
+  "settings.hotkeys.heading": {
+    "en": "In-game item target hotkeys",
+    "de": "Hotkeys für In-Game-Itemziele",
+    "es": "Atajos para objetivos de objetos",
+    "ko": "인게임 아이템 목표 단축키"
+  },
+  "settings.hotkeys.hint": {
+    "en": "Choose optional keys to cycle the current companion item target while a game is running. No input is sent to League.",
+    "de": "Optionale Tasten wechseln während einer laufenden Partie nur das aktuelle Itemziel im Companion. Es wird keine Eingabe an League gesendet.",
+    "es": "Elige teclas opcionales para cambiar solo el objetivo de objeto del Companion durante una partida. No se envía ninguna entrada a League.",
+    "ko": "게임 중 Companion의 현재 아이템 목표만 전환할 선택적 키를 지정하세요. League에는 어떤 입력도 보내지 않습니다."
+  },
+  "settings.hotkeys.next": {
+    "en": "Next item target",
+    "de": "Nächstes Itemziel",
+    "es": "Objetivo de objeto siguiente",
+    "ko": "다음 아이템 목표"
+  },
+  "settings.hotkeys.noTarget": {
+    "en": "No open item target is available in the active build.",
+    "de": "Im aktiven Build ist kein offenes Itemziel verfügbar.",
+    "es": "No hay un objetivo de objeto pendiente en el build activo.",
+    "ko": "활성 빌드에 남은 아이템 목표가 없습니다."
+  },
+  "settings.hotkeys.previous": {
+    "en": "Previous item target",
+    "de": "Vorheriges Itemziel",
+    "es": "Objetivo de objeto anterior",
+    "ko": "이전 아이템 목표"
+  },
+  "settings.hotkeys.saved": {
+    "en": "Hotkeys saved. They are active only during a running game.",
+    "de": "Hotkeys gespeichert. Sie sind nur während einer laufenden Partie aktiv.",
+    "es": "Atajos guardados. Solo están activos durante una partida.",
+    "ko": "단축키가 저장되었습니다. 진행 중인 게임에서만 활성화됩니다."
+  },
+  "settings.hotkeys.targetChanged": {
+    "en": "Companion item target: {item}",
+    "de": "Companion-Itemziel: {item}",
+    "es": "Objetivo de objeto del Companion: {item}",
+    "ko": "Companion 아이템 목표: {item}"
+  },
+  "settings.hotkeys.unassigned": {
+    "en": "Unassigned",
+    "de": "Nicht belegt",
+    "es": "Sin asignar",
+    "ko": "지정 안 함"
+  },
+  "settings.itemDisplay": {
+    "en": "Item display:",
+    "de": "Item-Anzeige:",
+    "es": "Mostrar objeto:",
+    "ko": "아이템 표시:"
+  },
+  "settings.itemIcon": {
+    "en": "Icon only",
+    "de": "Nur Bild",
+    "es": "Solo icono",
+    "ko": "아이콘만"
+  },
+  "settings.itemName": {
+    "en": "Name",
+    "de": "Name",
+    "es": "Nombre",
+    "ko": "이름"
+  },
+  "settings.language": {
+    "en": "Language",
+    "de": "Sprache",
+    "es": "Idioma",
+    "ko": "언어"
+  },
+  "settings.loadscreen": {
+    "en": "Loading screen",
+    "de": "Ladebildschirm",
+    "es": "Pantalla de carga",
+    "ko": "로딩 화면"
+  },
+  "settings.loadscreenHint": {
+    "en": "Rank, champion win rate, form and KDA over the League loadscreen.",
+    "de": "Rang, Champion-Winrate, Form und KDA über dem League-Ladebildschirm.",
+    "es": "Rango, victorias del campeón, forma y KDA sobre la pantalla de carga de League.",
+    "ko": "League 로딩 화면에 랭크, 챔피언 승률, 최근 폼과 KDA를 표시합니다."
+  },
+  "settings.loadscreenLiveDesc": {
+    "en": "Show the loading screen stats as a live tab page instead of just the overlay.",
+    "de": "Die Ladebildschirm-Statistiken als eigene Live-Tab-Seite zusätzlich zum Overlay zeigen.",
+    "es": "Mostrar las estadísticas de la pantalla de carga como página propia en la pestaña Live, además del overlay.",
+    "ko": "로딩 화면 통계를 오버레이 외에 Live 탭 페이지로도 표시합니다."
+  },
+  "settings.loadscreenLiveHint": {
+    "en": "Independent of the overlay window above. Loading data is fetched when either view is enabled.",
+    "de": "Unabhängig vom Overlay-Fenster oben. Ladedaten werden abgerufen, wenn mindestens eine Ansicht aktiviert ist.",
+    "es": "Independiente del overlay de arriba. Los datos de carga se obtienen cuando alguna de las vistas está activada.",
+    "ko": "위의 오버레이 창과 독립적입니다. 둘 중 하나의 보기가 켜져 있으면 로딩 데이터를 가져옵니다."
+  },
+  "settings.loadscreenLiveOnlyDesc": {
+    "en": "Live page only — hide the loading screen overlay window.",
+    "de": "Nur im Live-Tab — das Ladebildschirm-Overlay ausblenden.",
+    "es": "Solo en la página En vivo — ocultar el overlay de carga.",
+    "ko": "라이브 탭에만 표시 — 로딩 화면 오버레이 숨기기."
+  },
+  "settings.loadscreenLiveOnlyHint": {
+    "en": "Requires the Live page option above. Turning it off also clears this option.",
+    "de": "Nur mit der Live-Tab-Option oben verfügbar. Wird diese ausgeschaltet, wird auch diese Option abgewählt.",
+    "es": "Requiere la opción En vivo de arriba. Al desactivarla, esta opción también se desactiva.",
+    "ko": "위의 라이브 탭 옵션이 필요합니다. 위 옵션을 끄면 이 옵션도 해제됩니다."
+  },
+  "settings.log": {
+    "en": "Log",
+    "de": "Log",
+    "es": "Registro",
+    "ko": "로그"
+  },
+  "settings.ls.champwr": {
+    "en": "Win rate on current champion",
+    "de": "Winrate auf aktuellem Champion",
+    "es": "Victorias en el campeón actual",
+    "ko": "현재 챔피언 승률"
+  },
+  "settings.ls.form": {
+    "en": "Form (last 10 games)",
+    "de": "Form (letzte 10 Spiele)",
+    "es": "Forma (últimas 10)",
+    "ko": "폼 (최근 10게임)"
+  },
+  "settings.ls.kda": {
+    "en": "Average KDA",
+    "de": "Durchschnittliches KDA",
+    "es": "KDA promedio",
+    "ko": "평균 KDA"
+  },
+  "settings.ls.rank": {
+    "en": "Rank + LP",
+    "de": "Rang + LP",
+    "es": "Rango + LP",
+    "ko": "랭크 + LP"
+  },
+  "settings.ls.role": {
+    "en": "Main role",
+    "de": "Hauptrolle",
+    "es": "Rol principal",
+    "ko": "주 포지션"
+  },
+  "settings.motion": {
+    "en": "Motion & scaling",
+    "de": "Animation & Skalierung",
+    "es": "Animación y escala",
+    "ko": "모션 및 스케일링"
+  },
+  "settings.motionHint": {
+    "en": "Animations and layout scaling of the main window. Terminal is the permanent design — no palette or variant selection.",
+    "de": "Animationen und Layout-Skalierung des Hauptfensters. Terminal ist das feste Design — keine Paletten- oder Variantenauswahl.",
+    "es": "Animaciones y escalado del diseño de la ventana principal. Terminal es el diseño permanente; sin selección de paleta o variante.",
+    "ko": "메인 창의 애니메이션과 레이아웃 스케일링. 터미널이 고정 디자인입니다 — 팔레트/변형 선택 없음."
+  },
+  "settings.move": {
+    "en": "Move overlay",
+    "de": "Overlay verschieben",
+    "es": "Mover overlay",
+    "ko": "오버레이 이동"
+  },
+  "settings.moveSave": {
+    "en": "Save position",
+    "de": "Position speichern",
+    "es": "Guardar posición",
+    "ko": "위치 저장"
+  },
+  "settings.opacity": {
+    "en": "Opacity",
+    "de": "Deckkraft",
+    "es": "Opacidad",
+    "ko": "불투명도"
+  },
+  "settings.overlay": {
+    "en": "Overlay",
+    "de": "Overlay",
+    "es": "Overlay",
+    "ko": "오버레이"
+  },
+  "settings.overlay.actionFailed": {
+    "en": "The overlay action failed. Try again.",
+    "de": "Overlay-Aktion fehlgeschlagen. Bitte erneut versuchen.",
+    "es": "La acción del overlay falló. Inténtalo de nuevo.",
+    "ko": "오버레이 작업에 실패했습니다. 다시 시도해 주세요."
+  },
+  "settings.overlay.applyBorderless": {
+    "en": "Apply Borderless Mode Now",
+    "de": "Randlosmodus jetzt anwenden",
+    "es": "Aplicar modo sin bordes ahora",
+    "ko": "지금 테두리 없는 모드 적용"
+  },
+  "settings.overlay.cards.augmentsDescription": {
+    "en": "Uses screen capture to show tier badges above observed augment choices.",
+    "de": "Zeigt per Bildschirmaufnahme Tier-Badges über erkannten Augment-Angeboten.",
+    "es": "Usa captura de pantalla para mostrar niveles sobre las opciones de aumentos observadas.",
+    "ko": "화면 캡처로 관찰된 증강 선택지 위에 티어 배지를 표시합니다."
+  },
+  "settings.overlay.cards.busy": {
+    "en": "Saving…",
+    "de": "Wird gespeichert…",
+    "es": "Guardando…",
+    "ko": "저장 중…"
+  },
+  "settings.overlay.cards.customize": {
+    "en": "Customize",
+    "de": "Anpassen",
+    "es": "Personalizar",
+    "ko": "사용자 지정"
+  },
+  "settings.overlay.cards.disabled": {
+    "en": "Disabled",
+    "de": "Deaktiviert",
+    "es": "Desactivado",
+    "ko": "비활성화됨"
+  },
+  "settings.overlay.cards.enabled": {
+    "en": "Enabled",
+    "de": "Aktiviert",
+    "es": "Activado",
+    "ko": "활성화됨"
+  },
+  "settings.overlay.cards.failed": {
+    "en": "Could not save this setting.",
+    "de": "Diese Einstellung konnte nicht gespeichert werden.",
+    "es": "No se pudo guardar este ajuste.",
+    "ko": "이 설정을 저장하지 못했습니다."
+  },
+  "settings.overlay.cards.inhibitorsDescription": {
+    "en": "Shows inhibitor respawn countdowns on the minimap and in the timeline from live game events.",
+    "de": "Zeigt Inhibitor-Respawn-Countdowns auf der Minimap und in der Zeitachse aus Live-Spielereignissen.",
+    "es": "Muestra cuentas atrás de reaparición de inhibidores en el minimapa y en la línea de tiempo a partir de eventos de la partida.",
+    "ko": "실시간 게임 이벤트를 바탕으로 미니맵과 타임라인에 억제기 재생성 카운트다운을 표시합니다."
+  },
+  "settings.overlay.cards.inhibitorsIllustration": {
+    "en": "On the minimap where an inhibitor fell, plus a row in the timeline: respawn countdown from live events. Sample values.",
+    "de": "Auf der Minimap am gefallenen Inhibitor und als Zeile in der Zeitachse: Respawn-Countdown aus Live-Ereignissen. Beispielwerte.",
+    "es": "En el minimapa donde cayó un inhibidor y en la línea de tiempo: cuenta atrás de eventos en vivo. Valores de ejemplo.",
+    "ko": "파괴된 억제기 위치의 미니맵과 타임라인: 실시간 이벤트 기반 재생성 카운트다운. 예시 값입니다."
+  },
+  "settings.overlay.cards.itemdiffDescription": {
+    "en": "Compares the item gold of both teams.",
+    "de": "Vergleicht das Itemgold beider Teams.",
+    "es": "Compara el oro en objetos de ambos equipos.",
+    "ko": "양 팀의 아이템 골드를 비교합니다."
+  },
+  "settings.overlay.cards.itemsDescription": {
+    "en": "Shows your next item target and the gold still needed.",
+    "de": "Zeigt dein nächstes Itemziel und das noch fehlende Gold.",
+    "es": "Muestra tu próximo objeto objetivo y el oro que falta.",
+    "ko": "다음 목표 아이템과 아직 필요한 골드를 표시합니다."
+  },
+  "settings.overlay.cards.junglerDescription": {
+    "en": "Estimates the enemy jungler's position from visible sightings after you opt in to screen capture.",
+    "de": "Schätzt nach deiner Freigabe zur Bildschirmaufnahme die Position des gegnerischen Junglers aus sichtbaren Sichtungen.",
+    "es": "Estima la posición del jungla rival a partir de avistamientos visibles tras autorizar la captura de pantalla.",
+    "ko": "화면 캡처에 동의하면 화면에 보인 정보를 바탕으로 적 정글러의 위치를 추정합니다."
+  },
+  "settings.overlay.cards.junglerIllustration": {
+    "en": "Top center panel with the last sighting; dashed estimated area on the minimap. An estimate, not a live position.",
+    "de": "Panel oben Mitte mit der letzten Sichtung; gestrichelter geschätzter Bereich auf der Minimap. Eine Schätzung, keine Live-Position.",
+    "es": "Panel arriba en el centro con el último avistamiento; área estimada discontinua en el minimapa. Estimación, no posición en vivo.",
+    "ko": "위쪽 중앙 패널에 마지막 목격, 미니맵에 점선 추정 영역. 추정이며 실시간 위치가 아닙니다."
+  },
+  "settings.overlay.cards.loadscreenDescription": {
+    "en": "Shows player statistics while the match is loading.",
+    "de": "Zeigt Spielerstatistiken, während die Partie lädt.",
+    "es": "Muestra estadísticas de jugadores mientras se carga la partida.",
+    "ko": "게임을 불러오는 동안 플레이어 통계를 표시합니다."
+  },
+  "settings.overlay.cards.relicDescription": {
+    "en": "After screen-capture opt-in, shows timers only after an observed heal-relic icon disappears.",
+    "de": "Zeigt nach Freigabe zur Bildschirmaufnahme nur nach beobachtetem Verschwinden eines Heilrelikt-Symbols einen Timer.",
+    "es": "Tras autorizar la captura de pantalla, muestra temporizadores solo cuando se observa desaparecer el icono de una reliquia de curación.",
+    "ko": "화면 캡처에 동의하면 체력 유물 아이콘이 사라지는 것이 관측된 경우에만 타이머를 표시합니다."
+  },
+  "settings.overlay.cards.relicIllustration": {
+    "en": "ARAM minimap: a countdown over a heal relic only after its pickup was observed. Not a screen capture.",
+    "de": "ARAM-Minimap: ein Countdown über einem Heilrelikt erst nach beobachteter Aufnahme. Keine Bildschirmaufnahme.",
+    "es": "Minimapa de ARAM: cuenta atrás sobre una reliquia solo tras observar su recogida. No es una captura de pantalla.",
+    "ko": "ARAM 미니맵: 획득이 관측된 체력 유물 위에만 카운트다운. 화면 캡처가 아닙니다."
+  },
+  "settings.overlay.cards.skillsDescription": {
+    "en": "Shows the recommended order for leveling your abilities.",
+    "de": "Zeigt die empfohlene Reihenfolge zum Steigern deiner Fähigkeiten.",
+    "es": "Muestra el orden recomendado para subir tus habilidades.",
+    "ko": "스킬 레벨을 올리는 추천 순서를 표시합니다."
+  },
+  "settings.overlay.cards.timersDescription": {
+    "en": "Shows dragon, Baron and champion respawn timers from live game data.",
+    "de": "Zeigt Drachen-, Baron- und Champion-Respawn-Timer aus den Live-Spieldaten.",
+    "es": "Muestra temporizadores de dragón, Barón y reaparición de campeones con datos de la partida.",
+    "ko": "실시간 게임 데이터로 드래곤, 바론, 챔피언 부활 타이머를 표시합니다."
+  },
+  "settings.overlay.cards.unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt",
+    "es": "Desconocido",
+    "ko": "알 수 없음"
+  },
+  "settings.overlay.cards.wardsDescription": {
+    "en": "Counts control-ward inventory decreases since observation began, not confirmed placements.",
+    "de": "Zählt Inventarrückgänge von Kontrollaugen seit Beobachtungsbeginn, keine bestätigten Platzierungen.",
+    "es": "Cuenta disminuciones de guardianes de control desde el inicio de la observación, no colocaciones confirmadas.",
+    "ko": "관측 시작 이후 제어 와드의 인벤토리 감소량이며, 확인된 설치 횟수가 아닙니다."
+  },
+  "settings.overlay.cards.wardsIllustration": {
+    "en": "Bottom left, next to the chat: control-ward inventory decreases per ally; empty for 0, — when untrackable. Sample values.",
+    "de": "Unten links neben dem Chat: Inventarrückgänge von Kontrollaugen je Verbündetem; leer bei 0, — wenn nicht verfolgbar. Beispielwerte.",
+    "es": "Abajo a la izquierda, junto al chat: bajadas del inventario de guardianes de control por aliado; vacío con 0, — si no se puede seguir. Valores de ejemplo.",
+    "ko": "왼쪽 아래 채팅 옆: 아군별 제어 와드 인벤토리 감소량. 0이면 비어 있고 추적 불가 시 —. 예시 값입니다."
+  },
+  "settings.overlay.checkConfig": {
+    "en": "Check Game Config",
+    "de": "Spielkonfiguration prüfen",
+    "es": "Comprobar configuración del juego",
+    "ko": "게임 설정 확인"
+  },
+  "settings.overlay.diagram.chain": {
+    "en": "Kraken Slayer → Infinity Edge → Lord Dominik's Regards",
+    "de": "Kraken Slayer → Infinity Edge → Lord Dominik's Regards",
+    "es": "Kraken Slayer → Infinity Edge → Lord Dominik's Regards",
+    "ko": "크라켄 슬레이어 → 인피니티 엣지 → 로드 도미닉의 인사"
+  },
+  "settings.overlay.diagram.example": {
+    "en": "842g until Infinity Edge",
+    "de": "842g bis Infinity Edge",
+    "es": "842g hasta Infinity Edge",
+    "ko": "Infinity Edge까지 842g"
+  },
+  "settings.overlay.diagram.next": {
+    "en": "Next →",
+    "de": "Nächstes →",
+    "es": "Siguiente →",
+    "ko": "다음 →"
+  },
+  "settings.overlay.diagram.previous": {
+    "en": "← Previous",
+    "de": "← Vorheriges",
+    "es": "← Anterior",
+    "ko": "← 이전"
+  },
+  "settings.overlay.diagram.until": {
+    "en": "{g} g until {item}",
+    "de": "{g} g bis {item}",
+    "es": "{g} g hasta {item}",
+    "ko": "{item}까지 {g} g"
+  },
+  "settings.overlay.disabled": {
+    "en": "Overlays off · Live views remain available",
+    "de": "Overlays aus · Live-Ansichten bleiben verfügbar",
+    "es": "Overlays desactivados · Vistas en directo disponibles",
+    "ko": "오버레이 꺼짐 · 라이브 화면 사용 가능"
+  },
+  "settings.overlay.enabled": {
+    "en": "Overlays enabled",
+    "de": "Overlays eingeschaltet",
+    "es": "Overlays activados",
+    "ko": "오버레이 활성화됨"
+  },
+  "settings.overlay.failed": {
+    "en": "Overlay settings could not be saved. The previous state remains active.",
+    "de": "Overlay-Einstellung konnte nicht gespeichert werden. Der bisherige Zustand bleibt aktiv.",
+    "es": "No se pudieron guardar los ajustes. Se mantiene el estado anterior.",
+    "ko": "오버레이 설정을 저장하지 못했습니다. 이전 상태가 유지됩니다."
+  },
+  "settings.overlay.loading": {
+    "en": "Loading overlay settings…",
+    "de": "Overlay-Einstellungen werden geladen…",
+    "es": "Cargando ajustes de overlays…",
+    "ko": "오버레이 설정 불러오는 중…"
+  },
+  "settings.overlay.master": {
+    "en": "Enable overlays",
+    "de": "Overlays einschalten",
+    "es": "Activar overlays",
+    "ko": "오버레이 활성화"
+  },
+  "settings.overlay.masterHint": {
+    "en": "Applies to in-game panels, augment badges and the loading screen. Your module choices stay saved.",
+    "de": "Gilt für Spielpanels, Augment-Badges und den Ladebildschirm. Deine Modulauswahl bleibt gespeichert.",
+    "es": "Incluye paneles, indicadores de mejoras y pantalla de carga. Se conserva tu selección de módulos.",
+    "ko": "게임 패널, 증강 배지 및 로딩 화면에 적용됩니다. 모듈 선택은 유지됩니다."
+  },
+  "settings.overlay.modules": {
+    "en": "Overlay modules",
+    "de": "Overlay-Module",
+    "es": "Módulos del overlay",
+    "ko": "오버레이 모듈"
+  },
+  "settings.overlay.restoreConfig": {
+    "en": "Restore Original Settings",
+    "de": "Original-Einstellungen wiederherstellen",
+    "es": "Restaurar configuración original",
+    "ko": "원래 설정 복원"
+  },
+  "settings.overlay.saving": {
+    "en": "Saving overlay settings…",
+    "de": "Overlay-Einstellungen werden gespeichert…",
+    "es": "Guardando ajustes de overlays…",
+    "ko": "오버레이 설정 저장 중…"
+  },
+  "settings.overlay.unavailable": {
+    "en": "Overlay settings unavailable. Reopen the app to try again.",
+    "de": "Overlay-Einstellungen nicht verfügbar. Öffne die App erneut, um es noch einmal zu versuchen.",
+    "es": "Ajustes de overlays no disponibles. Vuelve a abrir la aplicación para reintentar.",
+    "ko": "오버레이 설정을 불러오지 못했습니다. 앱을 다시 열어 주세요."
+  },
+  "settings.preflight": {
+    "en": "Preflight",
+    "de": "Vorabprüfung",
+    "es": "Comprobación previa",
+    "ko": "사전 점검"
+  },
+  "settings.preflight.change": {
+    "en": "Change",
+    "de": "Ändern",
+    "es": "Cambiar",
+    "ko": "변경"
+  },
+  "settings.preflight.check": {
+    "en": "CHECK",
+    "de": "PRÜFEN",
+    "es": "REVISAR",
+    "ko": "점검"
+  },
+  "settings.preflight.fullscreenOk": {
+    "en": "No fullscreen conflict detected",
+    "de": "Kein Vollbild-Konflikt erkannt",
+    "es": "Sin conflicto de pantalla completa",
+    "ko": "전체 화면 충돌 없음"
+  },
+  "settings.preflight.fullscreenWarn": {
+    "en": "Possible fullscreen conflict. If the overlay is missing, choose Borderless in League’s Video settings.",
+    "de": "Möglicher Vollbild-Konflikt. Falls das Overlay fehlt, in Leagues Video-Einstellungen Randlos wählen.",
+    "es": "Posible conflicto de pantalla completa. Si falta el overlay, elige Sin bordes en los ajustes de vídeo de League.",
+    "ko": "전체 화면 충돌 가능성이 있습니다. 오버레이가 보이지 않으면 리그 영상 설정에서 테두리 없음을 선택하세요."
+  },
+  "settings.preflight.hold": {
+    "en": "{n} panels only while a key is held",
+    "de": "{n} Panels nur bei gehaltener Taste",
+    "es": "{n} paneles solo con tecla mantenida",
+    "ko": "{n}개 패널은 키를 누를 때만 표시"
+  },
+  "settings.preflight.holdAlways": {
+    "en": "All panels always visible",
+    "de": "Alle Panels immer sichtbar",
+    "es": "Todos los paneles siempre visibles",
+    "ko": "모든 패널 항상 표시"
+  },
+  "settings.preflight.modules": {
+    "en": "{n} overlay modules enabled",
+    "de": "{n} Overlay-Module aktiv",
+    "es": "{n} módulos de overlay activos",
+    "ko": "{n}개 오버레이 모듈 활성"
+  },
+  "settings.preflight.modulesOff": {
+    "en": "No overlay modules enabled — the overlay will be empty",
+    "de": "Keine Overlay-Module aktiv — das Overlay bleibt leer",
+    "es": "Ningún módulo de overlay activo — el overlay quedará vacío",
+    "ko": "오버레이 모듈이 없음 — 오버레이가 비어 있게 됩니다"
+  },
+  "settings.preflight.ok": {
+    "en": "OK",
+    "de": "OK",
+    "es": "OK",
+    "ko": "확인"
+  },
+  "settings.preflight.willNot": {
+    "en": "WILL NOT SHOW IN GAME",
+    "de": "WIRD IM SPIEL NICHT ANGEZEIGT",
+    "es": "NO SE MOSTRARÁ EN PARTIDA",
+    "ko": "게임에서 표시되지 않습니다"
+  },
+  "settings.preflight.willShow": {
+    "en": "WILL SHOW IN GAME",
+    "de": "WIRD IM SPIEL ANGEZEIGT",
+    "es": "SE MOSTRARÁ EN PARTIDA",
+    "ko": "게임에서 표시됩니다"
+  },
+  "settings.preview": {
+    "en": "Show preview",
+    "de": "Vorschau anzeigen",
+    "es": "Mostrar vista previa",
+    "ko": "미리보기 표시"
+  },
+  "settings.preview.anchor.aramHeal": {
+    "en": "ARAM minimap, at heal relics",
+    "de": "ARAM-Minimap, an Heilrelikten",
+    "es": "Minimapa ARAM, en reliquias",
+    "ko": "ARAM 미니맵, 체력 유물 위"
+  },
+  "settings.preview.anchor.augments": {
+    "en": "On the augment choice cards",
+    "de": "Auf den Augment-Auswahlkarten",
+    "es": "Sobre las cartas de aumento",
+    "ko": "증강 선택 카드 위"
+  },
+  "settings.preview.anchor.fullscreen": {
+    "en": "Separate window, not in game",
+    "de": "Eigenes Fenster, nicht im Spiel",
+    "es": "Ventana aparte, no en el juego",
+    "ko": "별도 창, 게임 내부 아님"
+  },
+  "settings.preview.anchor.inhibitors": {
+    "en": "On the minimap, also timeline",
+    "de": "Auf der Minimap und Zeitachse",
+    "es": "En el minimapa y la línea",
+    "ko": "미니맵 위, 타임라인에도"
+  },
+  "settings.preview.anchor.itemdiff": {
+    "en": "Below scoreboard, top left",
+    "de": "Unter dem Scoreboard, oben links",
+    "es": "Bajo el marcador, arriba izq.",
+    "ko": "점수판 아래, 왼쪽 위"
+  },
+  "settings.preview.anchor.items": {
+    "en": "Above item slots, bottom right",
+    "de": "Über den Item-Slots, unten rechts",
+    "es": "Sobre los objetos, abajo derecha",
+    "ko": "아이템 슬롯 위, 오른쪽 아래"
+  },
+  "settings.preview.anchor.jungleRoute": {
+    "en": "Movable panel and minimap",
+    "de": "Verschiebbares Panel und Minimap",
+    "es": "Panel móvil y minimapa",
+    "ko": "이동식 패널과 미니맵"
+  },
+  "settings.preview.anchor.jungler": {
+    "en": "Top center panel, minimap",
+    "de": "Panel oben Mitte, Minimap",
+    "es": "Panel arriba centro, minimapa",
+    "ko": "위쪽 중앙 패널, 미니맵"
+  },
+  "settings.preview.anchor.loadscreen": {
+    "en": "Own window over loading screen",
+    "de": "Eigenes Fenster über Ladebild",
+    "es": "Ventana propia sobre la carga",
+    "ko": "로딩 화면 위 별도 창"
+  },
+  "settings.preview.anchor.skills": {
+    "en": "Above skill bar, bottom center",
+    "de": "Über der Skillleiste, unten Mitte",
+    "es": "Sobre las habilidades, abajo",
+    "ko": "스킬 바 위, 아래 중앙"
+  },
+  "settings.preview.anchor.timers": {
+    "en": "Left edge timeline, minimap",
+    "de": "Zeitachse links, Minimap",
+    "es": "Línea de tiempo izq., minimapa",
+    "ko": "왼쪽 타임라인, 미니맵"
+  },
+  "settings.preview.anchor.wards": {
+    "en": "Bottom left, next to chat",
+    "de": "Unten links, neben dem Chat",
+    "es": "Abajo izquierda, junto al chat",
+    "ko": "왼쪽 아래, 채팅 옆"
+  },
+  "settings.preview.augments": {
+    "en": "On the augment choice cards: one click-through tier badge per rated card; unrated cards get none. Illustration only.",
+    "de": "Auf den Augment-Auswahlkarten: ein durchklickbares Tier-Badge pro bewerteter Karte; unbewertete bekommen keins. Nur Illustration.",
+    "es": "Sobre las cartas de aumento: un indicador por carta valorada, sin bloquear clics; las no valoradas no tienen. Solo ilustración.",
+    "ko": "증강 선택 카드 위: 평가된 카드마다 클릭 통과 티어 배지 하나. 평가 없는 카드는 없음. 예시입니다."
+  },
+  "settings.preview.illustrative": {
+    "en": "Illustrative preview",
+    "de": "Illustrative Vorschau",
+    "es": "Vista previa ilustrativa",
+    "ko": "설명용 미리보기"
+  },
+  "settings.preview.itemdiff": {
+    "en": "Top left, below the scoreboard: item gold of both teams, difference with arrow, kills and five player rows. Sample values.",
+    "de": "Oben links unter dem Scoreboard: Itemgold beider Teams, Differenz mit Pfeil, Kills und fünf Spielerzeilen. Beispielwerte.",
+    "es": "Arriba a la izquierda, bajo el marcador: oro en objetos de ambos equipos, diferencia con flecha, asesinatos y cinco filas. Valores de ejemplo.",
+    "ko": "왼쪽 위 점수판 아래: 양 팀 아이템 골드, 화살표가 있는 차이, 킬과 다섯 줄. 예시 값입니다."
+  },
+  "settings.preview.items": {
+    "en": "Bottom right, above your item slots: next item target, gold bar, missing gold and components. Uses your saved build.",
+    "de": "Unten rechts über den Item-Slots: nächstes Itemziel, Goldbalken, fehlendes Gold und Komponenten. Nutzt deinen gespeicherten Build.",
+    "es": "Abajo a la derecha, sobre los objetos: próximo objetivo, barra de oro, oro restante y componentes. Usa tu build guardada.",
+    "ko": "오른쪽 아래 아이템 슬롯 위: 다음 목표 아이템, 골드 막대, 부족한 골드와 하위 아이템. 저장한 빌드를 사용합니다."
+  },
+  "settings.preview.jungleRoute": {
+    "en": "Movable panel and numbered minimap markers: a static camp order. No camp completion tracking.",
+    "de": "Verschiebbares Panel und nummerierte Minimap-Marker: eine statische Campfolge. Keine Campabschluss-Erkennung.",
+    "es": "Panel móvil y marcadores numerados en el minimapa: orden estático de campamentos. No detecta campamentos completados.",
+    "ko": "이동식 패널과 번호가 붙은 미니맵 표시: 고정 캠프 순서. 캠프 완료를 추적하지 않습니다."
+  },
+  "settings.preview.legend.alsoHere": {
+    "en": "Also here",
+    "de": "Auch hier",
+    "es": "También",
+    "ko": "추가 위치"
+  },
+  "settings.preview.legend.decreases": {
+    "en": "Decreases",
+    "de": "Rückgänge",
+    "es": "Bajadas",
+    "ko": "감소 횟수"
+  },
+  "settings.preview.legend.difference": {
+    "en": "Difference",
+    "de": "Differenz",
+    "es": "Diferencia",
+    "ko": "차이"
+  },
+  "settings.preview.legend.enemy": {
+    "en": "Enemy",
+    "de": "Gegner",
+    "es": "Rival",
+    "ko": "적"
+  },
+  "settings.preview.legend.estimate": {
+    "en": "Estimate",
+    "de": "Schätzung",
+    "es": "Estimación",
+    "ko": "추정"
+  },
+  "settings.preview.legend.game": {
+    "en": "Game",
+    "de": "Spiel",
+    "es": "Juego",
+    "ko": "게임"
+  },
+  "settings.preview.legend.location": {
+    "en": "Location",
+    "de": "Position",
+    "es": "Posición",
+    "ko": "표시 위치"
+  },
+  "settings.preview.legend.mayHide": {
+    "en": "May hide",
+    "de": "Verdeckbar",
+    "es": "Ocultable",
+    "ko": "가려질 수 있음"
+  },
+  "settings.preview.legend.next": {
+    "en": "Next skill",
+    "de": "Nächster",
+    "es": "Siguiente",
+    "ko": "다음 스킬"
+  },
+  "settings.preview.legend.ownWindow": {
+    "en": "Own window",
+    "de": "App-Fenster",
+    "es": "Ventana",
+    "ko": "별도 창"
+  },
+  "settings.preview.legend.progress": {
+    "en": "Progress",
+    "de": "Fortschritt",
+    "es": "Progreso",
+    "ko": "진행도"
+  },
+  "settings.preview.legend.relic": {
+    "en": "Relic",
+    "de": "Relikt",
+    "es": "Reliquia",
+    "ko": "유물"
+  },
+  "settings.preview.legend.start": {
+    "en": "Start",
+    "de": "Start",
+    "es": "Inicio",
+    "ko": "시작"
+  },
+  "settings.preview.legend.tier": {
+    "en": "Tier",
+    "de": "Tier",
+    "es": "Nivel",
+    "ko": "티어"
+  },
+  "settings.preview.loading": {
+    "en": "Own window over the loading screen: a vertical stat strip on the left edge of each of the 10 champion cards. Sample values.",
+    "de": "Eigenes Fenster über dem Ladebildschirm: ein senkrechter Statistikstreifen an der linken Kante jeder der 10 Champion-Karten. Beispielwerte.",
+    "es": "Ventana propia sobre la pantalla de carga: una franja vertical en el borde izquierdo de cada una de las 10 cartas. Valores de ejemplo.",
+    "ko": "로딩 화면 위 별도 창: 챔피언 카드 10장 각각의 왼쪽 가장자리에 세로 통계 띠. 예시 값입니다."
+  },
+  "settings.preview.next": {
+    "en": "Next: E",
+    "de": "Als Nächstes: E",
+    "es": "Siguiente: E",
+    "ko": "다음: E"
+  },
+  "settings.preview.sampleTag": {
+    "en": "SAMPLE",
+    "de": "BEISPIEL",
+    "es": "EJEMPLO",
+    "ko": "예시"
+  },
+  "settings.preview.skills": {
+    "en": "Bottom center, above the skill bar: Q / W / E / R with the next skill highlighted. Example: E.",
+    "de": "Unten Mitte über der Skillleiste: Q / W / E / R, der nächste Skill hervorgehoben. Beispiel: E.",
+    "es": "Abajo en el centro, sobre las habilidades: Q / W / E / R con la siguiente resaltada. Ejemplo: E.",
+    "ko": "아래 중앙 스킬 바 위: Q / W / E / R 중 다음 스킬을 강조합니다. 예시: E."
+  },
+  "settings.preview.timers": {
+    "en": "Vertical timeline on the left edge, now at the bottom: dragon, Baron and champion respawns; dragon and Baron also on the minimap. Sample values.",
+    "de": "Senkrechte Zeitachse am linken Rand, jetzt unten: Drache, Baron und Champion-Respawns; Drache und Baron auch auf der Minimap. Beispielwerte.",
+    "es": "Línea de tiempo vertical en el borde izquierdo, ahora abajo: dragón, Barón y reapariciones de campeones; dragón y Barón también en el minimapa. Valores de ejemplo.",
+    "ko": "왼쪽 가장자리의 세로 타임라인, 현재는 아래: 드래곤, 바론, 챔피언 부활 시간. 드래곤과 바론은 미니맵에도 표시. 예시 값입니다."
+  },
+  "settings.previewHide": {
+    "en": "Hide preview",
+    "de": "Vorschau ausblenden",
+    "es": "Ocultar vista previa",
+    "ko": "미리보기 숨기기"
+  },
+  "settings.previewSample": {
+    "en": "Sample build target",
+    "de": "Beispiel-Ziel",
+    "es": "Objetivo de build de ejemplo",
+    "ko": "예시 빌드 목표"
+  },
+  "settings.region": {
+    "en": "Region",
+    "de": "Region",
+    "es": "Región",
+    "ko": "지역"
+  },
+  "settings.regionHint": {
+    "en": "Preferred data region. If a source only offers global or another regional population, its actual scope is shown with the data.",
+    "de": "Bevorzugte Datenregion. Liefert eine Quelle nur globale Daten oder eine andere Region, wird ihr tatsächlicher Kontext angezeigt.",
+    "es": "Región de datos preferida. Si una fuente solo ofrece datos globales o de otra región, se muestra su ámbito real.",
+    "ko": "선호 데이터 지역입니다. 출처가 전체 지역 또는 다른 지역 데이터만 제공하면 실제 범위를 표시합니다."
+  },
+  "settings.resetLayout": {
+    "en": "Reset layout",
+    "de": "Layout zurücksetzen",
+    "es": "Restablecer diseño",
+    "ko": "레이아웃 초기화"
+  },
+  "settings.search.clear": {
+    "en": "Clear",
+    "de": "Leeren",
+    "es": "Limpiar",
+    "ko": "지우기"
+  },
+  "settings.search.label": {
+    "en": "Filter current section",
+    "de": "Aktuellen Abschnitt filtern",
+    "es": "Filtrar sección actual",
+    "ko": "현재 섹션 필터"
+  },
+  "settings.search.matchCount": {
+    "en": "{n} of {total} cards match",
+    "de": "{n} von {total} Karten stimmen überein",
+    "es": "{n} de {total} tarjetas coinciden",
+    "ko": "{total}개 카드 중 {n}개 일치"
+  },
+  "settings.search.none": {
+    "en": "No matches in this section",
+    "de": "Keine Treffer in diesem Abschnitt",
+    "es": "Sin coincidencias en esta sección",
+    "ko": "이 섹션에 일치 항목 없음"
+  },
+  "settings.search.placeholder": {
+    "en": "Search cards in the active section…",
+    "de": "Karten im aktiven Abschnitt durchsuchen…",
+    "es": "Buscar tarjetas en la sección activa…",
+    "ko": "활성 섹션에서 카드 검색…"
+  },
+  "settings.subtab.app": {
+    "en": "App",
+    "de": "App",
+    "es": "Aplicación",
+    "ko": "앱"
+  },
+  "settings.subtab.appear": {
+    "en": "Appearance",
+    "de": "Darstellung",
+    "es": "Apariencia",
+    "ko": "모양"
+  },
+  "settings.subtab.ariaLabel": {
+    "en": "Settings sections",
+    "de": "Einstellungsbereiche",
+    "es": "Secciones de ajustes",
+    "ko": "설정 섹션"
+  },
+  "settings.subtab.overlay": {
+    "en": "Overlay",
+    "de": "Overlay",
+    "es": "Overlay",
+    "ko": "오버레이"
+  },
+  "settings.windowMode.borderless": {
+    "en": "Borderless",
+    "de": "Randlos",
+    "es": "Sin bordes",
+    "ko": "테두리 없음"
+  },
+  "settings.windowMode.fullscreen": {
+    "en": "Fullscreen",
+    "de": "Vollbild",
+    "es": "Pantalla completa",
+    "ko": "전체 화면"
+  },
+  "settings.windowMode.windowed": {
+    "en": "Windowed",
+    "de": "Fenstermodus",
+    "es": "Ventana",
+    "ko": "창 모드"
+  },
+  "stat.games": {
+    "en": "games",
+    "de": "Spiele",
+    "es": "partidas",
+    "ko": "게임"
+  },
+  "stat.pickrate": {
+    "en": "Pick rate",
+    "de": "Pickrate",
+    "es": "Tasa de selección",
+    "ko": "선택률"
+  },
+  "stat.pickrateShort": {
+    "en": "Pick",
+    "de": "Pick",
+    "es": "Selección",
+    "ko": "선택률"
+  },
+  "stat.winrate": {
+    "en": "Win rate",
+    "de": "Winrate",
+    "es": "Tasa de victorias",
+    "ko": "승률"
+  },
+  "stat.winrateShort": {
+    "en": "WR",
+    "de": "WR",
+    "es": "WR",
+    "ko": "승률"
+  },
+  "state.diagnostics": {
+    "en": "Technical details",
+    "de": "Technische Details",
+    "es": "Detalles técnicos",
+    "ko": "기술 세부 정보"
+  },
+  "state.error": {
+    "en": "Something went wrong",
+    "de": "Etwas ist schiefgelaufen",
+    "es": "Algo salió mal",
+    "ko": "문제가 발생했습니다"
+  },
+  "state.heuristic": {
+    "en": "Heuristic",
+    "de": "Heuristik",
+    "es": "Heurística",
+    "ko": "휴리스틱"
+  },
+  "state.loading": {
+    "en": "Loading",
+    "de": "Lädt",
+    "es": "Cargando",
+    "ko": "불러오는 중"
+  },
+  "state.needsContext": {
+    "en": "Waiting for game context",
+    "de": "Wartet auf Spielkontext",
+    "es": "Esperando contexto de partida",
+    "ko": "게임 컨텍스트 대기 중"
+  },
+  "state.nodata": {
+    "en": "No data yet",
+    "de": "Noch keine Daten",
+    "es": "Aún sin datos",
+    "ko": "아직 데이터 없음"
+  },
+  "state.retry": {
+    "en": "Retry",
+    "de": "Erneut versuchen",
+    "es": "Reintentar",
+    "ko": "다시 시도"
+  },
+  "state.stale": {
+    "en": "Cached",
+    "de": "Zwischengespeichert",
+    "es": "En caché",
+    "ko": "캐시됨"
+  },
+  "state.unavailable": {
+    "en": "Not available in this mode",
+    "de": "In diesem Modus nicht verfügbar",
+    "es": "No disponible en este modo",
+    "ko": "이 모드에서는 사용할 수 없음"
+  },
+  "tab.builds": {
+    "en": "Builds",
+    "de": "Builds",
+    "es": "Builds",
+    "ko": "빌드"
+  },
+  "tab.champs": {
+    "en": "Champs",
+    "de": "Champs",
+    "es": "Champs",
+    "ko": "챔피언"
+  },
+  "tab.live": {
+    "en": "Live",
+    "de": "Live",
+    "es": "En vivo",
+    "ko": "라이브"
+  },
+  "tab.profile": {
+    "en": "Profile",
+    "de": "Profil",
+    "es": "Perfil",
+    "ko": "프로필"
+  },
+  "tab.settings": {
+    "en": "Settings",
+    "de": "Einstellungen",
+    "es": "Ajustes",
+    "ko": "설정"
+  },
+  "tiers.allModes": {
+    "en": "No role filter",
+    "de": "Kein Rollenfilter",
+    "es": "Sin filtro de rol",
+    "ko": "포지션 필터 없음"
+  },
+  "tiers.col.champion": {
+    "en": "Champion",
+    "de": "Champion",
+    "es": "Campeón",
+    "ko": "챔피언"
+  },
+  "tiers.col.pick": {
+    "en": "Pick",
+    "de": "Pick",
+    "es": "Pick",
+    "ko": "픽률"
+  },
+  "tiers.col.tier": {
+    "en": "Tier",
+    "de": "Tier",
+    "es": "Nivel",
+    "ko": "티어"
+  },
+  "tiers.col.wr": {
+    "en": "WR",
+    "de": "WR",
+    "es": "WR",
+    "ko": "승률"
+  },
+  "tiers.collapse": {
+    "en": "Show top 20",
+    "de": "Top 20 anzeigen",
+    "es": "Mostrar los 20 mejores",
+    "ko": "상위 20명 보기"
+  },
+  "tiers.empty": {
+    "en": "No champions match this filter.",
+    "de": "Keine Champions entsprechen diesem Filter.",
+    "es": "Ningún campeón coincide con este filtro.",
+    "ko": "이 필터와 일치하는 챔피언이 없습니다."
+  },
+  "tiers.expand": {
+    "en": "Show all {n} champions",
+    "de": "Alle {n} Champions anzeigen",
+    "es": "Mostrar los {n} campeones",
+    "ko": "챔피언 {n}명 모두 보기"
+  },
+  "tiers.failed": {
+    "en": "Could not load tier data",
+    "de": "Tier-Daten konnten nicht geladen werden",
+    "es": "No se pudieron cargar los datos de niveles",
+    "ko": "티어 데이터를 불러올 수 없습니다"
+  },
+  "tiers.loading": {
+    "en": "Loading tier data…",
+    "de": "Lade Tier-Daten…",
+    "es": "Cargando datos de niveles…",
+    "ko": "티어 데이터 불러오는 중…"
+  },
+  "tiers.openChampion": {
+    "en": "Open recommendations for {champion}",
+    "de": "Empfehlungen für {champion} öffnen",
+    "es": "Abrir recomendaciones para {champion}",
+    "ko": "{champion} 추천 열기"
+  },
+  "tiers.queue.aram": {
+    "en": "ARAM",
+    "de": "ARAM",
+    "es": "ARAM",
+    "ko": "칼바람 나락"
+  },
+  "tiers.queue.arena": {
+    "en": "Arena",
+    "de": "Arena",
+    "es": "Arena",
+    "ko": "아레나"
+  },
+  "tiers.queue.sr": {
+    "en": "Summoner's Rift",
+    "de": "Kluft der Beschwörer",
+    "es": "Grieta del Invocador",
+    "ko": "소환사의 협곡"
+  },
+  "tiers.queueLabel": {
+    "en": "Game mode",
+    "de": "Spielmodus",
+    "es": "Modo de juego",
+    "ko": "게임 모드"
+  },
+  "tiers.role.adc": {
+    "en": "ADC",
+    "de": "ADC",
+    "es": "ADC",
+    "ko": "원딜"
+  },
+  "tiers.role.all": {
+    "en": "All roles",
+    "de": "Alle Rollen",
+    "es": "Todos los roles",
+    "ko": "모든 포지션"
+  },
+  "tiers.role.jungle": {
+    "en": "Jungle",
+    "de": "Jungle",
+    "es": "Jungla",
+    "ko": "정글"
+  },
+  "tiers.role.mid": {
+    "en": "Mid",
+    "de": "Mid",
+    "es": "Medio",
+    "ko": "미드"
+  },
+  "tiers.role.support": {
+    "en": "Support",
+    "de": "Support",
+    "es": "Apoyo",
+    "ko": "서포터"
+  },
+  "tiers.role.top": {
+    "en": "Top",
+    "de": "Top",
+    "es": "Top",
+    "ko": "탑"
+  },
+  "tiers.roleLabel": {
+    "en": "Role",
+    "de": "Rolle",
+    "es": "Rol",
+    "ko": "포지션"
+  },
+  "tiers.roleUnavailable": {
+    "en": "Roles do not apply in this mode",
+    "de": "In diesem Modus gibt es keinen Rollenfilter",
+    "es": "Los roles no se aplican en este modo",
+    "ko": "이 모드에는 포지션 필터가 없습니다"
+  },
+  "tiers.search": {
+    "en": "Search champion…",
+    "de": "Champion suchen…",
+    "es": "Buscar campeón…",
+    "ko": "챔피언 검색…"
+  },
+  "tiers.source": {
+    "en": "{mode} · {role}",
+    "de": "{mode} · {role}",
+    "es": "{mode} · {role}",
+    "ko": "{mode} · {role}"
+  },
+  "tiers.title": {
+    "en": "Tier Lists",
+    "de": "Tier Lists",
+    "es": "Tier Lists",
+    "ko": "티어 리스트"
+  },
+  "trait.burst": {
+    "en": "Burst",
+    "de": "Burst",
+    "es": "Daño explosivo",
+    "ko": "폭딜"
+  },
+  "trait.engage": {
+    "en": "Engage",
+    "de": "Engage",
+    "es": "Iniciación",
+    "ko": "이니시"
+  },
+  "trait.frontline": {
+    "en": "Frontline",
+    "de": "Frontline",
+    "es": "Vanguardia",
+    "ko": "탱커"
+  },
+  "trait.peel": {
+    "en": "Peel",
+    "de": "Peel",
+    "es": "Protección",
+    "ko": "필"
+  },
+  "trait.scaling": {
+    "en": "Scaling",
+    "de": "Scaling",
+    "es": "Escalado",
+    "ko": "성장"
+  },
+  "trends.autoContext": {
+    "en": "World · {tier}",
+    "de": "Welt · {tier}",
+    "es": "Mundo · {tier}",
+    "ko": "전체 · {tier}"
+  },
+  "trends.banRate": {
+    "en": "Ban rate",
+    "de": "Bannrate",
+    "es": "Tasa de bloqueos",
+    "ko": "밴률"
+  },
+  "trends.byGameLength": {
+    "en": "Win rate by game length",
+    "de": "Winrate nach Spieldauer",
+    "es": "Tasa de victorias por duración",
+    "ko": "게임 시간별 승률"
+  },
+  "trends.championAverage": {
+    "en": "Champion average",
+    "de": "Champion-Durchschnitt",
+    "es": "Promedio de campeones",
+    "ko": "챔피언 평균"
+  },
+  "trends.daily": {
+    "en": "Daily series",
+    "de": "Tagesreihe",
+    "es": "Serie diaria",
+    "ko": "일별 추이"
+  },
+  "trends.date": {
+    "en": "Date",
+    "de": "Datum",
+    "es": "Fecha",
+    "ko": "날짜"
+  },
+  "trends.empty": {
+    "en": "Choose a champion and a lane to view trends.",
+    "de": "Wähle einen Champion und eine Lane für Trends.",
+    "es": "Elige un campeón y una línea.",
+    "ko": "챔피언과 라인을 선택하세요."
+  },
+  "trends.failed": {
+    "en": "Trend data could not be loaded",
+    "de": "Trenddaten konnten nicht geladen werden",
+    "es": "No se pudieron cargar los datos",
+    "ko": "추세 데이터를 불러오지 못했습니다"
+  },
+  "trends.invalid": {
+    "en": "The provider returned an incomplete trend contract",
+    "de": "Der Provider lieferte unvollständige Trenddaten",
+    "es": "El proveedor devolvió datos incompletos",
+    "ko": "제공자가 불완전한 추세 데이터를 반환했습니다"
+  },
+  "trends.loading": {
+    "en": "Loading historical champion trends…",
+    "de": "Historische Champion-Trends werden geladen…",
+    "es": "Cargando tendencias históricas…",
+    "ko": "챔피언 추세를 불러오는 중…"
+  },
+  "trends.notRanked": {
+    "en": "Trends are currently available for ranked Summoner's Rift lanes only.",
+    "de": "Trends sind derzeit nur für Ranked-Lanes auf der Kluft verfügbar.",
+    "es": "Las tendencias solo están disponibles para líneas clasificatorias.",
+    "ko": "추세는 랭크 협곡 라인에서만 제공됩니다."
+  },
+  "trends.patch": {
+    "en": "Patch",
+    "de": "Patch",
+    "es": "Parche",
+    "ko": "패치"
+  },
+  "trends.pickRate": {
+    "en": "Pick rate",
+    "de": "Pickrate",
+    "es": "Tasa de selección",
+    "ko": "픽률"
+  },
+  "trends.rankDeclined": {
+    "en": "Rank declined by {count}",
+    "de": "Rang um {count} gefallen",
+    "es": "El rango bajó {count} puestos",
+    "ko": "순위가 {count}단계 하락했습니다"
+  },
+  "trends.rankImproved": {
+    "en": "Rank improved by {count}",
+    "de": "Rang um {count} verbessert",
+    "es": "El rango mejoró {count} puestos",
+    "ko": "순위가 {count}단계 상승했습니다"
+  },
+  "trends.rankUnavailable": {
+    "en": "Rank not available",
+    "de": "Rang nicht verfügbar",
+    "es": "Posición no disponible",
+    "ko": "순위 없음"
+  },
+  "trends.rankUnchanged": {
+    "en": "Rank unchanged",
+    "de": "Rang unverändert",
+    "es": "Rango sin cambios",
+    "ko": "순위 변동 없음"
+  },
+  "trends.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen",
+    "es": "Reintentar",
+    "ko": "다시 시도"
+  },
+  "trends.stale": {
+    "en": "Outdated source",
+    "de": "Veralteter Quellenstand",
+    "es": "Fuente desactualizada",
+    "ko": "오래된 원본"
+  },
+  "trends.unavailable": {
+    "en": "No compatible trend data for this context",
+    "de": "Keine passenden Trenddaten für diesen Kontext",
+    "es": "Sin tendencias compatibles para este contexto",
+    "ko": "이 환경에 호환되는 추세 데이터 없음"
+  },
+  "trends.updated": {
+    "en": "cached live data",
+    "de": "Live-Daten im Cache",
+    "es": "datos en caché",
+    "ko": "캐시된 실시간 데이터"
+  },
+  "trends.winRate": {
+    "en": "Win rate",
+    "de": "Winrate",
+    "es": "Tasa de victorias",
+    "ko": "승률"
+  },
+  "ui.undo": {
+    "en": "Undo",
+    "de": "Rückgängig",
+    "es": "Deshacer",
+    "ko": "실행 취소"
+  },
+  "update.available": {
+    "en": "Update {v}",
+    "de": "Update {v}",
+    "es": "Actualización {v}",
+    "ko": "업데이트 {v}"
+  },
+  "update.tooltip": {
+    "en": "A new version is available — click to open the release page.",
+    "de": "Eine neue Version ist verfügbar — klicken, um die Release-Seite zu öffnen.",
+    "es": "Hay una nueva versión disponible — haz clic para abrir la página de la versión.",
+    "ko": "새 버전이 있습니다 — 클릭하면 릴리스 페이지가 열립니다."
+  },
+  "update.tooltipInstaller": {
+    "en": "A new version is available with a ready Windows installer — click to open the release page.",
+    "de": "Eine neue Version mit fertigem Windows-Installer ist verfügbar — klicken, um die Release-Seite zu öffnen.",
+    "es": "Hay una nueva versión con instalador de Windows listo — haz clic para abrir la página de la versión.",
+    "ko": "Windows 설치 파일이 포함된 새 버전이 있습니다 — 클릭하면 릴리스 페이지가 열립니다."
+  },
+  "version.patch": {
+    "en": "Patch {version}",
+    "de": "Patch {version}",
+    "es": "Parche {version}",
+    "ko": "패치 {version}"
+  },
+  "version.patchHint": {
+    "en": "Patch of the loaded game item data; statistics may use an older source patch",
+    "de": "Patch der geladenen Spiel-Items; Statistiken können einen älteren Quellpatch verwenden",
+    "es": "Parche de los objetos cargados; las estadísticas pueden usar un parche anterior",
+    "ko": "로드된 아이템 패치; 통계는 이전 패치를 사용할 수 있습니다"
+  },
+  "window.actionFailed": {
+    "en": "Window action failed",
+    "de": "Fensteraktion fehlgeschlagen",
+    "es": "Falló la acción de ventana",
+    "ko": "창 작업 실패"
+  },
+  "window.close": {
+    "en": "Close",
+    "de": "Schließen",
+    "es": "Cerrar",
+    "ko": "닫기"
+  },
+  "window.maximize": {
+    "en": "Maximize",
+    "de": "Maximieren",
+    "es": "Maximizar",
+    "ko": "최대화"
+  },
+  "window.minimize": {
+    "en": "Minimize",
+    "de": "Minimieren",
+    "es": "Minimizar",
+    "ko": "최소화"
+  },
+  "window.restore": {
+    "en": "Restore",
+    "de": "Wiederherstellen",
+    "es": "Restaurar",
+    "ko": "복원"
+  }
+}

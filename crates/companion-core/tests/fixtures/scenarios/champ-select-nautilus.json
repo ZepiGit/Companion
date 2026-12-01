@@ -1,0 +1,52 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "championId": 111,
+      "name": "Nautilus",
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "SUPPORT",
+      "position": "SUPPORT",
+      "enemies": [
+        {
+          "championId": 51,
+          "name": "Caitlyn"
+        }
+      ],
+      "enemyPositions": [
+        {
+          "championId": 51,
+          "name": "Caitlyn",
+          "position": "ADC"
+        }
+      ],
+      "allies": []
+    }
+  ]
+]

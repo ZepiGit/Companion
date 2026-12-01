@@ -1,0 +1,76 @@
+[package]
+name = "companion-overlay"
+version = "0.1.0"
+edition = "2021"
+description = "egui overlay windows (in-game overlay and loadscreen) for the LoL companion"
+license = "MIT"
+repository = "https://github.com/ZepiGit/Companion"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "companion-overlay"
+path = "src/main.rs"
+
+[dependencies]
+egui = "0.37"
+# Both renderer features stay enabled so `--renderer wgpu|glow` can pick at
+# runtime via NativeOptions::renderer (eframe docs: with both features enabled
+# you choose the backend through NativeOptions::renderer).
+eframe = { version = "0.37", features = ["glow", "wgpu"] }
+# Selftest JSON report; already in the workspace lock, so no new supply-chain
+# surface is introduced.
+serde_json = { version = "1", features = ["raw_value"] }
+# Overlay state is the typed event vocabulary (ticket 26).
+companion-ipc = { path = "../companion-ipc" }
+# Prefs, hold config and the revision-guarded master switch (tickets 19, 08).
+companion-core = { path = "../companion-core" }
+# `store` deserializes event payloads; the derive feature is what the payloads use.
+serde = { version = "1", features = ["derive"] }
+# `Backend::subscribe` returns `impl Stream`; futures-core is the trait-only
+# crate the ipc crate already uses, so this adds no new supply-chain surface.
+futures-core = "0.3"
+# The pipe backend drives ClientSession on a runtime of its own; the UI thread
+# only reads the shared state. `rt-multi-thread` is what the ticket names.
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "io-util"] }
+# `get_image` answers base64 (Data Dragon item icons); 0.22.1 is the version
+# the backend crate already locks.
+base64 = "0.22"
+# Decodes the icon PNG into an egui texture; 0.18.1 is the version egui's own
+# renderer stack already locks, so no second copy joins the graph.
+png = "0.18"
+# Checks a system font file with the parser epaint installs it with: epaint
+# panics on a face that does not parse. Same crate and features as epaint's
+# own dependency, so the lock gains an edge and no package.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
+
+[target.'cfg(windows)'.dependencies]
+# The speech of the jungle tracker's callouts is SAPI 5 (Win32_Media_Speech)
+# in the COM MTA (Win32_System_Com), woken by SAPI's notify event
+# (Win32_System_Threading); the self-test speaks into a PCM memory stream
+# (Win32_Media_Audio, Win32_System_Com_StructuredStorage). The user's UI
+# language, which picks the voice as the WebView did, comes from Win32
+# Globalization. None of these needs package identity; all are namespaces of
+# the same locked windows version.
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Media_Audio",
+    "Win32_Media_Speech",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    # The installed font collection, for the Hangul fallback family lookup.
+    "Win32_Graphics_DirectWrite",
+] }
+
+[dev-dependencies]
+# `snapshot` + `wgpu` so the panel snapshots can render on lavapipe. AccessKit
+# queries still work without a GPU. `eframe` lets the shell tests run the app
+# the way eframe does, with the whole window as its Ui; the plain Ui harness
+# insets it by 8 px, which moves every edge the position tests measure. It only
+# enables the optional eframe dependency that is already locked.
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }

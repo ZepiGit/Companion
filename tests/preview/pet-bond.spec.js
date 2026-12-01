@@ -1,5 +1,3 @@
-import { stat, utimes } from "node:fs/promises";
-import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 
@@ -51,10 +49,7 @@ test("captured grass returns on invalid drop and commits once under window scali
   await openPet(page, { meals: 5, width: 1568, height: 1029 });
   const id = await grass(page).getAttribute("data-food-id");
   const pet = await page.evaluateHandle(() => window.LoLPet);
-  const source = join(process.cwd(), "ui", "pet.js"), original = await stat(source);
   try {
-    // Change only the timestamp. A watching dev server would reload in the middle of the drag.
-    await utimes(source, original.atime, new Date(Math.max(Date.now(), original.mtimeMs + 1000)));
     await drag(page, false);
     await expect(grass(page)).toHaveAttribute("data-food-id", id);
     expect((await state(page)).bond.mealsAccepted).toBe(5);
@@ -64,7 +59,6 @@ test("captured grass returns on invalid drop and commits once under window scali
     expect((await state(page)).food).toHaveLength(0);
     expect(await page.evaluate((originalPet) => window.LoLPet === originalPet, pet)).toBe(true);
   } finally {
-    await utimes(source, original.atime, original.mtime);
     await pet.dispose();
   }
 });
@@ -162,4 +156,26 @@ test("animated first petting produces three pixel hearts and keeps the original 
   await expect(page.locator(".pet-heart")).toHaveCount(3);
   const size = await page.locator("#pet-layer i[data-k]").evaluate((pixel) => ({ width: pixel.parentElement.style.width, height: pixel.parentElement.style.height }));
   expect(size).toEqual({ width: "24px", height: "14px" });
+});
+
+// The body has to be painted: the pose, the state and the bond can all be
+// right while the layer is an empty box. The paint is one `box-shadow` list of
+// 1 px squares (`ui/pet.js:120`), so an unpainted sprite is a `none` and a
+// stray single shadow is not the art.
+test("the sprite paints its pixel frame as a bounded shadow list", async ({ page }) => {
+  await openPet(page);
+  const paint = () => page.locator("#pet-layer i[data-k]").evaluate((pixel) => {
+    const painted = getComputedStyle(pixel).boxShadow;
+    return { painted, stops: painted.split(",").length };
+  });
+  // The first paint can trail the mount in the animated build, so the sample
+  // is polled instead of read once.
+  await expect.poll(async () => (await paint()).stops).toBeGreaterThan(100);
+  const { painted, stops } = await paint();
+  expect(painted).not.toBe("none");
+  // The bound is the serialized DOM value, where every hex colour becomes
+  // `rgb(r, g, b)`: the idle frame is 3304 characters in the page source and
+  // 5634 here. A list of a different art or a runaway stop count still fails.
+  expect(painted.length).toBeLessThan(8000);
+  expect(painted).toContain("rgb(");
 });

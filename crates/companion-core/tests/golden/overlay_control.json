@@ -1,0 +1,485 @@
+{
+  "module": "overlay_control",
+  "cases": [
+    {
+      "id": "accept-revision-order",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "accept-revision-order",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 3
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": false,
+              "revision": 2
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": false,
+              "revision": 3
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": "false",
+              "revision": 4
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": false,
+              "revision": 4
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 4
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 3,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "event-beats-snapshot",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "event-beats-snapshot",
+        [
+          {
+            "op": "connect",
+            "events": [
+              {
+                "payload": {
+                  "enabled": false,
+                  "revision": 2
+                }
+              }
+            ],
+            "snapshot": {
+              "enabled": true,
+              "revision": 0
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 2
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 2,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "failed-save-keeps-state",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "failed-save-keeps-state",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 1
+            }
+          },
+          {
+            "op": "setEnabled",
+            "enabled": false,
+            "result": {
+              "error": "disk full"
+            }
+          },
+          {
+            "op": "setEnabled",
+            "enabled": false,
+            "result": {
+              "value": {
+                "enabled": false,
+                "revision": 2
+              }
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 2
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 4,
+        "thrown": "disk full",
+        "stopped": false
+      }
+    },
+    {
+      "id": "late-save-cannot-override",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "late-save-cannot-override",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 1
+            }
+          },
+          {
+            "op": "setEnabled",
+            "enabled": true,
+            "result": {
+              "value": {
+                "enabled": true,
+                "revision": 2
+              }
+            },
+            "thenAccept": {
+              "enabled": false,
+              "revision": 4
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 4
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 3,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "invalid-snapshot-fails-closed",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "invalid-snapshot-fails-closed",
+        [
+          {
+            "op": "connect",
+            "snapshot": null
+          }
+        ]
+      ],
+      "result": {
+        "current": null,
+        "error": "Invalid overlay control snapshot",
+        "enabled": false,
+        "changes": 2,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "failed-hydration-after-event",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "failed-hydration-after-event",
+        [
+          {
+            "op": "connect",
+            "events": [
+              {
+                "payload": {
+                  "enabled": false,
+                  "revision": 4
+                }
+              }
+            ],
+            "snapshot": {
+              "error": "old request failed"
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 4
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 2,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "dispose-during-registration",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "dispose-during-registration",
+        [
+          {
+            "op": "connect",
+            "disposeBeforeSubscribeResolve": true,
+            "snapshot": {
+              "enabled": true,
+              "revision": 0
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": null,
+        "error": null,
+        "enabled": false,
+        "changes": 1,
+        "thrown": null,
+        "stopped": true
+      }
+    },
+    {
+      "id": "newer-event-prevents-stale-error",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "newer-event-prevents-stale-error",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 1
+            }
+          },
+          {
+            "op": "setEnabled",
+            "enabled": false,
+            "result": {
+              "error": "old request failed"
+            },
+            "thenAccept": {
+              "enabled": false,
+              "revision": 4
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": false,
+          "revision": 4
+        },
+        "error": null,
+        "enabled": false,
+        "changes": 3,
+        "thrown": "old request failed",
+        "stopped": false
+      }
+    },
+    {
+      "id": "save-failure-after-dispose",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "save-failure-after-dispose",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 1
+            }
+          },
+          {
+            "op": "setEnabled",
+            "enabled": false,
+            "result": {
+              "error": "late failure"
+            },
+            "disposeBeforeResolve": true
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": true,
+          "revision": 1
+        },
+        "error": null,
+        "enabled": true,
+        "changes": 2,
+        "thrown": "late failure",
+        "stopped": false
+      }
+    },
+    {
+      "id": "dispose-keeps-latest-state",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "dispose-keeps-latest-state",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 5
+            }
+          },
+          {
+            "op": "dispose"
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": false,
+              "revision": 6
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": true,
+          "revision": 5
+        },
+        "error": null,
+        "enabled": true,
+        "changes": 2,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "accept-non-integer-revision",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "accept-non-integer-revision",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 1.5
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": null,
+        "error": null,
+        "enabled": false,
+        "changes": 1,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "accept-negative-revision",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "accept-negative-revision",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": -1
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": null,
+        "error": null,
+        "enabled": false,
+        "changes": 1,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "accept-safe-integer-limit",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "accept-safe-integer-limit",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true,
+              "revision": 9007199254740991
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "enabled": false,
+              "revision": 9007199254740992
+            }
+          }
+        ]
+      ],
+      "result": {
+        "current": {
+          "enabled": true,
+          "revision": 9007199254740991
+        },
+        "error": null,
+        "enabled": true,
+        "changes": 2,
+        "thrown": null,
+        "stopped": false
+      }
+    },
+    {
+      "id": "accept-missing-fields",
+      "fn": "Date.__overlayControlOracle",
+      "args": [
+        "accept-missing-fields",
+        [
+          {
+            "op": "accept",
+            "value": {
+              "enabled": true
+            }
+          },
+          {
+            "op": "accept",
+            "value": {
+              "revision": 1
+            }
+          },
+          {
+            "op": "accept",
+            "value": null
+          }
+        ]
+      ],
+      "result": {
+        "current": null,
+        "error": null,
+        "enabled": false,
+        "changes": 1,
+        "thrown": null,
+        "stopped": false
+      }
+    }
+  ]
+}

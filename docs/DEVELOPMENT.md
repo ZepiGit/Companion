@@ -1,15 +1,20 @@
 # LoLCompanion Development Guide
 
-This document provides exact commands and scenario URLs for developing and testing LoLCompanion in the browser mock (Live Suite).
+This document provides exact commands and scenario URLs for developing and testing LoLCompanion in the browser mock (preview suite).
 
 ## Quick Start
 
 ```bash
-# Start the preview dev server on default port 5173
+# Build the Dioxus web shell, then serve it with the mock on default port 5173.
+# Every Rust change under crates/ is rebuilt in place; reload the page after.
 npm run dev
 
 # Open the scenario control panel in your browser
 # http://127.0.0.1:5173/dev-preview.html
+
+# A single HTML file for sharing: the web build, the wasm and the mock backend
+# in one page that opens from file:// (?mode=classic|aram|arena)
+npm run standalone
 ```
 
 ## Scenario URL Reference
@@ -39,7 +44,7 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 ### Appearance overrides (main window only)
 
 Every main-window route accepts the prototype's debug switches from the 2026-09-04 design handoff.
-They override the persisted setting for that page load only; the Tauri build loads without a query
+They override the persisted setting for that page load only; the desktop build loads without a query
 string, so there the setting alone applies.
 
 | Query | Effect |
@@ -50,79 +55,75 @@ string, so there the setting alone applies.
 | `?pet=debug` | Companion debug overlay: occupancy map, path, HUD (`window.LoLPet.state()`). |
 | `?pethour=2` | Force the companion's time of day (0–23), e.g. night visitor at 02:00. |
 
-### Loadscreen (Page: /loadscreen.html)
+### Native Overlay and Loadscreen (separate process)
 
-| Route | Meaning |
-|-------|---------|
-| `/loadscreen.html?preview=loadscreen` | Five players per team. Self player: Zeptarus#EUW. |
+The overlay and the loadscreen are painted natively (`crates/companion-overlay`), so their
+scenarios are not browser routes. Replay one in a normal window:
 
-### In-game Overlay (Page: /overlay.html)
+```bash
+cargo run -p companion-overlay -- --preview ingame-mid
+cargo run -p companion-overlay -- --preview loadscreen
+cargo run -p companion-overlay -- --preview overlay-visible
+```
 
-| Route | Meaning |
-|-------|---------|
-| `/overlay.html?preview=ingame-early` | Early-game overlay state. |
-| `/overlay.html?preview=ingame-mid` | Mid-game overlay with one completed item. |
-| `/overlay.html?preview=ingame-late` | Late-game overlay with two completed items. |
-| `/overlay.html?preview=ingame-gold-short` | Target item almost affordable. |
-| `/overlay.html?preview=ingame-full-build` | Completed recommendation hides the item panel. |
-| `/overlay.html?preview=overlay-visible` | Explicit visible-state contract. |
-| `/overlay.html?preview=overlay-hidden` | Explicit out-of-game hidden-state contract. |
+The names are the scenario files of the frozen preview runtime
+(`crates/companion-overlay/tests/fixtures/scenarios/`): `overlay-…`, `ingame-…`, `loading-…` and
+`loadscreen`. `--fixtures <ordner>` points at another folder. The first frame plays the event round
+once and both clocks start there (`--preview` is the frozen mode, not the 1-s ticks of the mock).
+`--selftest` checks the renderer and its transparency, `--selftest-speech` the speech output.
 
 ## Test Commands
 
 All commands are run from the repo root (`C:\Users\miche\Desktop\Companion` on Windows).
 
 ```bash
-# Run all JS unit tests
+# Node checks: the wire contract of both mocks and the desktop boundaries
 npm test
 
-# Run the HMR smoke test (starts its own HMR-enabled server on a temporary UI copy)
-npm run test:hmr
+# Build dist-next/ and run the app suite registered in tests/preview/next-parity.json
+npm run next:build
+npm run test:next
 
-# Run the full Playwright Live Suite (chromium, workers=1)
-npm run test:ui
+# The single-file artifact: build it, then open it per file://
+npm run standalone
+npm run test:standalone
 
-# Run all gates: JS unit + HMR + Playwright
+# Everything a change has to pass: design bundle, node checks, web build,
+# standalone build, app suite and the standalone oracle
 npm run verify
 
-# Run Playwright in headed mode for debugging
-npm run test:ui:headed
-
-# Run Playwright with the interactive UI
-npm run test:ui:watch
+# One spec in headed mode, or with the interactive UI
+npx playwright test --project="app:next/shell.spec.js" --headed
+npx playwright test --project="app:next/shell.spec.js" --ui
 
 # Regenerate screenshots deliberately (after a layout change)
-npm run test:ui -- --update-snapshots
+npx playwright test --project="app:next/champs-detail.spec.js" --update-snapshots
 # Then re-run without the flag to confirm stability
-npm run test:ui
+npx playwright test --project="app:next/champs-detail.spec.js"
 ```
 
 ### Port Configuration
 
-The default dev server port is **5173**. The test suite respects these environment variables:
+`npm run dev` serves on **5173**; the app suite starts its own server on **5174**. Both read:
 
-- `VITE_PORT` — the port Vite listens on (default 5173)
-- `PORT` — fallback if `VITE_PORT` is unset
-- `PLAYWRIGHT_BASE_URL` — full base URL for tests (overrides host/port)
+- `NEXT_PORT` — the port the server listens on
+- `VITE_PORT` — fallback if `NEXT_PORT` is unset
+- `NEXT_BASE_URL` — full base URL for the app suite (overrides host/port)
 
-The PowerShell helper scripts set these automatically:
+Parallel workers choose their own port, so two checkouts never collide:
 
-```powershell
-# Start the preview server on a custom port
-.\scripts\dev-preview.ps1 -Port 5174
-
-# Run the Playwright suite against that port
-.\scripts\test-preview.ps1 -Port 5174
+```bash
+NEXT_PORT=6255 VITE_PORT=6255 npm run dev
+NEXT_PORT=6255 NEXT_BASE_URL=http://127.0.0.1:6255 npm run test:next
 ```
 
-When `scripts/test-preview.ps1` is run without arguments, it defaults to port 5173 and sets `PLAYWRIGHT_BASE_URL=http://127.0.0.1:5173`.
 
 ## Troubleshooting
 
-- **Port already in use**: The Vite dev server will fail to start if another process holds the port. Stop the existing process or choose an unused test port with `.\scripts\test-preview.ps1 -Port <port>`.
+- **Port already in use**: The server fails to start when another process holds the port. Stop that process or pick another port with `NEXT_PORT`/`VITE_PORT`.
 - **Self-signed certificate warnings**: The preview server runs on HTTP (`http://127.0.0.1`), so HTTPS is not required locally.
-- **Tests hitting the wrong server**: Ensure `PLAYWRIGHT_BASE_URL` matches the running dev server. The `versions.spec.js` test explicitly asserts that the host is `127.0.0.1`/`localhost` and the port matches `VITE_PORT`/`PORT`.
-- **Server already running locally**: Playwright always starts its own server (`reuseExistingServer: false`), both locally and in CI. Stop a dev server occupying the test port, or choose an unused port with `.\scripts\test-preview.ps1 -Port <port>`. Its server-only `LOLCOMPANION_E2E=1` flag disables Vite HMR and file watching, so source edits cannot reload a page between test actions. Normal `npm run dev` and the isolated `npm run test:hmr` server keep HMR and watching enabled.
+- **Tests hitting the wrong server**: The app suite starts its own server and reads `NEXT_BASE_URL`; `versions.spec.js` asserts that the port of the page matches `VITE_PORT`.
+- **Server already running locally**: Playwright always starts its own server (`reuseExistingServer: false`), both locally and in CI. Stop a dev server occupying the test port or pick another one with `NEXT_PORT`/`NEXT_BASE_URL`. `npm run dev` serves on 5173 and rebuilds the wasm in place, so a page reload picks up source edits; the test server on 5174 stages `dist-next/` and never watches.
 
 ## Performance-Messung Jungle Tracker
 
@@ -156,10 +157,10 @@ PowerShell-CPU-Zeitdelta von `lol-companion` und den `msedgewebview2`-Kindern ü
 
 ## CI Flow
 
-The GitHub Actions workflow (`.github/workflows/build-windows.yml`) includes a `test-live-suite` job that mirrors `npm run verify`:
+`.github/workflows/verify.yml` splits the gates by platform; `npm run verify` is the local equivalent of the browser-facing parts:
 
-1. `npm test` — JS unit tests and static checks
-2. `npm run test:hmr` — HMR smoke test
-3. `npm run test:ui` — Playwright Live Suite across all pages
+1. `npm test` — the wire contract of both mocks and the desktop boundaries
+2. `npm run next:build` + `npm run test:next` — the Dioxus web build and its Playwright suite
+3. `npm run standalone` + `npm run test:standalone` — the single file opened per `file://`
 
-The CI job enforces the Live Suite gate before any release build.
+The Rust stages (`scripts/gates.sh rust|win|next|supply`) run in the Linux and Windows jobs of the same workflow.

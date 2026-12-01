@@ -1,0 +1,883 @@
+//! Windows process order: data directory, logging, one instance, the
+//! in-process backend, then the Dioxus window.
+//!
+//! Decisions live in the sibling modules. This file only orders the steps and
+//! owns the window.
+
+use super::{
+    cache_dir, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
+    registry_value, second_start, tray_action, webview_data_dir, win32_io_error, AutostartChange,
+    InstanceRole, TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
+};
+use companion_backend::host::{
+    Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
+};
+use companion_backend::inproc::{InProcBackend, StandaloneParts};
+use companion_backend::overlay_windows::OverlayWindows;
+use companion_backend::paths;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+pub const WINDOW_WIDTH: f64 = 1080.0;
+pub const WINDOW_HEIGHT: f64 = 720.0;
+
+pub struct Launch {
+    pub smoke: bool,
+    pub browser_args: Option<String>,
+}
+
+pub fn parse_args<I>(args: I) -> Launch
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut smoke = false;
+    let mut browser_args = None;
+    for arg in args {
+        if arg == "--smoke" {
+            smoke = true;
+        } else if arg.starts_with("--remote-debugging-port=") {
+            browser_args = Some(arg);
+        }
+    }
+    Launch {
+        smoke,
+        browser_args,
+    }
+}
+
+pub fn index_html() -> String {
+    r#"<!DOCTYPE html>
+<html lang="en" data-theme="terminal" data-variant="terminal" data-tight="1">
+    <head>
+        <title>LoL Companion</title>
+        <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="UTF-8">
+    </head>
+    <body>
+        <div id="dioxus-root"></div>
+    </body>
+</html>"#
+        .to_string()
+}
+
+/// Data directory, logging, the single-instance check, then the backend.
+/// A second start sends the show request and exits before any of that.
+pub fn boot() -> Result<Arc<InProcBackend>, String> {
+    let data = data_root()?;
+    // A file where the profile directory must be is a start error. Dioxus
+    // would otherwise fall back to %LOCALAPPDATA%/<exe name>.
+    let _ = webview_data_dir()?;
+    let logs = paths::log_dir()?;
+    logging::start(&logs);
+    if instance::claim() == InstanceRole::Secondary {
+        instance::ask_primary_to_show();
+        std::process::exit(0);
+    }
+    instance::listen_for_show();
+    let backend = Arc::new(build_backend(&data)?);
+    // Before any task runs. The watcher polls reassert_and_check immediately,
+    // and that reads this handle.
+    let _ = PROCESS_HANDLE.set(backend.handle().clone());
+    companion_backend::startup::start(&backend)?;
+    companion_win::win_overlay::install_foreground_hook(backend.handle().clone());
+    overlay::start(Arc::clone(&backend));
+    // autoStart_v1 is applied only when the user flips #auto-start. A stored
+    // value, including one the old app wrote, must not touch the Run key here.
+    Ok(backend)
+}
+
+fn build_backend(data: &Path) -> Result<InProcBackend, String> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?;
+    let handle = runtime.handle().clone();
+    // The host keeps the runtime. Dropping the backend drops both.
+    let runtime = Arc::new(runtime);
+    let cache = cache_dir()?;
+    std::fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
+    let host = DesktopHost {
+        parts: StandaloneParts::default(),
+        cache_dir: cache,
+        runtime: handle.clone(),
+        _runtime: runtime,
+    };
+    Ok(InProcBackend::new(
+        Handle::new(host, handle),
+        data.to_path_buf(),
+        env!("CARGO_PKG_VERSION"),
+    ))
+}
+
+struct DesktopHost {
+    parts: StandaloneParts,
+    cache_dir: PathBuf,
+    runtime: tokio::runtime::Handle,
+    /// Owns the runtime the handle was taken from. Dropping the host drops it.
+    _runtime: Arc<tokio::runtime::Runtime>,
+}
+
+impl Host for DesktopHost {
+    fn backend(&self) -> companion_backend::backend::Backend<'_> {
+        self.parts.backend()
+    }
+
+    fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow {
+        &NO_WINDOW
+    }
+
+    fn shell_overlay_window(&self) -> &dyn OverlayWindows {
+        &NO_WINDOW
+    }
+
+    fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.runtime.spawn_blocking(job);
+        Ok(())
+    }
+
+    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>) {
+        let mut queue = self.parts.core.events.subscribe_lossless();
+        self.runtime.spawn(async move {
+            while let Some(event) = queue.recv().await {
+                if event.name == companion_ipc::EventName::AppStorageChanged {
+                    handler(event.payload.get());
+                }
+            }
+        });
+    }
+
+    fn app_cache_dir(&self) -> Result<PathBuf, String> {
+        Ok(self.cache_dir.clone())
+    }
+
+    fn reset_fullscreen_hint(&self) {
+        self.parts.core.state.fullscreen_hint.reset();
+    }
+
+    fn league_game_is_foreground(&self) -> bool {
+        companion_win::win_overlay::league_game_is_foreground()
+    }
+
+    fn reassert_and_check(&self) -> bool {
+        PROCESS_HANDLE
+            .get()
+            .is_some_and(companion_win::win_overlay::reassert_and_check)
+    }
+
+    fn reassert_hardening(&self) {
+        // No shell window paints the overlay. The overlay process hardens its
+        // own windows; this host has none.
+    }
+
+    fn league_game_pid(&self) -> Option<u32> {
+        companion_win::win_overlay::league_game_pid()
+    }
+
+    fn league_game_client_bounds(&self) -> Option<RectPx> {
+        companion_win::win_overlay::league_game_client_bounds().map(host_rect)
+    }
+
+    fn league_monitor_rect(&self) -> Option<RectPx> {
+        companion_win::win_overlay::league_monitor_rect().map(host_rect)
+    }
+}
+
+fn host_rect(rect: companion_win::win_overlay::RectPx) -> RectPx {
+    RectPx {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+    }
+}
+
+static NO_WINDOW: NoShellWindow = NoShellWindow;
+
+/// Set once `boot` has the handle the tasks share. The poll path reads it.
+static PROCESS_HANDLE: OnceLock<Handle> = OnceLock::new();
+
+struct NoShellWindow;
+
+impl OverlayWindows for NoShellWindow {
+    fn exists(&self) -> bool {
+        false
+    }
+    fn is_visible(&self) -> Option<bool> {
+        None
+    }
+    fn outer_position(&self) -> Option<(i32, i32)> {
+        None
+    }
+    fn outer_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn set_position(&self, _: i32, _: i32) {}
+    fn set_size(&self, _: u32, _: u32) {}
+    fn set_focusable(&self, _: bool) {}
+    fn set_ignore_cursor_events(&self, _: bool) {}
+    fn show(&self) {}
+    fn hide(&self) {}
+    fn reassert_topmost(&self) {}
+    fn hwnd(&self, _: companion_ipc::protocol::WindowTarget) -> Option<isize> {
+        None
+    }
+    fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+        None
+    }
+}
+
+impl LoadscreenWindow for NoShellWindow {
+    fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+        let previous = previous.map(|target| companion_win::win_overlay::LoadingTarget {
+            hwnd: target.hwnd,
+            pid: target.pid,
+        });
+        match companion_win::win_overlay::probe_loading_target(previous) {
+            companion_win::win_overlay::LoadingTargetProbe::Present {
+                target,
+                bounds,
+                foreground,
+            } => LoadingTargetProbe::Present {
+                target: LoadingTarget {
+                    hwnd: target.hwnd,
+                    pid: target.pid,
+                },
+                bounds: bounds.map(host_rect),
+                foreground,
+            },
+            companion_win::win_overlay::LoadingTargetProbe::Absent => LoadingTargetProbe::Absent,
+            companion_win::win_overlay::LoadingTargetProbe::Unknown => LoadingTargetProbe::Unknown,
+        }
+    }
+    fn exists(&self) -> bool {
+        false
+    }
+    fn outer_position(&self) -> Option<(i32, i32)> {
+        None
+    }
+    fn inner_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn outer_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn is_visible(&self) -> Option<bool> {
+        None
+    }
+    fn set_position(&self, _: i32, _: i32) {}
+    fn set_size(&self, _: u32, _: u32) {}
+    fn set_ignore_cursor_events(&self, _: bool) {}
+    fn show(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn hide(&self) {}
+    fn reassert_topmost(&self) {}
+    fn reassert_hardening(&self) {}
+}
+
+pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
+    let window = dioxus::desktop::WindowBuilder::new()
+        .with_title("LoL Companion")
+        .with_decorations(false)
+        .with_inner_size(dioxus::desktop::LogicalSize::new(
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
+        ))
+        .with_min_inner_size(dioxus::desktop::LogicalSize::new(
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
+        ));
+    // A profile that cannot be created must not fall through to
+    // %LOCALAPPDATA%/<exe name>. `boot` already checked the same path.
+    let dir = webview_data_dir().expect("WebView2 data directory");
+    let mut config = dioxus::desktop::Config::new()
+        .with_window(window)
+        .with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides)
+        .with_disable_context_menu(true)
+        .with_custom_index(index_html())
+        .with_root_name("dioxus-root")
+        .with_data_directory(dir)
+        .with_navigation_handler(navigation_allowed);
+    if let Some(args) = &launch.browser_args {
+        config = config.with_windows_browser_args(args);
+    }
+    config
+}
+
+pub fn on_tray(id: &str) -> Option<TrayAction> {
+    tray_action(id)
+}
+
+pub fn menu_ids() -> (&'static str, &'static str) {
+    (MENU_SHOW, MENU_QUIT)
+}
+
+pub fn apply_autostart(enabled: bool) -> Result<(), String> {
+    autostart::apply(if enabled {
+        AutostartChange::Set
+    } else {
+        AutostartChange::Remove
+    })
+}
+
+pub fn install_show_wake(wake: impl Fn() + Send + 'static) {
+    instance::install_wake(wake);
+}
+
+pub fn take_show_request() -> bool {
+    instance::take_show()
+}
+
+mod logging {
+    use std::path::Path;
+
+    pub fn start(directory: &Path) {
+        use tracing_subscriber::fmt::writer::MakeWriterExt;
+        let file = tracing_appender::rolling::RollingFileAppender::builder()
+            .rotation(tracing_appender::rolling::Rotation::DAILY)
+            .filename_prefix("companion")
+            .filename_suffix("log")
+            .max_log_files(5)
+            .build(directory)
+            .ok();
+        let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+            tracing_subscriber::EnvFilter::new(format!(
+                "off,companion_app=info,{}",
+                companion_backend::LOG_DIRECTIVE
+            ))
+        });
+        let built = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_ansi(false);
+        if let Some(file) = file {
+            let _ = built.with_writer(file.and(std::io::stdout)).try_init();
+        } else {
+            let _ = built.try_init();
+        }
+    }
+}
+
+mod instance {
+    use super::{
+        is_show_request, pipe_missing_or_busy, second_start, win32_io_error, InstanceRole,
+        SHOW_MESSAGE,
+    };
+    use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
+    use std::sync::Mutex;
+
+    const MUTEX_NAME: &str = r"Local\LoLCompanion.SingleInstance";
+    const PIPE_NAME: &str = r"\\.\pipe\LoLCompanion.Show";
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// The show pipe set this. The shell effect, which runs inside the Dioxus
+    /// scope, consumes it. The pipe thread itself never calls `window()`.
+    static SHOW_PENDING: AtomicBool = AtomicBool::new(false);
+    /// Wakes the event loop. The installed closure calls
+    /// `Window::request_redraw`; the loop turns that into `WM_PAINT`, delivers
+    /// it to the Dioxus wry handler, and the handler consumes
+    /// [`SHOW_PENDING`]. A raw handler cannot name that event type, so the
+    /// closure is installed from inside the Dioxus scope (`main.rs`).
+    static WAKE: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+    pub fn install_wake(wake: impl Fn() + Send + 'static) {
+        if let Ok(mut slot) = WAKE.lock() {
+            if slot.is_none() {
+                *slot = Some(Box::new(wake));
+            }
+        }
+    }
+
+    pub fn take_show() -> bool {
+        SHOW_PENDING.swap(false, Ordering::AcqRel)
+    }
+
+    fn poke() {
+        if let Ok(slot) = WAKE.lock() {
+            if let Some(wake) = slot.as_ref() {
+                wake();
+            }
+        }
+    }
+
+    pub fn claim() -> InstanceRole {
+        second_start(create_mutex())
+    }
+
+    fn create_mutex() -> bool {
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+        use windows::Win32::System::Threading::CreateMutexW;
+        let wide: Vec<u16> = MUTEX_NAME
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let created = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) };
+        created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
+    }
+
+    pub fn ask_primary_to_show() {
+        // The primary creates the mutex before the pipe exists, and the pipe
+        // has one instance. One failed open would exit without a show request.
+        for attempt in 0..SHOW_ATTEMPTS {
+            match write_show() {
+                Ok(()) => return,
+                Err(error) if retry_show(attempt, pipe_missing_or_busy(&error)) => {
+                    std::thread::sleep(SHOW_RETRY);
+                }
+                Err(_) => return,
+            }
+        }
+    }
+
+    pub fn listen_for_show() {
+        std::thread::spawn(|| loop {
+            match read_show() {
+                Some(bytes) if is_show_request(&bytes) => {
+                    SHOW_PENDING.store(true, Ordering::Release);
+                    poke();
+                }
+                // A failed accept must not end the listener. The next start
+                // still has to reach this process.
+                _ => std::thread::sleep(std::time::Duration::from_millis(200)),
+            }
+        });
+    }
+
+    fn write_show() -> std::io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
+        use windows::Win32::Storage::FileSystem::{
+            CreateFileW, WriteFile, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, OPEN_EXISTING,
+        };
+        let wide: Vec<u16> = std::ffi::OsStr::new(PIPE_NAME)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let handle = unsafe {
+            CreateFileW(
+                PCWSTR(wide.as_ptr()),
+                GENERIC_WRITE.0,
+                FILE_SHARE_NONE,
+                None,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                None,
+            )
+        }
+        .map_err(|error| win32_io_error(error.code().0))?;
+        let bytes = SHOW_MESSAGE.as_bytes();
+        let mut written = 0_u32;
+        let wrote = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) };
+        let _ = unsafe { CloseHandle(handle) };
+        wrote.map_err(|error| win32_io_error(error.code().0))?;
+        Ok(())
+    }
+
+    fn read_show() -> Option<Vec<u8>> {
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_PIPE_CONNECTED};
+        use windows::Win32::Storage::FileSystem::{ReadFile, PIPE_ACCESS_INBOUND};
+        use windows::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+        let wide: Vec<u16> = PIPE_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+        let handle = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(wide.as_ptr()),
+                PIPE_ACCESS_INBOUND,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                64,
+                64,
+                0,
+                None,
+            )
+        };
+        if handle.is_invalid() {
+            return None;
+        }
+        let connected = unsafe { ConnectNamedPipe(handle, None) };
+        // A client that connected between create and connect is success.
+        let already = connected.is_err() && unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+        if connected.is_err() && !already {
+            let _ = unsafe { CloseHandle(handle) };
+            return None;
+        }
+        let mut buf = [0_u8; 16];
+        let mut read = 0_u32;
+        let got = unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None) };
+        let _ = unsafe { CloseHandle(handle) };
+        got.ok()?;
+        Some(buf[..read as usize].to_vec())
+    }
+}
+
+mod autostart {
+    use super::{registry_value, AutostartChange, RUN_KEY_NAME};
+
+    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    pub fn apply(change: AutostartChange) -> Result<(), String> {
+        use windows::core::HSTRING;
+        use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+            KEY_SET_VALUE, REG_SZ,
+        };
+        // Read the executable before the key is open. The `?` here is the one
+        // early return that would otherwise leave `key` open.
+        let executable = match change {
+            AutostartChange::Remove => None,
+            AutostartChange::Set => {
+                let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+                Some(exe)
+            }
+        };
+        let mut key = HKEY::default();
+        let opened = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                &HSTRING::from(RUN_KEY),
+                None,
+                KEY_SET_VALUE,
+                &mut key,
+            )
+        };
+        if opened != ERROR_SUCCESS {
+            return Err(format!("autostart key: {opened:?}"));
+        }
+        let name = HSTRING::from(RUN_KEY_NAME);
+        let result = match change {
+            AutostartChange::Remove => unsafe { RegDeleteValueW(key, &name) },
+            AutostartChange::Set => {
+                let exe = executable
+                    .as_deref()
+                    .expect("Set has read the executable path");
+                let value = registry_value(true, exe).unwrap_or_default();
+                let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
+                unsafe {
+                    RegSetValueExW(
+                        key,
+                        &name,
+                        None,
+                        REG_SZ,
+                        Some(std::slice::from_raw_parts(
+                            wide.as_ptr().cast::<u8>(),
+                            wide.len() * 2,
+                        )),
+                    )
+                }
+            }
+        };
+        let _ = unsafe { RegCloseKey(key) };
+        // Removing a name that is not there is the wanted state.
+        let gone = matches!(change, AutostartChange::Remove) && result == ERROR_FILE_NOT_FOUND;
+        if result == ERROR_SUCCESS || gone {
+            Ok(())
+        } else {
+            Err(format!("autostart value: {result:?}"))
+        }
+    }
+}
+
+mod overlay {
+    use super::Arc;
+    use companion_backend::host::Handle;
+    use companion_backend::inproc::InProcBackend;
+    use companion_ipc::backend::Backend;
+    use companion_ipc::{AppEvent, CommandName, EventName};
+    use std::sync::OnceLock;
+
+    static BACKEND: OnceLock<Arc<InProcBackend>> = OnceLock::new();
+    /// The job the running child is in. Quit drops it, which is what ends the
+    /// child. Empty while no child is up, so a quit then is a no-op.
+    static JOB: std::sync::Mutex<Option<KillOnCloseJob>> = std::sync::Mutex::new(None);
+
+    /// The raw value of a Win32 `HANDLE`. The windows type is a pointer and
+    /// is not `Send`, so a static job slot cannot hold it. Drop closes that
+    /// value; nothing else reads it.
+    struct KillOnCloseJob(usize);
+
+    impl Drop for KillOnCloseJob {
+        fn drop(&mut self) {
+            let handle = windows::Win32::Foundation::HANDLE(self.0 as *mut std::ffi::c_void);
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
+        }
+    }
+
+    pub fn end() {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = None;
+        }
+    }
+
+    pub fn start(backend: Arc<InProcBackend>) {
+        let handle = backend.handle().clone();
+        let _ = BACKEND.set(backend);
+        handle.runtime().spawn(async move {
+            supervise(handle).await;
+        });
+    }
+
+    async fn supervise(handle: Handle) {
+        let env = std::env::var("COMPANION_OVERLAY").ok();
+        let forced = env
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        let native = match forced {
+            Some(value) => value == "native",
+            None => wait_for_native(&handle).await,
+        };
+        if !native {
+            return;
+        }
+        let mut deaths = 0_u32;
+        loop {
+            if let Err(error) = run_child(&handle).await {
+                tracing::warn!(error = %error, "overlay child failed");
+            }
+            deaths = deaths.saturating_add(1);
+            let pause = match deaths {
+                1 => 1,
+                2 => 2,
+                _ => 5,
+            };
+            tokio::time::sleep(std::time::Duration::from_secs(pause)).await;
+        }
+    }
+
+    async fn wait_for_native(handle: &Handle) -> bool {
+        for _ in 0..1200 {
+            if handle.backend().storage.is_initialized() {
+                let value = handle.backend().storage.with_connection(|connection| {
+                    use rusqlite::OptionalExtension;
+                    connection
+                        .query_row(
+                            "SELECT value FROM app_state WHERE key = ?1",
+                            ["overlayRenderer_v1"],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()
+                        .map_err(|error| error.to_string())
+                });
+                // Ticket 63: the webview overlay windows are gone with the
+                // shell, so every value but the switch's own off position
+                // (and every missing one) means the overlay process draws.
+                return value.ok().flatten().as_deref().map(str::trim) != Some("webview");
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    async fn run_child(handle: &Handle) -> std::io::Result<()> {
+        let own = std::env::current_exe()?;
+        let directory = own
+            .parent()
+            .ok_or_else(|| std::io::Error::other("no executable directory"))?;
+        let mut child = tokio::process::Command::new(directory.join("companion-overlay.exe"))
+            .arg("--pipe")
+            // A bind that fails after `spawn` returns through `?`. Without
+            // this the half-started child would outlive the attempt.
+            .kill_on_drop(true)
+            .spawn()?;
+        let pid = child
+            .id()
+            .ok_or_else(|| std::io::Error::other("overlay child has no pid"))?;
+        // Bound before accept. A child that dies first, or a listen that
+        // fails, still drops the job, and the next start is not waiting on
+        // that pid. Quit drops the same guard.
+        let job = bind_child(pid)?;
+        remember_job(job);
+        let _ = handle.activate_native_windows();
+        let served = async {
+            let mut server = companion_ipc::pipe::listen()?;
+            let pipe = server.accept(pid).await?;
+            let session = companion_ipc::protocol::session::ServerSession::new(pipe)
+                .await
+                .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+            let events = events_of(handle);
+            let windows = handle.backend().native_windows.messages();
+            session
+                .serve_with_windows(dispatch, events, windows)
+                .await
+                .map_err(|error| std::io::Error::other(format!("{error:?}")))
+        };
+        let outcome = tokio::select! {
+            result = served => result,
+            status = child.wait() => {
+                status?;
+                Ok(())
+            }
+        };
+        let _ = child.start_kill();
+        // Dropping the job closes it. KILL_ON_JOB_CLOSE ends whatever the
+        // kill above missed, including a child that never connected.
+        forget_job();
+        outcome
+    }
+
+    fn bind_child(pid: u32) -> std::io::Result<KillOnCloseJob> {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        };
+        let job = unsafe { CreateJobObjectW(None, None) }
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let set = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&limits).cast(),
+                u32::try_from(std::mem::size_of_val(&limits)).unwrap_or(u32::MAX),
+            )
+        };
+        if let Err(error) = set {
+            let _ = unsafe { CloseHandle(job) };
+            return Err(std::io::Error::other(error.to_string()));
+        }
+        let process =
+            match unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) } {
+                Ok(process) => process,
+                Err(error) => {
+                    // The job is already created. `?` here would leak the handle.
+                    let _ = unsafe { CloseHandle(job) };
+                    return Err(std::io::Error::other(error.to_string()));
+                }
+            };
+        let assigned = unsafe { AssignProcessToJobObject(job, process) };
+        let _ = unsafe { CloseHandle(process) };
+        if let Err(error) = assigned {
+            let _ = unsafe { CloseHandle(job) };
+            return Err(std::io::Error::other(error.to_string()));
+        }
+        // Bound before accept. A child that dies in that window ends the
+        // select below on `child.wait`, so the next start is not waiting on
+        // that pid.
+        Ok(KillOnCloseJob(job.0 as usize))
+    }
+
+    fn remember_job(job: KillOnCloseJob) {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = Some(job);
+        }
+    }
+
+    fn forget_job() {
+        if let Ok(mut slot) = JOB.lock() {
+            *slot = None;
+        }
+    }
+
+    fn events_of(
+        handle: &Handle,
+    ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>> {
+        let queue = handle.backend().events.subscribe_lossless();
+        Box::pin(futures_util::stream::unfold(
+            queue,
+            |mut queue| async move {
+                loop {
+                    let event = queue.recv().await?;
+                    if allowed(event.name) {
+                        let payload = serde_json::value::RawValue::from_string(
+                            event.payload.get().to_owned(),
+                        )
+                        .ok()?;
+                        return Some((
+                            AppEvent {
+                                name: event.name,
+                                payload,
+                            },
+                            queue,
+                        ));
+                    }
+                }
+            },
+        ))
+    }
+
+    fn allowed(name: EventName) -> bool {
+        use EventName::*;
+        matches!(
+            name,
+            Live | Locale
+                | RelicTimers
+                | JungleTracker
+                | AugmentSelection
+                | MoveMode
+                | OverlayControl
+                | GlobalKey
+                | AppStorageChanged
+                | LoadingScreen
+        )
+    }
+
+    async fn dispatch(cmd: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
+        const ALLOWED: [&str; 16] = [
+            "get_overlay_control",
+            "set_overlay_move_mode",
+            "publish_native_overlay_minimap",
+            "get_jungle_route",
+            "get_relic_timers_snapshot",
+            "get_jungle_tracker_snapshot",
+            "set_jungle_tracker_config",
+            "get_augment_selection_snapshot",
+            "storage_initialize",
+            "storage_set",
+            "storage_remove",
+            "replay_runtime_snapshot",
+            "get_item_db",
+            "get_static_meta",
+            "get_image",
+            "get_data_dragon_version",
+        ];
+        if !ALLOWED.contains(&cmd.as_str()) {
+            return Err("command not available to the overlay".to_owned());
+        }
+        let name = cmd
+            .parse::<CommandName>()
+            .map_err(|_| format!("unknown command: {cmd}"))?;
+        let Some(backend) = BACKEND.get() else {
+            return Err("overlay dispatch before the backend exists".to_owned());
+        };
+        backend.invoke(name, args).await
+    }
+}
+
+static INSTALLED: OnceLock<Arc<InProcBackend>> = OnceLock::new();
+
+/// Drops the overlay job. The child's process ends with the job, including
+/// one that never finished the handshake.
+pub fn end_overlay() {
+    overlay::end();
+}
+
+/// Hands the booted backend to the shell component. Called once, before launch.
+pub fn install(backend: Arc<InProcBackend>) {
+    let _ = INSTALLED.set(backend);
+}
+
+/// The backend `boot` installed, for the window to hold.
+pub fn installed() -> Arc<InProcBackend> {
+    Arc::clone(
+        INSTALLED
+            .get()
+            .expect("boot installs the backend before launch"),
+    )
+}
+
+/// `Some` after `install`. Headless tests never call it, and they must not
+/// panic on the missing process-global.
+pub fn booted() -> Option<Arc<InProcBackend>> {
+    INSTALLED.get().map(Arc::clone)
+}

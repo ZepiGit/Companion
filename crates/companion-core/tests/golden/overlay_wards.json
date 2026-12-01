@@ -1,0 +1,6727 @@
+{
+  "module": "overlay_wards",
+  "cases": [
+    {
+      "id": "start-with-null-live",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          null
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": null,
+          "team": null,
+          "order": [],
+          "players": {}
+        }
+      ]
+    },
+    {
+      "id": "start-with-undefined-live",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          null
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": null,
+          "team": null,
+          "order": [],
+          "players": {}
+        }
+      ]
+    },
+    {
+      "id": "start-baselines-first-count",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-no-object",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          null
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-empty",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {}
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-in-game-false",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": false
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-in-game-false-other-session",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": false,
+            "sessionKey": "S2",
+            "team": "CHAOS",
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-in-game-string",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": "true",
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-session-empty",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "",
+            "team": "ORDER",
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-session-number",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": 7,
+            "team": "ORDER",
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-team-neutral",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "NEUTRAL",
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-team-null",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": null,
+            "players": []
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-players-null",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": null
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-tick-keeps-state-players-object",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": {}
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "in-game-false-is-not-a-reset",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": false
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "first-count-2-is-baseline-only",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "net-decreases-and-purchases",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": []
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 3,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-tick-repeated-counts-once",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "stacks-sum-others-ignored",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 1055,
+                    "count": 9,
+                    "slot": 1
+                  },
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 4
+                  },
+                  {
+                    "id": 3340,
+                    "count": 1,
+                    "slot": 6
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 1055,
+                    "count": 9,
+                    "slot": 1
+                  },
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 4
+                  },
+                  {
+                    "id": 3340,
+                    "count": 1,
+                    "slot": 6
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 1055,
+                    "count": 9,
+                    "slot": 1
+                  },
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "items-null-keeps-baseline-then-counts-the-gap",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": null
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "items-null-on-first-observation",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": null
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 4,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": null,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 4,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "null-inventory-neither-excludes-nor-reactivates",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": null
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": null
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-duplicate-slot",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  },
+                  {
+                    "id": 1055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-slot-7",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 7
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-slot-minus-1",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": -1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-count-negative",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": -1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-count-fraction",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1.5,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-count-string",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": "2",
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-id-zero",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 0,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-id-negative",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": -5,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-entry-null",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  null
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-slot-missing",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-not-an-array",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": {
+                  "0": {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contract-violation-as-null-string",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": "2055"
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-item-in-discarded-inventory-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 1,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3865-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3866-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3866,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3867-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3867,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3869-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3869,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3870-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3870,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3871-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3871,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3876-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3876,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-id-3877-excludes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3877,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3868-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3868,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3864-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3864,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3872-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3872,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3875-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3875,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3878-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3878,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-2055-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "neighbour-id-3340-does-not-exclude",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3340,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-exclusion-is-sticky-and-deltas-continue",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3870,
+                    "count": 0,
+                    "slot": 0
+                  },
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": []
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 3,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-bought-later",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 3877,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "new-session-discards-everything",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  },
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S2",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 5,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": false,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S2",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 5,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "team-change-in-same-session-ignored",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "x",
+                "team": "CHAOS",
+                "champion": "Champ x",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 9,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "team-change-with-new-session-allowed",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S2",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "x",
+                "team": "CHAOS",
+                "champion": "Champ x",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 9,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S2",
+          "team": "CHAOS",
+          "order": [
+            "x"
+          ],
+          "players": {
+            "x": {
+              "key": "x",
+              "champion": "Champ x",
+              "championKey": "Sluga",
+              "previousCount": 9,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "chaos-own-team-ignores-others",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "c1",
+                "team": "CHAOS",
+                "champion": "Champ c1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "o1",
+                "team": "ORDER",
+                "champion": "Champ o1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 5,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "n1",
+                "team": "NEUTRAL",
+                "champion": "Champ n1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 5,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "n2",
+                "champion": "Champ n2",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 5,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "c2",
+                "team": "CHAOS",
+                "champion": "Champ c2",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              null
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "c1",
+                "team": "CHAOS",
+                "champion": "Champ c1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "o1",
+                "team": "ORDER",
+                "champion": "Champ o1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "n1",
+                "team": "NEUTRAL",
+                "champion": "Champ n1",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "n2",
+                "champion": "Champ n2",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "c2",
+                "team": "CHAOS",
+                "champion": "Champ c2",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              17
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "CHAOS",
+          "order": [
+            "c1",
+            "c2"
+          ],
+          "players": {
+            "c1": {
+              "key": "c1",
+              "champion": "Champ c1",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "c2": {
+              "key": "c2",
+              "champion": "Champ c2",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "CHAOS",
+          "order": [
+            "c1",
+            "c2"
+          ],
+          "players": {
+            "c1": {
+              "key": "c1",
+              "champion": "Champ c1",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "c2": {
+              "key": "c2",
+              "champion": "Champ c2",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "input-order-defines-order-counters-follow-keys",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "c",
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "c",
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b",
+            "c"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "c": {
+              "key": "c",
+              "champion": "Champ c",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "c",
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "c": {
+              "key": "c",
+              "champion": "Champ c",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-champion-different-keys-independent",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "Blue#EUW",
+                "team": "ORDER",
+                "champion": "Ahri",
+                "championKey": "Ahri",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "Red#EUW",
+                "team": "ORDER",
+                "champion": "Ahri",
+                "championKey": "Ahri",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "Blue#EUW",
+                "team": "ORDER",
+                "champion": "Ahri",
+                "championKey": "Ahri",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "Red#EUW",
+                "team": "ORDER",
+                "champion": "Ahri",
+                "championKey": "Ahri",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "Blue#EUW",
+            "Red#EUW"
+          ],
+          "players": {
+            "Blue#EUW": {
+              "key": "Blue#EUW",
+              "champion": "Ahri",
+              "championKey": "Ahri",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "Red#EUW": {
+              "key": "Red#EUW",
+              "champion": "Ahri",
+              "championKey": "Ahri",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "Blue#EUW",
+            "Red#EUW"
+          ],
+          "players": {
+            "Blue#EUW": {
+              "key": "Blue#EUW",
+              "champion": "Ahri",
+              "championKey": "Ahri",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "Red#EUW": {
+              "key": "Red#EUW",
+              "champion": "Ahri",
+              "championKey": "Ahri",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing-player-kept-internally-and-resumes",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "b",
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "valid-empty-roster-clears-order-only",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": []
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-voids-tick-duplicate-key",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-voids-tick-key-undefined",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-voids-tick-key-empty",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "",
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-voids-tick-key-number",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": 42,
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-voids-tick-key-null",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": null,
+                "team": "ORDER",
+                "champion": "Champ c",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "enemy-duplicates-and-missing-keys-do-not-matter",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "e",
+                "team": "CHAOS",
+                "champion": "Champ e",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "e",
+                "team": "CHAOS",
+                "champion": "Champ e",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "team": "CHAOS",
+                "champion": "Champ z",
+                "championKey": "Sluga",
+                "items": []
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "broken-roster-on-new-session-gives-empty-session-state",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 3,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S2",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 9,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 9,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S2",
+            "team": "CHAOS",
+            "players": [
+              {
+                "key": "a",
+                "team": "CHAOS",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 5,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 3,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 2,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S2",
+          "team": "CHAOS",
+          "order": [],
+          "players": {}
+        },
+        {
+          "sessionKey": "S2",
+          "team": "CHAOS",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 5,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proto-key-is-an-ordinary-key",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "__proto__",
+                "team": "ORDER",
+                "champion": "Champ __proto__",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "constructor",
+                "team": "ORDER",
+                "champion": "Champ constructor",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "__proto__",
+                "team": "ORDER",
+                "champion": "Champ __proto__",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "constructor",
+                "team": "ORDER",
+                "champion": "Champ constructor",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "__proto__",
+            "constructor",
+            "a"
+          ],
+          "players": {
+            "__proto__": {
+              "key": "__proto__",
+              "champion": "Champ __proto__",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "constructor": {
+              "key": "constructor",
+              "champion": "Champ constructor",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "__proto__",
+            "constructor",
+            "a"
+          ],
+          "players": {
+            "__proto__": {
+              "key": "__proto__",
+              "champion": "Champ __proto__",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "constructor": {
+              "key": "constructor",
+              "champion": "Champ constructor",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "metadata-follows-roster",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Ahri",
+                "championKey": "Ahri",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Ari",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Ahri",
+              "championKey": "Ahri",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Ari",
+              "championKey": null,
+              "previousCount": 1,
+              "used": 1,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "metadata-non-string-champion-keeps-name-empty-key-is-null",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": 5,
+                "championKey": "",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "championKey": 7,
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "",
+              "championKey": null,
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "",
+              "championKey": null,
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-twice-same-input-is-value-equal",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "b",
+                "team": "ORDER",
+                "champion": "Champ b",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a",
+            "b"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": true,
+              "inventoryKnown": true
+            },
+            "b": {
+              "key": "b",
+              "champion": "Champ b",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "support-exclusion-survives-selling-pipeline",
+      "fn": "Date.__wardOracle",
+      "args": [
+        [
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 2,
+                    "slot": 0
+                  },
+                  {
+                    "id": 3865,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "inGame": true,
+            "sessionKey": "S1",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "a",
+                "team": "ORDER",
+                "champion": "Champ a",
+                "championKey": "Sluga",
+                "items": [
+                  {
+                    "id": 2055,
+                    "count": 0,
+                    "slot": 0
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": [
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 2,
+              "used": 0,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 1,
+              "used": 1,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        },
+        {
+          "sessionKey": "S1",
+          "team": "ORDER",
+          "order": [
+            "a"
+          ],
+          "players": {
+            "a": {
+              "key": "a",
+              "champion": "Champ a",
+              "championKey": "Sluga",
+              "previousCount": 0,
+              "used": 2,
+              "trackable": false,
+              "inventoryKnown": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

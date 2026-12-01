@@ -1,6 +1,6 @@
 # LoL Companion
 
-Leichtgewichtige LoL-Desktop-App (Tauri 2). Die Datenerfassung verwendet lesende
+Leichtgewichtige LoL-Desktop-App (Rust: Dioxus + egui). Die Datenerfassung verwendet lesende
 Zugriffe auf lokale Riot-APIs (LCU + Live Client Data), öffentliche Statistikquellen
 und optional die offizielle Riot-Web-API mit persönlichem Key.
 Der separat gestartete native DirectX-Renderer verändert die Grafikausgabe über
@@ -16,10 +16,11 @@ historisch (D-64/D-65), keine neue Fullscreen-Abnahme. Ult-Timer bleiben
 [ausschließlich Planung](docs/research/overlays/2026-10-16/ult-memory-read-plan.md)
 gemäß L-15; D-69 ist proposed, keine Memory-Read-Freigabe und keine Produktkarte.
 
-**Riot-Web-API (optional):** In den Einstellungen (App-Tab) kann ein persönlicher
-Riot-Dev-Key (developer.riotgames.com) hinterlegt werden. Damit sind verfügbar:
-vollständiger Match-Historien-Backfill (über das LCU-Fenster hinaus) und echte
-Gold-Verlaufskurven im Match-Detail. Ohne Key läuft alles wie bisher LCU-only.
+**Riot-Web-API (optional):** Mit hinterlegtem persönlichen Riot-Dev-Key
+(developer.riotgames.com) sind vollständiger Match-Historien-Backfill (über das
+LCU-Fenster hinaus) und echte Gold-Verlaufskurven im Match-Detail verfügbar. In
+`ui/index.html` und `ui/overlay-cards.js` gibt es keine Eingabefläche für den
+Key. Ohne Key läuft alles wie bisher LCU-only.
 
 **Kostenlos, Open Source, keine Werbung, keine Paywall.** Alle Features sind
 und bleiben frei verfügbar — das ist ein Grundprinzip dieses Projekts, kein
@@ -27,10 +28,11 @@ Versprechen auf Zeit.
 
 ## Download
 
-Die jeweils aktuelle Windows-`.exe` liegt immer unter
-**[Releases → „latest"](../../releases/latest)** (von der CI bei jedem Push
-automatisch aktualisiert). Versionierte Releases mit NSIS-Installer entstehen
-zusätzlich bei `v*`-Tags.
+Die jeweils aktuelle Windows-`.exe` liegt unter
+**[Releases → „latest"](../../releases/latest)**, wenn ein Release veröffentlicht
+wurde. Die CI (`.github/workflows/verify.yml`) baut und testet nur — sie
+veröffentlicht nichts; Exes und NSIS-Installer entstehen lokal über
+`npm run live:build` bzw. `dx bundle` und werden von Hand an ein Release gehängt.
 
 **Updates:** Die App prüft beim Start die GitHub-Releases-API und zeigt bei
 einer neueren Version einen dezenten Badge im Header; ein Klick öffnet die
@@ -39,6 +41,30 @@ Release-Seite. Bewusste Entscheidung gegen einen echten In-App-Updater
 Signatur- und Schlüssel-Infrastruktur rechtfertigt sich erst bei größerer
 Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
+## Native Overlay
+
+Das Overlay und der Ladebildschirm werden **nativ** gezeichnet: `companion-overlay.exe`
+(egui) läuft als eigener Prozess neben dem Hauptfenster und malt Next Buy,
+Skill-Reihenfolge, Item-Wert, Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker,
+Inhibitoren, Heilrelikte, Kalibrierwerkzeug), Jungle-Route, Gegner-Jungler mit Heatmap
+und Sprachansagen, Augment-Badges und den Ladebildschirm. Die Vorschau pinnt den
+Fensterursprung auf (0, 0) und öffnet in der aufgezeichneten Client-Größe; auf einem
+kleineren Bildschirm maximiert oder vollflächig anzeigen.
+
+**Standard.** Die App startet den Overlay-Prozess von selbst; ohne Schalter ist er
+**an**. Die frühere Webview-Fassung gibt es nicht mehr, es kann also nie ein zweites
+Overlay daneben liegen.
+
+**Abschalten.** In der Oberfläche unter Einstellungen → Overlay → „Natives Overlay"
+ausschalten, oder den Storage-Key `overlayRenderer_v1` auf `webview` setzen; beides
+wirkt nach einem Neustart von Companion. Die Umgebungsvariable
+`COMPANION_OVERLAY=native` überstimmt den Key und erzwingt den Prozess (für Tests und
+Support). Die App startet `companion-overlay.exe` aus demselben Verzeichnis, übergibt
+ihr die Overlay-Events und -Commands über die benutzergebundene Named Pipe und
+spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den Kindprozess. Beim Start
+holt sich das Programm, was die Seiten beim Laden holten: Storage, Master-Schalter,
+die Wiederholung des Laufzeitzustands (Sprache, Ladebildschirm) und die Schnappschüsse
+von Jungle-Tracker, Augment-Auswahl und Heilrelikten. Der Kindprozess endet mit der App.
 ## Overlay-Steuerung
 
 Unter **Einstellungen → Overlay → Overlays einschalten** lassen sich alle
@@ -88,7 +114,7 @@ League-Renderer ist derzeit blockiert; das externe Overlay zeigte in derselben
 Zac-Custom-Partie weiterhin eigene B/C/S-Badges. Die lokalen Belege stehen
 im [Augment-Abnahmebericht](docs/research/overlays/augment-implementation-validation.md).
 Dieser Stand wurde nicht veröffentlicht.
-Der Tauri-Build 27 liegt lokal unter `%OUT%\lol-companion.exe`; Release-Target,
+Der Build 27 der alten Shell liegt lokal unter `%OUT%\lol-companion.exe`; Release-Target,
 Live-Exe und Build-27-Archiv haben SHA-256
 `008EA6480A8C409C95CFF39BE8EDFFEC3E5A116E18D07D714A4BE7BFD1284F15`.
 
@@ -178,10 +204,6 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
   während des Ladens im Terminal-Design; verschwindet bei Spielstart. Optional
   zusätzlich im Live-Tab oder ausschließlich dort. „Nur im Live-Tab“ ist nur
   bei aktivierter Live-Ansicht auswählbar und wird mit ihr abgewählt.
-- **Compare**: zwei beliebige Champions nebeneinander mit Icons und Charts.
-  Läuft gerade eine Partie, wählt der Tab automatisch deinen Champion gegen den
-  Lane-Gegner vor (Live Client Data); manuelle Auswahl übersteuert das bis zum
-  nächsten Match.
 - **Champion Trends**: belegte Patch-/Spiellängenreihen für Rift, ARAM-Reihen
   aus OP.GG und Arena-Tagesreihen aus Lolalytics, jeweils mit tatsächlichem
   Quellenkontext. Fehlende Werte bleiben Lücken. Für Mayhem ist derzeit keine
@@ -262,14 +284,17 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
 ## Struktur
 
 ```
-src-tauri/                  Rust-Backend (Tauri 2) — Modulkarte in CLAUDE.md
-ui/                         Statisches Frontend (kein Node/Bundler nötig): index.html/main.js
-                            (Hauptfenster), overlay.*, loadscreen.*, shared.js, tokens.css,
-                            terminal.css (Terminal × Tight), pet.js (Begleiter) …
+crates/companion-core/      Fachliche Mitte (Prefs, i18n, Items, Builds, Live-Board, Overlay-Karten, Haustier)
+crates/companion-backend/   LCU/Live-Client, Provider, Data Dragon, SQLite, Event-Strom, Backend im App-Prozess
+crates/companion-app/       Dioxus-App: Fenster, Tabs, View-Models — eigenes Workspace, eigene Assets unter assets/
+crates/companion-overlay/   egui-Overlay als eigener Prozess (Panels, Move-Mode, Preview, Selbsttests)
+crates/companion-ipc/       Die Naht: CommandName, EventName, Payloads, Backend-Trait
+crates/companion-win/       Win32-Schicht (Fenster, Klickdurchlass)
 tools/preview/              Browser-Mock (Fixtures, mock-bootstrap, dev-preview.html)
-tests/preview/              Playwright Live Suite; ui/tests/ = node:test-Suiten
-scripts/                    Dev-/Test-/Launcher-Helfer (dev-preview, test-preview, launch-latest)
-docs/                       HISTORY, DECISIONS, RESEARCH-SUMMARY, DEVELOPMENT, LIVE_SUITE, reference/
+tools/standalone/           Preview-Backend der einen Standalone-HTML-Datei
+tests/preview/              Playwright-Familien "app" und "standalone", node --test-Verträge
+scripts/                    dev, next-build, next-test, build-standalone, live-build, gates, launch-latest
+docs/                       HISTORY, DECISIONS, DEVELOPMENT, LIVE_SUITE, APP_TESTS, OVERLAY_TESTS, mapping/, reference/
 ```
 
 Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): `CLAUDE.md`.
@@ -407,7 +432,7 @@ neuer Feed, wird höchstens sein direkter Vorgänger versucht. `itemVersion` und
 Offline-Rückfälle sind ausdrücklich `stale`; `Retry-After` und begrenzte
 Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 
-## Tauri-Commands
+## Commands
 
 | Command | Zweck |
 |---|---|
@@ -439,7 +464,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_jungle_tracker_snapshot()` / `set_jungle_tracker_config(config)` | Revisionierten Jungle-Zustand lesen bzw. Opt-in, Heatmap, lokale Ansagen und Lost-after-Zeit (Backend 10–300 s, UI 10–30 s) persistent setzen; Aus verwirft Aufnahme und alte Positionsbelege |
 | `get_relic_timers_snapshot()` | Aktuellen `RelicTimersSnapshot` direkt lesen, kein Envelope |
 | `set_relic_tracker_enabled({enabled:boolean})` | Backend-owned `relicTracker_v1:{enabled}` persistieren; Speicher-/Validierungsfehler rejecten ohne Zustandswechsel. Erfolgreicher Wechsel löscht Session/Beobachtungen, erhöht Revision und liefert denselben Snapshot wie `relic-timers` (`off`/`waiting`); identischer Opt-in erhöht nicht |
-| `get_jungle_route({championKey,side:'blue'|'red'})` | `JungleRouteResponse:{status:'ok'|'unavailable',source:'blitz-junglePaths',fetchedAtUnixMs:number|null,steps:[{campId,expectedTime}]}`. Öffentlicher Backend-GET, Prozesscache 30 min; Fehler nutzt letzten erfolgreichen Root, nie eine andere Champion-/Seitenroute. Unbekannter/ungültiger Champion → unavailable/leere Schritte, ungültige Side → Rejection. Tauri 2.11 nutzt intern AppHandle statt async-Referenz-State (D-22), Frontendvertrag unverändert |
+| `get_jungle_route({championKey,side:'blue'|'red'})` | `JungleRouteResponse:{status:'ok'|'unavailable',source:'blitz-junglePaths',fetchedAtUnixMs:number|null,steps:[{campId,expectedTime}]}`. Öffentlicher Backend-GET, Prozesscache 30 min; Fehler nutzt letzten erfolgreichen Root, nie eine andere Champion-/Seitenroute. Unbekannter/ungültiger Champion → unavailable/leere Schritte, ungültige Side → Rejection. Der Vertrag ist gegenüber der alten Tauri-Shell unverändert (D-22) |
 | `detect_jungle_tracker_calibration()` | Einmalige, explizit ausgelöste Fensteraufnahme; liefert `{layoutKey, rect, confidence}` als clientrelativen Minimap-Vorschlag ohne Speicherung. Benötigt aktuelle Partie und verifiziertes Vordergrundfenster |
 | `get_augment_selection_snapshot` / `set_augment_overlay_enabled(enabled)` | Aktueller Auswahl-Snapshot fürs Overlay / Spiegel des Schalters „Augmente“; ohne ihn keine Fensteraufnahme |
 | `fetch_champion_augment_tiers(championId, mode, modeVariant)` | Champion-/Modus-Basisbewertung aus dem öffentlichen Blitz-JSON, Metadatenschema 3. Echte Champion-ID, Modus, Quellpatch, Quellpopulation, Erzeugungs-/Abrufzeit und exakte Quellen-URL werden gebunden. `modeVariant` darf unbekannt sein: die Quelle behauptet keine Variantenbewertung. Keine Winrate; nullable Arena-Champion-PR als unveränderter Anteil 0…1, Mayhem/allgemeine Population/ungültige Werte null. |
@@ -449,19 +474,29 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
+| `get_item_db(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` (die optionale CommunityDragon-Evidenz nur, wenn sie brauchbar ist; fehlende, fehlgeschlagene oder unbrauchbare Evidenz wird nach 60 s erneut geholt). Ohne `withStatus` unverändert die Tabelle bzw. der Fehlertext. Mit `withStatus: true` ein Umschlag `{items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, evidenceRecheckAfterMs, fallbackError?, retryAfterMs?}` (geladener Patch, neuester Manifest-Patch, gescheiterte Manifest-Prüfung, nächste Manifest-Prüfung in ms, Evidenz vollständig, Ende der Evidenzprüfung des Patches in ms, Grund eines Vorgänger-Patches, Server-Wartezeit; einen Vorgänger-Patch übernimmt der Leser nur beim Kaltstart; mit `allowFallback: false`, das App und Overlay bei gehaltenem Katalog senden, versucht das Backend den Vorgänger gar nicht erst; `version` ist der Patch, den der vorangegangene `get_data_dragon_version` nannte: der Host lädt genau diesen, ohne das Manifest erneut zu fragen, auch wenn es inzwischen weiter ist oder scheitert; `fallbackVersion` ist der Vorgänger, den derselbe Aufruf nannte (`manifestPrevious`), und der einzige, den eine kalte Ladung mit `version` versucht), und ein Fehler ist ein JSON-Text `{error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs?}` (`error` = alter Fehlertext, `manifestVersion` `null`, wenn das Manifest selbst scheiterte) |
+| `get_static_meta(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; mit `withStatus: true` zusätzlich `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs`, `fallbackError?`, `retryAfterMs?` (Fehler wie bei `get_item_db`); additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
+| `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (`LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
+| `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
-Vollständige Registrierung (Source of Truth): `invoke_handler!` in
-`src-tauri/src/main.rs` — neue Commands dort registrieren UND hier pflegen.
+Source of Truth für beide Tabellen: `crates/companion-ipc/src/names.rs`
+(`CommandName`, `EventName`) — neue Commands dort anlegen, in den Handlern von
+`crates/companion-backend` bedienen UND hier pflegen.
 
 ## Entwickeln & Bauen
 
-```powershell
-npm test                # JS-Syntax + Frontend-Unit-Tests (Repository-Wurzel)
-cd src-tauri
-cargo run               # Dev-Build + Start (Frontend aus ../ui)
-cargo test              # Provider-Integrationstests (Netzwerk nötig)
-cargo build --release   # NICHT shippable: cfg(dev) bleibt an → WebView lädt devUrl (Vite :5173) → ERR_CONNECTION_REFUSED
-npm run live:build      # Shippable Exe: npx tauri build --no-bundle + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
+```bash
+npm run dev             # wasm-Build (dx) + Vite auf :5173; /?preview=<fixture>, Panel /dev-preview.html
+npm test                # Wire-Contract, Grenzen, Live-Suite-Fixture und next-parity (node --test)
+npm run verify          # design + test + next:build + standalone + test:next + test:standalone — das Pflicht-Gate
+
+cd crates/companion-app && cargo run            # die App lokal starten (desktop)
+cargo test                                      # App-Tests (eigenes Workspace)
+cargo test --workspace --exclude lol-companion  # Core-, Backend-, IPC- und Overlay-Tests (Wurzel-Workspace)
+scripts/gates.sh rust|win|next|supply           # die gesammelten Stufen
+
+npm run live:build      # Release-Build von App und Overlay + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
+                        # Installer: `dx bundle` aus crates/companion-app (NSIS, Dioxus.toml)
 ```
 
 ## Augment-Tiers über den Auswahlkarten (Arena und Mayhem)
@@ -667,7 +702,7 @@ Vorwellen-PASS bis T3.5 und Gate B GO ohne Produktfindings fest. Das ist weder
 ein Gesamtgate dieses Endstands noch eine neue native oder Live-Abnahme.
 Alle folgenden Previewdaten sind synthetisch, kein Beleg echter Erkennung.
 
-| Feature → Vorlage | Datenquelle / reale Previewroute | Automatischer Nachweis / verbleibende Grenze |
+| Feature → Vorlage (historisch, Pfade der gelöschten JS-UI) | Datenquelle / reale Previewroute | Automatischer Nachweis / verbleibende Grenze |
 |---|---|---|
 | Grid → Terminal-Karten | [Dashboard](/?preview=dashboard), 11 Module/12 Kinder/8 Holdzeilen/11 Disclosures | `ui/tests/settings-previews.test.mjs`, `tests/preview/settings-previews.spec.js`, `interaction-contract.spec.js`; en/de/es/ko, Keyboard/Pointer, 1080×720 und 1568×1029. Win32-Effekte nicht bewiesen |
 | Inventar → Blitz-Komposition | Live-Items×DD, [Items](/overlay.html?preview=overlay-w2-items) | `ui/tests/item-diff.test.mjs`, `overlay-w2-integration.test.mjs`, `overlay-w2-contracts.test.mjs`, `tests/preview/overlay-w2.spec.js` (item diff); kein aktuelles Teamgold |
@@ -686,7 +721,7 @@ Auftragseintrag des CHANGELOG getrennt von den Vorwellenbelegen protokolliert.
 Route, Loading/Live-Shapes, Idle-Selection). Das ersetzt keinen Smoke der
 **generierten** Standalone-HTMLs. Keine Snapshotregeneration durch T4.1.
 
-**Aktueller Stand — Build 34 (2026-10-19):** `npm run verify` grün (Node 708/708,
+**Historisch — Build 34 der Tauri-Shell (2026-10-19):** `npm run verify` grün (Node 708/708,
 HMR-Smoke, Playwright 183/183, Standalone), cargo fmt/clippy `-D warnings`/test grün
 (133 + 494, 19 ignored). `%OUT%\lol-companion.exe` = `%OUT%\build-34\` (SHA-256
 `f56ff5e8e1195883…`), `WebView2Loader.dll` in beiden. Isolierter WebView2-CDP-Smoke

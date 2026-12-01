@@ -1,0 +1,41 @@
+//! Pure logic and view models for the companion, ported from `ui/*.js`.
+//!
+//! Golden oracle: `node tools/oracle/run.mjs` records the behaviour of the
+//! running JS into `tests/golden/`; the integration tests pin the Rust ports
+//! to those files. This crate does no I/O, owns no clock and no network.
+
+#![forbid(unsafe_code)]
+
+pub mod assets_url;
+pub mod build;
+pub mod builds_model;
+pub mod catalog_loads;
+pub mod champs_model;
+pub mod context;
+pub mod draft;
+pub mod draft_board;
+pub mod format;
+pub mod i18n;
+pub mod item_status;
+pub mod items;
+pub mod layout;
+pub mod live_board;
+pub mod meta_chain;
+pub mod minimap;
+pub mod overlay;
+pub mod overlay_cards;
+pub mod overlay_control;
+pub mod pet;
+pub mod prefs;
+pub mod profile;
+pub mod profile_collection;
+pub mod profile_history;
+pub mod profile_overview;
+pub mod profile_pool;
+pub mod rec_model;
+pub mod relative_time;
+pub mod rune_trees;
+pub mod sequence;
+pub mod settings_model;
+pub mod shell;
+pub mod trends;

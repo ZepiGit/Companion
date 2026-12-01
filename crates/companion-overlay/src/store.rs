@@ -1,0 +1,1394 @@
+//! Overlay state built from the events contract.md section 3 lists.
+//!
+//! `apply` is pure: the caller hands in the event and the receipt time, and
+//! the store records both; the receipt time is read off
+//! [`OverlayState::evidence_now`]. The one thing it times itself is the
+//! loadscreen page's render, see [`PageClock`]. Storage values live in the `PrefStore`
+//! from `companion_core::prefs`; the master switch follows the revision rule of
+//! `companion_core::overlay_control`.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use companion_core::items::ItemDb;
+use companion_core::overlay::augments::Controller;
+use companion_core::overlay::callouts::Callouts;
+use companion_core::overlay::jungle_route::{
+    Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
+    RouteRequest, Snapshot as RouteSnapshot,
+};
+use companion_core::overlay::jungler_page::{
+    Clocks as JunglerClocks, Env as JunglerEnv, HydrationId, IconLookup, Page as JunglerPage,
+    Source as JunglerSource, CLOCK_RESOLUTION_MS,
+};
+use companion_core::overlay::loadscreen::{
+    Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
+};
+use companion_core::overlay::minimap_layer::{
+    BridgePublisher, Calibrations, MinimapController, Origin,
+};
+use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
+use companion_core::overlay::next_buy::press_build_hotkey;
+use companion_core::overlay::timeline::clock_ran_backwards;
+use companion_core::overlay::wards::{self, WardState, WardTick};
+use companion_core::overlay_control::OverlayControl;
+use companion_core::prefs::{keys, Mutation, OverlayHold, PrefStore, RemoteChange};
+use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::payloads::{
+    GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
+};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::app::lang_of;
+use crate::gate::{Panel, PanelGate};
+use crate::hydration::Snapshot;
+use crate::speech::{Silent, Speaker, SpeakerHandle};
+use crate::window::LOADSCREEN_INITIAL_SIZE;
+
+/// A moment at which the page drew: on the monotonic clock, which orders draws,
+/// and the wall clock read at that moment, which rates the cards. The wall
+/// clock can step back, so it never orders anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedrawStamp {
+    pub at: Duration,
+    pub wall_ms: f64,
+}
+
+/// One received event plus the time the caller says it arrived, on the line
+/// of [`OverlayState::evidence_now`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Received<T> {
+    pub value: T,
+    pub received_at: Duration,
+}
+
+impl<T> Received<T> {
+    pub fn received_at(&self) -> Duration {
+        self.received_at
+    }
+}
+
+/// A payload kept as JSON when the crate has no typed view of it yet.
+/// Panel tickets deserialize their own snapshot out of `raw`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawPayload {
+    pub raw: Value,
+}
+
+/// Typed view of an event the shell itself reads. A payload that does not
+/// match the type stays `None` in the fields; `raw` always holds what arrived.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Parsed<T> {
+    pub raw: Value,
+    pub locale: Option<String>,
+    pub on: Option<bool>,
+    pub key: Option<String>,
+    pub down: Option<bool>,
+    pub enabled: Option<bool>,
+    pub revision: Option<u64>,
+    typed: Option<T>,
+}
+
+impl<T> Parsed<T> {
+    fn from_value(raw: Value) -> Self
+    where
+        T: DeserializeOwned,
+    {
+        let typed = serde_json::from_value::<T>(raw.clone()).ok();
+        Self {
+            raw,
+            locale: None,
+            on: None,
+            key: None,
+            down: None,
+            enabled: None,
+            revision: None,
+            typed,
+        }
+    }
+
+    pub fn typed(&self) -> Option<&T> {
+        self.typed.as_ref()
+    }
+}
+
+impl Parsed<LocalePayload> {
+    fn parse(raw: Value) -> Self {
+        let mut parsed = Self::from_value(raw);
+        parsed.locale = parsed.typed.as_ref().map(|payload| payload.locale.clone());
+        parsed
+    }
+}
+
+impl Parsed<MoveModePayload> {
+    fn parse(raw: Value) -> Self {
+        let mut parsed = Self::from_value(raw);
+        parsed.on = parsed.typed.as_ref().map(|payload| payload.on);
+        parsed
+    }
+}
+
+impl Parsed<GlobalKeyPayload> {
+    fn parse(raw: Value) -> Self {
+        let mut parsed = Self::from_value(raw);
+        if let Some(payload) = &parsed.typed {
+            parsed.key = Some(payload.key.clone());
+            parsed.down = Some(payload.down);
+        }
+        parsed
+    }
+}
+
+impl Parsed<OverlayControlPayload> {
+    fn parse(raw: Value) -> Self {
+        let mut parsed = Self::from_value(raw);
+        if let Some(payload) = &parsed.typed {
+            parsed.enabled = Some(payload.enabled);
+            parsed.revision = Some(payload.revision);
+        }
+        parsed
+    }
+}
+
+impl Parsed<RawPayload> {
+    fn parse(raw: Value) -> Self {
+        let key = raw.get("key").and_then(Value::as_str).map(str::to_owned);
+        Self {
+            raw: raw.clone(),
+            locale: None,
+            on: None,
+            key,
+            down: None,
+            enabled: None,
+            revision: None,
+            typed: Some(RawPayload { raw }),
+        }
+    }
+}
+
+/// One origin for both preview clocks. The first read, from either clock,
+/// samples `now` into the cell; every later read is seconds after that
+/// sample. Building the pair does not read it, so the seconds spent opening
+/// the window are not part of an evidence lifetime.
+///
+/// The source is injectable. Production reads `Instant::now`; a harness
+/// reads a clock it moves by hand, including across the gap between
+/// construction and the first frame. The cell stays a `OnceLock` because
+/// the sample is that first read, not a value known when the anchor is built.
+#[derive(Clone)]
+pub struct FrameAnchor {
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    origin: Arc<OnceLock<Instant>>,
+}
+
+impl FrameAnchor {
+    /// An anchor whose first read samples `now`.
+    pub fn new(now: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        Self {
+            now: Arc::new(now),
+            origin: Arc::new(OnceLock::new()),
+        }
+    }
+
+    /// Seconds since the first read. That read is the origin of both clocks
+    /// that share this anchor; a source that moved backwards reports zero.
+    pub fn elapsed_secs(&self) -> f64 {
+        let origin = *self.origin.get_or_init(|| (self.now)());
+        (self.now)().saturating_duration_since(origin).as_secs_f64()
+    }
+}
+
+/// The monotonic clock of the overlay process: seconds on one line that both
+/// the thread applying events (the loadscreen page renders there, receipts are
+/// stamped there) and the frame painting the window read. Neither the Unix
+/// epoch nor egui's `input.time` (seconds since its own start) is that line,
+/// and the fly-in has to be measured from the render to the paint just as the
+/// age of evidence from its receipt to the frame.
+#[derive(Clone)]
+pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl PageClock {
+    /// Seconds since the first read of this clock in the process. Pipe thread
+    /// and frame share that one origin; a fresh anchor per store would make
+    /// a receipt and the frame that judges it disagree.
+    pub fn monotonic() -> Self {
+        static START: OnceLock<Instant> = OnceLock::new();
+        Self::from_fn(|| START.get_or_init(Instant::now).elapsed().as_secs_f64())
+    }
+
+    /// Seconds since the anchor's origin. The wall clock of the same anchor
+    /// starts at that same read.
+    pub fn anchored(anchor: FrameAnchor) -> Self {
+        Self::from_fn(move || anchor.elapsed_secs())
+    }
+
+    /// Any source of seconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for PageClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PageClock")
+    }
+}
+
+/// `Date.now()` in milliseconds: the wall clock the Unix half of the evidence
+/// check reads (ui/overlay.js:954). A payload's `observedAtUnixMs` is on this
+/// line; the monotonic age never is, so the two are kept apart.
+#[derive(Clone)]
+pub struct WallClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl WallClock {
+    /// Milliseconds since the Unix epoch, from the system clock.
+    pub fn system() -> Self {
+        Self::from_fn(unix_now_ms)
+    }
+
+    /// Milliseconds on the same first read as `anchor`'s monotonic line.
+    /// `baseline` is sampled once, on that read, and later reads add the
+    /// anchor's elapsed seconds. A wall clock stepped between construction and
+    /// the first frame therefore does not move the evidence stamps.
+    pub fn anchored(
+        anchor: FrameAnchor,
+        baseline: impl Fn() -> f64 + Send + Sync + 'static,
+    ) -> Self {
+        let baseline = Arc::new(baseline);
+        let taken = Arc::new(OnceLock::new());
+        Self::from_fn(move || {
+            let elapsed = anchor.elapsed_secs();
+            let base = *taken.get_or_init(|| baseline());
+            base + elapsed * 1000.0
+        })
+    }
+
+    /// Any source of milliseconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now_ms(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for WallClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WallClock")
+    }
+}
+
+fn unix_now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_millis() as f64)
+}
+
+/// The overlay's view of the world. One field per event the overlay window
+/// consumes, each carrying the receipt time of the last accepted event.
+#[derive(Clone, Debug)]
+pub struct OverlayState {
+    live: Option<Received<Parsed<RawPayload>>>,
+    locale: Option<Received<Parsed<LocalePayload>>>,
+    relic_timers: Option<Received<Parsed<RawPayload>>>,
+    /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
+    relic_highwater: Option<u64>,
+    /// The number of the newest `get_relic_timers_snapshot` call once the
+    /// relic consumer listens (`relicHydration`); only its answer counts.
+    relic_hydration: Option<u64>,
+    /// The snapshot calls the consumers want sent, oldest first.
+    snapshot_requests: Vec<Snapshot>,
+    jungle_tracker: Option<Received<Parsed<RawPayload>>>,
+    /// The latest snapshot the augment consumer accepted, with its receipt.
+    /// One it dropped (an older revision, an ended generation) leaves both
+    /// as they were, like the deadlines the script keeps.
+    augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// How long that snapshot was in transit before it was received: zero
+    /// for an event, the time the call took for the answer of
+    /// `get_augment_selection_snapshot`. Its lifetimes are shorter by it.
+    augment_transport: Duration,
+    /// The consumer of that stream: the offer on screen and its ratings.
+    augments: Controller,
+    /// The last event after which the page draws the augment plates again.
+    /// The page rates the cards when it draws, so a frame between two draws
+    /// keeps the decision of the last.
+    augment_redraw: Option<RedrawStamp>,
+    /// Whether the overlay window is shown (the host's `Window` messages).
+    window_visible: bool,
+    /// The host pipe reached EOF. The frame closes the window.
+    host_eof: bool,
+    move_mode: Option<Received<Parsed<MoveModePayload>>>,
+    overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
+    global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
+    loading_screen: Option<Received<Parsed<RawPayload>>>,
+    app_storage_changed: Option<Received<Parsed<RawPayload>>>,
+    /// Whether the latest `live` payload carried a game clock that ran
+    /// backwards against the one before it. The page decides this when the
+    /// event arrives, so it is kept with the payload and not recomputed from
+    /// whatever two payloads a frame happens to see.
+    live_clock_backwards: bool,
+    prefs: PrefStore,
+    control: OverlayControl,
+    /// The loadscreen page: generation/revision rule, last accepted snapshot
+    /// and the renders its events cause; `loading_screen` above only records
+    /// the raw receipt.
+    loadscreen: LoadscreenController,
+    /// The window's size as a frame last saw it; none until the first frame.
+    loadscreen_view: Option<(f64, f64)>,
+    /// The one monotonic line of the process. The loadscreen page renders on
+    /// it, event receipts are stamped on it ([`evidence_now`](Self::evidence_now))
+    /// and the frame judges evidence age on it.
+    page_clock: PageClock,
+    wall_clock: WallClock,
+    down_keys: BTreeSet<String>,
+    /// The control ward counter, folded from every `live` tick when it
+    /// arrives (ui/overlay.js:749): a tick between two frames still counts.
+    wards: WardState,
+    /// The minimap marker controller, which observes every `live` payload
+    /// when it arrives (ui/overlay.js:750) and keeps the manual camps.
+    minimap: MinimapController,
+    /// The calibration tool; its draft follows the layout key of each `live`
+    /// payload as it arrives.
+    minimap_tool: CalibrationTool,
+    /// The last bridge frame that went out (`lastNativeMinimapFrame`).
+    minimap_publisher: BridgePublisher,
+    /// When the next render of the minimap view is due without an event:
+    /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
+    minimap_expiry: Option<Duration>,
+    /// The static jungle route: asked for once per session, observed at every
+    /// `live` tick, whatever the window shows.
+    jungle_route: RouteController,
+    /// Routes the controller wants from the host and nobody has taken yet.
+    route_requests: Vec<RouteRequest>,
+    /// The enemy jungler: the tracker's snapshots, the card and the layer
+    /// the page keeps, rendered at the page's own moments.
+    jungler: JunglerPage,
+    /// Where the window sits on the desktop, as the frames report it.
+    window_origin: Option<Origin>,
+    /// The system asks for reduced motion.
+    system_reduced_motion: bool,
+    /// The voice callouts (`createSpeech`): the alerts already handled and
+    /// the engine's state.
+    callouts: Callouts,
+    /// The engine that speaks them; none where the system has none.
+    speaker: Option<SpeakerHandle>,
+    /// The catalogue's champion icons, as the page asks for them when it
+    /// builds the card.
+    icon_lookup: IconLookup,
+}
+
+impl Default for OverlayState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OverlayState {
+    /// Empty state. The pref store uses the overlay window's source id, so an
+    /// echo of its own `storage_set` is ignored the way `ui/storage.js` ignores it.
+    pub fn new() -> Self {
+        Self {
+            live: None,
+            locale: None,
+            relic_timers: None,
+            relic_highwater: None,
+            relic_hydration: None,
+            snapshot_requests: Vec::new(),
+            jungle_tracker: None,
+            augment_selection: None,
+            augment_transport: Duration::ZERO,
+            // `create({ enabled: overlaysAllowed() })` before the master
+            // switch is known (ui/overlay.js:807).
+            augments: Controller::new(false),
+            augment_redraw: None,
+            window_visible: true,
+            host_eof: false,
+            move_mode: None,
+            overlay_control: None,
+            global_key: None,
+            loading_screen: None,
+            app_storage_changed: None,
+            live_clock_backwards: false,
+            prefs: PrefStore::new("overlay"),
+            control: OverlayControl::new(),
+            loadscreen: LoadscreenController::new(),
+            loadscreen_view: None,
+            page_clock: PageClock::monotonic(),
+            wall_clock: WallClock::system(),
+            down_keys: BTreeSet::new(),
+            wards: WardState::default(),
+            minimap: MinimapController::new(),
+            minimap_tool: CalibrationTool::new(),
+            minimap_publisher: BridgePublisher::default(),
+            minimap_expiry: None,
+            jungle_route: RouteController::new(),
+            route_requests: Vec::new(),
+            jungler: JunglerPage::new(),
+            window_origin: None,
+            system_reduced_motion: false,
+            callouts: Callouts::new(true),
+            speaker: Some(SpeakerHandle(Arc::new(Silent))),
+            icon_lookup: IconLookup::default(),
+        }
+    }
+
+    /// Replaces the monotonic clock: the one the loadscreen page renders on
+    /// and evidence age is judged on.
+    pub fn with_page_clock(mut self, clock: PageClock) -> Self {
+        self.page_clock = clock;
+        self
+    }
+
+    /// Replaces the wall clock the Unix half of the evidence check reads.
+    pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
+        self.wall_clock = clock;
+        self
+    }
+
+    /// Starts both clocks at the sources the first frame brings. The preview
+    /// calls this once, at that frame, so a receipt and both evidence ages
+    /// share the moment the window can paint.
+    pub fn set_clocks(&mut self, page: PageClock, wall: WallClock) {
+        self.page_clock = page;
+        self.wall_clock = wall;
+    }
+
+    /// Now on the line that receipts are stamped on and evidence age is
+    /// compared on. A pipe thread and the frame read the same clock, which
+    /// neither the Unix epoch nor egui's `input.time` (seconds since its own
+    /// start) is for both.
+    pub fn evidence_now(&self) -> Duration {
+        Duration::try_from_secs_f64(self.page_clock.now()).unwrap_or_default()
+    }
+
+    /// Now on the wall clock, in Unix milliseconds.
+    pub fn wall_now_ms(&self) -> f64 {
+        self.wall_clock.now_ms()
+    }
+
+    /// Records `event` as received at `now`. Events the overlay does not
+    /// consume are ignored. Same inputs, same store, up to the page clock.
+    ///
+    /// No item table is known here, so a build hotkey does nothing, as in the
+    /// JS before `LolData.items` exists. The pipe loop uses
+    /// [`apply_with`](Self::apply_with).
+    pub fn apply(&mut self, event: &AppEvent, now: Duration) {
+        // Without a table no press writes anything, so nothing is dropped here.
+        let _ = self.apply_with(event, now, None);
+    }
+
+    /// [`apply`](Self::apply) with the item table of this moment, for the
+    /// events in the order they arrive. A `global-key` press runs the build
+    /// hotkey of ui/main.js:5886 right here, against the live payload, the
+    /// stored bindings and the target exactly as the events before it left
+    /// them: the JS handler runs at the event, not at the next frame. The
+    /// target and mode it sets are in the prefs when this returns, so the next
+    /// event sees them; the returned mutations are what the caller hands to
+    /// its write chain, in order, under the lock that guards this store.
+    #[must_use = "the returned writes still have to leave through the write chain"]
+    pub fn apply_with(
+        &mut self,
+        event: &AppEvent,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
+        let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
+        let mut writes = Vec::new();
+        match event.name {
+            EventName::Live => {
+                // ui/overlay.js:746 — judged against the payload this one
+                // replaces, before it is replaced.
+                self.live_clock_backwards =
+                    clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
+                self.observe_wards(&raw);
+                self.observe_minimap(&raw);
+                self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // Observation runs before any gate, so the session, the
+                // switches and a master change are handled while the window
+                // is hidden too (ui/overlay.js:751).
+                self.observe_jungle_route(now);
+                // `renderAllPanels`, which a hidden window skips
+                // (ui/overlay.js:766).
+                if self.window_visible {
+                    self.render_jungler(now);
+                }
+            }
+            EventName::Locale => {
+                self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
+            }
+            EventName::RelicTimers => self.apply_relic_timers(raw, now),
+            EventName::JungleTracker => {
+                // The controller takes a snapshot of a newer revision and the
+                // page renders for it (`controller.onChange(renderJungle)`).
+                let env = self.jungler_env();
+                let clocks = self.jungler_clocks(now);
+                if self.jungler.accept(&raw, &env, clocks) {
+                    // `controller.onSnapshot`: the speech considers every
+                    // snapshot the controller takes.
+                    self.consider_callout(JunglerSource::Event, now);
+                }
+                self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
+            }
+            EventName::AugmentSelection => {
+                // ui/overlay.js:901 — the listener hands the event to the
+                // consumer, which keeps the offer and its own deadlines; its
+                // receipt is only renewed by a snapshot the consumer takes.
+                if self.augments.accept(&raw, millis(now), 0.0) {
+                    self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.augment_transport = Duration::ZERO;
+                    self.redraw_augments();
+                }
+            }
+            EventName::MoveMode => {
+                self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
+                // The handler re-reads the window's origin, which draws.
+                self.redraw_augments();
+                // Entering the mode renders the jungler once, which hides the
+                // layer and stops the card's timers; leaving it renders
+                // every panel again (ui/overlay.js:244-277).
+                self.render_jungler(now);
+            }
+            EventName::OverlayControl => self.apply_overlay_control(raw, now),
+            EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
+            EventName::LoadingScreen => {
+                // The revision rule decides what the window paints; a dropped
+                // snapshot still counts as received. An accepted one is
+                // rendered now, as `receive` does in the page, and not when
+                // the window next paints.
+                if self.loadscreen.receive(&raw) {
+                    self.render_loadscreen();
+                }
+                self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
+            }
+            EventName::AppStorageChanged => self.apply_storage(raw, now),
+            // status, gameflow, summoner and the rest go to the main window.
+            _ => {}
+        }
+        writes
+    }
+
+    /// Applies the `get_overlay_control` reply through the revision rule, so a
+    /// stale snapshot cannot override an event that arrived first.
+    pub fn apply_control_snapshot(&mut self, value: &Value) {
+        let _ = self.accept_control(value);
+    }
+
+    /// `overlayControl.accept` plus the page's `onChange(render)`: every
+    /// notification renders the page, even one that leaves the switch as it
+    /// was.
+    fn accept_control(&mut self, value: &Value) -> bool {
+        let notifications = self.control.emissions();
+        let accepted = self.control.accept(value);
+        if self.control.emissions() != notifications {
+            // ui/overlay.js:913-916 — a notification that leaves the overlays
+            // off ends move mode and forgets the held keys; switching back on
+            // starts with neither, until a new edge or move-mode event.
+            if !self.control.is_enabled() {
+                self.down_keys.clear();
+                if let Some(mode) = &mut self.move_mode {
+                    mode.value.on = Some(false);
+                }
+            }
+            self.render_loadscreen();
+            // ui/overlay.js:910-922 — every notification of the master switch
+            // tells the augment consumer; only a known state is authoritative.
+            self.augments
+                .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            // A master change clears the route and its generation at once;
+            // switching on starts without a live tick (ui/overlay.js:923).
+            self.observe_jungle_route(self.evidence_now());
+            // `renderAllPanels` and `applyHoldVisibility` of the handler.
+            self.render_jungler(self.evidence_now());
+            self.redraw_augments();
+        }
+        accepted
+    }
+
+    /// What the page reads when it renders the jungler: the master switch,
+    /// the panel's hold (`data-holdhidden`), move mode, the window's origin,
+    /// whether animations run and the speech engine.
+    fn jungler_env(&self) -> JunglerEnv {
+        let hold = self
+            .prefs
+            .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
+            .unwrap_or_default();
+        let config = PanelGate::hold_for(&hold, Panel::Jungler);
+        JunglerEnv {
+            lang: lang_of(&self.language()),
+            allowed: self.overlays_allowed(),
+            hold_open: PanelGate::hold_allows(&config, &self.down_keys),
+            moving: self.moving(),
+            origin: self.window_origin,
+            animates: self.animates(),
+            speech: self.callouts.state().clone(),
+            icon: self.icon_lookup.clone(),
+        }
+    }
+
+    /// Whether animations run: `html.no-anim` is not set (`uiAnim_v1` is not
+    /// `"0"`) and the system does not ask for reduced motion.
+    pub fn animates(&self) -> bool {
+        self.prefs.get(keys::UI_ANIM_V1) != Some("0") && !self.system_reduced_motion
+    }
+
+    fn jungler_clocks(&self, now: Duration) -> JunglerClocks {
+        JunglerClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// `renderJungle()`: the card and the layer, as the page does at the
+    /// events that render them.
+    fn render_jungler(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.render(&env, clocks);
+    }
+
+    /// `junglePanel.render()`, which `applyHoldVisibility` calls and the
+    /// move-mode handler does not.
+    fn render_jungler_panel(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.render_panel(&env, clocks);
+    }
+
+    /// The enemy jungler as the page keeps it.
+    pub fn jungler(&self) -> &JunglerPage {
+        &self.jungler
+    }
+
+    /// A frame of the window: the timers of the card and the layer that are
+    /// due run, each at its own moment, and a fade that is due draws.
+    pub fn run_jungler(&mut self, now: Duration) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        self.jungler.run_timers(&env, clocks);
+        if self
+            .jungler
+            .next_frame_ms(clocks.mono_ms)
+            .is_some_and(|due| due <= clocks.mono_ms + CLOCK_RESOLUTION_MS)
+        {
+            self.jungler.frame(clocks.mono_ms);
+        }
+    }
+
+    /// When the jungler next has something to do without an event. The frame
+    /// is asked for a millisecond after the moment: a frame that lands a hair
+    /// before it finds nothing due and would only ask again.
+    pub fn jungler_wake(&self, now: Duration) -> Option<Duration> {
+        let now_ms = millis(now);
+        let timer = self.jungler.next_timer_ms();
+        let frame = self.jungler.next_frame_ms(now_ms);
+        let due = [timer, frame].into_iter().flatten().reduce(f64::min)?;
+        Some(Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0) + WAKE_MARGIN)
+    }
+
+    /// How the catalogue names the icon of a champion. The page asks when it
+    /// builds the card, and the card keeps the answer until its next render
+    /// (a catalogue that completes later does not render this panel).
+    pub fn set_icon_lookup(&mut self, lookup: IconLookup) {
+        self.icon_lookup = lookup;
+    }
+
+    /// The tracker starts listening and wants its snapshot from the host.
+    pub fn connect_jungler(&mut self) {
+        self.jungler.connect();
+    }
+
+    /// The snapshot requests the tracker wants sent, oldest first.
+    #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
+    pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
+        self.jungler.take_request().into_iter().collect()
+    }
+
+    /// The host's answer to a snapshot request; an error text is a failed call.
+    pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        let now = self.evidence_now();
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(now);
+        if self
+            .jungler
+            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks)
+        {
+            // The start snapshot is remembered and never spoken.
+            self.consider_callout(JunglerSource::Snapshot, now);
+        }
+    }
+
+    /// The relic consumer listens and asks the host for its snapshot
+    /// (ui/overlay.js:1039-1046): the host replays no `relic-timers` event.
+    pub fn connect_relics(&mut self) {
+        if self.relic_hydration.is_none() {
+            self.relic_hydration = Some(0);
+            self.refresh_relics();
+        }
+    }
+
+    /// `refreshRelicSnapshot`: a new call, which outdates the answer of every
+    /// earlier one. Nothing before the consumer listens.
+    fn refresh_relics(&mut self) {
+        if let Some(latest) = &mut self.relic_hydration {
+            *latest += 1;
+            self.snapshot_requests.push(Snapshot::Relics(*latest));
+        }
+    }
+
+    /// The augment consumer listens and asks the host for the selection it
+    /// holds (`augmentSelection.connect`, ui/overlay.js:901-904): the host
+    /// replays no `augment-selection` event.
+    pub fn connect_augments(&mut self) {
+        let now = self.evidence_now();
+        self.snapshot_requests.push(Snapshot::Augments(now));
+    }
+
+    /// The snapshot calls the consumers want sent, oldest first.
+    #[must_use = "a request that is not sent leaves its consumer without a snapshot"]
+    pub fn take_snapshot_requests(&mut self) -> Vec<Snapshot> {
+        std::mem::take(&mut self.snapshot_requests)
+    }
+
+    /// The host's answer to a snapshot call; an error text is a failed call.
+    /// The relic answer goes through the same acceptance as the event, if no
+    /// later call outdated it; a failed call leaves the state unknown. The
+    /// augment answer is taken with the time the call took as its transport
+    /// age, and a failed one draws the plates once while nothing is known.
+    pub fn commit_snapshot(&mut self, request: Snapshot, answer: Result<Value, String>) {
+        let now = self.evidence_now();
+        match request {
+            Snapshot::Relics(call) => {
+                if self.relic_hydration == Some(call) {
+                    if let Ok(snapshot) = answer {
+                        self.apply_relic_timers(snapshot, now);
+                    }
+                }
+            }
+            Snapshot::Augments(sent) => {
+                let transport = now.saturating_sub(sent);
+                match answer {
+                    Ok(snapshot) => {
+                        if self
+                            .augments
+                            .accept(&snapshot, millis(now), millis(transport))
+                        {
+                            self.augment_selection =
+                                Some(received(Parsed::<RawPayload>::parse(snapshot), now));
+                            self.augment_transport = transport;
+                            self.redraw_augments();
+                        }
+                    }
+                    // `catch { if (!current) emit(); }`
+                    Err(_) if self.augments.get(millis(now)).is_none() => self.redraw_augments(),
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+
+    /// How long the accepted augment snapshot was in transit before it was
+    /// received.
+    pub fn augment_transport(&self) -> Duration {
+        self.augment_transport
+    }
+
+    /// Records the canvas commands of the layer from now on, for tests.
+    pub fn jungler_record(&mut self, on: bool) {
+        self.jungler.record(on);
+    }
+
+    /// The canvas commands recorded since the last call, oldest first.
+    pub fn jungler_take_draws(&mut self) -> Vec<companion_core::overlay::jungler_page::Draw> {
+        self.jungler.take_draws()
+    }
+
+    /// The window moved or changed its scale: the page reads its origin again
+    /// and renders (`refreshOverlayOrigin`, ui/overlay.js:811).
+    pub fn set_window_origin(&mut self, origin: Option<Origin>) {
+        let origin = origin.filter(Origin::valid);
+        if self.window_origin != origin {
+            self.window_origin = origin;
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// The system's reduced-motion preference.
+    pub fn set_system_reduced_motion(&mut self, reduced: bool) {
+        self.system_reduced_motion = reduced;
+    }
+
+    /// The engine the callouts speak through (`speechSynthesis`), `None`
+    /// where the system has none. The speech output starts over with it, as
+    /// the page's does when it loads; the card renders when that changes its
+    /// state.
+    pub fn set_speaker(&mut self, speaker: Option<Arc<dyn Speaker>>) {
+        let before = self.callouts.state().clone();
+        self.callouts = Callouts::new(speaker.is_some());
+        self.speaker = speaker.map(SpeakerHandle);
+        if *self.callouts.state() != before {
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// `createSpeech().consider(controller.get(), { source, allowed:
+    /// overlaysAllowed() })` with the page's language and wall clock at this
+    /// moment. The overlay settings are read here, so a change between two
+    /// sightings applies to the next. When the engine's state was reported
+    /// the jungler renders (`speech.onState(renderJungle)`).
+    fn consider_callout(&mut self, source: JunglerSource, now: Duration) {
+        let allowed = self.overlays_allowed();
+        let lang = lang_of(&self.language());
+        let wall_ms = self.wall_now_ms();
+        let speaker = self.speaker.clone();
+        let outcome = self.callouts.consider(
+            self.jungler.snapshot(),
+            source,
+            allowed,
+            lang.code(),
+            wall_ms,
+            |utterance| match &speaker {
+                Some(SpeakerHandle(speaker)) => {
+                    speaker.say(&utterance.text, utterance.lang, utterance.volume)
+                }
+                None => Err("speechSynthesis unavailable".to_owned()),
+            },
+        );
+        if outcome.notifies() {
+            self.render_jungler(now);
+        }
+    }
+
+    /// The engine failed an utterance it had taken (`utterance.onerror` with
+    /// `event.error`). One that was cancelled or interrupted did not fail;
+    /// any other failure is shown on the card until a callout succeeds.
+    pub fn speech_error(&mut self, reason: Option<&str>) {
+        if self.callouts.engine_error(reason) {
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    /// `jungleRoute.observe(lastLive, { enabled, masterEnabled })`
+    /// (ui/overlay.js:47). A request the controller makes waits in the
+    /// outbox for [`take_route_requests`](Self::take_route_requests).
+    fn observe_jungle_route(&mut self, now: Duration) {
+        let gates = RouteGates {
+            enabled: self.prefs.get(keys::JUNGLE_ROUTE_V1) == Some("1"),
+            master_enabled: self.overlays_allowed(),
+        };
+        let clocks = self.route_clocks(now);
+        let live = self.live.as_ref().map(|live| &live.value.raw);
+        if let Some(request) = self.jungle_route.observe(live, gates, clocks) {
+            self.route_requests.push(request);
+        }
+    }
+
+    /// The two clocks the route judges its evidence on: the wall clock and
+    /// the monotonic line of the store at `now`.
+    fn route_clocks(&self, now: Duration) -> RouteClocks {
+        RouteClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// The route requests `observe` made since the last call, oldest first.
+    /// The caller sends each as `get_jungle_route` and reports the answer to
+    /// [`commit_jungle_route`](Self::commit_jungle_route) under its id.
+    #[must_use = "a request that is not sent leaves the route loading"]
+    pub fn take_route_requests(&mut self) -> Vec<RouteRequest> {
+        std::mem::take(&mut self.route_requests)
+    }
+
+    /// The host's answer to a route request; an error text is a failed call.
+    /// The controller drops an answer of a request that is no longer the
+    /// newest, whichever way it went.
+    pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        let clocks = self.route_clocks(self.evidence_now());
+        self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
+    }
+
+    /// `jungleRoute.get()` at `now`.
+    pub fn jungle_route(&self, now: Duration) -> RouteSnapshot {
+        self.jungle_route.get(self.route_clocks(now))
+    }
+
+    /// The page draws the augment plates now: the plates are rated as of this
+    /// wall-clock moment until the next draw.
+    fn redraw_augments(&mut self) {
+        self.augment_redraw = Some(RedrawStamp {
+            at: self.evidence_now(),
+            wall_ms: self.wall_now_ms(),
+        });
+    }
+
+    /// Replaces the pref map with the `storage_initialize` snapshot. Values are
+    /// strings on the wire, exactly as `PrefStore::with_snapshot` expects.
+    pub fn apply_storage_snapshot<I, K, V>(&mut self, snapshot: I)
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+        // The duration input takes the stored value once, when the view is
+        // created after the storage is loaded (minimap-timers.js:184).
+        self.minimap_tool
+            .set_stored_duration(self.prefs.get(DURATION_KEY));
+    }
+
+    /// `minimapController.observe(lastLive)` and the tool's layout check of
+    /// the same render: the manual camps and the draft follow each payload
+    /// in event order, whatever a frame later sees.
+    fn observe_minimap(&mut self, raw: &Value) {
+        self.minimap.observe(Some(raw));
+        let calibrations = self.minimap_calibrations();
+        let lang = companion_core::i18n::ui_lang(&self.prefs);
+        self.minimap_tool
+            .observe_live(Some(raw), &calibrations, lang);
+    }
+
+    /// `minimapCalibration_v1` as the minimap reads it.
+    pub fn minimap_calibrations(&self) -> Calibrations {
+        Calibrations::read(self.prefs.get(keys::MINIMAP_CALIBRATION_V1))
+    }
+
+    pub fn minimap(&self) -> &MinimapController {
+        &self.minimap
+    }
+
+    pub fn minimap_mut(&mut self) -> &mut MinimapController {
+        &mut self.minimap
+    }
+
+    pub fn minimap_tool(&self) -> &CalibrationTool {
+        &self.minimap_tool
+    }
+
+    pub fn minimap_tool_mut(&mut self) -> &mut CalibrationTool {
+        &mut self.minimap_tool
+    }
+
+    /// The tool and the controller together: a manual start changes both.
+    pub fn minimap_parts_mut(&mut self) -> (&mut CalibrationTool, &mut MinimapController) {
+        (&mut self.minimap_tool, &mut self.minimap)
+    }
+
+    /// When the minimap view renders next without an event.
+    pub fn minimap_expiry(&self) -> Option<Duration> {
+        self.minimap_expiry
+    }
+
+    pub fn set_minimap_expiry(&mut self, at: Option<Duration>) {
+        self.minimap_expiry = at;
+    }
+
+    /// The bridge frame memory; the host's refusal of a publish clears it.
+    pub fn minimap_publisher_mut(&mut self) -> &mut BridgePublisher {
+        &mut self.minimap_publisher
+    }
+
+    /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
+    /// before any gate, so the switch, the hold key and move mode never keep a
+    /// tick out. A payload nobody can read is no tick and leaves the state as
+    /// it was; a new `sessionKey` starts the state empty inside `update`.
+    fn observe_wards(&mut self, raw: &Value) {
+        let tick = serde_json::from_value::<WardTick>(raw.clone()).unwrap_or_default();
+        self.wards = wards::update(std::mem::take(&mut self.wards), &tick);
+    }
+
+    /// ui/overlay.js:1022 `acceptRelicSnapshot`: a snapshot of the wrong shape
+    /// or with a revision at or below the highwater is dropped, and a dropped
+    /// one neither replaces the state nor renews the arrival stamp. The
+    /// highwater is never lowered, as the JS keeps it for the life of the page
+    /// and this store lives as long as the process.
+    fn apply_relic_timers(&mut self, raw: Value, now: Duration) {
+        let Some(revision) = accepted_relic_revision(&raw) else {
+            return;
+        };
+        if self.relic_highwater.is_some_and(|seen| revision <= seen) {
+            return;
+        }
+        self.relic_highwater = Some(revision);
+        self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
+    }
+
+    fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
+        // The revision rule lives in companion_core. A stale reply is dropped
+        // there and must not refresh the receipt time either.
+        if self.accept_control(&raw) {
+            self.overlay_control = Some(received(Parsed::<OverlayControlPayload>::parse(raw), now));
+        }
+    }
+
+    fn apply_global_key(
+        &mut self,
+        raw: Value,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
+        let parsed = Parsed::<GlobalKeyPayload>::parse(raw);
+        let mut writes = Vec::new();
+        // ui/overlay.js:214 — an edge without a key is ignored.
+        if let (Some(key), Some(down)) = (parsed.key.clone(), parsed.down) {
+            if key.is_empty() {
+                return writes;
+            }
+            if down {
+                // The handler of ui/main.js:5886 reads `wasInGame`, the owned
+                // items, the table and the stored target and bindings as they
+                // are at this event, and saves before the next event is
+                // handled; the live payload is the latest one received.
+                writes = press_build_hotkey(
+                    &mut self.prefs,
+                    items,
+                    self.live.as_ref().map(|live| &live.value.raw),
+                    &key,
+                );
+                self.down_keys.insert(key);
+            } else {
+                self.down_keys.remove(&key);
+            }
+            // `applyHoldVisibility` renders the card (ui/overlay.js:219); it
+            // does nothing while move mode is on.
+            if !self.moving() {
+                self.render_jungler_panel(now);
+            }
+        }
+        self.global_key = Some(received(parsed, now));
+        writes
+    }
+
+    fn apply_storage(&mut self, raw: Value, now: Duration) {
+        let parsed = Parsed::<RawPayload>::parse(raw.clone());
+        if let Ok(change) = serde_json::from_value::<RemoteChange>(raw) {
+            // ui/overlay.js:223-227 — a hold-config change resets the poll,
+            // and the backend reports the baseline "no keys held".
+            let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
+            // ui/loadscreen.js:171-173 — the page re-renders for every visible
+            // change of these keys, whether or not the effective value moved.
+            let changed = self.prefs.apply_remote_change(&change);
+            let renders = changed
+                .as_ref()
+                .is_some_and(|changed| renders_loadscreen(&changed.key));
+            if renders {
+                self.render_loadscreen();
+            }
+            // ui/overlay.js:786 — the opt-in was confirmed in the main
+            // window: observe first, then draw.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
+            {
+                self.observe_jungle_route(self.evidence_now());
+            }
+            // ui/overlay.js:789 — the backend owns this value; its change
+            // only says that the snapshot is to be asked for again.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::RELIC_TRACKER_V1)
+            {
+                self.refresh_relics();
+            }
+            // ui/overlay.js:905 and the language handler (`onI18nApply`):
+            // the Mayhem switch and the UI language draw the plates again.
+            if changed.as_ref().is_some_and(|changed| {
+                matches!(
+                    changed.key.as_str(),
+                    keys::MAYHEM_TIER_V1 | keys::UI_LANG_V1
+                )
+            }) {
+                self.redraw_augments();
+            }
+            if resets_keys {
+                self.down_keys.clear();
+                // ui/overlay.js:232-236 — and the hold gating is applied
+                // again, which renders the card.
+                if !self.moving() {
+                    self.render_jungler_panel(now);
+                }
+            }
+        }
+        self.app_storage_changed = Some(received(parsed, now));
+    }
+
+    pub fn live(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.live.as_ref()
+    }
+
+    /// The game clock of the latest `live` payload ran backwards within its
+    /// session, so the payload is no evidence for the inhibitor rows.
+    pub fn live_clock_backwards(&self) -> bool {
+        self.live_clock_backwards
+    }
+
+    pub fn locale(&self) -> Option<&Received<Parsed<LocalePayload>>> {
+        self.locale.as_ref()
+    }
+
+    pub fn relic_timers(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.relic_timers.as_ref()
+    }
+
+    pub fn jungle_tracker(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.jungle_tracker.as_ref()
+    }
+
+    pub fn augment_selection(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.augment_selection.as_ref()
+    }
+
+    /// The last draw of the augment plates an event caused. `None` before the
+    /// first one.
+    pub fn augment_redraw(&self) -> Option<RedrawStamp> {
+        self.augment_redraw
+    }
+
+    /// The host shows or hides the overlay window. A transition is the page's
+    /// `visibilitychange`, which re-reads the origin and draws (ui/overlay.js:909);
+    /// a message that repeats the state changes nothing.
+    pub fn set_window_visible(&mut self, visible: bool) {
+        if self.window_visible != visible {
+            self.window_visible = visible;
+            self.redraw_augments();
+            // The page renders every panel when it shows again and renders
+            // the jungler once the origin has been read, shown or hidden
+            // (ui/overlay.js:772, 909).
+            self.render_jungler(self.evidence_now());
+        }
+    }
+
+    pub fn window_visible(&self) -> bool {
+        self.window_visible
+    }
+
+    /// The host pipe closed. The frame thread reads this and closes the window.
+    pub fn note_host_eof(&mut self) {
+        self.host_eof = true;
+    }
+
+    pub fn host_eof(&self) -> bool {
+        self.host_eof
+    }
+
+    /// The augment consumer: the offer the badges are drawn for.
+    pub fn augments(&self) -> &Controller {
+        &self.augments
+    }
+
+    pub fn move_mode(&self) -> Option<&Received<Parsed<MoveModePayload>>> {
+        self.move_mode.as_ref()
+    }
+
+    pub fn overlay_control(&self) -> Option<&Received<Parsed<OverlayControlPayload>>> {
+        self.overlay_control.as_ref()
+    }
+
+    pub fn global_key(&self) -> Option<&Received<Parsed<GlobalKeyPayload>>> {
+        self.global_key.as_ref()
+    }
+
+    pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.loading_screen.as_ref()
+    }
+
+    /// The control ward counter the panel draws from.
+    pub fn wards(&self) -> &WardState {
+        &self.wards
+    }
+
+    pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
+        self.app_storage_changed.as_ref()
+    }
+
+    /// The loadscreen state the window renders from.
+    pub fn loadscreen(&self) -> &LoadscreenController {
+        &self.loadscreen
+    }
+
+    /// Seconds on the clock the loadscreen page renders on.
+    pub fn page_now(&self) -> f64 {
+        self.page_clock.now()
+    }
+
+    /// Everything the loadscreen page reads at render time besides the
+    /// snapshot: the `lsField_*` switches, `loadingCalibration_v1` and the
+    /// master switch, for a window of `width` x `height` CSS px.
+    pub fn loadscreen_env(&self, width: f64, height: f64) -> LoadscreenEnv {
+        LoadscreenEnv {
+            width,
+            height,
+            calibration: Calibration::from_pref(self.prefs.get(keys::LOADING_CALIBRATION_V1)),
+            fields: FieldSwitches::from_lookup(|key| self.prefs.get(key)),
+            enabled: self.overlays_allowed(),
+        }
+    }
+
+    /// The window's size as the last frame reported it.
+    pub fn loadscreen_view(&self) -> Option<(f64, f64)> {
+        self.loadscreen_view
+    }
+
+    /// A frame reports the window's size. The first report only tells the page
+    /// how big its window has been all along; a later, different size is the
+    /// page's `resize` event and renders. The frame reports before it paints,
+    /// so the frame already shows the page after the render.
+    pub fn set_loadscreen_view(&mut self, width: f64, height: f64) {
+        let resized = self
+            .loadscreen_view
+            .is_some_and(|view| view != (width, height));
+        self.loadscreen_view = Some((width, height));
+        if resized {
+            self.render_loadscreen();
+        }
+    }
+
+    /// The page's `render()` for the event that just happened, at the size the
+    /// window is known to have: the viewport's initial size before a frame has
+    /// reported one.
+    fn render_loadscreen(&mut self) {
+        let (width, height) = self.loadscreen_view.unwrap_or((
+            f64::from(LOADSCREEN_INITIAL_SIZE.0),
+            f64::from(LOADSCREEN_INITIAL_SIZE.1),
+        ));
+        let env = self.loadscreen_env(width, height);
+        let now = self.page_clock.now();
+        self.loadscreen.render_event(&env, now);
+    }
+
+    pub fn prefs(&self) -> &PrefStore {
+        &self.prefs
+    }
+
+    /// Mutable access for the shell's own writes (`AppStorage.setItem` of
+    /// overlay.js:185-189). An echo of the overlay's own `storage_set` is
+    /// ignored by the pref store, so a drag's position write must go through
+    /// here instead of waiting for the event. The caller reports the returned
+    /// mutation's ticket with `write_succeeded`/`write_failed`.
+    pub fn prefs_mut(&mut self) -> &mut PrefStore {
+        &mut self.prefs
+    }
+
+    pub fn down_keys(&self) -> &BTreeSet<String> {
+        &self.down_keys
+    }
+
+    /// `window.overlayControl.isEnabled()`: unknown until the first snapshot,
+    /// then the accepted revision's flag.
+    pub fn overlays_allowed(&self) -> bool {
+        self.control.is_enabled()
+    }
+
+    /// ui/overlay.js:236 — move mode is on only while the master switch allows
+    /// overlays and the last `move-mode` event said so.
+    pub fn moving(&self) -> bool {
+        self.overlays_allowed()
+            && self
+                .move_mode
+                .as_ref()
+                .and_then(|mode| mode.value.on)
+                .unwrap_or(false)
+    }
+
+    /// Language the panels should render in: `I18N.getLang()` of
+    /// ui/i18n.js:22, the stored `uiLang_v1` while it is one of the language
+    /// codes and English otherwise. The `locale` event is the game client's
+    /// language; it only decides which item catalog is loaded and never
+    /// becomes the UI language.
+    pub fn language(&self) -> String {
+        companion_core::i18n::ui_lang(&self.prefs).code().to_owned()
+    }
+}
+
+/// The keys the page's storage listener answers with a render.
+fn renders_loadscreen(key: &str) -> bool {
+    key.starts_with("lsField_") || key == keys::UI_LANG_V1 || key == keys::LOADING_CALIBRATION_V1
+}
+
+fn received<T>(value: T, received_at: Duration) -> Received<T> {
+    Received { value, received_at }
+}
+
+/// Added to the moment the jungler asks the shell to wake for.
+const WAKE_MARGIN: Duration = Duration::from_millis(1);
+
+/// A point on the monotonic clock in the milliseconds the augment consumer
+/// counts in.
+pub fn millis(at: Duration) -> f64 {
+    at.as_secs_f64() * 1000.0
+}
+
+/// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+const RELIC_KEYS: [&str; 7] = [
+    "schemaVersion",
+    "sessionKey",
+    "revision",
+    "status",
+    "reason",
+    "relics",
+    "observedAtUnixMs",
+];
+const RELIC_ROW_KEYS: [&str; 5] = [
+    "id",
+    "state",
+    "pickupGameTime",
+    "nextSpawnGameTime",
+    "assumption",
+];
+const RELIC_STATUSES: [&str; 5] = [
+    "off",
+    "waiting",
+    "needs_calibration",
+    "tracking",
+    "unavailable",
+];
+const RELIC_STATES: [&str; 3] = ["present", "absent", "unknown"];
+
+/// `validRelicSnapshot` (ui/overlay.js:1008): the revision of a snapshot that
+/// has exactly the shape the overlay accepts, nothing for any other.
+fn accepted_relic_revision(snapshot: &Value) -> Option<u64> {
+    let object = snapshot.as_object()?;
+    let has_exactly = |object: &serde_json::Map<String, Value>, keys: &[&str]| {
+        object.len() == keys.len() && keys.iter().all(|key| object.contains_key(*key))
+    };
+    if !has_exactly(object, &RELIC_KEYS) {
+        return None;
+    }
+    let revision = object["revision"].as_f64().filter(|revision| {
+        revision.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(revision)
+    })?;
+    let nullable_number = |value: &Value| value.is_null() || value.as_f64().is_some();
+    let nullable_string = |value: &Value| value.is_null() || value.is_string();
+    let status_known = object["status"]
+        .as_str()
+        .is_some_and(|status| RELIC_STATUSES.contains(&status));
+    let rows = object["relics"].as_array().filter(|rows| rows.len() == 4)?;
+    let rows_valid = rows.iter().enumerate().all(|(index, row)| {
+        row.as_object().is_some_and(|row| {
+            has_exactly(row, &RELIC_ROW_KEYS)
+                && row["id"].as_str() == Some(format!("heal:{}", index + 1).as_str())
+                && row["state"]
+                    .as_str()
+                    .is_some_and(|state| RELIC_STATES.contains(&state))
+                && nullable_number(&row["pickupGameTime"])
+                && nullable_number(&row["nextSpawnGameTime"])
+                && (row["assumption"].is_null()
+                    || row["assumption"].as_str() == Some("wiki-beam-2.5s"))
+        })
+    });
+    let valid = object["schemaVersion"].as_f64() == Some(1.0)
+        && status_known
+        && nullable_string(&object["sessionKey"])
+        && nullable_string(&object["reason"])
+        && nullable_number(&object["observedAtUnixMs"])
+        && rows_valid;
+    valid.then_some(revision as u64)
+}

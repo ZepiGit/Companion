@@ -1,0 +1,100 @@
+[package]
+name = "companion-app"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/ZepiGit/Companion"
+description = "LoL Companion: the Dioxus app as a web build against the preview mock and as the Windows desktop product (lol-companion.exe)"
+
+[[bin]]
+# The product binary. dx names the bundle and the installer after this target
+# (executable_name -> "LolCompanion"); the legacy Tauri shell shipped the same
+# name.
+name = "lol-companion"
+path = "src/main.rs"
+
+[dependencies]
+# Renderer-free Dioxus core: rsx, components, hooks. The renderers are switched
+# on per target below so Linux builds (tests, clippy) stay headless. "launch" is
+# needed by the desktop entry point (LaunchBuilder); without default-features it
+# must be listed here explicitly because the desktop feature does not enable it.
+dioxus = { version = "0.7", default-features = false, features = [
+    "macro",
+    "signals",
+    "hooks",
+    "html",
+    "launch",
+    # document::eval is the WebMockBackend's bridge to window.__TAURI__ and the
+    # way the shell applies <html>/<body> attributes (theme, autoscale).
+    "document",
+] }
+# The shell view models (routing, banner line, autoscale) and the PrefStore
+# storage mirror come from companion-core; the Backend seam with the wire names
+# and payloads comes from companion-ipc. Both are the same sources the
+# workspace crates use (path dependencies resolve to the workspace copies).
+companion-core = { path = "../companion-core" }
+companion-ipc = { path = "../companion-ipc" }
+serde_json = "1"
+# StreamExt drives the event pump over `Backend::subscribe`; futures-util is
+# already in this crate's lock through dioxus.
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+# `Date.now()` for the profile tab (account recency, snapshot time, the season
+# year): std's SystemTime panics on wasm32-unknown-unknown, web-time reads the
+# JS clock there and is std on every other target. Already in this crate's lock
+# through dioxus.
+web-time = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dioxus = { version = "0.7", default-features = false, features = ["web"] }
+# The dioxus "document" feature pulls dioxus-web's history provider, whose
+# calls need these web-sys traits; dioxus-web's own default features (which
+# carry them) stay off in this crate. web-sys is already in the lock through
+# dioxus-web — this only unifies the feature set. Window/Location read the
+# page query (`?pet=off`), Document/HtmlElement/KeyboardEvent/EventTarget back
+# the document-level keyboard shortcuts of the rail (the keydown target is
+# <body> when nothing inside the shell holds the focus, so a component-level
+# handler never sees it).
+web-sys = { version = "0.3", features = ["Window", "Location", "History", "Document", "Element", "HtmlElement", "KeyboardEvent", "EventTarget"] }
+# Closures for the document-level shortcut listener; already in the lock
+# through dioxus-web.
+wasm-bindgen = "0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The web build never starts the backend. Desktop and the Linux host tests do.
+companion-backend = { path = "../companion-backend" }
+
+[target.'cfg(windows)'.dependencies]
+dioxus = { version = "0.7", default-features = false, features = ["desktop"] }
+companion-win = { path = "../companion-win" }
+# The shell names these types itself: the runtime it builds, and the mutex,
+# the Run key and the show pipe. Neither crate re-exports them.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process"] }
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_IO",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+] }
+# Same versions the Tauri shell logs with. The desktop exe writes the same
+# rotating files under the log directory.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+# The close handler reads one storage value on the UI thread. The trait that
+# turns a missing row into None is not re-exported by the backend.
+rusqlite = { version = "0.41", features = ["bundled"] }
+
+[dev-dependencies]
+dioxus-ssr = "0.7"
+
+# Own workspace root: this crate stays excluded from the repo workspace. The
+# original reason was a webkit2gtk-sys links conflict with the Tauri shell
+# (Ticket 09 Answer/D3); the shell is gone, but the split is kept as the
+# decision of Ticket 63 — the app builds against its own lockfile and redirects
+# its target dir to the repo root (.cargo/config.toml), and nothing in the
+# remaining crates forces a shared resolve.
+[workspace]

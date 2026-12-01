@@ -163,10 +163,10 @@ npm run tauri build
 ### Installation & Testing
 ```bash
 # Built executable location
-# Windows: src-tauri\target\release\LoLCompanion.exe
+# Windows: target\release\LoLCompanion.exe (Cargo-Workspace-Root; früher src-tauri\target\release)
 
 # 1. Install/run the new build
-.\src-tauri\target\release\LoLCompanion.exe
+.\target\release\LoLCompanion.exe
 
 # 2. Open DevTools (if webview supports it)
 # Right-click → Inspect (depends on Tauri config)

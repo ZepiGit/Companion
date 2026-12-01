@@ -1,0 +1,894 @@
+{
+  "module": "prefs",
+  "cases": [
+    {
+      "id": "init-pins-snapshot",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "uiLang_v1": "de",
+            "uiTheme_v1": "oled"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "get",
+            "uiTheme_v1"
+          ],
+          [
+            "get",
+            "uiLang_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [],
+        "errors": [],
+        "gets": {
+          "uiTheme_v1": "oled",
+          "uiLang_v1": "de"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "set-and-remove-write-through",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {}
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "recTier_v1",
+            "diamond"
+          ],
+          [
+            "removeItem",
+            "recTier_v1"
+          ],
+          [
+            "flush"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "recTier_v1",
+              "value": "diamond",
+              "sourceId": "oracle-window"
+            }
+          },
+          {
+            "command": "storage_remove",
+            "args": {
+              "key": "recTier_v1",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "recTier_v1",
+            null,
+            "diamond"
+          ],
+          [
+            "recTier_v1",
+            "diamond",
+            null
+          ]
+        ],
+        "errors": [],
+        "gets": {},
+        "flushError": null
+      }
+    },
+    {
+      "id": "remote-foreign-update",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "80"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [
+          [
+            "overlayOpacity_v1",
+            "55",
+            "80"
+          ]
+        ],
+        "errors": [],
+        "gets": {
+          "overlayOpacity_v1": "80"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "own-echo-keeps-newer-local",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "60"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "80"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "80",
+              "sourceId": "oracle-window"
+            }
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "90",
+              "sourceId": "other-window"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "80",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "overlayOpacity_v1",
+            "55",
+            "60"
+          ],
+          [
+            "overlayOpacity_v1",
+            "60",
+            "80"
+          ],
+          [
+            "overlayOpacity_v1",
+            "80",
+            "90"
+          ]
+        ],
+        "errors": [],
+        "gets": {
+          "overlayOpacity_v1": "90"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "pending-local-write-wins",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "60"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "90",
+              "sourceId": "other-window"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ],
+          [
+            "flush"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "90",
+              "sourceId": "other-window"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "overlayOpacity_v1",
+            "55",
+            "60"
+          ],
+          [
+            "overlayOpacity_v1",
+            "60",
+            "90"
+          ]
+        ],
+        "errors": [],
+        "gets": {
+          "overlayOpacity_v1": "90"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "failed-write-rolls-back",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "recTier_v1": "gold"
+          },
+          "writeFailure": "all"
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "recTier_v1",
+            "diamond"
+          ],
+          [
+            "flush"
+          ],
+          [
+            "get",
+            "recTier_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "recTier_v1",
+              "value": "diamond",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "recTier_v1",
+            "gold",
+            "diamond"
+          ],
+          [
+            "recTier_v1",
+            "diamond",
+            "gold"
+          ]
+        ],
+        "errors": [
+          "recTier_v1"
+        ],
+        "gets": {
+          "recTier_v1": "gold"
+        },
+        "flushError": "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen"
+      }
+    },
+    {
+      "id": "failed-remove-restores",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "uiTheme_v1": "oled"
+          },
+          "writeFailure": "all"
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "removeItem",
+            "uiTheme_v1"
+          ],
+          [
+            "flush"
+          ],
+          [
+            "get",
+            "uiTheme_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_remove",
+            "args": {
+              "key": "uiTheme_v1",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "uiTheme_v1",
+            "oled",
+            null
+          ],
+          [
+            "uiTheme_v1",
+            null,
+            "oled"
+          ]
+        ],
+        "errors": [
+          "uiTheme_v1"
+        ],
+        "gets": {
+          "uiTheme_v1": "oled"
+        },
+        "flushError": "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen"
+      }
+    },
+    {
+      "id": "newer-write-wins-despite-failure",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          },
+          "writeFailure": "first"
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "60"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "80"
+          ],
+          [
+            "flush"
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "80",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "overlayOpacity_v1",
+            "55",
+            "60"
+          ],
+          [
+            "overlayOpacity_v1",
+            "60",
+            "80"
+          ]
+        ],
+        "errors": [
+          "overlayOpacity_v1"
+        ],
+        "gets": {
+          "overlayOpacity_v1": "80"
+        },
+        "flushError": "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen"
+      }
+    },
+    {
+      "id": "same-value-write-is-skipped",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "targetMode_v1": "build"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "targetMode_v1",
+            "build"
+          ],
+          [
+            "flush"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [],
+        "errors": [],
+        "gets": {},
+        "flushError": null
+      }
+    },
+    {
+      "id": "remote-null-removes-key",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "uiTheme_v1": "oled"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "remote",
+            {
+              "key": "uiTheme_v1",
+              "value": null
+            }
+          ],
+          [
+            "get",
+            "uiTheme_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [
+          [
+            "uiTheme_v1",
+            "oled",
+            null
+          ]
+        ],
+        "errors": [],
+        "gets": {
+          "uiTheme_v1": null
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "remove-missing-key-is-skipped",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {}
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "removeItem",
+            "skips_v1"
+          ],
+          [
+            "flush"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [],
+        "errors": [],
+        "gets": {},
+        "flushError": null
+      }
+    },
+    {
+      "id": "own-echo-without-pending-ignored",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "80",
+              "sourceId": "oracle-window"
+            }
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [],
+        "errors": [],
+        "gets": {
+          "overlayOpacity_v1": "55"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "remote-during-init-applied-after-snapshot",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "uiTheme_v1": "pro"
+          },
+          "remoteDuringInit": {
+            "key": "uiTheme_v1",
+            "value": "oled",
+            "sourceId": "other-window"
+          }
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "get",
+            "uiTheme_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          }
+        ],
+        "changes": [
+          [
+            "uiTheme_v1",
+            "pro",
+            "oled"
+          ]
+        ],
+        "errors": [],
+        "gets": {
+          "uiTheme_v1": "oled"
+        },
+        "flushError": null
+      }
+    },
+    {
+      "id": "echo-consumed-failure-no-rollback",
+      "fn": "Date.__prefsOracle",
+      "args": [
+        {
+          "sourceId": "oracle-window",
+          "snapshot": {
+            "overlayOpacity_v1": "55"
+          },
+          "writeFailure": "all"
+        },
+        [
+          [
+            "init"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "60"
+          ],
+          [
+            "setItem",
+            "overlayOpacity_v1",
+            "80"
+          ],
+          [
+            "remote",
+            {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          ],
+          [
+            "flush"
+          ],
+          [
+            "get",
+            "overlayOpacity_v1"
+          ]
+        ]
+      ],
+      "result": {
+        "calls": [
+          {
+            "command": "storage_initialize",
+            "args": {
+              "legacyEntries": {},
+              "legacyReadSucceeded": true
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "60",
+              "sourceId": "oracle-window"
+            }
+          },
+          {
+            "command": "storage_set",
+            "args": {
+              "key": "overlayOpacity_v1",
+              "value": "80",
+              "sourceId": "oracle-window"
+            }
+          }
+        ],
+        "changes": [
+          [
+            "overlayOpacity_v1",
+            "55",
+            "60"
+          ],
+          [
+            "overlayOpacity_v1",
+            "60",
+            "80"
+          ],
+          [
+            "overlayOpacity_v1",
+            "80",
+            "60"
+          ]
+        ],
+        "errors": [
+          "overlayOpacity_v1",
+          "overlayOpacity_v1"
+        ],
+        "gets": {
+          "overlayOpacity_v1": "60"
+        },
+        "flushError": "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen"
+      }
+    }
+  ]
+}

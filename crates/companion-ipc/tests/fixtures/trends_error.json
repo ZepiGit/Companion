@@ -1,0 +1,19 @@
+{
+  "status": "error",
+  "reason": "transport",
+  "mode": "ARAM",
+  "position": null,
+  "patch": null,
+  "metrics": {
+    "winRate": [],
+    "pickRate": [],
+    "banRate": []
+  },
+  "gameLength": [],
+  "sections": {
+    "trends": {
+      "status": "error",
+      "reason": "transport"
+    }
+  }
+}

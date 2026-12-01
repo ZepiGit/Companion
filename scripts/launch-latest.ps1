@@ -3,8 +3,8 @@
 #   <repo>\%OUT%\lol-companion.exe
 # plus WebView2Loader.dll (required sibling) and %OUT%\LoL Companion (latest).lnk
 #
-# Shippable exe: npx tauri build --no-bundle  (NOT cargo build --release, which
-# keeps cfg(dev) and loads http://127.0.0.1:5173).
+# Shippable exe: npm run live:build (release build of the Dioxus app and the
+# overlay, then this script -Sync).
 #
 # -Sync              copies the newest exe found into the live folder
 #                    (build number, versioned copy, DLL, shortcut)
@@ -25,10 +25,14 @@ $liveDll = Join-Path $outDir "WebView2Loader.dll"
 $lnkPath = Join-Path $outDir "LoL Companion (latest).lnk"
 
 function Get-SearchRoots {
+    # The Dioxus app redirects its target dir to <repo>\target, so a release
+    # build from crates/companion-app lands in the roots below. A `dx bundle`
+    # drops the same exe into its project output folder.
     @(
-        (Join-Path $repoRoot "src-tauri\target\release"),
-        (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-msvc\release"),
-        (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-gnu\release"),
+        (Join-Path $repoRoot "target\release"),
+        (Join-Path $repoRoot "target\x86_64-pc-windows-msvc\release"),
+        (Join-Path $repoRoot "target\x86_64-pc-windows-gnu\release"),
+        (Join-Path $repoRoot "target\dx\companion-app\release\desktop"),
         $outDir
     ) | Where-Object { Test-Path $_ -PathType Container }
 }
@@ -97,7 +101,7 @@ function Write-LiveShortcut {
 function Sync-LiveBuild {
     $src = Find-NewestSource
     if (-not $src) {
-        throw "Keine LoL Companion Exe gefunden. Zuerst bauen: cargo build --release"
+        throw "Keine LoL Companion Exe gefunden. Zuerst bauen: npm run live:build"
     }
     if ((Test-Path $liveExe) -and $src.LastWriteTime -le (Get-Item -LiteralPath $liveExe).LastWriteTime) {
         Write-Host "Live-Exe ist bereits aktuell: $liveExe"
@@ -107,10 +111,12 @@ function Sync-LiveBuild {
     }
 
 
+    # One version source: the app crate's manifest, which the exe embeds as
+    # CARGO_PKG_VERSION.
     $version = "0.2.0"
-    $tauriConf = Join-Path $repoRoot "src-tauri\tauri.conf.json"
-    if (Test-Path $tauriConf) {
-        $m = Select-String -Path $tauriConf -Pattern '"version"\s*:\s*"([^"]+)"' | Select-Object -First 1
+    $appManifest = Join-Path $repoRoot "crates\companion-app\Cargo.toml"
+    if (Test-Path $appManifest) {
+        $m = Select-String -Path $appManifest -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
         if ($m) { $version = $m.Matches[0].Groups[1].Value }
     }
 
@@ -135,13 +141,24 @@ function Sync-LiveBuild {
 
     Copy-LockedSafe $src.FullName $liveExe
     Copy-LockedSafe $src.FullName (Join-Path $buildDir "lol-companion.exe")
+    # Dioxus serves /assets/ from the folder beside the executable: the title
+    # bar and the boot image request assets/brand-mark.svg, the picker the rank
+    # files and the terminal CSS the two JetBrains Mono faces. A plain cargo
+    # build does not copy them, so the live folder must carry them.
+    $assetsSrc = Join-Path $repoRoot "crates\companion-app\assets"
+    if (Test-Path $assetsSrc) {
+        Copy-Item -Recurse -Force $assetsSrc (Join-Path $outDir "assets")
+        Copy-Item -Recurse -Force $assetsSrc (Join-Path $buildDir "assets")
+    } else {
+        Write-Warning "assets-Ordner fehlt: $assetsSrc"
+    }
     if ($src.FullName -ne $versioned -and $src.Name -eq "lol-companion.exe") {
         Copy-Item -LiteralPath $src.FullName -Destination $versioned -Force
     }
 
     $dllSrc = Join-Path $src.DirectoryName "WebView2Loader.dll"
     if (-not (Test-Path $dllSrc)) {
-        $dllSrc = Join-Path $repoRoot "src-tauri\target\release\WebView2Loader.dll"
+        $dllSrc = Join-Path $repoRoot "target\release\WebView2Loader.dll"
     }
     if (Test-Path $dllSrc) {
         Copy-Item -LiteralPath $dllSrc -Destination $liveDll -Force
@@ -181,7 +198,7 @@ if ($Sync -or -not $RecreateShortcut) {
         if (-not (Test-Path $liveExe)) {
             Add-Type -AssemblyName System.Windows.Forms
             [System.Windows.Forms.MessageBox]::Show(
-                "No LoL Companion build found. Build the app first (cargo build --release).",
+                "No LoL Companion build found. Build the app first (npm run live:build).",
                 "LoL Companion") | Out-Null
             exit 1
         }

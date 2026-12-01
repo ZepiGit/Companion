@@ -1,0 +1,3577 @@
+{
+  "module": "profile_overview",
+  "cases": [
+    {
+      "id": "puuid-plain",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        "abc"
+      ],
+      "result": "abc"
+    },
+    {
+      "id": "puuid-trimmed",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        "  abc  "
+      ],
+      "result": "abc"
+    },
+    {
+      "id": "puuid-empty",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        ""
+      ],
+      "result": null
+    },
+    {
+      "id": "puuid-null",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "puuid-number",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        42
+      ],
+      "result": "42"
+    },
+    {
+      "id": "puuid-128",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "puuid-129",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "validPuuid",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "result": null
+    },
+    {
+      "id": "name-full",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        {
+          "gameName": "Zeptarus",
+          "tagLine": "EUW"
+        }
+      ],
+      "result": "Zeptarus #EUW"
+    },
+    {
+      "id": "name-hash-tag",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        {
+          "gameName": "Zeptarus",
+          "tagLine": "#EUW"
+        }
+      ],
+      "result": "Zeptarus #EUW"
+    },
+    {
+      "id": "name-no-tag",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        {
+          "gameName": "Zeptarus"
+        }
+      ],
+      "result": "Zeptarus"
+    },
+    {
+      "id": "name-blank",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        {
+          "gameName": "  ",
+          "tagLine": "EUW"
+        }
+      ],
+      "result": "–"
+    },
+    {
+      "id": "name-null",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        null
+      ],
+      "result": "–"
+    },
+    {
+      "id": "name-trim",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "profileDisplayName",
+        {
+          "gameName": " Zeptarus ",
+          "tagLine": " EUW "
+        }
+      ],
+      "result": "Zeptarus #EUW"
+    },
+    {
+      "id": "rank-gold",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-apex-no-division",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "MASTER",
+          "division": "I",
+          "lp": 120,
+          "wins": 30,
+          "losses": 10
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/master.svg",
+          "title": "MASTER-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-MASTER",
+            "text": "profile.tier.MASTER",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "120 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "30profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "10profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "75% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-unranked",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.flex",
+        null,
+        null
+      ],
+      "result": {
+        "cls": "rank-card unranked",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.flex",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier muted",
+            "text": "profile.unranked",
+            "kids": []
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-no-tier",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.flex",
+        {
+          "lp": 5,
+          "wins": 1,
+          "losses": 1
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card unranked",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.flex",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier muted",
+            "text": "profile.unranked",
+            "kids": []
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-iron-no-emblem",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "IRON",
+          "division": "IV",
+          "lp": 3,
+          "wins": 2,
+          "losses": 3
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-IRON",
+            "text": "profile.tier.IRON IV",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "3 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "2profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "3profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "40% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-unknown-lp",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "SILVER",
+          "division": "II",
+          "wins": 10,
+          "losses": 12
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-SILVER",
+            "text": "profile.tier.SILVER II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "– LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "10profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "12profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "45% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-unknown-record",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "SILVER",
+          "division": "II",
+          "lp": 40
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-SILVER",
+            "text": "profile.tier.SILVER II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "40 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "–profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "–profile.losses"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-negative-wins",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "SILVER",
+          "division": "II",
+          "lp": 40,
+          "wins": -3,
+          "losses": 4
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-SILVER",
+            "text": "profile.tier.SILVER II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "40 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "–profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "4profile.losses"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-zero-games",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "SILVER",
+          "division": "II",
+          "lp": 0,
+          "wins": 0,
+          "losses": 0
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": null,
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-SILVER",
+            "text": "profile.tier.SILVER II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "0 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "0profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "0profile.losses"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-lower-case-tier",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "gold",
+          "division": "II",
+          "lp": 10,
+          "wins": 1,
+          "losses": 3
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "gold-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "10 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "1profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "3profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "25% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-fraction-lp",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "II",
+          "lp": 10.5,
+          "wins": 1,
+          "losses": 3
+        },
+        null
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD II",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "10.5 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "1profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "3profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "25% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "rank-with-spark-delta",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 42,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 55,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 48,
+            "capturedAt": 1002
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 63,
+            "capturedAt": 1003
+          }
+        ]
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": {
+          "cls": "lp-spark-wrap rank-card-spark",
+          "label": "profile.lp.window",
+          "delta": {
+            "cls": "lp-delta pos",
+            "text": "+21 LP"
+          },
+          "aria": {
+            "role": "img",
+            "label": "profile.solo: profile.lp.window",
+            "hidden": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rank-with-spark-negative",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 63,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 58,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 40,
+            "capturedAt": 1002
+          }
+        ]
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": {
+          "cls": "lp-spark-wrap rank-card-spark",
+          "label": "profile.lp.window",
+          "delta": {
+            "cls": "lp-delta neg",
+            "text": "−23 LP"
+          },
+          "aria": {
+            "role": "img",
+            "label": "profile.solo: profile.lp.window",
+            "hidden": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rank-with-spark-flat",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 40,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 70,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 40,
+            "capturedAt": 1002
+          }
+        ]
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": {
+          "cls": "lp-spark-wrap rank-card-spark",
+          "label": "profile.lp.window",
+          "delta": {
+            "cls": "lp-delta",
+            "text": "±0 LP"
+          },
+          "aria": {
+            "role": "img",
+            "label": "profile.solo: profile.lp.window",
+            "hidden": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rank-spark-mixed-tier",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        [
+          {
+            "tier": "SILVER",
+            "lp": 90
+          },
+          {
+            "tier": "GOLD",
+            "lp": 10
+          }
+        ]
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": {
+          "cls": "lp-spark-wrap rank-card-spark",
+          "label": "profile.lp.window",
+          "delta": null,
+          "aria": {
+            "role": "img",
+            "label": "profile.solo: profile.lp.window",
+            "hidden": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rank-spark-single-point",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "rankCard",
+        "profile.solo",
+        {
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 79,
+          "wins": 94,
+          "losses": 90
+        },
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 40,
+            "capturedAt": 1000
+          }
+        ]
+      ],
+      "result": {
+        "cls": "rank-card",
+        "icon": {
+          "src": "assets/ranks/gold.svg",
+          "title": "GOLD-Rangabzeichen",
+          "cls": "rank-card-icon"
+        },
+        "copy": [
+          {
+            "cls": "rank-queue",
+            "text": "profile.solo",
+            "kids": []
+          },
+          {
+            "cls": "rank-tier t-GOLD",
+            "text": "profile.tier.GOLD I",
+            "kids": []
+          },
+          {
+            "cls": "rank-lp",
+            "text": "79 LP",
+            "kids": []
+          },
+          {
+            "cls": "rank-record",
+            "text": "",
+            "kids": [
+              {
+                "cls": "rank-w",
+                "text": "94profile.wins"
+              },
+              {
+                "cls": "rank-l",
+                "text": "90profile.losses"
+              },
+              {
+                "cls": "rank-wr",
+                "text": "51% profile.winrate"
+              }
+            ]
+          }
+        ],
+        "spark": null
+      }
+    },
+    {
+      "id": "spark-two-points",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 10,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 30,
+            "capturedAt": 1001
+          }
+        ]
+      ],
+      "result": {
+        "count": 2,
+        "delta": 20,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L216.0,4.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 216.0,4.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "4.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-rising",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 42,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 55,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 48,
+            "capturedAt": 1002
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 63,
+            "capturedAt": 1003
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 58,
+            "capturedAt": 1004
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 71,
+            "capturedAt": 1005
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 66,
+            "capturedAt": 1006
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 79,
+            "capturedAt": 1007
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 74,
+            "capturedAt": 1008
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 83,
+            "capturedAt": 1009
+          }
+        ]
+      ],
+      "result": {
+        "count": 10,
+        "delta": 41,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L27.6,28.6 L51.1,34.7 L74.7,21.6 L98.2,26.0 L121.8,14.5 L145.3,18.9 L168.9,7.5 L192.4,11.9 L216.0,4.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 27.6,28.6 51.1,34.7 74.7,21.6 98.2,26.0 121.8,14.5 145.3,18.9 168.9,7.5 192.4,11.9 216.0,4.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "4.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-flat-line",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 50,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 50,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 50,
+            "capturedAt": 1002
+          }
+        ]
+      ],
+      "result": {
+        "count": 3,
+        "delta": 0,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L110.0,40.0 L216.0,40.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 110.0,40.0 216.0,40.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "40.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-one-point",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 50,
+            "capturedAt": 1000
+          }
+        ]
+      ],
+      "result": null
+    },
+    {
+      "id": "spark-none",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        []
+      ],
+      "result": null
+    },
+    {
+      "id": "spark-null",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "spark-skips-missing-lp",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "GOLD"
+          },
+          {
+            "tier": "GOLD",
+            "lp": 10
+          },
+          {
+            "tier": "GOLD",
+            "lp": null
+          },
+          {
+            "tier": "GOLD",
+            "lp": 25
+          }
+        ]
+      ],
+      "result": {
+        "count": 2,
+        "delta": 15,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L216.0,4.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 216.0,4.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "4.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-window-of-24",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 0,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 7,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 14,
+            "capturedAt": 1002
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 21,
+            "capturedAt": 1003
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 28,
+            "capturedAt": 1004
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 35,
+            "capturedAt": 1005
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 42,
+            "capturedAt": 1006
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 49,
+            "capturedAt": 1007
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 56,
+            "capturedAt": 1008
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 63,
+            "capturedAt": 1009
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 70,
+            "capturedAt": 1010
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 77,
+            "capturedAt": 1011
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 84,
+            "capturedAt": 1012
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 91,
+            "capturedAt": 1013
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 98,
+            "capturedAt": 1014
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 5,
+            "capturedAt": 1015
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 12,
+            "capturedAt": 1016
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 19,
+            "capturedAt": 1017
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 26,
+            "capturedAt": 1018
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 33,
+            "capturedAt": 1019
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 40,
+            "capturedAt": 1020
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 47,
+            "capturedAt": 1021
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 54,
+            "capturedAt": 1022
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 61,
+            "capturedAt": 1023
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 68,
+            "capturedAt": 1024
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 75,
+            "capturedAt": 1025
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 82,
+            "capturedAt": 1026
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 89,
+            "capturedAt": 1027
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 96,
+            "capturedAt": 1028
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 3,
+            "capturedAt": 1029
+          }
+        ]
+      ],
+      "result": {
+        "count": 24,
+        "delta": -39,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,25.2 L13.2,22.6 L22.4,19.9 L31.7,17.3 L40.9,14.6 L50.1,12.0 L59.3,9.3 L68.5,6.7 L77.7,4.0 L87.0,39.2 L96.2,36.6 L105.4,33.9 L114.6,31.3 L123.8,28.6 L133.0,26.0 L142.3,23.3 L151.5,20.7 L160.7,18.0 L169.9,15.4 L179.1,12.7 L188.3,10.1 L197.6,7.4 L206.8,4.8 L216.0,40.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,25.2 13.2,22.6 22.4,19.9 31.7,17.3 40.9,14.6 50.1,12.0 59.3,9.3 68.5,6.7 77.7,4.0 87.0,39.2 96.2,36.6 105.4,33.9 114.6,31.3 123.8,28.6 133.0,26.0 142.3,23.3 151.5,20.7 160.7,18.0 169.9,15.4 179.1,12.7 188.3,10.1 197.6,7.4 206.8,4.8 216.0,40.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "40.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-mixed-tier-no-delta",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "SILVER",
+            "lp": 90
+          },
+          {
+            "tier": "GOLD",
+            "lp": 10
+          }
+        ]
+      ],
+      "result": {
+        "count": 2,
+        "delta": null,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,4.0 L216.0,40.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,4.0 216.0,40.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "40.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-missing-tier-no-delta",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "lp": 10
+          },
+          {
+            "tier": "GOLD",
+            "lp": 20
+          }
+        ]
+      ],
+      "result": {
+        "count": 2,
+        "delta": null,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L216.0,4.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 216.0,4.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "4.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-fraction-lp",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "lpSparklineV2",
+        [
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 10,
+            "capturedAt": 1000
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 12.5,
+            "capturedAt": 1001
+          },
+          {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 11.25,
+            "capturedAt": 1002
+          }
+        ]
+      ],
+      "result": {
+        "count": 3,
+        "delta": 1.25,
+        "viewBox": "0 0 220 44",
+        "cls": "lp-sparkline",
+        "preserveAspectRatio": "none",
+        "shapes": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4.0,40.0 L110.0,4.0 L216.0,22.0 L216.0,44 L4.0,44 Z",
+              "fill": "var(--accent2)",
+              "fill-opacity": "0.12",
+              "stroke": "none"
+            }
+          },
+          {
+            "tag": "polyline",
+            "attrs": {
+              "points": "4.0,40.0 110.0,4.0 216.0,22.0",
+              "fill": "none",
+              "stroke": "currentColor",
+              "stroke-width": "2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": "216.0",
+              "cy": "22.0",
+              "r": "2.5",
+              "fill": "currentColor"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "stripe-fixture",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2026",
+              "tier": "PLATINUM",
+              "division": "IV",
+              "wins": 142,
+              "losses": 110,
+              "current": true
+            },
+            {
+              "queue": "flex",
+              "season": "2026",
+              "tier": "EMERALD",
+              "division": "IV",
+              "wins": 64,
+              "losses": 68,
+              "current": true
+            },
+            {
+              "queue": "solo",
+              "season": "2025",
+              "tier": "GOLD",
+              "division": "I",
+              "current": false
+            },
+            {
+              "queue": "flex",
+              "season": "2025",
+              "tier": "SILVER",
+              "division": "II",
+              "current": false
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "III",
+              "current": false
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2025 · profile.solo · GOLD I",
+          "title": "2025 · profile.solo · GOLD I",
+          "role": "img",
+          "year": "2025",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD I"
+        },
+        {
+          "label": "2024 · profile.solo · GOLD III",
+          "title": "2024 · profile.solo · GOLD III",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD III"
+        }
+      ]
+    },
+    {
+      "id": "stripe-empty",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "stripe-not-array",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": null
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "stripe-only-current",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2026",
+              "tier": "GOLD",
+              "current": true
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "stripe-future-year-skipped",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2027",
+              "tier": "GOLD",
+              "current": false
+            },
+            {
+              "queue": "solo",
+              "season": "2026",
+              "tier": "GOLD",
+              "current": false
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "stripe-year-before-2011",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2010",
+              "tier": "GOLD"
+            },
+            {
+              "queue": "solo",
+              "season": "2011",
+              "tier": "GOLD"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2011 · profile.solo · GOLD",
+          "title": "2011 · profile.solo · GOLD",
+          "role": "img",
+          "year": "2011",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD"
+        }
+      ]
+    },
+    {
+      "id": "stripe-non-integer-season",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024.5",
+              "tier": "GOLD"
+            },
+            {
+              "queue": "solo",
+              "season": "abc",
+              "tier": "GOLD"
+            },
+            {
+              "queue": "solo",
+              "season": " 2023 ",
+              "tier": "GOLD"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2023 · profile.solo · GOLD",
+          "title": "2023 · profile.solo · GOLD",
+          "role": "img",
+          "year": "2023",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD"
+        }
+      ]
+    },
+    {
+      "id": "stripe-numeric-season",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": 2024,
+              "tier": "SILVER",
+              "division": "I"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · SILVER I",
+          "title": "2024 · profile.solo · SILVER I",
+          "role": "img",
+          "year": "2024",
+          "emblem": null,
+          "rank": "SILVER I"
+        }
+      ]
+    },
+    {
+      "id": "stripe-unknown-queue",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "arena",
+              "season": "2024",
+              "tier": "GOLD"
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "SILVER"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · SILVER",
+          "title": "2024 · profile.solo · SILVER",
+          "role": "img",
+          "year": "2024",
+          "emblem": null,
+          "rank": "SILVER"
+        }
+      ]
+    },
+    {
+      "id": "stripe-unknown-tier",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "WOOD"
+            },
+            {
+              "queue": "flex",
+              "season": "2024",
+              "tier": "IRON",
+              "division": "IV"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.flex · IRON IV",
+          "title": "2024 · profile.flex · IRON IV",
+          "role": "img",
+          "year": "2024",
+          "emblem": null,
+          "rank": "IRON IV"
+        }
+      ]
+    },
+    {
+      "id": "stripe-higher-tier-wins",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "I"
+            },
+            {
+              "queue": "flex",
+              "season": "2024",
+              "tier": "PLATINUM",
+              "division": "IV"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.flex · PLATINUM IV",
+          "title": "2024 · profile.flex · PLATINUM IV",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/platinum.svg",
+          "rank": "PLATINUM IV"
+        }
+      ]
+    },
+    {
+      "id": "stripe-better-division-wins",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "IV"
+            },
+            {
+              "queue": "flex",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.flex · GOLD II",
+          "title": "2024 · profile.flex · GOLD II",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD II"
+        }
+      ]
+    },
+    {
+      "id": "stripe-numeric-division",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "3"
+            },
+            {
+              "queue": "flex",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "2"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.flex · GOLD 2",
+          "title": "2024 · profile.flex · GOLD 2",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD 2"
+        }
+      ]
+    },
+    {
+      "id": "stripe-lp-breaks-tie",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II",
+              "lp": 10
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II",
+              "lp": 80
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · GOLD II",
+          "title": "2024 · profile.solo · GOLD II",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD II"
+        }
+      ]
+    },
+    {
+      "id": "stripe-unknown-lp-keeps-first",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II",
+              "lp": 10
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · GOLD II",
+          "title": "2024 · profile.solo · GOLD II",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD II"
+        }
+      ]
+    },
+    {
+      "id": "stripe-lp-zero-is-known",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II",
+              "lp": 0
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD",
+              "division": "II",
+              "lp": 5
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · GOLD II",
+          "title": "2024 · profile.solo · GOLD II",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD II"
+        }
+      ]
+    },
+    {
+      "id": "stripe-apex-no-division",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2023",
+              "tier": "master",
+              "lp": 200
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2023 · profile.solo · MASTER",
+          "title": "2023 · profile.solo · MASTER",
+          "role": "img",
+          "year": "2023",
+          "emblem": "assets/ranks/master.svg",
+          "rank": "MASTER"
+        }
+      ]
+    },
+    {
+      "id": "stripe-sorted-descending",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2022",
+              "tier": "BRONZE",
+              "division": "I"
+            },
+            {
+              "queue": "solo",
+              "season": "2025",
+              "tier": "SILVER",
+              "division": "I"
+            },
+            {
+              "queue": "solo",
+              "season": "2023",
+              "tier": "GOLD",
+              "division": "I"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2025 · profile.solo · SILVER I",
+          "title": "2025 · profile.solo · SILVER I",
+          "role": "img",
+          "year": "2025",
+          "emblem": null,
+          "rank": "SILVER I"
+        },
+        {
+          "label": "2023 · profile.solo · GOLD I",
+          "title": "2023 · profile.solo · GOLD I",
+          "role": "img",
+          "year": "2023",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD I"
+        },
+        {
+          "label": "2022 · profile.solo · BRONZE I",
+          "title": "2022 · profile.solo · BRONZE I",
+          "role": "img",
+          "year": "2022",
+          "emblem": null,
+          "rank": "BRONZE I"
+        }
+      ]
+    },
+    {
+      "id": "stripe-year-boundary-2025",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2025,
+          "rows": [
+            {
+              "queue": "solo",
+              "season": "2025",
+              "tier": "GOLD"
+            },
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · GOLD",
+          "title": "2024 · profile.solo · GOLD",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD"
+        }
+      ]
+    },
+    {
+      "id": "stripe-null-row",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "seasonRankStripe",
+        {
+          "year": 2026,
+          "rows": [
+            null,
+            {
+              "queue": "solo",
+              "season": "2024",
+              "tier": "GOLD"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "label": "2024 · profile.solo · GOLD",
+          "title": "2024 · profile.solo · GOLD",
+          "role": "img",
+          "year": "2024",
+          "emblem": "assets/ranks/gold.svg",
+          "rank": "GOLD"
+        }
+      ]
+    },
+    {
+      "id": "own-remember",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberOwnProfile",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus",
+              "tagLine": "EUW",
+              "profileIconId": 4568,
+              "level": 215,
+              "ranked": {}
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_own_account_v1": "{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"profileIconId\":4568,\"level\":215}"
+        }
+      }
+    },
+    {
+      "id": "own-remember-missing-fields",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberOwnProfile",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_own_account_v1": "{\"puuid\":\"me\",\"gameName\":\"Zeptarus\"}"
+        }
+      }
+    },
+    {
+      "id": "own-remember-invalid-puuid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberOwnProfile",
+          "args": [
+            {
+              "puuid": "   ",
+              "gameName": "Zeptarus"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {}
+      }
+    },
+    {
+      "id": "own-read",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_own_account_v1": "{\"puuid\":\"me\",\"gameName\":\"Z\"}"
+          },
+          "call": "ownProfileAccount",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "gameName": "Z"
+        },
+        "store": {
+          "profile_own_account_v1": "{\"puuid\":\"me\",\"gameName\":\"Z\"}"
+        }
+      }
+    },
+    {
+      "id": "own-read-invalid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_own_account_v1": "{\"puuid\":\"\"}"
+          },
+          "call": "ownProfileAccount",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_own_account_v1": "{\"puuid\":\"\"}"
+        }
+      }
+    },
+    {
+      "id": "own-read-corrupt",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_own_account_v1": "{oops"
+          },
+          "call": "ownProfileAccount",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_own_account_v1": "{oops"
+        }
+      }
+    },
+    {
+      "id": "favorites-read-dedupe",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_favorites_v1": "[{\"puuid\":\"a\"},{\"puuid\":\" a \"},{\"puuid\":\"\"},{\"puuid\":\"b\"},null,7]"
+          },
+          "call": "favoriteProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [
+          {
+            "puuid": "a"
+          },
+          {
+            "puuid": "b"
+          }
+        ],
+        "store": {
+          "profile_favorites_v1": "[{\"puuid\":\"a\"},{\"puuid\":\" a \"},{\"puuid\":\"\"},{\"puuid\":\"b\"},null,7]"
+        }
+      }
+    },
+    {
+      "id": "favorites-read-not-array",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_favorites_v1": "{\"a\":1}"
+          },
+          "call": "favoriteProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [],
+        "store": {
+          "profile_favorites_v1": "{\"a\":1}"
+        }
+      }
+    },
+    {
+      "id": "favorites-read-corrupt",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_favorites_v1": "["
+          },
+          "call": "favoriteProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [],
+        "store": {
+          "profile_favorites_v1": "["
+        }
+      }
+    },
+    {
+      "id": "favorites-add",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "setProfileFavorite",
+          "args": [
+            {
+              "puuid": "a",
+              "gameName": "Alpha",
+              "tagLine": "EUW",
+              "profileIconId": 5
+            },
+            true
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_favorites_v1": "[{\"puuid\":\"a\",\"gameName\":\"Alpha\",\"tagLine\":\"EUW\",\"profileIconId\":5}]"
+        }
+      }
+    },
+    {
+      "id": "favorites-add-moves-to-end",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_favorites_v1": "[{\"puuid\":\"a\",\"gameName\":\"Old\"},{\"puuid\":\"b\"}]"
+          },
+          "call": "setProfileFavorite",
+          "args": [
+            {
+              "puuid": "a",
+              "gameName": "Alpha",
+              "tagLine": "EUW",
+              "profileIconId": 5
+            },
+            true
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_favorites_v1": "[{\"puuid\":\"b\"},{\"puuid\":\"a\",\"gameName\":\"Alpha\",\"tagLine\":\"EUW\",\"profileIconId\":5}]"
+        }
+      }
+    },
+    {
+      "id": "favorites-add-omits-undefined",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "setProfileFavorite",
+          "args": [
+            {
+              "puuid": "a"
+            },
+            true
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_favorites_v1": "[{\"puuid\":\"a\"}]"
+        }
+      }
+    },
+    {
+      "id": "favorites-remove",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_favorites_v1": "[{\"puuid\":\"a\"},{\"puuid\":\"b\"}]"
+          },
+          "call": "setProfileFavorite",
+          "args": [
+            {
+              "puuid": "a"
+            },
+            false
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_favorites_v1": "[{\"puuid\":\"b\"}]"
+        }
+      }
+    },
+    {
+      "id": "favorites-invalid-puuid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "setProfileFavorite",
+          "args": [
+            {
+              "puuid": ""
+            },
+            true
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {}
+      }
+    },
+    {
+      "id": "recent-read-dedupe-and-cap",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p11\",\"gameName\":\"Name p11\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p12\",\"gameName\":\"Name p12\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p13\",\"gameName\":\"Name p13\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+          },
+          "call": "recentProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [
+          {
+            "puuid": "p0",
+            "gameName": "Name p0",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p1",
+            "gameName": "Name p1",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p2",
+            "gameName": "Name p2",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p3",
+            "gameName": "Name p3",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p4",
+            "gameName": "Name p4",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p5",
+            "gameName": "Name p5",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p6",
+            "gameName": "Name p6",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p7",
+            "gameName": "Name p7",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p8",
+            "gameName": "Name p8",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p9",
+            "gameName": "Name p9",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p10",
+            "gameName": "Name p10",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          },
+          {
+            "puuid": "p11",
+            "gameName": "Name p11",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "lastSeenAt": 1000,
+            "cachedAt": 900
+          }
+        ],
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p11\",\"gameName\":\"Name p11\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p12\",\"gameName\":\"Name p12\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p13\",\"gameName\":\"Name p13\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+        }
+      }
+    },
+    {
+      "id": "recent-read-not-array",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "\"x\""
+          },
+          "call": "recentProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [],
+        "store": {
+          "profile_recent_accounts_v1": "\"x\""
+        }
+      }
+    },
+    {
+      "id": "recent-read-corrupt",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "{"
+          },
+          "call": "recentProfileAccounts",
+          "args": []
+        }
+      ],
+      "result": {
+        "result": [],
+        "store": {
+          "profile_recent_accounts_v1": "{"
+        }
+      }
+    },
+    {
+      "id": "recent-remember-new",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus",
+              "tagLine": "#EUW",
+              "profileIconId": 4568
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "gameName": "Zeptarus",
+          "tagLine": "EUW",
+          "profileIconId": 4568,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": null
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"profileIconId\":4568,\"lastSeenAt\":1700000000000,\"cachedAt\":null}]"
+        }
+      }
+    },
+    {
+      "id": "recent-remember-with-cache-time",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus",
+              "tagLine": "EUW"
+            },
+            1699999999999
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "gameName": "Zeptarus",
+          "tagLine": "EUW",
+          "profileIconId": null,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": 1699999999999
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":1699999999999}]"
+        }
+      }
+    },
+    {
+      "id": "recent-remember-keeps-previous",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Old\",\"tagLine\":\"NA1\",\"profileIconId\":7,\"lastSeenAt\":1000,\"cachedAt\":555}]"
+          },
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "me"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "gameName": "Old",
+          "tagLine": "NA1",
+          "profileIconId": 7,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": 555
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Old\",\"tagLine\":\"NA1\",\"profileIconId\":7,\"lastSeenAt\":1700000000000,\"cachedAt\":555}]"
+        }
+      }
+    },
+    {
+      "id": "recent-remember-moves-first",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"a\",\"gameName\":\"Name a\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"me\",\"gameName\":\"Name me\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"b\",\"gameName\":\"Name b\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+          },
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Me"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "gameName": "Me",
+          "tagLine": "EUW",
+          "profileIconId": 29,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": 900
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Me\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1700000000000,\"cachedAt\":900},{\"puuid\":\"a\",\"gameName\":\"Name a\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"b\",\"gameName\":\"Name b\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+        }
+      }
+    },
+    {
+      "id": "recent-remember-invalid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": ""
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {}
+      }
+    },
+    {
+      "id": "recent-evicts-cache-over-cap",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p11\",\"gameName\":\"Name p11\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+            "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+            "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+            "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+            "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+            "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+            "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+            "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+            "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+            "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+            "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+            "profile_cache_v1_p10": "{\"puuid\":\"p10\"}",
+            "profile_cache_v1_p11": "{\"puuid\":\"p11\"}"
+          },
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "new",
+              "gameName": "New"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "new",
+          "gameName": "New",
+          "tagLine": "",
+          "profileIconId": null,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": null
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"new\",\"gameName\":\"New\",\"tagLine\":\"\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":null},{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+          "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+          "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+          "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+          "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+          "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+          "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+          "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+          "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+          "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+          "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+          "profile_cache_v1_p10": "{\"puuid\":\"p10\"}"
+        }
+      }
+    },
+    {
+      "id": "recent-eviction-spares-favorite",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p11\",\"gameName\":\"Name p11\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+            "profile_favorites_v1": "[{\"puuid\":\"p11\"}]",
+            "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+            "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+            "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+            "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+            "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+            "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+            "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+            "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+            "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+            "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+            "profile_cache_v1_p10": "{\"puuid\":\"p10\"}",
+            "profile_cache_v1_p11": "{\"puuid\":\"p11\"}"
+          },
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "new"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "new",
+          "gameName": "",
+          "tagLine": "",
+          "profileIconId": null,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": null
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"new\",\"gameName\":\"\",\"tagLine\":\"\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":null},{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+          "profile_favorites_v1": "[{\"puuid\":\"p11\"}]",
+          "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+          "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+          "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+          "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+          "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+          "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+          "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+          "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+          "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+          "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+          "profile_cache_v1_p10": "{\"puuid\":\"p10\"}",
+          "profile_cache_v1_p11": "{\"puuid\":\"p11\"}"
+        }
+      }
+    },
+    {
+      "id": "recent-eviction-spares-own",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p11\",\"gameName\":\"Name p11\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+            "profile_own_account_v1": "{\"puuid\":\"p11\"}",
+            "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+            "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+            "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+            "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+            "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+            "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+            "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+            "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+            "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+            "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+            "profile_cache_v1_p10": "{\"puuid\":\"p10\"}",
+            "profile_cache_v1_p11": "{\"puuid\":\"p11\"}"
+          },
+          "call": "rememberProfileAccount",
+          "args": [
+            {
+              "puuid": "new"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "new",
+          "gameName": "",
+          "tagLine": "",
+          "profileIconId": null,
+          "lastSeenAt": 1700000000000,
+          "cachedAt": null
+        },
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"new\",\"gameName\":\"\",\"tagLine\":\"\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":null},{\"puuid\":\"p0\",\"gameName\":\"Name p0\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p1\",\"gameName\":\"Name p1\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p2\",\"gameName\":\"Name p2\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p3\",\"gameName\":\"Name p3\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p4\",\"gameName\":\"Name p4\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p5\",\"gameName\":\"Name p5\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p6\",\"gameName\":\"Name p6\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p7\",\"gameName\":\"Name p7\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p8\",\"gameName\":\"Name p8\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p9\",\"gameName\":\"Name p9\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"p10\",\"gameName\":\"Name p10\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+          "profile_own_account_v1": "{\"puuid\":\"p11\"}",
+          "profile_cache_v1_p0": "{\"puuid\":\"p0\"}",
+          "profile_cache_v1_p1": "{\"puuid\":\"p1\"}",
+          "profile_cache_v1_p2": "{\"puuid\":\"p2\"}",
+          "profile_cache_v1_p3": "{\"puuid\":\"p3\"}",
+          "profile_cache_v1_p4": "{\"puuid\":\"p4\"}",
+          "profile_cache_v1_p5": "{\"puuid\":\"p5\"}",
+          "profile_cache_v1_p6": "{\"puuid\":\"p6\"}",
+          "profile_cache_v1_p7": "{\"puuid\":\"p7\"}",
+          "profile_cache_v1_p8": "{\"puuid\":\"p8\"}",
+          "profile_cache_v1_p9": "{\"puuid\":\"p9\"}",
+          "profile_cache_v1_p10": "{\"puuid\":\"p10\"}",
+          "profile_cache_v1_p11": "{\"puuid\":\"p11\"}"
+        }
+      }
+    },
+    {
+      "id": "recent-forget",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"a\",\"gameName\":\"Name a\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900},{\"puuid\":\"b\",\"gameName\":\"Name b\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+            "profile_cache_v1_a": "{}",
+            "profile_cache_v1_b": "{}"
+          },
+          "call": "forgetProfileAccount",
+          "args": [
+            "a"
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"b\",\"gameName\":\"Name b\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]",
+          "profile_cache_v1_b": "{}"
+        }
+      }
+    },
+    {
+      "id": "recent-forget-invalid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_recent_accounts_v1": "[{\"puuid\":\"a\",\"gameName\":\"Name a\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+          },
+          "call": "forgetProfileAccount",
+          "args": [
+            ""
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"a\",\"gameName\":\"Name a\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1000,\"cachedAt\":900}]"
+        }
+      }
+    },
+    {
+      "id": "cache-store",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "cacheProfile",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus",
+              "tagLine": "EUW",
+              "level": 215,
+              "profileIconId": 4568,
+              "ranked": {
+                "solo": {
+                  "tier": "GOLD",
+                  "division": "I",
+                  "lp": 79,
+                  "wins": 94,
+                  "losses": 90
+                }
+              },
+              "matches": [
+                {
+                  "gameId": 1,
+                  "win": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": true,
+        "store": {
+          "profile_cache_v1_me": "{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"level\":215,\"profileIconId\":4568,\"ranked\":{\"solo\":{\"tier\":\"GOLD\",\"division\":\"I\",\"lp\":79,\"wins\":94,\"losses\":90}},\"matches\":[{\"gameId\":1,\"win\":true}],\"cachedAt\":1700000000000}",
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"profileIconId\":4568,\"lastSeenAt\":1700000000000,\"cachedAt\":1700000000000}]"
+        }
+      }
+    },
+    {
+      "id": "cache-store-trims-puuid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "cacheProfile",
+          "args": [
+            {
+              "puuid": " me ",
+              "gameName": "Zeptarus"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": true,
+        "store": {
+          "profile_cache_v1_me": "{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"cachedAt\":1700000000000}",
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":1700000000000}]"
+        }
+      }
+    },
+    {
+      "id": "cache-store-with-season-ranks",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "cacheProfile",
+          "args": [
+            {
+              "puuid": "me",
+              "gameName": "Zeptarus",
+              "seasonRanks": [
+                {
+                  "queue": "solo",
+                  "season": "2025",
+                  "tier": "GOLD",
+                  "current": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": true,
+        "store": {
+          "profile_cache_v1_me": "{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"seasonRanks\":[{\"queue\":\"solo\",\"season\":\"2025\",\"tier\":\"GOLD\",\"current\":false}],\"cachedAt\":1700000000000}",
+          "profile_recent_accounts_v1": "[{\"puuid\":\"me\",\"gameName\":\"Zeptarus\",\"tagLine\":\"\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":1700000000000}]"
+        }
+      }
+    },
+    {
+      "id": "cache-invalid-puuid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "cacheProfile",
+          "args": [
+            {
+              "puuid": ""
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": false,
+        "store": {}
+      }
+    },
+    {
+      "id": "cache-too-large-keeps-account",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "cacheProfile",
+          "args": [
+            {
+              "puuid": "big",
+              "gameName": "Big",
+              "tagLine": "EUW",
+              "filler": "$FILL900001"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "result": false,
+        "store": {
+          "profile_recent_accounts_v1": "[{\"puuid\":\"big\",\"gameName\":\"Big\",\"tagLine\":\"EUW\",\"profileIconId\":null,\"lastSeenAt\":1700000000000,\"cachedAt\":null}]"
+        }
+      }
+    },
+    {
+      "id": "cache-read-hit",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_cache_v1_me": "{\"puuid\":\"me\",\"cachedAt\":5}"
+          },
+          "call": "getCachedProfile",
+          "args": [
+            "me"
+          ]
+        }
+      ],
+      "result": {
+        "result": {
+          "puuid": "me",
+          "cachedAt": 5
+        },
+        "store": {
+          "profile_cache_v1_me": "{\"puuid\":\"me\",\"cachedAt\":5}"
+        }
+      }
+    },
+    {
+      "id": "cache-read-wrong-puuid",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_cache_v1_me": "{\"puuid\":\"other\"}"
+          },
+          "call": "getCachedProfile",
+          "args": [
+            "me"
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_cache_v1_me": "{\"puuid\":\"other\"}"
+        }
+      }
+    },
+    {
+      "id": "cache-read-corrupt",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {
+            "profile_cache_v1_me": "{"
+          },
+          "call": "getCachedProfile",
+          "args": [
+            "me"
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {
+          "profile_cache_v1_me": "{"
+        }
+      }
+    },
+    {
+      "id": "cache-read-missing",
+      "fn": "Date.__profileOverviewOracle",
+      "args": [
+        "storage",
+        {
+          "store": {},
+          "call": "getCachedProfile",
+          "args": [
+            "me"
+          ]
+        }
+      ],
+      "result": {
+        "result": null,
+        "store": {}
+      }
+    }
+  ]
+}

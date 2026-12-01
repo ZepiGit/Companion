@@ -1,0 +1,27 @@
+{
+  "mode": "arena",
+  "gameId": 7992632550,
+  "players": [
+    {
+      "name": "Zeptarus",
+      "champion": "Kled",
+      "championId": 240,
+      "local": true,
+      "ids": [
+        52,
+        171,
+        41
+      ]
+    },
+    {
+      "name": "",
+      "champion": "Ornn",
+      "championId": 516,
+      "local": false,
+      "ids": [
+        388,
+        193
+      ]
+    }
+  ]
+}

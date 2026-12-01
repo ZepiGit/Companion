@@ -1,0 +1,4267 @@
+{
+  "module": "build",
+  "cases": [
+    {
+      "id": "shared-04-itemc",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "creditTree",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        {}
+      ],
+      "result": {
+        "1": 1,
+        "2": 1
+      }
+    },
+    {
+      "id": "extra-credit-component",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "creditTree",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        1,
+        {}
+      ],
+      "result": {}
+    },
+    {
+      "id": "extra-credit-unknown",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "creditTree",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        999,
+        {}
+      ],
+      "result": {}
+    },
+    {
+      "id": "extra-credit-twice",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "creditTreeTwice",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10
+      ],
+      "result": {
+        "1": 2,
+        "2": 2
+      }
+    },
+    {
+      "id": "shared-05a-one-component",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        {
+          "1": 1
+        }
+      ],
+      "result": 300
+    },
+    {
+      "id": "shared-05b-both-components",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        {
+          "1": 1,
+          "2": 1
+        }
+      ],
+      "result": 700
+    },
+    {
+      "id": "shared-05c-nothing-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        {}
+      ],
+      "result": 0
+    },
+    {
+      "id": "shared-06-consumed-once",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        {
+          "1": 2
+        }
+      ],
+      "result": 300
+    },
+    {
+      "id": "extra-discount-duplicate-from",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            },
+            "60": {
+              "name": "Double",
+              "gold": 800,
+              "from": [
+                1,
+                1
+              ],
+              "final": true
+            }
+          }
+        },
+        60,
+        {
+          "1": 2
+        }
+      ],
+      "result": 600
+    },
+    {
+      "id": "extra-discount-unknown",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        999,
+        {
+          "1": 1
+        }
+      ],
+      "result": 0
+    },
+    {
+      "id": "extra-discount-no-recipe",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentDiscount",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        1,
+        {
+          "1": 1
+        }
+      ],
+      "result": 0
+    },
+    {
+      "id": "shared-07a-nothing-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        []
+      ],
+      "result": 900
+    },
+    {
+      "id": "shared-07b-one-component",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1
+        ]
+      ],
+      "result": 600
+    },
+    {
+      "id": "shared-07c-both-components",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1,
+          2
+        ]
+      ],
+      "result": 200
+    },
+    {
+      "id": "shared-08-unknown-item",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        999,
+        [
+          1
+        ]
+      ],
+      "result": 0
+    },
+    {
+      "id": "shared-09-no-credit-discount",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        11,
+        [
+          10
+        ]
+      ],
+      "result": 1000
+    },
+    {
+      "id": "extra-net-zero-gold",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "14": {
+              "name": "Zero",
+              "gold": 0,
+              "from": [],
+              "final": false
+            }
+          }
+        },
+        14,
+        []
+      ],
+      "result": 0
+    },
+    {
+      "id": "extra-net-missing-gold",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "13": {
+              "name": "NoGold",
+              "from": [
+                1
+              ],
+              "final": true
+            }
+          }
+        },
+        13,
+        [
+          1
+        ]
+      ],
+      "result": -300
+    },
+    {
+      "id": "extra-net-not-purchase",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "netCost",
+        {
+          "items": {
+            "15": {
+              "name": "Potion",
+              "gold": 50,
+              "from": [],
+              "final": false,
+              "consumable": true,
+              "acquisition": "purchase"
+            },
+            "16": {
+              "name": "Seraph",
+              "gold": 3000,
+              "from": [],
+              "final": true,
+              "acquisition": "transformation"
+            }
+          }
+        },
+        16,
+        []
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-next-empty",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [],
+        []
+      ],
+      "result": {
+        "step": null,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-one-component",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1
+        ],
+        []
+      ],
+      "result": {
+        "step": 1,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-two-identical",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          1
+        ],
+        []
+      ],
+      "result": {
+        "step": 1,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-two-identical-one-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "result": {
+        "step": 1,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-finished",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          10
+        ],
+        []
+      ],
+      "result": {
+        "step": 10,
+        "final": 10
+      }
+    },
+    {
+      "id": "shared-11-step-and-final",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10
+        ],
+        []
+      ],
+      "result": {
+        "step": 1,
+        "final": 10
+      }
+    },
+    {
+      "id": "shared-12-credit-skips",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          10,
+          11
+        ],
+        [
+          10
+        ]
+      ],
+      "result": {
+        "step": 11,
+        "final": 11
+      }
+    },
+    {
+      "id": "shared-13-complete",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          10
+        ],
+        [
+          10
+        ]
+      ],
+      "result": {
+        "step": null,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-shared-component",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [
+          1
+        ]
+      ],
+      "result": {
+        "step": 10,
+        "final": 10
+      }
+    },
+    {
+      "id": "extra-next-no-final",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          2
+        ],
+        []
+      ],
+      "result": {
+        "step": 1,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-next-unknown-id",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "nextTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          999,
+          1
+        ],
+        []
+      ],
+      "result": {
+        "step": 1,
+        "final": null
+      }
+    },
+    {
+      "id": "extra-effective-empty",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": []
+        },
+        []
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-effective-no-skip",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": []
+        },
+        [
+          1,
+          1,
+          10
+        ]
+      ],
+      "result": [
+        1,
+        1,
+        10
+      ]
+    },
+    {
+      "id": "shared-14-one-skip",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": [
+            1
+          ]
+        },
+        [
+          1,
+          1,
+          10
+        ]
+      ],
+      "result": [
+        1,
+        10
+      ]
+    },
+    {
+      "id": "extra-effective-two-skips",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": [
+            1,
+            1
+          ]
+        },
+        [
+          1,
+          1,
+          10
+        ]
+      ],
+      "result": [
+        10
+      ]
+    },
+    {
+      "id": "extra-effective-unknown-skip",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": [
+            99
+          ]
+        },
+        [
+          1,
+          10
+        ]
+      ],
+      "result": [
+        1,
+        10
+      ]
+    },
+    {
+      "id": "extra-effective-extra-skip",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "effectiveBuild",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          },
+          "skips": [
+            1,
+            1,
+            1
+          ]
+        },
+        [
+          1,
+          1
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-remaining-empty",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [],
+        []
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-remaining-one",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1
+        ],
+        []
+      ],
+      "result": [
+        1
+      ]
+    },
+    {
+      "id": "extra-remaining-two-identical",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          1
+        ],
+        []
+      ],
+      "result": [
+        1
+      ]
+    },
+    {
+      "id": "extra-remaining-finished",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          10
+        ],
+        []
+      ],
+      "result": [
+        10
+      ]
+    },
+    {
+      "id": "extra-remaining-finished-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          10
+        ],
+        [
+          10
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "shared-18-credit-and-dedup",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          2,
+          10,
+          11,
+          11
+        ],
+        [
+          10
+        ]
+      ],
+      "result": [
+        11
+      ]
+    },
+    {
+      "id": "extra-remaining-one-of-two",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "remainingBuildTargets",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          1,
+          10,
+          10
+        ],
+        [
+          1
+        ]
+      ],
+      "result": [
+        1,
+        10
+      ]
+    },
+    {
+      "id": "shared-19a-forward",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [],
+        10,
+        1
+      ],
+      "result": 11
+    },
+    {
+      "id": "shared-19b-wrap-forward",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [],
+        11,
+        1
+      ],
+      "result": 1
+    },
+    {
+      "id": "shared-19c-backward",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [],
+        1,
+        -1
+      ],
+      "result": 11
+    },
+    {
+      "id": "shared-19d-no-current-backward",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [],
+        null,
+        -1
+      ],
+      "result": 11
+    },
+    {
+      "id": "shared-20-none-open",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          2,
+          10
+        ],
+        [
+          10
+        ],
+        null,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-cycle-empty",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [],
+        [],
+        null,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-cycle-single",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1
+        ],
+        [],
+        null,
+        1
+      ],
+      "result": 1
+    },
+    {
+      "id": "extra-cycle-direction-zero",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10
+        ],
+        [],
+        1,
+        0
+      ],
+      "result": 10
+    },
+    {
+      "id": "extra-cycle-unknown-current",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "cycleBuildTarget",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        [
+          1,
+          10,
+          11
+        ],
+        [],
+        99,
+        1
+      ],
+      "result": 1
+    },
+    {
+      "id": "extra-rows-gold-zero",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        0
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 300,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-just-under",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        299
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 1,
+          "goldBefore": 299
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 101,
+          "goldBefore": 299
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-exact-cheaper",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        300
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 300
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-between",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        500
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 500
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 200,
+          "goldBefore": 200
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-exact-both",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        700
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 700
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 400
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-above",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        1000
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 1000
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 700
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-one-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1
+        ],
+        0
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-both-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1,
+          2
+        ],
+        0
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-two-identical-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1,
+          1
+        ],
+        100
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 100
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 300,
+          "goldBefore": 100
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-finished-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          10
+        ],
+        1000
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 1000
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 700
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-no-components",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        1,
+        [],
+        0
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-rows-unknown-target",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        999,
+        [],
+        100
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-rows-equal-cost",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "20": {
+              "name": "A",
+              "gold": 100,
+              "from": [],
+              "final": false
+            },
+            "21": {
+              "name": "B",
+              "gold": 100,
+              "from": [],
+              "final": false
+            },
+            "22": {
+              "name": "Parent",
+              "gold": 300,
+              "from": [
+                21,
+                20
+              ],
+              "final": true
+            }
+          }
+        },
+        22,
+        [],
+        0
+      ],
+      "result": [
+        {
+          "id": 21,
+          "name": "B",
+          "gold": 100,
+          "cost": 100,
+          "owned": false,
+          "affordable": false,
+          "missing": 100,
+          "goldBefore": 0
+        },
+        {
+          "id": 20,
+          "name": "A",
+          "gold": 100,
+          "cost": 100,
+          "owned": false,
+          "affordable": false,
+          "missing": 100,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-shared-sibling",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "4": {
+              "name": "Shared",
+              "gold": 250,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            },
+            "30": {
+              "name": "Left",
+              "gold": 700,
+              "from": [
+                1,
+                4
+              ],
+              "final": false
+            },
+            "31": {
+              "name": "Right",
+              "gold": 800,
+              "from": [
+                1,
+                2
+              ],
+              "final": false
+            },
+            "32": {
+              "name": "Both",
+              "gold": 1800,
+              "from": [
+                30,
+                31
+              ],
+              "final": true
+            }
+          }
+        },
+        32,
+        [
+          1
+        ],
+        10000
+      ],
+      "result": [
+        {
+          "id": 30,
+          "name": "Left",
+          "gold": 700,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 10000
+        },
+        {
+          "id": 31,
+          "name": "Right",
+          "gold": 800,
+          "cost": 800,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 9600
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-just-under",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        299.5
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 0.5,
+          "goldBefore": 299.5
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 100.5,
+          "goldBefore": 299.5
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-between",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        500.5
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 500.5
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 199.5,
+          "goldBefore": 200.5
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-both",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        700.25
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 700.25
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 400.25
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-with-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1
+        ],
+        150.75
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 150.75
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 249.25,
+          "goldBefore": 150.75
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-negative-gold",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        -50
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 300,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-non-numeric-gold",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        "nope"
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 300,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-null-gold",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        null
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 300,
+          "goldBefore": 0
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 400,
+          "goldBefore": 0
+        }
+      ]
+    }
+  ]
+}

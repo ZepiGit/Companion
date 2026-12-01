@@ -1,0 +1,357 @@
+{
+  "gameId": 7301234567,
+  "gameMode": "CLASSIC",
+  "queueId": 420,
+  "durationSec": 1860,
+  "participants": [
+    {
+      "participantId": 1,
+      "teamId": 100,
+      "championId": 86,
+      "name": "Blue Top #EUW",
+      "puuid": "blue-1",
+      "win": true,
+      "kills": 3,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 121,
+      "gold": 9100,
+      "damageDealt": 12900,
+      "level": 15,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 2,
+      "teamId": 100,
+      "championId": 64,
+      "name": "Blue Jungle #EUW",
+      "puuid": "blue-2",
+      "win": true,
+      "kills": 4,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 122,
+      "gold": 9200,
+      "damageDealt": 13800,
+      "level": 16,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 3,
+      "teamId": 100,
+      "championId": 157,
+      "name": "Blue Mid",
+      "puuid": "blue-3",
+      "win": true,
+      "kills": 5,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 123,
+      "gold": 9300,
+      "damageDealt": 14700,
+      "level": 17,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 4,
+      "teamId": 100,
+      "championId": 222,
+      "name": "Zeptarus #EUW",
+      "puuid": "own-puuid",
+      "win": true,
+      "kills": 6,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 124,
+      "gold": 9400,
+      "damageDealt": 15600,
+      "level": 14,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 5,
+      "teamId": 100,
+      "championId": 40,
+      "name": "Blue Support #EUW",
+      "puuid": "blue-5",
+      "win": true,
+      "kills": 7,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 125,
+      "gold": 9500,
+      "damageDealt": 16500,
+      "level": 15,
+      "items": [
+        3504
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 6,
+      "teamId": 200,
+      "championId": 15,
+      "name": "Red Top #EUW",
+      "puuid": "red-1",
+      "win": false,
+      "kills": 8,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 126,
+      "gold": 9600,
+      "damageDealt": 17400,
+      "level": 16,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8000,
+        "subStyle": 8100,
+        "perks": [
+          8005,
+          8009,
+          9104,
+          8014,
+          8126,
+          8137
+        ],
+        "keystone": 8005,
+        "primary": [
+          8005,
+          8009,
+          9104,
+          8014
+        ],
+        "secondary": [
+          8126,
+          8137
+        ],
+        "secondaryStyle": 8100,
+        "shards": [
+          5008,
+          5010,
+          5011
+        ]
+      }
+    },
+    {
+      "participantId": 7,
+      "teamId": 200,
+      "championId": 51,
+      "name": "Red Jungle #EUW",
+      "puuid": "red-2",
+      "win": false,
+      "kills": 9,
+      "deaths": 3,
+      "assists": 5,
+      "cs": 127,
+      "gold": 9700,
+      "damageDealt": 18300,
+      "level": 17,
+      "items": [
+        3153,
+        3006,
+        3031
+      ],
+      "spells": [
+        4,
+        7
+      ],
+      "runes": {
+        "primaryStyle": 8100,
+        "perks": [
+          8112,
+          8126,
+          8137,
+          8135
+        ]
+      }
+    }
+  ]
+}

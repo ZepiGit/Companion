@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/companion-core", "crates/companion-overlay", "crates/companion-ipc", "crates/companion-backend", "crates/companion-win"]
+# Ticket 09/D3 kept companion-app (Dioxus) out of the shared lock: its
+# dioxus-desktop pin (wry 0.53.5, webkit2gtk =2.0.1) could not share a lockfile
+# with the shell's webview runtime (wry 0.55.1, webkit2gtk =2.0.2), because
+# webkit2gtk-sys links "web_kit2" and only one version of the chain can exist.
+# Ticket 63 removed the shell; nothing left in the workspace needs webkit2gtk,
+# so the conflict is gone. The split stays as that ticket decided: the app keeps
+# its own lockfile and target-dir redirect, so its Windows-only graph never
+# enters the workspace resolve.
+exclude = ["crates/companion-app"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/ZepiGit/Companion"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"   # I/O-bound: optimize for size over CPU throughput (smaller binary)

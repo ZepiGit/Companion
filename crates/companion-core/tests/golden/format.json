@@ -1,0 +1,275 @@
+{
+  "module": "format",
+  "cases": [
+    {
+      "id": "pct-half",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        0.5
+      ],
+      "result": "50.0%"
+    },
+    {
+      "id": "pct-one",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        1
+      ],
+      "result": "100.0%"
+    },
+    {
+      "id": "pct-zero",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        0
+      ],
+      "result": "0.0%"
+    },
+    {
+      "id": "pct-precision",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        0.1234
+      ],
+      "result": "12.3%"
+    },
+    {
+      "id": "pct-rounds-up",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        0.9999
+      ],
+      "result": "100.0%"
+    },
+    {
+      "id": "pct-seven",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        0.07
+      ],
+      "result": "7.0%"
+    },
+    {
+      "id": "pct-over-one",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "pct",
+        2.5
+      ],
+      "result": "250.0%"
+    },
+    {
+      "id": "time-zero",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        0
+      ],
+      "result": "0:00"
+    },
+    {
+      "id": "time-sub-second",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        59.9
+      ],
+      "result": "0:59"
+    },
+    {
+      "id": "time-one-minute",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        60
+      ],
+      "result": "1:00"
+    },
+    {
+      "id": "time-two-five",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        125
+      ],
+      "result": "2:05"
+    },
+    {
+      "id": "time-twenty",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        1200
+      ],
+      "result": "20:00"
+    },
+    {
+      "id": "time-last-minute",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        3599
+      ],
+      "result": "59:59"
+    },
+    {
+      "id": "time-sixty-minutes",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "fmtTime",
+        3600
+      ],
+      "result": "60:00"
+    },
+    {
+      "id": "ago-now",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700000000000
+      ],
+      "result": "now"
+    },
+    {
+      "id": "ago-seconds",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699999995000
+      ],
+      "result": "5 seconds ago"
+    },
+    {
+      "id": "ago-59-seconds",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699999941000
+      ],
+      "result": "59 seconds ago"
+    },
+    {
+      "id": "ago-one-minute",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699999940000
+      ],
+      "result": "1 minute ago"
+    },
+    {
+      "id": "ago-25-minutes",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699998500000
+      ],
+      "result": "25 minutes ago"
+    },
+    {
+      "id": "ago-59-minutes",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699996460000
+      ],
+      "result": "59 minutes ago"
+    },
+    {
+      "id": "ago-one-hour",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699996400000
+      ],
+      "result": "1 hour ago"
+    },
+    {
+      "id": "ago-23-hours",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699917200000
+      ],
+      "result": "23 hours ago"
+    },
+    {
+      "id": "ago-yesterday",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699913600000
+      ],
+      "result": "yesterday"
+    },
+    {
+      "id": "ago-two-days",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1699827200000
+      ],
+      "result": "2 days ago"
+    },
+    {
+      "id": "ago-30-days",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1697408000000
+      ],
+      "result": "30 days ago"
+    },
+    {
+      "id": "ago-in-30-seconds",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700000030000
+      ],
+      "result": "in 30 seconds"
+    },
+    {
+      "id": "ago-in-two-minutes",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700000120000
+      ],
+      "result": "in 120 seconds"
+    },
+    {
+      "id": "ago-in-one-hour",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700003600000
+      ],
+      "result": "in 3,600 seconds"
+    },
+    {
+      "id": "ago-tomorrow",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700086400000
+      ],
+      "result": "in 86,400 seconds"
+    },
+    {
+      "id": "ago-in-two-days",
+      "fn": "Date.__formatOracle",
+      "args": [
+        "timeAgo",
+        1700172800000
+      ],
+      "result": "in 172,800 seconds"
+    }
+  ]
+}

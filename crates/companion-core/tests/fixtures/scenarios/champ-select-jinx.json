@@ -1,0 +1,67 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "championId": 222,
+      "name": "Jinx",
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "ADC",
+      "position": "ADC",
+      "enemies": [
+        {
+          "championId": 51,
+          "name": "Caitlyn"
+        },
+        {
+          "championId": 117,
+          "name": "Lulu"
+        }
+      ],
+      "enemyPositions": [
+        {
+          "championId": 51,
+          "name": "Caitlyn",
+          "position": "ADC"
+        },
+        {
+          "championId": 117,
+          "name": "Lulu",
+          "position": "SUPPORT"
+        }
+      ],
+      "allies": [
+        {
+          "championId": 412,
+          "name": "Thresh",
+          "puuid": "preview-ally-thresh"
+        }
+      ]
+    }
+  ]
+]

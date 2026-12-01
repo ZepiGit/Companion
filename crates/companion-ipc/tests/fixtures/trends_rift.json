@@ -1,0 +1,203 @@
+{
+  "status": "available",
+  "source": "op.gg",
+  "championId": 131,
+  "mode": "RIFT",
+  "position": "ADC",
+  "patch": "16.19",
+  "seriesKind": "patch",
+  "rateUnit": "percent",
+  "summary": {
+    "winRate": 48.480000000000004,
+    "pickRate": 3.71,
+    "banRate": 0.0
+  },
+  "metrics": {
+    "winRate": [
+      {
+        "version": "16.10",
+        "rate": 51.459999999999994,
+        "rank": 103
+      },
+      {
+        "version": "16.11",
+        "rate": 49.980000000000004,
+        "rank": 132
+      },
+      {
+        "version": "16.12",
+        "rate": 50.739999999999995,
+        "rank": 127
+      },
+      {
+        "version": "16.13",
+        "rate": 49.29,
+        "rank": 147
+      },
+      {
+        "version": "16.14",
+        "rate": 50.3,
+        "rank": 132
+      },
+      {
+        "version": "16.15",
+        "rate": 49.53,
+        "rank": 145
+      },
+      {
+        "version": "16.16",
+        "rate": 48.76,
+        "rank": 156
+      },
+      {
+        "version": "16.17",
+        "rate": 47.54,
+        "rank": 164
+      },
+      {
+        "version": "16.18",
+        "rate": 50.07,
+        "rank": 125
+      },
+      {
+        "version": "16.19",
+        "rate": 48.480000000000004,
+        "rank": 111
+      }
+    ],
+    "pickRate": [
+      {
+        "version": "16.10",
+        "rate": 4.3999999999999995,
+        "rank": 110
+      },
+      {
+        "version": "16.11",
+        "rate": 4.9,
+        "rank": 97
+      },
+      {
+        "version": "16.12",
+        "rate": 4.9399999999999995,
+        "rank": 94
+      },
+      {
+        "version": "16.13",
+        "rate": 4.63,
+        "rank": 100
+      },
+      {
+        "version": "16.14",
+        "rate": 4.67,
+        "rank": 96
+      },
+      {
+        "version": "16.15",
+        "rate": 4.49,
+        "rank": 102
+      },
+      {
+        "version": "16.16",
+        "rate": 4.41,
+        "rank": 109
+      },
+      {
+        "version": "16.17",
+        "rate": 4.5,
+        "rank": 106
+      },
+      {
+        "version": "16.18",
+        "rate": 4.05,
+        "rank": 115
+      },
+      {
+        "version": "16.19",
+        "rate": 3.71,
+        "rank": 122
+      }
+    ],
+    "banRate": [
+      {
+        "version": "16.10",
+        "rate": 0.0,
+        "rank": 104
+      },
+      {
+        "version": "16.11",
+        "rate": 0.0,
+        "rank": 132
+      },
+      {
+        "version": "16.12",
+        "rate": 0.0,
+        "rank": 120
+      },
+      {
+        "version": "16.13",
+        "rate": 0.0,
+        "rank": 146
+      },
+      {
+        "version": "16.14",
+        "rate": 0.0,
+        "rank": 132
+      },
+      {
+        "version": "16.15",
+        "rate": 0.0,
+        "rank": 148
+      },
+      {
+        "version": "16.16",
+        "rate": 0.0,
+        "rank": 154
+      },
+      {
+        "version": "16.17",
+        "rate": 0.0,
+        "rank": 164
+      },
+      {
+        "version": "16.18",
+        "rate": 0.0,
+        "rank": 126
+      },
+      {
+        "version": "16.19",
+        "rate": 0.0,
+        "rank": 108
+      }
+    ]
+  },
+  "gameLength": [
+    {
+      "game_length": 0,
+      "rate": 50.0,
+      "average": 50.0,
+      "rank": 107
+    },
+    {
+      "game_length": 30,
+      "rate": 0.0,
+      "average": 50.0,
+      "rank": 64
+    }
+  ],
+  "population": 173,
+  "sections": {
+    "trends": {
+      "status": "available"
+    }
+  },
+  "context": {
+    "championId": 131,
+    "mode": "RIFT",
+    "queue": "SR",
+    "role": "ADC",
+    "position": "ADC",
+    "tier": "emerald",
+    "region": "GLOBAL",
+    "patch": "16.19"
+  }
+}

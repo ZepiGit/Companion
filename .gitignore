@@ -1,8 +1,8 @@
 # Rust / Cargo
-src-tauri/target/
+/target/
 
-# Tauri generierte Schemas (werden beim Build erzeugt)
-src-tauri/gen/schemas/
+# Dioxus web build output (via npm run next:build)
+dist-next/
 
 # OS
 Thumbs.db

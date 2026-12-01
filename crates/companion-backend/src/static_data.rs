@@ -1,0 +1,1333 @@
+//! Static Data Dragon and CommunityDragon catalogs.
+//!
+//! Versions, the locale fallback and the disk cache follow `LolData.load` and
+//! `LolData.loadMeta` (`ui/shared.js:331` and `:482`). Versioned files are
+//! never fetched twice: a patch asset does not change, so the cache file is
+//! the document. The optional CommunityDragon evidence is the exception: only
+//! a usable document is kept, and an unusable or failed one is asked for again
+//! a minute later, like `loadItemEvidence` (`ui/shared.js:261-285`). The item
+//! table itself is built by `companion_core::items`; this module only fetches
+//! and remembers.
+//!
+//! Each load also says what `LolData` knows next to the table: the patch that
+//! loaded, the newest patch of the manifest it asked, whether the manifest
+//! recheck failed, whether the evidence was complete, and, when it fails, the
+//! manifest it asked and the server's wait ([`ItemDbLoad`],
+//! [`StaticMetaLoad`], [`LoadFailure`]; the reply shapes are
+//! `companion_ipc::payloads::catalog`).
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+
+use anyhow::Context;
+use companion_core::item_status::{FailureReport, ItemReport, ManifestNews};
+use companion_core::items::ItemDb;
+use companion_ipc::payloads::catalog::{ItemDbPayload, ManifestStatus, StaticLoadFailure};
+use companion_ipc::payloads::Field;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::fetch::{self, Fetch, FetchError};
+
+const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
+
+/// How long a fetched manifest is believed. `ui/shared.js:159`
+/// (VERSION_TTL_MS): the manifest changes with the patches, so it is
+/// re-checked after six hours, not on every load.
+const VERSIONS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// Wait after a failed check before a second attempt. `ui/shared.js:160`
+/// (REVALIDATE_BACKOFF_MS): an outage must not turn into a request per call.
+const VERSIONS_ERROR_BACKOFF: Duration = Duration::from_secs(60);
+
+const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfuegbar";
+
+/// Champion, rune and summoner-spell catalogs for one patch and locale.
+///
+/// JSON keys are the numeric ids as strings, the way a `Value` object keeps
+/// them and the way the later UI reads `champs[id]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaticMeta {
+    pub version: String,
+    pub champions: Value,
+    pub runes: Value,
+    pub spells: Value,
+    /// The runesReforged document as the CDN sent it (tree → slots → runes),
+    /// the `LolData.runeTrees` of the old UI. The flat `runes` index loses the
+    /// slots and their order, which the rune boards need. Added next to the
+    /// existing fields: the old UI loads the document itself and ignores this
+    /// one.
+    #[serde(default)]
+    pub rune_trees: Value,
+}
+
+/// `LolData.mapLocale`: German, Spanish and Korean keep their file, everything
+/// else (including `en_GB` and an empty string) is `en_US`.
+pub fn map_locale(locale: &str) -> &'static str {
+    let locale = locale.to_ascii_lowercase();
+    if locale.starts_with("de") {
+        return "de_DE";
+    }
+    if locale.starts_with("es") {
+        return "es_ES";
+    }
+    if locale.starts_with("ko") {
+        return "ko_KR";
+    }
+    "en_US"
+}
+
+/// Item database for `locale`. `cache_dir` is the data folder; files land in
+/// `cache/static/<version>/<locale>/`. `clock` is read at the manifest check
+/// and again when a check completes; production passes `Instant::now`.
+pub async fn item_db<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+) -> anyhow::Result<ItemDb>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    item_db_load(fetch, cache_dir, locale, clock)
+        .await
+        .map(|load| load.db)
+        .map_err(|failure| failure.error)
+}
+
+/// Champion, rune and spell meta for `locale`. All three come from the same
+/// patch: a partial catalog is not installed (`ui/shared.js:593`). The clock
+/// behaves as in [`item_db`].
+pub async fn static_meta<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+) -> anyhow::Result<StaticMeta>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    static_meta_load(fetch, cache_dir, locale, clock)
+        .await
+        .map(|load| load.meta)
+        .map_err(|failure| failure.error)
+}
+
+/// A loaded item table and what `LolData` knows about it next to the table.
+#[derive(Debug, Clone)]
+pub struct ItemDbLoad {
+    pub db: ItemDb,
+    /// The patch that loaded, the manifest it asked, the evidence, and the
+    /// server's wait for the newest patch when the table is its predecessor's.
+    pub report: ItemReport,
+    /// Why the newest patch did not load, when the table is its
+    /// predecessor's (`itemStatus.error` of a fallback).
+    pub fallback_error: Option<String>,
+}
+
+/// A loaded meta catalog and what `LolData` knows about it next to it.
+#[derive(Debug, Clone)]
+pub struct StaticMetaLoad {
+    pub meta: StaticMeta,
+    /// The manifest the load asked; `meta.version` is the patch that loaded.
+    pub manifest: ManifestNews,
+    /// Why the newest patch did not load, when `meta` is its predecessor's.
+    pub fallback_error: Option<String>,
+    /// The server's wait for the newest patch, when `meta` is its
+    /// predecessor's.
+    pub retry_after_ms: Option<u64>,
+}
+
+/// A load that served nothing, and what is known anyway: the manifest the
+/// load asked (its patch is unknown when the manifest itself failed) and the
+/// server's wait.
+#[derive(Debug)]
+pub struct LoadFailure {
+    pub error: anyhow::Error,
+    pub report: FailureReport,
+}
+
+/// [`item_db`] with what the load knows besides the table. A failure of the
+/// newest patch falls back to its direct predecessor (`ui/shared.js:354`); the
+/// report then names both patches, so the caller marks the table `stale` and
+/// asks again after the backoff.
+pub async fn item_db_load<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+) -> Result<ItemDbLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    item_db_load_with(fetch, cache_dir, locale, clock, true, None).await
+}
+
+/// [`item_db_load`] that tries the predecessor only with `allow_fallback`
+/// and loads the patch `version` when the caller names it. The JS tries the
+/// predecessor on a cold start alone (`!this.itemVersion`,
+/// ui/shared.js:354-355): a caller that holds a table asks without, and a
+/// failure of the newest patch is then its answer at once, with no
+/// predecessor work in front of it. A caller that asked the manifest first
+/// (`get_data_dragon_version`, like `load` awaits `loadVersion()`) names the
+/// patch its key holds, and the load is of that patch, whatever the manifest
+/// says by the time the call runs; the answer names it as the manifest's.
+pub async fn item_db_load_with<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    allow_fallback: bool,
+    patch: Option<LoadPatch<'_>>,
+) -> Result<ItemDbLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    let locale = map_locale(locale);
+    let plan = plan_of(fetch, &clock, patch).await?;
+    let manifest = &plan;
+    let (version, previous) = (plan.version.as_str(), plan.previous.as_deref());
+    let current = match load_items(fetch, cache_dir, version, version, locale, &clock).await {
+        Ok(loaded) => {
+            return Ok(ItemDbLoad {
+                report: ItemReport {
+                    version: Some(version.to_owned()),
+                    manifest: Some(manifest.news(&clock)),
+                    evidence_complete: loaded.evidence_complete,
+                    retry_after_ms: None,
+                    evidence_recheck_after_ms: Some(remaining_ms(
+                        Some(loaded.evidence_until),
+                        clock(),
+                    )),
+                },
+                db: loaded.db,
+                fallback_error: None,
+            })
+        }
+        Err(current) => current,
+    };
+    let retry_after_ms = retry_after_ms_of(&current);
+    let Some(previous) = previous.filter(|_| allow_fallback) else {
+        return Err(manifest.failure(current, retry_after_ms, &clock));
+    };
+    match load_items(fetch, cache_dir, previous, version, locale, &clock).await {
+        Ok(loaded) => Ok(ItemDbLoad {
+            report: ItemReport {
+                version: Some(previous.to_owned()),
+                manifest: Some(manifest.news(&clock)),
+                evidence_complete: loaded.evidence_complete,
+                retry_after_ms,
+                evidence_recheck_after_ms: Some(remaining_ms(Some(loaded.evidence_until), clock())),
+            },
+            db: loaded.db,
+            fallback_error: Some(format!("{current:#}")),
+        }),
+        Err(error) => Err(manifest.failure(error.context(current), retry_after_ms, &clock)),
+    }
+}
+
+/// [`static_meta`] with what the load knows besides the catalog.
+pub async fn static_meta_load<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+) -> Result<StaticMetaLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    static_meta_load_with(fetch, cache_dir, locale, clock, true, None).await
+}
+
+/// [`static_meta_load`] that tries the predecessor only with
+/// `allow_fallback` (`!this.metaVersion`, ui/shared.js:500-501) and loads the
+/// patch `version` when the caller names it, like [`item_db_load_with`].
+pub async fn static_meta_load_with<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    allow_fallback: bool,
+    patch: Option<LoadPatch<'_>>,
+) -> Result<StaticMetaLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    let locale = map_locale(locale);
+    let plan = plan_of(fetch, &clock, patch).await?;
+    let manifest = &plan;
+    let (version, previous) = (plan.version.as_str(), plan.previous.as_deref());
+    let current = match load_meta(fetch, cache_dir, version, locale).await {
+        Ok(meta) => {
+            return Ok(StaticMetaLoad {
+                meta,
+                manifest: manifest.news(&clock),
+                fallback_error: None,
+                retry_after_ms: None,
+            })
+        }
+        Err(current) => current,
+    };
+    let retry_after_ms = retry_after_ms_of(&current);
+    let Some(previous) = previous.filter(|_| allow_fallback) else {
+        return Err(manifest.failure(current, retry_after_ms, &clock));
+    };
+    match load_meta(fetch, cache_dir, previous, locale).await {
+        Ok(meta) => Ok(StaticMetaLoad {
+            meta,
+            manifest: manifest.news(&clock),
+            fallback_error: Some(format!("{current:#}")),
+            retry_after_ms,
+        }),
+        Err(error) => Err(manifest.failure(error.context(current), retry_after_ms, &clock)),
+    }
+}
+
+/// The answer of the `get_item_db` command. Without `with_status` it is what
+/// it always was, the item table keyed by id or the plain error text; with it,
+/// the envelope of [`item_db_reply`] or the JSON error of [`failure_text`].
+/// `allow_fallback` (the `allowFallback` argument, `true` when absent) lets a
+/// failure of the newest patch fall back to its predecessor; `version` (the
+/// `version` argument) is the patch to load, the manifest's newest when
+/// absent.
+pub async fn item_db_answer<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    with_status: bool,
+    allow_fallback: bool,
+    patch: Option<LoadPatch<'_>>,
+) -> Result<Value, String>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    match (
+        item_db_load_with(fetch, cache_dir, locale, clock, allow_fallback, patch).await,
+        with_status,
+    ) {
+        (Ok(load), true) => Ok(item_db_reply(&load)),
+        (Ok(load), false) => {
+            serde_json::to_value(load.db.items()).map_err(|error| error.to_string())
+        }
+        (Err(failure), true) => Err(failure_text(&failure)),
+        (Err(failure), false) => Err(failure.error.to_string()),
+    }
+}
+
+/// The answer of the `get_static_meta` command, with or without the status
+/// like [`item_db_answer`].
+pub async fn static_meta_answer<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    with_status: bool,
+    allow_fallback: bool,
+    patch: Option<LoadPatch<'_>>,
+) -> Result<Value, String>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    match (
+        static_meta_load_with(fetch, cache_dir, locale, clock, allow_fallback, patch).await,
+        with_status,
+    ) {
+        (Ok(load), true) => Ok(static_meta_reply(&load)),
+        (Ok(load), false) => serde_json::to_value(load.meta).map_err(|error| error.to_string()),
+        (Err(failure), true) => Err(failure_text(&failure)),
+        (Err(failure), false) => Err(failure.error.to_string()),
+    }
+}
+
+/// The `get_item_db` answer for a caller that asked `withStatus`.
+pub fn item_db_reply(load: &ItemDbLoad) -> Value {
+    let payload = ItemDbPayload {
+        items: serde_json::to_value(load.db.items()).unwrap_or(Value::Null),
+        version: field_of(load.report.version.clone()),
+        manifest: load
+            .report
+            .manifest
+            .as_ref()
+            .map(ManifestStatus::of)
+            .unwrap_or_default(),
+        evidence_complete: Field::Value(load.report.evidence_complete),
+        evidence_recheck_after_ms: field_of(load.report.evidence_recheck_after_ms),
+        fallback_error: field_of(load.fallback_error.clone()),
+        retry_after_ms: field_of(load.report.retry_after_ms),
+    };
+    serde_json::to_value(payload).unwrap_or(Value::Null)
+}
+
+/// The `get_static_meta` answer for a caller that asked `withStatus`: the
+/// meta object with the manifest fields added.
+pub fn static_meta_reply(load: &StaticMetaLoad) -> Value {
+    let mut reply = serde_json::to_value(&load.meta).unwrap_or(Value::Null);
+    if let Some(object) = reply.as_object_mut() {
+        if let Ok(Value::Object(manifest)) =
+            serde_json::to_value(ManifestStatus::of(&load.manifest))
+        {
+            object.extend(manifest);
+        }
+        if let Some(error) = &load.fallback_error {
+            object.insert("fallbackError".to_owned(), Value::from(error.as_str()));
+        }
+        if let Some(wait) = load.retry_after_ms {
+            object.insert("retryAfterMs".to_owned(), Value::from(wait));
+        }
+    }
+    reply
+}
+
+/// The error text of a failed load for a caller that asked `withStatus`: a
+/// JSON object whose `error` is the text a caller without it gets.
+pub fn failure_text(failure: &LoadFailure) -> String {
+    StaticLoadFailure {
+        error: failure.error.to_string(),
+        manifest: failure
+            .report
+            .manifest
+            .as_ref()
+            .map(ManifestStatus::of)
+            .unwrap_or_default(),
+        retry_after_ms: field_of(failure.report.retry_after_ms),
+    }
+    .to_error_text()
+}
+
+fn field_of<T>(value: Option<T>) -> Field<T> {
+    value.map_or(Field::Absent, Field::Value)
+}
+
+/// The wait a `Retry-After` in the chain of `error` asks for, in ms from now.
+fn retry_after_ms_of(error: &anyhow::Error) -> Option<u64> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<FetchError>())
+        .and_then(|error| match error {
+            FetchError::Status {
+                retry_after: Some(at),
+                ..
+            } => Some(ceil_ms(
+                at.duration_since(SystemTime::now())
+                    .unwrap_or(Duration::ZERO),
+            )),
+            _ => None,
+        })
+}
+
+/// Whole milliseconds, rounded up: a wait is never cut short.
+fn ceil_ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_micros().div_ceil(1000)).unwrap_or(u64::MAX)
+}
+
+/// The patch a reader decided to load after its manifest step
+/// (`version + ":" + locale`), and the predecessor its manifest named for a
+/// cold load (`candidates = previous ? [version, previous] : [version]`,
+/// ui/shared.js:355-356, 501-502): the load works with exactly these,
+/// whatever the host's manifest says by the time it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadPatch<'a> {
+    pub version: &'a str,
+    pub fallback: Option<&'a str>,
+}
+
+impl<'a> LoadPatch<'a> {
+    /// The patch of the `version` argument with the `fallbackVersion` one;
+    /// `None` without `version` (a fallback alone names nothing).
+    pub fn of(version: Option<&'a str>, fallback: Option<&'a str>) -> Option<Self> {
+        version.map(|version| Self { version, fallback })
+    }
+}
+
+/// What a load works with: the manifest as the host knows it, the patch to
+/// load and its predecessor (`this.versions?.find(candidate => candidate !==
+/// version)`, ui/shared.js:355, 501).
+struct Plan {
+    manifest: Option<ManifestView>,
+    version: String,
+    previous: Option<String>,
+}
+
+impl Plan {
+    /// What the load tells about the manifest: the patch it loads as the
+    /// manifest's, with the host's own state of the list.
+    fn news<C: Fn() -> Instant>(&self, clock: &C) -> ManifestNews {
+        let (stale, recheck_after_ms) = match &self.manifest {
+            Some(view) => (view.stale, Some(remaining_ms(view.next_check, clock()))),
+            None => (false, None),
+        };
+        ManifestNews {
+            version: Some(self.version.clone()),
+            stale,
+            recheck_after_ms,
+            previous: None,
+        }
+    }
+
+    fn failure<C: Fn() -> Instant>(
+        &self,
+        error: anyhow::Error,
+        retry_after_ms: Option<u64>,
+        clock: &C,
+    ) -> LoadFailure {
+        LoadFailure {
+            error,
+            report: FailureReport {
+                manifest: Some(self.news(clock)),
+                retry_after_ms,
+            },
+        }
+    }
+}
+
+/// The patch a load loads and its predecessor. A reader that names its patch
+/// ([`LoadPatch`]) decided both after its own manifest step: the load takes
+/// them as they are and does not ask the manifest again; what it tells about
+/// the manifest is the host's list as it stands, without a fetch. Without a
+/// named patch (older readers, the old JS UI) the manifest's newest and its
+/// predecessor, after the manifest step of the load itself.
+async fn plan_of<F: Fetch, C>(
+    fetch: &F,
+    clock: &C,
+    patch: Option<LoadPatch<'_>>,
+) -> Result<Plan, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    if let Some(patch) = patch {
+        return Ok(Plan {
+            manifest: versions_cache().known(),
+            version: patch.version.to_owned(),
+            previous: patch
+                .fallback
+                .filter(|fallback| *fallback != patch.version && is_patch(fallback))
+                .map(str::to_owned),
+        });
+    }
+    match versions_cache().manifest(fetch, clock).await {
+        Ok(view) => {
+            let (version, previous) = match candidates(&view.versions) {
+                Ok((version, previous)) => (version.to_owned(), previous.map(str::to_owned)),
+                Err(error) => return Err(view.failure(error, None, clock)),
+            };
+            Ok(Plan {
+                manifest: Some(view),
+                version,
+                previous,
+            })
+        }
+        Err(failed) => Err(failed.into_load_failure()),
+    }
+}
+
+/// The answer of the `get_data_dragon_version` command (`loadVersion()`):
+/// the newest patch of the manifest, whether it is the stale list of a failed
+/// recheck, and when the host checks it again; without any list a JSON error
+/// like the catalog commands', with `manifestVersion: null`.
+pub async fn manifest_answer<F: Fetch, C>(fetch: &F, clock: C) -> Result<Value, String>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    match versions_cache().manifest(fetch, &clock).await {
+        Ok(view) => {
+            let news = ManifestNews {
+                previous: candidates(&view.versions)
+                    .ok()
+                    .and_then(|(_, previous)| previous.map(str::to_owned)),
+                ..view.news(&clock)
+            };
+            serde_json::to_value(ManifestStatus::of(&news)).map_err(|error| error.to_string())
+        }
+        Err(failed) => Err(failure_text(&failed.into_load_failure())),
+    }
+}
+
+/// Latest version, and the direct predecessor only when the manifest lists
+/// one. Cold start tries at most that one predecessor (`ui/shared.js:354`).
+fn candidates(versions: &[String]) -> anyhow::Result<(&str, Option<&str>)> {
+    let version = versions
+        .first()
+        .map(String::as_str)
+        .filter(|version| is_patch(version))
+        .context("Data Dragon lieferte keine gueltige Patch-Version")?;
+    let previous = versions
+        .iter()
+        .map(String::as_str)
+        .find(|candidate| *candidate != version && is_patch(candidate));
+    Ok((version, previous))
+}
+
+fn is_patch(version: &str) -> bool {
+    let mut parts = version.split('.');
+    let three = [parts.next(), parts.next(), parts.next()];
+    parts.next().is_none()
+        && three.iter().all(|part| {
+            part.is_some_and(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+fn versions_cache() -> &'static VersionsCache {
+    static CACHE: std::sync::OnceLock<VersionsCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(VersionsCache::new)
+}
+
+/// The remembered manifest and when to believe it again. `LolData.loadVersion`
+/// (`ui/shared.js:216`): a success re-arms the window with [`VERSIONS_TTL`], a
+/// failure with [`VERSIONS_ERROR_BACKOFF`], and a known manifest keeps serving
+/// while the window is closed, so a failed recheck degrades to the last list.
+#[derive(Default)]
+struct ManifestState {
+    versions: Option<Vec<String>>,
+    next_check: Option<Instant>,
+    last_error: Option<String>,
+    /// The last check failed while a list was known (`versionStatus.state ===
+    /// "stale"`); a success clears it.
+    stale: bool,
+    /// The `Retry-After` of the last failure, if it carried one.
+    retry_at: Option<SystemTime>,
+}
+
+/// The manifest a load works with: the list, whether it is the stale one of a
+/// failed recheck, and when the window opens again.
+#[derive(Debug, Clone)]
+pub struct ManifestView {
+    pub versions: Vec<String>,
+    pub stale: bool,
+    next_check: Option<Instant>,
+}
+
+impl ManifestView {
+    /// What the load tells its caller about the manifest, at the time `clock`
+    /// reads now.
+    fn news<C: Fn() -> Instant>(&self, clock: &C) -> ManifestNews {
+        ManifestNews {
+            version: self.versions.first().cloned(),
+            stale: self.stale,
+            recheck_after_ms: Some(remaining_ms(self.next_check, clock())),
+            previous: None,
+        }
+    }
+
+    fn failure<C: Fn() -> Instant>(
+        &self,
+        error: anyhow::Error,
+        retry_after_ms: Option<u64>,
+        clock: &C,
+    ) -> LoadFailure {
+        LoadFailure {
+            error,
+            report: FailureReport {
+                manifest: Some(self.news(clock)),
+                retry_after_ms,
+            },
+        }
+    }
+}
+
+/// A manifest check that failed with no list known.
+#[derive(Debug)]
+pub struct ManifestFailure {
+    pub error: anyhow::Error,
+    /// The server's `Retry-After`, in ms from now.
+    pub retry_after_ms: Option<u64>,
+    /// When the window opens again, in ms from now.
+    pub recheck_after_ms: u64,
+}
+
+impl ManifestFailure {
+    fn into_load_failure(self) -> LoadFailure {
+        LoadFailure {
+            error: self.error,
+            report: FailureReport {
+                manifest: Some(ManifestNews {
+                    version: None,
+                    stale: false,
+                    recheck_after_ms: Some(self.recheck_after_ms),
+                    previous: None,
+                }),
+                retry_after_ms: self.retry_after_ms,
+            },
+        }
+    }
+}
+
+fn remaining_ms(next_check: Option<Instant>, now: Instant) -> u64 {
+    next_check.map_or(0, |next| ceil_ms(next.saturating_duration_since(now)))
+}
+
+/// The versions manifest with the re-check window of [`ManifestState`]. Time
+/// is injected as a clock into [`VersionsCache::versions`], so the TTL and the
+/// error backoff are testable without a wall clock, the way
+/// `fetch::get_with_retry` injects its sleep.
+#[derive(Default)]
+pub struct VersionsCache {
+    state: std::sync::Mutex<ManifestState>,
+    /// Serializes manifest fetches. Concurrent cold or expired callers wait
+    /// here and re-read the state the winner stored, the way `loadVersion`
+    /// hands every caller the same in-flight promise (`ui/shared.js:217`).
+    in_flight: tokio::sync::Mutex<()>,
+}
+
+impl VersionsCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The patch list for `clock`'s present: served from memory while the
+    /// re-check window is closed, otherwise fetched once — concurrent callers
+    /// share that one request. A success arms the window with
+    /// [`VERSIONS_TTL`] from the moment the request completed, a failure with
+    /// the later of [`VERSIONS_ERROR_BACKOFF`] and the server's `Retry-After`
+    /// (`ui/shared.js:229` and `:237`). A known manifest keeps serving while
+    /// the window is closed (`ui/shared.js:241`).
+    pub async fn versions<F: Fetch, C>(&self, fetch: &F, clock: C) -> anyhow::Result<Vec<String>>
+    where
+        C: Fn() -> Instant + Send + Sync,
+    {
+        self.manifest(fetch, &clock)
+            .await
+            .map(|manifest| manifest.versions)
+            .map_err(|failure| failure.error)
+    }
+
+    /// [`versions`](Self::versions) with whether the list is the stale one
+    /// of a failed recheck and when the window opens again, or, without any
+    /// list, the failure with the server's wait.
+    pub async fn manifest<F: Fetch, C>(
+        &self,
+        fetch: &F,
+        clock: &C,
+    ) -> Result<ManifestView, ManifestFailure>
+    where
+        C: Fn() -> Instant + Send + Sync,
+    {
+        if let Some(cached) = self.serve(clock())? {
+            return Ok(cached);
+        }
+        // Held across the fetch on purpose: this is the in-flight merge. A
+        // tokio mutex, so the future stays Send for the Tauri commands.
+        let _in_flight = self.in_flight.lock().await;
+        // The winner may have armed the window while we waited for it.
+        if let Some(cached) = self.serve(clock())? {
+            return Ok(cached);
+        }
+        let fetched = fetch::get_json(fetch, VERSIONS_URL).await;
+        // Backoff and TTL start when the request ended, not when it began:
+        // the JS handlers read Date.now() at completion too.
+        let completed = clock();
+        let mut state = self.state.lock().expect("versions state");
+        match fetched {
+            Ok(value) => match parse_versions(value) {
+                Ok(versions) => {
+                    state.versions = Some(versions);
+                    state.next_check = Some(completed + VERSIONS_TTL);
+                    state.last_error = None;
+                    state.stale = false;
+                    state.retry_at = None;
+                    serve_stale_or_error(&state, completed)
+                }
+                Err(error) => {
+                    arm_failure(&mut state, completed, None, error);
+                    serve_stale_or_error(&state, completed)
+                }
+            },
+            Err(error) => {
+                let retry_at = match &error {
+                    FetchError::Status { retry_after, .. } => *retry_after,
+                    FetchError::Transport { .. } => None,
+                };
+                arm_failure(&mut state, completed, retry_at, error.into());
+                serve_stale_or_error(&state, completed)
+            }
+        }
+    }
+
+    /// The manifest as it stands, whatever the window says, without a fetch;
+    /// `None` while no list is known.
+    fn known(&self) -> Option<ManifestView> {
+        let state = self.state.lock().expect("versions state");
+        state.versions.as_ref().map(|versions| ManifestView {
+            versions: versions.clone(),
+            stale: state.stale,
+            next_check: state.next_check,
+        })
+    }
+
+    /// The manifest while the window is closed; `Ok(None)` re-opens it. With
+    /// no manifest at all, the recorded error is raised again.
+    fn serve(&self, now: Instant) -> Result<Option<ManifestView>, ManifestFailure> {
+        let state = self.state.lock().expect("versions state");
+        match state.next_check {
+            Some(next) if now < next => serve_stale_or_error(&state, now).map(Some),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// Arms the failure window with the later of the flat backoff and the wait a
+/// server's `Retry-After` asked for, from the moment the request ended — the
+/// JS catch reads `Date.now()` and takes the maximum (`ui/shared.js:237`). A
+/// known list stays and turns stale (`ui/shared.js:238`).
+fn arm_failure(
+    state: &mut ManifestState,
+    completed: Instant,
+    retry_at: Option<SystemTime>,
+    error: anyhow::Error,
+) {
+    let retry_wait = retry_at
+        .and_then(|at| at.duration_since(SystemTime::now()).ok())
+        .unwrap_or(Duration::ZERO);
+    state.next_check = Some(completed + VERSIONS_ERROR_BACKOFF.max(retry_wait));
+    state.last_error = Some(error.to_string());
+    state.stale = state.versions.is_some();
+    state.retry_at = retry_at;
+}
+
+/// A failed check still serves the last manifest; without one the error wins,
+/// with the wait its server asked for. `fetch.rs` records `Retry-After` only
+/// on 429 and 503; every other failure has no say in the window.
+fn serve_stale_or_error(
+    state: &ManifestState,
+    now: Instant,
+) -> Result<ManifestView, ManifestFailure> {
+    match &state.versions {
+        Some(versions) => Ok(ManifestView {
+            versions: versions.clone(),
+            stale: state.stale,
+            next_check: state.next_check,
+        }),
+        None => Err(ManifestFailure {
+            error: anyhow::anyhow!(state
+                .last_error
+                .clone()
+                .unwrap_or_else(|| VERSIONS_UNAVAILABLE.to_owned())),
+            retry_after_ms: state.retry_at.map(|at| {
+                ceil_ms(
+                    at.duration_since(SystemTime::now())
+                        .unwrap_or(Duration::ZERO),
+                )
+            }),
+            recheck_after_ms: remaining_ms(state.next_check, now),
+        }),
+    }
+}
+
+/// The patch strings of a versions.json, in manifest order.
+fn parse_versions(value: Value) -> anyhow::Result<Vec<String>> {
+    let versions: Vec<String> = value
+        .as_array()
+        .context("versions.json ist kein Array")?
+        .iter()
+        .filter_map(|entry| entry.as_str().map(str::to_owned))
+        .filter(|entry| is_patch(entry))
+        .collect();
+    if versions.is_empty() {
+        anyhow::bail!("Data Dragon lieferte keine gueltige Patch-Version");
+    }
+    Ok(versions)
+}
+
+/// Drops the remembered manifest. Tests call this between cases; production
+/// never does, because a process restart is the revalidation.
+pub fn clear_version_cache() {
+    *versions_cache().state.lock().expect("versions state") = ManifestState::default();
+}
+
+/// An item table as [`load_items`] built it.
+struct LoadedItems {
+    db: ItemDb,
+    /// Both parts of its evidence were usable.
+    evidence_complete: bool,
+    /// When the check of its patch's evidence ends.
+    evidence_until: Instant,
+}
+
+/// The item table of `version`, the newest patch of the manifest being
+/// `latest`, with the state of its evidence.
+async fn load_items<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    version: &str,
+    latest: &str,
+    locale: &str,
+    clock: &C,
+) -> anyhow::Result<LoadedItems>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    let dir = cache_root(cache_dir).join(version).join(locale);
+    let item_url =
+        format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}/item.json");
+    let data = read_json(fetch, &dir.join("item.json"), &item_url).await?;
+
+    let patch = patch_of(version);
+    let plugin_url = format!(
+        "https://raw.communitydragon.org/{patch}/plugins/rcp-be-lol-game-data/global/default/v1/items.json"
+    );
+    let catalog_url = format!("https://raw.communitydragon.org/{patch}/game/items.cdtb.bin.json");
+    // Evidence is optional: a missing, failed or unusable part leaves its slot
+    // empty, the item table still builds, and a missing catalog is not
+    // counter-evidence (shared.js:306).
+    let (plugin, catalog, evidence_until) = evidence(
+        fetch,
+        &patch,
+        [
+            (&dir.join("items-plugin.json"), plugin_url.as_str()),
+            (&dir.join("items-catalog.json"), catalog_url.as_str()),
+        ],
+        clock,
+    )
+    .await;
+    let complete = plugin.is_some() && catalog.is_some();
+    let evidence = evidence_doc(
+        &patch,
+        &plugin_url,
+        &catalog_url,
+        plugin.as_ref(),
+        catalog.as_ref(),
+    );
+
+    let db = ItemDb::from_data_dragon(&data, Some(&evidence), version, locale)
+        .map_err(|error| anyhow::anyhow!(error))
+        .with_context(|| format!("item.json {version} {locale}"))?;
+    // `from_data_dragon` leaves the version fields empty; the loader is what
+    // knows which patch was requested and which one actually loaded.
+    Ok(LoadedItems {
+        db: db.with_versions(Some(latest.to_owned()), Some(version.to_owned())),
+        evidence_complete: complete,
+        evidence_until,
+    })
+}
+
+/// A plugin list is usable with at least one row (`pluginValid`,
+/// ui/shared.js:270).
+fn plugin_usable(value: &Value) -> bool {
+    value.as_array().is_some_and(|rows| !rows.is_empty())
+}
+
+/// A catalog is usable when it is an object with at least one `ItemData` row
+/// (`catalogValid`, ui/shared.js:271).
+fn catalog_usable(value: &Value) -> bool {
+    value.as_object().is_some_and(|rows| {
+        rows.values()
+            .any(|row| row.get("__type").and_then(Value::as_str) == Some("ItemData"))
+    })
+}
+
+/// How long a check of the evidence of one patch stands: the usable parts it
+/// found and until when no load asks again (`_itemEvidence`, ui/shared.js:263).
+struct EvidenceCheck {
+    patch: String,
+    until: Instant,
+    plugin: Option<Value>,
+    catalog: Option<Value>,
+}
+
+/// The checks of the newest two patches, like the JS keeps the active and the
+/// newest snapshot (ui/shared.js:283).
+fn evidence_checks() -> &'static std::sync::Mutex<VecDeque<EvidenceCheck>> {
+    static CHECKS: std::sync::OnceLock<std::sync::Mutex<VecDeque<EvidenceCheck>>> =
+        std::sync::OnceLock::new();
+    CHECKS.get_or_init(Default::default)
+}
+
+/// Drops the remembered evidence checks. Tests call this between cases.
+pub fn clear_evidence_cache() {
+    evidence_checks().lock().expect("evidence checks").clear();
+}
+
+/// The two parts of the optional evidence of `patch`, each `None` when it is
+/// not usable, and when the check of that patch ends. A usable part is kept on
+/// disk (`files`: the path and url of the plugin list, then of the catalog)
+/// and never fetched again. A part that is missing, failed or unusable is
+/// fetched once more only after the window of the last check: a minute when
+/// that check left a part unusable, six hours when both were usable
+/// (ui/shared.js:265, 277). The check is one per patch, whatever the language
+/// (`_itemEvidence`), so a load inside its window ends with it
+/// (`revalidateAt: entry.until`). Each fetch is one attempt (`attempts: 1`),
+/// and a part that answers unusable is not written down, so an earlier
+/// unusable copy on disk never counts.
+async fn evidence<F: Fetch, C>(
+    fetch: &F,
+    patch: &str,
+    files: [(&Path, &str); 2],
+    clock: &C,
+) -> (Option<Value>, Option<Value>, Instant)
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    let [(plugin_path, plugin_url), (catalog_path, catalog_url)] = files;
+    let mut plugin = read_cached(plugin_path).filter(plugin_usable);
+    let mut catalog = read_cached(catalog_path).filter(catalog_usable);
+    let window_end = {
+        let checks = evidence_checks().lock().expect("evidence checks");
+        let check = checks.iter().find(|check| check.patch == patch);
+        if let Some(check) = check {
+            plugin = plugin.or_else(|| check.plugin.clone());
+            catalog = catalog.or_else(|| check.catalog.clone());
+        }
+        check
+            .map(|check| check.until)
+            .filter(|until| clock() < *until)
+    };
+    // Whatever was usable once is the document; write down what only the
+    // check remembered (another locale fetched it).
+    for (path, part) in [(plugin_path, &plugin), (catalog_path, &catalog)] {
+        if let Some(part) = part {
+            if read_cached(path).is_none() {
+                let _ = write_cached(path, part);
+            }
+        }
+    }
+    if let Some(until) = window_end {
+        return (plugin, catalog, until);
+    }
+    if plugin.is_none() {
+        plugin = fetch_usable(fetch, plugin_url, plugin_path, plugin_usable).await;
+    }
+    if catalog.is_none() {
+        catalog = fetch_usable(fetch, catalog_url, catalog_path, catalog_usable).await;
+    }
+    let window = if plugin.is_some() && catalog.is_some() {
+        VERSIONS_TTL
+    } else {
+        VERSIONS_ERROR_BACKOFF
+    };
+    let until = clock() + window;
+    let mut checks = evidence_checks().lock().expect("evidence checks");
+    checks.retain(|check| check.patch != patch);
+    checks.push_back(EvidenceCheck {
+        patch: patch.to_owned(),
+        until,
+        plugin: plugin.clone(),
+        catalog: catalog.clone(),
+    });
+    while checks.len() > 2 {
+        checks.pop_front();
+    }
+    (plugin, catalog, until)
+}
+
+/// One attempt at an optional document: kept on disk when it is usable,
+/// `None` when it failed or is not usable.
+async fn fetch_usable<F: Fetch>(
+    fetch: &F,
+    url: &str,
+    path: &Path,
+    usable: fn(&Value) -> bool,
+) -> Option<Value> {
+    let bytes = fetch::get_with_retry(fetch, url, 1, tokio::time::sleep)
+        .await
+        .ok()?;
+    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    if !usable(&value) {
+        return None;
+    }
+    let _ = write_cached(path, &value);
+    Some(value)
+}
+
+fn evidence_doc(
+    patch: &str,
+    plugin_url: &str,
+    catalog_url: &str,
+    plugin: Option<&Value>,
+    catalog: Option<&Value>,
+) -> Value {
+    serde_json::json!({
+        "patch": patch,
+        "urls": [plugin_url, catalog_url],
+        "plugin": plugin.cloned().unwrap_or(Value::Array(Vec::new())),
+        "catalog": catalog.cloned().unwrap_or(Value::Object(Default::default())),
+    })
+}
+
+async fn load_meta<F: Fetch>(
+    fetch: &F,
+    cache_dir: &Path,
+    version: &str,
+    locale: &str,
+) -> anyhow::Result<StaticMeta> {
+    let dir = cache_root(cache_dir).join(version).join(locale);
+    let base = format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}");
+    // All three are required. A failure of one fails the patch, so the caller
+    // can fall back without mixing languages or versions.
+    let champs = read_json(
+        fetch,
+        &dir.join("championFull.json"),
+        &format!("{base}/championFull.json"),
+    )
+    .await
+    .context("championFull")?;
+    let runes = read_json(
+        fetch,
+        &dir.join("runesReforged.json"),
+        &format!("{base}/runesReforged.json"),
+    )
+    .await
+    .context("runesReforged")?;
+    let spells = read_json(
+        fetch,
+        &dir.join("summoner.json"),
+        &format!("{base}/summoner.json"),
+    )
+    .await
+    .context("summoner")?;
+    parse_meta(version, champs, runes, spells)
+}
+
+/// The shape `LolData.loadMeta` installs: numeric id -> champion/rune/spell.
+fn parse_meta(
+    version: &str,
+    champs_doc: Value,
+    runes_doc: Value,
+    spells_doc: Value,
+) -> anyhow::Result<StaticMeta> {
+    if champs_doc
+        .get("version")
+        .and_then(Value::as_str)
+        .is_some_and(|v| v != version)
+    {
+        anyhow::bail!("champs: Assetversion stimmt nicht überein");
+    }
+    if spells_doc
+        .get("version")
+        .and_then(Value::as_str)
+        .is_some_and(|v| v != version)
+    {
+        anyhow::bail!("spells: Assetversion stimmt nicht überein");
+    }
+
+    let mut champions = serde_json::Map::new();
+    let table = champs_doc
+        .get("data")
+        .and_then(Value::as_object)
+        .context("champs: data-Objekt fehlt")?;
+    for champ in table.values() {
+        let Some(id) = champ.get("key").and_then(Value::as_str) else {
+            continue;
+        };
+        if id.parse::<i64>().is_err() || champ.get("id").and_then(Value::as_str).is_none() {
+            continue;
+        }
+        let Some(name) = champ.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let mut abilities = serde_json::Map::new();
+        if let Some(spells) = champ.get("spells").and_then(Value::as_array) {
+            for (index, key) in ["Q", "W", "E", "R"].iter().enumerate() {
+                if let Some(file) = spells
+                    .get(index)
+                    .and_then(|spell| spell.pointer("/image/full"))
+                    .and_then(Value::as_str)
+                    .filter(|file| !file.is_empty())
+                {
+                    abilities.insert((*key).to_owned(), Value::String(file.to_owned()));
+                }
+            }
+        }
+        champions.insert(
+            id.to_owned(),
+            serde_json::json!({
+                "slug": champ["id"],
+                "name": name,
+                "title": champ.get("title").and_then(Value::as_str).unwrap_or(""),
+                "blurb": champ.get("blurb").and_then(Value::as_str).unwrap_or(""),
+                "tags": champ.get("tags").cloned().unwrap_or(Value::Array(Vec::new())),
+                "info": champ.get("info").cloned().unwrap_or(Value::Null),
+                "stats": champ.get("stats").cloned().unwrap_or(Value::Null),
+                "abilities": abilities,
+            }),
+        );
+    }
+    if champions.is_empty() {
+        anyhow::bail!("champs: leere Champion-Liste");
+    }
+
+    let trees = runes_doc.as_array().context("runes: leere Baum-Liste")?;
+    if trees.is_empty() {
+        anyhow::bail!("runes: leere Baum-Liste");
+    }
+    let mut runes = serde_json::Map::new();
+    for tree in trees {
+        let Some(id) = tree.get("id") else {
+            continue;
+        };
+        let key = json_key(id);
+        runes.insert(
+            key,
+            serde_json::json!({
+                "icon": tree.get("icon").and_then(Value::as_str).unwrap_or(""),
+                "name": tree.get("name").and_then(Value::as_str).unwrap_or(""),
+            }),
+        );
+        let tree_id = tree.get("id").cloned().unwrap_or(Value::Null);
+        for slot in tree
+            .get("slots")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for rune in slot
+                .get("runes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let Some(rune_id) = rune.get("id") else {
+                    continue;
+                };
+                runes.insert(
+                    json_key(rune_id),
+                    serde_json::json!({
+                        "icon": rune.get("icon").and_then(Value::as_str).unwrap_or(""),
+                        "name": rune.get("name").and_then(Value::as_str).unwrap_or(""),
+                        "tree": tree_id,
+                    }),
+                );
+            }
+        }
+    }
+    // Removed runes stay in the local match history. Data Dragon still serves
+    // the images; the index no longer lists them (ui/shared.js:473).
+    for legacy in LEGACY_RUNES {
+        runes.entry(legacy.id.to_owned()).or_insert_with(
+            || serde_json::json!({ "icon": legacy.icon, "name": legacy.name, "tree": legacy.tree }),
+        );
+    }
+
+    let mut spells = serde_json::Map::new();
+    let spell_table = spells_doc
+        .get("data")
+        .and_then(Value::as_object)
+        .context("spells: data-Objekt fehlt")?;
+    for spell in spell_table.values() {
+        let Some(id) = spell
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|id| id.parse::<i64>().is_ok())
+        else {
+            continue;
+        };
+        let Some(img) = spell
+            .pointer("/image/full")
+            .and_then(Value::as_str)
+            .filter(|img| !img.is_empty())
+        else {
+            continue;
+        };
+        spells.insert(
+            id.to_owned(),
+            serde_json::json!({
+                "img": img,
+                "name": spell.get("name").and_then(Value::as_str).unwrap_or(""),
+            }),
+        );
+    }
+    if spells.is_empty() {
+        anyhow::bail!("spells: leere Zauberliste");
+    }
+
+    Ok(StaticMeta {
+        version: version.to_owned(),
+        champions: Value::Object(champions),
+        runes: Value::Object(runes),
+        spells: Value::Object(spells),
+        rune_trees: runes_doc,
+    })
+}
+
+/// `ui/shared.js:473`. Kept so a historic match still resolves an icon.
+struct LegacyRune {
+    id: &'static str,
+    icon: &'static str,
+    name: &'static str,
+    tree: i64,
+}
+
+const LEGACY_RUNES: &[LegacyRune] = &[
+    LegacyRune {
+        id: "8120",
+        icon: "perk-images/Styles/Domination/DarkHarvest/DarkHarvest.png",
+        name: "Dark Harvest",
+        tree: 8100,
+    },
+    LegacyRune {
+        id: "8136",
+        icon: "perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png",
+        name: "Hail of Blades",
+        tree: 8100,
+    },
+    LegacyRune {
+        id: "8123",
+        icon: "perk-images/Styles/Domination/TasteOfBlood/GreenTerror_TasteOfBlood.png",
+        name: "Taste of Blood",
+        tree: 8100,
+    },
+    LegacyRune {
+        id: "8138",
+        icon: "perk-images/Styles/Domination/EyeballCollection/EyeballCollection.png",
+        name: "Eyeball Collection",
+        tree: 8100,
+    },
+    LegacyRune {
+        id: "8142",
+        icon: "perk-images/Styles/Domination/RelentlessHunter/RelentlessHunter.png",
+        name: "Relentless Hunter",
+        tree: 8100,
+    },
+    LegacyRune {
+        id: "8146",
+        icon: "perk-images/Styles/Domination/UltimateHunter/UltimateHunter.png",
+        name: "Ultimate Hunter",
+        tree: 8100,
+    },
+];
+
+fn json_key(value: &Value) -> String {
+    match value {
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn patch_of(version: &str) -> String {
+    version.split('.').take(2).collect::<Vec<_>>().join(".")
+}
+
+fn cache_root(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("cache").join("static")
+}
+
+/// Versioned file: read the disk copy, fetch only when it is absent.
+async fn read_json<F: Fetch>(fetch: &F, path: &Path, url: &str) -> anyhow::Result<Value> {
+    if let Some(cached) = read_cached(path) {
+        return Ok(cached);
+    }
+    let value = fetch::get_json(fetch, url)
+        .await
+        .with_context(|| url.to_owned())?;
+    write_cached(path, &value)?;
+    Ok(value)
+}
+
+fn read_cached(path: &Path) -> Option<Value> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn write_cached(path: &Path, value: &Value) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let bytes = serde_json::to_vec(value)?;
+    // A versioned asset is immutable, so a torn write must not become a hit.
+    // Write beside the target and rename.
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}

@@ -1,0 +1,90 @@
+[package]
+name = "companion-backend"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Companion backend: static data, image cache, state, settings and SQLite storage, LCU and live client, trackers, vision and capture, overlay window logic"
+
+[dependencies]
+companion-core = { path = "../companion-core" }
+# Event names and the AppEvent envelope for the event bus (events.rs).
+companion-ipc = { path = "../companion-ipc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Since 0.13 the default TLS backend is rustls (aws-lc); the shipped client
+# keeps native-tls (schannel on Windows) and the HTTP/1.1-only behaviour of
+# 0.12, hence default-features = false with the old default set spelled out.
+reqwest = { version = "0.13", default-features = false, features = [
+    "charset",
+    "http2",
+    "system-proxy",
+    "native-tls-no-alpn",
+    "json",
+    "gzip",
+] }
+# "rt" for spawn_forwarder: its loop task is spawned via tokio::spawn on the
+# locked tokio, no new crate.
+tokio = { version = "1", features = ["fs", "time", "sync", "rt"] }
+sha2 = "0.10"
+base64 = "0.22"
+thiserror = "2.0"
+anyhow = "1"
+# The provider modules join and share futures.
+futures-util = "0.3"
+# Bundled SQLite for state.sqlite3.
+rusqlite = { version = "0.41", features = ["bundled"] }
+# Logging for the moved storage mirror warnings.
+tracing = "0.1"
+# The LCU WebSocket accepts Riot's self-signed certificate through native-tls.
+tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
+native-tls = "0.2"
+# The jungle vision decodes the champion icon PNGs.
+png = "0.18.1"
+
+# The capture, OCR, registry, key-state and named-pipe modules are Windows-only.
+# `net` and `io-util` are what the native overlay bridge's named pipe needs from
+# the locked tokio.
+[target.'cfg(windows)'.dependencies]
+tokio = { version = "1", features = ["net", "io-util"] }
+windows = { version = "0.61", features = [
+    "Foundation",
+    "Globalization",
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Security_Authorization_AppCapabilityAccess",
+    "Security_Cryptography",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+# `io-util` for the in-memory duplex the overlay-window session tests run on.
+tokio = { version = "1", features = ["rt", "macros", "time", "sync", "io-util"] }
+# The game.cfg tests write to a temporary directory.
+tempfile = "3"
+# The log-filter test installs a real EnvFilter.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

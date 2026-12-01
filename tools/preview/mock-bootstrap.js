@@ -68,6 +68,12 @@
 
   // Real DD and CDragon 16.18 fields for the existing preview IDs, plus recipe trees.
   // No maps11 default and no Mayhem aliases for project_jade.
+  // The manifest fields of a catalog answer asked `withStatus`: the fixture's
+  // patch is the newest one, checked again in six hours like the backend's.
+  function previewManifest(version) {
+    return { manifestVersion: version, manifestStale: false, manifestRecheckAfterMs: 6 * 60 * 60 * 1000 };
+  }
+
   let itemMetadataLoading;
   function itemMetadata() {
     itemMetadataLoading ||= originalFetch("/tests/fixtures/items-preview-16.18.1.json")
@@ -331,6 +337,11 @@
     for (const [event, payload] of activeScenario()) emit(event, scenarioPayload(event, payload));
   }
 
+  // `?replayGap=<ms>` stretches the pause between the two replays (default 250);
+  // the theme oracle uses it to prove it does not depend on replay timing.
+  const replayGapMs = params.has("replayGap") ? Number(params.get("replayGap")) : 250;
+  const replayWaiters = [];
+
   function scheduleScenario() {
     if (scenarioReplayScheduled) return;
     scenarioReplayScheduled = true;
@@ -339,8 +350,25 @@
       window.setTimeout(() => {
         emitScenario();
         scenarioReplayScheduled = false;
-      }, 250);
+        // One turn later, so a replay that the emitted events themselves ask
+        // for (a `replay_runtime_snapshot` invoke) is seen as pending again.
+        window.setTimeout(() => replayWaiters.splice(0).forEach((check) => check()), 0);
+      }, replayGapMs);
     }, 0);
+  }
+
+  // Resolves once no scenario replay is pending: the second emitScenario() of
+  // the latest scheduleScenario() has returned. It resolves at once while
+  // nothing was ever scheduled (no listener registered yet), so call it after
+  // the page has subscribed.
+  function replaySettled() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (scenarioReplayScheduled) replayWaiters.push(check);
+        else resolve();
+      };
+      check();
+    });
   }
 
   async function listen(event, callback) {
@@ -434,8 +462,16 @@
         return structuredClone(fixtureCatalog.jungleProposal);
       }
       case "storage_initialize": return Object.fromEntries(storage);
-      case "storage_set": storage.set(String(args.key), String(args.value)); return null;
-      case "storage_remove": storage.delete(String(args.key)); return null;
+      // A storage write honours setCommandDelay like the other commands, so a spec can keep a
+      // write open and look at the switch that waits for it.
+      case "storage_set":
+        if (commandDelays.has(command)) await delay();
+        storage.set(String(args.key), String(args.value));
+        return null;
+      case "storage_remove":
+        if (commandDelays.has(command)) await delay();
+        storage.delete(String(args.key));
+        return null;
       // Settings export and import: same format as storage.rs (version 1 with a keys object).
       // Import writes into the mock map.
       case "export_settings":
@@ -500,6 +536,61 @@
       // and counts matter, not the asset. The Rust path is the CSP-free route in production.
       case "get_collection_asset":
         return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+      // Ticket 25. The preview has no Rust loader, so the handlers answer from
+      // the fixtures the page already ships. The JS still loads Data Dragon
+      // itself; these commands exist so a caller can ask the backend shape.
+      // The rows the backend answers for the preview documents: its parser over the Data
+      // Dragon items and the CommunityDragon evidence of the preview catalog (written and
+      // checked by crates/companion-core/tests/preview_item_db.rs). With the evidence the
+      // Mayhem and Arena items are proven, as in the real backend.
+      case "get_item_db": {
+        const response = await originalFetch("/tests/fixtures/item-db-preview-16.18.1.json");
+        if (!response.ok) throw new Error("Preview item table unavailable");
+        const items = await response.json();
+        // `withStatus` asks for the load status next to the table, the envelope
+        // the backend answers with: the fixture's patch is the newest one.
+        if (args?.withStatus !== true) return items;
+        const metadata = await itemMetadata();
+        const version = metadata.dataDragon.version;
+        const evidenceComplete = metadata.evidence?.complete === true;
+        // The check of the fixture's evidence ends with the window the backend gives it.
+        return { items, version, ...previewManifest(version), evidenceComplete, evidenceRecheckAfterMs: evidenceComplete ? 6 * 60 * 60 * 1000 : 60 * 1000 };
+      }
+      // `loadVersion()`: the fixture's patch is the newest one, checked again
+      // in six hours like the backend's.
+      case "get_data_dragon_version": {
+        const metadata = await itemMetadata();
+        return previewManifest(metadata.dataDragon.version);
+      }
+      case "get_static_meta": {
+        const metadata = await itemMetadata();
+        const version = metadata.dataDragon.version;
+        const champs = {};
+        for (const champ of Object.values(champions)) {
+          // The backend row carries the ability image files of championFull.json (Q, W, E, R).
+          const abilities = {};
+          ["Q", "W", "E", "R"].forEach((key, index) => {
+            const file = champ.spells?.[index]?.image?.full;
+            if (file) abilities[key] = file;
+          });
+          champs[champ.key] = { slug: champ.id, name: champ.name, title: champ.title, tags: champ.tags || [], abilities };
+        }
+        const runeIndex = {};
+        for (const tree of runes) {
+          runeIndex[tree.id] = { icon: tree.icon, name: tree.name };
+          for (const slot of tree.slots || []) {
+            for (const rune of slot.runes || []) runeIndex[rune.id] = { icon: rune.icon, name: rune.name, tree: tree.id };
+          }
+        }
+        const spellIndex = {};
+        for (const spell of Object.values(spells)) spellIndex[spell.key] = { img: spell.image.full, name: spell.name };
+        // The backend also hands out the runesReforged document itself, the way the old UI
+        // keeps it as LolData.runeTrees: the rune boards need its slots and their order.
+        const meta = { version, champions: champs, runes: runeIndex, spells: spellIndex, runeTrees: JSON.parse(JSON.stringify(runes)) };
+        return args?.withStatus === true ? { ...meta, ...previewManifest(version) } : meta;
+      }
+      case "get_image":
+        return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
       case "get_loadscreen_enabled": return true;
       // The live-tab loading view is on only in its dedicated scenario (default off).
       case "get_loadscreen_live_enabled": return loadscreenLive;
@@ -747,6 +838,7 @@
     emit,
     invoke,
     invokeCalls,
+    replaySettled,
     setCommandFailure(command, message) { if (message == null) commandFailures.delete(command); else commandFailures.set(command, message); },
     setCommandDelay(command, milliseconds) { commandDelays.set(command, milliseconds); },
     scenarios: Object.keys(scenarios),

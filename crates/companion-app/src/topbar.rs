@@ -1,0 +1,445 @@
+//! The topbar: `header.app-topbar` of ui/index.html — champion
+//! banner, mode selector and badges. The banner line and the badge states are
+//! derived from the app state (gameflow phase, mode, status and live events);
+//! the sync logic of ui/tab-router.js (syncModeButtons) and main.js
+//! (listen("status"), listen("live")) lives in the state and core modules.
+
+use companion_ipc::backend::Backend;
+use dioxus::prelude::*;
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use companion_core::draft_board::banner::{MatchupChip, MatchupView};
+use companion_core::i18n::Lang;
+use companion_core::shell::{Mode, TabId};
+
+use companion_core::assets_url::Assets;
+
+use crate::data::static_data::CatalogState;
+use crate::i18n_ctx;
+use crate::image::FallbackImg;
+use crate::remount::Remount;
+use crate::state::AppState;
+
+#[component]
+pub fn Topbar() -> Element {
+    let state = use_context::<AppState>();
+    let lang = state.lang();
+    let mode = state.mode();
+    let active_tab_signal = state.active_tab;
+    let active_tab: TabId = *active_tab_signal.read();
+    // The banner as its last refresh drew it (`refreshBannerChampion`,
+    // `refreshBannerMatchup`), not as the state is now: the old page redraws
+    // it only at its refresh points.
+    let (banner, icon_id, (refreshes, chip_renders)) = {
+        let session = state.live.session.read();
+        (
+            session.banner().clone(),
+            session.banner_icon(),
+            session.banner_epochs(),
+        )
+    };
+    // `applyBannerSecondLine` asks for the portrait once the catalog is in.
+    let icon = icon_id.and_then(|id| champion_assets(&state).champ_icon_url(id));
+    // Every refresh sets the portrait's source again (`setImgSrc`): an image
+    // that did not load starts a fresh attempt, a loaded one stays.
+    let icon_state = use_hook(|| Rc::new(Cell::new((false, 0u64, 0u64))));
+    let icon_epoch = {
+        let (failed, seen, epoch) = icon_state.get();
+        if refreshes != seen {
+            let epoch = if failed { epoch + 1 } else { epoch };
+            icon_state.set((false, refreshes, epoch));
+            epoch
+        } else {
+            epoch
+        }
+    };
+    let icon_failed = {
+        let icon_state = icon_state.clone();
+        move |_| {
+            let (_, seen, epoch) = icon_state.get();
+            icon_state.set((true, seen, epoch));
+        }
+    };
+    let icon_loaded = {
+        let icon_state = icon_state.clone();
+        move |_| {
+            let (_, seen, epoch) = icon_state.get();
+            icon_state.set((false, seen, epoch));
+        }
+    };
+    // The customize button as the edit mode's last sync left it.
+    let customize = {
+        let board = state.board.board.read();
+        (board.dashboard.button_key, board.dashboard.button_pressed)
+    };
+    let customize_click = {
+        let state = state.clone();
+        Callback::new(move |_: ()| state.board.toggle_customize(&state))
+    };
+    // The click handlers need their own copies of the Copy signal handles.
+    let set_mode_state = state.clone();
+    let fullscreen = state.overlay.facts_peek().fullscreen_hint;
+    let mut fullscreen_open = use_signal(|| false);
+    if fullscreen {
+        fullscreen_open.set(true);
+    }
+
+    rsx! {
+        header { class: "app-topbar",
+            // Champion banner: portrait, name and matchup of the banner
+            // champion; without one the portrait stays hidden.
+            div { class: "topbar-champ",
+                Remount { epoch: icon_epoch,
+                    FallbackImg {
+                        id: Some("banner-icon".to_owned()),
+                        class: "banner-icon".to_owned(),
+                        title: String::new(),
+                        alt: Some(String::new()),
+                        primary: icon,
+                        on_error: icon_failed,
+                        on_load: icon_loaded,
+                    }
+                }
+                div { class: "banner-info",
+                    span { class: "banner-title-row",
+                        strong { id: "champ", "{banner.champ}" }
+                        span { id: "champ-vs", class: "champ-vs", hidden: banner.vs.is_none(),
+                            if let Some(vs) = &banner.vs {
+                                "{vs}"
+                            }
+                        }
+                        span { class: "topbar-matchup", id: "banner-matchup", hidden: banner.matchup.is_none(),
+                            // `renderBanner` builds the chips anew on every
+                            // refresh: fresh images, also for the same URL.
+                            Remount { epoch: chip_renders,
+                                if let Some(matchup) = &banner.matchup {
+                                    BannerMatchup { matchup: matchup.clone() }
+                                }
+                            }
+                        }
+                    }
+                    span { id: "phase", class: "banner-sub", hidden: banner.phase.is_empty(), "{banner.phase}" }
+                }
+            }
+
+            // Mode selector: the parent group picks ARAM and shows its three
+            // sub-modes; data-mode is deliberately not used on the toggle.
+            nav {
+                class: "mode-control topbar-modes",
+                id: "mode-control",
+                aria_label: "Game mode",
+                "data-i18n-aria": "mode.label",
+
+                ModeButton { mode: Mode::Rift, label_key: "mode.riftShort", lang: lang }
+                button {
+                    class: if mode_is_alt(mode) { "mode-btn mode-alt-toggle active" } else { "mode-btn mode-alt-toggle" },
+                    "type": "button",
+                    id: "mode-alt-toggle",
+                    aria_controls: "mode-alt-options",
+                    aria_expanded: if mode_is_alt(mode) { "true" } else { "false" },
+                    aria_pressed: if mode_is_alt(mode) { "true" } else { "false" },
+                    "data-i18n": "mode.alt",
+                    onclick: move |_| {
+                        // The "ARAM & Arena" parent group selects ARAM, its
+                        // default (tab-router.js).
+                        set_mode_state.set_mode(Mode::Aram);
+                    },
+                    {i18n_ctx::tr(lang, "mode.alt").as_ref()}
+                }
+                div {
+                    class: "mode-alt-options",
+                    id: "mode-alt-options",
+                    role: "group",
+                    "data-i18n-aria": "mode.alt",
+                    // The alt-mode group is visible only when the current mode
+                    // is an alt mode; rift hides it.
+                    hidden: !mode_is_alt(mode),
+                    ModeButton { mode: Mode::Aram, label_key: "mode.aram", lang: lang }
+                    ModeButton { mode: Mode::Mayhem, label_key: "mode.mayhem", lang: lang }
+                    ModeButton { mode: Mode::Arena, label_key: "mode.arena", lang: lang }
+                }
+            }
+
+            div { class: "badges",
+                // Customize belongs to the live tab's edit mode and hides on
+                // every other tab (switchTab in tab-router.js).
+                crate::live::customize::CustomizeButton {
+                    key_name: customize.0,
+                    pressed: customize.1,
+                    hidden: active_tab != TabId::Live,
+                    lang,
+                    on_click: customize_click,
+                }
+                span {
+                    id: "badge-lcu",
+                    class: if state.lcu_connected() { "badge on" } else { "badge off" },
+                    "data-i18n": "badge.client",
+                    {i18n_ctx::tr(lang, "badge.client").as_ref()}
+                }
+                span {
+                    id: "badge-live",
+                    class: if state.in_game() { "badge on" } else { "badge off" },
+                    "data-i18n": "badge.ingame",
+                    {i18n_ctx::tr(lang, "badge.ingame").as_ref()}
+                }
+                // Update notice: only visible when check_update reports a
+                // newer release (the update check follows with the app surface).
+                {
+                    let opener = state.clone();
+                    let notice = state.update.read().clone();
+                    let hidden = notice.as_ref().and_then(|value| value.get("latest")).is_none();
+                    let url = notice.as_ref().and_then(|value| value.get("url")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
+                    let label = notice.as_ref().and_then(|value| value.get("latest")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
+                    rsx! {
+                        button {
+                            id: "update-badge",
+                            class: "badge update",
+                            hidden,
+                            onclick: move |_| {
+                                let opener = opener.clone();
+                                let url = url.clone();
+                                spawn(async move {
+                                    let _ = opener.backend().invoke(
+                                        companion_ipc::CommandName::OpenRelease,
+                                        serde_json::json!({ "url": url }),
+                                    ).await;
+                                });
+                            },
+                            "v{label}"
+                        }
+                    }
+                }
+                // Fullscreen notice: only visible when the backend detects
+                // real exclusive fullscreen (the hint source follows later).
+                button {
+                    id: "overlay-hint-badge",
+                    class: "badge update",
+                    hidden: !fullscreen,
+                    onclick: move |_| fullscreen_open.set(true),
+                    {i18n_ctx::tr(lang, "overlay.hintBadge").as_ref()}
+                }
+            }
+            if *fullscreen_open.read() {
+                div { id: "fullscreen-warning-modal", class: "modal-backdrop",
+                    h3 { "data-i18n": "overlay.fullscreenTitle",
+                        {i18n_ctx::tr(lang, "overlay.fullscreenTitle").as_ref()}
+                    }
+                    button {
+                        id: "close-fullscreen-warning",
+                        class: "btn primary",
+                        onclick: move |_| fullscreen_open.set(false),
+                        {i18n_ctx::tr(lang, "common.understood").as_ref()}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One `mode-btn` of the selector; the active and pressed states follow
+/// syncModeButtons in tab-router.js.
+#[component]
+fn ModeButton(mode: Mode, label_key: &'static str, lang: Lang) -> Element {
+    let state = use_context::<AppState>();
+    let current = state.mode();
+    rsx! {
+        button {
+            class: if current == mode { "mode-btn active" } else { "mode-btn" },
+            "type": "button",
+            "data-mode": "{mode.as_str()}",
+            aria_pressed: if current == mode { "true" } else { "false" },
+            "data-i18n": "{label_key}",
+            onclick: move |_| state.set_mode(mode),
+            {i18n_ctx::tr(lang, label_key).as_ref()}
+        }
+    }
+}
+
+/// The champion catalog the portrait reads; the item table stays where it
+/// is.
+fn champion_assets(state: &AppState) -> Assets {
+    match &state.data.static_data.state.read().meta {
+        CatalogState::Ready(meta) => Assets {
+            version: Some(meta.version.clone()),
+            meta_version: Some(meta.version.clone()),
+            champs: Some(meta.champions.clone()),
+            ..Assets::default()
+        },
+        _ => Assets::default(),
+    }
+}
+
+/// `LiveMatchup.renderBanner`: own pick [+ partner] VS the opponents.
+#[component]
+fn BannerMatchup(matchup: MatchupView) -> Element {
+    rsx! {
+        div { class: "mu-side",
+            BannerChip { chip: matchup.own.clone() }
+            if let Some(partner) = &matchup.partner {
+                span { class: "mu-plus", "+" }
+                BannerChip { chip: partner.clone() }
+            }
+        }
+        span { class: "mu-vs", "{matchup.vs}" }
+        div { class: "mu-side",
+            for (index, chip) in matchup.opponents.iter().enumerate() {
+                BannerChip { key: "{index}", chip: chip.clone() }
+            }
+        }
+    }
+}
+
+/// `champChip` of ui/live-matchup.js.
+#[component]
+fn BannerChip(chip: MatchupChip) -> Element {
+    rsx! {
+        div { class: "mu-chip",
+            crate::live::draft::Img { img: chip.icon.clone() }
+            div { class: "mu-chip-text",
+                span { class: "mu-name", "{chip.name}" }
+                if let Some(role) = &chip.role {
+                    span { class: "mu-role", "{role}" }
+                }
+                if let Some(wr) = &chip.wr {
+                    span { class: "{wr.class}", title: "{chip.wr_title}", "{wr.text}" }
+                }
+            }
+        }
+    }
+}
+
+fn mode_is_alt(mode: Mode) -> bool {
+    matches!(mode, Mode::Aram | Mode::Mayhem | Mode::Arena)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    use companion_core::assets_url::{ChampionAsset, StaticMeta};
+    use serde_json::json;
+
+    use super::*;
+    use crate::dom_tests::Page;
+
+    type Slot = Rc<RefCell<Option<AppState>>>;
+
+    /// The topbar over a champ select of Ahri against Yasuo with the champion
+    /// catalog loaded: the banner shows the matchup chips.
+    fn page() -> (Page, AppState) {
+        let slot: Slot = Rc::default();
+        let mut page = Page::new({
+            let slot = slot.clone();
+            move || {
+                let state = use_hook(AppState::new);
+                use_context_provider(|| state.clone());
+                use_hook(|| {
+                    let mut catalogs = state.data.static_data.state;
+                    let champ = |slug: &str| ChampionAsset {
+                        slug: slug.to_owned(),
+                        name: slug.to_owned(),
+                        title: String::new(),
+                        abilities: BTreeMap::new(),
+                    };
+                    catalogs.write().meta = CatalogState::Ready(StaticMeta {
+                        version: "16.18.1".to_owned(),
+                        champions: BTreeMap::from([(103, champ("Ahri")), (157, champ("Yasuo"))]),
+                        ..StaticMeta::default()
+                    });
+                    state.live.gameflow(&state, "ChampSelect");
+                    state.live.champ_select(
+                        &state,
+                        &json!({
+                            "championId": 103, "name": "Ahri", "queueId": 420, "gameMode": "CLASSIC", "mapId": 11,
+                            "position": "MID", "role": "MID",
+                            "enemies": [{ "championId": 157, "name": "Yasuo" }],
+                            "enemyPositions": [{ "championId": 157, "name": "Yasuo", "position": "MID" }],
+                            "allies": [],
+                        }),
+                    );
+                    slot.replace(Some(state.clone()));
+                });
+                rsx! { Topbar {} }
+            }
+        });
+        page.settle();
+        let state = slot.borrow().clone().expect("the page seeded");
+        (page, state)
+    }
+
+    /// Fails every image of the page until every source gave up.
+    fn fail_every_image(page: &mut Page) {
+        for _ in 0..4 {
+            for nth in 0..page.listener_count("error") {
+                page.fire_image("error", nth);
+            }
+            page.run_effects();
+        }
+    }
+
+    fn chips(html: &str) -> &str {
+        let from = html.find(r#"id="banner-matchup""#).expect("the matchup");
+        let to = html[from..].find(r#"id="phase""#).expect("the second line") + from;
+        &html[from..to]
+    }
+
+    #[test]
+    fn a_refresh_of_the_same_matchup_gives_its_chips_a_fresh_image_attempt() {
+        let (mut page, state) = page();
+        let html = page.html();
+        assert!(chips(&html).contains(r#"class="mu-icon""#), "{html}");
+        fail_every_image(&mut page);
+        let html = page.html();
+        assert!(chips(&html).contains("mu-icon img-missing"), "{html}");
+
+        // A render that is no banner refresh leaves the failed images alone.
+        page.update(|| state.switch_tab(TabId::Profile));
+        let html = page.html();
+        assert!(chips(&html).contains("mu-icon img-missing"));
+
+        // `refreshBannerMatchup()` with the same matchup: new chips, new images.
+        page.update(|| state.live.refresh_banner_matchup(&state));
+        let html = page.html();
+        assert!(!chips(&html).contains("img-missing"), "{html}");
+        assert!(chips(&html).contains("Yasuo.png"), "{html}");
+    }
+
+    #[test]
+    fn a_refresh_retries_a_failed_portrait_and_leaves_a_loaded_one() {
+        let (mut page, state) = page();
+        let portrait = |html: &str| {
+            let from = html
+                .find(r#"id="banner-icon""#)
+                .map_or(0, |at| html[..at].rfind('<').unwrap_or(0));
+            let to = from + html[from..].find('>').unwrap_or(0);
+            html[from..to].to_owned()
+        };
+        assert!(portrait(&page.html()).contains("Ahri.png"));
+        let chip_images = page.html().matches("mu-icon").count();
+        assert_eq!(chip_images, 2);
+        // A loaded portrait stays as it is through a refresh: only the chips
+        // are built anew.
+        page.fire_image("load", 0);
+        let before = page.listener_count("load");
+        page.update(|| state.live.refresh_banner(&state));
+        assert_eq!(page.listener_count("load") - before, chip_images);
+        fail_every_image(&mut page);
+        assert!(
+            portrait(&page.html()).contains("img-missing"),
+            "{}",
+            page.html()
+        );
+        // A failed one starts over with the next refresh, with the chips.
+        let before = page.listener_count("load");
+        page.update(|| state.live.refresh_banner(&state));
+        let html = page.html();
+        assert!(
+            portrait(&html).contains("Ahri.png") && !portrait(&html).contains("img-missing"),
+            "{html}"
+        );
+        assert_eq!(page.listener_count("load") - before, chip_images + 1);
+    }
+}
