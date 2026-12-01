@@ -43,7 +43,7 @@ Generierte/Massenkandidaten (nur Plausibilität/Herkunft/Größe/Lizenz/Brauchba
 | Gruppe | Typ | Status |
 |---|---|---|
 | `package-lock.json`, 2 `Cargo.lock` | Lockfiles | generiert-plausibel (06b: Cargo.lock 641 Pakete, nur crates.io; npm ci deckt den Node-Baum) |
-| `companion-overlay/tests/*-snapshots/`, `tests/*-snapshots/` (~134 PNG) | Snapshot-Baselines | generiert-plausibel (05b: 116 Overlay-PNG 0 Waisen; 07: 8 Browser-Baselines, Duplikate beabsichtigt und gedeckt) |
+| `companion-overlay/tests/*-snapshots/`, `tests/*-snapshots/` (~134 PNG) | Snapshot-Baselines | generiert-plausibel (05b: 116 Overlay-PNG 0 Waisen; 07: 8 Browser-Baselines (champs-continuous regeneriert, zweiter Lauf identisch), Duplikate beabsichtigt und gedeckt) |
 | `companion-core/tests/golden/` (Teil der 1.12M-Zeilen-Gruppe) | Golden-JSON | generiert-plausibel (02b: 47/47 valides JSON, 0 Duplikate, 0 Waisen, 0 Secrets) |
 | `companion-app/fonts/`, `ranks/`, `assets/` (ttf/png/svg) | gebündelte Assets+Schriften | geprüft (06b: JetBrains Mono + OFL, 7 Rank-Embleme, 11 CSS, 5 Icons; brand-mark-C2PA entfernt) |
 | `companion-backend/fixtures/`, `companion-ipc/tests`-Fixtures, `companion-core/fixtures` | Test-Fixtures | geprüft (03/02b: alle valide, 25/27 byte-gleich, 2 tote gelöscht) |
@@ -91,11 +91,11 @@ Generierte/Massenkandidaten (nur Plausibilität/Herkunft/Größe/Lizenz/Brauchba
 | 34 | Major | `crates/companion-overlay/src/main.rs:790-810` | EOF-Rennen: nur der Events-Arm setzt `note_host_eof()`, der Windows-Arm bricht kommentarlos — bei gleichzeitigem Stream-Ende bleibt ein Topmost-Zombie mit eingefrorenem Stand | `select!`-Arme; Kommentar im Events-Arm nennt genau diesen Fehler | behoben (note_host_eof in beiden Armen) |
 | 35 | Minor | `crates/companion-overlay/src/main.rs:626,635` | Connect-/Handshake-Fehler beim Start lässt unsichtbares Zombie-Fenster zurück (Idle-Repaint für immer) | `Err => { eprintln; return; }` | behoben (EOF auch bei Connect-Fehlern) |
 | 36 | Minor | `app.rs:835,1156`, `gate.rs:369`, `store.rs`/`prefs.rs:338`, `gesture.rs:84`, `app.rs:532,656` | Vermeidbarer Per-Frame-Churn: `down_keys().clone()`, Store-Clone je Frame, `get_json` je Gate-Call, `GateInput`-Clone pro Panel | Belegstellen im Bericht | zurückgestellt (Perf-Churn ohne Live-Messung; D-46) |
-| 37 | Minor | `backend_pipe.rs:91-94,110-193`, `lib.rs:48-53` | Toter Code: `PipeBackend::startup()`, komplettes unbenutztes `Backend`-Impl, `demo_panel`+Smoke-Spike | `grep`-Aufrufer leer | offen (toter Code PipeBackend/demo_panel) |
-| 38 | Nit | `crates/companion-overlay/src/speech.rs:758` | `#[allow(clippy::too_many_arguments)]` statt `Engine::prepare(&mut self, job:&Job)`-Umbau | Signatur | offen (speech-Allow) |
+| 37 | Minor | `backend_pipe.rs:91-94,110-193`, `lib.rs:48-53` | Toter Code: `PipeBackend::startup()`, komplettes unbenutztes `Backend`-Impl, `demo_panel`+Smoke-Spike | `grep`-Aufrufer leer | zurückgestellt (toter Code PipeBackend/demo_panel) |
+| 38 | Nit | `crates/companion-overlay/src/speech.rs:758` | `#[allow(clippy::too_many_arguments)]` statt `Engine::prepare(&mut self, job:&Job)`-Umbau | Signatur | zurückgestellt (speech-Allow) |
 | 39 | Nit | `app.rs:1326`, `backend_pipe.rs:60,67,73`, `hydration.rs:75`, `bridge_frame.rs:102`, `main.rs:422-475` | Invariante `expect`s auf Produktpfaden (faktisch unfehlbar, aber Konvention) | Stellen im Bericht | Beobachtung |
-| 40 | mittel | `crates/companion-overlay/tests/panel_skills.rs:905-1794` | ~890 Zeilen Katalog-/Meta-/Backoff-Suite liegen im Skill-Panel-Test (Duplikat von `catalog.rs`) | `TestClock`/`meta_failed_once` doppelt (catalog.rs:1008/664) | offen (Katalog-Block aus panel_skills) |
-| 41 | niedrig | `crates/companion-overlay/tests/*` | Helper-Duplikation: `install_test_fonts` 12×, `repo_root` 13×, `assert_close` 2×, drei Handuhr-Varianten | Belegstellen | offen (Helper-Duplikation Overlay-Tests) |
+| 40 | mittel | `crates/companion-overlay/tests/panel_skills.rs:905-1794` | ~890 Zeilen Katalog-/Meta-/Backoff-Suite liegen im Skill-Panel-Test (Duplikat von `catalog.rs`) | `TestClock`/`meta_failed_once` doppelt (catalog.rs:1008/664) | zurückgestellt (Katalog-Block aus panel_skills) |
+| 41 | niedrig | `crates/companion-overlay/tests/*` | Helper-Duplikation: `install_test_fonts` 12×, `repo_root` 13×, `assert_close` 2×, drei Handuhr-Varianten | Belegstellen | zurückgestellt (Helper-Duplikation Overlay-Tests) |
 | 42 | mittel | `crates/companion-overlay/tests/` (fehlt) | **Renderer-Rückfall glow→wgpu ungetestet; alle Pixel-Orakel laufen auf wgpu (nicht produktiv)**; `--renderer`-Wahl/Fallback ohne Test | `grep is_glow_initialisation_error`/`--renderer` in tests = 0; `egui_kittest` default = WgpuTestRenderer | behoben (Renderer-Wahl in die Lib + tests/renderer.rs) |
 | 43 | niedrig | `crates/companion-overlay/tests/hydration.rs:181` | Wanduhr-Sleep (50 ms) als Synchronisation — Flake-Quelle | `tokio::time::sleep` | Beobachtung (bounded Timeout, play_queue panikt) |
 | 44 | niedrig | `crates/companion-overlay/kittest.toml` + `/home/Companion/kittest.toml` | Config gesplittet, per cwd-Suche; Windows-Threshold nur in der Crate-Datei; Root-Kommentar irreführend | beide Dateien | behoben (Root-kittest.toml trägt Threshold) |
@@ -118,12 +118,12 @@ Generierte/Massenkandidaten (nur Plausibilität/Herkunft/Größe/Lizenz/Brauchba
 | 61 | Minor | `crates/companion-app/index.html:9-16`, `src/theme.rs:79-157` | Erster Paint ohne Autoscale (Flash): alt setzte `data-autoscale`+zoom inline vor dem Paint (`ui/index.html:18-46`) | Zitat | zurückgestellt (Inline-Skript bricht den wasm-Boot im Preview-Build — belegt per Boot-Check; der Theme-Hook setzt die Werte nach dem Mount, der Flash bleibt) |
 | 62 | Nit | `src/desktop/host.rs:488-498` | Named Pipe ohne `PIPE_REJECT_REMOTE_CLIENTS` (Remote-Client könnte „show" schreiben) | `CreateNamedPipeW`-Flags | behoben (PIPE_REJECT_REMOTE_CLIENTS) |
 | 63 | Nit | `src/desktop/host.rs:293` | Doppeltes `expect` für denselben WebView2-Dir-Fehler (boot behandelt ihn als Result) | Zitat | behoben (boot liefert Datadir) |
-| 64 | Nit | `src/desktop/host.rs:659-684` | `wait_for_native` pollt SQLite synchron (bis 1200×) auf einem Tokio-Worker | Zitat | offen (spawn_blocking in wait_for_native) |
+| 64 | Nit | `src/desktop/host.rs:659-684` | `wait_for_native` pollt SQLite synchron (bis 1200×) auf einem Tokio-Worker | Zitat | zurückgestellt (spawn_blocking in wait_for_native) |
 | 65 | Nit | `src/desktop/paths.rs:74` | „LOCALAPPDATA ist nicht gesetzt" im sonst englischen Fehlerkanal | Zitat | behoben (englisch) |
 | 66 | Nit | `src/live/board/mod.rs:611-616`, `src/pet.rs:1322-1325` | Toter Produktpfad `selection_timer_fired`; `allowed` WEB_BRIDGE statt Gate | `grep` | behoben (toter Pfad; WEB_BRIDGE-Gate) |
-| 67 | mittel | `crates/companion-app` (kein `asset!`/`manganis`), `vite.next.config.mjs:117-126`, `verify.yml:172-182`, `launch-latest.ps1:146-153` | Statische Assets (Fonts, Ranks, CSS, SVG) sind in keinem dx-Manifest — `dx build` füllt `assets/` nicht; nur drei Fremdkopien kompensieren. Kein Test prüft Asset-Existenz | `grep asset!\|manganis` = 0; vite-Kommentar nennt es explizit | offen (Assets ohne dx-Manifest) |
-| 68 | mittel | `crates/companion-app/tests/ssr.rs:313-326` | Fensterknopf-Test zementiert nur den inerten Marker; ein Test nach `champs_ssr.rs:721`-Muster wäre heute rot (aria-label „Minimize" vs. `t(key,De)`) | Zitat | offen (SSR-Test zementiert Marker) |
-| 69 | mittel | `crates/companion-app/tests/settings_ssr.rs:294-341` | Settings-SSR selbstreferenziell (Markup ↔ `card_texts` aus derselben Quelle), nur En/De/Ko, kein Rohschlüssel-Gate; `settings.region/motion/autoscale/pet.*` in keiner Vier-Sprachen-Liste | Zitat | offen (Settings-SSR selbstreferenziell) |
+| 67 | mittel | `crates/companion-app` (kein `asset!`/`manganis`), `vite.next.config.mjs:117-126`, `verify.yml:172-182`, `launch-latest.ps1:146-153` | Statische Assets (Fonts, Ranks, CSS, SVG) sind in keinem dx-Manifest — `dx build` füllt `assets/` nicht; nur drei Fremdkopien kompensieren. Kein Test prüft Asset-Existenz | `grep asset!\|manganis` = 0; vite-Kommentar nennt es explizit | zurückgestellt (Assets ohne dx-Manifest) |
+| 68 | mittel | `crates/companion-app/tests/ssr.rs:313-326` | Fensterknopf-Test zementiert nur den inerten Marker; ein Test nach `champs_ssr.rs:721`-Muster wäre heute rot (aria-label „Minimize" vs. `t(key,De)`) | Zitat | zurückgestellt (SSR-Test zementiert Marker) |
+| 69 | mittel | `crates/companion-app/tests/settings_ssr.rs:294-341` | Settings-SSR selbstreferenziell (Markup ↔ `card_texts` aus derselben Quelle), nur En/De/Ko, kein Rohschlüssel-Gate; `settings.region/motion/autoscale/pet.*` in keiner Vier-Sprachen-Liste | Zitat | zurückgestellt (Settings-SSR selbstreferenziell) |
 | 70 | niedrig | `crates/companion-app/tests/builds_ssr.rs:496-505` | Builds rendert nur Deutsch, prüft „Text irgendwo" statt am Element; es/ko/fr ungetestet | Zitat | zurückgestellt (Test-Hygiene ohne Verhaltensrisiko) |
 | 71 | niedrig | `crates/companion-app/tests/live_board_ssr.rs:95`, `live_draft_ssr.rs:418,433` | Golden-Replay per `zip` ohne Längenprüfung — stilles Präfix-Vergleichen | Zitat; `overlay_chains` macht es richtig | zurückgestellt (Test-Hygiene ohne Verhaltensrisiko) |
 | 72 | niedrig | `tests/common/dom_lines.rs`, `tests/live_draft_ssr.rs:20-320`, `tests/overlay_ssr.rs:38-241` | Drei Golden-Parser-Kopien, zwei semantisch divergierend (VOID-Listen, hidden-Kinder) | Zitat | zurückgestellt (Test-Hygiene ohne Verhaltensrisiko) |
@@ -158,4 +158,11 @@ Generierte/Massenkandidaten (nur Plausibilität/Herkunft/Größe/Lizenz/Brauchba
 
 | Stufe | Hash | Exit | Log |
 |---|---|---|---|
-| rust | Arbeitsstand (= Commit-Inhalt) | 0 | `/tmp/gates-rust-6.log` (fmt, Clippy -D warnings, Tests beider Workspaces; 120+ Testdateien) |
+| rust | Arbeitsstand = Commit-Inhalt, erneut auf Finalhash `3e8466f` | 0 | `/tmp/gates-rust-final.log` (353 s) |
+| next | `3e8466f` | 0 (415/415, 48,0 min) | `/tmp/testnext7.log` |
+| js (npm test) | `3e8466f` | 0 (25/25 Node-Verträge) | `/tmp/npmtest.log` |
+| supply | `0897988`+ | 0 (beide Lockfiles: advisories/bans/licenses/sources ok) | `/tmp/gates-supply4.log` |
+| standalone + test:standalone | `3e8466f` | 0 (Exit 0; 4/4) | `/tmp/standalone2.log`, `/tmp/teststandalone3.log` |
+| design | `148f56d` | 0 (validate: clean) | `/tmp/design.log` |
+| win | Arbeitsstand (vor den letzten 3 Nicht-Rust-Commits) | 0 | `/tmp/gates-win.log` |
+| npm run verify | Komponenten einzeln: design 0, test 0, next:build 0, standalone 0, test:next 0, test:standalone 0 | 0 je Stufe | s. o. |

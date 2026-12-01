@@ -18,6 +18,14 @@ und `launch-latest.ps1` schachtelte `assets/` ab dem zweiten Sync. Offen bleiben
 Beobachtungen ohne Live-Beleg (D-46) und die drei bewusst vertagten Umbauten (#52
 Bridge-Duplikation, #55 Release-Dead-Code, #56 Registry-expects).
 
+Gates auf dem finalen Stand (`3e8466f` + Nachträge, 14 Review-Fix-Commits): `rust` Exit 0,
+`next` Exit 0 (**415/415**, 48,0 min), `npm test` Exit 0 (25/25), `supply` Exit 0 (beide
+Lockfiles), `standalone`/`test:standalone` Exit 0 (4/4), `design` Exit 0, `win` Exit 0.
+Dokumentierte Abweichungen des Reviews (Löschungen statt Symptomfixes): augment-probe-Wrapper,
+zwei tote Backend-Fixtures, fünf tote Preview-Specs gegen gelöschte Seiten; die Baseline
+`champs-continuous-ahri` ist für den neu registrierten Titel regeneriert und per zweitem Lauf
+belegt.
+
 ## Vorgaben von Michel
 
 - Umsetzung durch `worker-glm`-Subagenten (GLM-5.3-Flash, effort max); ist GLM nicht erreichbar, Fallback claude-sonnet-5-5 (high). Reviews durch gpt-6.1-sol, Fallback grok-4.7-fast. Die Hauptsitzung orchestriert und committet für Worker ohne Git-Schreibrecht.
