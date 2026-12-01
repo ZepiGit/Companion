@@ -167,7 +167,9 @@ function bundleGlue(wasmDir) {
     for (const match of moduleSource.matchAll(/export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
       exports.add(match[1]);
     }
-    for (const list of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    // The module's own export lists — the entry's (outer `source`) name
+    // different bindings and would leave module declarations out.
+    for (const list of moduleSource.matchAll(/export\s*\{([^}]*)\}/g)) {
       for (const entry of list[1].split(",").map((part) => part.trim()).filter(Boolean)) {
         exports.add(entry.split(/\s+as\s+/).shift());
       }
