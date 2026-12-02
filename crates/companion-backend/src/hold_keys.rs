@@ -136,7 +136,7 @@ fn poll_once(state: &AppState) -> Vec<(String, bool)> {
 }
 
 /// Starts the poll loop once at app start, on its own OS thread so the 30 ms
-/// sleeps do not block the Tauri async runtime. Emits `global-key` with
+/// sleeps do not block the async runtime. Emits `global-key` with
 /// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
 /// runs for the life of the process.
 pub fn spawn_poll(app: Handle) {

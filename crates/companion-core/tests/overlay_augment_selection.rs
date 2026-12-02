@@ -14,7 +14,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{check, load_golden, GoldenCase};
 use companion_core::i18n::Lang;
 use companion_core::overlay::augments::{
     badges, Badge, ChoiceRef, Controller, Env, Origin, PickRateColor, Source,
@@ -34,20 +34,6 @@ fn number(value: &Value, key: &str) -> f64 {
     value[key]
         .as_f64()
         .unwrap_or_else(|| panic!("{key} is a number: {value}"))
-}
-
-fn check(cases: &[GoldenCase], minimum: usize, run: impl Fn(&GoldenCase) -> Value) {
-    assert!(
-        cases.len() >= minimum,
-        "the golden file must record at least {minimum} cases, has {}",
-        cases.len()
-    );
-    for case in cases {
-        let actual = run(case);
-        // Name the case before the comparison panics, so a red run points at it.
-        std::panic::catch_unwind(|| assert_json_close(&actual, &case.result))
-            .unwrap_or_else(|_| panic!("case {} diverges from the golden", case.id));
-    }
 }
 
 /// The part of the current snapshot the consumers read, as the oracle records it.

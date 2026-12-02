@@ -59,9 +59,14 @@ return names.includes("loading-screen");"#,
             .await
             .unwrap_or(false);
             if ready {
-                let _ = self
+                if let Err(error) = self
                     .invoke(CommandName::ReplayRuntimeSnapshot, serde_json::json!({}))
-                    .await;
+                    .await
+                {
+                    // The replay is the only source of the loading list; a
+                    // silent failure looked like "no game".
+                    crate::state::log_info(&format!("replay_runtime_snapshot: {error}"));
+                }
             }
         }
     }

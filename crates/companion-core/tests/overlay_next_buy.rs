@@ -12,10 +12,9 @@
 
 mod common;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
 use companion_core::i18n::ui_lang;
 use companion_core::item_status::next_check_ms;
 use companion_core::items::ItemDb;
@@ -23,14 +22,14 @@ use companion_core::overlay::next_buy::{
     build_hotkeys, item_db_from_replies, locale_int, press_build_hotkey, CatalogStatus,
     NextBuyModel, Row, View,
 };
-use companion_core::prefs::{PrefStore, WriteCommand};
+use companion_core::prefs::WriteCommand;
 use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
 
 fn fixture() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
     serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
         .expect("preview catalog is JSON")
 }
@@ -103,19 +102,6 @@ fn evidence_catalog_of(spec: &Value) -> ItemDb {
             .expect("the preview catalog normalizes");
     let items = serde_json::to_value(normalized.items()).expect("items serialize");
     item_db_from_replies(&items, None).expect("the table is a catalog")
-}
-
-fn prefs_of(spec: &Value) -> PrefStore {
-    let store: BTreeMap<String, String> = spec["store"]
-        .as_object()
-        .map(|store| {
-            store
-                .iter()
-                .map(|(key, value)| (key.clone(), value.as_str().expect("raw string").to_owned()))
-                .collect()
-        })
-        .unwrap_or_default();
-    PrefStore::with_snapshot("overlay", store)
 }
 
 fn row_json(row: &Row, component: bool, icon_mode: bool) -> Value {

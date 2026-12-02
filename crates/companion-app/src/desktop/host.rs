@@ -18,8 +18,7 @@ use companion_backend::paths;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-pub const WINDOW_WIDTH: f64 = 1080.0;
-pub const WINDOW_HEIGHT: f64 = 720.0;
+pub use super::index::{index_html, WINDOW_HEIGHT, WINDOW_WIDTH};
 
 pub struct Launch {
     pub smoke: bool,
@@ -45,29 +44,14 @@ where
     }
 }
 
-pub fn index_html() -> String {
-    r#"<!DOCTYPE html>
-<html lang="en" data-theme="terminal" data-variant="terminal" data-tight="1">
-    <head>
-        <title>LoL Companion</title>
-        <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta charset="UTF-8">
-    </head>
-    <body>
-        <div id="dioxus-root"></div>
-    </body>
-</html>"#
-        .to_string()
-}
-
 /// Data directory, logging, the single-instance check, then the backend.
 /// A second start sends the show request and exits before any of that.
-pub fn boot() -> Result<Arc<InProcBackend>, String> {
+pub fn boot() -> Result<(Arc<InProcBackend>, PathBuf), String> {
     let data = data_root()?;
     // A file where the profile directory must be is a start error. Dioxus
-    // would otherwise fall back to %LOCALAPPDATA%/<exe name>.
-    let _ = webview_data_dir()?;
+    // would otherwise fall back to %LOCALAPPDATA%/<exe name>. The resolved
+    // path travels to `window_config`, so the check exists once.
+    let webview_data = webview_data_dir()?;
     let logs = paths::log_dir()?;
     logging::start(&logs);
     if instance::claim() == InstanceRole::Secondary {
@@ -84,7 +68,7 @@ pub fn boot() -> Result<Arc<InProcBackend>, String> {
     overlay::start(Arc::clone(&backend));
     // autoStart_v1 is applied only when the user flips #auto-start. A stored
     // value, including one the old app wrote, must not touch the Run key here.
-    Ok(backend)
+    Ok((backend, webview_data))
 }
 
 fn build_backend(data: &Path) -> Result<InProcBackend, String> {
@@ -276,7 +260,7 @@ impl LoadscreenWindow for NoShellWindow {
     fn reassert_hardening(&self) {}
 }
 
-pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
+pub fn window_config(launch: &Launch, webview_data: std::path::PathBuf) -> dioxus::desktop::Config {
     let window = dioxus::desktop::WindowBuilder::new()
         .with_title("LoL Companion")
         .with_decorations(false)
@@ -288,9 +272,9 @@ pub fn window_config(launch: &Launch) -> dioxus::desktop::Config {
             WINDOW_WIDTH,
             WINDOW_HEIGHT,
         ));
-    // A profile that cannot be created must not fall through to
-    // %LOCALAPPDATA%/<exe name>. `boot` already checked the same path.
-    let dir = webview_data_dir().expect("WebView2 data directory");
+    // `boot` resolved and created the profile directory already; a second
+    // `expect` on the same path was one failure mode, not two.
+    let dir = webview_data;
     let mut config = dioxus::desktop::Config::new()
         .with_window(window)
         .with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides)
@@ -480,14 +464,17 @@ mod instance {
         use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_PIPE_CONNECTED};
         use windows::Win32::Storage::FileSystem::{ReadFile, PIPE_ACCESS_INBOUND};
         use windows::Win32::System::Pipes::{
-            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
+            PIPE_TYPE_BYTE, PIPE_WAIT,
         };
         let wide: Vec<u16> = PIPE_NAME.encode_utf16().chain(std::iter::once(0)).collect();
         let handle = unsafe {
             CreateNamedPipeW(
                 PCWSTR(wide.as_ptr()),
                 PIPE_ACCESS_INBOUND,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                // A remote client (same credentials, SMB pipe access) must not
+                // be able to write "show" and pop the overlay up.
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 1,
                 64,
                 64,

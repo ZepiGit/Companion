@@ -67,7 +67,7 @@ cargo run -p companion-overlay -- --preview overlay-visible
 ```
 
 The names are the scenario files of the frozen preview runtime
-(`crates/companion-overlay/tests/fixtures/scenarios/`): `overlay-…`, `ingame-…`, `loading-…` and
+(`crates/companion-core/tests/fixtures/scenarios/`): `overlay-…`, `ingame-…`, `loading-…` and
 `loadscreen`. `--fixtures <ordner>` points at another folder. The first frame plays the event round
 once and both clocks start there (`--preview` is the frozen mode, not the 1-s ticks of the mock).
 `--selftest` checks the renderer and its transparency, `--selftest-speech` the speech output.
@@ -163,4 +163,7 @@ PowerShell-CPU-Zeitdelta von `lol-companion` und den `msedgewebview2`-Kindern ü
 2. `npm run next:build` + `npm run test:next` — the Dioxus web build and its Playwright suite
 3. `npm run standalone` + `npm run test:standalone` — the single file opened per `file://`
 
-The Rust stages (`scripts/gates.sh rust|win|next|supply`) run in the Linux and Windows jobs of the same workflow.
+The workflow covers the Rust stages only: `scripts/gates.sh rust` (in `linux-core`, over both
+workspaces), `scripts/gates.sh supply`, the Windows standalone build (`native-smoke`) and the
+`npm test` node contracts (in the `windows` job). `scripts/gates.sh win` and
+`scripts/gates.sh next` are local gates; the preview suite needs Linux baselines and a browser.

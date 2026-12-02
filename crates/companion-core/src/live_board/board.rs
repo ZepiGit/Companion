@@ -772,6 +772,10 @@ impl LiveBoard {
         env: &Env,
     ) -> Outcome {
         let mut out = Outcome::default();
+        // The customize drawer's widget titles are language-dependent and are
+        // built once by `setup`; retitle them so a live switch does not leave
+        // the build language behind (ticket 79).
+        self.dashboard.relabel(env.lang);
         // applyElementVisibility() lets the live matchups follow.
         self.render_matchups(store, session, env, &mut out);
         if let Some(rec) = env.browse_rec {

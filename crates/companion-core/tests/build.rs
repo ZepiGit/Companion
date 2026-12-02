@@ -16,8 +16,7 @@ mod common;
 use common::{assert_json_close, load_golden, GoldenCase};
 use companion_core::build::{
     component_discount, component_gold_rows, credit_tree, cycle_build_target, effective_build,
-    net_cost, next_targets, remaining_build_targets, BuildData, BuildError, BuildStore, GoldRow,
-    NextTargets,
+    net_cost, next_targets, remaining_build_targets, BuildData, BuildStore, GoldRow, NextTargets,
 };
 use companion_core::items::{Acquisition, Item, ItemDb};
 use serde_json::{json, Value};
@@ -329,7 +328,6 @@ fn named_types_serialize_like_js() {
             "goldBefore"
         ]
     );
-    let _ = BuildError::Corrupt("active".to_owned());
 }
 
 #[test]

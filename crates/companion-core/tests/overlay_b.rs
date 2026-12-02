@@ -9,7 +9,7 @@
 mod common;
 
 use common::{assert_json_close, load_golden};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 #[test]
 fn overlay_jungle_route_reproduces_the_js_golden() {
@@ -155,5 +155,4 @@ fn clamp_panel_pos_keeps_nan_like_math_min() {
         "JSON records NaN as null"
     );
     assert_eq!(recorded.result.get("y").and_then(Value::as_f64), Some(10.0));
-    let _ = json!(null);
 }

@@ -156,18 +156,20 @@ function bundleGlue(wasmDir) {
     // ESM exports do not survive inside a classic body: named declarations
     // lose the keyword, an export list is dropped wherever it sits (the
     // dioxus snippets keep theirs at the end of one long line).
-    const body = read(path)
-      .replace(/^\s*export\s+(?:async\s+)?(function|class|const|let|var)\s+/gm, "$1 ")
-      .replace(/export\s*\{[^}]*\}\s*;?/g, "");
     // Every export of the module, not just the entry's named imports: the
     // wasm import map hands the whole module in as its namespace, so the
-    // object must carry exports the entry never names.
-    const source = read(path);
+    // object must carry exports the entry never names. One read feeds both.
+    const moduleSource = read(path);
+    const body = moduleSource
+      .replace(/^\s*export\s+(?:async\s+)?(function|class|const|let|var)\s+/gm, "$1 ")
+      .replace(/export\s*\{[^}]*\}\s*;?/g, "");
     const exports = new Set(module.bindings);
-    for (const match of source.matchAll(/export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
+    for (const match of moduleSource.matchAll(/export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
       exports.add(match[1]);
     }
-    for (const list of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    // The module's own export lists — the entry's (outer `source`) name
+    // different bindings and would leave module declarations out.
+    for (const list of moduleSource.matchAll(/export\s*\{([^}]*)\}/g)) {
       for (const entry of list[1].split(",").map((part) => part.trim()).filter(Boolean)) {
         exports.add(entry.split(/\s+as\s+/).shift());
       }
@@ -198,7 +200,8 @@ function build() {
   if (!existsSync(wasmPath)) {
     throw new Error(`build-standalone: ${relative(repo, wasmPath)} missing`);
   }
-  const wasmBase64 = readBin(wasmPath).toString("base64");
+  const wasmBuffer = readBin(wasmPath);
+  const wasmBase64 = wasmBuffer.toString("base64");
 
   const index = read(join(dist, "index.html"));
   const htmlOpen = index.match(/<html[^>]*>/)?.[0];
@@ -265,7 +268,7 @@ function build() {
       "</html>",
       "",
     ].join("\n"),
-    wasmBytes: readBin(wasmPath).length,
+    wasmBytes: wasmBuffer.length,
   };
 }
 

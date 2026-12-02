@@ -14,7 +14,7 @@ stage_rust() {
   (cd "$CARGO_DIR" && cargo fmt --all -- --check)
   if [ "${#NEUTRAL_CRATES[@]}" -gt 0 ]; then
     local pk=(); for c in "${NEUTRAL_CRATES[@]}"; do pk+=(-p "$c"); done
-    (cd "$CARGO_DIR" && cargo clippy --locked "${pk[@]}" --all-targets -- -D warnings)
+    (cd "$CARGO_DIR" && cargo clippy --locked "${pk[@]}" --all-targets --all-features -- -D warnings)
     (cd "$CARGO_DIR" && cargo test --locked "${pk[@]}")
   fi
   (cd "$APP_DIR" && cargo fmt --check \
@@ -32,6 +32,17 @@ stage_win() {
 # The one browser gate is the Dioxus app build against the preview mock
 # (Playwright project family "app").
 stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
+# The old check-js gate ran `node --check` over ui/ and died with it. The
+# tooling and the preview specs still carry JS; a syntax error in them would
+# only surface as a red Playwright run.
+stage_js() {
+  (cd "$ROOT" && for file in tools/preview/*.js tests/preview/*.js tests/preview/next/*.js \
+      tests/preview/fixtures/*.js scripts/*.mjs scripts/*.cjs \
+      playwright.config.js vite.config.mjs vite.next.config.mjs .design-sync/build.mjs; do
+    [ -e "$file" ] || continue
+    node --check "$file" || { echo "JS syntax error: $file" >&2; exit 1; }
+  done)
+}
 # `cargo audit` reads no repository config here (`.cargo/` is excluded from the
 # checkout), so its ignore list is spelled out here. It mirrors the
 # `[advisories] ignore` of `deny.toml`, which carries the reason for each entry;
@@ -40,15 +51,21 @@ SUPPLY_IGNORE="--ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RU
 # The app builds from its own lockfile (`crates/companion-app/Cargo.lock`), so
 # the audit covers both; a finding in one of them is a finding.
 stage_supply() {
-  (cd "$CARGO_DIR" && cargo deny check && cargo audit $SUPPLY_IGNORE)
-  (cd "$APP_DIR" && cargo audit $SUPPLY_IGNORE)
+  (cd "$CARGO_DIR" && cargo deny check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
+  # The app graph has its own lockfile and its own license risk (dioxus, wry,
+  # webview2); deny does not search upwards for deny.toml, so point at it.
+  # The advisory ignores below only match the root graph; the app graph reports
+  # them as "not encountered", which is a warning, not a finding.
+  (cd "$APP_DIR" && cargo deny --config "$CARGO_DIR/deny.toml" check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
 }
 
 case "${1:-all}" in
   rust) stage_rust ;;
   win) stage_win ;;
   next) stage_next ;;
+  js) stage_js ;;
   supply) stage_supply ;;
-  all) stage_rust; stage_win; stage_next; stage_supply ;;
-  *) echo "usage: $0 <rust|win|next|supply|all>" >&2; exit 2 ;;
+  all) stage_rust; stage_win; stage_js; stage_next; stage_supply ;;
+  -h|--help|help) echo "usage: $0 <rust|win|js|next|supply|all>"; exit 0 ;;
+  *) echo "usage: $0 <rust|win|js|next|supply|all>" >&2; exit 2 ;;
 esac

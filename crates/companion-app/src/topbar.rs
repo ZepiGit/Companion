@@ -129,7 +129,7 @@ pub fn Topbar() -> Element {
             nav {
                 class: "mode-control topbar-modes",
                 id: "mode-control",
-                aria_label: "Game mode",
+                aria_label: "{i18n_ctx::tr(lang, \"mode.label\")}",
                 "data-i18n-aria": "mode.label",
 
                 ModeButton { mode: Mode::Rift, label_key: "mode.riftShort", lang: lang }
@@ -152,6 +152,7 @@ pub fn Topbar() -> Element {
                     class: "mode-alt-options",
                     id: "mode-alt-options",
                     role: "group",
+                    aria_label: "{i18n_ctx::tr(lang, \"mode.alt\")}",
                     "data-i18n-aria": "mode.alt",
                     // The alt-mode group is visible only when the current mode
                     // is an alt mode; rift hides it.

@@ -27,8 +27,8 @@ fn main() {
 fn main() {
     let launch = companion_app::desktop::host::parse_args(std::env::args().skip(1));
     // A second start exits inside boot, after asking the first window forward.
-    let backend = companion_app::desktop::host::boot().expect("backend start");
-    let config = companion_app::desktop::host::window_config(&launch);
+    let (backend, webview_data) = companion_app::desktop::host::boot().expect("backend start");
+    let config = companion_app::desktop::host::window_config(&launch, webview_data);
     // The shell component takes its own clone. launch does not return.
     companion_app::desktop::host::install(backend);
     let builder = dioxus::LaunchBuilder::new().with_cfg(config);

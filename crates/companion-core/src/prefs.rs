@@ -327,9 +327,18 @@ impl PrefStore {
 
     /// Typed read of a decimal number string (`overlayOpacity_v1`,
     /// `minimapDuration_v1`). Absent or unparsable is `None` — the UI's
-    /// `Number(x || default)` keeps its default at the caller.
+    /// `Number(x || default)` keeps its default at the caller. An empty string
+    /// is the JS falsy value (default at the caller); a whitespace-only string
+    /// is truthy and `Number(" ")` is 0, so it reads as `0.0`.
     pub fn get_number(&self, key: &str) -> Option<f64> {
-        self.get(key)?.trim().parse().ok()
+        let raw = self.get(key)?;
+        if raw.is_empty() {
+            return None;
+        }
+        if raw.trim().is_empty() {
+            return Some(0.0);
+        }
+        raw.trim().parse().ok()
     }
 
     /// Typed read of a JSON value. Absent or unparsable is `None`; the

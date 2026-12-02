@@ -444,6 +444,16 @@ impl Dashboard {
 
     /// `setupDashboard()` at the start of the page: the stored layout and
     /// the button state.
+    /// The drawer lists the hidden widgets by their language-dependent title
+    /// (`card_title`); a live language switch retitles them without rebuilding
+    /// the layout. Without this the customize drawer kept the build language
+    /// until the tab was reopened (ticket 79, gap: dashboard).
+    pub fn relabel(&mut self, lang: Lang) {
+        for widget in &mut self.widgets {
+            widget.label = card_title(&widget.id, lang);
+        }
+    }
+
     pub fn setup(&mut self, store: &mut PrefStore, lang: Lang) -> Vec<Mutation> {
         let mut out = Vec::new();
         self.apply_layout(store, None, lang, &mut out);

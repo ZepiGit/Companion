@@ -317,12 +317,8 @@ test("Terminal is the fixed design and autoscale toggles from Settings", async (
   await page.goto("/?preview=dashboard&scale=0");
   await expect(html).toHaveAttribute("data-autoscale", "0");
   expect(await zoom()).toBe("");
-  // Overlay and loadscreen never scale: no script, no attribute, no zoom.
-  for (const route of ["/overlay.html?preview=overlay-visible", "/loadscreen.html?preview=loadscreen"]) {
-    await page.goto(route);
-    expect(await page.evaluate(() => [document.documentElement.dataset.autoscale ?? null, document.documentElement.style.zoom]))
-      .toEqual([null, ""]);
-  }
+  // The native overlay and loadscreen have no autoscale script at all; that
+  // half is covered by the overlay crate's own tests since the cutover.
 });
 
 // The ambient companion runs only in the main window. It mounts its own
@@ -353,9 +349,6 @@ test("companion crawler mounts, exposes its settings card, and switches off pers
   await page.locator("#pet-on").check();
   await expect.poll(() => page.evaluate(() => window.LoLPet.state().mode)).toBe("normal");
 
-  // Overlay and loadscreen have no companion, since their script chain does not include it.
-  await page.goto("/overlay.html?preview=overlay-visible");
-  await expect(page.locator("#pet-layer")).toHaveCount(0);
   await page.goto("/?preview=dashboard&pet=off");
   await expect.poll(() => page.evaluate(() => window.LoLPet?.state().mode)).toBe("off");
 });
@@ -440,50 +433,8 @@ test("degraded backend keeps the UI usable and surfaces the failure", async ({ p
   // console.error or an uncaught exception.
 });
 
-test("loadscreen fixture renders both teams", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/loadscreen.html?preview=loadscreen");
-  // Terminal track: one data track per client card, with our own team on top.
-  await expect(page.locator("#stage")).toBeVisible();
-  await expect(page.locator(".trk")).toHaveCount(10);
-  await expect(page.locator('.trk[data-team="1"]')).toHaveCount(5);
-  await expect(page.locator('.trk[data-team="2"]')).toHaveCount(5);
-  await expect(page.locator(".trk.lane")).toHaveCount(1);
-  await expect(page.locator(".trk .f-rank").first()).not.toBeEmpty();
-  await expectStableScreenshot(page, "loadscreen.png");
-});
 
-test("overlay fixtures render visible, gold-short, full-build, and hidden states", async ({ page }) => {
-  await page.goto("/overlay.html?preview=overlay-visible");
-  await expect(page.locator("#panel")).toBeVisible();
-  await expectStableScreenshot(page, "overlay-visible.png");
 
-  await page.goto("/overlay.html?preview=ingame-gold-short");
-  await expect(page.locator("#panel .orow").first()).toContainText("Liandry");
-  // Gold delta uses the wallet format "−201 g", with a lowercase g.
-  await expect(page.locator("#panel .gold").first()).toHaveText(/−[\d\s.,]+\sg/);
-
-  await page.goto("/overlay.html?preview=ingame-full-build");
-  await expect(page.locator("#panel")).toBeHidden();
-
-  await page.goto("/overlay.html?preview=overlay-hidden");
-  await expect(page.locator("#panel")).toBeHidden();
-});
-
-test("saved build with unknown or unverified item context is never labeled missing or complete", async ({ page }) => {
-  await page.goto("/overlay.html?preview=overlay-visible");
-  await expect(page.locator("#panel")).toBeVisible();
-  await page.evaluate(() => window.previewRuntime.emit("live", {
-    inGame: true, champion: "Ahri", championId: 103, queueId: 99999, gameMode: "UNKNOWN", mapId: 11,
-    gold: 900, items: [], inventory: [], players: [], events: [], gameTime: 10,
-  }));
-  await expect(page.locator("#panel .orow").first()).toContainText(await page.evaluate(() => I18N.t("live.buildContextUnknown")));
-  await page.evaluate(() => window.previewRuntime.emit("live", {
-    inGame: true, champion: "Ahri", championId: 103, queueId: 420, gameMode: "CLASSIC", mapId: 11,
-    gold: 900, items: [], inventory: [], players: [], events: [], gameTime: 11,
-  }));
-  await expect(page.locator("#panel .orow").first()).not.toContainText(await page.evaluate(() => I18N.t("live.noBuild")));
-});
 
 async function emitAugmentStage(page, revision, stage, mode = "arena") {
   return page.evaluate(({ revision, stage, mode }) => {
@@ -537,154 +488,7 @@ function augmentExpected(client, card, scale, viewport, capture) {
     cardBottom: cardTop + cardHeight, clientBottom, descBottom };
 }
 
-for (const viewport of [
-  { width: 1080, height: 720, dpr: 1.25 },
-  { width: 1568, height: 1029, dpr: 1.5 },
-]) {
-  test.describe("augment badge client layout at " + viewport.width, () => {
-    test.use({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.dpr });
-    for (const language of ["en", "de"]) {
-      test("three readable augment badges stay separated inside client viewport " + language, async ({ page }) => {
-        await page.goto("/overlay.html?preview=ingame-augment-choice");
-        await expect(page.locator("#panel")).toBeVisible();
-        const input = await page.evaluate(async language => {
-          I18N.setLang(language);
-          await document.fonts.ready;
-          const snapshot = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(50);
-          const scale = window.devicePixelRatio;
-          // The capture stays 1920×1080. The actual game client size is reported
-          // in physical pixels, independent of the CSS viewport.
-          snapshot.geometry.gameClientRectPx = {
-            x: 0, y: 0,
-            width: Math.round(window.innerWidth * scale),
-            height: Math.round(window.innerHeight * scale),
-          };
-          window.previewRuntime.emit("augment-selection", snapshot);
-          return { snapshot, scale, labels: {
-            champion: I18N.t("overlay.augments.badgeForChampion").replace("{champion}", snapshot.championName),
-            mode: I18N.t("overlay.augments.badgeGeneral"),
-            pickRate: I18N.t("overlay.augments.pickRate"),
-          } };
-        }, language);
-        const layer = page.locator("#augment-badges");
-        await expect(layer).toBeVisible();
-        await expect(layer.locator(".tier-badge")).toHaveText(["S", "B", "A"]);
-        const boxes = await layer.locator(".aug-badge").evaluateAll(nodes => nodes.map(node => {
-          const tier = node.querySelector(".tier-badge");
-          return {
-            box: node.getBoundingClientRect().toJSON(),
-            text: node.textContent,
-            context: node.querySelector(".aug-badge-context")?.textContent,
-            source: node.querySelector(".aug-badge-source")?.textContent,
-            fontSize: parseFloat(getComputedStyle(tier).fontSize),
-            textFits: node.scrollWidth <= node.clientWidth + 1 && tier.scrollWidth <= tier.clientWidth + 1,
-            pointerEvents: getComputedStyle(node).pointerEvents,
-          };
-        }));
-        expect(boxes).toHaveLength(3);
-        const client = input.snapshot.geometry.gameClientRectPx;
-        const capture = { width: input.snapshot.geometry.captureWidthPx, height: input.snapshot.geometry.captureHeightPx };
-        for (const [index, badge] of boxes.entries()) {
-          const choice = input.snapshot.choices[index].cardRectPx;
-          const expected = augmentExpected(client, choice, input.scale, viewport, capture);
-          expect(badge.box.width).toBeGreaterThan(0);
-          expect(badge.box.width).toBeLessThanOrEqual(expected.maxWidth + 0.5);
-          expect(badge.box.width).toBeGreaterThanOrEqual(expected.metrics.minWidth - 0.5);
-          expect(badge.box.left).toBeGreaterThanOrEqual(client.x / input.scale);
-          expect(badge.box.right).toBeLessThanOrEqual((client.x + client.width) / input.scale);
-          expect(badge.box.top).toBeGreaterThanOrEqual(client.y / input.scale);
-          expect(badge.box.bottom).toBeLessThanOrEqual(expected.clientBottom);
-          expect(badge.box.top).toBeCloseTo(expected.descBottom - 0.2 * expected.height, 1);
-          expect(badge.box.height).toBeCloseTo(expected.height, 1);
-          expect(badge.box.left).toBeGreaterThanOrEqual(expected.cardLeft + 7.9);
-          expect(badge.box.right).toBeLessThanOrEqual(expected.cardRight - 7.9);
-          expect(badge.box.bottom).toBeLessThanOrEqual(expected.cardBottom - 7.9);
-          expect(badge.box.bottom).toBeLessThanOrEqual(Math.min(viewport.height, expected.clientBottom) - 8 + 0.5);
-          expect(Math.abs(badge.box.left + badge.box.width / 2 - (expected.cardLeft + expected.cardRight) / 2)).toBeLessThanOrEqual(1);
-          if (index) expect(boxes[index - 1].box.right).toBeLessThanOrEqual(badge.box.left);
-          const scope = input.snapshot.choices[index].rating?.scope;
-          expect(badge.text).toContain(input.labels[scope]);
-          // The Arena champion rating shows the Blitz scope on line 1 and the pick
-          // rate on line 2. The mode rating has no pick rate.
-          expect(badge.context).toBe(scope === "champion" ? `Blitz · ${input.labels.champion}` : input.labels[scope]);
-          expect(badge.source).toBe(scope === "champion" ? `${input.labels.pickRate} 9.59%` : "Blitz");
-          expect(badge.fontSize).toBeCloseTo(expected.metrics.tierFont, 1);
-          expect(badge.textFits).toBe(true);
-          expect(badge.pointerEvents).toBe("none");
-        }
-        console.info(JSON.stringify({ badgeLayout: { width: viewport.width, language, dpr: input.scale, widths: boxes.map(b => b.box.width), gaps: boxes.slice(1).map((b, i) => b.box.left - boxes[i].box.right) } }));
-      });
-    }
-  });
-}
 
-test("augment tiers sit inside three detected cards and stale evidence hides badges", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/overlay.html?preview=ingame-augment-choice");
-  await expect(page.locator("#panel")).toBeVisible();
-  const layer = page.locator("#augment-badges");
-  const tiers = layer.locator(".tier-badge");
-  const snapshot = await emitAugmentStage(page, 50, "visible");
-  // The native client origin is read asynchronously. Only the visible state may
-  // be measured, never the DOM content left over from the previous emit.
-  await expect(layer).toBeVisible();
-  await expect(tiers).toHaveText(["S", "B", "A"]);
-  const { badges, scale } = await layer.evaluate(node => ({
-    scale: window.devicePixelRatio || 1,
-    badges: [...node.querySelectorAll(".aug-badge")].map(badge => ({
-      box: badge.getBoundingClientRect().toJSON(),
-      maxWidth: badge.style.maxWidth,
-      tierFont: parseFloat(getComputedStyle(badge.querySelector(".tier-badge")).fontSize),
-    })),
-  }));
-  expect(await layer.evaluate(node => getComputedStyle(node).pointerEvents)).toBe("none");
-  await expect(layer.locator("input,button,a")).toHaveCount(0);
-  await expect(layer).not.toContainText("preview-fixture");
-  await expect(layer).not.toContainText(/\bWR\b|win\s*rate/i);
-  // Percentages appear only as the colored pick-rate value of the two Arena champion ratings.
-  await expect(layer.locator(".aug-badge-pick-rate-value")).toHaveText(["9.59%", "9.59%"]);
-  expect((await layer.textContent()).match(/%/g)).toHaveLength(2);
-  await expect(page.locator("#mayhem")).toHaveCount(0);
-  // Pinned values at 1920×1080, dpr 1. Cards: y=180, h=530, so descBottom is 630.5.
-  // top = 630.5 − 0.2*47.54 = 620.992, rounded to 620.99. Height 47.54.
-  // bottom = 668.53, which is at most the card bottom at 710. maxWidth is 307, and
-  // the tier font is 23 px. Fixture card x positions are 444/797/1154 with width 323,
-  // so centers are 605.5/958.5/1315.5. The gaps are 353 and 357, not a uniform 355.
-  const centers = [605.5, 958.5, 1315.5];
-  snapshot.choices.forEach((choice, index) => {
-    const card = choice.cardRectPx, client = snapshot.geometry.gameClientRectPx;
-    const capture = { width: snapshot.geometry.captureWidthPx, height: snapshot.geometry.captureHeightPx };
-    const expected = augmentExpected(client, card, scale, { width: 1920, height: 1080 }, capture);
-    const box = badges[index].box;
-    expect(box.x + box.width / 2).toBeCloseTo(centers[index], 1);
-    expect(box.y).toBeCloseTo(620.99, 1);
-    expect(box.height).toBeCloseTo(47.54, 1);
-    expect(box.y + box.height).toBeCloseTo(668.53, 1);
-    expect(badges[index].maxWidth).toBe("307px");
-    expect(badges[index].tierFont).toBeCloseTo(23, 1);
-    expect(box.width).toBeLessThanOrEqual(307.5);
-    expect(box.width).toBeGreaterThanOrEqual(48.54 - 0.5);
-    expect(box.left).toBeGreaterThanOrEqual(expected.cardLeft + 7.9);
-    expect(box.right).toBeLessThanOrEqual(expected.cardRight - 7.9);
-    expect(box.bottom).toBeLessThanOrEqual(expected.cardBottom - 7.9);
-    expect(box.bottom).toBeLessThanOrEqual(Math.min(1080, expected.clientBottom) - 8 + 0.5);
-    if (index) expect(badges[index - 1].box.right).toBeLessThanOrEqual(box.left);
-  });
-  await expect(layer.locator(".aug-badge-context")).toHaveText(["Blitz · For Ahri", "General", "Blitz · For Ahri"]);
-  await expect(layer.locator(".aug-badge-source")).toHaveText(["Pick Rate 9.59%", "Blitz", "Pick Rate 9.59%"]);
-  // An unrated slot gets no badge plate at all, not even a dash badge.
-  await emitAugmentStage(page, 51, "unknown");
-  await expect(tiers).toHaveText(["S", "B"]);
-  await emitAugmentStage(page, 52, "reroll");
-  await expect(tiers).toHaveText(["B", "A"]);
-  await emitAugmentStage(page, 53, "hidden");
-  await expect(layer).toBeHidden();
-  await emitAugmentStage(page, 54, "reopened");
-  await expect(layer).toBeVisible();
-  await expect(tiers).toHaveText(["C", "B", "A"]);
-  // Visibility ends when no new evidence arrives. This is explicitly not a pick.
-  await expect(layer).toBeHidden({ timeout: 3000 });
-});
 
 test("live augment offers require a positive matching current game identity", async ({ page }) => {
   await page.goto("/?preview=ingame-augment-choice&pet=off");
@@ -817,18 +621,23 @@ test("every control-panel scenario boots its requested stable state", async ({ p
   })));
 
   await page.goto("/?preview=dashboard");
+  // The overlay and loadscreen scenarios are native now: the own process draws
+  // them, the browser family only walks the main-window scenarios.
+  const nativeOnly = new Set([
+    "ingame-augment-choice", "ingame-early", "ingame-full-build", "ingame-gold-short",
+    "ingame-jungle-route", "ingame-jungle-route-red", "ingame-jungler", "ingame-late",
+    "ingame-mid", "loadscreen", "overlay-hidden", "overlay-visible",
+    "overlay-w2-inhib-aram", "overlay-w2-inhib-sr", "overlay-w2-items",
+    "overlay-w2-relic", "overlay-w2-relic-stale", "overlay-w2-relic-unknown",
+    "overlay-w2-wards",
+  ]);
   const scenarios = await page.evaluate(() => Object.keys(window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios));
-  expect(links.map((link) => link.scenario).sort()).toEqual(scenarios.sort());
+  expect(links.map((link) => link.scenario).sort()).toEqual(scenarios.filter((name) => !nativeOnly.has(name)).sort());
 
   for (const link of links) {
     await page.goto(link.href);
     await expect(page.locator("#dev-preview-badge")).toContainText(`Scenario: ${link.scenario}`);
-    if (link.scenario === "loadscreen") {
-      await expect(page.locator(".trk")).toHaveCount(10);
-    } else if (link.href.startsWith("/overlay.html")) {
-      const shouldBeHidden = link.scenario === "ingame-full-build" || link.scenario === "overlay-hidden";
-      await expect(page.locator("#panel"))[shouldBeHidden ? "toBeHidden" : "toBeVisible"]();
-    } else if (link.scenario === "onboarding") {
+    if (link.scenario === "onboarding") {
       await expect(page.locator("#onboarding-overlay")).toBeVisible();
     } else if (link.scenario === "champ-select-prepick") {
       await expect(page.locator("#sec-pick-advisor")).toBeVisible();

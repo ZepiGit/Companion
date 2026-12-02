@@ -3,9 +3,9 @@
 //! After startup the UI works from a synchronous in-memory copy. These functions
 //! are the durable source of truth. They distribute changes to the main window,
 //! the overlay, and the loading screen through `app-storage-changed`: backend-owned
-//! writes publish on the event bus, the Tauri commands emit the same event
-//! directly. The command wrappers themselves live in the Tauri shell
-//! (their module there is also `storage.rs`), so this crate stays Tauri-free.
+//! writes publish on the event bus, the command wrappers emit the same event
+//! directly. The wrappers themselves live in the app shell (`inproc.rs`
+//! forwards to them), so this crate stays free of the shell.
 
 use crate::events::EventBus;
 use crate::lock_ext::LockExt;

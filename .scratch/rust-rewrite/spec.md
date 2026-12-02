@@ -22,7 +22,7 @@ auslieferbar (Strangler). Zwei Dinge bleiben Nicht-Rust:
 
 Lade eine Referenz, sobald dein Ticket sie unter „Lies zuerst" nennt.
 
-- `contract.md` — die Naht: 59 Commands, 18 Events, 52 Storage-Keys mit Datei:Zeile.
+- `contract.md` — die Naht: 63 Commands, 18 Events, 55 Storage-Keys mit Datei:Zeile.
 - `porting-map.md` — JS-Module, pure Funktionen, Test-Zuordnung, DOM-Baum, Overlay-Mechanik, Backend-Fakten.
 - `baseline.md` — welche Gates auf dieser VM vor dem Umbau grün oder rot waren (entsteht in Ticket 02).
 - `STATE.md` — Fortschritt, Entscheidungspunkte, Liste „Wartet auf Windows-CI".

@@ -1,4 +1,15 @@
-# Snapshot output for the overlay shell. The empty-panel snapshot (ticket 26)
-# lands under tests/snapshots/; panel tickets add theirs next to it.
-# Relative to the crate, which is where egui_kittest resolves this file from.
+# Snapshot configuration for every kittest crate. egui_kittest finds this file
+# by walking up from the working directory, so a binary run from the repo root
+# reads this one; the overlay crate's own file must carry the same values or a
+# run from a different cwd silently loses the Windows tolerance.
 output_path = "tests/snapshots"
+
+# Windows rasterises the bundled test fonts through another stack: the callout
+# and jungler-card pictures differ from the Linux reference by at most ~1.5 of
+# the weighted YIQ distance in a handful of antialiasing pixels (run
+# 46026080488: 3 pixels above 1.0, none above 1.5). kittest's default of 0.6 is
+# right for a platform compared against itself; 2.0 keeps the comparison
+# meaningful when the reference was drawn on Linux. Layout differences stay
+# caught — they move whole glyph runs, far past 2.0.
+[windows]
+threshold = 2.0

@@ -19,7 +19,7 @@ Current documents are at the top of `docs/`. Older material lives under `docs/ar
 - `docs/agents/`: configuration for agent skills (domain docs, issue tracker, triage labels).
 - `docs/architecture/`: `CRATES.md` (text overview), UI architecture and annotation map (HTML), runtime architecture dump, and visual-check images.
 - `docs/mockups/`: PNG mockups of the Builds, Live, and ProBuilds screens.
-- `docs/reference/`: current reference notes: `docs/reference/INGAME_OVERLAYS.md` (review of proposed in-game overlay features) and `docs/reference/TESTING_STRATEGY.md` (testing approach and checklists).
+- `docs/reference/`: `docs/reference/INGAME_OVERLAYS.md` (review of proposed in-game overlay features; current). `docs/reference/TESTING_STRATEGY.md` describes the pre-cutover Tauri/JS workflow and is kept as history only — the current gates are in `CLAUDE.md` and `docs/DEVELOPMENT.md`.
 - `docs/research/`: research notes. `docs/research/overlays/` holds the overlay investigation. Its `docs/research/overlays/2026-10-16/` subfolder is the active wave, with briefs, specs, implementation notes, tickets, and the verification log.
 - `docs/archive/`: superseded or historical material, kept for reference.
   - `docs/archive/audits/AUDIT.md`: performance and stability audit of 2026-09-24.

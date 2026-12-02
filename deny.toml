@@ -26,6 +26,13 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # The app graph (dioxus 0.7 and gtk) carries these three unmaintained
+    # crates; none is a vulnerability, all are transitive and vendor-owned:
+    # fxhash and paste sit below dioxus-core/hooks, proc-macro-error below the
+    # Linux gtk3 macros. Re-check on dioxus/gtk bumps.
+    "RUSTSEC-2025-0057",
+    "RUSTSEC-2024-0436",
+    "RUSTSEC-2024-0370",
 ]
 [licenses]
 version = 2
@@ -39,6 +46,13 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "BSL-1.0",
+    # The app graph (its own lockfile) carries these two through dioxus/wry:
+    # MPL-2.0 for the HTML/CSS parser path (cssparser, selectors, kuchikiki,
+    # dtoa-short) and NCSA for libfuzzer-sys below image/rav1e (AVIF). Both are
+    # OSI- and FSF-approved; MPL is file-level copyleft and links into an MIT
+    # binary without touching our sources.
+    "MPL-2.0",
+    "NCSA",
 ]
 # egui's bundled default fonts ship under their font licenses; both allow
 # embedding the fonts in a distributed binary.

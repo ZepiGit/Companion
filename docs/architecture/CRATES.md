@@ -31,8 +31,8 @@ Pure functions and data, no I/O, no threads, no rendering. It owns:
 
 - `prefs` — the mirror store, the versioned keys (`*_v1`), the write tickets.
 - `i18n` — the embedded catalog `assets/i18n.json` (`en`, `de`, `es`, `ko`; `fr` is an easter egg).
-- `items`, `builds`, `recs`, `meta_chain`, `static_data` — the model layer behind the tabs.
-- `live_board`, `loading`, `jungle_*` — the in-game board and the jungle tracker/route model.
+- `items`, `builds_model`, `rec_model`, `meta_chain` — the model layer behind the tabs.
+- `live_board`, `overlay_cards`, `overlay/*` (Jungle, Wards, Timer) — the in-game board and the jungle tracker/route model.
 - `overlay_cards` — the card registry, the overlay model and its decisions.
 - `pet` — the crawler: grid, A*, bond, presence, pose plan.
 - `tests/golden/` — the frozen goldens the JS produced.

@@ -78834,7 +78834,7 @@
             "    \"Ausgeblendete Widgets wieder hinzufügen — oder Karten mit den ▲/▼-Knöpfen sortieren.\"",
             "  <div aria-label=\"Hidden dashboard widgets\" class=\"drawer-widgets\" id=\"drawer-widgets\" role=\"list\">",
             "    <div class=\"drawer-widget\" data-id=\"live-card\">",
-            "      \"Next buy\"",
+            "      \"Nächster Kauf\"",
             "      <button class=\"mini\" data-i18n=\"customize.addWidget\">",
             "        \"Hinzufügen\""
           ],

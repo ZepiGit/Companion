@@ -1,0 +1,13 @@
+M	.design-sync/build.mjs
+M	.github/workflows/verify.yml
+M	scripts/build-standalone.mjs
+A	scripts/cutover-check.mjs
+A	scripts/dev.mjs
+A	scripts/gates.sh
+M	scripts/launch-latest.ps1
+A	scripts/live-build.mjs
+A	scripts/mapping-check.mjs
+A	scripts/merge-mapping.mjs
+A	scripts/next-build.mjs
+A	scripts/next-parity.cjs
+A	scripts/next-test.mjs

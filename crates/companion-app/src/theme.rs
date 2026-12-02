@@ -157,3 +157,17 @@ pub fn use_theme(state: &AppState) {
         });
     });
 }
+
+/// Keeps `<html lang>` in step with the effective UI language. The old
+/// `I18N.apply()` wrote it on every switch (ui/i18n.js:60); the static
+/// `lang="en"` in both indexes made `:lang()` selectors wrong and gave screen
+/// readers an English voice for German text.
+pub fn use_html_lang(state: &crate::state::AppState) {
+    let state = state.clone();
+    use_effect(move || {
+        let code = state.lang().code();
+        let quoted = serde_json::to_string(code).expect("language code serializes");
+        // The eval runs on its own; nothing to await here.
+        let _ = dioxus::document::eval(&format!("document.documentElement.lang = {quoted};"));
+    });
+}

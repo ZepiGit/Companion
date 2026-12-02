@@ -1,8 +1,33 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Gesamtdiff-Review] - 2026-11-30
+
+Branch `rewrite/p0-fundament`, Review-Stand (noch nicht gepusht).
+
+- **Gesamtdiff-Review (`bfab42f..HEAD`, 455 Commits, 1166 Dateien):** zwölf disjunkte Scheiben
+  (IPC, Core, Core-Tests, Backend, Win, Overlay, Overlay-Tests, App, App-Tests, Web/Preview,
+  Scripts/CI, Löschungen, Doku) einzeln reviewt; jeder Befund mit Pfad:Zeile und Beleg.
+  Inventar und Befundtabelle: `.scratch/rust-rewrite/review-gesamtdiff.md`.
+- **Warum:** Die Parität ist nur so gut wie ihr schwächster Beleg; die Review-Gruppen schließen
+  die Lücken, die die Ticket-Reviews hinterließen (README-Drift, tote Gates, ungetestete
+  Renderer-Wahl, verlorene CSP).
+- **Behobene Klassiker:** `mode_with_map` verlor `" classic "`-Admission (JS trimmt/uppercased);
+  das Overlay konnte bei gemeinsamem Stream-Ende als Topmost-Zombie stehen bleiben; der
+  Interaction-Manifest-Wächter war rot und lief nicht im Gate, 18 `coverage`-Einträge zeigten
+  auf gelöschte Node-Suiten, `next-parity.json` kappte 22 Tests still; die CSP aus
+  `tauri.conf.json` war ersatzlos verloren (D-35), `scripts/mapping-check.mjs` meldete 0/0 mit
+  Exit 0, `launch-latest.ps1` schachtelte `assets/` ab dem zweiten Sync.
+- **Nachgetragene Einträge (Doku-Review 10):** `5ff8097` macht **glow** zum Standard-Renderer
+  (wgpu bleibt Rückfall, D2), `60f0648` tauscht den Pipe-Peer gegen einen connect-basierten
+  Server (ein angenommener Pipe client verliert die Verbindung nicht mehr), `7ae5c73` hebt
+  `mio` auf 1.2.4 (verlorene Completion nach fehlgeschlagenem I/O), `c9fd897` liest den
+  Animationszustand einmal aus dem Store statt pro Frame, `8c0a7a8` belegt den lld-Verzicht in CI.
+- **Gates:** `scripts/gates.sh rust` Exit 0 (fmt --check, Clippy `-D warnings`, alle Tests beider
+  Workspaces); `next`/`supply`/`win` und `npm run verify` siehe `.scratch/rust-rewrite/review-gesamtdiff.md`.
+
 ## [Unveröffentlicht — Rust-Rewrite Phase 0: Fundament] - 2026-11-11
 
-Branch `rewrite/p0-fundament`, nicht gepusht.
+Branch `rewrite/p0-fundament`, gepusht (Pull Request #4).
 
 - **Zuordnungslücken geschlossen (Ticket 78):** alle 65 Zeilen, die die Zuordnung als `offen` führte, haben jetzt einen Beleg — **58 mit einem neuen Test, 6 waren schon belegt, 3 als begründete Abweichung** (kein Biss-Zwischenzustand mehr, kein Meta-Replay-Memo im Rust-Loader, Webview-Timing beim versteckten Dokument). Neu sind Suiten für den Ward-Store (`overlay_wards_panel`: unbrauchbare Ticks, zwei 2055-Stacks, verletzter Inventarvertrag, genau die acht Support-IDs, Sticky-Ausschluss, leeres Roster, atomarer Tick-Verwurf), die Token-Blätter (`theme_tokens.rs`: Aliase, Theme-Overrides, 16 Terminal-Werte, WCAG AA je Fläche, globaler reduced-motion-Block), die Node-Verträge der Preview (`live-suite-fixture`, `next-parity`), die Karten-Disclosure (`overlay_card_disclosure.rs`), die Pet-Maschine (Cooldown, Match-Start, fremde Records, refusierte Schreibungen, verstecktes Dokument), die Backend-Naht (Replay vor/nach `subscribe`, Relik-Setter, Meta-Fallback mit exakt 3/6 Anfragen) und die App-SSR (Titelleiste, alle UI-Texte je Sprache, W2-/Preview-/Kartenschlüssel). **Elf Mutationsproben** wurden rot gesehen und byte-gleich zurückgesetzt. `docs/mapping/` und `docs/APP_TESTS.md` nennen je Zeile den Test; `node scripts/mapping-check.mjs` bleibt grün. Der Befund aus Gap 48 — ein Live-Sprachwechsel lässt Texte in der Aufbausprache zurück — ist als Ticket 79 festgehalten statt weggeschrieben.
 
@@ -87,7 +112,7 @@ Branch `rewrite/p0-fundament`, nicht gepusht.
 - **i18n und getypte Prefs in companion-core (Ticket 19):** 1020 i18n-Keys in fünf Sprachen (en/de/fr/ko/es) als per `include_str!` eingebetteter Katalog, dazu getypte Prefs über alle 52 Storage-Keys mit `apply_remote_change`, eigener `sourceId` und Rollback. **Warum:** Texte und Einstellungen sind die gemeinsame Basis aller Oberflächen. **Gates:** `rust`, `win`, `js` (709/709 plus `oracle:check`) grün, 322 i18n- und 14 Prefs-Golden-Fälle, Mutationsprobe belegt.
 - **Minimap-Geometrie in companion-core (Ticket 15):** `minimap.rs` portiert `MinimapGeometry` (`minimapRect`, `projectAnchor280`, `projectWorld`, `layoutKey`, `validReference`, `resolveGeometry` plus Anker- und Welt-Tabellen) mit 62 Golden-Fällen aus `ui/minimap-geometry.js`. **Warum:** eine Quelle der Wahrheit für Rust-Timer und Overlay mit exakter JS-Float-Parität. **Gates:** `rust` und `js` (709/709 plus `oracle:check`) grün, `win` nach dem Lock-Fix aus Ticket 20 grün, Mutationsprobe belegt.
 - **companion-ipc (Ticket 20):** das IPC-Vertrag steht als Rust-Typen im neuen Crate `crates/companion-ipc`: 18 Event-Namen und 59 Command-Namen als Enums, der `AppEvent`-Umschlag mit unverändertem Payload-JSON, getypte Payloads für neun Events, Argument-Structs für die zwölf Overlay-Commands und der runtime-neutrale `trait Backend`. **Warum:** die Naht zwischen Backend und UI ist getestet, bevor die Fenster anschließen. **Gates:** `rust`, `win` und `cargo check --target wasm32-unknown-unknown -p companion-ipc` grün, Mutationsproben in beiden Orakeln. Dazu ein Lock-Rand (`gpu-allocator` → windows 0.62.2), der das am Basis-Commit rote Win-Gate behebt.
-- **egui-Overlay-Spike (Ticket 08):** Neues Crate `crates/companion-overlay` (lib + bin): transparentes, klickdurchlässiges, immer oberstes Overlay-Fenster ohne Taskleisteneintrag (`--renderer wgpu|glow`, Default wgpu), Windows-Selbsttest `--selftest` mit allen Prüfungen 3a–3g und kittest-Smoke-Test nativ auf Linux. **Warum:** erster Nachweis, dass egui die Overlay-Mechanik tragen kann. **Gates:** `rust` und `win` grün, das Windows-Binary linkt; die Ausführung des Selbsttests bleibt der Windows-CI und entscheidet D2.
+- **egui-Overlay-Spike (Ticket 08):** Neues Crate `crates/companion-overlay` (lib + bin): transparentes, klickdurchlässiges, immer oberstes Overlay-Fenster ohne Taskleisteneintrag (`--renderer wgpu|glow`; seit `5ff8097` ist **glow** der Standard, wgpu der Rückfall — D2 in STATE), Windows-Selbsttest `--selftest` mit allen Prüfungen 3a–3g und kittest-Smoke-Test nativ auf Linux. **Warum:** erster Nachweis, dass egui die Overlay-Mechanik tragen kann. **Gates:** `rust` und `win` grün, das Windows-Binary linkt; die Ausführung des Selbsttests bleibt der Windows-CI und entscheidet D2.
 - **Dioxus-Shell-Spike (Ticket 09):** `crates/companion-app` rendert die echte Titelleiste (`#window-titlebar`, `#patch-pill`, `#window-minimize`, `#window-maximize`, `#window-close`) mit `<main id="main">` („Companion next") und dem Original-CSS per `include_str!`; der dx-0.7.10-Web-Build liegt unter `dist-next/` und wird auf Port 5174 vom Playwright-Projekt `next` getestet, dazu die Desktop-exe (`cfg(windows)`) mit rahmenlosem 1080×720-Fenster, Tray und `--smoke`/`--remote-debugging-port`. **Warum:** erster Nachweis, dass die Dioxus-UI dieselben Selektoren wie die Tauri-UI bedient. **Gates:** rust, win, next, js grün. **D3:** gemeinsamer Workspace-Build mit `src-tauri` scheitert (webkit2gtk-sys-`links`-Konflikt), `companion-app` ist deshalb excluded und hat ein eigenes Lockfile. Branch `rewrite/t09`, Merge steht aus.
 - **Golden-Orakel und companion-core (Ticket 10):** Das Node-Werkzeug `tools/oracle` erzeugt aus dem laufenden JS Golden-Dateien (12 Fälle für `LolData.normalize`) und 41 Szenario-Fixtures, das neue Crate `companion-core` liest sie und pinnt den ersten Rust-Port (`context::normalize`) auf denselben JSON-Vertrag. **Warum:** jeder weitere Port (Tickets 11 ff.) wird so gegen das echte JS-Verhalten getestet statt gegen Nachbau aus Erinnerung. **Gates:** `rust`, `win`, `js` (js jetzt inkl. `npm run oracle:check`) grün, Mutationsprobe in beiden Richtungen.
 - **Update-Check und Float-Sortierung (Ticket 06):** der Update-Check leitet Releases-URL und Asset-Präfix aus `const REPO = "ZepiGit/Companion"` ab, und acht Float-Sortierungen in `recommendations.rs` nutzen `total_cmp` statt `partial_cmp().unwrap()`. **Warum:** der Check zielte auf den alten Repo-Namen, und ein NaN in den Winrate-Daten brach die Sortierung ab. **Gates:** `cargo fmt --check` und Cross-Clippy für `x86_64-pc-windows-gnu` grün; die neuen Tests liegen im Bin-Target und laufen erst in der Windows-CI (D1 = nein).
@@ -1277,3 +1302,13 @@ Handoff: `docs/agent-handoffs/2026-09-01-phase-2-5-hardening.md`.
 ## [0.2.0] - Previous Release
 
 See git history for previous changes.
+- **Supply-Stage über beide Graphen (Doku-Review 08):** `cargo deny` prüft jetzt auch das
+  App-Lockfile — der dioxus/wry-Baum bracht **MPL-2.0** (HTML/CSS-Parser-Pfad) und **NCSA**
+  (libfuzzer-sys unter image/rav1e, AVIF) als erlaubt; die drei unmaintained Advisories des
+  App-Graphen (fxhash, paste unter dioxus, proc-macro-error unter den gtk3-Macros) sind
+  dokumentiert ignoriert. Ohne die Erweiterung war der App-Graph (165 KB Lockfile) licensetechnisch
+  ungeprüft.
+- **Loader-Vertrag (Review 06a/07):** der Boot-Screen verlässt das DOM wieder (`remove()`, wie
+  `storage.js boot()`); die Live-Suite pinnt `toHaveCount(0)` — die `hidden`-Variante des
+  Reviews brach 392 Fälle. Der Dioxus-Hinweis (entfernter Knoten bleibt im VDOM) ist als
+  Anmerkung in der Review-Tabelle dokumentiert.

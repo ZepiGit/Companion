@@ -73,9 +73,10 @@ self-test, both `--smoke` runs and the CDP walk of the main window on the real W
 `supply-chain` (`deny` + `audit`).
 
 The preview suite itself is a Linux gate: its visual baselines are
-`…-app-…-linux.png`, so a run must happen on Linux. A job that runs
-`npm run next:build && npm run test:next` therefore belongs next to `linux-core` —
-and is where a red preview suite blocks the release.
+`…-app-…-linux.png`, so a run must happen on Linux. No CI job runs it: the family stays a
+local/Linux gate (`scripts/gates.sh next`, 408 cases) by decision — the node contracts
+(`npm test`) do run in the `windows` job, and they guard the manifest selection the suite
+is built from.
 
 ## Architecture
 
@@ -159,8 +160,9 @@ against the frozen runtime snapshot in
 `crates/companion-core/tests/fixtures/preview-runtime.json`. Which native test carries
 each old overlay case is listed in [`docs/OVERLAY_TESTS.md`](OVERLAY_TESTS.md); which
 of the 680 old node cases each test carries is listed in [`docs/APP_TESTS.md`](APP_TESTS.md).
-`scripts/mapping-check.mjs` fails when a row names a test that does not exist, and
-`scripts/cutover-check.mjs` proves the Tauri shell and the JS UI stay gone.
+`scripts/mapping-check.mjs` fails when a mapping row references a Rust path (`::name`)
+that does not exist, and `scripts/cutover-check.mjs` proves the Tauri shell and the JS UI
+stay gone.
 
 ## Reference
 

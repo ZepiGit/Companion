@@ -446,13 +446,18 @@ pub fn component_gold_rows(
     // The purse stays a double all the way: prices are whole, but what is left
     // after buying a cheaper component keeps the fraction of the live gold, and
     // the bar and the rounded shortfall of the row read it.
+    // `Math.max(0, Number(gold) || 0)`: NaN and negative gold start empty, a
+    // positive infinity stays (every row is affordable), as in the JS.
     let start = gold
-        .filter(|value| value.is_finite() && *value > 0.0)
+        .map(|value| if value.is_nan() { 0.0 } else { value.max(0.0) })
         .unwrap_or(0.0);
     let mut owned = owned_counts(owned_ids);
     let mut components: Vec<i64> = target.from.clone();
     // Stable: equal net costs keep the recipe order, as `Array#sort` does.
-    components.sort_by_key(|id| net_cost(db, *id, owned_ids, context).unwrap_or(0));
+    // The sort key ignores the context: the JS sorts with `this.netCost(a,
+    // ownedIds)` (ui/shared.js:1295), i.e. the historical price rules, while
+    // only the rows below are priced against the context.
+    components.sort_by_key(|id| net_cost(db, *id, owned_ids, None).unwrap_or(0));
     let mut purse = start;
     let mut rows = Vec::new();
     for id in components {

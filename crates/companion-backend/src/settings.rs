@@ -1,7 +1,7 @@
 //! Persisted app settings, stored as JSON in the app config directory.
 //! Kept flat on purpose: new fields get serde defaults so older files still load.
 //!
-//! The directory is a parameter: the Tauri shell resolves it through
+//! The directory is a parameter: the app shell resolves it through
 //! `app.path().app_config_dir()`, a standalone backend uses `paths::data_dir()`.
 
 use serde::{Deserialize, Serialize};

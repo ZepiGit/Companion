@@ -2,6 +2,30 @@
 
 Stand: 2026-11-28 · Branch: `rewrite/p0-fundament`, gepusht, Pull Request #4 gegen `main` (gestapelt auf `chore/ci-supply-chain-gates`, PR #3, gemergt). Die Tickets 06 und 40 sind durch den Cutover überholt (die Bin-Targets verschwinden mit `src-tauri`), 68 ist eine Prozessnotiz, kein Windows-Punkt — ihr Fehlen in der Windows-Tabelle ist deshalb Absicht.
 
+## Gesamtdiff-Review (2026-11-30)
+
+`bfab42f..HEAD` in zwölf Scheiben reviewt (IPC, Core, Core-Tests, Backend, Win, Overlay,
+Overlay-Tests, App, App-Tests, Web/Preview, Scripts/CI, Löschungen, Doku) — Inventar
+(1166 Dateien, kein Eintrag offen), Befundtabelle (9 Beobachtungen, 9 zurückgestellt) und
+Gate-Belege in `.scratch/rust-rewrite/review-gesamtdiff.md`. Zwölf Fix-Gruppen, jede an der
+Ursache und mit Test, wo ein Bruch beobachtbar ist; `scripts/gates.sh rust` Exit 0 auf dem
+Commit-Inhalt. Die größten Treffer: `mode_with_map` verlor die `" classic "`-Admission, das
+Overlay konnte bei gemeinsamem Stream-Ende als Topmost-Zombie stehen bleiben, der
+Interaction-Manifest-Wächter war rot und lief nicht im Gate (18 `coverage`-Einträge zeigten
+auf gelöschte Node-Suiten, `next-parity.json` kappte 22 Tests), die CSP aus
+`tauri.conf.json` war ersatzlos verloren (D-35), `mapping-check.mjs` meldete 0/0 mit Exit 0,
+und `launch-latest.ps1` schachtelte `assets/` ab dem zweiten Sync. Offen bleiben nur
+Beobachtungen ohne Live-Beleg (D-46) und die drei bewusst vertagten Umbauten (#52
+Bridge-Duplikation, #55 Release-Dead-Code, #56 Registry-expects).
+
+Gates auf dem finalen Stand (`3e8466f` + Nachträge, 14 Review-Fix-Commits): `rust` Exit 0,
+`next` Exit 0 (**415/415**, 48,0 min), `npm test` Exit 0 (25/25), `supply` Exit 0 (beide
+Lockfiles), `standalone`/`test:standalone` Exit 0 (4/4), `design` Exit 0, `win` Exit 0.
+Dokumentierte Abweichungen des Reviews (Löschungen statt Symptomfixes): augment-probe-Wrapper,
+zwei tote Backend-Fixtures, fünf tote Preview-Specs gegen gelöschte Seiten; die Baseline
+`champs-continuous-ahri` ist für den neu registrierten Titel regeneriert und per zweitem Lauf
+belegt.
+
 ## Vorgaben von Michel
 
 - Umsetzung durch `worker-glm`-Subagenten (GLM-5.3-Flash, effort max); ist GLM nicht erreichbar, Fallback claude-sonnet-5-5 (high). Reviews durch gpt-6.1-sol, Fallback grok-4.7-fast. Die Hauptsitzung orchestriert und committet für Worker ohne Git-Schreibrecht.
@@ -211,7 +235,7 @@ Zentrale Gates im Hauptcheckout, Stufe für Stufe unter dem Build-Lock (`/tmp/la
 |---|---|
 | `rust` | Exit 0 (fmt, clippy `-D warnings`, alle Tests der neutralen Crates und der App) |
 | `win` | Exit 0 (Cross-Clippy `x86_64-pc-windows-gnu` über den Workspace und die App) |
-| `js` | entfällt seit dem Cutover — `npm test` und `oracle:check` prüften die gelöschte JS-UI; die App-Suite läuft als `next` |
+| `js` | entfällt seit dem Cutover — `oracle:check` prüfte die gelöschte JS-UI; `npm test` (23 Node-Verträge) läuft im `windows`-Job, die App-Suite als `next` |
 | `next` | **408 bestanden, 0 rot** in 46,5 min (der Cutover-Lauf hatte 407) |
 | `live` | entfällt seit dem Cutover — die Chromium-Suite prüfte die gelöschte JS-UI; ihre neun Baseline-Roten (`champ-detail:63`, `preview:15/267/365/443/456`, `settings-previews:29` ×2, `:315`) sind mit ihr weggefallen, und `preview:473` war ohnehin lastabhängig (einzeln grün, `/tmp/live-473-alone.log`) |
 | `supply` | `/tmp/ship-gate-supply.log`: Exit 0. `cargo deny check` läuft nur über den Wurzel-Workspace — seine Lizenz-/Bans-Konfiguration (`deny.toml`) gehört zu diesem Workspace — und meldet `advisories ok, bans ok, licenses ok, sources ok`; `cargo audit` läuft zweimal: Wurzel (766 Crates) und `crates/companion-app` (641 Crates). Warnungen: `unmaintained` (chrono, fxhash, paste) und `unsound` (glib 0.18 in beiden Läufen, `rand` 0.7.3 / RUSTSEC-2026-0097 nur im App-Lock). Keine Schwachstelle in beiden Scans — das gilt für beide Lockfiles; die Lizenzprüfung sah nur die Wurzel |
@@ -224,7 +248,7 @@ Was auf den Push wartet: die 45 Zeilen der Tabelle „Wartet auf Windows-CI" obe
 |---|---|---|
 | `supply-chain` | **grün** | beide Lockfiles, keine Schwachstelle, dieselbe Ignorier-Liste wie lokal |
 | `linux-core` | **grün (9:22)** | fmt, Clippy und alle Tests der neutralen Crates; Render-Tests einzeln, weil der Runner-Treiber an parallelen wgpu-Devices stirbt |
-| `windows` | **grün (19:08)** | Node-Tests, Standalone-Build, Clippy über den ganzen Workspace, alle Tests außer der Tauri-Shell (D1) — inklusive der vier Pipe-Fälle und der Karten-Snapshots |
+| `windows` | **grün (19:08)** | fmt/Clippy/Tests des Wurzel-Workspace und die Node-Verträge (`npm test`); der Standalone-Build und der CDP-Smoke laufen im `native-smoke`-Job |
 | `native-smoke` | **grün (19:09)** | Overlay-Selbsttest mit beiden Renderern, Sprach-Selbsttest, beide `--smoke`-Läufe und der Desktop-CDP-Smoke |
 
 **Lauf 46052158911 (vor dem Cutover): alle vier Jobs grün.** Der Cutover-Stand selbst ist in **Lauf 46087754496** (Push `1591859`) belegt: `windows`, `linux-core`, `native-smoke` und `supply-chain` je `success` (`gh run view 46087754496`). Damit ist die Windows-CI-Bedingung von Ticket 63 erfüllt; was in der Tabelle oben noch offen steht, ist die Abnahme auf einem Rechner mit Grafiktreiber, League-Client und Spiel — also Michels Teil.

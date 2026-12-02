@@ -1005,10 +1005,10 @@ pub async fn sync_match_history(
     sync(backend.storage, lcu).await
 }
 
-/// Tauri command: reads filtered history from the DB, newest first. `queue_id = None`
+/// Command: reads filtered history from the DB, newest first. `queue_id = None`
 /// means all queues. `limit` is capped at 200, so an accidentally large limit does
 /// not flood the frontend. An empty list means nothing has been synced yet. The
-/// frontend then keeps showing the live list from the profile fetch. Tauri camelCases
+/// frontend then keeps showing the live list from the profile fetch. The binding camelCases
 /// the arguments, so the frontend calls invoke("get_match_history", { limit, offset, queueId }).
 pub async fn get_match_history(
     backend: &Backend<'_>,
@@ -1044,7 +1044,7 @@ pub async fn get_match_history(
     })
 }
 
-/// Tauri command: participants of both teams for one game, from the DB. Returns
+/// Command: participants of both teams for one game, from the DB. Returns
 /// `null` if nothing is stored for that gameId. The frontend then falls back to
 /// `get_match_detail` (LCU).
 pub async fn get_match_details(backend: &Backend<'_>, game_id: i64) -> Result<Value, String> {
@@ -1405,7 +1405,7 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
     }))
 }
 
-/// Tauri command: Blitz-style profile stats from the local DB.
+/// Command: Blitz-style profile stats from the local DB.
 ///
 /// `puuid = None` (or empty) resolves to the most recently synced account, the same
 /// as `get_match_history`, so the frontend does not need to know the puuid. Returns
@@ -1553,7 +1553,7 @@ fn rank_history_impl(
     Ok(json!(out))
 }
 
-/// Tauri command: rank history for one queue, oldest first. `limit` is capped at 200.
+/// Command: rank history for one queue, oldest first. `limit` is capped at 200.
 pub async fn get_rank_history(
     backend: &Backend<'_>,
     puuid: String,

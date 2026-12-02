@@ -194,3 +194,62 @@ fn a_failed_show_pipe_open_keeps_its_win32_code() {
     // An error without a code is not a retry reason either.
     assert!(!pipe_missing_or_busy(&std::io::Error::other("no code")));
 }
+
+/// D-35 promised a Content Security Policy; the Tauri config carried it and
+/// the cutover lost it silently. The desktop index is the only document the
+/// shipped app loads, so its policy is the shipped policy.
+#[test]
+fn the_desktop_index_carries_the_shipped_csp() {
+    let html = companion_app::desktop::index::index_html();
+    let csp = html
+        .split_once("Content-Security-Policy\" content=\"")
+        .and_then(|(_, rest)| rest.split_once("\""))
+        .expect("the desktop index ships a Content-Security-Policy")
+        .0;
+    for required in [
+        "default-src 'self'",
+        "script-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+    ] {
+        assert!(csp.contains(required), "CSP misses {required}: {csp}");
+    }
+    // Exactly the five hosts of the image-cache allowlist, nothing wider.
+    for host in [
+        "ddragon.leagueoflegends.com",
+        "raw.communitydragon.org",
+        "blitz-cdn.blitz.gg",
+        "blitz-cdn-plain.blitz.gg",
+        "cdn.communitydragon.org",
+    ] {
+        assert!(
+            csp.contains(host),
+            "CSP misses the image host {host}: {csp}"
+        );
+    }
+    // No remote scripts and no remote fonts: both are local files.
+    assert!(csp.contains("font-src 'self'"), "fonts are local: {csp}");
+    assert!(
+        !csp.contains("script-src 'self' https"),
+        "no remote script host belongs in the policy: {csp}"
+    );
+}
+
+/// The window the shell opens must fit a 1080p desktop with the taskbar.
+/// The old shell pinned this in `main.rs`; the constants survived the cutover,
+/// the guard did not.
+#[test]
+fn the_window_fits_a_1080p_desktop() {
+    let (width, height) = (
+        companion_app::desktop::index::WINDOW_WIDTH,
+        companion_app::desktop::index::WINDOW_HEIGHT,
+    );
+    assert_eq!((width, height), (1080.0, 720.0));
+    // 1080p minus the taskbar leaves ~1040 px of height; 1080 minus chrome
+    // ~1080 px of width.
+    assert!(
+        height <= 1040.0,
+        "height {height} leaves no room for the taskbar"
+    );
+    assert!(width <= 1080.0, "width {width} overflows a 1080p desktop");
+}

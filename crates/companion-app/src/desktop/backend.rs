@@ -33,9 +33,14 @@ impl DesktopBackend {
     }
 
     pub async fn replay_after_loading_listener(&self) {
-        let _ = self
+        if let Err(error) = self
             .invoke(CommandName::ReplayRuntimeSnapshot, serde_json::json!({}))
-            .await;
+            .await
+        {
+            // The loading list has no other source; a silent failure read as
+            // "no game".
+            crate::state::log_info(&format!("replay_runtime_snapshot: {error}"));
+        }
     }
 }
 

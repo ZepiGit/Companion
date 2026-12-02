@@ -1,7 +1,7 @@
 //! The window titlebar: the brand mark, the patch pill and the
 //! window controls, byte-equal to ui/index.html's `#window-titlebar`. The
-//! buttons stay inert here: the web build has no window to control and the
-//! desktop wiring (dioxus-desktop window API) follows with the desktop shell.
+//! buttons are wired on Windows through `desktop::chrome`; the web build and
+//! the SSR oracle have no window, so the handlers are no-ops there.
 
 use dioxus::prelude::*;
 
@@ -25,14 +25,19 @@ fn on_titlebar_drag() {
 
 #[component]
 pub fn Titlebar() -> Element {
-    let tray_on = {
-        let state = use_context::<crate::state::AppState>();
-        state
-            .prefs()
-            .read()
-            .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
-            == Some("1")
-    };
+    let state = use_context::<crate::state::AppState>();
+    let tray_on = state
+        .prefs()
+        .read()
+        .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
+        == Some("1");
+    // The labels are rendered, not applied by a script: the old `applyI18n`
+    // pass that evaluated the `data-i18n-*` markers died with the JS UI, so
+    // the literals here were the only thing a screen reader ever got.
+    let lang = state.lang();
+    let minimize = crate::i18n_ctx::tr(lang, "window.minimize").to_string();
+    let maximize = crate::i18n_ctx::tr(lang, "window.maximize").to_string();
+    let close = crate::i18n_ctx::tr(lang, "window.close").to_string();
     rsx! {
         div {
             id: "window-titlebar",
@@ -71,10 +76,10 @@ pub fn Titlebar() -> Element {
                     id: "window-minimize",
                     class: "window-control",
                     "type": "button",
-                    aria_label: "Minimize",
+                    aria_label: "{minimize}",
                     onmousedown: |event| event.stop_propagation(),
                     onclick: move |_| on_window_control("window-minimize", tray_on),
-                    title: "Minimize",
+                    title: "{minimize}",
                     "data-i18n-aria": "window.minimize",
                     "data-i18n-title": "window.minimize",
                     svg {
@@ -92,10 +97,10 @@ pub fn Titlebar() -> Element {
                     id: "window-maximize",
                     class: "window-control",
                     "type": "button",
-                    aria_label: "Maximize",
+                    aria_label: "{maximize}",
                     onmousedown: |event| event.stop_propagation(),
                     onclick: move |_| on_window_control("window-maximize", tray_on),
-                    title: "Maximize",
+                    title: "{maximize}",
                     "data-i18n-aria": "window.maximize",
                     "data-i18n-title": "window.maximize",
                     svg {
@@ -112,10 +117,10 @@ pub fn Titlebar() -> Element {
                     id: "window-close",
                     class: "window-control window-close",
                     "type": "button",
-                    aria_label: "Close",
+                    aria_label: "{close}",
                     onmousedown: |event| event.stop_propagation(),
                     onclick: move |_| on_window_control("window-close", tray_on),
-                    title: "Close",
+                    title: "{close}",
                     "data-i18n-aria": "window.close",
                     "data-i18n-title": "window.close",
                     svg {

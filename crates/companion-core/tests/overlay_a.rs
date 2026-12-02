@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{check, load_golden, GoldenCase};
 use companion_core::overlay::{inhibitors, item_diff, relics, timers, wards};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -36,20 +36,6 @@ fn args(case: &GoldenCase) -> &Vec<Value> {
 /// The JS number reading of an arg: anything but a finite number is NaN.
 fn number(value: Option<&Value>) -> f64 {
     value.and_then(Value::as_f64).unwrap_or(f64::NAN)
-}
-
-fn check(cases: &[GoldenCase], minimum: usize, run: impl Fn(&GoldenCase) -> Value) {
-    assert!(
-        cases.len() >= minimum,
-        "the golden file must record at least {minimum} cases, has {}",
-        cases.len()
-    );
-    for case in cases {
-        let actual = run(case);
-        // Name the case before the comparison panics, so a red run points at it.
-        std::panic::catch_unwind(|| assert_json_close(&actual, &case.result))
-            .unwrap_or_else(|_| panic!("case {} diverges from the golden", case.id));
-    }
 }
 
 #[test]

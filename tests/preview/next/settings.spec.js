@@ -125,6 +125,11 @@ test("the region and language pickers write their storage keys", async ({ page }
   await expect(page.locator("#subtab-btn-appear")).toHaveText("Darstellung");
   await expect(page.locator("#subtab-app h2").first()).toHaveText("Region");
   await expect(page.locator("#check-game-config")).toHaveText("Spielkonfiguration prüfen");
+  // The document language follows the switch: `:lang()` and screen readers
+  // read it, and the old `I18N.apply()` updated it on every change.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.lang))
+    .toBe("de");
 });
 
 test("the desktop switches are stored prefs: the start switch is disabled in the web build", async ({ page }) => {

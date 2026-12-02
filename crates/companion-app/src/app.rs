@@ -98,6 +98,7 @@ pub fn AppWithState(state: SharedState) -> Element {
     // Theme switches follow the store: uiAnim_v1 and uiAutoscale_v1 apply on
     // boot and on every storage change.
     theme::use_theme(&state);
+    theme::use_html_lang(&state);
     // `body[data-mode]` carries the selected mode for the stylesheet rules
     // (which hosts, rank dropdown and position tabs show).
     theme::use_body_mode(&state);
@@ -162,6 +163,10 @@ pub fn AppWithState(state: SharedState) -> Element {
                 r#"(() => {
     const loader = document.getElementById("app-loading-screen");
     if (!loader) return;
+    // storage.js boot() removes the loader node, and the Live Suite's
+    // `toHaveCount(0)` contract pins exactly that. The node is Dioxus-rendered;
+    // removing it leaves a detached element behind, which is the documented
+    // trade: the boot screen never re-renders (boot_ready is final).
     loader.classList.add("fade-out");
     setTimeout(() => loader.remove(), 600);
 })()"#,

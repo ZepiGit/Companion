@@ -11,11 +11,8 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
 use companion_core::overlay::skills::{ChampionTable, Line, SkillsModel, View};
-use companion_core::prefs::PrefStore;
 use serde_json::{json, Value};
 
 /// The `get_static_meta` reply for `LolData.champs`; `None` while the JS has no
@@ -24,19 +21,6 @@ fn champions_of(spec: &Value) -> Option<ChampionTable> {
     let champs = spec["champs"].as_object()?;
     let meta = json!({ "champions": champs });
     Some(ChampionTable::from_meta(&meta).expect("the reply has a champion object"))
-}
-
-fn prefs_of(spec: &Value) -> PrefStore {
-    let store: BTreeMap<String, String> = spec["store"]
-        .as_object()
-        .map(|store| {
-            store
-                .iter()
-                .map(|(key, value)| (key.clone(), value.as_str().expect("raw string").to_owned()))
-                .collect()
-        })
-        .unwrap_or_default();
-    PrefStore::with_snapshot("overlay", store)
 }
 
 /// What the fake `#skills` box of the oracle holds, from the Rust model.

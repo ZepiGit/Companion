@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{assert_case, assert_json_close, load_golden};
 use companion_core::assets_url::{Assets, StaticMeta};
 use companion_core::profile::ProfileAccount;
 use companion_core::profile_history::cache::InsertionCache;
@@ -44,22 +44,6 @@ const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
 
 fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
     serde_json::from_value(value.clone()).expect("typed argument")
-}
-
-/// Golden equality with the case id in the message, so a red run names its
-/// offender.
-fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        assert_json_close(actual, expected);
-    }));
-    if let Err(panic) = result {
-        let message = panic
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        panic!("case {case_id} diverges: {message}");
-    }
 }
 
 /// Everything the cases of one op share: the recorded catalog and the

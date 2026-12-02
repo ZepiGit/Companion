@@ -154,7 +154,7 @@ fn build_candidates(
         .collect()
 }
 
-/// Tauri command: top pick suggestions for the current champ select, before the
+/// Command: top pick suggestions for the current champ select, before the
 /// player's own pick. `enemy_ids` lists the known enemy picks. `position`, `tier`,
 /// and `region` control the meta share. Response shape:
 /// `{ suggestions: [{championId, name, score, ownWinRate, ownGames,

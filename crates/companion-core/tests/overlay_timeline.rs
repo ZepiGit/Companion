@@ -11,9 +11,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
 use companion_core::i18n::ui_lang;
 use companion_core::overlay::timeline::{
     build, clock_ran_backwards, Timeline, TimelineInput, Tone,
@@ -56,19 +54,6 @@ fn project(timeline: &Timeline) -> Value {
         "quiets": quiets,
         "events": events,
     })
-}
-
-fn prefs_of(spec: &Value) -> PrefStore {
-    let store: BTreeMap<String, String> = spec["store"]
-        .as_object()
-        .map(|store| {
-            store
-                .iter()
-                .map(|(key, value)| (key.clone(), value.as_str().expect("raw string").to_owned()))
-                .collect()
-        })
-        .unwrap_or_default();
-    PrefStore::with_snapshot("overlay", store)
 }
 
 fn run(case: &GoldenCase) -> Value {

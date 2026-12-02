@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::fetch::{self, Fetch, FetchError};
+use crate::lock_ext::LockExt;
 
 const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
 
@@ -40,7 +41,7 @@ const VERSIONS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 /// (REVALIDATE_BACKOFF_MS): an outage must not turn into a request per call.
 const VERSIONS_ERROR_BACKOFF: Duration = Duration::from_secs(60);
 
-const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfuegbar";
+const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfügbar";
 
 /// Champion, rune and summoner-spell catalogs for one patch and locale.
 ///
@@ -717,7 +718,7 @@ impl VersionsCache {
         // Backoff and TTL start when the request ended, not when it began:
         // the JS handlers read Date.now() at completion too.
         let completed = clock();
-        let mut state = self.state.lock().expect("versions state");
+        let mut state = self.state.lock_recover();
         match fetched {
             Ok(value) => match parse_versions(value) {
                 Ok(versions) => {
@@ -747,7 +748,7 @@ impl VersionsCache {
     /// The manifest as it stands, whatever the window says, without a fetch;
     /// `None` while no list is known.
     fn known(&self) -> Option<ManifestView> {
-        let state = self.state.lock().expect("versions state");
+        let state = self.state.lock_recover();
         state.versions.as_ref().map(|versions| ManifestView {
             versions: versions.clone(),
             stale: state.stale,
@@ -758,7 +759,7 @@ impl VersionsCache {
     /// The manifest while the window is closed; `Ok(None)` re-opens it. With
     /// no manifest at all, the recorded error is raised again.
     fn serve(&self, now: Instant) -> Result<Option<ManifestView>, ManifestFailure> {
-        let state = self.state.lock().expect("versions state");
+        let state = self.state.lock_recover();
         match state.next_check {
             Some(next) if now < next => serve_stale_or_error(&state, now).map(Some),
             _ => Ok(None),
@@ -832,7 +833,7 @@ fn parse_versions(value: Value) -> anyhow::Result<Vec<String>> {
 /// Drops the remembered manifest. Tests call this between cases; production
 /// never does, because a process restart is the revalidation.
 pub fn clear_version_cache() {
-    *versions_cache().state.lock().expect("versions state") = ManifestState::default();
+    *versions_cache().state.lock_recover() = ManifestState::default();
 }
 
 /// An item table as [`load_items`] built it.
@@ -892,6 +893,8 @@ where
     let db = ItemDb::from_data_dragon(&data, Some(&evidence), version, locale)
         .map_err(|error| anyhow::anyhow!(error))
         .with_context(|| format!("item.json {version} {locale}"))?;
+    // The newest two patches stay cached; older folders are re-fetchable.
+    prune_static_cache(cache_dir, 2);
     // `from_data_dragon` leaves the version fields empty; the loader is what
     // knows which patch was requested and which one actually loaded.
     Ok(LoadedItems {
@@ -935,7 +938,7 @@ fn evidence_checks() -> &'static std::sync::Mutex<VecDeque<EvidenceCheck>> {
 
 /// Drops the remembered evidence checks. Tests call this between cases.
 pub fn clear_evidence_cache() {
-    evidence_checks().lock().expect("evidence checks").clear();
+    evidence_checks().lock_recover().clear();
 }
 
 /// The two parts of the optional evidence of `patch`, each `None` when it is
@@ -962,7 +965,7 @@ where
     let mut plugin = read_cached(plugin_path).filter(plugin_usable);
     let mut catalog = read_cached(catalog_path).filter(catalog_usable);
     let window_end = {
-        let checks = evidence_checks().lock().expect("evidence checks");
+        let checks = evidence_checks().lock_recover();
         let check = checks.iter().find(|check| check.patch == patch);
         if let Some(check) = check {
             plugin = plugin.or_else(|| check.plugin.clone());
@@ -996,7 +999,7 @@ where
         VERSIONS_ERROR_BACKOFF
     };
     let until = clock() + window;
-    let mut checks = evidence_checks().lock().expect("evidence checks");
+    let mut checks = evidence_checks().lock_recover();
     checks.retain(|check| check.patch != patch);
     checks.push_back(EvidenceCheck {
         patch: patch.to_owned(),
@@ -1300,6 +1303,34 @@ fn patch_of(version: &str) -> String {
 
 fn cache_root(cache_dir: &Path) -> PathBuf {
     cache_dir.join("cache").join("static")
+}
+
+/// Keeps the `keep` newest patch folders under `cache/static`. Older patches
+/// are re-fetchable; without this the versioned cache grows with every patch
+/// and `production never clears` becomes unbounded disk use. Best effort: a
+/// failed scan or remove only costs a re-download later.
+fn prune_static_cache(cache_dir: &Path, keep: usize) {
+    let root = cache_root(cache_dir);
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return;
+    };
+    let mut dirs: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_dir() {
+                return None;
+            }
+            Some((entry.metadata().ok()?.modified().ok()?, path))
+        })
+        .collect();
+    if dirs.len() <= keep {
+        return;
+    }
+    dirs.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+    for (_, path) in dirs.into_iter().skip(keep) {
+        let _ = std::fs::remove_dir_all(path);
+    }
 }
 
 /// Versioned file: read the disk copy, fetch only when it is absent.

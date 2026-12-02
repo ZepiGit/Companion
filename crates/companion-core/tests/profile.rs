@@ -7,14 +7,14 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{assert_case, assert_json_close, load_golden};
 use companion_core::format;
 use companion_core::layout;
 use companion_core::overlay_control::OverlayControl;
 use companion_core::profile;
 use companion_core::trends::{self, TrendsController, TrendsNext};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS): every
 /// clock read in the recorded JS saw this instant.
@@ -23,22 +23,6 @@ const ORACLE_NOW_MS: i64 = 1_700_000_000_000;
 /// Deserialises one golden argument into its typed form.
 fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
     serde_json::from_value(value.clone()).expect("typed argument")
-}
-
-/// Golden equality with the case id in the message, so a red run names its
-/// offender; the numeric tolerance stays with `assert_json_close`.
-fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        assert_json_close(actual, expected);
-    }));
-    if let Err(panic) = result {
-        let message = panic
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        panic!("case {case_id} diverges: {message}");
-    }
 }
 
 // ---- format ----------------------------------------------------------------
@@ -100,16 +84,32 @@ fn profile_reproduces_the_js_golden() {
         "at least 150 profile cases, has {}",
         cases.len()
     );
+    // The matchBadges cases read the mode their golden recorded; build the
+    // lookup once instead of re-parsing the 47 KB golden per case.
+    let modes: HashMap<String, String> = cases
+        .iter()
+        .filter_map(|case| {
+            case.result
+                .get("mode")
+                .and_then(Value::as_str)
+                .map(|mode| (case.id.clone(), mode.to_owned()))
+        })
+        .collect();
     for case in &cases {
         assert_eq!(case.function, "Date.__profileOracle", "oracle dispatcher");
         let args = case.args.as_array().expect("args is a JSON array");
         let name = args[0].as_str().expect("args[0] names the function");
-        let actual = dispatch_profile(name, &args[1..], &case.id);
+        let actual = dispatch_profile(name, &args[1..], &case.id, &modes);
         assert_case(&case.id, &actual, &case.result);
     }
 }
 
-fn dispatch_profile(name: &str, args: &[Value], case_id: &str) -> Value {
+fn dispatch_profile(
+    name: &str,
+    args: &[Value],
+    case_id: &str,
+    modes: &HashMap<String, String>,
+) -> Value {
     match name {
         "fmtCompact" => {
             let lang = args[1].as_str().expect("fmtCompact carries the language");
@@ -164,7 +164,10 @@ fn dispatch_profile(name: &str, args: &[Value], case_id: &str) -> Value {
         }
         "matchBadges" => {
             let row: profile::MatchRow = parse(&args[0]);
-            let mode = case_result_mode(case_id);
+            let mode = modes
+                .get(case_id)
+                .expect("matchBadges golden records the mode")
+                .clone();
             serde_json::to_value(json!({
                 "mode": mode,
                 "badges": profile::match_badges(&row, &mode),
@@ -184,16 +187,6 @@ fn dispatch_profile(name: &str, args: &[Value], case_id: &str) -> Value {
         }
         other => panic!("case {case_id}: no Rust port dispatches {other}"),
     }
-}
-
-fn case_result_mode(case_id: &str) -> String {
-    let cases = load_golden("profile");
-    let case = cases.iter().find(|c| c.id == case_id).expect("case exists");
-    case.result
-        .get("mode")
-        .and_then(Value::as_str)
-        .expect("matchBadges golden records the mode")
-        .to_string()
 }
 
 // ---- trends ----------------------------------------------------------------

@@ -393,6 +393,11 @@ impl ItemDb {
                         None
                     },
                     required_level: if verified {
+                        // Known port limit: the JS `?? 0` keeps a fractional
+                        // catalog number (99.5); `js_integer` collapses it
+                        // through its `unwrap_or(0)`. The availability
+                        // decisions read the `bin` values directly, so only
+                        // this provenance field differs.
                         Some(if bin["mRequiredLevel"].is_null() {
                             0
                         } else {

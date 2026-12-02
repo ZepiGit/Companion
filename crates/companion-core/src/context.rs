@@ -107,8 +107,12 @@ pub fn mode(queue: Option<i64>, raw: &str) -> &'static str {
 
 /// Map-11 fallback for the queue-less path (Summoner's Rift Classic without a
 /// queue id). (Moved verbatim from `src-tauri/src/game_context.rs`.)
+///
+/// The JS side normalises first (`gameMode.trim().toUpperCase()`, ui/shared.js:36)
+/// and only then compares against `"CLASSIC"`; compare the normalized form here
+/// too, or `" classic "` loses its RIFT admission.
 pub fn mode_with_map(queue: Option<i64>, raw: &str, map: Option<i64>) -> &'static str {
-    if queue.is_none() && raw == "CLASSIC" && map == Some(11) {
+    if queue.is_none() && raw.trim().eq_ignore_ascii_case("CLASSIC") && map == Some(11) {
         "RIFT"
     } else {
         mode(queue, raw)
@@ -144,21 +148,27 @@ pub struct GameContext {
 /// additionally needs the queue-less Summoner's Rift map id. The position is
 /// kept only in Rift and only inside the canonical role set.
 pub fn normalize_context(input: &Value) -> GameContext {
-    let queue_id = input["queueId"].as_i64();
+    // JS numbers are doubles: `Number.isInteger(1.0)` is true, and serde's
+    // `as_i64` rejects a float-backed integer. Route through the shared
+    // `Number.isInteger` port so `1.0` normalises like in the browser.
+    let queue_id = crate::overlay::js_integer(&input["queueId"]).map(|n| n as i64);
     let game_mode = input["gameMode"].as_str().unwrap_or("").to_owned();
-    let mode = mode_with_map(queue_id, &game_mode, input["mapId"].as_i64());
+    let map_id = crate::overlay::js_integer(&input["mapId"]).map(|n| n as i64);
+    let mode = mode_with_map(queue_id, &game_mode, map_id);
     let role = if mode == "RIFT" {
         canonical_role(input["position"].as_str().unwrap_or(""))
     } else {
         None
     };
     GameContext {
-        champion_id: input["championId"].as_i64().filter(|id| *id > 0),
+        champion_id: crate::overlay::js_integer(&input["championId"])
+            .map(|n| n as i64)
+            .filter(|id| *id > 0),
         mode,
         queue_id,
         game_mode,
         mode_variant: input["modeVariant"].as_str().map(str::to_owned),
-        map_id: input["mapId"].as_i64(),
+        map_id,
         role,
         region: input["region"].as_str().map(str::to_owned),
         tier: input["tier"].as_str().map(str::to_owned),

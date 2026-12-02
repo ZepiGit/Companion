@@ -608,13 +608,6 @@ impl LiveBoardHandle {
         }
     }
 
-    /// The selection's timer fired (the component tests drive it).
-    pub fn selection_timer_fired(&self, state: &AppState) {
-        self.call(state, |board, store, session, env| {
-            board.selection_expired(store, session, env)
-        });
-    }
-
     /// The snapshot the selection asks for when it subscribes.
     pub fn load_selection(&self, state: &AppState) {
         #[cfg(not(test))]
