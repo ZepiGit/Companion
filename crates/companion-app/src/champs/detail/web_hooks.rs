@@ -225,7 +225,7 @@ return "installed";
                 let runes_state = state.clone();
                 let runes = Closure::<dyn Fn(String) -> String>::new(move |rec: String| {
                     let rec: Value = serde_json::from_str(&rec).unwrap_or(Value::Null);
-                    let assets = runes_state.data.static_data.state.peek().assets();
+                    let assets = runes_state.data.static_data.assets();
                     render_runes_json(&assets, &rec, runes_state.lang_peek()).to_string()
                 });
                 expose("__companionRunesInto", runes.as_ref());
@@ -235,7 +235,7 @@ return "installed";
                 let ability = Closure::<dyn Fn(String, String) -> String>::new(
                     move |champion: String, key: String| {
                         let champion: Option<ChampionAsset> = serde_json::from_str(&champion).ok();
-                        let assets = icon_state.data.static_data.state.peek().assets();
+                        let assets = icon_state.data.static_data.assets();
                         champion
                             .and_then(|champion| assets.ability_icon_url_of(&champion, &key))
                             .unwrap_or_default()
@@ -308,7 +308,7 @@ return "installed";
                 let champ: Option<ChampionAsset> = message
                     .get("champ")
                     .and_then(|champ| serde_json::from_value(champ.clone()).ok());
-                let assets = state.data.static_data.state.peek().assets();
+                let assets = state.data.static_data.assets();
                 let db = item_db(state).unwrap_or_default();
                 let mut page = state.data.champs.detail.page;
                 with_inputs(state, &db, &assets, |inputs| {

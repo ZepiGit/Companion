@@ -9,6 +9,8 @@
 //! colours are its own `:root` variables; `tests/panel_loadscreen.rs` reads
 //! the HTML and fails when one of them drifts.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use companion_core::i18n::t as tr;
 use companion_core::overlay::loadscreen::{
     run_label, Env, Field, FieldKind, FlyIn, Render, Track, ENTRY_SECS,
@@ -143,11 +145,20 @@ pub fn env(state: &OverlayState, width: f64, height: f64) -> Env {
 /// With reduced motion (`prefers-reduced-motion: reduce` in the page, the
 /// system's "show animations" switch here) there is no fly-in at all: every
 /// track is at rest on its first frame.
+///
+/// The host hides the window for the whole game. A hidden window gets no egui
+/// pass, no clear and no buffer swap: it stays registered as a viewport that
+/// paints only when its own window asks (created, resized, shown), so the
+/// native window lives on for the host's next `Window` message.
 #[derive(Debug)]
 pub struct LoadscreenWindow {
     /// Polled each frame: the user can flip the system's animation switch
-    /// while the process runs.
-    reduced_motion: fn() -> bool,
+    /// while the process runs. `None` reads the answer the frame already
+    /// stored (`OverlayState::system_reduced_motion`).
+    reduced_motion: Option<fn() -> bool>,
+    /// The size the hidden window measured when it last painted; the next
+    /// frame hands it to the store like a frame of the shown window does.
+    hidden_size: Arc<Mutex<Option<(f64, f64)>>>,
 }
 
 impl Default for LoadscreenWindow {
@@ -160,15 +171,20 @@ impl LoadscreenWindow {
     /// A window that follows the system's motion preference.
     pub fn new() -> Self {
         Self {
-            reduced_motion: crate::window::reduced_motion,
+            reduced_motion: None,
+            hidden_size: Arc::default(),
         }
     }
 
     /// Replaces the motion preference source, for tests and hosts that know
     /// better than the system query.
     pub fn with_motion_source(mut self, source: fn() -> bool) -> Self {
-        self.reduced_motion = source;
+        self.reduced_motion = Some(source);
         self
+    }
+
+    fn viewport_id() -> egui::ViewportId {
+        egui::ViewportId::from_hash_of("loadscreen")
     }
 
     /// The viewport's native window: borderless, transparent, topmost, out of
@@ -193,20 +209,34 @@ impl LoadscreenWindow {
     }
 
     /// Runs one frame of the viewport from `state` and returns the window's
-    /// size in CSS px. The size is reported into `state` first, because a new
-    /// size is a page event that renders before this frame paints; the caller
-    /// forwards the returned size to the store the pipe thread writes to.
+    /// size in CSS px, or `None` when this frame did not learn it. The size is
+    /// reported into `state` first, because a new size is a page event that
+    /// renders before this frame paints; the caller forwards the returned size
+    /// to the store the pipe thread writes to.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         state: &mut OverlayState,
         theme: &Theme,
         language: &str,
-    ) -> (f64, f64) {
-        let reduced_motion = (self.reduced_motion)();
+    ) -> Option<(f64, f64)> {
+        // A size the hidden window measured is current only while it stays
+        // hidden; a shown window measures itself below.
+        let hidden_size = self
+            .hidden_size
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if !state.loadscreen_shown() {
+            return self.keep_hidden(ctx, state, hidden_size);
+        }
+        let reduced_motion = match self.reduced_motion {
+            Some(source) => source(),
+            None => state.system_reduced_motion(),
+        };
         let mut size = (0.0, 0.0);
         ctx.show_viewport_immediate(
-            egui::ViewportId::from_hash_of("loadscreen"),
+            Self::viewport_id(),
             Self::viewport_builder(),
             |ui, _class| {
                 let view = ui.ctx().content_rect();
@@ -229,7 +259,38 @@ impl LoadscreenWindow {
                 }
             },
         );
-        size
+        Some(size)
+    }
+
+    /// The frame of a hidden window. An immediate viewport is painted with
+    /// every frame of its parent, shown or not, so the hidden window becomes
+    /// a deferred one, whose callback runs only when the window itself asks
+    /// for a frame. The callback measures the window for the store and wakes
+    /// the shell, which paints it again once the host shows it. A backend
+    /// without native viewports (the test harness) has no window to keep.
+    fn keep_hidden(
+        &self,
+        ctx: &egui::Context,
+        state: &mut OverlayState,
+        measured: Option<(f64, f64)>,
+    ) -> Option<(f64, f64)> {
+        if ctx.embed_viewports() {
+            return None;
+        }
+        let hidden_size = Arc::clone(&self.hidden_size);
+        ctx.show_viewport_deferred(
+            Self::viewport_id(),
+            Self::viewport_builder(),
+            move |ui, _class| {
+                let view = ui.ctx().content_rect();
+                *hidden_size.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((f64::from(view.width()), f64::from(view.height())));
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            },
+        );
+        let (width, height) = measured?;
+        state.set_loadscreen_view(width, height);
+        Some((width, height))
     }
 }
 

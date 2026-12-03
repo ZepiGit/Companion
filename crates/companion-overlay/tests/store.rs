@@ -578,3 +578,130 @@ fn move_mode_requires_the_master_switch() {
     state.apply(&event(EventName::MoveMode, r#"{"on":false}"#), at(300));
     assert!(!state.moving());
 }
+
+#[test]
+fn the_revision_moves_with_a_change_and_not_with_a_frame_that_finds_nothing_to_do() {
+    let mut state = OverlayState::new();
+    assert_ne!(
+        state.revision(),
+        OverlayState::new().revision(),
+        "two stores built apart never share a revision"
+    );
+    assert_eq!(
+        state.clone().revision(),
+        state.revision(),
+        "a copy keeps it"
+    );
+
+    let before = state.revision();
+    state.apply(&event(EventName::Live, r#"{"inGame":false}"#), at(100));
+    assert_ne!(state.revision(), before, "an event changes the store");
+
+    // What every frame does to the store, with nothing due and nothing new.
+    let idle = state.revision();
+    state.set_system_reduced_motion(false);
+    state.set_window_origin(None);
+    state.set_window_visible(true);
+    state.set_loadscreen_shown(false);
+    state.set_minimap_expiry(None);
+    state.run_jungler(at(200));
+    assert!(state.take_jungler_requests().is_empty());
+    assert!(state.take_snapshot_requests().is_empty());
+    assert!(state.take_route_requests().is_empty());
+    assert_eq!(
+        state.revision(),
+        idle,
+        "an idle frame leaves the store as it is"
+    );
+
+    state.set_loadscreen_shown(true);
+    assert_ne!(
+        state.revision(),
+        idle,
+        "the host showing the loadscreen is a change"
+    );
+}
+
+#[test]
+fn the_prefs_read_every_frame_follow_each_change_of_their_stored_value() {
+    let mut state = OverlayState::new();
+    let hold = |state: &OverlayState| {
+        state
+            .hold()
+            .get("timers")
+            .and_then(|entry| entry.key.clone())
+    };
+    assert_eq!(hold(&state), None);
+    assert_eq!(state.relic_switch(), None);
+
+    state.apply_storage_snapshot([
+        (
+            "overlayHold_v1",
+            r#"{"timers":{"mode":"hold","key":"Tab"}}"#,
+        ),
+        ("relicTracker_v1", r#"{"enabled":true}"#),
+        ("overlayPanelPos_v1", r#"{"skills":{"x":10,"y":20}}"#),
+    ]);
+    assert_eq!(hold(&state).as_deref(), Some("Tab"));
+    assert_eq!(state.relic_switch(), Some(true));
+    assert_eq!(state.panel_positions()["skills"]["x"], json!(10));
+
+    // A change made in the main window.
+    state.apply(
+        &event(
+            EventName::AppStorageChanged,
+            r#"{"key":"overlayHold_v1","value":"{\"timers\":{\"mode\":\"hold\",\"key\":\"F1\"}}","sourceId":"main"}"#,
+        ),
+        at(100),
+    );
+    assert_eq!(hold(&state).as_deref(), Some("F1"));
+
+    // The overlay's own write, and its roll-back when the host refuses it.
+    let mutation = state
+        .prefs_mut()
+        .set_item("relicTracker_v1", r#"{"enabled":false}"#)
+        .expect("a new value is a write");
+    assert_eq!(state.relic_switch(), Some(false));
+    state.prefs_mut().write_failed(&mutation.ticket);
+    assert_eq!(state.relic_switch(), Some(true));
+
+    state
+        .prefs_mut()
+        .set_item("minimapCalibration_v1", "not json");
+    assert!(state.minimap_calibrations().corrupt);
+    state.prefs_mut().remove_item("minimapCalibration_v1");
+    assert!(!state.minimap_calibrations().corrupt);
+}
+
+#[test]
+fn a_pref_read_every_frame_is_parsed_once_per_stored_value() {
+    // The gates, the panel positions and the calibrations are read on every
+    // frame; between two changes of the stored text they hand out the same
+    // parsed value.
+    let mut state = OverlayState::new();
+    let first = state.minimap_calibrations();
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &state.minimap_calibrations()),
+        "the same stored text is parsed once"
+    );
+
+    state.apply(
+        &event(
+            EventName::AppStorageChanged,
+            r#"{"key":"minimapCalibration_v1","value":"{\"11:Default:2560:1440:100:100:0\":{}}","sourceId":"main"}"#,
+        ),
+        at(100),
+    );
+    let second = state.minimap_calibrations();
+    assert!(
+        !std::sync::Arc::ptr_eq(&first, &second),
+        "a new stored text is read again"
+    );
+    assert!(second
+        .table()
+        .contains_key("11:Default:2560:1440:100:100:0"));
+    assert!(
+        std::sync::Arc::ptr_eq(&second, &state.minimap_calibrations()),
+        "and then it is parsed once, too"
+    );
+}

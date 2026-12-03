@@ -25,6 +25,7 @@ use super::lightbox::{Lightbox, OpenLightbox};
 use super::pool::PoolSubtab;
 use super::state::{Aggregates, Displayed};
 use super::AssetsMemo;
+use crate::builds::Shared;
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
@@ -144,7 +145,7 @@ fn pool_page(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Page {
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
         let catalog = assets.clone();
-        let memo: AssetsMemo = use_memo(move || catalog.clone());
+        let memo: AssetsMemo = use_memo(move || Shared(Rc::new(catalog.clone())));
         use_context_provider(|| memo);
         rsx! {
             PoolSubtab { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
@@ -289,7 +290,7 @@ fn late_pool(initial: Assets) -> (Page, Rc<Cell<Option<Signal<Assets>>>>) {
             use_context_provider(|| state.clone());
             let live = use_signal(|| initial.clone());
             handle.set(Some(live));
-            let memo: AssetsMemo = use_memo(move || live.read().clone());
+            let memo: AssetsMemo = use_memo(move || Shared(Rc::new(live.read().clone())));
             use_context_provider(|| memo);
             rsx! {
                 PoolSubtab { displayed: displayed.clone(), aggregates: aggregates.clone(), lang: Lang::En }
@@ -332,7 +333,7 @@ fn pool_in_window_language() -> (Page, Rc<RefCell<Option<AppState>>>) {
             let state = use_hook(AppState::new);
             use_context_provider(|| state.clone());
             let catalog = assets.clone();
-            let memo: AssetsMemo = use_memo(move || catalog.clone());
+            let memo: AssetsMemo = use_memo(move || Shared(Rc::new(catalog.clone())));
             use_context_provider(|| memo);
             *handle.borrow_mut() = Some(state.clone());
             let lang = state.lang();
@@ -496,7 +497,7 @@ fn seeded(seed: Seed, lang: Lang) -> (Page, Rc<Harness>) {
             use_context_provider(|| state.clone());
             let live = use_signal(|| seed.assets.clone());
             harness.live.set(Some(live));
-            let memo: AssetsMemo = use_memo(move || live.read().clone());
+            let memo: AssetsMemo = use_memo(move || Shared(Rc::new(live.read().clone())));
             use_context_provider(|| memo);
             let page = use_hook({
                 let (state, seed_assets) = (state.clone(), Rc::new(seed.assets.clone()));

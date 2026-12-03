@@ -5,6 +5,7 @@
 //! handler and an event source. Everything here is transport-agnostic — the
 //! named pipe that connects the two processes arrives with ticket 23.
 
+use crate::commands::CommandName;
 use crate::events::AppEvent;
 use crate::protocol::codec::{decode, encode, CodecError, MAX_LINE_BYTES};
 use crate::protocol::message::{Message, Role, WindowRect, WindowTarget, PROTOCOL};
@@ -21,8 +22,46 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::{mpsc, oneshot, watch, Mutex as AsyncMutex};
 
-/// How long an invoke waits for its matching `Response` before giving up.
+/// How long a request write may take, and how long an invoke waits for its
+/// matching `Response` unless its command waits for the host
+/// (`reply_budget`).
 pub const INVOKE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long [`ClientSession::invoke`] waits for the answer to `cmd`; `None`
+/// waits as long as the session lives. That is the budget of the commands
+/// whose host handler runs on bounds of its own that outlast
+/// [`INVOKE_TIMEOUT`], where giving up first only turns an answer the host
+/// still delivers into a failure:
+///
+/// - The storage writes. SQLite alone may wait 5 s for its lock. A write
+///   given up on is rolled back by the caller while the host still commits
+///   it, and the host's echo of that write carries the caller's own source
+///   id, so it is ignored: the caller would keep showing the old value while
+///   the database holds the new one.
+/// - The commands that fetch from the network. An image or a catalog
+///   document takes up to three attempts of 10 s with `Retry-After` waits of
+///   up to 10 s between them (`companion-backend/src/fetch.rs`), a catalog
+///   chains several documents, and the jungle route waits up to 12 s for its
+///   one request behind the one in flight. A cold or throttled CDN answers
+///   long after the default budget, and an icon given up on stays a text
+///   fallback although the host has cached it by then.
+///
+/// No such call waits forever: the server answers every request, a handler
+/// that panics included (`dispatch`), and a dead session wakes every waiter.
+fn reply_budget(cmd: &str) -> Option<Duration> {
+    match cmd.parse::<CommandName>() {
+        Ok(
+            CommandName::StorageSet
+            | CommandName::StorageRemove
+            | CommandName::GetImage
+            | CommandName::GetItemDb
+            | CommandName::GetStaticMeta
+            | CommandName::GetDataDragonVersion
+            | CommandName::GetJungleRoute,
+        ) => None,
+        _ => Some(INVOKE_TIMEOUT),
+    }
+}
 
 /// How many events may sit unread before the reader stops draining the
 /// transport and lets its backpressure do the throttling.
@@ -188,6 +227,9 @@ where
                 window_tx,
                 deadlines: deadline_rx,
                 owner_gone,
+                // Cloned here, not subscribed inside the task: an end that
+                // comes before the task first runs must still wake it.
+                closed: closed_rx.clone(),
             },
         ));
         Ok(Self {
@@ -208,14 +250,22 @@ where
 
     /// Runs one command on the host and resolves to its JSON result, or to
     /// the error the host's handler reported ([`SessionError::Command`]).
-    /// Gives up after [`INVOKE_TIMEOUT`] for the write and again for the wait
-    /// (up to two windows in the worst case); a dead session reports why
-    /// instead of waiting.
+    /// The write gives up after [`INVOKE_TIMEOUT`] and ends the session; the
+    /// wait for the answer gives up after the command's reply budget
+    /// (`reply_budget`: [`INVOKE_TIMEOUT`], or as long as the session lives
+    /// for a command the host bounds itself) and leaves the session up. A
+    /// dead session reports why instead of waiting.
+    ///
+    /// A call without a deadline must not be awaited by the task that drains
+    /// the event stream: the reader stops reading once that queue is full,
+    /// and the answer would wait behind events nobody takes.
     pub async fn invoke(&self, cmd: impl Into<String>, args: Value) -> Result<Value, SessionError> {
         // Fast path: the session is already dead; report why.
         if let Some(error) = self.shared.closed_rx.borrow().clone() {
             return Err(error);
         }
+        let cmd = cmd.into();
+        let budget = reply_budget(&cmd);
         let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = oneshot::channel();
         self.shared
@@ -234,12 +284,43 @@ where
             return Err(error);
         }
 
+        self.write_request(id, cmd, args).await?;
+        let answered = match budget {
+            Some(budget) => match tokio::time::timeout(budget, receiver).await {
+                Ok(answered) => answered,
+                Err(_) => {
+                    // A late answer finds no waiter and is dropped; the
+                    // session itself stays up.
+                    self.shared
+                        .pending
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .remove(&id);
+                    return Err(SessionError::Timeout);
+                }
+            },
+            None => receiver.await,
+        };
+        match answered {
+            Ok(outcome) => outcome,
+            // The sender is gone: the session ended; report why.
+            Err(_) => Err(self
+                .shared
+                .closed_rx
+                .borrow()
+                .clone()
+                .unwrap_or(SessionError::Closed)),
+        }
+    }
+
+    /// Writes request `id`. A write that does not drain within
+    /// [`INVOKE_TIMEOUT`] means the peer has stopped reading, and a write
+    /// that failed or was cut off may have left half a line on the wire:
+    /// either way nothing sent after it could be framed, so the whole session
+    /// ends with the reason (see [`finish`]) and the reason is returned.
+    async fn write_request(&self, id: u64, cmd: String, args: Value) -> Result<(), SessionError> {
         let args = RawValue::from_string(args.to_string()).expect("a Value is always valid JSON");
-        let request = encode(&Message::Request {
-            id,
-            cmd: cmd.into(),
-            args,
-        });
+        let request = encode(&Message::Request { id, cmd, args });
         let write = async {
             self.shared
                 .writer
@@ -248,47 +329,17 @@ where
                 .write_all(request.as_bytes())
                 .await
         };
-        match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
-            // A write that does not drain within the timeout means the peer
-            // has stopped reading. A cancelled write may have left a partial
-            // line behind, so the session ends instead of corrupting the
-            // framing further.
-            Err(_) => {
-                finish(
-                    &self.shared.pending,
-                    &self.shared.closed_tx,
-                    Some(SessionError::Timeout),
-                );
-                return Err(SessionError::Timeout);
-            }
-            Ok(Err(error)) => {
-                self.shared
-                    .pending
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&id);
-                return Err(SessionError::Io(Arc::new(error)));
-            }
-            Ok(Ok(())) => {}
-        }
-        match tokio::time::timeout(INVOKE_TIMEOUT, receiver).await {
-            Err(_) => {
-                self.shared
-                    .pending
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&id);
-                Err(SessionError::Timeout)
-            }
-            Ok(Ok(outcome)) => outcome,
-            // The sender is gone: the reader ended the session; report why.
-            Ok(Err(_)) => Err(self
-                .shared
-                .closed_rx
-                .borrow()
-                .clone()
-                .unwrap_or(SessionError::Closed)),
-        }
+        let failure = match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(error)) => SessionError::Io(Arc::new(error)),
+            Err(_) => SessionError::Timeout,
+        };
+        finish(
+            &self.shared.pending,
+            &self.shared.closed_tx,
+            Some(failure.clone()),
+        );
+        Err(failure)
     }
 
     /// Reserves the id of a request whose response the event stream yields
@@ -318,27 +369,9 @@ where
         if self.shared.closed_rx.borrow().is_some() {
             return;
         }
-        let args = RawValue::from_string(args.to_string()).expect("a Value is always valid JSON");
-        let request = encode(&Message::Request {
-            id,
-            cmd: cmd.into(),
-            args,
-        });
-        let write = async {
-            self.shared
-                .writer
-                .lock()
-                .await
-                .write_all(request.as_bytes())
-                .await
-        };
-        let failure = match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
-            Ok(Ok(())) => None,
-            Ok(Err(error)) => Some(SessionError::Io(Arc::new(error))),
-            Err(_) => Some(SessionError::Timeout),
-        };
-        if let Some(failure) = failure {
-            finish(&self.shared.pending, &self.shared.closed_tx, Some(failure));
+        // A failed write has already ended the session, and the stream
+        // reports why; there is no deadline left to arm.
+        if self.write_request(id, cmd.into(), args).await.is_err() {
             return;
         }
         // Anchor after the write succeeds, so a slow write cannot spend the
@@ -395,23 +428,27 @@ where
 }
 
 /// The reader's outbound ends: the event and window streams, the
-/// ordered-response deadlines, and the signal that the session's last handle
-/// is gone. Grouped so the task stays within Clippy's argument limit without
-/// changing which ends move into the task.
+/// ordered-response deadlines, and the signals that the session's last handle
+/// is gone or that another handle ended the session. Grouped so the task
+/// stays within Clippy's argument limit without changing which ends move into
+/// the task.
 struct ReaderOut {
     event_tx: mpsc::Sender<Queued>,
     window_tx: mpsc::Sender<WindowMessage>,
     deadlines: mpsc::UnboundedReceiver<u64>,
     owner_gone: oneshot::Receiver<()>,
+    closed: watch::Receiver<Option<SessionError>>,
 }
 
 /// Reads lines until the transport ends, demultiplexing responses into the
 /// pending map and events into the stream. Ends the session when the peer
 /// says `Bye`, when a line violates the codec, or when nobody listens
-/// anymore; every waiter learns the reason.
+/// anymore; every waiter learns the reason. Ends as well when a request write
+/// ended the session, so nothing keeps arriving on a session that refuses
+/// every request.
 async fn reader_task<S>(
     mut reader: ReadHalf<S>,
-    mut buffer: Vec<u8>,
+    mut buffer: LineBuffer,
     pending: Arc<Mutex<PendingMap>>,
     ordered: Arc<Mutex<OrderedSet>>,
     closed_tx: watch::Sender<Option<SessionError>>,
@@ -420,6 +457,7 @@ async fn reader_task<S>(
         window_tx,
         mut deadlines,
         mut owner_gone,
+        mut closed,
     }: ReaderOut,
 ) where
     S: AsyncRead + Unpin,
@@ -433,6 +471,17 @@ async fn reader_task<S>(
     loop {
         let line = tokio::select! {
             line = next_line(&mut reader, &mut buffer) => line,
+            _ = closed.changed() => {
+                // A request write failed or timed out and ended the session
+                // (`ClientSession::write_request`); half a line of it may sit
+                // on the wire, so the host would wait for its newline forever.
+                // Ending the reader ends both streams with that reason: their
+                // consumer sees the end instead of a session that keeps
+                // delivering events but refuses every command, and the
+                // overlay process that stops on it closes the pipe, which
+                // ends the host's serve loop and lets it start a fresh child.
+                return;
+            }
             _ = &mut owner_gone => {
                 // The last session handle is gone, so nobody can read an
                 // event or answer a request. Ending here drops the read half
@@ -582,20 +631,29 @@ async fn expire_ordered(
 }
 
 /// Marks the session dead and wakes every waiter with the reason. `None`
-/// means a clean end: the peer said `Bye` or the stream ran out.
+/// means a clean end: the peer said `Bye` or the stream ran out. The reader
+/// and the request writers can both end a session, so the first reason
+/// stands; a later one is only a consequence of the end.
 fn finish(
     pending: &Mutex<PendingMap>,
     closed_tx: &watch::Sender<Option<SessionError>>,
     error: Option<SessionError>,
 ) {
     let error = error.unwrap_or(SessionError::Closed);
-    let _ = closed_tx.send(Some(error.clone()));
+    closed_tx.send_if_modified(|closed| {
+        if closed.is_some() {
+            return false;
+        }
+        *closed = Some(error.clone());
+        true
+    });
+    let reason = closed_tx.borrow().clone().unwrap_or(error);
     for (_, sender) in pending
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .drain()
     {
-        let _ = sender.send(Err(error.clone()));
+        let _ = sender.send(Err(reason.clone()));
     }
 }
 
@@ -759,7 +817,7 @@ impl Stream for WindowStream {
 /// The host-process side of a session.
 pub struct ServerSession<S> {
     stream: S,
-    buffer: Vec<u8>,
+    buffer: LineBuffer,
 }
 
 impl<S> std::fmt::Debug for ServerSession<S> {
@@ -916,7 +974,15 @@ async fn dispatch<H, Fut>(
     let task_handler = Arc::clone(handler);
     let task_tx = response_tx.clone();
     tokio::spawn(async move {
-        let outcome = task_handler(cmd, args).await;
+        // The handler runs as a task of its own so that one that panics
+        // still gets its request an answer: the client waits for some
+        // commands as long as the session lives (`reply_budget`), and a
+        // request nobody answers would hold its caller until the session
+        // ends.
+        let outcome = match tokio::spawn(async move { task_handler(cmd, args).await }).await {
+            Ok(outcome) => outcome,
+            Err(error) => Err(format!("the command handler did not finish: {error}")),
+        };
         let (ok, err) = match outcome {
             Ok(value) => (Some(value), None),
             Err(message) => (None, Some(message)),
@@ -999,7 +1065,7 @@ where
 /// that arrived pipelined behind the peer's `Hello` so the session reader
 /// can pick them up. A foreign protocol version gets a `Bye` and yields
 /// [`SessionError::Version`].
-async fn handshake<S>(stream: &mut S, role: Role) -> Result<Vec<u8>, SessionError>
+async fn handshake<S>(stream: &mut S, role: Role) -> Result<LineBuffer, SessionError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -1013,7 +1079,7 @@ where
         .write_all(encode(&hello).as_bytes())
         .await
         .map_err(|error| SessionError::Io(Arc::new(error)))?;
-    let mut buffer = Vec::with_capacity(READ_CHUNK);
+    let mut buffer = LineBuffer::default();
     let Some(line) = next_line(stream, &mut buffer).await? else {
         return Err(SessionError::ClosedDuringHandshake);
     };
@@ -1041,22 +1107,55 @@ where
     }
 }
 
+/// The bytes read from the transport that no line has taken yet, and how far
+/// they have been searched for the framing newline. Remembering the searched
+/// part keeps a long line linear: each read searches only the bytes it added,
+/// where searching from the start again would cost a 4 MiB line about a
+/// billion comparisons on the reader, with every other message waiting behind
+/// it.
+#[derive(Default)]
+struct LineBuffer {
+    bytes: Vec<u8>,
+    /// `bytes[..searched]` holds no newline.
+    searched: usize,
+}
+
+impl LineBuffer {
+    /// The next complete line without its newline, if the buffer holds one.
+    fn take_line(&mut self) -> Option<Vec<u8>> {
+        let Some(offset) = self.bytes[self.searched..]
+            .iter()
+            .position(|&byte| byte == b'\n')
+        else {
+            self.searched = self.bytes.len();
+            return None;
+        };
+        let end = self.searched + offset;
+        let mut line: Vec<u8> = self.bytes.drain(..=end).collect();
+        line.pop(); // drop the framing newline
+                    // What followed the newline starts the next line, unsearched.
+        self.searched = 0;
+        Some(line)
+    }
+}
+
 /// Reads the next newline-terminated line from the transport. Cancellation
 /// safe by construction: partial bytes stay in `buffer`, so a cancelled call
 /// resumes where it stopped. `Ok(None)` is a clean end of stream. The reader
 /// caps its buffer at [`MAX_LINE_BYTES`] — a longer line never reaches the
 /// codec and ends with [`CodecError::TooLong`] instead of growing unbounded.
-async fn next_line<R>(reader: &mut R, buffer: &mut Vec<u8>) -> Result<Option<Vec<u8>>, SessionError>
+async fn next_line<R>(
+    reader: &mut R,
+    buffer: &mut LineBuffer,
+) -> Result<Option<Vec<u8>>, SessionError>
 where
     R: AsyncRead + Unpin,
 {
     loop {
-        if let Some(end) = buffer.iter().position(|&byte| byte == b'\n') {
-            let mut line: Vec<u8> = buffer.drain(..=end).collect();
-            line.pop(); // drop the framing newline
+        if let Some(line) = buffer.take_line() {
             return Ok(Some(line));
         }
-        if buffer.len() > MAX_LINE_BYTES {
+        if buffer.bytes.len() > MAX_LINE_BYTES {
             return Err(SessionError::Codec(CodecError::TooLong));
         }
         let mut chunk = [0u8; READ_CHUNK];
@@ -1065,14 +1164,14 @@ where
             .await
             .map_err(|error| SessionError::Io(Arc::new(error)))?;
         if read == 0 {
-            if buffer.is_empty() {
+            if buffer.bytes.is_empty() {
                 return Ok(None);
             }
             return Err(SessionError::Unexpected(
                 "the stream ended in the middle of a line".to_owned(),
             ));
         }
-        buffer.extend_from_slice(&chunk[..read]);
+        buffer.bytes.extend_from_slice(&chunk[..read]);
     }
 }
 

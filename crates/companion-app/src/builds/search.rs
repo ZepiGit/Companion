@@ -36,38 +36,73 @@ fn add_item(ctx: &BuildsCtx, id: i64) {
     }
 }
 
+/// The popularity quick pick of the card: what the recommendation offers
+/// for the active build.
+#[derive(Clone, PartialEq)]
+struct Popular {
+    items: Vec<PopularItem>,
+    label_key: &'static str,
+    empty_key: &'static str,
+    hidden: bool,
+}
+
+impl Popular {
+    /// The tiles from the build, the shop rules and the cached
+    /// recommendation, which is borrowed, never copied.
+    fn of(ctx: &BuildsCtx) -> Self {
+        let db = ctx.db.read();
+        let list = ctx.list();
+        let build = list.active_build();
+        let quick = ctx.quick.read();
+        let rec = quick.rec();
+        let items = match (db.as_ref(), rec) {
+            (Some(db), Some(rec)) => popular_items(
+                &db.0,
+                &ctx.item_context(),
+                &popularity_rows(rec),
+                build
+                    .map(|build| build.items.as_slice())
+                    .unwrap_or_default(),
+            ),
+            _ => Vec::new(),
+        };
+        let has_rows = rec.is_some_and(|rec| {
+            rec["itemPopularity"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty())
+        });
+        Self {
+            items,
+            label_key: quick_pick_label_key(
+                rec.and_then(|rec| rec["itemPopularity"][0]["metric"].as_str()),
+            ),
+            empty_key: quick_pick_empty_key(quick.status(), has_rows),
+            hidden: db.is_none() || build.is_none(),
+        }
+    }
+}
+
 /// The card with the search field, the quick pick and the results grid.
 #[component]
 pub fn ItemSearch() -> Element {
     let ctx = use_context::<BuildsCtx>();
     let lang = ctx.lang();
     let mut query = use_signal(String::new);
+    // The quick pick does not depend on the search text: a keystroke reuses
+    // it instead of reading the recommendation again.
+    let popular = use_memo({
+        let ctx = ctx.clone();
+        move || Popular::of(&ctx)
+    });
 
     let db = ctx.db.read().clone();
     let item_ctx = ctx.item_context();
-    let list = ctx.list();
-    let build_ids = list
-        .active_build()
-        .map(|build| build.items.clone())
-        .unwrap_or_default();
-    let quick = ctx.quick.read().clone();
-    let rows = quick.rec().map(popularity_rows).unwrap_or_default();
-    let popular: Vec<PopularItem> = db
-        .as_ref()
-        .map(|db| popular_items(&db.0, &item_ctx, &rows, &build_ids))
-        .unwrap_or_default();
-    let first_metric = quick
-        .rec()
-        .and_then(|rec| rec["itemPopularity"][0]["metric"].as_str())
-        .map(str::to_owned);
-    let has_rows = quick.rec().is_some_and(|rec| {
-        rec["itemPopularity"]
-            .as_array()
-            .is_some_and(|rows| !rows.is_empty())
-    });
-    let label_key = quick_pick_label_key(first_metric.as_deref());
-    let empty_key = quick_pick_empty_key(quick.status(), has_rows);
-    let panel_hidden = db.is_none() || list.active_build().is_none();
+    let Popular {
+        items: popular,
+        label_key,
+        empty_key,
+        hidden: panel_hidden,
+    } = popular.read().clone();
 
     // The results leave out what the quick pick already shows.
     let highlighted: Vec<i64> = popular.iter().map(|item| item.id).collect();

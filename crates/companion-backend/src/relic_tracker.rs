@@ -18,7 +18,7 @@ pub const EVENT: EventName = EventName::RelicTimers;
 pub type Publish = fn(&Handle, &RelicTimersSnapshot);
 const CONFIG_KEY: &str = "relicTracker_v1";
 const CALIBRATION_KEY: &str = "minimapCalibration_v1";
-const LIVE_TTL_MS: u64 = 1200;
+const LIVE_TTL_MS: u64 = crate::live_client::TRACKER_LIVE_TTL.as_millis() as u64;
 const FRAME_TTL_MS: u64 = 1200;
 const CLOCK_TTL_MS: u64 = 15000;
 const POLL_INTERVAL_MS: u64 = 200;
@@ -108,9 +108,14 @@ fn apply_observation(
     observation: Observation,
     time: f64,
 ) {
+    // An unreadable frame says nothing about the relic. Mostly it is a champion
+    // icon on the minimap, about as wide as the relic with its reference ring, so
+    // whoever picks a relic up covers it at that moment. It breaks a run of
+    // confirming frames, but the confirmed state and a running countdown stay:
+    // clearing them would let every icon crossing the spot cancel a countdown,
+    // and a pickup under the icon could never start one.
     if observation == Observation::Unknown {
         *evidence = Evidence::default();
-        *timer = RelicTimer::unknown(timer.id);
         return;
     }
     if evidence.candidate != Some(observation) {
@@ -1074,16 +1079,49 @@ mod tests {
     #[test]
     fn relic_unknown_no_initial_spawn() {
         let mut i = bound(Instant::now());
+        series(&mut i, Observation::Unknown, &[101.0]);
         series(&mut i, Observation::Absent, &[105.0, 150.0, 500.0]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Absent);
         assert!(i.snapshot.relics[0].next_spawn_game_time.is_none());
-        series(&mut i, Observation::Present, &[510.0, 510.0, 510.0]);
-        series(&mut i, Observation::Unknown, &[511.0]);
-        series(&mut i, Observation::Absent, &[512.0, 512.0, 512.0]);
+        // An unreadable frame breaks a run: two readings, one Unknown and one
+        // more reading confirm nothing; three in a row after it do.
+        series(&mut i, Observation::Present, &[505.0, 505.2]);
+        series(&mut i, Observation::Unknown, &[505.4]);
+        series(&mut i, Observation::Present, &[505.6]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Absent);
+        series(&mut i, Observation::Present, &[505.8, 506.0]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
+        series(&mut i, Observation::Absent, &[510.0, 510.2]);
+        series(&mut i, Observation::Unknown, &[510.4]);
+        series(&mut i, Observation::Absent, &[510.6]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
         assert!(i.snapshot.relics[0].next_spawn_game_time.is_none());
-        pickup(&mut i);
-        series(&mut i, Observation::Unknown, &[111.0]);
-        assert_unknown(&i);
-        series(&mut i, Observation::Absent, &[112.0, 112.0, 112.0]);
+    }
+    #[test]
+    fn relic_occlusion_keeps_confirmed_state_and_countdown() {
+        let mut i = bound(Instant::now());
+        series(&mut i, Observation::Present, &[100.0, 100.2, 100.4]);
+        // A champion icon covers the relic, picks it up and moves on: the relic
+        // stays present while covered, and the countdown starts with the first
+        // readable frame without it.
+        series(&mut i, Observation::Unknown, &[104.0, 104.2, 104.4, 104.6]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
+        assert!(i.snapshot.relics[0].pickup_game_time.is_none());
+        series(&mut i, Observation::Absent, &[105.0, 105.2, 105.4]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Absent);
+        assert_eq!(i.snapshot.relics[0].pickup_game_time, Some(105.0));
+        assert_eq!(i.snapshot.relics[0].next_spawn_game_time, Some(197.5));
+        assert_eq!(i.snapshot.relics[0].assumption, Some("wiki-beam-2.5s"));
+        // Icons crossing the empty spot neither cancel nor restart the countdown.
+        let running = i.snapshot.relics[0].clone();
+        series(&mut i, Observation::Unknown, &[150.0]);
+        assert_eq!(i.snapshot.relics[0], running);
+        series(&mut i, Observation::Absent, &[151.0, 151.2, 151.4]);
+        assert_eq!(i.snapshot.relics[0], running);
+        // Only a confirmed reappearance ends it.
+        series(&mut i, Observation::Unknown, &[190.0]);
+        series(&mut i, Observation::Present, &[197.6, 197.8, 198.0]);
+        assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
         assert!(i.snapshot.relics[0].next_spawn_game_time.is_none());
     }
     #[test]
@@ -1309,9 +1347,12 @@ mod tests {
         let now = Instant::now();
         let mut i = bound(now);
         let live = i.live.clone().unwrap();
-        assert_eq!(stale_reason(&live, now + Duration::from_millis(1200)), None);
         assert_eq!(
-            stale_reason(&live, now + Duration::from_millis(1201)),
+            stale_reason(&live, now + Duration::from_millis(LIVE_TTL_MS)),
+            None
+        );
+        assert_eq!(
+            stale_reason(&live, now + Duration::from_millis(LIVE_TTL_MS + 1)),
             Some("stale_live")
         );
         assert!(!frame_stale(now, now + Duration::from_millis(1200)));
@@ -1339,6 +1380,31 @@ mod tests {
         );
         assert_eq!(i.snapshot.reason.as_deref(), Some("clock_stalled"));
         assert_unknown(&i);
+    }
+    #[test]
+    fn relic_slow_live_reply_keeps_running_countdown() {
+        let now = Instant::now();
+        let mut i = bound(now);
+        pickup(&mut i);
+        let running = i.snapshot.relics.clone();
+        let ticket = i.generation;
+        let c = context();
+        // The live poll counts its period from one request start to the next, so
+        // a reply that takes a whole period longer than the one before lands two
+        // seconds after it.
+        let late = now + Duration::from_millis(2000);
+        assert!(i
+            .admit(
+                ticket,
+                admission(&raw(112.0), &c, master()).unwrap(),
+                relic_vision::resolve_geometry(&c, None).unwrap(),
+                late,
+                late
+            )
+            .is_none());
+        assert_eq!(i.generation, ticket);
+        assert_eq!(i.snapshot.relics, running);
+        assert_eq!(i.snapshot.relics[0].next_spawn_game_time, Some(202.5));
     }
     #[test]
     fn relic_frame_delayed_commit_accepts_ttl_boundary() {
@@ -1793,7 +1859,7 @@ mod tests {
                 [Observation::Absent; 4],
                 true,
                 now,
-                now + Duration::from_millis(1201),
+                now + Duration::from_millis(LIVE_TTL_MS + 1),
                 Some(3),
                 master(),
             )
@@ -1870,12 +1936,17 @@ mod tests {
             let observation = d.observe(&invalid, 280, 280)[0];
             assert_eq!(observation, Observation::Unknown);
             series(&mut i, observation, &[110.0]);
-            assert_unknown(&i);
+            // The unreadable frame is no pickup: the relic stays confirmed.
+            assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
+            assert!(i.snapshot.relics[0].pickup_game_time.is_none());
             for _ in 0..3 {
                 let observation = d.observe(&empty, 280, 280)[0];
+                assert_eq!(observation, Observation::Absent);
                 series(&mut i, observation, &[111.0]);
             }
-            assert!(i.snapshot.relics[0].next_spawn_game_time.is_none());
+            // The countdown starts at the first readable frame without the relic.
+            assert_eq!(i.snapshot.relics[0].pickup_game_time, Some(111.0));
+            assert_eq!(i.snapshot.relics[0].next_spawn_game_time, Some(203.5));
         }
     }
     #[test]

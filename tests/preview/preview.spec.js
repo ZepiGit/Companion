@@ -5,7 +5,7 @@ async function expectStableScreenshot(page, name) {
     *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
     img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
     /* Begleiter (pet.js): Position, Tageszeit und Sternfeld sind nicht deterministisch. */
-    #pet-sky, #pet-layer { display: none !important; }
+    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
     .trk { opacity: 1 !important; animation: none !important; }
   ` });
   await page.waitForTimeout(300);
@@ -695,13 +695,18 @@ test("every control-panel scenario boots its requested stable state", async ({ p
 
 test("preview runtime emits events, coalesces replays, and rejects unknown commands", async ({ page, runtimeFailures }) => {
   await page.goto("/?preview=dashboard");
-  await page.waitForTimeout(350);
+  // The app's own subscriptions start a replay of their own. The probe has to
+  // begin on a quiet runtime, or its listeners join that replay halfway and
+  // count one event or none.
+  await page.evaluate(() => window.previewRuntime.replaySettled());
   const counts = await page.evaluate(async () => {
     let firstStatusEvents = 0;
     let secondStatusEvents = 0;
     const firstUnlisten = await window.__TAURI__.event.listen("status", () => { firstStatusEvents += 1; });
     const secondUnlisten = await window.__TAURI__.event.listen("status", () => { secondStatusEvents += 1; });
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    // The second listener joins the replay the first one started; both see
+    // its two emissions, however late a busy page runs the replay's timers.
+    await window.previewRuntime.replaySettled();
     firstUnlisten();
     secondUnlisten();
 

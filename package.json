@@ -6,7 +6,7 @@
     "next:build": "node scripts/next-build.mjs",
     "next:serve": "vite --config vite.next.config.mjs",
     "test:next": "node scripts/next-test.mjs",
-    "test:standalone": "playwright test --project=standalone --workers=1",
+    "test:standalone": "playwright test --config playwright.standalone.config.js",
     "test": "node --test tests/preview/runtime-contract.spec.js tests/preview/boundaries.spec.js tests/preview/live-suite-fixture.spec.js tests/preview/next-parity.spec.js",
     "design": "node .design-sync/build.mjs",
     "live:build": "node scripts/live-build.mjs",

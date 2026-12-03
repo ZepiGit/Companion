@@ -12,7 +12,7 @@ use companion_core::items::{ItemDb, Purpose, DEFAULT_SEARCH_LIMIT};
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::{item_context_of, item_db_of, item_version};
+use super::{item_context_of, item_version};
 use crate::champs::detail::asset_version_of;
 use crate::data::static_data::{item_reply_of, CatalogState, StaticDataState};
 use companion_core::shell::Mode;
@@ -109,7 +109,7 @@ fn a_historic_row_that_sorts_first_does_not_pin_the_rules_to_its_patch() {
         OLD,
         "the historic row stays"
     );
-    let db = item_db_of(&loaded).expect("the table");
+    let db = loaded.item_db().expect("the table");
     assert_eq!(db.items().keys().next(), Some(&HISTORIC), "it sorts first");
 
     let version = item_version(Some(&db));

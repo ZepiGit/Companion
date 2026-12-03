@@ -80,7 +80,7 @@ pub(crate) use normalize::{skill_letter, strip_restricted_outcomes};
 pub use probuilds::fetch_probuilds;
 pub use resolver::fetch_recommendations;
 pub use synergies::fetch_synergies;
-pub(crate) use synergies::synergies_cached;
+pub(crate) use synergies::matchups_cached;
 pub use tier_list::fetch_tier_list;
 pub use transport::http;
 pub(crate) use transport::provider_request;

@@ -250,7 +250,7 @@ pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) 
         .collect();
 
     let runes = if context.runes_applicable {
-        runes_preview(row.runes.as_ref(), env.assets)
+        runes_preview(row.runes.as_ref(), env.assets, t)
     } else {
         None
     };

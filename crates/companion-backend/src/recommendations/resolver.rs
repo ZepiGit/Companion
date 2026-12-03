@@ -235,7 +235,7 @@ pub(super) fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex
     lock
 }
 
-fn recommendation_cache_key(source: Option<&str>, requested: &Value) -> String {
+pub(super) fn recommendation_cache_key(source: Option<&str>, requested: &Value) -> String {
     // JSON string serialization keeps null, named variants and names containing
     // delimiters distinct. Source identity is never inferred from this request key.
     format!(
@@ -304,7 +304,7 @@ async fn build_candidate(
         Err(_) => Err(anyhow::anyhow!("timeout: source deadline")),
     }
     .and_then(|mut value| {
-        value["context"] = source_context(&value, source, position, tier, region, false);
+        value["context"] = source_context(&value, source, position, tier, region);
         anyhow::ensure!(
             candidate_compatible(&value, requested, false),
             "context-mismatch: champion, mode or role"
@@ -804,7 +804,7 @@ mod tests {
         ))
         .unwrap();
         let mut source = opgg_normalize(&raw, "ARENA");
-        source["context"] = source_context(&source, "opgg", "ARENA", "all", "GLOBAL", false);
+        source["context"] = source_context(&source, "opgg", "ARENA", "all", "GLOBAL");
         source["fetchedAt"] = json!(now_secs());
         let mut requested = json!({"championId":131,"queue":"ARENA","mode":"ARENA","position":"ARENA","tier":"all","region":"GLOBAL","modeVariant":"variant-a"});
         assert!(
@@ -849,7 +849,7 @@ mod tests {
             let requested = json!({"championId":131,"queue":"ARENA","mode":"ARENA","position":"ARENA","tier":"all","region":"GLOBAL","modeVariant":variant});
             let mut value = base.clone();
             value["metadata"] = json!({"modeVariant":variant});
-            value["context"] = source_context(&value, "opgg", "ARENA", "all", "GLOBAL", false);
+            value["context"] = source_context(&value, "opgg", "ARENA", "all", "GLOBAL");
             value["fetchedAt"] = json!(now_secs());
             cache_put(
                 &cache,
@@ -870,7 +870,7 @@ mod tests {
         let requested = &requests[1];
         let key = recommendation_cache_key(Some("opgg"), requested);
         let mut unproven = base;
-        unproven["context"] = source_context(&unproven, "opgg", "ARENA", "all", "GLOBAL", false);
+        unproven["context"] = source_context(&unproven, "opgg", "ARENA", "all", "GLOBAL");
         unproven["fetchedAt"] = json!(now_secs());
         cache_put(&cache, key.clone(), unproven);
         cache_put(

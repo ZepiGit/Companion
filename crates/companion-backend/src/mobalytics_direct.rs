@@ -73,24 +73,33 @@ const REGIONS: &[&str] = &[
     "EUW", "NA", "KR", "EUNE", "BR", "JP", "LAN", "LAS", "OCE", "TR", "RU", "SG", "VN",
 ];
 
+/// A rank filter: the `LolChampionRankFilter` value a query sends and the app
+/// rank whose population that bucket covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Rank {
+    filter: &'static str,
+    app: &'static str,
+}
+
 /// Canonical app rank (gold..challenger; "+" buckets mean that rank and higher,
 /// default emerald) → `LolChampionRankFilter`. Mobalytics has exact and "Plus"
 /// buckets but no GoldPlus (422). "gold" (really gold+) falls back to the only
-/// superset bucket, "All". Grandmaster+ maps to the exact "GrandMaster" (terminal
-/// bucket). The value actually used is passed through as `tier_actual` in the
-/// metadata. Nothing is silently relabeled as requested.
-fn moba_rank(tier: &str) -> &'static str {
-    match tier.trim().to_ascii_lowercase().as_str() {
-        "all" => "All",
-        "gold" => "All",
-        "platinum" => "PlatinumPlus",
-        "emerald" => "EmeraldPlus",
-        "diamond" => "DiamondPlus",
-        "master" => "MasterPlus",
-        "grandmaster" => "GrandMaster",
-        "challenger" => "Challenger",
-        _ => "EmeraldPlus",
-    }
+/// superset bucket, "All", and is reported as "all". Grandmaster+ maps to the
+/// exact "GrandMaster" (terminal bucket). The metadata names the bucket actually
+/// queried in the app's own rank names, so the resolver compares it with the
+/// requested rank like every other source's. Nothing is silently relabeled as
+/// requested.
+fn moba_rank(tier: &str) -> Rank {
+    let (filter, app) = match tier.trim().to_ascii_lowercase().as_str() {
+        "all" | "gold" => ("All", "all"),
+        "platinum" => ("PlatinumPlus", "platinum"),
+        "diamond" => ("DiamondPlus", "diamond"),
+        "master" => ("MasterPlus", "master"),
+        "grandmaster" => ("GrandMaster", "grandmaster"),
+        "challenger" => ("Challenger", "challenger"),
+        _ => ("EmeraldPlus", "emerald"),
+    };
+    Rank { filter, app }
 }
 
 /// Canonical app region → widget `Region` enum. GLOBAL (and anything unknown) is
@@ -215,9 +224,17 @@ fn gql_data(v: &Value) -> anyhow::Result<&Value> {
 /// decisions: the rank actually queried (not the requested one), the region
 /// actually filtered, the mode, and the real population size. None of it is
 /// mirrored from the request when the adapter actually queried something else.
-fn context_metadata(queue: &str, tier_actual: &str, region_actual: &str, population: u64) -> Value {
+/// `rank` is `None` where the query has no rank filter (ARAM, ARENA): that is
+/// the whole population. The widget enum stays visible as `providerTier`.
+fn context_metadata(
+    queue: &str,
+    rank: Option<Rank>,
+    region_actual: &str,
+    population: u64,
+) -> Value {
     json!({
-        "tier_actual": tier_actual,
+        "tier_actual": rank.map_or("all", |rank| rank.app),
+        "providerTier": rank.map(|rank| rank.filter),
         "region_actual": region_actual,
         "queue_actual": queue,
         "population": population,
@@ -245,12 +262,13 @@ fn rune_pages(perks: &Value) -> Vec<Value> {
 
 /// Normalizes a build response into the shared rec schema. `position` is the
 /// already resolved canonical role (SR), or the mode (ARAM/ARENA). AUTO is
-/// resolved beforehand from the tier populations. Pure and testable.
-pub(crate) fn normalize_build(
+/// resolved beforehand from the tier populations. `rank` is the filter the query
+/// sent, `None` for the modes without one. Pure and testable.
+fn normalize_build(
     data: &Value,
     position: &str,
     queue: &str,
-    tier_actual: &str,
+    rank: Option<Rank>,
     region_actual: &str,
 ) -> anyhow::Result<Value> {
     let build = &data["build"];
@@ -360,7 +378,7 @@ pub(crate) fn normalize_build(
         "boots": boots.into_iter().map(|id| set(vec![id])).collect::<Vec<_>>(),
         "core": if core.is_empty() { Vec::new() } else { vec![set(core)] },
         "late": late,
-        "metadata": context_metadata(queue, tier_actual, region_actual, match_count.max(0) as u64),
+        "metadata": context_metadata(queue, rank, region_actual, match_count.max(0) as u64),
     });
 
     // ARENA: augments are real extra data (id/wins/pickRate/matches). They are
@@ -424,10 +442,10 @@ fn sr_tier_entry(champion_id: i64, role: &str, role_data: &Value) -> Option<Valu
 /// most played role (largest population), so no champion appears five times. The
 /// semantics match the dpm normalizer. Rank = position by (tier letter, win rate).
 /// Pure and testable.
-pub(crate) fn normalize_sr_tier(
+fn normalize_sr_tier(
     data: &Value,
     role: Option<&str>,
-    tier_actual: &str,
+    rank: Rank,
     region_actual: &str,
     champions: &HashMap<i64, ChampInfo>,
 ) -> anyhow::Result<Value> {
@@ -496,7 +514,7 @@ pub(crate) fn normalize_sr_tier(
         "patch": "",
         "updated": "",
         "champions": entries,
-        "metadata": context_metadata("SR", tier_actual, region_actual, population),
+        "metadata": context_metadata("SR", Some(rank), region_actual, population),
     }))
 }
 
@@ -551,7 +569,7 @@ pub(crate) fn normalize_arena_tier(
         "patch": "",
         "updated": "",
         "champions": entries,
-        "metadata": context_metadata("ARENA", "all", region_actual, population),
+        "metadata": context_metadata("ARENA", None, region_actual, population),
     }))
 }
 
@@ -662,16 +680,16 @@ pub(crate) async fn build(
     };
     let region_filter = moba_region(region);
 
-    let (role, game_mode, queue, rank, tier_actual) = match pos.as_str() {
-        "ARAM" => (None, "ARAM", "ARAM", None, "all"),
-        "ARENA" | "CHERRY" => (None, "ARENA", "ARENA", None, "all"),
+    let (role, game_mode, queue, rank) = match pos.as_str() {
+        "ARAM" => (None, "ARAM", "ARAM", None),
+        "ARENA" | "CHERRY" => (None, "ARENA", "ARENA", None),
         "MAYHEM" => bail!("unsupported: Mobalytics MAYHEM"),
         "AUTO" => {
             // Resolve the primary role from the tier population of the same rank
             // filter. This costs one extra request. After that, lookups are exact per
             // role, as in the dpm AUTO path.
             let rank = moba_rank(tier);
-            let list = post_gql(&sr_tier_query(rank, region_filter))
+            let list = post_gql(&sr_tier_query(rank.filter, region_filter))
                 .await
                 .with_context(|| {
                     format!("Mobalytics AUTO-Auflösung für Champion {champion_id} ({slug})")
@@ -688,7 +706,7 @@ pub(crate) async fn build(
                     anyhow!("Mobalytics: keine Rollen-Population für Champion {champion_id}")
                 })?
                 .to_string();
-            (Some(role), "SUMMONER_RIFT", "SR", Some(rank), rank)
+            (Some(role), "SUMMONER_RIFT", "SR", Some(rank))
         }
         role => {
             let Some(mapped) = moba_role(role) else {
@@ -699,7 +717,6 @@ pub(crate) async fn build(
                 "SUMMONER_RIFT",
                 "SR",
                 Some(moba_rank(tier)),
-                moba_rank(tier),
             )
         }
     };
@@ -707,7 +724,7 @@ pub(crate) async fn build(
     let query = build_query(
         &slug,
         role.as_deref(),
-        rank,
+        rank.map(|rank| rank.filter),
         if queue == "SR" { region_filter } else { None },
         game_mode,
     );
@@ -731,7 +748,7 @@ pub(crate) async fn build(
             queue
         },
         queue,
-        tier_actual,
+        rank,
         if queue == "SR" {
             &region_actual
         } else {
@@ -761,7 +778,7 @@ pub(crate) async fn tier_list(
     match queue.as_str() {
         "SR" => {
             let rank = moba_rank(tier);
-            let query = sr_tier_query(rank, moba_region(region));
+            let query = sr_tier_query(rank.filter, moba_region(region));
             let response = post_gql(&query).await.context("Mobalytics Tier-Liste")?;
             let data = gql_data(&response)?;
             normalize_sr_tier(&data["lol"], role, rank, &region_actual, champions)
@@ -796,7 +813,7 @@ mod tests {
             &fixture["data"]["lol"]["champion"],
             "MID",
             "SR",
-            "EmeraldPlus",
+            Some(moba_rank("emerald")),
             "GLOBAL",
         )
         .unwrap();
@@ -821,8 +838,14 @@ mod tests {
             {"role":"MID","champion":{"stats":{"tier":"S"}},"currentStats":{"winRate":51.0,"pickRate":0.5,"banRate":0.2,"totalMatchCount":2000}},
             {"role":"SUPPORT","champion":{"stats":{"tier":"D"}},"currentStats":{"winRate":40.0,"pickRate":0.01,"banRate":0.2,"totalMatchCount":40}}
         ]}]}});
-        let out = normalize_sr_tier(&data, Some("MID"), "EmeraldPlus", "GLOBAL", &HashMap::new())
-            .unwrap();
+        let out = normalize_sr_tier(
+            &data,
+            Some("MID"),
+            moba_rank("emerald"),
+            "GLOBAL",
+            &HashMap::new(),
+        )
+        .unwrap();
         assert_eq!(out["champions"].as_array().unwrap().len(), 1);
         assert_eq!(out["champions"][0]["championId"], 103);
         assert_eq!(out["champions"][0]["pickRate"], 0.005);
@@ -839,7 +862,7 @@ mod tests {
             &raw["data"]["lol"]["champion"],
             "ARENA",
             "ARENA",
-            "all",
+            None,
             "GLOBAL",
         )
         .unwrap();
@@ -851,16 +874,75 @@ mod tests {
     #[test]
     fn bad_or_empty_results_cannot_become_recommendations() {
         assert!(gql_data(&json!({"errors":[{"message":"BAD_REQUEST"}],"data":null})).is_err());
-        assert!(normalize_build(&json!({"build":null}), "MID", "SR", "All", "GLOBAL").is_err());
+        let all = moba_rank("all");
+        assert!(normalize_build(&json!({"build":null}), "MID", "SR", Some(all), "GLOBAL").is_err());
         assert!(normalize_sr_tier(
             &json!({"championsList":{"champions":[]}}),
             None,
-            "All",
+            all,
             "GLOBAL",
             &HashMap::new()
         )
         .is_err());
         assert!(gql_slug("ahri\") }").is_err());
+    }
+
+    /// The resolver compares `tier_actual` with the requested app rank (exact-tier
+    /// score, the degraded-result check, donor pairing, the rank label), so it must
+    /// be one of the app's rank names, never the widget enum. Only gold differs from
+    /// the request: there is no GoldPlus bucket and "All" is what gets queried.
+    #[test]
+    fn metadata_names_the_queried_rank_in_the_apps_own_rank_names() {
+        let app_ranks: Vec<&str> = companion_core::champs_model::RANK_OPTIONS
+            .iter()
+            .map(|option| option.value)
+            .collect();
+        for requested in &app_ranks {
+            let actual = moba_rank(requested).app;
+            let expected = if *requested == "gold" {
+                "all"
+            } else {
+                requested
+            };
+            assert_eq!(actual, expected, "requested {requested}");
+        }
+        assert_eq!(moba_rank("unknown"), moba_rank("emerald"));
+
+        let fixture: Value =
+            serde_json::from_str(include_str!("fixtures/mobalytics_gql_build.json")).unwrap();
+        let build = normalize_build(
+            &fixture["data"]["lol"]["champion"],
+            "MID",
+            "SR",
+            Some(moba_rank("emerald")),
+            "EUW",
+        )
+        .unwrap();
+        assert_eq!(build["metadata"]["tier_actual"], "emerald");
+        assert_eq!(build["metadata"]["providerTier"], "EmeraldPlus");
+
+        let data = json!({"championsList":{"champions":[{"id":103,"roleData":[
+            {"role":"MID","champion":{"stats":{"tier":"S"}},"currentStats":{"winRate":51.0,"pickRate":0.5,"banRate":0.2,"totalMatchCount":2000}}
+        ]}]}});
+        let tiers =
+            normalize_sr_tier(&data, None, moba_rank("gold"), "EUW", &HashMap::new()).unwrap();
+        assert_eq!(tiers["metadata"]["tier_actual"], "all");
+        assert_eq!(tiers["metadata"]["providerTier"], "All");
+
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-mobalytics-diana-arena-live.json"
+        ))
+        .unwrap();
+        let arena = normalize_build(
+            &raw["data"]["lol"]["champion"],
+            "ARENA",
+            "ARENA",
+            None,
+            "GLOBAL",
+        )
+        .unwrap();
+        assert_eq!(arena["metadata"]["tier_actual"], "all");
+        assert!(arena["metadata"]["providerTier"].is_null());
     }
 
     #[tokio::test]

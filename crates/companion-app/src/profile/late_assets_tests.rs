@@ -25,6 +25,7 @@ use super::history::state::PanelLoad;
 use super::identity::Hero;
 use super::teammates::TeammatesCard;
 use super::AssetsMemo;
+use crate::builds::Shared;
 use crate::data::static_data::CatalogState;
 use crate::dom_tests::Page;
 use crate::remount::Remount;
@@ -55,7 +56,7 @@ fn page_over(
             let catalog = use_signal(|| initial.clone());
             handle.catalog.set(Some(catalog));
             *handle.state.borrow_mut() = Some(state.clone());
-            let memo: AssetsMemo = use_memo(move || catalog.read().clone());
+            let memo: AssetsMemo = use_memo(move || Shared(Rc::new(catalog.read().clone())));
             use_context_provider(|| memo);
             use_hook(|| seed(&state));
             child()

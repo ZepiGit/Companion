@@ -622,6 +622,40 @@ fn spark_shapes_carry_the_view_box_geometry() {
 }
 
 #[test]
+fn the_lp_delta_needs_both_ends_in_one_division() {
+    // A promotion from Gold IV 90 LP to Gold III 10 LP is a gain; the raw
+    // numbers would read as -80.
+    let promoted: Vec<LpPoint> = parse(&json!([
+        { "tier": "GOLD", "division": "IV", "lp": 90 },
+        { "tier": "GOLD", "division": "III", "lp": 10 },
+    ]));
+    let spark = lp_sparkline(&promoted).expect("two points draw a line");
+    assert_eq!(spark.delta, None);
+    assert_eq!(spark.delta_chip(), None);
+    // A detour through another division that ends where it started compares.
+    let back: Vec<LpPoint> = parse(&json!([
+        { "tier": "GOLD", "division": "IV", "lp": 90 },
+        { "tier": "GOLD", "division": "III", "lp": 10 },
+        { "tier": "GOLD", "division": "IV", "lp": 75 },
+    ]));
+    assert_eq!(
+        lp_sparkline(&back).and_then(|spark| spark.delta),
+        Some(-15.0)
+    );
+    // Apex tiers carry no division and one LP scale.
+    let master: Vec<LpPoint> = parse(&json!([
+        { "tier": "MASTER", "lp": 120 },
+        { "tier": "MASTER", "lp": 164 },
+    ]));
+    let spark = lp_sparkline(&master).expect("two points draw a line");
+    assert_eq!(spark.delta, Some(44.0));
+    assert_eq!(
+        spark.delta_chip().map(|chip| chip.text),
+        Some("+44 LP".to_owned())
+    );
+}
+
+#[test]
 fn the_season_stripe_follows_the_local_calendar_year() {
     use companion_core::profile_overview::clock::{local_year_of_ms, year_of_ms};
     let rows = SeasonRank::parse_rows(&json!([

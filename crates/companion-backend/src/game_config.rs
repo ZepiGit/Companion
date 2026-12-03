@@ -1,4 +1,6 @@
+use crate::lock_ext::LockExt;
 use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -26,6 +28,37 @@ struct ConfigCache {
 /// Process-wide config cache. Entries expire after `CACHE_TTL`.
 static CONFIG_CACHE: OnceLock<Mutex<Option<ConfigCache>>> = OnceLock::new();
 const CACHE_TTL: Duration = Duration::from_secs(5);
+
+/// The last answer of the game.cfg lookup, found or not. The live poll asks
+/// for the HUD metadata every second, and each lookup reads the registry and
+/// probes every install directory.
+static PATH_LOOKUP: Mutex<PathLookup> = Mutex::new(PathLookup { last: None });
+/// How long the poll trusts that answer. A user action looks again right away.
+const PATH_LOOKUP_TTL: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+struct PathLookup {
+    last: Option<(Option<PathBuf>, Instant)>,
+}
+
+impl PathLookup {
+    /// The remembered answer while it is younger than `PATH_LOOKUP_TTL`.
+    fn fresh(&self, now: Instant) -> Option<Option<PathBuf>> {
+        self.last
+            .as_ref()
+            .filter(|(_, at)| now.saturating_duration_since(*at) < PATH_LOOKUP_TTL)
+            .map(|(path, _)| path.clone())
+    }
+
+    /// Remembers `path`. True when game.cfg just went missing (the first miss,
+    /// or a miss after a hit): only that miss is worth a warning, not every
+    /// repeated lookup during a game.
+    fn remember(&mut self, path: Option<PathBuf>, now: Instant) -> bool {
+        let newly_missing = path.is_none() && !matches!(self.last, Some((None, _)));
+        self.last = Some((path, now));
+        newly_missing
+    }
+}
 
 /// Errors from reading, modifying, or restoring game.cfg.
 #[derive(Error, Debug)]
@@ -183,35 +216,74 @@ fn find_lol_path_from_registry() -> Option<PathBuf> {
     None
 }
 
-/// Finds game.cfg, checking the registry first and then common install paths.
+/// Finds game.cfg, checking the registry first and then the install
+/// directories. Always looks again, for the user actions; the answer also
+/// refreshes what [`cached_lol_config_path`] hands out.
 #[instrument]
 pub fn find_lol_config_path() -> Result<PathBuf, GameConfigError> {
+    look_up_config_path(&PATH_LOOKUP, Instant::now(), probe_config_path)
+}
+
+/// [`find_lol_config_path`] for the live poll: reuses the last answer, a miss
+/// included, for `PATH_LOOKUP_TTL` instead of probing every second.
+pub fn cached_lol_config_path() -> Result<PathBuf, GameConfigError> {
+    cached_config_path_with(&PATH_LOOKUP, Instant::now(), probe_config_path)
+}
+
+fn cached_config_path_with(
+    lookup: &Mutex<PathLookup>,
+    now: Instant,
+    probe: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, GameConfigError> {
+    // Read and released before probing: the probe touches the registry and the disk.
+    let fresh = lookup.lock_recover().fresh(now);
+    match fresh {
+        Some(path) => path.ok_or(GameConfigError::ConfigNotFound),
+        None => look_up_config_path(lookup, now, probe),
+    }
+}
+
+fn look_up_config_path(
+    lookup: &Mutex<PathLookup>,
+    now: Instant,
+    probe: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, GameConfigError> {
+    let path = probe();
+    if lookup.lock_recover().remember(path.clone(), now) {
+        warn!("League of Legends config file not found at any known location or in registry");
+    }
+    path.ok_or(GameConfigError::ConfigNotFound)
+}
+
+fn probe_config_path() -> Option<PathBuf> {
     info!("Searching for League of Legends game.cfg");
 
     // The registry is the most reliable source for custom install locations.
     if let Some(path) = find_lol_path_from_registry() {
         info!(path = ?path, "Found config via Windows Registry");
-        return Ok(path);
+        return Some(path);
     }
 
-    let potential_paths = vec![
-        r"C:\Riot Games\League of Legends\Config\game.cfg",
-        r"C:\Program Files\Riot Games\League of Legends\Config\game.cfg",
-        r"C:\Program Files (x86)\Riot Games\League of Legends\Config\game.cfg",
-        r"D:\Riot Games\League of Legends\Config\game.cfg",
-        r"E:\Riot Games\League of Legends\Config\game.cfg",
-    ];
+    let path = install_config_candidates().find(|path| path.exists())?;
+    info!(path = ?path, "Found League of Legends config file");
+    Some(path)
+}
 
-    for path_str in potential_paths {
-        let path = PathBuf::from(path_str);
-        if path.exists() {
-            info!(path = ?path, "Found League of Legends config file");
-            return Ok(path);
-        }
-    }
-
-    warn!("League of Legends config file not found at any known location or in registry");
-    Err(GameConfigError::ConfigNotFound)
+/// game.cfg sits in the `Config` folder of the install directory, next to the
+/// client's lockfile. Probing the directories the LCU connection searches for
+/// its lockfile (the `RIOT_LOL_DIR` override first, then every common drive
+/// and folder) finds the config of every install the client connection finds.
+fn install_config_candidates() -> impl Iterator<Item = PathBuf> {
+    crate::lcu_client::lockfile_candidates()
+        .into_iter()
+        .filter_map(|lockfile| {
+            // Off Windows a `C:\…` candidate is one relative file name with an
+            // empty parent; joining onto that would probe the working directory.
+            let dir = lockfile
+                .parent()
+                .filter(|dir| !dir.as_os_str().is_empty())?;
+            Some(dir.join("Config").join("game.cfg"))
+        })
 }
 
 /// Parses game.cfg, using the cached result while it is still fresh.
@@ -301,90 +373,140 @@ fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
 }
 
 /// Switches the user's game.cfg to borderless (`WindowMode=2`). Only runs on
-/// explicit user opt-in. The original file is backed up once before the first change.
+/// explicit user opt-in. The file as it was right before the switch is kept as
+/// the backup the restore reads the window mode from.
 #[instrument]
 pub async fn set_borderless_windowed() -> Result<bool, GameConfigError> {
-    let config_path = find_lol_config_path()?;
-    set_borderless_at(&config_path).await
+    // Registry, disk probes and a synced write: all blocking.
+    tokio::task::spawn_blocking(|| set_borderless_at(&find_lol_config_path()?))
+        .await
+        .map_err(|error| GameConfigError::WriteError(error.to_string()))?
 }
 
 /// Same write path as `set_borderless_windowed`, with an explicit path so tests can
 /// use temp files. The decision reads the file rather than the cache: a mode changed
 /// in-game during the cache TTL must not produce a false no-op.
-async fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
-    let content = tokio::fs::read_to_string(config_path).await?;
-    let current_mode = match parse_config_contents(&content) {
-        Ok(config) => Some(config.window_mode),
-        Err(GameConfigError::MissingWindowMode) => None,
-        Err(error) => return Err(error),
-    };
-    if current_mode == Some(2) {
+fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
+    let content = fs::read_to_string(config_path)?;
+    if window_mode_in(&content)? == Some(2) {
         return Ok(false);
     }
-
-    let backup_path = config_path.with_extension("cfg.backup");
-    if !backup_path.exists() {
-        tokio::fs::copy(config_path, &backup_path)
-            .await
-            .map_err(|error| GameConfigError::BackupError(error.to_string()))?;
-    }
-    let mut general = false;
-    let mut modified = false;
-    let mut lines: Vec<String> = content
-        .lines()
-        .map(|line| {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') && trimmed.ends_with(']') {
-                general = trimmed == "[General]";
-            }
-            if general
-                && trimmed
-                    .split_once('=')
-                    .is_some_and(|(key, _)| key.trim() == "WindowMode")
-            {
-                modified = true;
-                "WindowMode=2".into()
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect();
-    if !modified {
-        if let Some(index) = lines.iter().position(|line| line.trim() == "[General]") {
-            lines.insert(index + 1, "WindowMode=2".into());
-        } else {
-            lines.insert(0, "WindowMode=2".into());
-            lines.insert(0, "[General]".into());
-        }
-    }
-    tokio::fs::write(config_path, lines.join("\n"))
-        .await
-        .map_err(|error| GameConfigError::WriteError(error.to_string()))?;
+    // Every switch replaces the backup: the restore puts back the window mode
+    // this switch replaces, not the one from the first switch ever made.
+    crate::settings::atomic_write(&backup_path(config_path), content.as_bytes())
+        .map_err(GameConfigError::BackupError)?;
+    crate::settings::atomic_write(config_path, with_window_mode(&content, Some(2)).as_bytes())
+        .map_err(GameConfigError::WriteError)?;
     invalidate_cache();
     Ok(true)
 }
 
-/// Restores game.cfg from the backup file.
+/// Puts back the window mode the last borderless switch replaced.
 #[instrument]
 pub fn restore_original_config() -> Result<(), GameConfigError> {
     info!("Attempting to restore original game config from backup");
     let config_path = find_lol_config_path()?;
-
-    let backup_path = config_path.with_extension("cfg.backup");
-
-    if !backup_path.exists() {
-        warn!("No backup file found to restore");
-        return Err(GameConfigError::NoBackup);
-    }
-
-    info!(backup = ?backup_path, "Restoring config from backup");
-    fs::copy(&backup_path, &config_path)
-        .map_err(|e| GameConfigError::RestoreError(e.to_string()))?;
-
-    invalidate_cache();
-
+    restore_at(&config_path)?;
     info!("Successfully restored original config");
     Ok(())
+}
+
+/// `WindowMode` is the only key the switch changes, so it is the only key the
+/// restore touches. Copying the whole backup back would also undo every
+/// graphics, HUD and sound setting changed in game since the switch. A backup
+/// without the key removes the one the switch added.
+fn restore_at(config_path: &Path) -> Result<(), GameConfigError> {
+    let backup_path = backup_path(config_path);
+    let backup = match fs::read_to_string(&backup_path) {
+        Ok(backup) => backup,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            warn!("No backup file found to restore");
+            return Err(GameConfigError::NoBackup);
+        }
+        Err(error) => return Err(GameConfigError::RestoreError(error.to_string())),
+    };
+    let original = window_mode_in(&backup)
+        .map_err(|error| GameConfigError::RestoreError(error.to_string()))?;
+    let content = fs::read_to_string(config_path)?;
+    let restored = with_window_mode(&content, original);
+    if restored != content {
+        crate::settings::atomic_write(config_path, restored.as_bytes())
+            .map_err(GameConfigError::RestoreError)?;
+        invalidate_cache();
+    }
+    // The backup is spent. Left in place, a later restore would put its mode
+    // back over whatever mode was picked in game since; the next switch writes
+    // a new one.
+    if let Err(error) = fs::remove_file(&backup_path) {
+        warn!(%error, "Could not remove the restored game.cfg backup");
+    }
+    Ok(())
+}
+
+fn backup_path(config_path: &Path) -> PathBuf {
+    config_path.with_extension("cfg.backup")
+}
+
+/// The `[General]` window mode of `content`; `None` when the key is missing.
+fn window_mode_in(content: &str) -> Result<Option<u8>, GameConfigError> {
+    match parse_config_contents(content) {
+        Ok(config) => Ok(Some(config.window_mode)),
+        Err(GameConfigError::MissingWindowMode) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// `content` with every `[General]` `WindowMode` set to `mode`, or removed for
+/// `None`. A missing key goes right below the first `[General]` header, or
+/// into a new section at the top. Every other byte stays as it was, line
+/// endings included: League writes CRLF, and a switch must neither turn the
+/// file into LF nor drop its last newline.
+fn with_window_mode(content: &str, mode: Option<u8>) -> String {
+    let newline = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut out = String::with_capacity(content.len() + 32);
+    let mut in_general = false;
+    let mut found = false;
+    // Where a missing key goes, and whether that header line ends the file
+    // without a line break of its own.
+    let mut insert_at: Option<(usize, bool)> = None;
+    for line in content.split_inclusive('\n') {
+        let text = line.trim_end_matches(['\r', '\n']);
+        let trimmed = text.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_general = trimmed == "[General]";
+            out.push_str(line);
+            if in_general && insert_at.is_none() {
+                insert_at = Some((out.len(), !line.ends_with('\n')));
+            }
+            continue;
+        }
+        let window_mode = in_general
+            && trimmed
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "WindowMode");
+        if !window_mode {
+            out.push_str(line);
+            continue;
+        }
+        found = true;
+        if let Some(mode) = mode {
+            // Writing into a String cannot fail.
+            let _ = write!(out, "WindowMode={mode}");
+            out.push_str(&line[text.len()..]);
+        }
+    }
+    if let (false, Some(mode)) = (found, mode) {
+        match insert_at {
+            Some((at, false)) => out.insert_str(at, &format!("WindowMode={mode}{newline}")),
+            Some((at, true)) => out.insert_str(at, &format!("{newline}WindowMode={mode}")),
+            None => out.insert_str(0, &format!("[General]{newline}WindowMode={mode}{newline}")),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -630,18 +752,14 @@ Width=2560
     }
 
     #[test]
-    fn test_set_borderless_writes_two_and_preserves_original_backup_at_explicit_temp_path() {
+    fn test_set_borderless_writes_two_and_backs_up_the_replaced_file_at_explicit_temp_path() {
         let _cache_guard = lock_cache();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
         for mode in [0, 1] {
             let temp = TempDir::new().unwrap();
             let path = temp.path().join("game.cfg");
             let original=format!("[General]\nWindowMode = {mode} \nWidth=1920\nHeight=1080\n[HUD]\nWindowMode=0\nFlipMiniMap=1\n");
             fs::write(&path, &original).unwrap();
-            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert!(set_borderless_at(&path).unwrap());
             let written = fs::read_to_string(&path).unwrap();
             assert!(written.contains("[General]\nWindowMode=2\n"));
             assert!(written.contains("[HUD]\nWindowMode=0\n"));
@@ -651,9 +769,9 @@ Width=2560
             // The parser has just cached mode 2. The write decision must still
             // read the file, so a mode picked in-game in the meantime is seen.
             fs::write(&path, &original).unwrap();
-            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert!(set_borderless_at(&path).unwrap());
             assert_eq!(fs::read_to_string(&backup).unwrap(), original);
-            assert!(!runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert!(!set_borderless_at(&path).unwrap());
         }
     }
 
@@ -664,22 +782,180 @@ Width=2560
         let path = temp.path().join("game.cfg");
         let original = "[General]\r\nWindowMode=2\r\nWidth=2560\r\n";
         fs::write(&path, original).unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        assert!(!runtime.block_on(set_borderless_at(&path)).unwrap());
+        assert!(!set_borderless_at(&path).unwrap());
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
         assert!(!path.with_extension("cfg.backup").exists());
+    }
+
+    /// League writes CRLF. The switch replaces the window mode line and nothing
+    /// else: the line endings and the last line break stay, a missing key gets
+    /// the file's own line break, and no temp file is left next to the config.
+    #[test]
+    fn test_set_borderless_keeps_line_endings_and_leaves_no_temp_file() {
+        let _cache_guard = lock_cache();
+        for (original, expected) in [
+            (
+                "[General]\r\nWindowMode=0\r\nWidth=1920\r\n[HUD]\r\nFlipMiniMap=1\r\n",
+                "[General]\r\nWindowMode=2\r\nWidth=1920\r\n[HUD]\r\nFlipMiniMap=1\r\n",
+            ),
+            (
+                "[General]\nWindowMode=1\nWidth=1920",
+                "[General]\nWindowMode=2\nWidth=1920",
+            ),
+            (
+                "[General]\r\nWidth=1920\r\n",
+                "[General]\r\nWindowMode=2\r\nWidth=1920\r\n",
+            ),
+            (
+                "[HUD]\r\nGlobalScale=0.5000\r\n",
+                "[General]\r\nWindowMode=2\r\n[HUD]\r\nGlobalScale=0.5000\r\n",
+            ),
+            (
+                "Width=1920\n[General]",
+                "Width=1920\n[General]\nWindowMode=2",
+            ),
+        ] {
+            let temp = TempDir::new().unwrap();
+            let path = temp.path().join("game.cfg");
+            fs::write(&path, original).unwrap();
+            assert!(set_borderless_at(&path).unwrap());
+            assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+            let mut files: Vec<String> = fs::read_dir(temp.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            files.sort();
+            assert_eq!(files, ["game.cfg", "game.cfg.backup"]);
+        }
+    }
+
+    /// The restore puts back the window mode the switch replaced and nothing
+    /// else: graphics and HUD settings changed in game since the switch stay.
+    /// The backup is spent afterwards.
+    #[test]
+    fn test_restore_resets_only_the_window_mode() {
+        let _cache_guard = lock_cache();
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("game.cfg");
+        fs::write(
+            &path,
+            "[General]\r\nWindowMode=0\r\nWidth=1920\r\n[HUD]\r\nGlobalScale=0.5000\r\n",
+        )
+        .unwrap();
+        assert!(set_borderless_at(&path).unwrap());
+        // Changed in game while borderless.
+        fs::write(
+            &path,
+            "[General]\r\nWindowMode=2\r\nWidth=2560\r\n[HUD]\r\nGlobalScale=0.7500\r\n",
+        )
+        .unwrap();
+        restore_at(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "[General]\r\nWindowMode=0\r\nWidth=2560\r\n[HUD]\r\nGlobalScale=0.7500\r\n"
+        );
+        assert_eq!(parse_game_config(&path).unwrap().window_mode, 0);
+        assert!(!path.with_extension("cfg.backup").exists());
+        assert!(matches!(restore_at(&path), Err(GameConfigError::NoBackup)));
+    }
+
+    /// Each switch backs up the file it replaces, so the restore brings back the
+    /// mode picked in game after an earlier switch, not the one from before the
+    /// first switch ever made.
+    #[test]
+    fn test_every_switch_refreshes_the_backup() {
+        let _cache_guard = lock_cache();
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("game.cfg");
+        fs::write(&path, "[General]\nWindowMode=0\n").unwrap();
+        assert!(set_borderless_at(&path).unwrap());
+        fs::write(&path, "[General]\nWindowMode=1\n").unwrap();
+        assert!(set_borderless_at(&path).unwrap());
+        restore_at(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "[General]\nWindowMode=1\n"
+        );
+    }
+
+    /// A config without a window mode gets one from the switch, and the
+    /// restore takes exactly that line out again.
+    #[test]
+    fn test_restore_removes_the_window_mode_the_switch_added() {
+        let _cache_guard = lock_cache();
+        for original in [
+            "[General]\r\nWidth=1920\r\n[HUD]\r\nWindowMode=0\r\n",
+            "[General]\nWidth=1920",
+        ] {
+            let temp = TempDir::new().unwrap();
+            let path = temp.path().join("game.cfg");
+            fs::write(&path, original).unwrap();
+            assert!(set_borderless_at(&path).unwrap());
+            restore_at(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn test_restore_without_backup_leaves_the_config_alone() {
+        let _cache_guard = lock_cache();
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("game.cfg");
+        fs::write(&path, "[General]\nWindowMode=2\n").unwrap();
+        assert!(matches!(restore_at(&path), Err(GameConfigError::NoBackup)));
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "[General]\nWindowMode=2\n"
+        );
+    }
+
+    /// The live poll asks for game.cfg every second. A missing config is looked
+    /// for once per TTL rather than on every poll; a user action always looks,
+    /// and what it finds then serves the poll.
+    #[test]
+    fn test_a_missing_config_is_looked_up_once_per_ttl() {
+        let lookup = Mutex::new(PathLookup::default());
+        let probes = std::cell::Cell::new(0);
+        let missing = || {
+            probes.set(probes.get() + 1);
+            None
+        };
+        let start = Instant::now();
+        for second in 0..PATH_LOOKUP_TTL.as_secs() {
+            let now = start + Duration::from_secs(second);
+            assert!(matches!(
+                cached_config_path_with(&lookup, now, missing),
+                Err(GameConfigError::ConfigNotFound)
+            ));
+        }
+        assert_eq!(probes.get(), 1, "one lookup serves a whole TTL of polls");
+        let expired = start + PATH_LOOKUP_TTL;
+        assert!(cached_config_path_with(&lookup, expired, missing).is_err());
+        assert_eq!(probes.get(), 2, "an expired miss is looked up again");
+
+        let found = PathBuf::from("game.cfg");
+        let probe = || Some(found.clone());
+        assert_eq!(look_up_config_path(&lookup, expired, probe).unwrap(), found);
+        assert_eq!(
+            cached_config_path_with(&lookup, expired, missing).unwrap(),
+            found
+        );
+        assert_eq!(probes.get(), 2);
+    }
+
+    #[test]
+    fn test_only_a_new_miss_is_worth_a_warning() {
+        let mut lookup = PathLookup::default();
+        let now = Instant::now();
+        assert!(lookup.remember(None, now), "the first miss");
+        assert!(!lookup.remember(None, now), "the same miss again");
+        assert!(!lookup.remember(Some(PathBuf::from("game.cfg")), now));
+        assert!(lookup.remember(None, now), "a miss after a hit");
     }
 
     #[test]
     fn test_missing_window_mode_is_unknown_until_explicit_temp_conversion() {
         let _cache_guard = lock_cache();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
         for original in [
             "[General]\nWidth=1920\n[HUD]\nWindowMode=0\n",
             "[HUD]\nWindowMode=0\n",
@@ -691,7 +967,7 @@ Width=2560
                 parse_game_config(&path),
                 Err(GameConfigError::MissingWindowMode)
             ));
-            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert!(set_borderless_at(&path).unwrap());
             assert_eq!(parse_game_config(&path).unwrap().window_mode, 2);
             assert!(fs::read_to_string(&path)
                 .unwrap()

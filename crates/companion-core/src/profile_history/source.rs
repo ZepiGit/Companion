@@ -18,7 +18,8 @@ use super::field::Field;
 pub const HISTORY_LIMIT: u32 = 100;
 
 /// The queue choices of the filter, in the order of the dropdown: the queue
-/// id (`None` is all queues) and the translation key of the label.
+/// id (`None` is all queues) and the translation key of the label. A choice
+/// reads every queue [`filter_queues`] gives for its id.
 pub const HISTORY_FILTERS: [(Option<i64>, &str); 5] = [
     (None, "history.all"),
     (Some(420), "queue.solo"),
@@ -26,6 +27,23 @@ pub const HISTORY_FILTERS: [(Option<i64>, &str); 5] = [
     (Some(450), "queue.aram"),
     (Some(1700), "queue.arena"),
 ];
+
+/// Riot runs Arena under several queue ids: `queues.json` lists 1700 and 1710
+/// (the 16-player lobby), the client reports 1740 for Arena games as well, and
+/// the mode of a game (`context::mode`) reads all three as Arena.
+const ARENA_QUEUES: [i64; 3] = [1700, 1710, 1740];
+
+/// The queues the filter choice `queue_id` reads: an Arena id stands for every
+/// Arena queue, any other id for itself. The store answers the request with the
+/// same set (`get_match_history`), so the stored list and the live fallback
+/// cover the same games.
+pub fn filter_queues(queue_id: &i64) -> &[i64] {
+    if ARENA_QUEUES.contains(queue_id) {
+        &ARENA_QUEUES
+    } else {
+        std::slice::from_ref(queue_id)
+    }
+}
 
 /// Which source a shown list comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +56,7 @@ pub enum HistorySource {
 
 /// The matches the history shows: a non-empty store answer wins (it is
 /// already filtered by the queue the request named), else the live window,
-/// filtered by the same queue and capped at the limit.
+/// filtered by the same choice and capped at the limit.
 pub fn select_history(
     stored: Option<Vec<HistoryRow>>,
     live: &[HistoryRow],
@@ -46,14 +64,24 @@ pub fn select_history(
 ) -> (Vec<HistoryRow>, HistorySource) {
     match stored {
         Some(rows) if !rows.is_empty() => (rows, HistorySource::Stored),
-        _ => (
-            live.iter()
-                .filter(|row| queue_id.is_none() || row.queue_id.get() == queue_id)
-                .take(HISTORY_LIMIT as usize)
-                .cloned()
-                .collect(),
-            HistorySource::Live,
-        ),
+        _ => {
+            let queues = queue_id.as_ref().map(filter_queues);
+            let chosen = |row: &&HistoryRow| {
+                queues.is_none_or(|queues| {
+                    row.queue_id
+                        .get()
+                        .is_some_and(|queue| queues.contains(&queue))
+                })
+            };
+            (
+                live.iter()
+                    .filter(chosen)
+                    .take(HISTORY_LIMIT as usize)
+                    .cloned()
+                    .collect(),
+                HistorySource::Live,
+            )
+        }
     }
 }
 
@@ -213,4 +241,38 @@ pub fn backfill_region(key: Option<&str>, region: Option<&str>) -> Option<String
     let region = stored_region(region);
     let has_key = key.is_some_and(|key| !crate::profile_overview::js_trim(key).is_empty());
     (has_key && region != "GLOBAL").then(|| region.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(game_id: i64, queue_id: Option<i64>) -> HistoryRow {
+        HistoryRow {
+            game_id: Some(game_id).into(),
+            queue_id: queue_id.into(),
+            ..HistoryRow::default()
+        }
+    }
+
+    #[test]
+    fn the_arena_choice_keeps_every_arena_queue_of_the_live_window() {
+        let live = [
+            row(1, Some(1700)),
+            row(2, Some(1710)),
+            row(3, Some(420)),
+            row(4, Some(1740)),
+            row(5, None),
+        ];
+        let shown = |queue_id| {
+            select_history(None, &live, queue_id)
+                .0
+                .iter()
+                .map(|row| row.game_id.get())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shown(Some(1700)), [Some(1), Some(2), Some(4)]);
+        // Every other choice still reads its own queue alone.
+        assert_eq!(shown(Some(420)), [Some(3)]);
+    }
 }

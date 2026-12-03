@@ -498,6 +498,19 @@ where
     C: Fn() -> Instant + Send + Sync,
 {
     if let Some(patch) = patch {
+        // The patch becomes a folder of the disk cache and a segment of the
+        // Data Dragon URL, read before any request: only a patch number may get
+        // there, like the fallback below. The request names no manifest patch,
+        // so the failure tells none.
+        if !is_patch(patch.version) {
+            return Err(LoadFailure {
+                error: anyhow::anyhow!("keine gültige Patch-Version angefragt"),
+                report: FailureReport {
+                    manifest: None,
+                    retry_after_ms: None,
+                },
+            });
+        }
         return Ok(Plan {
             manifest: versions_cache().known(),
             version: patch.version.to_owned(),
@@ -882,13 +895,7 @@ where
     )
     .await;
     let complete = plugin.is_some() && catalog.is_some();
-    let evidence = evidence_doc(
-        &patch,
-        &plugin_url,
-        &catalog_url,
-        plugin.as_ref(),
-        catalog.as_ref(),
-    );
+    let evidence = evidence_doc(&patch, &plugin_url, &catalog_url, plugin, catalog);
 
     let db = ItemDb::from_data_dragon(&data, Some(&evidence), version, locale)
         .map_err(|error| anyhow::anyhow!(error))
@@ -962,8 +969,12 @@ where
     C: Fn() -> Instant + Send + Sync,
 {
     let [(plugin_path, plugin_url), (catalog_path, catalog_url)] = files;
-    let mut plugin = read_cached(plugin_path).filter(plugin_usable);
-    let mut catalog = read_cached(catalog_path).filter(catalog_usable);
+    let (plugin_copy, catalog_copy) =
+        futures_util::join!(read_cached(plugin_path), read_cached(catalog_path));
+    let mut plugin = plugin_copy.filter(plugin_usable);
+    let mut catalog = catalog_copy.filter(catalog_usable);
+    // A usable disk copy is already the document there.
+    let on_disk = [plugin.is_some(), catalog.is_some()];
     let window_end = {
         let checks = evidence_checks().lock_recover();
         let check = checks.iter().find(|check| check.patch == patch);
@@ -976,12 +987,14 @@ where
             .filter(|until| clock() < *until)
     };
     // Whatever was usable once is the document; write down what only the
-    // check remembered (another locale fetched it).
-    for (path, part) in [(plugin_path, &plugin), (catalog_path, &catalog)] {
-        if let Some(part) = part {
-            if read_cached(path).is_none() {
-                let _ = write_cached(path, part);
-            }
+    // check remembered (another locale fetched it), over a missing or unusable
+    // copy alike.
+    for ((path, part), stored) in [(plugin_path, &plugin), (catalog_path, &catalog)]
+        .into_iter()
+        .zip(on_disk)
+    {
+        if let Some(part) = part.as_ref().filter(|_| !stored) {
+            let _ = write_cached(path, part);
         }
     }
     if let Some(until) = window_end {
@@ -1032,18 +1045,20 @@ async fn fetch_usable<F: Fetch>(
     Some(value)
 }
 
+/// The evidence document the item table reads. It takes the parts over rather
+/// than copying them: the catalog runs to several MB.
 fn evidence_doc(
     patch: &str,
     plugin_url: &str,
     catalog_url: &str,
-    plugin: Option<&Value>,
-    catalog: Option<&Value>,
+    plugin: Option<Value>,
+    catalog: Option<Value>,
 ) -> Value {
     serde_json::json!({
         "patch": patch,
         "urls": [plugin_url, catalog_url],
-        "plugin": plugin.cloned().unwrap_or(Value::Array(Vec::new())),
-        "catalog": catalog.cloned().unwrap_or(Value::Object(Default::default())),
+        "plugin": plugin.unwrap_or(Value::Array(Vec::new())),
+        "catalog": catalog.unwrap_or(Value::Object(Default::default())),
     })
 }
 
@@ -1335,7 +1350,7 @@ fn prune_static_cache(cache_dir: &Path, keep: usize) {
 
 /// Versioned file: read the disk copy, fetch only when it is absent.
 async fn read_json<F: Fetch>(fetch: &F, path: &Path, url: &str) -> anyhow::Result<Value> {
-    if let Some(cached) = read_cached(path) {
+    if let Some(cached) = read_cached(path).await {
         return Ok(cached);
     }
     let value = fetch::get_json(fetch, url)
@@ -1345,9 +1360,19 @@ async fn read_json<F: Fetch>(fetch: &F, path: &Path, url: &str) -> anyhow::Resul
     Ok(value)
 }
 
-fn read_cached(path: &Path) -> Option<Value> {
-    let bytes = std::fs::read(path).ok()?;
-    serde_json::from_slice(&bytes).ok()
+/// The disk copy of a document, `None` when it is absent or no JSON. Read and
+/// parsed on the blocking pool: every catalog load reads these files, the item
+/// catalog runs to several MB, and a parse that size must not hold up an async
+/// worker.
+async fn read_cached(path: &Path) -> Option<Value> {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let bytes = std::fs::read(path).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 fn write_cached(path: &Path, value: &Value) -> anyhow::Result<()> {
@@ -1361,4 +1386,129 @@ fn write_cached(path: &Path, value: &Value) -> anyhow::Result<()> {
     std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    /// Serves fixed documents and records every request; anything else is a 404.
+    #[derive(Default)]
+    struct Documents {
+        files: HashMap<String, Vec<u8>>,
+        hits: Mutex<Vec<String>>,
+    }
+
+    impl Fetch for Documents {
+        async fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+            self.hits.lock_recover().push(url.to_owned());
+            self.files
+                .get(url)
+                .cloned()
+                .ok_or_else(|| FetchError::Status {
+                    status: 404,
+                    url: url.to_owned(),
+                    retry_after: None,
+                })
+        }
+    }
+
+    impl Documents {
+        fn hits(&self) -> Vec<String> {
+            self.hits.lock_recover().clone()
+        }
+    }
+
+    /// A load in another language reuses the evidence the check of its patch
+    /// remembers and writes it into its own folder, also over an unusable copy
+    /// an older build left there, so that folder holds the document from then on.
+    #[tokio::test]
+    async fn remembered_evidence_replaces_an_unusable_copy_of_another_locale() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../companion-core/tests/fixtures/items-16.18.1.json"
+        ))
+        .unwrap();
+        let version = fixture["dataDragon"]["version"].as_str().unwrap();
+        let patch = fixture["evidence"]["patch"].as_str().unwrap();
+        let plugin_url = format!(
+            "https://raw.communitydragon.org/{patch}/plugins/rcp-be-lol-game-data/global/default/v1/items.json"
+        );
+        let catalog_url =
+            format!("https://raw.communitydragon.org/{patch}/game/items.cdtb.bin.json");
+        let mut fetch = Documents::default();
+        for locale in ["en_US", "de_DE"] {
+            fetch.files.insert(
+                format!(
+                    "https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}/item.json"
+                ),
+                serde_json::to_vec(&fixture["dataDragon"]).unwrap(),
+            );
+        }
+        fetch.files.insert(
+            plugin_url.clone(),
+            serde_json::to_vec(&fixture["evidence"]["plugin"]).unwrap(),
+        );
+        fetch.files.insert(
+            catalog_url.clone(),
+            serde_json::to_vec(&fixture["evidence"]["catalog"]).unwrap(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let named = LoadPatch::of(Some(version), None);
+        let t0 = Instant::now();
+
+        let english = item_db_load_with(&fetch, dir.path(), "en_US", move || t0, false, named)
+            .await
+            .unwrap_or_else(|failure| panic!("{}", failure.error));
+        assert!(english.report.evidence_complete);
+
+        let german = cache_root(dir.path()).join(version).join("de_DE");
+        std::fs::create_dir_all(&german).unwrap();
+        std::fs::write(german.join("items-plugin.json"), b"[]").unwrap();
+        let later = t0 + Duration::from_secs(1);
+        let load = item_db_load_with(&fetch, dir.path(), "de_DE", move || later, false, named)
+            .await
+            .unwrap_or_else(|failure| panic!("{}", failure.error));
+        assert!(load.report.evidence_complete);
+        let evidence_hits = fetch
+            .hits()
+            .iter()
+            .filter(|url| **url == plugin_url || **url == catalog_url)
+            .count();
+        assert_eq!(evidence_hits, 2, "only the first language asked for it");
+        let stored = |name: &str| -> Value {
+            serde_json::from_slice(&std::fs::read(german.join(name)).unwrap()).unwrap()
+        };
+        assert_eq!(stored("items-plugin.json"), fixture["evidence"]["plugin"]);
+        assert_eq!(stored("items-catalog.json"), fixture["evidence"]["catalog"]);
+    }
+
+    /// The named patch is a folder of the disk cache and a segment of the URL. A
+    /// value that is no patch number is refused before anything is read or
+    /// requested, so `cache/static/../../outside` never reaches the file planted
+    /// there.
+    #[tokio::test]
+    async fn a_named_patch_that_is_no_patch_number_reads_and_requests_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside").join("en_US");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(
+            outside.join("item.json"),
+            br#"{"data":{"1001":{"name":"Boots","gold":{"total":300}}}}"#,
+        )
+        .unwrap();
+        let fetch = Documents::default();
+        for version in ["../../outside", "16.18.1/../../../outside", "16.18", ""] {
+            let named = LoadPatch::of(Some(version), None);
+            let items =
+                item_db_load_with(&fetch, dir.path(), "en_US", Instant::now, false, named).await;
+            assert!(items.is_err(), "{version:?} loaded an item table");
+            let meta =
+                static_meta_load_with(&fetch, dir.path(), "en_US", Instant::now, false, named)
+                    .await;
+            assert!(meta.is_err(), "{version:?} loaded a meta catalog");
+        }
+        assert!(fetch.hits().is_empty(), "requested: {:?}", fetch.hits());
+    }
 }

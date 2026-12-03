@@ -95,39 +95,28 @@ impl IconCache {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         inner.repaint.get_or_insert_with(|| ctx.clone());
-        match inner.slots.remove(url) {
-            None => {
-                inner.slots.insert(url.to_owned(), Slot::Pending);
-                if let Some(requests) = &self.requests {
-                    // A closed queue means the host side is gone; the icon
-                    // then stays a placeholder.
-                    let _ = requests.send(url.to_owned());
-                }
-                Icon::Pending
+        // Panels look every icon up in every frame, so a known URL is read in
+        // place: its key is copied once, when the URL is first seen.
+        let Some(slot) = inner.slots.get_mut(url) else {
+            inner.slots.insert(url.to_owned(), Slot::Pending);
+            if let Some(requests) = &self.requests {
+                // A closed queue means the host side is gone; the icon then
+                // stays a placeholder.
+                let _ = requests.send(url.to_owned());
             }
-            Some(Slot::Pending) => {
-                inner.slots.insert(url.to_owned(), Slot::Pending);
-                Icon::Pending
-            }
-            Some(Slot::Failed) => {
-                inner.slots.insert(url.to_owned(), Slot::Failed);
-                Icon::Failed
-            }
-            Some(Slot::Texture(handle)) => {
-                inner
-                    .slots
-                    .insert(url.to_owned(), Slot::Texture(handle.clone()));
-                Icon::Ready(handle)
-            }
-            Some(Slot::Decoded(image)) => {
+            return Icon::Pending;
+        };
+        match slot {
+            Slot::Pending => Icon::Pending,
+            Slot::Failed => Icon::Failed,
+            Slot::Texture(handle) => Icon::Ready(handle.clone()),
+            Slot::Decoded(image) => {
                 let handle = ctx.load_texture(
                     format!("item-icon:{url}"),
-                    image,
+                    std::mem::take(image),
                     egui::TextureOptions::LINEAR,
                 );
-                inner
-                    .slots
-                    .insert(url.to_owned(), Slot::Texture(handle.clone()));
+                *slot = Slot::Texture(handle.clone());
                 Icon::Ready(handle)
             }
         }
@@ -151,7 +140,9 @@ impl IconCache {
 
     /// Answers the queued requests one at a time until every sender is gone.
     /// The host call is the generic storage-and-command seam of the shell, so
-    /// the loop needs no pipe types of its own.
+    /// the loop needs no pipe types of its own. Over the pipe the session
+    /// waits for `get_image` as long as the host's own fetch takes, so a slow
+    /// CDN delays an icon instead of failing it for the rest of the session.
     pub async fn serve(self, mut requests: UnboundedReceiver<String>, host: Arc<dyn WriteHost>) {
         while let Some(url) = requests.recv().await {
             let reply = host

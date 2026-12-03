@@ -7,8 +7,8 @@
 //! There is no derived `Deserialize` on purpose: serde's internally tagged
 //! enums buffer their fields and lose the raw JSON text (serde-rs/json#779).
 //! Parsing goes through [`crate::protocol::codec::decode`], which dispatches
-//! on the tag first and re-parses the line into a plain struct, keeping the
-//! raw passthrough alive.
+//! on the tag first and parses the line into a plain struct of that variant,
+//! keeping the raw passthrough alive.
 
 use crate::events::EventName;
 use serde::{Deserialize, Serialize};

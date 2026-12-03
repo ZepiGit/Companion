@@ -10,13 +10,13 @@
 //! layer's `builds_v2` bridge, so the stored bytes stay readable for the old
 //! UI and the overlays.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
 use companion_core::build::BuildData;
 use companion_core::builds_model::{
-    filter_champions, item_db_from_catalog_at, BuildAction, BuildList, ProLoad, QuickPick,
-    QuickPickContext,
+    filter_champions, BuildAction, BuildList, ProLoad, QuickPick, QuickPickContext,
 };
 use companion_core::i18n::Lang;
 use companion_core::items::{ItemContext, ItemDb, ItemMode};
@@ -29,7 +29,8 @@ use serde_json::Value;
 
 use crate::data::builds as store_builds;
 use crate::data::champion::ChampionPick;
-use crate::data::static_data::{CatalogState, StaticDataState};
+use crate::data::static_data::CatalogState;
+use crate::data::Peek;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state::AppState;
@@ -52,9 +53,10 @@ use list::{BuildChips, BuildOrder, TagRow};
 use probuilds_card::ProBuildsCard;
 use search::ItemSearch;
 
-/// A catalog shared between components. Equality is identity: the catalogs
-/// are rebuilt only when a load finishes, and comparing thousands of rows on
-/// every render would cost more than the re-render it saves.
+/// A catalog or document shared between components. Equality is identity:
+/// the shared values keep their `Rc` until what they are built from changed,
+/// and comparing thousands of rows on every render would cost more than the
+/// re-render it saves.
 #[derive(Debug)]
 pub struct Shared<T>(pub Rc<T>);
 
@@ -69,6 +71,10 @@ impl<T> PartialEq for Shared<T> {
         Rc::ptr_eq(&self.0, &other.0)
     }
 }
+
+/// The last parse of the builds document, with the stored text it was read
+/// from.
+type ParsedBuilds = (store_builds::BuildsSource, Shared<BuildData>);
 
 /// What a quick pick request needs besides its key: the champion's slug.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,7 +95,10 @@ pub struct BuildsCtx {
     /// The URL builders over the loaded catalogs.
     pub assets: Memo<Shared<Assets>>,
     /// The stored builds document.
-    pub data: Memo<BuildData>,
+    pub data: Memo<Shared<BuildData>>,
+    /// The selected mode (`mode_v1`), so a reader follows the mode and not
+    /// every write of the store.
+    pub mode: Memo<Mode>,
     /// Whether the mode is Summoner's Rift (the pro card exists only there).
     pub rift: Memo<bool>,
     /// The quick pick's request for the current page, once it can be asked.
@@ -120,16 +129,13 @@ impl BuildsCtx {
 
     /// The builds of the edited champion; empty without one.
     pub fn list(&self) -> BuildList {
-        match self.champion_id() {
-            Some(champion) => BuildList::of(&self.data.read(), champion),
-            None => BuildList::of(&self.data.read(), 0),
-        }
+        BuildList::of(&self.data.read().0, self.champion_id().unwrap_or(0))
     }
 
     /// `buildsDataContext`: the mode and champion the item rules judge in.
     pub fn item_context(&self) -> ItemContext {
         item_context_of(
-            self.state.mode(),
+            *self.mode.read(),
             item_version(self.db.read().as_ref().map(|db| &*db.0)),
             self.champion_id(),
         )
@@ -174,37 +180,11 @@ const EMPTY_DOCUMENT: &str =
     r#"{"default":{"builds":[{"name":"Standard","items":[],"off":[]}],"active":0},"perChamp":{}}"#;
 
 /// The item table with the shop rules, once both catalogs are loaded
-/// (`LolData.items`). Every reader keeps its own memo over the shared
-/// catalogs.
+/// (`LolData.items`): the window's shared table, so the memo changes only
+/// when a write changed the catalogs or the rows behind them.
 pub fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
-    let catalogs = state.data.static_data.state;
-    use_memo(move || item_db_of(&catalogs.read()).map(|db| Shared(Rc::new(db))))
-}
-
-/// The item table the rules of the tab read, from the catalogs in use: the
-/// rows with the champion slugs, the newest patch (`LolData.version`, the
-/// manifest's, which the meta of a predecessor patch does not name) and the
-/// patch of the table in use (`LolData.itemVersion`), so a historic row the
-/// newest table lacks is never sold.
-pub fn item_db_of(loaded: &StaticDataState) -> Option<ItemDb> {
-    let CatalogState::Ready(meta) = &loaded.meta else {
-        return None;
-    };
-    let slugs = meta
-        .champions
-        .iter()
-        .map(|(id, champ)| (*id, champ.slug.clone()))
-        .collect();
-    let latest = loaded
-        .latest_patch()
-        .unwrap_or_else(|| meta.version.clone());
-    item_db_from_catalog_at(
-        loaded.item_rows.as_ref()?,
-        &latest,
-        loaded.item_version(),
-        slugs,
-    )
-    .ok()
+    let catalogs = state.data.static_data.clone();
+    use_memo(move || catalogs.read_item_db().map(Shared))
 }
 
 /// Builds the tab's state, on the wall clock.
@@ -232,26 +212,47 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         }
     });
 
-    let catalogs = state.data.static_data.state;
+    let catalogs = state.data.static_data.clone();
     let db = use_item_db(state);
-    let assets = use_memo(move || Shared(Rc::new(catalogs.read().assets())));
+    let assets = use_memo(move || Shared(catalogs.read_assets()));
 
+    // Every write of the store wakes the memo; the document is parsed again
+    // only when the text it is read from changed. The last parse lives in a
+    // hook, because the memo's closure is replaced on every render.
     let reader = state.clone();
+    let parsed = use_hook(|| Rc::new(RefCell::new(None::<ParsedBuilds>)));
     let data = use_memo(move || {
-        serde_json::from_value::<BuildData>(store_builds::current(&reader))
-            .unwrap_or_else(|_| serde_json::from_str(EMPTY_DOCUMENT).expect("the empty document"))
+        let prefs = reader.prefs();
+        let prefs = prefs.read();
+        let mut parsed = parsed.borrow_mut();
+        match parsed.as_ref() {
+            Some((source, data)) if source.holds(&prefs) => data.clone(),
+            _ => {
+                let builds = store_builds::get_builds(&mut Peek(&prefs));
+                let document = serde_json::from_value::<BuildData>(builds).unwrap_or_else(|_| {
+                    serde_json::from_str(EMPTY_DOCUMENT).expect("the empty document")
+                });
+                let data = Shared(Rc::new(document));
+                *parsed = Some((store_builds::BuildsSource::of(&prefs), data.clone()));
+                data
+            }
+        }
     });
     let mode_reader = state.clone();
-    let rift = use_memo(move || mode_reader.mode() == Mode::Rift);
+    let mode = use_memo(move || mode_reader.mode());
+    let rift = use_memo(move || *mode.read() == Mode::Rift);
 
     let request_state = state.clone();
     let quick_request = use_memo(move || {
         let champion = scope.read().as_ref().map(|pick| pick.id)?;
-        let loaded = catalogs.read();
-        let CatalogState::Ready(meta) = &loaded.meta else {
-            return None;
-        };
-        let slug = meta.champions.get(&champion)?.slug.clone();
+        let slug = assets
+            .read()
+            .0
+            .champs
+            .as_ref()?
+            .get(&champion)?
+            .slug
+            .clone();
         let version = item_version(db.read().as_ref().map(|db| &*db.0))?;
         let prefs = request_state.prefs();
         let prefs = prefs.read();
@@ -268,7 +269,7 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         let lane = request_state.data.champs.rec_pos.read().clone();
         let context = QuickPickContext::browse(
             Some(champion),
-            request_state.mode().as_str(),
+            mode.read().as_str(),
             &lane,
             region,
             tier,
@@ -286,6 +287,7 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         db,
         assets,
         data,
+        mode,
         rift,
         quick_request,
         quick: use_signal(QuickPick::default),
@@ -470,7 +472,7 @@ fn BuildsHead() -> Element {
                         let ctx = new_ctx.clone();
                         spawn(async move {
                             let Some(champion) = ctx.champion_id() else { return };
-                            let proposed = companion_core::builds_model::default_new_name(&ctx.data.read(), champion);
+                            let proposed = companion_core::builds_model::default_new_name(&ctx.data.read().0, champion);
                             let message = i18n_ctx::tr(ctx.lang(), "builds.newPrompt").into_owned();
                             let Some(name) = prompt(&message, &proposed).await else { return };
                             ctx.dispatch(BuildAction::New { champion, name });

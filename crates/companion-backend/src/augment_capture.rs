@@ -14,8 +14,8 @@ use windows::{
     Globalization::Language,
     Graphics::{
         Capture::{
-            Direct3D11CaptureFramePool, GraphicsCaptureAccess, GraphicsCaptureAccessKind,
-            GraphicsCaptureItem, GraphicsCaptureSession,
+            Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureAccess,
+            GraphicsCaptureAccessKind, GraphicsCaptureItem, GraphicsCaptureSession,
         },
         DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
         Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap},
@@ -64,6 +64,15 @@ use windows::{
 };
 
 pub type CaptureResult<T, E = String> = Result<T, E>;
+
+/// Buffers in the frame pool. While every buffer holds a frame, the pool drops
+/// each newer one instead of copying the window into it. `latest` keeps its
+/// last frame open until the next call, so between two calls the window is not
+/// copied at all, and each call costs the one copy it uses.
+const POOL_BUFFERS: usize = 1;
+/// How long `latest` waits for a frame drawn after its call began: a few display
+/// frames, even at a low frame rate.
+const FRESH_FRAME_WAIT: Duration = Duration::from_millis(50);
 
 fn fail(context: &str, error: impl std::fmt::Display) -> String {
     format!("{context}: {error}")
@@ -200,10 +209,16 @@ pub struct Capture {
     /// changes within a session, and recreating the texture on every tick would
     /// cost GPU time. A geometry change rebuilds the whole vision pipeline.
     staging: Option<(ID3D11Texture2D, u32, u32)>,
+    /// The frame the last `latest` returned, open until the next call: it fills
+    /// the pool, so the pool copies nothing in between.
+    held: Option<Direct3D11CaptureFrame>,
 }
 
 impl Drop for Capture {
     fn drop(&mut self) {
+        if let Some(frame) = self.held.take() {
+            let _ = frame.Close();
+        }
         let _ = self.session.Close();
         let _ = self.pool.Close();
     }
@@ -249,7 +264,7 @@ impl Capture {
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
             &winrt,
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
+            POOL_BUFFERS as i32,
             size,
         )
         .map_err(|e| fail("Frame-Pool", e))?;
@@ -272,20 +287,28 @@ impl Capture {
             pool,
             size,
             staging: None,
+            held: None,
         })
     }
 
     /// Copies `region` (capture pixels) from the newest frame into `out`.
-    /// `Ok(false)`: no new frame since the last call. `Ok(true)`: `out` holds
-    /// the packed BGRA pixels. The caller owns the buffer and reuses it across
-    /// ticks.
+    /// `Ok(false)`: no frame drawn since the last call, or none within
+    /// `FRESH_FRAME_WAIT` of this one. `Ok(true)`: `out` holds the packed BGRA
+    /// pixels. The frame the last call kept is released first and the frame
+    /// drawn after that taken (`take_newest`), so the pixels are about as old as
+    /// the call, the time callers stamp them with. The caller owns the buffer and
+    /// reuses it across ticks.
     pub fn latest(&mut self, region: Rect, out: &mut Vec<u8>) -> CaptureResult<bool> {
-        let mut newest = None;
-        while let Ok(frame) = self.pool.TryGetNextFrame() {
-            if let Some(old) = newest.replace(frame) {
-                let _ = old.Close();
-            }
-        }
+        let pool = &self.pool;
+        let newest = take_newest(
+            self.held.take(),
+            || pool.TryGetNextFrame().ok(),
+            |frame: Direct3D11CaptureFrame| {
+                let _ = frame.Close();
+            },
+            POOL_BUFFERS,
+            FRESH_FRAME_WAIT,
+        );
         let Some(frame) = newest else {
             return Ok(false);
         };
@@ -302,8 +325,16 @@ impl Capture {
                 unsafe { access.GetInterface() }.map_err(|e| fail("Frame-Textur", e))?;
             self.copy_region(&texture, region, out)
         })();
-        let _ = frame.Close();
-        result.map(|_| true)
+        match result {
+            Ok(()) => {
+                self.held = Some(frame);
+                Ok(true)
+            }
+            Err(error) => {
+                let _ = frame.Close();
+                Err(error)
+            }
+        }
     }
 
     fn copy_region(
@@ -387,6 +418,60 @@ impl Capture {
             self.context.Unmap(staging, 0);
         }
         packed.ok_or_else(|| "Ungültiger GPU-Puffer".into())
+    }
+}
+
+/// Closes `held`, the frame the previous call kept open, then takes every frame
+/// out of the pool and returns the newest, closing the rest. Frames are taken
+/// only once per tick, so a pool whose buffers were all taken, by `held` or by
+/// frames waiting in it, has dropped everything drawn since it filled up: what
+/// waits in it is up to a tick old, and with `held` in its only buffer nothing
+/// waits at all. Emptying it lets the pool accept again, and the next frame,
+/// drawn after this call began, replaces the waiting ones when it comes within
+/// `wait`. Without one, the newest waiting frame stands in, but only in a pool
+/// of several buffers: in a pool of one it would keep the next frame out. A pool
+/// with a free buffer missed nothing, so its newest frame is current and
+/// nothing waits.
+fn take_newest<F>(
+    held: Option<F>,
+    mut next: impl FnMut() -> Option<F>,
+    mut close: impl FnMut(F),
+    buffers: usize,
+    wait: Duration,
+) -> Option<F> {
+    let free = buffers - usize::from(held.is_some());
+    // First, or its buffer stays taken and the pool can deliver nothing.
+    if let Some(frame) = held {
+        close(frame);
+    }
+    let mut newest = None;
+    let mut taken = 0;
+    while let Some(frame) = next() {
+        taken += 1;
+        if let Some(old) = newest.replace(frame) {
+            close(old);
+        }
+    }
+    if taken < free {
+        return newest;
+    }
+    if buffers == 1 {
+        if let Some(stale) = newest.take() {
+            close(stale);
+        }
+    }
+    let deadline = Instant::now() + wait;
+    loop {
+        if let Some(frame) = next() {
+            if let Some(old) = newest.replace(frame) {
+                close(old);
+            }
+            return newest;
+        }
+        if Instant::now() >= deadline {
+            return newest;
+        }
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -531,5 +616,156 @@ mod cancellation_tests {
         assert!(cancelled.get());
         assert_eq!(polls.get(), 1);
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod frame_pool_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+
+    /// The pool as `take_newest` polls it: one scripted answer per poll,
+    /// nothing once the script ran out.
+    fn pool(answers: &[Option<u32>]) -> RefCell<VecDeque<Option<u32>>> {
+        RefCell::new(answers.iter().copied().collect())
+    }
+
+    #[test]
+    fn a_full_pool_gives_way_to_the_frame_drawn_after_it() {
+        let polls = pool(&[Some(1), Some(2), None, None, Some(3)]);
+        let mut closed = Vec::new();
+        let newest = take_newest(
+            None,
+            || polls.borrow_mut().pop_front().flatten(),
+            |frame| closed.push(frame),
+            2,
+            Duration::from_secs(5),
+        );
+        assert_eq!(newest, Some(3));
+        assert_eq!(closed, [1, 2]);
+        assert!(polls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_pool_with_a_free_buffer_missed_nothing_and_waits_for_nothing() {
+        for (answers, expected) in [(vec![Some(1), None], Some(1)), (vec![None], None)] {
+            let mut script = answers;
+            script.push(Some(9));
+            let polls = pool(&script);
+            let mut closed = Vec::new();
+            let newest = take_newest(
+                None,
+                || polls.borrow_mut().pop_front().flatten(),
+                |frame| closed.push(frame),
+                2,
+                Duration::from_secs(5),
+            );
+            assert_eq!(newest, expected);
+            assert!(closed.is_empty());
+            assert_eq!(*polls.borrow(), [Some(9)], "no poll after the pool ran dry");
+        }
+    }
+
+    #[test]
+    fn without_a_newer_frame_the_newest_waiting_one_stands_in() {
+        let polls = pool(&[Some(1), Some(2)]);
+        let mut closed = Vec::new();
+        let started = Instant::now();
+        let newest = take_newest(
+            None,
+            || polls.borrow_mut().pop_front().flatten(),
+            |frame| closed.push(frame),
+            2,
+            Duration::from_millis(20),
+        );
+        assert_eq!(newest, Some(2));
+        assert_eq!(closed, [1]);
+        assert!(started.elapsed() >= Duration::from_millis(20));
+    }
+
+    #[test]
+    fn a_released_frame_never_comes_back_when_nothing_newer_is_drawn() {
+        let polls = pool(&[]);
+        let mut closed = Vec::new();
+        let started = Instant::now();
+        let newest = take_newest(
+            Some(7),
+            || polls.borrow_mut().pop_front().flatten(),
+            |frame| closed.push(frame),
+            1,
+            Duration::from_millis(20),
+        );
+        assert_eq!(newest, None);
+        assert_eq!(closed, [7]);
+        assert!(started.elapsed() >= Duration::from_millis(20));
+    }
+
+    /// The window as WGC captures it: each present is copied into a free buffer
+    /// of the pool, or dropped while none is free.
+    struct Window {
+        buffers: usize,
+        taken: Cell<usize>,
+        waiting: RefCell<VecDeque<u32>>,
+        drawn: Cell<u32>,
+        copies: Cell<u32>,
+    }
+
+    impl Window {
+        fn present(&self) {
+            self.drawn.set(self.drawn.get() + 1);
+            if self.taken.get() < self.buffers {
+                self.taken.set(self.taken.get() + 1);
+                self.copies.set(self.copies.get() + 1);
+                self.waiting.borrow_mut().push_back(self.drawn.get());
+            }
+        }
+
+        /// One `TryGetNextFrame`. While the pool has nothing, the game draws on.
+        fn poll(&self) -> Option<u32> {
+            let frame = self.waiting.borrow_mut().pop_front();
+            if frame.is_none() {
+                self.present();
+            }
+            frame
+        }
+
+        fn close(&self, _frame: u32) {
+            self.taken.set(self.taken.get() - 1);
+        }
+    }
+
+    #[test]
+    fn keeping_the_last_frame_makes_each_call_cost_one_copy_of_a_frame_drawn_during_it() {
+        let window = Window {
+            buffers: POOL_BUFFERS,
+            taken: Cell::new(0),
+            waiting: RefCell::default(),
+            drawn: Cell::new(0),
+            copies: Cell::new(0),
+        };
+        let mut held = None;
+        for call in 0..6 {
+            let copies = window.copies.get();
+            // The game draws twenty frames between two ticks.
+            for _ in 0..20 {
+                window.present();
+            }
+            let drawn = window.drawn.get();
+            held = take_newest(
+                held,
+                || window.poll(),
+                |frame| window.close(frame),
+                POOL_BUFFERS,
+                Duration::from_secs(5),
+            );
+            assert!(
+                held.is_some_and(|frame| frame > drawn),
+                "call {call}: {held:?}"
+            );
+            // The first call finds the frame the pool took when it filled up.
+            let expected = if call == 0 { 2 } else { 1 };
+            assert_eq!(window.copies.get() - copies, expected, "call {call}");
+        }
     }
 }

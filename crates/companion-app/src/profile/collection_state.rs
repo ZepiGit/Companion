@@ -13,7 +13,8 @@
 //! belongs to the page that asked: a page that left, or was replaced by
 //! another, receives nothing (`wrap.isConnected`). The cache is keyed by the
 //! account and by "with catalog"; it outlives the page and holds failures too,
-//! as the module-level map of the old UI does.
+//! as the module-level map of the old UI does — but only until the client
+//! connects again, so an answer of a closed client does not outlive it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -142,8 +143,13 @@ pub struct CollectionState {
     /// The newest request per cache key.
     requests: BTreeMap<FetchKey, u64>,
     next_request: u64,
-    /// The answers of the session (`collectionCache`), failures included.
+    /// The answers of the session (`collectionCache`), failures included,
+    /// since the client last connected.
     cache: BTreeMap<FetchKey, Answer>,
+    /// The last request made before the client last connected: its answer,
+    /// and that of every older one, reaches the page that asked but not the
+    /// cache.
+    asked_before_connect: u64,
 }
 
 impl CollectionState {
@@ -209,6 +215,15 @@ impl CollectionState {
         }
     }
 
+    /// The client (re)connected. What the cache holds was answered without
+    /// it or by an earlier connection — a closed client answers `{}`, which
+    /// reads as an empty collection — so the next opening asks again. A
+    /// request on its way still answers its page, but its answer is not kept.
+    pub fn client_connected(&mut self) {
+        self.cache.clear();
+        self.asked_before_connect = self.next_request;
+    }
+
     /// The end of a request. Only the newest request of its key is recorded
     /// and delivered; the page receives it only while it is the page that asked.
     /// `assets` is the champion catalog of this moment (the data arrival is a
@@ -224,19 +239,24 @@ impl CollectionState {
             return Finished::Stale;
         }
         let answer = Answer::of(outcome);
-        self.cache.insert(fetch.key.clone(), answer.clone());
+        let kept = if fetch.request > self.asked_before_connect {
+            self.cache.insert(fetch.key.clone(), answer.clone());
+            Finished::Cached
+        } else {
+            Finished::Stale
+        };
         let Some(open) = self.page.as_mut().filter(|open| open.id == page) else {
-            return Finished::Cached;
+            return kept;
         };
         if fetch.key.catalog {
             if open.catalog_request != Some(fetch.request) {
-                return Finished::Cached;
+                return kept;
             }
             open.catalog_request = None;
             apply_catalog(open, &answer, assets);
         } else {
             if open.open_request != Some(fetch.request) {
-                return Finished::Cached;
+                return kept;
             }
             open.open_request = None;
             apply_open(open, &answer, assets);
@@ -332,11 +352,13 @@ impl CollectionState {
 /// What became of an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finished {
-    /// The request was overtaken by a newer one of the same key: dropped.
+    /// The request was overtaken by a newer one of the same key, or by a
+    /// connect of the client, and no page waited for it: dropped.
     Stale,
     /// Recorded in the session cache; no page waited for it.
     Cached,
-    /// Recorded, and the page that asked shows it.
+    /// The page that asked shows it; recorded unless the client connected
+    /// after it was asked.
     Delivered,
 }
 

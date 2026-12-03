@@ -19,6 +19,13 @@ pub const MAX_ATTEMPTS: u32 = 3;
 /// instead (`ui/shared.js:171`, `wait > 10000`).
 const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 
+/// The furthest a `Retry-After` is taken at its word. Past `MAX_RETRY_WAIT` the
+/// attempts end anyway, so a longer wait only keeps a cache's failure window
+/// shut, and no session lasts a year. The cap keeps the retry instant inside
+/// what `SystemTime` and `Instant` can hold on every platform, so a junk value
+/// neither overflows nor turns into "retry now".
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+
 /// Backoff before attempt 1 and attempt 2, in ms. Attempt 0 waits only for a
 /// remembered `Retry-After`. `ui/shared.js:176`: `[0, 350, 900][attempt]`.
 const ATTEMPT_BACKOFF_MS: [u64; 3] = [0, 350, 900];
@@ -117,19 +124,22 @@ impl Fetch for ReqwestFetch {
 /// Only the IMF-fix date form is parsed (`Sun, 06 Nov 1994 08:49:37 GMT`).
 /// The two obsolete forms are not produced by the CDNs this client calls, and
 /// a miss falls into the same one-second fallback the JS uses for garbage.
+///
+/// The header is the server's to fill, so any finite number is possible: a
+/// wait too long for a `Duration` saturates, and every wait ends at
+/// `MAX_RETRY_AFTER`, so a larger value never retries sooner than a smaller one.
 fn parse_retry_after(header: Option<&reqwest::header::HeaderValue>) -> Option<SystemTime> {
     let raw = header?.to_str().ok()?.trim().to_owned();
     let now = SystemTime::now();
-    if let Ok(seconds) = raw.parse::<f64>() {
-        if seconds.is_finite() {
-            return now.checked_add(Duration::from_secs_f64(seconds.max(0.0)));
+    let delay = match raw.parse::<f64>() {
+        Ok(seconds) if seconds.is_finite() => {
+            Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
         }
-    }
-    if let Some(date) = parse_http_date(&raw) {
-        let delay = date.duration_since(now).unwrap_or(Duration::ZERO);
-        return now.checked_add(delay);
-    }
-    now.checked_add(Duration::from_secs(1))
+        _ => parse_http_date(&raw).map_or(Duration::from_secs(1), |date| {
+            date.duration_since(now).unwrap_or(Duration::ZERO)
+        }),
+    };
+    now.checked_add(delay.min(MAX_RETRY_AFTER))
 }
 
 /// IMF-fix HTTP date (`day-name, DD Mon YYYY HH:MM:SS GMT`) as `SystemTime`.
@@ -258,4 +268,44 @@ pub async fn get_json<F: Fetch>(fetch: &F, url: &str) -> Result<serde_json::Valu
         message: format!("CDN JSON ungueltig: {url}: {error}"),
         retryable: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::HeaderValue;
+
+    /// How long from now a `Retry-After` header asks to wait.
+    fn wait_of(raw: &'static str) -> Duration {
+        parse_retry_after(Some(&HeaderValue::from_static(raw)))
+            .expect("every header yields a retry time")
+            .duration_since(SystemTime::now())
+            .unwrap_or(Duration::ZERO)
+    }
+
+    #[test]
+    fn a_retry_after_too_large_for_a_duration_is_a_long_wait_not_a_panic() {
+        let hour = wait_of("3600");
+        assert!(hour > Duration::from_secs(3590) && hour <= Duration::from_secs(3600));
+        // Finite as an f64 but past `u64::MAX` seconds, in both spellings, and
+        // one that fits a `Duration` but not a `SystemTime`.
+        for raw in ["1e20", "99999999999999999999", "1e300", "1e19"] {
+            let wait = wait_of(raw);
+            assert!(wait > MAX_RETRY_WAIT, "{raw} must end the attempts");
+            assert!(wait >= hour, "{raw} must not retry sooner than an hour");
+        }
+    }
+
+    #[test]
+    fn a_retry_after_below_zero_or_unreadable_keeps_its_fallback() {
+        assert_eq!(wait_of("-5"), Duration::ZERO);
+        // Neither a finite number nor a date: the JS one-second fallback.
+        for raw in ["soon", "inf", "NaN"] {
+            let wait = wait_of(raw);
+            assert!(
+                wait > Duration::from_millis(900) && wait <= Duration::from_secs(1),
+                "{raw} waited {wait:?}"
+            );
+        }
+    }
 }

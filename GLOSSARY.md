@@ -30,7 +30,8 @@ kein I/O, keine Uhr, kein Netz. egui-Panels und Dioxus-Komponenten sind dünne F
 
 ## Overlay-Prozess
 
-Der eigene `companion-overlay.exe`-Prozess (egui), der die In-Game-Overlay- und
+Der eigene Overlay-Prozess (egui; `lol-companion.exe overlay`, im Dev-Bau auch
+`companion-overlay.exe`), der die In-Game-Overlay- und
 Loadscreen-Fenster zeichnet. Er entscheidet nichts selbst: Er empfängt Events und
 Fenster-Kommandos vom Hauptprozess und greift auf nichts im Spiel zu.
 

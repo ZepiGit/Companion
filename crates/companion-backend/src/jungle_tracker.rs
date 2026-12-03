@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const EVENT: EventName = EventName::JungleTracker;
 const CONFIG_KEY: &str = "jungleTracker_v1";
-const LIVE_TTL: Duration = Duration::from_millis(1200);
+const LIVE_TTL: Duration = crate::live_client::TRACKER_LIVE_TTL;
 const FRAME_TTL: Duration = Duration::from_millis(3500);
 const CLOCK_TTL: Duration = Duration::from_secs(15);
 const CV_TICK: Duration = Duration::from_nanos(166_666_667);
@@ -200,6 +200,22 @@ impl Inner {
         self.snapshot.revision = self.snapshot.revision.wrapping_add(1);
         self.snapshot.observed_at_unix_ms = unix_ms();
         self.snapshot.clone()
+    }
+    /// Whether `clear(status, None)` would leave everything a reader can see as it
+    /// is: no live binding, no calibration context, and the snapshot already the
+    /// cleared one for `status`.
+    fn cleared(&self, status: &str) -> bool {
+        let snapshot = &self.snapshot;
+        self.live.is_none()
+            && self.calibration.is_none()
+            && snapshot.status == status
+            && snapshot.reason.is_none()
+            && snapshot.session_key.is_none()
+            && snapshot.game_time.is_none()
+            && snapshot.geometry.is_none()
+            && snapshot.jungler.is_none()
+            && snapshot.probability.is_none()
+            && snapshot.sighting.is_none()
     }
 }
 fn unix_ms() -> u64 {
@@ -445,6 +461,13 @@ pub fn on_game_end(app: &Handle) {
         } else {
             "disabled"
         };
+        // Without a game every live poll fails and lands here, every 1-5 s and at
+        // 4 Hz while the clock stands at 0 during load-in. A tracker that is
+        // already cleared publishes nothing, or each failure would wake every
+        // listener with a new revision of the same state.
+        if inner.cleared(status) {
+            return;
+        }
         inner.clear(status, None)
     };
     let _ = app.backend().events.publish_sync(EVENT, snapshot);
@@ -819,7 +842,6 @@ struct AssetSet {
     detector: Option<Detector>,
 }
 struct PendingAssets {
-    generation: u64,
     receiver: std::sync::mpsc::Receiver<Result<AssetSet, String>>,
 }
 fn start_assets(app: &Handle, live: &Live) -> PendingAssets {
@@ -835,10 +857,7 @@ fn start_assets(app: &Handle, live: &Live) -> PendingAssets {
         };
         let _ = sender.send(result);
     });
-    PendingAssets {
-        generation: live.epoch,
-        receiver,
-    }
+    PendingAssets { receiver }
 }
 async fn download_assets(
     roster: Vec<Identity>,
@@ -1436,7 +1455,12 @@ fn observe_loop(app: Handle) {
         }
         if let Some(load) = &pending {
             match load.receiver.try_recv() {
-                Ok(Ok(mut ready)) if load.generation == live.epoch && current(&app, live.epoch) => {
+                // The set depends only on this epoch's roster, patch and minimap
+                // size, and `pending` never outlives its epoch. Whether the epoch
+                // is still current is for the check at the top of the next tick,
+                // which drops the set with everything else. A received set is never
+                // left behind: the emptied channel would read as a failed load.
+                Ok(Ok(mut ready)) => {
                     detector = ready.detector.take();
                     assets = Some(ready);
                     pending = None;
@@ -1457,7 +1481,7 @@ fn observe_loop(app: Handle) {
                         true,
                     );
                 }
-                _ => {}
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
         let result = (|| -> Result<(), String> {
@@ -1766,6 +1790,57 @@ mod tests {
         );
         let mismatched = br#"{"version":"16.19.1","data":{"1001":{"gold":{"total":300}}}}"#;
         assert!(parse_item_prices(mismatched, "16.20.1").is_err());
+    }
+    /// Without a game every failed live poll ends the game again. Only an end
+    /// that clears something reaches the listeners; the repeats change nothing,
+    /// not even the revision.
+    #[tokio::test]
+    async fn only_a_game_end_that_clears_something_is_published() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let seen = crate::host::fake::wire_shell(&app);
+        let tracker = app.backend().jungle_tracker;
+        on_game_end(&app);
+        assert_eq!(get_jungle_tracker_snapshot(tracker).revision, 0);
+        {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.enabled = true;
+            inner.clear("loading_icons", None);
+            inner.snapshot.session_key = Some("fixture-session".into());
+            inner.live = Some(Arc::new(live()));
+        }
+        for _ in 0..3 {
+            on_game_end(&app);
+        }
+        crate::host::fake::settle().await;
+        let published: Vec<Value> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|delivery| delivery.name == EVENT)
+            .map(|delivery| serde_json::from_str(&delivery.payload).unwrap())
+            .collect();
+        assert_eq!(published.len(), 1, "one clear, then nothing: {published:?}");
+        assert_eq!(published[0]["status"], "waiting_game");
+        assert!(published[0]["sessionKey"].is_null());
+        assert_eq!(get_jungle_tracker_snapshot(tracker).revision, 2);
+        assert!(tracker.inner.lock_recover().live.is_none());
+    }
+    #[test]
+    fn a_live_reply_one_poll_period_late_keeps_the_observer_bound() {
+        let tracker = JungleTracker::default();
+        let mut inner = tracker.inner.lock_recover();
+        let aged = |age: Duration| {
+            let mut reply = live();
+            reply.received = Instant::now().checked_sub(age).unwrap();
+            Some(Arc::new(reply))
+        };
+        // The poll starts a request every second counted from the previous
+        // start; a reply that takes a whole second longer than the one before
+        // arrives two seconds after it.
+        inner.live = aged(Duration::from_secs(2));
+        assert!(current_without_lock(&inner));
+        inner.live = aged(LIVE_TTL + Duration::from_millis(1));
+        assert!(!current_without_lock(&inner));
     }
     #[test]
     fn fractional_user_calibration_is_preserved_in_physical_pixel_rounding() {

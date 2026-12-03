@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use super::detail::MatchDetailPanel;
 use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot, TimelineBegin};
 use super::{HistoryView, MatchesSection};
+use crate::builds::Shared;
 use crate::profile::state::{ProfileState, ProfileView};
 use crate::profile::{AssetsMemo, ProfilePanel};
 use crate::state::AppState;
@@ -110,7 +111,7 @@ fn render_in_app_over(
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
         let catalog = catalog.clone();
-        let memo: AssetsMemo = use_memo(move || catalog.clone());
+        let memo: AssetsMemo = use_memo(move || Shared(Rc::new(catalog.clone())));
         use_context_provider(|| memo);
         use_hook(|| {
             let (mut history, mut profile, mut prefs) =

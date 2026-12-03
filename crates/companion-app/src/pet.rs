@@ -36,16 +36,68 @@ pub struct Obstacle {
     pub pet: bool,
 }
 
+/// What one measure pass reports: the client box of `#pet-layer`, which is
+/// the window the sprite can stand in, and the rectangles on it. The page
+/// clips every rectangle to that window and to the scroll boxes it sits in,
+/// so content scrolled out of `main` is no obstacle and never widens the grid.
+pub struct Measured {
+    pub width: f64,
+    pub height: f64,
+    pub obstacles: Vec<Obstacle>,
+}
+
+impl Measured {
+    /// Reads the answer of [`MEASURE_SCRIPT`]. A layer without a box (a
+    /// minimized window, a pass that threw) is no page to stand on: `None`
+    /// hands the pass to the capped retry instead of building an empty grid.
+    /// A row the page could not describe is skipped, not the whole pass.
+    pub fn read(answer: &serde_json::Value) -> Option<Self> {
+        let width = answer.get("width")?.as_f64()?;
+        let height = answer.get("height")?.as_f64()?;
+        if !(width > 0.0 && height > 0.0) {
+            return None;
+        }
+        let obstacles = answer
+            .get("rows")?
+            .as_array()?
+            .iter()
+            .filter_map(|row| {
+                Some(Obstacle {
+                    rect: Rect {
+                        x: row.get("x")?.as_f64()?,
+                        y: row.get("y")?.as_f64()?,
+                        w: row.get("w")?.as_f64()?,
+                        h: row.get("h")?.as_f64()?,
+                    },
+                    pet: row
+                        .get("pet")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false),
+                })
+            })
+            .collect();
+        Some(Self {
+            width,
+            height,
+            obstacles,
+        })
+    }
+}
+
 /// Reads the mounted content rectangles into the grid. A match returns before
-/// any read. The pet's own window-filling layer is not content: a rectangle
-/// that starts at the origin and covers the page is dropped only when it
-/// carries the flag, otherwise the grid would have no walkable cell.
-pub fn measure_into(in_game: bool, read: &Cell<u32>, rects: &[Obstacle]) -> pet::Grid {
+/// any read. The grid is the measured window, never the extent of the
+/// content: a long page used to stretch it to every text run below the fold,
+/// so the walk aimed off screen and every pass allocated for the whole page.
+/// The pet's own window-filling layer is not content: a rectangle that starts
+/// at the origin and covers the page is dropped only when it carries the
+/// flag, otherwise the grid would have no walkable cell.
+pub fn measure_into(in_game: bool, read: &Cell<u32>, page: &Measured) -> pet::Grid {
     if !pet::may_measure(in_game) {
         return pet::Grid::build(0.0, 0.0, &[]);
     }
     read.set(read.get() + 1);
-    let content: Vec<Rect> = rects
+    let content: Vec<Rect> = page
+        .obstacles
         .iter()
         .filter(|obstacle| {
             !(obstacle.pet
@@ -56,15 +108,7 @@ pub fn measure_into(in_game: bool, read: &Cell<u32>, rects: &[Obstacle]) -> pet:
         })
         .map(|obstacle| obstacle.rect)
         .collect();
-    let width = content
-        .iter()
-        .map(|rect| rect.x + rect.w)
-        .fold(240.0, f64::max);
-    let height = content
-        .iter()
-        .map(|rect| rect.y + rect.h)
-        .fold(120.0, f64::max);
-    pet::Grid::build(width, height, &content)
+    pet::Grid::build(page.width, page.height, &content)
 }
 
 /// Whether the pet is on screen: a stored `petSettings_v1` with `on`, and no
@@ -190,11 +234,15 @@ pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
 /// of `applyMode` and one draw of `Math.random()`, the source `planNext` takes
 /// its gesture weights from. It registers its teardown in
 /// `window.__companionPetShell`, the list the component's `use_drop` drains, so
-/// a remount starts one timer and never a second beside it.
+/// a remount starts one timer and never a second beside it. While the pet is
+/// switched off (`window.__companionPetOn`, pushed by the host) a tick reports
+/// nothing: neither clock has anything to do then, and each report costs a
+/// serialisation, a message and a parse in the shell.
 fn page_timer(ms: u64) -> String {
     format!(
         r#"return await new Promise((resolve) => {{
              const timer = setInterval(() => {{
+               if (window.__companionPetOn === false) return;
                dioxus.send(JSON.stringify({{
                  hidden: document.hidden,
                  busy: window.__companionPetBusy?.() === true,
@@ -239,6 +287,9 @@ struct MeasureCtx {
     /// Whether a pass ever posed the pet. The very first pass has no place to
     /// lose, so the coverage rule waits for one.
     placed: Rc<Cell<bool>>,
+    /// Set while the pass was asked for by a scroll of `main`; the pass reads
+    /// and clears it ([`place_for`]).
+    scroll: Rc<Cell<bool>>,
     presence: Signal<pet::Presence>,
     painted: Signal<Frame>,
 }
@@ -262,6 +313,7 @@ async fn measure_passes(ctx: MeasureCtx) {
         mut route_start,
         mut covered,
         placed,
+        scroll,
         presence,
         mut painted,
     } = ctx;
@@ -284,10 +336,14 @@ async fn measure_passes(ctx: MeasureCtx) {
         // dioxus-web's eval wrapper drops the script's return value (the
         // awaited eval resolves to undefined), so the rectangles travel over
         // the eval channel like every other bridge in this shell. A closed
-        // channel means the answer could not be read: retry within the cap,
-        // then keep the grid the last pass built.
+        // channel or a page without a box means the answer could not be
+        // used: retry within the cap, then keep the grid the last pass built.
         let mut eval = dioxus::document::eval(MEASURE_SCRIPT);
-        let Ok(serde_json::Value::Array(rows)) = eval.recv::<serde_json::Value>().await else {
+        let measured = match eval.recv::<serde_json::Value>().await {
+            Ok(answer) => Measured::read(&answer),
+            Err(_) => None,
+        };
+        let Some(measured) = measured else {
             let Some(&wait) = RETRY_MS.get(retry) else {
                 return;
             };
@@ -302,24 +358,8 @@ async fn measure_passes(ctx: MeasureCtx) {
         if !rendered(&state) {
             return;
         }
-        let rects: Vec<Obstacle> = rows
-            .iter()
-            .filter_map(|row| {
-                Some(Obstacle {
-                    rect: Rect {
-                        x: row.get("x")?.as_f64()?,
-                        y: row.get("y")?.as_f64()?,
-                        w: row.get("w")?.as_f64()?,
-                        h: row.get("h")?.as_f64()?,
-                    },
-                    pet: row
-                        .get("pet")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false),
-                })
-            })
-            .collect();
-        let built = measure_into(state.in_game_peek(), &reads, &rects);
+        let rects = &measured.obstacles;
+        let built = measure_into(state.in_game_peek(), &reads, &measured);
         let walkable = built.walk.iter().filter(|cell| **cell == 1).count();
         // A control that newly covers the standing pose breaks the gesture and
         // sends the pet to the closest free cell within reach; without one it
@@ -327,11 +367,17 @@ async fn measure_passes(ctx: MeasureCtx) {
         // pet that is on the page has a place to lose: an away pet keeps its
         // pose for the return, and the first pass has none yet.
         let standing = *pose.peek();
-        let escaped = if placed.get() && presence.peek().shows() {
-            match pet::cover(&built, &standing, ESCAPE_PX) {
-                pet::Cover::Free => None,
-                pet::Cover::Escape(cell) => Some(cell),
-                pet::Cover::Trapped => {
+        let from_scroll = scroll.replace(false);
+        let (keep, start) = if placed.get() && presence.peek().shows() {
+            match place_for(
+                &built,
+                standing,
+                from_scroll,
+                pet::cover(&built, &standing, ESCAPE_PX),
+            ) {
+                Place::Keep => (true, None),
+                Place::Start(start) => (false, start),
+                Place::Off => {
                     path.set(Vec::new());
                     step.set(0);
                     // The place is gone for good: the pet is sent off, and the
@@ -354,60 +400,70 @@ async fn measure_passes(ctx: MeasureCtx) {
                 }
             }
         } else {
-            None
+            (false, None)
         };
         // The text runs of the page split the field into pockets; only the
         // biggest one can be crossed, so the path comes from its ends.
         if let Some((from, to)) = pet::largest_region(&built) {
-            // The absence the next exit would take, from the budget the
-            // presence clock has actually built.
-            let now = *presence.peek();
-            let off = pet::off_duration(&freq, now.in_target, now.vis, 0.0, now.off);
-            // The pass hands the walk its cells: the tick of 120 ms steps
-            // along them without measuring again, and a new pass (a resize, a
-            // return from hidden) starts the walk over. An escaped pose walks
-            // from the cell it escaped to, like `planNext` continues from
-            // where the pet stands.
-            let (cells, reached) = walk_for(&built, escaped.unwrap_or(from), to, off);
-            step.set(1);
-            path.set(cells);
-            // A new route draws its first stretch on the next tick.
-            stretch_end.set(0);
-            // A new route restarts the idle loop in its hold, so the gesture
-            // of the old place never resumes over the new one, and the walk
-            // stands that hold out before its first stretch.
-            idle.set(pet::IdlePose::new(None));
-            route_start.set(true);
-            placed.set(true);
-            // The frame decides the write: an away pet paints nothing and
-            // a repeated frame is no write either. A covered pet needs the
-            // write even when the pose repeats: the trap hid the sprite, and
-            // only an installed frame may lift that cover.
-            let lifting = *covered.peek();
-            let previous = painted.peek().clone();
-            let install =
-                presence_frame(&now, if lifting { None } else { Some(&previous) }, &reached);
-            let installed = install.is_some();
-            if let Some(next) = install {
-                pose.set(reached);
-                painted.set(next);
-                // The count a page can wait on: `passes` bumps when a pass
-                // starts, so only this one proves that a pose reached the
-                // page (`LoLPet.state().posed`).
-                let _ = dioxus::document::eval(
-                    "window.__companionPetPosed = (window.__companionPetPosed || 0) + 1;",
-                )
-                .await;
-            }
-            // A cover that trapped the old place is lifted only now: the pass
-            // installed a pose on a free cell, so the sprite has something to
-            // show. Lifting it on the pocket alone exposed the stale pose of
-            // the trap — a pass during an absence paints nothing yet still
-            // finds a pocket, and the clock's return then showed the old,
-            // covered frame until the next pass.
-            if installed && *covered.peek() {
-                covered.set(false);
-                push_covered(false).await;
+            // A scroll asked for this pass and its pet lost its cell to the
+            // move: the pose stays where it is and no route starts from
+            // another cell, which would teleport the sprite on the next
+            // tick. The pet stands until a pass finds its own cell walkable
+            // again.
+            if keep {
+                step.set(0);
+                path.set(Vec::new());
+            } else {
+                // The absence the next exit would take, from the budget the
+                // presence clock has actually built.
+                let now = *presence.peek();
+                let off = pet::off_duration(&freq, now.in_target, now.vis, 0.0, now.off);
+                // The pass hands the walk its cells: the tick of 120 ms steps
+                // along them without measuring again, and a new pass (a resize, a
+                // return from hidden) starts the walk over. A pet with its place
+                // walks from where it stands; only an escape and the first pass
+                // start at another cell.
+                let (cells, reached) = walk_for(&built, start.unwrap_or(from), to, off);
+                step.set(1);
+                path.set(cells);
+                // A new route draws its first stretch on the next tick.
+                stretch_end.set(0);
+                // A new route restarts the idle loop in its hold, so the gesture
+                // of the old place never resumes over the new one, and the walk
+                // stands that hold out before its first stretch.
+                idle.set(pet::IdlePose::new(None));
+                route_start.set(true);
+                placed.set(true);
+                // The frame decides the write: an away pet paints nothing and
+                // a repeated frame is no write either. A covered pet needs the
+                // write even when the pose repeats: the trap hid the sprite, and
+                // only an installed frame may lift that cover.
+                let lifting = *covered.peek();
+                let previous = painted.peek().clone();
+                let install =
+                    presence_frame(&now, if lifting { None } else { Some(&previous) }, &reached);
+                let installed = install.is_some();
+                if let Some(next) = install {
+                    pose.set(reached);
+                    painted.set(next);
+                    // The count a page can wait on: `passes` bumps when a pass
+                    // starts, so only this one proves that a pose reached the
+                    // page (`LoLPet.state().posed`).
+                    let _ = dioxus::document::eval(
+                        "window.__companionPetPosed = (window.__companionPetPosed || 0) + 1;",
+                    )
+                    .await;
+                }
+                // A cover that trapped the old place is lifted only now: the pass
+                // installed a pose on a free cell, so the sprite has something to
+                // show. Lifting it on the pocket alone exposed the stale pose of
+                // the trap — a pass during an absence paints nothing yet still
+                // finds a pocket, and the clock's return then showed the old,
+                // covered frame until the next pass.
+                if installed && *covered.peek() {
+                    covered.set(false);
+                    push_covered(false).await;
+                }
             }
         } else {
             step.set(0);
@@ -437,16 +493,38 @@ async fn measure_passes(ctx: MeasureCtx) {
 pub const MEASURE_SCRIPT: &str = r##"window.__companionPetPasses = (window.__companionPetPasses || 0) + 1;
 try {
 const rows = [];
-const push = (rect, pet) => {
-  if (rect && rect.width > 0 && rect.height > 0) {
-    rows.push({ x: rect.x, y: rect.y, w: rect.width, h: rect.height, pet: Boolean(pet) });
-  }
+// The grid is the window the layer covers (`position: fixed; inset: 0`), in
+// the layer's own pixels: the sprite moves by `transform` inside it. Under the
+// autoscale zoom the client rectangles come back zoomed and the layer's client
+// box does not, so every rectangle is scaled by `k` into the layer's pixels
+// (`measure()` of ui/pet.js:183).
+const layer = document.getElementById("pet-layer");
+const width = layer ? layer.clientWidth : 0;
+const height = layer ? layer.clientHeight : 0;
+const k = (width > 0 && layer.getBoundingClientRect().width / width) || 1;
+const view = { x: 0, y: 0, w: width, h: height };
+const none = { x: 0, y: 0, w: 0, h: 0 };
+const cv = (rect) => ({ x: rect.left / k, y: rect.top / k, w: rect.width / k, h: rect.height / k });
+// The part of `a` inside `b`; nothing when they do not overlap.
+const inter = (a, b) => {
+  const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y);
+  const x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
 };
-const node = (element) => push(element.getBoundingClientRect(), false);
+const push = (rect, pet) => {
+  if (rect) rows.push({ x: rect.x, y: rect.y, w: rect.w, h: rect.h, pet: Boolean(pet) });
+};
 const own = ["pet-layer", "pet-interactions"].map((id) => document.getElementById(id));
-own.forEach((layer) => {
-  if (layer) push(layer.getBoundingClientRect(), true);
+own.forEach((node) => {
+  if (node) push(inter(cv(node.getBoundingClientRect()), view), true);
 });
+// The scroll bar of `main` is no floor: a pet standing on it would cover the
+// bar with its touch target (ui/pet.js:189).
+const main = document.getElementById("main");
+if (main && main.scrollHeight > main.clientHeight + 1) {
+  const box = cv(main.getBoundingClientRect());
+  push(inter({ x: box.x + box.w - 12, y: box.y, w: 12, h: box.h }, view), false);
+}
 const skip = (element) =>
   element.id === "pet-root" ||
   element.id === "pet-layer" ||
@@ -454,41 +532,75 @@ const skip = (element) =>
   element.id === "app-loading-screen";
 const controls = "button, a[href], input, select, textarea, [role=button], [role=tab]";
 const range = document.createRange();
-const walk = (element) => {
+// `clip` is the part of the window the element can paint into: the window
+// itself, cut down by every scroll box around it. Content scrolled out of
+// `main` is not on the window, so it is no obstacle either.
+const walk = (element, clip) => {
   if (!element || skip(element) || element.hidden) return;
   const style = getComputedStyle(element);
   if (style.display === "none" || style.visibility === "hidden") return;
+  // A fixed element sits on the window, not in the box it is written in.
+  const area = style.position === "fixed" ? view : clip;
+  const box = () => inter(cv(element.getBoundingClientRect()), area);
   if (element.id === "window-titlebar" || element.classList.contains("nav-rail")) {
-    node(element);
+    push(box(), false);
     return;
   }
   if (element.classList.contains("card") && element.id !== "pet-settings-card") {
-    node(element);
+    push(box(), false);
     return;
   }
   if (element.matches(controls)) {
-    node(element);
+    push(box(), false);
     return;
   }
+  const inner = style.overflowX === "visible" && style.overflowY === "visible" ? area : box() || none;
   for (const child of element.childNodes) {
     if (child.nodeType === 3) {
       if (!/\S/.test(child.nodeValue)) continue;
       range.selectNodeContents(child);
-      for (const rect of range.getClientRects()) push(rect, false);
+      for (const rect of range.getClientRects()) push(inter(cv(rect), inner), false);
     } else if (child.nodeType === 1) {
-      walk(child);
+      walk(child, inner);
     }
   }
 };
-for (const child of document.body.children) walk(child);
-dioxus.send(rows.slice(0, 1200));
+if (width > 0 && height > 0) for (const child of document.body.children) walk(child, view);
+dioxus.send({ width, height, rows: rows.slice(0, 1200) });
 } catch (error) {
 // dioxus-web appends its `dioxus.close()` after the body, so a throw skipped it
 // and `eval.recv` never resolved: `measuring` stayed set and the pet never
-// measured again. An empty answer ends the pass and leaves the capped retry in
-// charge.
-dioxus.send([]);
+// measured again. A throw answers a window without a box, which the shell
+// cannot stand the pet on: the pass ends and the capped retry is in charge.
+dioxus.send({ width: 0, height: 0, rows: [] });
 }"##;
+
+/// The page events that ask for a fresh measurement, like the `resize`,
+/// `scroll` and `visibilitychange` handlers of ui/pet.js:891,896,936: a
+/// resize, a return from a hidden window and a scroll of `main`. The grid
+/// holds the window as it was measured, so a scroll moves every obstacle
+/// under the pet; the request waits until the scroll has rested for 120 ms
+/// (`schedule("Scroll")`), since one pass reads every text run of the page.
+/// The listeners leave with the shell's cleanup list.
+const MEASURE_REQUESTS: &str = r#"const onResize = () => dioxus.send("resize");
+const onVisible = () => { if (!document.hidden) dioxus.send("visible"); };
+let scrollTimer = 0;
+const onScroll = () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => dioxus.send("scroll"), 120);
+};
+const main = document.getElementById("main");
+window.addEventListener("resize", onResize);
+document.addEventListener("visibilitychange", onVisible);
+main?.addEventListener("scroll", onScroll, { passive: true });
+window.__companionPetShell = window.__companionPetShell || [];
+window.__companionPetShell.push(() => {
+  window.removeEventListener("resize", onResize);
+  document.removeEventListener("visibilitychange", onVisible);
+  main?.removeEventListener("scroll", onScroll);
+  clearTimeout(scrollTimer);
+});
+return true;"#;
 
 /// The pose the sprite paints after walking `steps` cells. The presence
 /// budget and the path come from the same core functions.
@@ -506,6 +618,35 @@ pub fn walk_for(grid: &pet::Grid, from: usize, to: usize, off: f64) -> (Vec<usiz
     let cells = pet::astar(grid, from, to).unwrap_or_else(|| vec![from]);
     let pose = pet::pose_along(grid, &cells, 1, off);
     (cells, pose)
+}
+
+/// What a measure pass decides over the pet's place: [`Place::Keep`] leaves
+/// pose and route alone, [`Place::Start`] replans the route from that cell
+/// (`None`: the pocket's anchor), and [`Place::Off`] sends the pet off.
+enum Place {
+    Keep,
+    Start(Option<usize>),
+    Off,
+}
+
+/// The verdict of one pass. A pet that still stands on a walkable cell keeps
+/// it: the route replans from where it stands, so a re-measure on a resize or
+/// a return moves the route, never the pet (`planNext` of ui/pet.js continues
+/// from the standing cell). Starting from the pocket's anchor here teleported
+/// it across the page on every pass. A cover acts as before — escape to the
+/// nearest free cell, or off when there is none — except on a pass a scroll
+/// of `main` asked for: the scroll moved the page under the fixed layer, and
+/// no control covered the pet, so relocating or hiding it would punish the
+/// page for moving. Such a pass only refreshes the grid; the pet stands
+/// until a pass finds its own cell walkable again.
+fn place_for(grid: &pet::Grid, standing: pet::Pose, from_scroll: bool, cover: pet::Cover) -> Place {
+    match cover {
+        pet::Cover::Free => Place::Start(pet::cell_of(grid, standing.x, standing.y)),
+        pet::Cover::Escape(_) if from_scroll => Place::Keep,
+        pet::Cover::Escape(cell) => Place::Start(Some(cell)),
+        pet::Cover::Trapped if from_scroll => Place::Keep,
+        pet::Cover::Trapped => Place::Off,
+    }
 }
 
 /// Where one stretch of the route ends. `next` is the cell the tick after
@@ -640,6 +781,14 @@ pub fn meals_after_two_offers(last_meal: f64) -> pet::Tufts {
     pet::second_offer(10.0, last_meal, 0, 1)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often the mounted host rendered, and its presence clock: the tests
+    /// that pin what may wake the host drive the clock as the page timer does.
+    static HOST_PROBE: std::cell::RefCell<(u32, Option<Signal<pet::Presence>>)> =
+        const { std::cell::RefCell::new((0, None)) };
+}
+
 /// `#pet-root`, the sprite and the two click targets.
 #[component]
 pub fn PetHost() -> Element {
@@ -651,16 +800,50 @@ pub fn PetHost() -> Element {
     }
     let state = use_context::<AppState>();
     let in_game = state.in_game();
-    let prefs = state.prefs();
-    let settings_text = prefs
-        .read()
-        .get(PrefKeys::PET_SETTINGS_V1)
-        .map(str::to_owned);
-    let bond_text = prefs.read().get(PrefKeys::PET_BOND_V1).map(str::to_owned);
-    let settings = pet::Settings::read(settings_text.as_deref());
-    let bond = pet::Bond::read(bond_text.as_deref());
-    let stage = pet::bond_stage(bond.meals, bond.first_touch);
-    let shown = settings.on && !in_game;
+    // The pet's two records and the language, each behind a memo: a store
+    // write wakes every reader of the whole store, and the host paints from
+    // these alone. The raw texts are compared first, so a write of another
+    // key costs two string compares instead of two JSON parses and a render.
+    let text_state = state.clone();
+    let settings_text = use_memo(move || {
+        text_state
+            .prefs()
+            .read()
+            .get(PrefKeys::PET_SETTINGS_V1)
+            .map(str::to_owned)
+    });
+    let text_state = state.clone();
+    let bond_text = use_memo(move || {
+        text_state
+            .prefs()
+            .read()
+            .get(PrefKeys::PET_BOND_V1)
+            .map(str::to_owned)
+    });
+    // What the settings draw (`applyMode` of the machine, `pet::drawing`) and
+    // what the bond counts. The stored switches arrive one key at a time
+    // while the store boots, so only a real change of a record parses it.
+    let pet_settings = use_memo(move || pet::Settings::read(settings_text.read().as_deref()));
+    let pet_bond = use_memo(move || pet::Bond::read(bond_text.read().as_deref()));
+    let lang_state = state.clone();
+    let ui_lang = use_memo(move || lang_state.lang());
+    let (on, bubbles, e1, e4, e6, horizon) = {
+        let settings = pet_settings.read();
+        (
+            settings.on,
+            settings.bubbles,
+            settings.e1,
+            settings.e4,
+            settings.e6,
+            settings.horizon,
+        )
+    };
+    let (meals, stage) = {
+        let bond = pet_bond.read();
+        (bond.meals, pet::bond_stage(bond.meals, bond.first_touch))
+    };
+    let lang = ui_lang();
+    let shown = on && !in_game;
     let reads = use_hook(|| Rc::new(Cell::new(0u32)));
     let reads_for_mount = reads.clone();
     let grid = use_signal(|| pet::Grid::build(240.0, 120.0, &[]));
@@ -673,6 +856,12 @@ pub fn PetHost() -> Element {
     // (pet.js draws it from 35-60 s; the port keeps the mean), then the
     // absence `off_duration` reads from the budget.
     let presence = use_signal(|| pet::Presence::entering(IN_TARGET));
+    #[cfg(test)]
+    HOST_PROBE.with(|probe| {
+        let mut probe = probe.borrow_mut();
+        probe.0 += 1;
+        probe.1 = Some(presence);
+    });
     // The frame the sprite and the targets show. A repeated frame is no write,
     // and an away pet writes none at all.
     let painted = use_signal(|| frame_at(&pose.peek()));
@@ -696,14 +885,23 @@ pub fn PetHost() -> Element {
     // a covered pet reports `phase off` and `op 0` and paints nothing.
     let covered = use_signal(|| false);
     let placed = use_hook(|| Rc::new(Cell::new(false)));
+    // Whether the pass the next tick starts was asked for by a scroll of
+    // `main`: such a pass never relocates the pet (see [`place_for`]).
+    let scroll_requested = use_hook(|| Rc::new(Cell::new(false)));
     // The notice the machine names (`pet.memoryOnly`, `pet.invalidBond`, …).
     // The text lives in the shell's i18n table, so the page sends the key and
     // Rust draws the line.
     let notice = use_signal(|| Option::<&'static str>::None);
-    let pet_shows = presence.read().shows() && !covered();
-    let meals = bond.meals;
-    let cells = grid.read().walk.iter().filter(|cell| **cell == 1).count();
-    let label_state = state.clone();
+    // Whether the sprite and its touch target paint. The presence clock
+    // writes its budget every visible second, and a render that read the
+    // clock itself repainted the host once a second for nothing; the memo
+    // wakes it only when the pet changes sides or a cover comes or goes.
+    let pet_shows = use_memo(move || presence.read().shows() && !covered());
+    // `data-walkable`, counted once per pass instead of once per render: the
+    // walk repaints the host on every step.
+    let walkable_cells =
+        use_memo(move || grid.read().walk.iter().filter(|cell| **cell == 1).count());
+    let walkable = walkable_cells();
     // The measurement requests travel on their own counter (see the effect
     // below): the entry of an invited pet asks for a pass as well, so the
     // sprite is posed on the page before it shows.
@@ -771,26 +969,20 @@ pub fn PetHost() -> Element {
             .await;
         });
     });
-    // A resize and a return from a hidden window ask for a fresh measurement,
-    // like the `resize`/`visibilitychange` handlers of ui/pet.js:891,923,945.
+    // A resize, a return from a hidden window and a rested scroll of `main`
+    // ask for a fresh measurement (`MEASURE_REQUESTS`).
+    let scroll_for_requests = scroll_requested.clone();
     use_hook(move || {
         let mut tick = measure_tick;
+        let scroll_requested = scroll_for_requests;
         spawn(async move {
             // Stays open: every request bumps the counter the measure effect
             // follows. A closed channel keeps the grid the last pass built.
-            let mut eval = dioxus::document::eval(
-                r#"const onResize = () => dioxus.send("resize");
-                   const onVisible = () => { if (!document.hidden) dioxus.send("visible"); };
-                   window.addEventListener("resize", onResize);
-                   document.addEventListener("visibilitychange", onVisible);
-                   window.__companionPetShell = window.__companionPetShell || [];
-                   window.__companionPetShell.push(() => {
-                     window.removeEventListener("resize", onResize);
-                     document.removeEventListener("visibilitychange", onVisible);
-                   });
-                   return true;"#,
-            );
-            while eval.recv::<String>().await.is_ok() {
+            let mut eval = dioxus::document::eval(MEASURE_REQUESTS);
+            while let Ok(kind) = eval.recv::<String>().await {
+                if kind == "scroll" {
+                    scroll_requested.set(true);
+                }
                 tick.set(tick() + 1);
             }
         });
@@ -799,43 +991,23 @@ pub fn PetHost() -> Element {
     // layer never fires in the web build, so the pet would keep its start
     // pose (top-left, under the titlebar and its drag region) forever.
     // `in_game()` is read here, not peeked, so the end of a match re-runs the
-    // measurement. The stored switches arrive one key at a time while the
-    // store boots, so they go through a memo: only a real change of the
-    // switch starts another pass, not every key the store writes.
-    let switch_state = state.clone();
-    let pet_on = use_memo(move || {
-        let stored = switch_state
-            .prefs()
-            .read()
-            .get(PrefKeys::PET_SETTINGS_V1)
-            .map(str::to_owned);
-        pet::Settings::read(stored.as_deref()).on
-    });
-    // The frequency decides how long an absence has to be, and the store
-    // writes it one key at a time while it boots, so it goes through a memo.
-    let freq_state = state.clone();
-    let pet_freq = use_memo(move || {
-        let stored = freq_state
-            .prefs()
-            .read()
-            .get(PrefKeys::PET_SETTINGS_V1)
-            .map(str::to_owned);
-        pet::Settings::read(stored.as_deref()).freq
-    });
-    // What the settings draw (`applyMode` of the machine, `pet::drawing`). A
-    // static or a quiet page still feeds and touches; its sprite only never
-    // advances a frame, because `tick` of `ui/pet.js:698-701` leaves the frame
-    // loop unless the mode is `normal`. The two page inputs of the drawing
-    // travel with the tick, the stored switches arrive one key at a time while
-    // the store boots, so they go through a memo like `pet_on`.
-    let draw_state = state.clone();
-    let pet_settings = use_memo(move || {
-        let stored = draw_state
-            .prefs()
-            .read()
-            .get(PrefKeys::PET_SETTINGS_V1)
-            .map(str::to_owned);
-        pet::Settings::read(stored.as_deref())
+    // measurement. The switch goes through its own memo: only a real change
+    // of it starts another pass, not every change of the settings record.
+    let pet_on = use_memo(move || pet_settings.read().on);
+    // The frequency decides how long an absence has to be.
+    let pet_freq = use_memo(move || pet_settings.read().freq.clone());
+    // The page timers report only while the pet is switched on (see
+    // `page_timer`): an off pet has no clock and no walk, so the page sends
+    // nothing and the shell is not woken nine times a second for frames
+    // nobody paints. A static or a quiet drawing still reports: it keeps
+    // feeding and touching, only its sprite never advances a frame, because
+    // `tick` of `ui/pet.js:698-701` leaves the frame loop unless the mode is
+    // `normal`.
+    use_effect(move || {
+        let on = *pet_on.read();
+        spawn(async move {
+            let _ = dioxus::document::eval(&format!("window.__companionPetOn = {on};")).await;
+        });
     });
     // One pass at a time: a resize drag fires dozens of events, and a pass on
     // a tall page reads every text run of it. A request that lands while a
@@ -852,6 +1024,7 @@ pub fn PetHost() -> Element {
         let freq = pet_freq.peek().clone();
         let measuring = measuring.clone();
         let pass_placed = placed.clone();
+        let scroll_for_pass = scroll_requested.clone();
         let mut tick = measure_tick;
         spawn(async move {
             // `#pet-root` carries `hidden` on this very rule: a layer nobody
@@ -883,6 +1056,7 @@ pub fn PetHost() -> Element {
                 route_start,
                 covered,
                 placed: pass_placed,
+                scroll: scroll_for_pass.clone(),
                 presence,
                 painted,
             })
@@ -910,6 +1084,14 @@ pub fn PetHost() -> Element {
             let mut eval = dioxus::document::eval(&page_timer(1000));
             let mut in_match = false;
             while let Ok(raw) = eval.recv::<String>().await {
+                // A switched-off pet has no presence: its clock stands, like
+                // the frame loop of ui/pet.js that stops in `mode() ===
+                // "off"`, and picks up where it stood once the pet is back.
+                // The page timer sends nothing then; this drops a report that
+                // was already on its way.
+                if !*pet_on.peek() {
+                    continue;
+                }
                 let page = PageTick::read(&raw);
                 if clock_state.in_game_peek() {
                     // A match sends the pet off; its stay starts over when the
@@ -1097,29 +1279,35 @@ pub fn PetHost() -> Element {
         // same seam `use_storage_hook` uses for the settings page. A snapshot
         // that arrives after the hook started is pushed in; a bond the hook
         // wrote itself is never overwritten by that push.
-        let prefs_state = state.clone();
+        let verdict_state = state.clone();
         use_effect(move || {
-            let prefs = prefs_state.prefs();
-            let settings = prefs
-                .read()
-                .get(PrefKeys::PET_SETTINGS_V1)
-                .map(str::to_owned);
-            let bond = prefs.read().get(PrefKeys::PET_BOND_V1).map(str::to_owned);
+            // The two records the machine reads, not the whole store: a write
+            // of another key changes nothing the machine sees, so it pushes
+            // nothing.
+            let settings =
+                serde_json::to_string(&*settings_text.read()).unwrap_or_else(|_| "null".to_owned());
+            let bond =
+                serde_json::to_string(&*bond_text.read()).unwrap_or_else(|_| "null".to_owned());
             // Reading the verdict subscribes the push to it: a downgrade after
             // a rolled-back write re-pushes without a storage change.
-            let storage = prefs_state.storage_verdict.read().label().to_owned();
+            let storage = verdict_state.storage_verdict.read().label();
             let _ = dioxus::document::eval(&format!(
                 "window.__companionPetPrefs = {{ settings: {settings}, bond: {bond} }};\
                  window.__companionPetStorage = \"{storage}\";\
-                 window.__companionPetSync?.(window.__companionPetPrefs.bond);",
-                settings = serde_json::to_string(&settings).unwrap_or_else(|_| "null".to_owned()),
-                bond = serde_json::to_string(&bond).unwrap_or_else(|_| "null".to_owned()),
+                 window.__companionPetSync?.(window.__companionPetPrefs.bond);"
             ));
         });
         let store_state = state.clone();
         let store_notice = notice;
-        let script = hook_script_native(meals, bond.first_touch, bond.writable);
         use_hook(move || {
+            // One machine per mount, built from the bond the store holds now;
+            // a later bond reaches it through `__companionPetSync`. Built in
+            // the render, the ~24 KB script was formatted on every repaint and
+            // thrown away by every one but the first.
+            let script = {
+                let bond = pet_bond.peek();
+                hook_script_native(bond.meals, bond.first_touch, bond.writable)
+            };
             let store_state = store_state.clone();
             let mut store_notice = store_notice;
             spawn(async move {
@@ -1180,7 +1368,7 @@ pub fn PetHost() -> Element {
             "data-stage": "{stage}",
             "data-meals": "{meals}",
             "data-measured": "{reads.get()}",
-            "data-walkable": "{cells}",
+            "data-walkable": "{walkable}",
             div {
                 id: "pet-layer",
                 "aria-hidden": "true",
@@ -1193,7 +1381,7 @@ pub fn PetHost() -> Element {
                     id: "pet-sprite",
                     // Away means painted by nobody: the sprite and its targets
                     // leave, the grass stays reachable.
-                    hidden: !pet_shows,
+                    hidden: !pet_shows(),
                     style: "position: absolute; width: 24px; height: 14px; left: 0; top: 0; transform: {frame.sprite}",
                     // The body is one `box-shadow` of 1 px squares, the frame
                     // `ui/pet.js:120` builds. Without it the layer is an empty
@@ -1206,13 +1394,13 @@ pub fn PetHost() -> Element {
                     }
                 }
                 div { id: "pet-hearts", "aria-hidden": "true" }
-                div { id: "pet-bubble", hidden: !settings.bubbles, "aria-hidden": "true" }
-                div { id: "pet-niche", hidden: !settings.e4, "aria-hidden": "true" }
-                div { id: "pet-fly", hidden: !settings.e6, "aria-hidden": "true" }
+                div { id: "pet-bubble", hidden: !bubbles, "aria-hidden": "true" }
+                div { id: "pet-niche", hidden: !e4, "aria-hidden": "true" }
+                div { id: "pet-fly", hidden: !e6, "aria-hidden": "true" }
                 // No id: `#pet-horizon` is the settings switch, and the canvas is
                 // only ever reached through the object that owns it (ui/pet.js:123).
-                canvas { hidden: !settings.horizon, "aria-hidden": "true" }
-                div { id: "pet-sky", hidden: !settings.e1, "aria-hidden": "true" }
+                canvas { hidden: !horizon, "aria-hidden": "true" }
+                div { id: "pet-sky", hidden: !e1, "aria-hidden": "true" }
             }
             div {
                 id: "pet-interactions",
@@ -1231,7 +1419,7 @@ pub fn PetHost() -> Element {
                     "data-pet-grass": "0",
                     "data-food-id": "1",
                     style: "left: 0; top: 0; transform: {frame.grass}",
-                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.grass").as_ref(),
+                    "aria-label": i18n_ctx::tr(lang, "pet.grass").as_ref(),
                     // The tuft itself: the same 1 px shadow trick as the body,
                     // with the hand-made plant list of `ui/pet.js:127`.
                     i {
@@ -1245,7 +1433,7 @@ pub fn PetHost() -> Element {
                     r#type: "button",
                     hidden: true,
                     style: "left: 0; top: 0; transform: {frame.touch}",
-                    "aria-label": i18n_ctx::tr(label_state.lang_peek(), "pet.touch").as_ref()
+                    "aria-label": i18n_ctx::tr(lang, "pet.touch").as_ref()
                 }
             }
             // The machine names the key, the shell draws the translation (as
@@ -1258,7 +1446,7 @@ pub fn PetHost() -> Element {
                 role: "status",
                 hidden: notice.read().is_none_or(str::is_empty),
                 style: "position: fixed; left: 16px; bottom: 16px; z-index: 62; margin: 0; max-width: 24rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 12px; line-height: 1.35; pointer-events: none",
-                {i18n_ctx::tr(label_state.lang_peek(), notice.read().unwrap_or_default()).to_string()}
+                {i18n_ctx::tr(lang, notice.read().unwrap_or_default()).to_string()}
             }
         }
     }
@@ -1784,6 +1972,37 @@ fn machine_script(
         if (performance.now() >= suppress && pointer == null) void pet();
       }});
     }}
+    // The pet's targets float on the fixed layer above the app. A wheel over
+    // one of them must scroll what the wheel would have hit without the pet —
+    // the nearest scrollable ancestor under the point — or the page under the
+    // cursor goes dead. The chain stops at an edge whose `overscroll-behavior`
+    // forbids chaining, so a contained list never bleeds into `main`.
+    const interactions = document.getElementById("pet-interactions");
+    if (interactions) {{
+      on(interactions, "wheel", (event) => {{
+        if (event.deltaY === 0 || event.defaultPrevented) return;
+        const dy = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+        const under = document
+          .elementsFromPoint(event.clientX, event.clientY)
+          .find((node) => !node.closest("#pet-interactions, #pet-layer, #pet-sky"));
+        for (
+          let scroller = under;
+          scroller && scroller !== document.documentElement;
+          scroller = scroller.parentElement
+        ) {{
+          if (scroller.scrollHeight - scroller.clientHeight > 1) {{
+            const before = scroller.scrollTop;
+            scroller.scrollTop = before + dy;
+            if (scroller.scrollTop !== before) {{
+              event.preventDefault();
+              return;
+            }}
+            const behavior = getComputedStyle(scroller).overscrollBehaviorY;
+            if (behavior === "contain" || behavior === "none") return;
+          }}
+        }}
+      }}, {{ passive: false }});
+    }}
     on(document, "keydown", (event) => {{
       if (event.key === "Escape" && input) {{ event.preventDefault(); cancel(); }}
     }});
@@ -2008,39 +2227,180 @@ async fn answer_store(state: &AppState, message: StoreMessage) {
 mod tests {
     use super::*;
 
+    /// A measured window of `width` × `height` with these obstacles on it.
+    fn window(width: f64, height: f64, obstacles: Vec<Obstacle>) -> Measured {
+        Measured {
+            width,
+            height,
+            obstacles,
+        }
+    }
+
+    fn content(x: f64, y: f64, w: f64, h: f64) -> Obstacle {
+        Obstacle {
+            rect: Rect { x, y, w, h },
+            pet: false,
+        }
+    }
+
     #[test]
     fn a_match_does_not_measure_and_hides_the_pet() {
         let reads = Cell::new(0);
         let grid = measure_into(
             true,
             &reads,
-            &[Obstacle {
-                rect: Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 80.0,
-                    h: 40.0,
-                },
-                pet: false,
-            }],
+            &window(240.0, 120.0, vec![content(0.0, 0.0, 80.0, 40.0)]),
         );
         assert_eq!(reads.get(), 0, "the match branch returns before the read");
         assert!(grid.walk.iter().all(|cell| *cell == 0));
         let open = measure_into(
             false,
             &reads,
-            &[Obstacle {
-                rect: Rect {
-                    x: 20.0,
-                    y: 8.0,
-                    w: 16.0,
-                    h: 12.0,
-                },
-                pet: false,
-            }],
+            &window(240.0, 120.0, vec![content(20.0, 8.0, 16.0, 12.0)]),
         );
         assert_eq!(reads.get(), 1, "outside a match the rectangles are read");
         assert!(open.gw > 0);
+    }
+
+    /// A long page scrolled inside `main`: the text below the fold is no
+    /// obstacle and no floor. The grid is the measured window, so the pocket
+    /// the walk crosses, and the cell it heads for, stay on the screen
+    /// whatever the page holds below it.
+    #[test]
+    fn the_grid_is_the_window_not_the_length_of_the_page() {
+        let reads = Cell::new(0);
+        let mut obstacles = vec![content(0.0, 0.0, 1080.0, 44.0)];
+        // Text runs down to 20 000 px, the way the page reports them without
+        // the clip: the grid must not grow with them.
+        for line in 0..400 {
+            obstacles.push(content(96.0, 60.0 + line as f64 * 50.0, 800.0, 14.0));
+        }
+        let grid = measure_into(false, &reads, &window(1080.0, 720.0, obstacles));
+        assert_eq!((grid.gw, grid.gh), (270, 180), "the window in 4 px cells");
+        let (from, to) = pet::largest_region(&grid).expect("the window has a pocket");
+        for cell in [from, to] {
+            let (x, y) = pet::anchor(&grid, cell);
+            assert!(
+                (0.0..=1080.0).contains(&x) && (0.0..=720.0).contains(&y),
+                "the walk stays on the window: ({x}, {y})"
+            );
+        }
+        let (cells, reached) = walk_for(&grid, from, to, 0.0);
+        assert!(cells.len() > 1, "a window-sized pocket has a route");
+        assert!(reached.y <= 720.0, "{}", reached.y);
+    }
+
+    /// A re-measure keeps the pet on its place: the pass replans the route
+    /// from the cell the pet stands on, so a pass on a scrolled or resized
+    /// page installs a pose within a step of the old one. From the pocket's
+    /// anchor — the start every pass used before — the same page moved it over
+    /// 200 px, and the move broke the feeding gesture an appearance toggle
+    /// ran behind it. A pet without a place still starts at the anchor.
+    #[test]
+    fn a_remeasure_keeps_the_pet_on_its_place() {
+        let grid = pet::Grid::build(240.0, 120.0, &[]);
+        let (from, to) = pet::largest_region(&grid).expect("an open page has a pocket");
+        // Midway across the pocket, where a settled walk leaves the pet.
+        let (x, y) = pet::anchor(&grid, (from + to) / 2);
+        let standing = pet::Pose { x, y, off: 0.0 };
+        let kept = pet::cell_of(&grid, standing.x, standing.y).expect("the pose is on the grid");
+        assert_eq!(grid.walk[kept], 1, "the pet stands on a walkable cell");
+        assert_ne!(kept, from, "the place is not the pocket's anchor");
+
+        let (cells, reached) = walk_for(&grid, kept, to, 0.0);
+        assert!(
+            (reached.x - standing.x).abs() < 8.0 && (reached.y - standing.y).abs() < 8.0,
+            "the pet stays on its place: ({}, {}) against ({}, {})",
+            reached.x,
+            reached.y,
+            standing.x,
+            standing.y
+        );
+        assert!(
+            cells.len() > 1,
+            "the route still heads for the pocket's end"
+        );
+
+        // The first pass has no place to keep: it poses from the anchor.
+        let (_, first) = walk_for(&grid, from, to, 0.0);
+        let anchor = pet::anchor(&grid, from);
+        assert!(
+            (first.x - anchor.0).abs() < 8.0 && (first.y - anchor.1).abs() < 8.0,
+            "the first pass poses at the pocket's anchor: ({}, {})",
+            first.x,
+            first.y
+        );
+    }
+
+    /// A pass a scroll of `main` asked for never relocates the pet: the
+    /// scroll moved the page under the fixed layer, so no control covered it
+    /// — the pose stays whatever the cover check found. The same cover from
+    /// a resize or a return still escapes or sends the pet off, and a
+    /// walkable place is kept by every pass.
+    #[test]
+    fn a_scroll_pass_keeps_the_pet_its_place() {
+        let wall = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 40.0,
+        };
+        let grid = pet::Grid::build(200.0, 120.0, &[wall]);
+        let under = pet::Pose {
+            x: 100.0,
+            y: 20.0,
+            off: 0.0,
+        };
+        let cover = pet::cover(&grid, &under, ESCAPE_PX);
+        assert!(
+            matches!(cover, pet::Cover::Escape(_)),
+            "the wall leaves an escape below: {cover:?}"
+        );
+        assert!(matches!(place_for(&grid, under, true, cover), Place::Keep));
+        assert!(matches!(
+            place_for(&grid, under, false, cover),
+            Place::Start(Some(_))
+        ));
+        // A walkable place is kept: the route replans from where the pet
+        // stands, on a scroll pass like on any other.
+        let free = pet::Pose {
+            x: 100.0,
+            y: 80.0,
+            off: 0.0,
+        };
+        assert_eq!(pet::cover(&grid, &free, ESCAPE_PX), pet::Cover::Free);
+        let Place::Start(start) = place_for(&grid, free, true, pet::Cover::Free) else {
+            panic!("a walkable place replans from where the pet stands");
+        };
+        assert_eq!(start, pet::cell_of(&grid, free.x, free.y));
+    }
+
+    /// The answer of the measure script: the layer's client box and its rows.
+    /// A window without a box (a throw, a minimized window) is no page to
+    /// stand on, so the pass goes to the capped retry instead of a grid.
+    #[test]
+    fn a_measure_answer_without_a_window_is_retried() {
+        let answer = serde_json::json!({
+            "width": 1080,
+            "height": 720,
+            "rows": [
+                { "x": 0, "y": 0, "w": 1080, "h": 720, "pet": true },
+                { "x": 20, "y": 8, "w": 16, "h": 12, "pet": false },
+                { "x": "broken" }
+            ]
+        });
+        let measured = Measured::read(&answer).expect("a window with rows");
+        assert_eq!((measured.width, measured.height), (1080.0, 720.0));
+        assert_eq!(measured.obstacles.len(), 2, "a broken row is skipped");
+        assert!(measured.obstacles[0].pet && !measured.obstacles[1].pet);
+        for empty in [
+            serde_json::json!({ "width": 0, "height": 0, "rows": [] }),
+            serde_json::json!({ "width": 1080, "height": 0, "rows": [] }),
+            serde_json::json!([]),
+            serde_json::Value::Null,
+        ] {
+            assert!(Measured::read(&empty).is_none(), "{empty}");
+        }
     }
 
     /// A page taller than the step cap: the walk answers `None`, and the pose
@@ -2605,21 +2965,73 @@ mod tests {
 
     /// dioxus-web appends its `dioxus.close()` after the body, so a throw once
     /// skipped it: `eval.recv` never resolved, `measuring` stayed true and the
-    /// pet never measured again. The body is guarded and answers an empty list
-    /// on a throw, which ends the pass.
+    /// pet never measured again. The body is guarded and answers a window
+    /// without a box on a throw, which ends the pass and leaves the capped
+    /// retry in charge.
     #[test]
     fn a_throwing_measure_pass_answers_instead_of_hanging() {
         let guard = MEASURE_SCRIPT.find("try {").expect("the body is guarded");
         let rows = MEASURE_SCRIPT
-            .find("dioxus.send(rows.slice(0, 1200));")
+            .find("dioxus.send({ width, height, rows: rows.slice(0, 1200) });")
             .expect("the real answer");
         let catch = MEASURE_SCRIPT
             .find("} catch (error) {")
             .expect("the catch of the guarded body");
         let empty = MEASURE_SCRIPT
-            .find("dioxus.send([]);")
+            .find("dioxus.send({ width: 0, height: 0, rows: [] });")
             .expect("the empty answer");
         assert!(guard < rows && rows < catch && catch < empty);
+        assert!(
+            Measured::read(&serde_json::json!({ "width": 0, "height": 0, "rows": [] })).is_none(),
+            "the empty answer is retried, not stood on"
+        );
+    }
+
+    /// The grid is the window the layer covers, in the layer's pixels, and a
+    /// rectangle counts only where it is on that window: cut to the window and
+    /// to every scroll box around it, so text scrolled out of `main` is no
+    /// obstacle (`measure()` of ui/pet.js:183-209). A scroll of `main` asks
+    /// for a pass once it rests, since the obstacles move with it.
+    #[test]
+    fn the_measure_clips_to_the_window_and_follows_the_scroll() {
+        for needle in [
+            "const width = layer ? layer.clientWidth : 0;",
+            "const height = layer ? layer.clientHeight : 0;",
+            "layer.getBoundingClientRect().width / width",
+            "const view = { x: 0, y: 0, w: width, h: height };",
+            "const area = style.position === \"fixed\" ? view : clip;",
+            "style.overflowX === \"visible\" && style.overflowY === \"visible\" ? area : box() || none",
+            "push(inter(cv(rect), inner), false)",
+            "walk(child, inner)",
+            "walk(child, view)",
+        ] {
+            assert!(
+                MEASURE_SCRIPT.contains(needle),
+                "{needle} missing from the measure script"
+            );
+        }
+        assert!(
+            !MEASURE_SCRIPT.contains("push(element.getBoundingClientRect()"),
+            "no rectangle reaches the grid uncut"
+        );
+        for needle in [
+            "main?.addEventListener(\"scroll\", onScroll, { passive: true });",
+            "scrollTimer = setTimeout(() => dioxus.send(\"scroll\"), 120);",
+            "main?.removeEventListener(\"scroll\", onScroll);",
+            "clearTimeout(scrollTimer);",
+        ] {
+            assert!(
+                MEASURE_REQUESTS.contains(needle),
+                "{needle} missing from the measure requests"
+            );
+        }
+        assert_eq!(
+            MEASURE_REQUESTS
+                .matches("clearTimeout(scrollTimer);")
+                .count(),
+            2,
+            "a scroll restarts the wait, and the teardown drops a waiting request"
+        );
     }
 
     /// The hook of `ui/pet.js` keeps the meal cooldown on the stored stamp,
@@ -2981,19 +3393,11 @@ mod tests {
         // "No measurement during a match" lives on the read counter (see
         // `a_match_does_not_measure_and_hides_the_pet`).
         let reads = Cell::new(0);
-        let obstacle = [Obstacle {
-            rect: Rect {
-                x: 20.0,
-                y: 8.0,
-                w: 16.0,
-                h: 12.0,
-            },
-            pet: false,
-        }];
-        measure_into(false, &reads, &obstacle);
+        let page = window(240.0, 120.0, vec![content(20.0, 8.0, 16.0, 12.0)]);
+        measure_into(false, &reads, &page);
         let open_reads = reads.get();
         assert_eq!(open_reads, 1, "an open page reads the rectangles");
-        measure_into(true, &reads, &obstacle);
+        measure_into(true, &reads, &page);
         assert_eq!(reads.get(), open_reads, "a match adds no read");
     }
 
@@ -3003,28 +3407,16 @@ mod tests {
     #[test]
     fn the_grid_comes_from_content_obstacles_not_the_pet_layer() {
         let reads = Cell::new(0);
-        let content = Rect {
-            x: 40.0,
-            y: 20.0,
-            w: 24.0,
-            h: 16.0,
-        };
-        let grid = measure_into(
-            false,
-            &reads,
-            &[Obstacle {
-                rect: content,
-                pet: false,
-            }],
-        );
+        let obstacle = content(40.0, 20.0, 24.0, 16.0);
+        let grid = measure_into(false, &reads, &window(240.0, 120.0, vec![obstacle]));
         assert!(
             grid.walk.contains(&1),
             "a content obstacle leaves a walkable cell"
         );
         let covering = cell_of(
             &grid,
-            content.x + content.w / 2.0,
-            content.y + content.h / 2.0,
+            obstacle.rect.x + obstacle.rect.w / 2.0,
+            obstacle.rect.y + obstacle.rect.h / 2.0,
         );
         assert_eq!(grid.walk[covering], 0, "the obstacle cell is blocked");
         let layer = Rect {
@@ -3036,10 +3428,14 @@ mod tests {
         let filled = measure_into(
             false,
             &reads,
-            &[Obstacle {
-                rect: layer,
-                pet: true,
-            }],
+            &window(
+                1080.0,
+                720.0,
+                vec![Obstacle {
+                    rect: layer,
+                    pet: true,
+                }],
+            ),
         );
         assert!(
             filled.walk.contains(&1),
@@ -3048,10 +3444,7 @@ mod tests {
         let card = measure_into(
             false,
             &reads,
-            &[Obstacle {
-                rect: layer,
-                pet: false,
-            }],
+            &window(1080.0, 720.0, vec![content(0.0, 0.0, 1080.0, 720.0)]),
         );
         assert!(
             !card.walk.contains(&1),
@@ -3508,6 +3901,123 @@ mod tests {
         assert!(
             !timer.contains("visibilitychange"),
             "the timer never restarts on a visibility change: {timer}"
+        );
+    }
+
+    /// A switched-off pet has no clock and no walk: both page timers skip
+    /// their report while the host says so, before anything is built or sent,
+    /// so the shell is not woken nine times a second for frames nobody paints.
+    #[test]
+    fn an_off_pet_sends_no_page_tick() {
+        for ms in [WALK_MS, 1000] {
+            let timer = page_timer(ms);
+            let gate = timer
+                .find("if (window.__companionPetOn === false) return;")
+                .expect("the switch gates the tick");
+            let report = timer
+                .find("dioxus.send(JSON.stringify(")
+                .expect("the report");
+            assert!(gate < report, "the gate comes first: {timer}");
+        }
+    }
+
+    /// The host over a fresh state; the probe counts its renders from here.
+    fn host() -> (crate::dom_tests::Page, AppState) {
+        HOST_PROBE.with(|probe| *probe.borrow_mut() = (0, None));
+        let slot: Rc<std::cell::RefCell<Option<AppState>>> = Rc::default();
+        let mut page = crate::dom_tests::Page::new({
+            let slot = slot.clone();
+            move || {
+                let state = use_hook(AppState::new);
+                use_context_provider(|| state.clone());
+                slot.replace(Some(state.clone()));
+                rsx! { PetHost {} }
+            }
+        });
+        // The mount's bridges and timers end at once without a page.
+        page.run_effects();
+        let state = slot.borrow().clone().expect("the host mounted");
+        (page, state)
+    }
+
+    fn host_renders() -> u32 {
+        HOST_PROBE.with(|probe| probe.borrow().0)
+    }
+
+    fn tag<'a>(html: &'a str, id: &str) -> &'a str {
+        let at = html
+            .find(&format!(r#"id="{id}""#))
+            .unwrap_or_else(|| panic!("no #{id}: {html}"));
+        let from = html[..at].rfind('<').expect("the tag");
+        let to = at + html[at..].find('>').expect("the end of the tag");
+        &html[from..to]
+    }
+
+    /// The presence clock writes its budget on every visible second. A second
+    /// that keeps the pet on its side paints nothing new, so it must not
+    /// render the host; the second that ends the stay hides the sprite.
+    #[test]
+    fn a_quiet_second_of_the_presence_clock_leaves_the_host_alone() {
+        let (mut page, _state) = host();
+        let mounted = host_renders();
+        let mut clock = HOST_PROBE
+            .with(|probe| probe.borrow().1)
+            .expect("the host reports its clock");
+        page.update(|| {
+            let mut now = *clock.peek();
+            assert!(!now.advance("normal", 1.0, true, true), "a quiet second");
+            clock.set(now);
+        });
+        page.run_effects();
+        assert_eq!(host_renders(), mounted, "a quiet second renders nothing");
+        assert!(!tag(&page.html(), "pet-sprite").contains("hidden=true"));
+
+        page.update(|| {
+            let mut now = *clock.peek();
+            assert!(
+                now.advance("normal", IN_TARGET, true, true),
+                "the stay ends"
+            );
+            clock.set(now);
+        });
+        page.run_effects();
+        assert!(
+            host_renders() > mounted,
+            "a change of side renders the host"
+        );
+        assert!(
+            tag(&page.html(), "pet-sprite").contains("hidden=true"),
+            "{}",
+            page.html()
+        );
+    }
+
+    /// The host paints from the pet's two records and the language. A write
+    /// of any other key wakes every reader of the store, and the host is not
+    /// one of them; a change of its own record renders it.
+    #[test]
+    fn a_store_write_of_another_key_leaves_the_host_alone() {
+        let (mut page, state) = host();
+        let mounted = host_renders();
+        page.update(|| {
+            let mut prefs = state.prefs();
+            prefs.write().set_item(PrefKeys::MODE_V1, "aram");
+        });
+        page.run_effects();
+        assert_eq!(host_renders(), mounted, "another key renders nothing");
+
+        page.update(|| {
+            let mut prefs = state.prefs();
+            prefs
+                .write()
+                .set_item(PrefKeys::PET_SETTINGS_V1, r#"{"on":true,"bubbles":false}"#);
+        });
+        page.run_effects();
+        assert!(host_renders() > mounted, "its own record renders the host");
+        assert!(
+            tag(&page.html(), "pet-bubble").contains("hidden=true"),
+            "{}",
+            page.html()
         );
     }
 }

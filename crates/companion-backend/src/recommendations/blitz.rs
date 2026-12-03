@@ -703,7 +703,7 @@ mod tests {
                 .unwrap()["tier"],
             "D"
         );
-        value["context"] = source_context(&value, "blitz", "MAYHEM", "emerald", "EUW", false);
+        value["context"] = source_context(&value, "blitz", "MAYHEM", "emerald", "EUW");
         sanitize_rec(&mut value).unwrap();
         describe_sections(&mut value);
         assert_eq!(value["sections"]["runePages"]["status"], "not-applicable");

@@ -90,8 +90,11 @@ fn json_array_at(payload: &str, start: usize) -> anyhow::Result<(usize, Vec<Valu
 
 /// Collects all JSON arrays behind a `data` key. Unlike the earlier WIP, the
 /// mapping does not depend on object field order, or on the three trend cards
-/// happening to be the first matching arrays in the RSC stream.
-fn data_arrays(payload: &str) -> anyhow::Result<Vec<Vec<Value>>> {
+/// happening to be the first matching arrays in the RSC stream. The page holds
+/// unrelated `data` blocks too: one that does not decode (an escaped quote in a
+/// string survives the unescaping as `\\"`) is skipped, not allowed to hide the
+/// trend series around it. Selection validates every array it takes anyway.
+fn data_arrays(payload: &str) -> Vec<Vec<Value>> {
     let marker = "\"data\"";
     let mut arrays = Vec::new();
     let mut from = 0;
@@ -113,11 +116,17 @@ fn data_arrays(payload: &str) -> anyhow::Result<Vec<Vec<Value>>> {
             from = start;
             continue;
         }
-        let (end, array) = json_array_at(payload, start)?;
-        arrays.push(array);
-        from = end;
+        match json_array_at(payload, start) {
+            Ok((end, array)) => {
+                arrays.push(array);
+                from = end;
+            }
+            // Past the bracket only: a later `data` key, even one inside the
+            // undecodable block, is still looked at.
+            Err(_) => from = start + 1,
+        }
     }
-    Ok(arrays)
+    arrays
 }
 
 fn json_number(payload: &str, key: &str) -> anyhow::Result<f64> {
@@ -255,7 +264,7 @@ fn parse_opgg_trends(page: &str, role: &str) -> anyhow::Result<Value> {
         anyhow::ensure!((0.0..=100.0).contains(&rate), "ungültige {name}: {rate}");
     }
 
-    let arrays = data_arrays(&payload)?;
+    let arrays = data_arrays(&payload);
     let mut patch_candidates: Vec<Vec<Value>> = arrays
         .iter()
         .filter_map(|points| normalize_patch_series(points).ok())
@@ -461,6 +470,71 @@ fn checked_opgg_api_trends(
     Ok(value)
 }
 
+/// The population op.gg series were read from: the champion the response
+/// proved, the mode with its lane, and the rank and region asked for.
+fn trends_context(
+    champion_id: &Value,
+    position: &str,
+    tier: &str,
+    region: &str,
+    patch: &Value,
+) -> Value {
+    let lane = (rec_queue(position) == "SR").then_some(position);
+    json!({"championId":champion_id,"mode":rec_mode(position),"queue":rec_queue(position),
+        "role":lane,"position":lane,"tier":tier,"region":region,"patch":patch})
+}
+
+/// The series of an op.gg build already in the cache. The build of the same
+/// champion, position, rank and region was read from the very endpoint the
+/// series come from and keeps them under `trends`, so while it is fresh the
+/// Trends tab takes them from there instead of downloading the page a second
+/// time. An AUTO build is cached under its requested position and counts for
+/// the lane it resolved to. Without a champion ID there is no build to match.
+async fn build_trends(
+    cache: &RecCache,
+    champion_id: Option<i64>,
+    position: &str,
+    tier: &str,
+    region: &str,
+) -> Option<Value> {
+    let champion_id = champion_id?;
+    let requested = |position: &str| {
+        json!({"championId":champion_id,"queue":rec_queue(position),"position":position,
+            "tier":tier,"region":region,"modeVariant":null})
+    };
+    let exact = requested(position);
+    let exact_key = recommendation_cache_key(Some("opgg"), &exact);
+    // A build of this position already in flight is waited for, so both views
+    // share its one download.
+    let build_lock = source_lock(&exact_key);
+    let _guard = build_lock.lock().await;
+    let mut builds = vec![(exact_key, exact)];
+    if rec_queue(position) == "SR" {
+        let auto = requested("AUTO");
+        builds.push((recommendation_cache_key(Some("opgg"), &auto), auto));
+    }
+    builds.into_iter().find_map(|(key, requested)| {
+        let build = cache_get(cache, &key)?;
+        let usable = candidate_fresh(&build)
+            && candidate_compatible(&build, &requested, false)
+            && build["position"] == position
+            && build["trends"]["status"] == "available";
+        usable.then(|| {
+            let mut trends = build["trends"].clone();
+            trends["championId"] = json!(champion_id);
+            let context = trends_context(
+                &trends["championId"],
+                position,
+                tier,
+                region,
+                &trends["patch"],
+            );
+            trends["context"] = context;
+            trends
+        })
+    })
+}
+
 /// Historical champion metrics for the Trends subtab of the Champions tab.
 ///
 /// With a champion ID, OP.GG series are only accepted after the numeric response
@@ -494,11 +568,19 @@ pub async fn fetch_champion_trends(
             Ok(unavailable_trends("MAYHEM", "mode-trends-unavailable"))
         } else if position == "ARENA" {
             crate::lolalytics_direct::trends(&slug, &position, reg, champion_id).await
+        } else if let Some(trends) = build_trends(cache, champion_id, &position, tier, reg).await {
+            Ok(trends)
         } else {
             let url = opgg_mode_url(&position, &slug, opgg_tier(tier), reg);
             get_json(&url).await.and_then(|raw| {
                 let mut value = checked_opgg_api_trends(&raw, &position, champion_id)?;
-                value["context"] = json!({"championId":raw["data"]["summary"]["id"],"mode":"ARAM","queue":"ARAM","role":null,"position":null,"tier":tier,"region":reg,"patch":raw["meta"]["version"]});
+                value["context"] = trends_context(
+                    &raw["data"]["summary"]["id"],
+                    &position,
+                    tier,
+                    reg,
+                    &raw["meta"]["version"],
+                );
                 Ok(value)
             })
         };
@@ -522,12 +604,24 @@ pub async fn fetch_champion_trends(
         return Ok(v);
     }
 
-    let fetched = if champion_id.is_some() {
-        opgg_fetch(&slug, &api_position, provider_tier, reg).await.and_then(|raw| {
-            let mut value = checked_opgg_api_trends(&raw, &api_position, champion_id)?;
-            value["context"] = json!({"championId":raw["data"]["summary"]["id"],"mode":"RIFT","queue":"SR","role":api_position,"position":api_position,"tier":requested_tier,"region":reg,"patch":raw["meta"]["version"]});
-            Ok(value)
-        })
+    let fetched = if let Some(trends) =
+        build_trends(cache, champion_id, &api_position, requested_tier, reg).await
+    {
+        Ok(trends)
+    } else if champion_id.is_some() {
+        opgg_fetch(&slug, &api_position, provider_tier, reg)
+            .await
+            .and_then(|raw| {
+                let mut value = checked_opgg_api_trends(&raw, &api_position, champion_id)?;
+                value["context"] = trends_context(
+                    &raw["data"]["summary"]["id"],
+                    &api_position,
+                    requested_tier,
+                    reg,
+                    &raw["meta"]["version"],
+                );
+                Ok(value)
+            })
     } else {
         opgg_champion_trends(&slug, role, requested_tier, reg).await
     };
@@ -581,6 +675,28 @@ mod tests {
             .get("provider_html")
             .is_none());
         assert!(trends["metrics"]["winRate"][0].get("created_at").is_none());
+    }
+
+    /// Unrelated `data` blocks with an escaped quote in a string do not decode
+    /// after the unescaping. They neither fail the page nor hide the series
+    /// before and after them.
+    #[test]
+    fn trends_parser_skips_data_blocks_that_do_not_decode() {
+        let page = r#"
+          \"rateWin\":52.08,\"ratePick\":6.84,\"rateBan\":1.06,
+          \"trendsDiffWin\":-4,\"trendsDiffPick\":5,\"trendsDiffBan\":6,
+          \"data\":[{\"label\":\"say \\\"hi\\\"\"}],
+          \"data\":[{\"rate\":1.86,\"rank\":25,\"version\":\"16.14\"},{\"rank\":31,\"version\":\"16.15\",\"rate\":1.06}],
+          \"data\":[{\"version\":\"16.14\",\"rate\":51.82,\"rank\":13},{\"rate\":52.08,\"version\":\"16.15\",\"rank\":9}],
+          \"data\":[{\"title\":\"a \\\"quoted\\\" word\",\"items\":[1,2]}],
+          \"data\":[{\"version\":\"16.14\",\"rate\":9.33,\"rank\":5},{\"version\":\"16.15\",\"rate\":6.84,\"rank\":10}],
+          \"data\":[{\"game_length\":40,\"rate\":55.1,\"average\":50,\"rank\":3},{\"game_length\":0,\"rate\":50.9,\"average\":50,\"rank\":17},{\"game_length\":30,\"rate\":53.2,\"average\":50,\"rank\":6},{\"game_length\":25,\"rate\":52.99,\"average\":50,\"rank\":5},{\"game_length\":35,\"rate\":54.0,\"average\":50,\"rank\":4}]
+        "#;
+        let trends = parse_opgg_trends(page, "adc").expect("the series around the blocks parse");
+        assert_eq!(trends["metrics"]["winRate"][1]["rate"], 52.08);
+        assert_eq!(trends["metrics"]["pickRate"][1]["rank"], 10);
+        assert_eq!(trends["metrics"]["banRate"][1]["rate"], 1.06);
+        assert_eq!(trends["gameLength"].as_array().unwrap().len(), 5);
     }
 
     #[test]
@@ -689,6 +805,68 @@ mod tests {
             cached_trends(&cache, &key, Some(131)).unwrap()["championId"],
             131
         );
+    }
+
+    /// The Trends tab takes the series of a fresh op.gg build of the same
+    /// champion, position, rank and region from the cache, exactly as the
+    /// download of that response would give them. An AUTO build counts for the
+    /// lane it resolved to; another lane, rank or a stale build does not count.
+    #[tokio::test]
+    async fn trends_come_from_a_fresh_cached_build_of_the_same_population() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "../fixtures/provider-opgg-diana-aram-live.json"
+        ))
+        .unwrap();
+        let cache = RecCache::default();
+        let cache_build = |requested: &str, actual: &str, fetched_at: u64| {
+            let mut build = opgg_normalize(&raw, actual);
+            build["context"] = source_context(&build, "opgg", requested, "emerald", "EUW");
+            build["fetchedAt"] = json!(fetched_at);
+            build["stale"] = json!(false);
+            let request = json!({"championId":131,"position":requested,"tier":"emerald",
+                "region":"EUW","modeVariant":null});
+            cache_put(
+                &cache,
+                recommendation_cache_key(Some("opgg"), &request),
+                build,
+            );
+        };
+        let downloaded = |position: &str| {
+            let mut value = checked_opgg_api_trends(&raw, position, Some(131)).unwrap();
+            value["context"] = trends_context(
+                &raw["data"]["summary"]["id"],
+                position,
+                "emerald",
+                "EUW",
+                &raw["meta"]["version"],
+            );
+            value
+        };
+
+        cache_build("AUTO", "MID", now_secs());
+        cache_build("TOP", "TOP", now_secs() - 2 * TTL_SECS);
+        cache_build("ARAM", "ARAM", now_secs());
+        let mid = build_trends(&cache, Some(131), "MID", "emerald", "EUW").await;
+        assert_eq!(mid, Some(downloaded("MID")));
+        assert_eq!(mid.unwrap()["context"]["role"], "MID");
+        let aram = build_trends(&cache, Some(131), "ARAM", "emerald", "EUW").await;
+        assert_eq!(aram, Some(downloaded("ARAM")));
+        assert!(aram.unwrap()["context"]["role"].is_null());
+        assert!(build_trends(&cache, Some(131), "TOP", "emerald", "EUW")
+            .await
+            .is_none());
+        assert!(build_trends(&cache, Some(131), "JUNGLE", "emerald", "EUW")
+            .await
+            .is_none());
+        assert!(build_trends(&cache, Some(131), "MID", "diamond", "EUW")
+            .await
+            .is_none());
+        assert!(build_trends(&cache, Some(2), "MID", "emerald", "EUW")
+            .await
+            .is_none());
+        assert!(build_trends(&cache, None, "MID", "emerald", "EUW")
+            .await
+            .is_none());
     }
 
     #[test]

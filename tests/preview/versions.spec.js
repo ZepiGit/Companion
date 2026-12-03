@@ -10,13 +10,13 @@ test("Settings shows the version the running preview runtime serves (not a stale
   await expect(page.locator("#about-version")).toHaveText(served);
 });
 
-test("tests hit the local preview server on the configured test port (not a remote/GitHub URL)", async ({ page }) => {
+test("tests hit the local preview server on the configured test port (not a remote/GitHub URL)", async ({ page, baseURL }) => {
   await page.goto("/");
   const url = new URL(page.url());
-  const expectedPort = String(Number(process.env.VITE_PORT || process.env.PORT || 5173));
 
   expect(["127.0.0.1", "localhost"]).toContain(url.hostname);
-  expect(url.port).toBe(expectedPort);
+  // playwright.config.js starts the server on the port of the base URL.
+  expect(url.port).toBe(new URL(baseURL).port);
 
   await expect(page.locator("#dev-preview-badge")).toBeVisible();
   await expect(page.locator("#dev-preview-badge")).toContainText("Runtime: Mock");

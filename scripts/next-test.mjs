@@ -10,13 +10,6 @@ import { spawnSync } from "node:child_process";
 
 import { selectNextRuns } from "./next-parity.cjs";
 
-// versions.spec asserts that the page URL port matches VITE_PORT; the app
-// projects serve the Dioxus build on 5174 (NEXT_BASE_URL), so the runner must
-// export the same value the specs compare against (Parallelbetrieb: VITE_PORT
-// per Auftrag).
-const nextPort = process.env.NEXT_BASE_URL ? new URL(process.env.NEXT_BASE_URL).port : "";
-process.env.VITE_PORT = process.env.VITE_PORT || nextPort || "5174";
-
 const manifest = JSON.parse(readFileSync(resolve("tests/preview/next-parity.json"), "utf8"));
 const runs = selectNextRuns(manifest.specs);
 if (runs.length === 0) {

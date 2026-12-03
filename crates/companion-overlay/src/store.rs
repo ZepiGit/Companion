@@ -9,7 +9,8 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
@@ -40,6 +41,7 @@ use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
 };
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::app::lang_of;
@@ -71,12 +73,10 @@ impl<T> Received<T> {
     }
 }
 
-/// A payload kept as JSON when the crate has no typed view of it yet.
-/// Panel tickets deserialize their own snapshot out of `raw`.
+/// A payload the shell keeps as JSON only: the panels read their own views
+/// out of [`Parsed::raw`], and there is no typed copy next to it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct RawPayload {
-    pub raw: Value,
-}
+pub struct RawPayload;
 
 /// Typed view of an event the shell itself reads. A payload that does not
 /// match the type stays `None` in the fields; `raw` always holds what arrived.
@@ -97,7 +97,7 @@ impl<T> Parsed<T> {
     where
         T: DeserializeOwned,
     {
-        let typed = serde_json::from_value::<T>(raw.clone()).ok();
+        let typed = T::deserialize(&raw).ok();
         Self {
             raw,
             locale: None,
@@ -157,14 +157,14 @@ impl Parsed<RawPayload> {
     fn parse(raw: Value) -> Self {
         let key = raw.get("key").and_then(Value::as_str).map(str::to_owned);
         Self {
-            raw: raw.clone(),
+            raw,
             locale: None,
             on: None,
             key,
             down: None,
             enabled: None,
             revision: None,
-            typed: Some(RawPayload { raw }),
+            typed: None,
         }
     }
 }
@@ -292,10 +292,64 @@ fn unix_now_ms() -> f64 {
         .map_or(0.0, |since| since.as_millis() as f64)
 }
 
+/// A number no state of this process had before. Every new state and every
+/// change of one takes the next, so two states with the same revision are
+/// copies of each other and a frame may keep the copy it already has.
+fn next_revision() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A stored pref read as a typed value. It is parsed again only when the
+/// stored text differs from the one of the last read: a frame asks the gate
+/// of every panel, and each of them reads the hold config.
+struct PrefCache<T> {
+    slot: Mutex<Option<(Option<String>, Arc<T>)>>,
+}
+
+impl<T> PrefCache<T> {
+    fn new() -> Self {
+        Self {
+            slot: Mutex::new(None),
+        }
+    }
+
+    /// The value of `raw`, the text stored now. `parse` runs for a text the
+    /// cache has not seen last.
+    fn get(&self, raw: Option<&str>, parse: impl FnOnce() -> T) -> Arc<T> {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((text, value)) = &*slot {
+            if text.as_deref() == raw {
+                return Arc::clone(value);
+            }
+        }
+        let value = Arc::new(parse());
+        *slot = Some((raw.map(str::to_owned), Arc::clone(&value)));
+        value
+    }
+}
+
+impl<T> Clone for PrefCache<T> {
+    fn clone(&self) -> Self {
+        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        Self {
+            slot: Mutex::new(slot.clone()),
+        }
+    }
+}
+
+impl<T> fmt::Debug for PrefCache<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PrefCache")
+    }
+}
+
 /// The overlay's view of the world. One field per event the overlay window
 /// consumes, each carrying the receipt time of the last accepted event.
 #[derive(Clone, Debug)]
 pub struct OverlayState {
+    /// See [`revision`](Self::revision).
+    revision: u64,
     live: Option<Received<Parsed<RawPayload>>>,
     locale: Option<Received<Parsed<LocalePayload>>>,
     relic_timers: Option<Received<Parsed<RawPayload>>>,
@@ -343,6 +397,9 @@ pub struct OverlayState {
     loadscreen: LoadscreenController,
     /// The window's size as a frame last saw it; none until the first frame.
     loadscreen_view: Option<(f64, f64)>,
+    /// Whether the host shows the loadscreen window (its `Window` messages).
+    /// It starts hidden and the host's first message decides.
+    loadscreen_shown: bool,
     /// The one monotonic line of the process. The loadscreen page renders on
     /// it, event receipts are stamped on it ([`evidence_now`](Self::evidence_now))
     /// and the frame judges evidence age on it.
@@ -383,6 +440,12 @@ pub struct OverlayState {
     /// The catalogue's champion icons, as the page asks for them when it
     /// builds the card.
     icon_lookup: IconLookup,
+    /// The prefs the shell reads several times a frame, parsed once per
+    /// stored value.
+    hold: PrefCache<OverlayHold>,
+    relic_switch: PrefCache<Option<bool>>,
+    panel_positions: PrefCache<serde_json::Map<String, Value>>,
+    calibrations: PrefCache<Calibrations>,
 }
 
 impl Default for OverlayState {
@@ -396,6 +459,7 @@ impl OverlayState {
     /// echo of its own `storage_set` is ignored the way `ui/storage.js` ignores it.
     pub fn new() -> Self {
         Self {
+            revision: next_revision(),
             live: None,
             locale: None,
             relic_timers: None,
@@ -421,6 +485,7 @@ impl OverlayState {
             control: OverlayControl::new(),
             loadscreen: LoadscreenController::new(),
             loadscreen_view: None,
+            loadscreen_shown: false,
             page_clock: PageClock::monotonic(),
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
@@ -437,18 +502,36 @@ impl OverlayState {
             callouts: Callouts::new(true),
             speaker: Some(SpeakerHandle(Arc::new(Silent))),
             icon_lookup: IconLookup::default(),
+            hold: PrefCache::new(),
+            relic_switch: PrefCache::new(),
+            panel_positions: PrefCache::new(),
+            calibrations: PrefCache::new(),
         }
+    }
+
+    /// Changes whenever the state may have changed, and differs between states
+    /// built apart; a clone keeps it. A frame that already holds a copy with
+    /// this revision has nothing to copy. Every method that takes `&mut self`
+    /// moves it on, those a frame calls without anything to do excepted.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn touch(&mut self) {
+        self.revision = next_revision();
     }
 
     /// Replaces the monotonic clock: the one the loadscreen page renders on
     /// and evidence age is judged on.
     pub fn with_page_clock(mut self, clock: PageClock) -> Self {
+        self.touch();
         self.page_clock = clock;
         self
     }
 
     /// Replaces the wall clock the Unix half of the evidence check reads.
     pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
+        self.touch();
         self.wall_clock = clock;
         self
     }
@@ -457,6 +540,7 @@ impl OverlayState {
     /// calls this once, at that frame, so a receipt and both evidence ages
     /// share the moment the window can paint.
     pub fn set_clocks(&mut self, page: PageClock, wall: WallClock) {
+        self.touch();
         self.page_clock = page;
         self.wall_clock = wall;
     }
@@ -500,6 +584,7 @@ impl OverlayState {
         now: Duration,
         items: Option<&ItemDb>,
     ) -> Vec<Mutation> {
+        self.touch();
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
         let mut writes = Vec::new();
         match event.name {
@@ -578,6 +663,7 @@ impl OverlayState {
     /// Applies the `get_overlay_control` reply through the revision rule, so a
     /// stale snapshot cannot override an event that arrived first.
     pub fn apply_control_snapshot(&mut self, value: &Value) {
+        self.touch();
         let _ = self.accept_control(value);
     }
 
@@ -616,11 +702,7 @@ impl OverlayState {
     /// the panel's hold (`data-holdhidden`), move mode, the window's origin,
     /// whether animations run and the speech engine.
     fn jungler_env(&self) -> JunglerEnv {
-        let hold = self
-            .prefs
-            .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
-            .unwrap_or_default();
-        let config = PanelGate::hold_for(&hold, Panel::Jungler);
+        let config = PanelGate::hold_for(&self.hold(), Panel::Jungler);
         JunglerEnv {
             lang: lang_of(&self.language()),
             allowed: self.overlays_allowed(),
@@ -668,16 +750,18 @@ impl OverlayState {
     }
 
     /// A frame of the window: the timers of the card and the layer that are
-    /// due run, each at its own moment, and a fade that is due draws.
+    /// due run, each at its own moment, and a fade that is due draws. A frame
+    /// with nothing due leaves the state as it is.
     pub fn run_jungler(&mut self, now: Duration) {
-        let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
-        self.jungler.run_timers(&env, clocks);
-        if self
-            .jungler
-            .next_frame_ms(clocks.mono_ms)
-            .is_some_and(|due| due <= clocks.mono_ms + CLOCK_RESOLUTION_MS)
-        {
+        let due = |at: Option<f64>| at.is_some_and(|at| at <= clocks.mono_ms + CLOCK_RESOLUTION_MS);
+        if due(self.jungler.next_timer_ms()) {
+            self.touch();
+            let env = self.jungler_env();
+            self.jungler.run_timers(&env, clocks);
+        }
+        if due(self.jungler.next_frame_ms(clocks.mono_ms)) {
+            self.touch();
             self.jungler.frame(clocks.mono_ms);
         }
     }
@@ -697,22 +781,31 @@ impl OverlayState {
     /// builds the card, and the card keeps the answer until its next render
     /// (a catalogue that completes later does not render this panel).
     pub fn set_icon_lookup(&mut self, lookup: IconLookup) {
-        self.icon_lookup = lookup;
+        if !self.icon_lookup.is_same(&lookup) {
+            self.touch();
+            self.icon_lookup = lookup;
+        }
     }
 
     /// The tracker starts listening and wants its snapshot from the host.
     pub fn connect_jungler(&mut self) {
+        self.touch();
         self.jungler.connect();
     }
 
     /// The snapshot requests the tracker wants sent, oldest first.
     #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
     pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
-        self.jungler.take_request().into_iter().collect()
+        let requests: Vec<HydrationId> = self.jungler.take_request().into_iter().collect();
+        if !requests.is_empty() {
+            self.touch();
+        }
+        requests
     }
 
     /// The host's answer to a snapshot request; an error text is a failed call.
     pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        self.touch();
         let now = self.evidence_now();
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
@@ -728,6 +821,7 @@ impl OverlayState {
     /// The relic consumer listens and asks the host for its snapshot
     /// (ui/overlay.js:1039-1046): the host replays no `relic-timers` event.
     pub fn connect_relics(&mut self) {
+        self.touch();
         if self.relic_hydration.is_none() {
             self.relic_hydration = Some(0);
             self.refresh_relics();
@@ -747,6 +841,7 @@ impl OverlayState {
     /// holds (`augmentSelection.connect`, ui/overlay.js:901-904): the host
     /// replays no `augment-selection` event.
     pub fn connect_augments(&mut self) {
+        self.touch();
         let now = self.evidence_now();
         self.snapshot_requests.push(Snapshot::Augments(now));
     }
@@ -754,6 +849,10 @@ impl OverlayState {
     /// The snapshot calls the consumers want sent, oldest first.
     #[must_use = "a request that is not sent leaves its consumer without a snapshot"]
     pub fn take_snapshot_requests(&mut self) -> Vec<Snapshot> {
+        if self.snapshot_requests.is_empty() {
+            return Vec::new();
+        }
+        self.touch();
         std::mem::take(&mut self.snapshot_requests)
     }
 
@@ -763,6 +862,7 @@ impl OverlayState {
     /// augment answer is taken with the time the call took as its transport
     /// age, and a failed one draws the plates once while nothing is known.
     pub fn commit_snapshot(&mut self, request: Snapshot, answer: Result<Value, String>) {
+        self.touch();
         let now = self.evidence_now();
         match request {
             Snapshot::Relics(call) => {
@@ -802,11 +902,13 @@ impl OverlayState {
 
     /// Records the canvas commands of the layer from now on, for tests.
     pub fn jungler_record(&mut self, on: bool) {
+        self.touch();
         self.jungler.record(on);
     }
 
     /// The canvas commands recorded since the last call, oldest first.
     pub fn jungler_take_draws(&mut self) -> Vec<companion_core::overlay::jungler_page::Draw> {
+        self.touch();
         self.jungler.take_draws()
     }
 
@@ -815,6 +917,7 @@ impl OverlayState {
     pub fn set_window_origin(&mut self, origin: Option<Origin>) {
         let origin = origin.filter(Origin::valid);
         if self.window_origin != origin {
+            self.touch();
             self.window_origin = origin;
             self.render_jungler(self.evidence_now());
         }
@@ -822,7 +925,15 @@ impl OverlayState {
 
     /// The system's reduced-motion preference.
     pub fn set_system_reduced_motion(&mut self, reduced: bool) {
-        self.system_reduced_motion = reduced;
+        if self.system_reduced_motion != reduced {
+            self.touch();
+            self.system_reduced_motion = reduced;
+        }
+    }
+
+    /// The system asks for reduced motion, as the frames last reported it.
+    pub fn system_reduced_motion(&self) -> bool {
+        self.system_reduced_motion
     }
 
     /// The engine the callouts speak through (`speechSynthesis`), `None`
@@ -830,6 +941,7 @@ impl OverlayState {
     /// the page's does when it loads; the card renders when that changes its
     /// state.
     pub fn set_speaker(&mut self, speaker: Option<Arc<dyn Speaker>>) {
+        self.touch();
         let before = self.callouts.state().clone();
         self.callouts = Callouts::new(speaker.is_some());
         self.speaker = speaker.map(SpeakerHandle);
@@ -870,6 +982,7 @@ impl OverlayState {
     /// `event.error`). One that was cancelled or interrupted did not fail;
     /// any other failure is shown on the card until a callout succeeds.
     pub fn speech_error(&mut self, reason: Option<&str>) {
+        self.touch();
         if self.callouts.engine_error(reason) {
             self.render_jungler(self.evidence_now());
         }
@@ -904,6 +1017,10 @@ impl OverlayState {
     /// [`commit_jungle_route`](Self::commit_jungle_route) under its id.
     #[must_use = "a request that is not sent leaves the route loading"]
     pub fn take_route_requests(&mut self) -> Vec<RouteRequest> {
+        if self.route_requests.is_empty() {
+            return Vec::new();
+        }
+        self.touch();
         std::mem::take(&mut self.route_requests)
     }
 
@@ -911,6 +1028,7 @@ impl OverlayState {
     /// The controller drops an answer of a request that is no longer the
     /// newest, whichever way it went.
     pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        self.touch();
         let clocks = self.route_clocks(self.evidence_now());
         self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
     }
@@ -937,6 +1055,7 @@ impl OverlayState {
         K: Into<String>,
         V: Into<String>,
     {
+        self.touch();
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
         // The duration input takes the stored value once, when the view is
         // created after the storage is loaded (minimap-timers.js:184).
@@ -956,8 +1075,41 @@ impl OverlayState {
     }
 
     /// `minimapCalibration_v1` as the minimap reads it.
-    pub fn minimap_calibrations(&self) -> Calibrations {
-        Calibrations::read(self.prefs.get(keys::MINIMAP_CALIBRATION_V1))
+    pub fn minimap_calibrations(&self) -> Arc<Calibrations> {
+        let raw = self.prefs.get(keys::MINIMAP_CALIBRATION_V1);
+        self.calibrations.get(raw, || Calibrations::read(raw))
+    }
+
+    /// `overlayHold_v1` as the gates read it: every panel's hold config.
+    pub fn hold(&self) -> Arc<OverlayHold> {
+        self.hold.get(self.prefs.get(keys::OVERLAY_HOLD_V1), || {
+            self.prefs
+                .get_json(keys::OVERLAY_HOLD_V1)
+                .unwrap_or_default()
+        })
+    }
+
+    /// The relic switch: `enabled` of the backend's JSON config in
+    /// `relicTracker_v1`, not the "1"/"0" spelling of the other switches.
+    pub fn relic_switch(&self) -> Option<bool> {
+        *self
+            .relic_switch
+            .get(self.prefs.get(keys::RELIC_TRACKER_V1), || {
+                self.prefs
+                    .get_json::<Value>(keys::RELIC_TRACKER_V1)
+                    .and_then(|value| value.get("enabled")?.as_bool())
+            })
+    }
+
+    /// `overlayPanelPos_v1`: the saved position of each movable panel, by its
+    /// hold id.
+    pub fn panel_positions(&self) -> Arc<serde_json::Map<String, Value>> {
+        self.panel_positions
+            .get(self.prefs.get(keys::OVERLAY_PANEL_POS_V1), || {
+                self.prefs
+                    .get_json(keys::OVERLAY_PANEL_POS_V1)
+                    .unwrap_or_default()
+            })
     }
 
     pub fn minimap(&self) -> &MinimapController {
@@ -965,6 +1117,7 @@ impl OverlayState {
     }
 
     pub fn minimap_mut(&mut self) -> &mut MinimapController {
+        self.touch();
         &mut self.minimap
     }
 
@@ -973,11 +1126,13 @@ impl OverlayState {
     }
 
     pub fn minimap_tool_mut(&mut self) -> &mut CalibrationTool {
+        self.touch();
         &mut self.minimap_tool
     }
 
     /// The tool and the controller together: a manual start changes both.
     pub fn minimap_parts_mut(&mut self) -> (&mut CalibrationTool, &mut MinimapController) {
+        self.touch();
         (&mut self.minimap_tool, &mut self.minimap)
     }
 
@@ -987,11 +1142,15 @@ impl OverlayState {
     }
 
     pub fn set_minimap_expiry(&mut self, at: Option<Duration>) {
-        self.minimap_expiry = at;
+        if self.minimap_expiry != at {
+            self.touch();
+            self.minimap_expiry = at;
+        }
     }
 
     /// The bridge frame memory; the host's refusal of a publish clears it.
     pub fn minimap_publisher_mut(&mut self) -> &mut BridgePublisher {
+        self.touch();
         &mut self.minimap_publisher
     }
 
@@ -1000,7 +1159,8 @@ impl OverlayState {
     /// tick out. A payload nobody can read is no tick and leaves the state as
     /// it was; a new `sessionKey` starts the state empty inside `update`.
     fn observe_wards(&mut self, raw: &Value) {
-        let tick = serde_json::from_value::<WardTick>(raw.clone()).unwrap_or_default();
+        // Read in place: the tick keeps a few fields, not a copy of the tree.
+        let tick = WardTick::deserialize(raw).unwrap_or_default();
         self.wards = wards::update(std::mem::take(&mut self.wards), &tick);
     }
 
@@ -1067,8 +1227,7 @@ impl OverlayState {
     }
 
     fn apply_storage(&mut self, raw: Value, now: Duration) {
-        let parsed = Parsed::<RawPayload>::parse(raw.clone());
-        if let Ok(change) = serde_json::from_value::<RemoteChange>(raw) {
+        if let Ok(change) = RemoteChange::deserialize(&raw) {
             // ui/overlay.js:223-227 — a hold-config change resets the poll,
             // and the backend reports the baseline "no keys held".
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
@@ -1116,7 +1275,7 @@ impl OverlayState {
                 }
             }
         }
-        self.app_storage_changed = Some(received(parsed, now));
+        self.app_storage_changed = Some(received(Parsed::<RawPayload>::parse(raw), now));
     }
 
     pub fn live(&self) -> Option<&Received<Parsed<RawPayload>>> {
@@ -1156,6 +1315,7 @@ impl OverlayState {
     /// a message that repeats the state changes nothing.
     pub fn set_window_visible(&mut self, visible: bool) {
         if self.window_visible != visible {
+            self.touch();
             self.window_visible = visible;
             self.redraw_augments();
             // The page renders every panel when it shows again and renders
@@ -1171,6 +1331,7 @@ impl OverlayState {
 
     /// The host pipe closed. The frame thread reads this and closes the window.
     pub fn note_host_eof(&mut self) {
+        self.touch();
         self.host_eof = true;
     }
 
@@ -1241,12 +1402,30 @@ impl OverlayState {
     /// page's `resize` event and renders. The frame reports before it paints,
     /// so the frame already shows the page after the render.
     pub fn set_loadscreen_view(&mut self, width: f64, height: f64) {
-        let resized = self
-            .loadscreen_view
-            .is_some_and(|view| view != (width, height));
+        if self.loadscreen_view == Some((width, height)) {
+            return;
+        }
+        self.touch();
+        let resized = self.loadscreen_view.is_some();
         self.loadscreen_view = Some((width, height));
         if resized {
             self.render_loadscreen();
+        }
+    }
+
+    /// Whether the host shows the loadscreen window. A hidden one is not
+    /// painted; see `LoadscreenWindow::show`.
+    pub fn loadscreen_shown(&self) -> bool {
+        self.loadscreen_shown
+    }
+
+    /// The host showed or hid the loadscreen window (a `Window` message for
+    /// it). The page draws nothing for it: its render follows the events and
+    /// the window's size, and a hidden window keeps its size.
+    pub fn set_loadscreen_shown(&mut self, shown: bool) {
+        if self.loadscreen_shown != shown {
+            self.touch();
+            self.loadscreen_shown = shown;
         }
     }
 
@@ -1273,6 +1452,7 @@ impl OverlayState {
     /// here instead of waiting for the event. The caller reports the returned
     /// mutation's ticket with `write_succeeded`/`write_failed`.
     pub fn prefs_mut(&mut self) -> &mut PrefStore {
+        self.touch();
         &mut self.prefs
     }
 

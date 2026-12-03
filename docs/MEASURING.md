@@ -72,8 +72,9 @@ $b = Sample-Tree
 "Private Bytes:   {0:N1} MB (Delta {1:N1} MB)" -f $b.PrivateMB, ($b.PrivateMB - $a.PrivateMB)
 ```
 
-`companion-overlay.exe` ist ein Kind des Hauptprozesses (die App startet es), die
-`msedgewebview2`-Prozesse ebenso — die PID-Kette erfasst beide, ohne fremde Instanzen.
+Der Overlay-Prozess ist ein Kind des Hauptprozesses (die App startet dieselbe
+Exe mit dem `overlay`-Subkommando), die `msedgewebview2`-Prozesse ebenso — die
+PID-Kette erfasst beide, ohne fremde Instanzen.
 
 `Get-Process ... CPU` ist die **Summe über alle Threads seit Prozessstart** — deshalb die Differenz
 über 60 s, nie der Absolutwert. Die Zahl im Bericht ist `ms CPU pro Sekunde`, wie in den alten
@@ -119,7 +120,7 @@ Dreimal messen, Median nennen, die drei Einzelwerte in eine Zeile schreiben (`76
 
 - **WebView2-Kinder:** `msedgewebview2` startet mehrere Prozesse; die Summe über die Kinder aus
   `Tree-Ids $root` ist der Renderer-Anteil (nicht über alle WebView2-Prozesse der Maschine). Nach dem ersten Start 10 s warten, sonst fehlen Prozesse im ersten Sample.
-- **Overlay an/aus:** `companion-overlay.exe` läuft nur mit dem Overlay-Schalter; beide Zustände
+- **Overlay an/aus:** der Overlay-Prozess (dieselbe Exe, `overlay`-Subkommando) läuft nur mit dem Overlay-Schalter; beide Zustände
   getrennt messen und im Bericht sagen, welcher gemessen wurde.
 - **Sitzung gesperrt/entsperrt:** die alten Zahlen entstanden bei gesperrter Sitzung; wer entsperrt
   misst, schreibt es dazu.

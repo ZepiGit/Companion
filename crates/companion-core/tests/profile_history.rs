@@ -278,8 +278,9 @@ fn the_rune_preview_of_a_row_reproduces_the_js_golden() {
     let oracle = Oracle::load();
     let cases = oracle.op("runesPreview");
     assert!(cases.len() >= 7);
+    let t = |key: &str| oracle.t(key);
     for (id, args, expected) in cases {
-        let actual = runes_preview(Some(&args[0]), &oracle.assets)
+        let actual = runes_preview(Some(&args[0]), &oracle.assets, &t)
             .as_ref()
             .map_or(Value::Null, project_runes_preview);
         assert_case(id, &actual, expected);
@@ -648,7 +649,7 @@ fn the_player_rune_strip_reproduces_the_js_golden() {
     for (id, args, expected) in cases {
         let mode = args[1].as_str().expect("a mode");
         let applicable = mode == "RIFT" || mode == "ARAM";
-        let strip = detail_strip(applicable, args[0].get("runes"), &oracle.assets);
+        let strip = detail_strip(applicable, args[0].get("runes"), &oracle.assets, &t);
         let actual: Vec<Value> = strip
             .iter()
             .map(|item| match item {
@@ -661,6 +662,69 @@ fn the_player_rune_strip_reproduces_the_js_golden() {
             .collect();
         assert_case(id, &json!(actual), expected);
     }
+}
+
+/// The old UI named the stat shards from a German table in every language.
+/// The preview, the board and the strip name them through the translator
+/// they get; a shard without a name stays `Shard <id>`.
+#[test]
+fn the_stat_shards_are_named_in_the_ui_language() {
+    use companion_core::i18n::{t, Lang};
+    let oracle = Oracle::load();
+    let english = |key: &str| t(key, Lang::En).into_owned();
+    let korean = |key: &str| t(key, Lang::Ko).into_owned();
+    let runes: Value = serde_json::from_str(FULL_RUNES_JSON).expect("json");
+
+    let preview = runes_preview(Some(&runes), &oracle.assets, &english).expect("a preview");
+    assert_eq!(
+        preview.title.as_deref(),
+        Some(
+            "Press the Attack \u{b7} Presence of Mind \u{b7} Legend: Alacrity \u{b7} \
+             Coup de Grace \u{b7} Cheap Shot \u{b7} Sixth Sense \u{b7} Adaptive Force \u{b7} \
+             Move Speed \u{b7} Health"
+        )
+    );
+    // 5004 is a shard id the name table does not know; 9999 is not a shard
+    // id at all and normalize_runes drops it before the naming.
+    let mut unknown = runes.clone();
+    unknown["shards"] = json!([5005, 9999, 5004]);
+    let preview = runes_preview(Some(&unknown), &oracle.assets, &english).expect("a preview");
+    let shard_titles: Vec<&str> = preview
+        .minis
+        .iter()
+        .filter_map(|mini| match mini {
+            Mini::Shard(icon) => Some(icon.title.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shard_titles, ["Attack Speed", "Shard 5004"]);
+
+    let board = rune_board(Some(&runes), &oracle.assets, &korean).expect("a board");
+    assert!(
+        board
+            .aria
+            .ends_with(" \u{b7} 적응형 능력치, 이동 속도, 체력"),
+        "{}",
+        board.aria
+    );
+    let Some(BoardLine::Shards(rows)) = board.columns.iter().flatten().last() else {
+        panic!("the board ends with the shard rows");
+    };
+    let row_titles: Vec<&str> = rows[0]
+        .iter()
+        .map(|option| option.icon.title.as_str())
+        .collect();
+    assert_eq!(row_titles, ["적응형 능력치", "공격 속도", "스킬 가속"]);
+
+    let strip = detail_strip(true, Some(&runes), &oracle.assets, &english);
+    let strip_titles: Vec<&str> = strip
+        .iter()
+        .filter_map(|item| match item {
+            StripItem::Shard(icon) => Some(icon.title.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(strip_titles, ["Adaptive Force", "Move Speed", "Health"]);
 }
 
 #[test]

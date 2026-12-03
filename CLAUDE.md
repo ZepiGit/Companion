@@ -87,15 +87,19 @@ Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
-CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs:
-- `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace**, die
+CI (`.github/workflows/verify.yml`) gated Merges mit fünf Jobs:
+- `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace**, `npm ci` plus die
   Node-Verträge (`npm test`) und der Design-Bundle-Check — die Prüfung auf der Zielplattform,
   ohne das App-Crate (der Workflow kommentiert, warum `companion-app` dort nicht teilnimmt).
+- `windows-app` (windows-latest): Clippy (`-D warnings`) und Tests des App-Crates für
+  `x86_64-pc-windows-msvc` — der einzige Lauf, der `DesktopBackend` und die Desktop-Shell
+  (`#[cfg(windows)]`) prüft.
 - `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über **beide** Workspaces, ein
-  Test-Thread wegen des Treiber-SIGSEGV; hier laufen die App-Tests.
-- `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build von Overlay und App, beide
-  Overlay-Renderer, der Sprach-Selbsttest, beide `--smoke`-Läufe, der Desktop-CDP-Smoke und der
-  Upload der beiden Exes.
+  Test-Thread wegen des Treiber-SIGSEGV; hier laufen die App-Tests des Stub-Builds.
+- `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build der App-Exe, beide
+  Overlay-Renderer, der Sprach-Selbsttest (jeweils über das `overlay`-Subkommando derselben
+  ausgelieferten Exe), beide `--smoke`-Läufe, der Desktop-CDP-Smoke und der
+  Upload der einen Exe.
 - `supply-chain`: `cargo deny check` und `cargo audit` beider Lockfiles.
 Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales Gate
 (`scripts/gates.sh next`, 408 Fälle); die Node-Verträge darunter (`npm test`, Sekunden)
@@ -127,7 +131,8 @@ laufen im `windows`-Job. CI-Kommandos vor dem Push exakt so lokal ausführen.
 
 **Ein Prozess für das Hauptfenster, ein zweiter für das Overlay.** `lol-companion` startet den
 Backend im selben Prozess (`companion-backend::inproc`), öffnet das rahmenlose 1080×720-Fenster,
-den Tray und die Dioxus-Oberfläche; `companion-overlay` läuft als eigener Prozess daneben und wird
+den Tray und die Dioxus-Oberfläche; das Overlay läuft als eigener Prozess derselben Exe
+(`lol-companion.exe overlay --pipe --host-pid <pid>`, Code in `companion-overlay`) daneben und wird
 über eine Pipe versorgt (`crates/companion-overlay/src/backend_pipe.rs`). Schließen beendet die App;
 nur `minimizeTray_v1 = "1"` legt sie in den Tray (Default aus), Beenden beendet beide. Der Overlay-Renderer ist `glow` (per-Pixel-
 Alpha auf Windows), `wgpu` ist der automatische Rückfall und der Renderer der CI.
@@ -196,13 +201,15 @@ Fester, git-ignorierter Live-Ordner mit dem wörtlichen Namen `%OUT%`:
 
 ```
 <repo>\%OUT%\lol-companion.exe          ← immer die neueste, direkt startbar
-<repo>\%OUT%\companion-overlay.exe      ← das Overlay, eigener Prozess daneben
 <repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch
 <repo>\%OUT%\LoL Companion (latest).lnk
-<repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv
+<repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv (eine Exe plus Assets)
 ```
 
-`npm run live:build` baut beide Crates als Release und synct nach `%OUT%`. Der Installer entsteht
+Eine ausgelieferte Exe: der Overlay-Prozess ist dieselbe Binärdatei mit dem
+`overlay`-Subkommando (früh in `main.rs`, vor Single-Instance/Backend/Dioxus);
+die CLI dazu lebt in `companion-overlay::cli`. `npm run live:build` baut den
+App-Crate als Release und synct nach `%OUT%`. Der Installer entsteht
 separat über `dx bundle` aus `crates/companion-app` (NSIS, `Dioxus.toml`); die Version hat genau eine
 Quelle: `version` in `crates/companion-app/Cargo.toml`.
 

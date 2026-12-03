@@ -136,7 +136,6 @@ pub(super) fn source_context(
     position: &str,
     tier: &str,
     region: &str,
-    is_tier: bool,
 ) -> Value {
     let queue = rec_queue(position);
     // Adapters report their actual rank and region filters in metadata
@@ -151,11 +150,6 @@ pub(super) fn source_context(
     let default_tier = match source {
         "blitz" => "all",
         "deeplol" => deeplol_actual_tier(tier),
-        "mobalytics" if is_tier && queue == "SR" => match tier {
-            "diamond" | "master" | "grandmaster" | "challenger" => "diamond",
-            "all" | "gold" => "all",
-            _ => "emerald",
-        },
         _ if queue == "ARENA" => "all",
         _ => tier,
     };

@@ -1,7 +1,7 @@
-// Builds the two shipped Windows executables and refreshes the live folder in
-// %OUT% through scripts/launch-latest.ps1. Both are release builds: the app
-// embeds its assets and never loads a dev server, and the overlay runs as its
-// own process beside it.
+// Builds the one shipped Windows executable and refreshes the live folder in
+// %OUT% through scripts/launch-latest.ps1. The release build embeds its
+// assets and never loads a dev server; the overlay process is the same exe
+// started with its `overlay` subcommand, so nothing else has to be shipped.
 //
 // companion-app keeps its own workspace. Building it from its own directory is
 // what makes its .cargo/config.toml apply: it redirects the target dir to the
@@ -18,6 +18,5 @@ function run(command, args, cwd) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-run("cargo", ["build", "--locked", "--release", "-p", "companion-overlay"], root);
 run("cargo", ["build", "--locked", "--release"], resolve(root, "crates/companion-app"));
 run("pwsh", ["-NoProfile", "-File", resolve(root, "scripts/launch-latest.ps1"), "-Sync"], root);

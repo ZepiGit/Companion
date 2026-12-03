@@ -134,6 +134,51 @@ fn the_golden_file_keeps_the_named_cases() {
 }
 
 #[test]
+fn the_objective_labels_follow_the_ui_language() {
+    // A drake at 6:40 and a baron at 8:20 of a game at 10:00: both stay quiet
+    // markers, the dragon with 1:40 left and the baron with 4:20.
+    let live = json!({
+        "inGame": true, "gameMode": "CLASSIC", "gameTime": 600, "team": "ORDER",
+        "events": [
+            { "id": 1, "name": "DragonKill", "time": 400, "dragon": "Fire", "killerTeam": "ORDER" },
+            { "id": 2, "name": "BaronKill", "time": 500 },
+        ],
+    });
+    let quiets = |code: &str| {
+        let prefs = PrefStore::with_snapshot("overlay", [("uiLang_v1", code)]);
+        let timeline = build(&TimelineInput {
+            live: Some(&live),
+            timers_open: true,
+            inhibitors_open: false,
+            clock_backwards: false,
+            lang: ui_lang(&prefs),
+            view_height: 1080.0,
+        });
+        let axis = timeline.axis.expect("the axis is shown");
+        axis.quiets
+            .into_iter()
+            .map(|quiet| quiet.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        quiets("en"),
+        ["1:40 DRAGON", "4:20 BARON"].map(str::to_owned)
+    );
+    assert_eq!(
+        quiets("de"),
+        ["1:40 DRACHE", "4:20 BARON"].map(str::to_owned)
+    );
+    assert_eq!(
+        quiets("es"),
+        ["1:40 DRAGÓN", "4:20 BARÓN"].map(str::to_owned)
+    );
+    assert_eq!(
+        quiets("ko"),
+        ["1:40 드래곤", "4:20 바론"].map(str::to_owned)
+    );
+}
+
+#[test]
 fn a_missing_payload_has_no_timeline() {
     let timeline = build(&TimelineInput {
         live: None,

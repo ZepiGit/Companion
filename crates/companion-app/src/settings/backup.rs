@@ -74,6 +74,10 @@ pub trait BackupSurface {
     fn show(&self, status: BackupStatus);
     fn confirm(&self, message: &str) -> impl Future<Output = bool>;
     fn download(&self, content: &str) -> impl Future<Output = Result<(), String>>;
+    /// The import wrote the stored settings in one go, without a change
+    /// event per key: the page's mirror of the storage takes them over, or
+    /// the next edit would save the settings of before the import over them.
+    fn settings_imported(&self) -> impl Future<Output = ()>;
 }
 
 /// The file of one import. Every import owns the handle it was started with,
@@ -106,7 +110,9 @@ pub async fn export<B: Backend, S: BackupSurface>(backend: &B, surface: &S) {
 }
 
 /// One import of a picked file. The confirmed write is sent once whatever
-/// happens to the status line; the counter only gates what is shown.
+/// happens to the status line; the counter only gates what is shown. Every
+/// import that wrote hands the stored settings to the page, the late ones
+/// too: the storage changed either way.
 pub async fn import<B: Backend, S: BackupSurface, F: PickedFile>(
     backend: &B,
     surface: &S,
@@ -125,7 +131,10 @@ pub async fn import<B: Backend, S: BackupSurface, F: PickedFile>(
             .invoke(CommandName::ImportSettings, import_args(&file_text, mode))
             .await
         {
-            Ok(response) => imported_status(surface.lang(), &response),
+            Ok(response) => {
+                surface.settings_imported().await;
+                imported_status(surface.lang(), &response)
+            }
             Err(error) => failed_backup_status(surface.lang(), &error),
         },
     };
@@ -167,6 +176,10 @@ impl BackupSurface for PageSurface {
 
     async fn download(&self, content: &str) -> Result<(), String> {
         download(content).await
+    }
+
+    async fn settings_imported(&self) {
+        self.state.reload_storage().await;
     }
 }
 

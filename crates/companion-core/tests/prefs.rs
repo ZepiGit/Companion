@@ -8,8 +8,8 @@ mod common;
 use common::{assert_json_close, load_golden};
 use companion_core::prefs::{
     hold_config_for, keys, BuildHotkeys, HoldConfig, HoldMode, LoadingCalibration, OverlayHold,
-    OverlayHoldEntry, PrefStore, RelicTrackerSettings, RemoteChange, WriteCommand, WriteTicket,
-    WRITE_FAILURE_MESSAGE,
+    OverlayHoldEntry, PrefStore, RelicTrackerSettings, RemoteChange, StorageChange, WriteCommand,
+    WriteTicket, WRITE_FAILURE_MESSAGE,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -157,7 +157,7 @@ fn call_record(write: &WriteCommand, source_id: &str) -> Value {
     }
 }
 
-fn record_change(changes: &mut Vec<Value>, change: Option<companion_core::prefs::StorageChange>) {
+fn record_change(changes: &mut Vec<Value>, change: Option<StorageChange>) {
     if let Some(change) = change {
         changes.push(json!([change.key, change.old_value, change.new_value]));
     }
@@ -261,6 +261,78 @@ fn desktop_shell_switches_are_off_until_written() {
         );
         assert_eq!(store.get_bool(key), Some(true));
     }
+}
+
+fn change(value: Option<&str>, source_id: &str) -> RemoteChange {
+    RemoteChange {
+        key: keys::OVERLAY_OPACITY_V1.to_owned(),
+        value: value.map(str::to_owned),
+        source_id: source_id.to_owned(),
+    }
+}
+
+/// The answer to a write and the write's own echo reach the store on separate
+/// paths. When the answer comes first, the late echo belongs to that write: it
+/// must not retire the next write, whose value still wins over a foreign
+/// change until it is persisted.
+#[test]
+fn a_late_echo_of_a_confirmed_write_keeps_the_next_write_pending() {
+    let key = keys::OVERLAY_OPACITY_V1;
+    let mut store = PrefStore::with_snapshot("main", [(key, "55")]);
+    let first = store.set_item(key, "60").expect("a write").ticket;
+    let second = store.set_item(key, "80").expect("a write").ticket;
+    store.write_succeeded(&first);
+    assert_eq!(store.apply_remote_change(&change(Some("60"), "main")), None);
+    assert_eq!(
+        store.apply_remote_change(&change(Some("90"), "other-window")),
+        None,
+        "the second write is still on its way"
+    );
+    assert_eq!(store.get(key), Some("80"));
+    // Its echo arrives before its answer this time: the echo retires it and
+    // the answer finds nothing left to do.
+    assert_eq!(store.apply_remote_change(&change(Some("80"), "main")), None);
+    store.write_succeeded(&second);
+    let foreign = store.apply_remote_change(&change(Some("90"), "other-window"));
+    assert_eq!(
+        foreign.and_then(|change| change.new_value).as_deref(),
+        Some("90")
+    );
+    // A removal and its echo settle the same way.
+    let removal = store.remove_item(key).expect("a removal").ticket;
+    store.write_succeeded(&removal);
+    assert_eq!(store.apply_remote_change(&change(None, "main")), None);
+    let restored = store.apply_remote_change(&change(Some("70"), "other-window"));
+    assert_eq!(
+        restored.and_then(|change| change.new_value).as_deref(),
+        Some("70")
+    );
+}
+
+/// An own echo whose value is not the one the oldest pending write stores
+/// belongs to no pending write (one abandoned before the host answered still
+/// lands): the pending write keeps its priority.
+#[test]
+fn an_own_echo_of_another_value_leaves_the_pending_write_alone() {
+    let key = keys::OVERLAY_OPACITY_V1;
+    let mut store = PrefStore::with_snapshot("main", [(key, "55")]);
+    let abandoned = store.set_item(key, "60").expect("a write").ticket;
+    assert_eq!(
+        store.write_failed(&abandoned),
+        Some(StorageChange {
+            key: key.to_owned(),
+            old_value: Some("60".to_owned()),
+            new_value: Some("55".to_owned()),
+        })
+    );
+    store.set_item(key, "80").expect("a write");
+    assert_eq!(store.apply_remote_change(&change(Some("60"), "main")), None);
+    assert_eq!(
+        store.apply_remote_change(&change(Some("90"), "other-window")),
+        None,
+        "the write of 80 is still pending"
+    );
+    assert_eq!(store.get(key), Some("80"));
 }
 
 #[test]

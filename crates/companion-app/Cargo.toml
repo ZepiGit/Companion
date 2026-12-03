@@ -66,6 +66,10 @@ companion-backend = { path = "../companion-backend" }
 [target.'cfg(windows)'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["desktop"] }
 companion-win = { path = "../companion-win" }
+# The one shipped exe is also the overlay process: the app dispatches the
+# `overlay` subcommand to companion-overlay's CLI instead of spawning a
+# second binary beside it.
+companion-overlay = { path = "../companion-overlay" }
 # The shell names these types itself: the runtime it builds, and the mutex,
 # the Run key and the show pipe. Neither crate re-exports them.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process"] }

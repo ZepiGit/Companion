@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local gates for the Rust app. Usage: scripts/gates.sh <rust|win|next|supply|all>
+# Local gates for the Rust app. Usage: scripts/gates.sh <rust|win|js|next|supply|all>
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,11 +34,12 @@ stage_win() {
 stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
 # The old check-js gate ran `node --check` over ui/ and died with it. The
 # tooling and the preview specs still carry JS; a syntax error in them would
-# only surface as a red Playwright run.
+# only surface as a red Playwright run, or not at all for the standalone page.
+# Whole directories by extension, so a new tool or config joins on its own.
 stage_js() {
-  (cd "$ROOT" && for file in tools/preview/*.js tests/preview/*.js tests/preview/next/*.js \
-      tests/preview/fixtures/*.js scripts/*.mjs scripts/*.cjs \
-      playwright.config.js vite.config.mjs vite.next.config.mjs .design-sync/build.mjs; do
+  (cd "$ROOT" && for file in *.js *.mjs scripts/*.mjs scripts/*.cjs \
+      tools/*/*.js tools/*/*.mjs tests/preview/*.js tests/preview/next/*.js \
+      tests/preview/fixtures/*.js .design-sync/*.mjs; do
     [ -e "$file" ] || continue
     node --check "$file" || { echo "JS syntax error: $file" >&2; exit 1; }
   done)

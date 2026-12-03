@@ -8,6 +8,10 @@
 // unregistered ones.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { escapeRegExp, projectName, selectNextRuns, titleRegExp } from "../../scripts/next-parity.cjs";
@@ -203,35 +207,60 @@ describe("interaction manifest hygiene", () => {
   });
 });
 
+// Every test Playwright collects from the given spec files, as the
+// "<describe chain> <test title>" string a manifest title list registers
+// (anonymous describes add nothing, as in the grep title). A scan of the
+// sources saw only double-quoted literals and silently missed titles in single
+// quotes or built in loops; the runner's own inventory has every one of them.
+// The test directory serves as the config, so no app project and no title
+// filter narrows the inventory. --list runs nothing and opens no browser;
+// --forbid-only keeps a stray test.only from shrinking the inventory.
+function collectTitles(files) {
+  const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
+  // Playwright matches each filter against the absolute path of a spec file.
+  const filters = files.map((file) => `[\\\\/]${escapeRegExp(file).replace(/\//g, "[\\\\/]")}$`);
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [cli, "test", "--list", "--reporter=json", "--forbid-only", "--config", import.meta.dirname, ...filters],
+    { encoding: "utf8" },
+  );
+  assert.ok(stdout, `playwright test --list printed no report: ${stderr}`);
+  const report = JSON.parse(stdout);
+  assert.deepEqual(report.errors.map(({ message }) => message), [], "playwright test --list failed");
+  const titles = new Map(files.map((file) => [file, []]));
+  const visit = (suite, chain, list) => {
+    for (const spec of suite.specs ?? []) list.push([...chain, spec.title].join(" "));
+    for (const child of suite.suites ?? []) visit(child, child.title ? [...chain, child.title] : chain, list);
+  };
+  for (const fileSuite of report.suites) visit(fileSuite, [], titles.get(fileSuite.file));
+  return titles;
+}
+
 describe("manifest registration", () => {
-  it("every static test title is registered or explicitly omitted", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(import.meta.dirname, "next-parity.json"), "utf8"),
-    );
-    const omitted = new Map(
-      Object.entries(manifest.omitted ?? {}).flatMap(([file, entries]) =>
-        entries.map((entry) => [`${file}\u0000${entry.title}`, entry.reason]),
-      ),
-    );
+  it("every test of a title-list file is registered or explicitly omitted", () => {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, "next-parity.json"), "utf8"));
+    const titleLists = Object.entries(manifest.specs).filter(([, entry]) => Array.isArray(entry));
+    const collected = collectTitles(titleLists.map(([file]) => file));
     const problems = [];
-    for (const [file, entry] of Object.entries(manifest.specs)) {
-      const source = fs.readFileSync(path.join(import.meta.dirname, file), "utf8");
-      // Static titles only: a title built by concatenation cannot be checked
-      // here and is covered by the scenario-set comparison instead.
-      const titles = [...source.matchAll(/(?:^|\n)\s*test\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
-      const registered = entry === "all" ? null : entry;
-      for (const title of titles) {
-        if (registered?.includes(title)) continue;
-        if (registered === null) continue;
-        if (omitted.has(`${file}\u0000${title}`)) continue;
-        problems.push(`${file}: "${title}"`);
+    for (const [file, entries] of Object.entries(manifest.omitted ?? {})) {
+      // An "all" file runs every test, so an omission there would be a lie.
+      if (!Array.isArray(manifest.specs[file])) problems.push(`${file}: omissions for a file that is no title list`);
+      for (const { title, reason } of entries) {
+        if (!reason?.trim()) problems.push(`${file}: omission without a reason "${title}"`);
       }
-      // An omitted entry must name a live title; a stale omission is drift too.
-      for (const key of omitted.keys()) {
-        const [omittedFile, title] = key.split("\u0000");
-        if (omittedFile !== file) continue;
+    }
+    for (const [file, registered] of titleLists) {
+      const titles = collected.get(file);
+      const omitted = (manifest.omitted?.[file] ?? []).map(({ title }) => title);
+      for (const title of titles) {
+        if (!registered.includes(title) && !omitted.includes(title)) problems.push(`${file}: unregistered "${title}"`);
+        if (registered.includes(title) && omitted.includes(title)) problems.push(`${file}: registered and omitted "${title}"`);
+      }
+      // A registration or omission must name a live title; a stale one is drift too.
+      for (const title of registered) {
+        if (!titles.includes(title)) problems.push(`${file}: stale registration "${title}"`);
+      }
+      for (const title of omitted) {
         if (!titles.includes(title)) problems.push(`${file}: stale omission "${title}"`);
       }
     }

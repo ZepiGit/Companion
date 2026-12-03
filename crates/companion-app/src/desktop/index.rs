@@ -17,8 +17,17 @@ pub fn index_html() -> String {
         <!-- The CSP D-35 promised: the Tauri config's policy, ported. Only
              the five image hosts the cache allowlist names, no remote
              scripts, no plugins, no foreign frames. `unsafe-inline` for
-             styles is rsx's inline style attributes; scripts stay 'self'. -->
-        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://ddragon.leagueoflegends.com https://raw.communitydragon.org https://blitz-cdn.blitz.gg https://blitz-cdn-plain.blitz.gg https://cdn.communitydragon.org; connect-src 'self' ipc: http://ipc.localhost https://ddragon.leagueoflegends.com https://raw.communitydragon.org; object-src 'none'; base-uri 'self'; frame-ancestors 'self'">
+             styles is rsx's inline style attributes.
+             `script-src 'unsafe-inline' 'unsafe-eval'` and the `ws://127.0.0.1:*`
+             connect source are what dioxus-desktop 0.7.10 itself needs (its
+             `protocol.rs` `module_loader` appends two inline
+             `<script type="module">` blocks whose first block embeds the
+             per-instance edits path `ws://127.0.0.1:{port}/{id}/{key}`, so a
+             nonce or hash cannot be precomputed; `document::eval` compiles a
+             `new AsyncFunction` in `query.rs`). No remote script source, no
+             remote connect host was added; the webview still talks only to
+             itself, the local edits port and the allowlisted image hosts. -->
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://ddragon.leagueoflegends.com https://raw.communitydragon.org https://blitz-cdn.blitz.gg https://blitz-cdn-plain.blitz.gg https://cdn.communitydragon.org; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* https://ddragon.leagueoflegends.com https://raw.communitydragon.org; object-src 'none'; base-uri 'self'; frame-ancestors 'self'">
     </head>
     <body>
         <div id="dioxus-root"></div>

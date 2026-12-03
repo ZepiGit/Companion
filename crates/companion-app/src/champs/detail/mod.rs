@@ -122,40 +122,34 @@ pub fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
         .filter(|version| !version.is_empty())
 }
 
-/// The item table with the shop rules, built from the loaded rows.
-pub fn item_db(state: &AppState) -> Option<ItemDb> {
-    // Same source as Builds: the installed table patch, not the patch most
-    // retained rows happen to name.
-    crate::builds::item_db_of(&state.data.static_data.state.peek())
+/// The item table with the shop rules over the loaded rows: the window's
+/// shared table, the same the Builds tab reads (the installed table patch,
+/// not the patch most retained rows happen to name).
+pub fn item_db(state: &AppState) -> Option<Rc<ItemDb>> {
+    state.data.static_data.item_db()
 }
 
 /// Runs `apply` with the page inputs of this moment: the catalogs, the
 /// language, the mode, the lane scope, the rank, the search text and the
-/// element switches.
+/// element switches. The store stays borrowed while `apply` runs, which
+/// changes the page and nothing in the store.
 pub fn with_inputs<R>(
     state: &AppState,
     db: &ItemDb,
     assets: &Assets,
     apply: impl FnOnce(&PageInputs<'_>) -> R,
 ) -> R {
-    let prefs = state.prefs();
-    let store = prefs.peek().clone();
-    let on = move |elem: &str| element_on(store.get(&element_key(elem)));
     let rec_pos = state.data.champs.rec_pos.peek().clone();
     let input = state.data.champs.rec_input.peek().clone();
-    let (tier, mode, lang) = {
-        let prefs = prefs.peek();
-        (
-            rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
-            companion_core::shell::normalize_mode(prefs.get(PrefKeys::MODE_V1)),
-            i18n_ctx::lang_of(&prefs),
-        )
-    };
+    let prefs = state.prefs();
+    let store = prefs.peek();
+    let on = |elem: &str| element_on(store.get(&element_key(elem)));
+    let tier = rec_tier(store.get(PrefKeys::REC_TIER_V1));
     let inputs = PageInputs {
         assets,
         db,
-        lang,
-        mode,
+        lang: i18n_ctx::lang_of(&store),
+        mode: companion_core::shell::normalize_mode(store.get(PrefKeys::MODE_V1)),
         rec_pos: &rec_pos,
         rec_tier: &tier,
         input: &input,
@@ -295,7 +289,7 @@ impl DetailHandle {
         state: &AppState,
         apply: impl FnOnce(&mut Page, &PageInputs<'_>) -> R,
     ) -> R {
-        let assets = state.data.static_data.state.peek().assets();
+        let assets = state.data.static_data.assets();
         let db = item_db(state).unwrap_or_default();
         let mut page = self.page;
         with_inputs(state, &db, &assets, |inputs| {
@@ -335,14 +329,8 @@ impl DetailHandle {
         let now = context_of(state, self.page.peek().champion);
         let champion = self.page.peek().champion;
         let champ = champion.and_then(|id| {
-            state
-                .data
-                .static_data
-                .state
-                .peek()
-                .assets()
-                .champs
-                .and_then(|champs| champs.get(&id).cloned())
+            let assets = state.data.static_data.assets();
+            assets.champs.as_ref()?.get(&id).cloned()
         });
         let lang = state.lang_peek();
         let outcome = self
@@ -467,7 +455,7 @@ impl DetailHandle {
             (result, _) => result,
         };
         let db = db.unwrap_or_default();
-        let assets = state.data.static_data.state.peek().assets();
+        let assets = state.data.static_data.assets();
         let mut page = self.page;
         let outcome = with_inputs(state, &db, &assets, |inputs| {
             page.write().items_settled(seq, result, &now, inputs)
@@ -498,7 +486,7 @@ impl DetailHandle {
             let now = context_of(&state, champion);
             let failure = result.as_ref().err().cloned();
             let current = this.page.peek().is_current(req.seq) && req.key == now.key(true);
-            let assets = state.data.static_data.state.peek().assets();
+            let assets = state.data.static_data.assets();
             let db = item_db(&state).unwrap_or_default();
             let mut page = this.page;
             let rendered = with_inputs(&state, &db, &assets, |inputs| {

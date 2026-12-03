@@ -202,8 +202,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
                 MetaStep::Ready(self.meta.request(key, now_ms))
             }
             ManifestStep::Failed(error, _) => {
-                let attempt = self.meta.start_attempt(locale);
-                self.meta.fail_attempt(attempt, error.clone());
+                self.meta.refuse_request(locale, error.clone());
                 MetaStep::Ready(MetaOpen {
                     start: MetaStart::Failed(error),
                     began: None,

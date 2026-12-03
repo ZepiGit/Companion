@@ -195,7 +195,7 @@ fn the_dragon_baron_and_inhibitor_of_a_running_game_stand_on_the_axis() {
     let timeline = timeline_of(state);
     assert_eq!(
         quiets(&timeline),
-        vec!["2:40 DRACHE", "4:00 BARON", "4:00 INHIBITOR BLUE MID"]
+        vec!["2:40 DRAGON", "4:00 BARON", "4:00 INHIBITOR BLUE MID"]
     );
     assert!(events(&timeline).is_empty());
 }
@@ -206,7 +206,7 @@ fn without_the_evidence_of_a_live_game_only_the_timer_rows_show() {
     // never asked (overlay.js:988-1006), the dragon and the baron stay
     // (overlay-w2-integration.test.mjs:291-298).
     let timeline = timeline_of(scenario("ingame-mid"));
-    assert_eq!(quiets(&timeline), vec!["2:40 DRACHE", "4:00 BARON"]);
+    assert_eq!(quiets(&timeline), vec!["2:40 DRAGON", "4:00 BARON"]);
 }
 
 #[test]
@@ -254,13 +254,13 @@ fn an_objective_at_thirty_seconds_opens_into_a_row() {
     let soon = at(1230.0);
     assert_eq!(
         events(&soon),
-        vec![("Drache".to_owned(), "0:30".to_owned())]
+        vec![("Dragon".to_owned(), "0:30".to_owned())]
     );
     assert_eq!(axis_of(&soon).events[0].tone, Tone::Soon);
     assert!(quiets(&soon).is_empty());
 
     let later = at(1231.0);
-    assert_eq!(quiets(&later), vec!["0:31 DRACHE"]);
+    assert_eq!(quiets(&later), vec!["0:31 DRAGON"]);
     assert!(events(&later).is_empty());
 }
 
@@ -394,7 +394,7 @@ fn the_timer_switch_leaves_the_inhibitors_and_the_inhibitor_switch_leaves_the_ti
     );
     assert_eq!(
         quiets(&timeline_of(inhibitors_off)),
-        vec!["2:40 DRACHE", "4:00 BARON"]
+        vec!["2:40 DRAGON", "4:00 BARON"]
     );
     let both_off = play(
         "ingame-mid",
@@ -424,10 +424,10 @@ fn each_group_follows_its_own_hold_key() {
     };
     assert!(press(&[]).is_empty(), "no key: the panel is hold-hidden");
     assert_eq!(press(&["X"]), vec!["4:00 INHIBITOR BLUE MID"]);
-    assert_eq!(press(&["Tab"]), vec!["2:40 DRACHE", "4:00 BARON"]);
+    assert_eq!(press(&["Tab"]), vec!["2:40 DRAGON", "4:00 BARON"]);
     assert_eq!(
         press(&["Tab", "X"]),
-        vec!["2:40 DRACHE", "4:00 BARON", "4:00 INHIBITOR BLUE MID"]
+        vec!["2:40 DRAGON", "4:00 BARON", "4:00 INHIBITOR BLUE MID"]
     );
 }
 
@@ -467,7 +467,7 @@ fn stale_evidence_drops_the_inhibitors_and_keeps_the_timer_rows() {
     let fresh = app.timeline(Duration::from_millis(1200), 1080.0);
     assert_eq!(texts(&fresh).len(), 3, "1200 ms is still fresh");
     let stale = app.timeline(Duration::from_millis(1201), 1080.0);
-    assert_eq!(texts(&stale), vec!["2:40 DRACHE", "4:00 BARON"]);
+    assert_eq!(texts(&stale), vec!["2:40 DRAGON", "4:00 BARON"]);
 }
 
 #[test]
@@ -899,7 +899,7 @@ fn the_shell_paints_the_axis_at_its_anchor() {
     // reference. The dragon has 160 s left: 561 * (1 - 160 / 360) = 311.7.
     let mut rig = shell_rig(mid_with_evidence());
     rig.harness.run_steps(2);
-    let dragon = rig.harness.get_by_label("2:40 DRACHE").rect();
+    let dragon = rig.harness.get_by_label("2:40 DRAGON").rect();
     assert!(
         (dragon.left() - (40.0 + 18.0)).abs() <= 0.5,
         "left: {}",
@@ -921,7 +921,7 @@ fn the_axis_scales_with_the_window_height() {
     // anchor follows the height: y = 240 * 720 / 1080 = 160.
     let mut rig = shell_rig_sized(mid_with_evidence(), egui::vec2(1280.0, 720.0));
     rig.harness.run_steps(2);
-    let dragon = rig.harness.get_by_label("2:40 DRACHE").rect();
+    let dragon = rig.harness.get_by_label("2:40 DRAGON").rect();
     let y = (374.0_f32 * (1.0 - 160.0 / 360.0)).round();
     assert!(
         (dragon.center().y - (160.0 + y)).abs() <= 1.0,
@@ -945,7 +945,7 @@ fn the_inhibitor_rows_leave_with_their_evidence_and_the_timer_rows_stay() {
         .harness
         .query_by_label("4:00 INHIBITOR BLUE MID")
         .is_none());
-    rig.harness.get_by_label("2:40 DRACHE");
+    rig.harness.get_by_label("2:40 DRAGON");
     rig.harness.get_by_label("4:00 BARON");
 }
 
@@ -1006,7 +1006,7 @@ fn the_shell_draws_again_one_millisecond_after_the_evidence_expires() {
     // The frame that request brings: the rows are gone, the timer rows stay.
     frame_at(&mut rig, 1.201);
     assert!(!inhibitor_row(&rig));
-    rig.harness.get_by_label("2:40 DRACHE");
+    rig.harness.get_by_label("2:40 DRAGON");
     assert_eq!(repaint_delay(&rig), IDLE, "nothing is left to expire");
 }
 
@@ -1114,7 +1114,7 @@ fn a_hold_key_released_takes_its_group_away_at_once() {
     press(&rig, "X", true);
     rig.harness.run_steps(1);
     rig.harness.get_by_label("4:00 INHIBITOR BLUE MID");
-    assert!(rig.harness.query_by_label("2:40 DRACHE").is_none());
+    assert!(rig.harness.query_by_label("2:40 DRAGON").is_none());
     press(&rig, "X", false);
     rig.harness.run_steps(1);
     assert!(rig.harness.query_by_label("NOW").is_none());
@@ -1137,7 +1137,7 @@ fn move_mode_keeps_the_axis_and_puts_the_outline_over_it() {
     let mut rig = shell_rig(mid_with_evidence());
     rig.harness.run_steps(2);
     move_mode(&mut rig, true);
-    rig.harness.get_by_label("2:40 DRACHE");
+    rig.harness.get_by_label("2:40 DRAGON");
     rig.harness.get_by_label("NOW");
     assert!(
         rig.harness
@@ -1147,7 +1147,7 @@ fn move_mode_keeps_the_axis_and_puts_the_outline_over_it() {
     );
 
     move_mode(&mut rig, false);
-    rig.harness.get_by_label("2:40 DRACHE");
+    rig.harness.get_by_label("2:40 DRAGON");
 }
 
 #[test]
@@ -1188,7 +1188,7 @@ fn a_panel_saved_near_the_right_edge_is_clamped_with_its_real_width() {
     );
     let mut rig = shell_rig(state);
     rig.harness.run_steps(3);
-    let dragon = rig.harness.get_by_label("2:40 DRACHE").rect();
+    let dragon = rig.harness.get_by_label("2:40 DRAGON").rect();
     assert!(
         (dragon.left() - (1670.0 + 18.0)).abs() <= 0.5,
         "left: {}",
@@ -1207,7 +1207,7 @@ fn a_panel_saved_near_the_bottom_edge_is_clamped_with_its_real_height() {
     );
     let mut rig = shell_rig(state);
     rig.harness.run_steps(3);
-    let dragon = rig.harness.get_by_label("2:40 DRACHE").rect();
+    let dragon = rig.harness.get_by_label("2:40 DRAGON").rect();
     assert!(
         (dragon.center().y - (519.0 + 312.0)).abs() <= 1.0,
         "centre: {}",

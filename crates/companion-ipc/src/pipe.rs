@@ -3,7 +3,8 @@
 //! descriptor grants that SID alone, the same derivation the native overlay
 //! bridge uses. A client whose process id is not the one `accept` was told to
 //! expect is disconnected, so a foreign process that guessed the name still
-//! gets no session.
+//! gets no session; the other way round, `connect` keeps a pipe only when the
+//! host it was told about is the process serving it.
 //!
 //! The SID, SDDL and client-PID helpers are the single copy both pipes use:
 //! this one and the native overlay bridge's snapshot pipe.
@@ -25,7 +26,9 @@ use windows::Win32::Security::{
     GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
     TOKEN_USER,
 };
-use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, PeekNamedPipe};
+use windows::Win32::System::Pipes::{
+    GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PeekNamedPipe,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 /// How often `connect` retries while the server is not up yet, and how long it
@@ -128,12 +131,13 @@ pub fn listen() -> io::Result<PipeServer> {
     })
 }
 
+/// The pipe name with the user SID redacted. Diagnostics keep the prefix that
+/// identifies the pipe family; the account identifier stays out of the logs.
+const LOG_NAME: &str = r"\\.\pipe\LoLCompanion.Overlay.<sid>";
+
 impl PipeServer {
-    /// The pipe name with the user SID redacted. Diagnostics keep the prefix
-    /// that identifies the pipe family; the account identifier stays out of
-    /// the logs.
     fn log_name(&self) -> &'static str {
-        r"\\.\pipe\LoLCompanion.Overlay.<sid>"
+        LOG_NAME
     }
 
     /// Waits until a client connects whose process id is `expected_pid`, and
@@ -425,13 +429,34 @@ async fn drain(pipe: &mut NamedPipeServer) {
 }
 
 /// Opens the current user's pipe, retrying up to [`CONNECT_ATTEMPTS`] times
-/// while it does not exist yet or is busy between clients.
-pub async fn connect() -> io::Result<PipeClient> {
+/// while it does not exist yet or is busy between clients, and keeps it only
+/// when the process serving it is `host_pid`, the host that started this one.
+///
+/// The name is derived from a SID, which is no secret, and pipe names are
+/// machine-wide: another account's process can create it first, under an
+/// ACL of its own, while the host is not listening (before it starts, or
+/// between two overlay runs). A client that took whoever answers would hand
+/// that process its storage writes and take window placements and events
+/// from it. Nothing is written before this check, so a refused server learns
+/// nothing but the connect.
+pub async fn connect(host_pid: u32) -> io::Result<PipeClient> {
     let name = pipe_name().map_err(io::Error::other)?;
     let pipe = open_with_retry(&name).await?;
-    Ok(PipeClient {
-        inner: PipeEnd::Client(pipe),
-    })
+    match server_pid(&pipe) {
+        Some(pid) if pid == host_pid => Ok(PipeClient {
+            inner: PipeEnd::Client(pipe),
+        }),
+        served_by => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{LOG_NAME} is served by {}, not by the host (pid {host_pid}); the connection is refused",
+                served_by.map_or_else(
+                    || "a process Windows does not name".to_owned(),
+                    |pid| format!("pid {pid}")
+                )
+            ),
+        )),
+    }
 }
 
 /// Retries `ClientOptions::open` while the server is not listening yet. A
@@ -660,5 +685,13 @@ pub fn client_pid(pipe: &NamedPipeServer) -> Option<u32> {
     let mut pid = 0;
     // `AsRawHandle` yields `*mut c_void`; the windows crate wraps it in `HANDLE`.
     unsafe { GetNamedPipeClientProcessId(HANDLE(pipe.as_raw_handle().cast()), &mut pid) }.ok()?;
+    (pid > 0).then_some(pid)
+}
+
+/// Process id of the server `pipe` is connected to; `None` when Windows
+/// cannot tell or reports 0.
+fn server_pid(pipe: &NamedPipeClient) -> Option<u32> {
+    let mut pid = 0;
+    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle().cast()), &mut pid) }.ok()?;
     (pid > 0).then_some(pid)
 }

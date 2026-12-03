@@ -92,6 +92,26 @@ fn a_delivered_png_becomes_a_texture_of_its_own_size() {
     }
 }
 
+/// Panels look every icon up in every frame: the decoded image is uploaded
+/// on the first look and every later look hands out that same texture.
+#[test]
+fn a_delivered_icon_is_uploaded_once_and_reused() {
+    let ctx = egui::Context::default();
+    let (cache, _requests) = IconCache::new();
+    cache.icon(&ctx, URL);
+    cache.deliver(URL, Ok(rgba_png(16, 16)));
+    let looks: Vec<egui::TextureId> = (0..3)
+        .map(|_| match cache.icon(&ctx, URL) {
+            Icon::Ready(texture) => texture.id(),
+            other => panic!("expected a texture, got {other:?}"),
+        })
+        .collect();
+    assert!(
+        looks.iter().all(|id| *id == looks[0]),
+        "every look reuses the first upload: {looks:?}"
+    );
+}
+
 #[test]
 fn a_broken_reply_marks_the_icon_failed() {
     let ctx = egui::Context::default();

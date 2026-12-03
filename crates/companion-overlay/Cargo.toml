@@ -65,6 +65,10 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Gdi",
     # The installed font collection, for the Hangul fallback family lookup.
     "Win32_Graphics_DirectWrite",
+    # The report modes re-attach the parent console in a GUI-subsystem
+    # process (AttachConsole, fresh standard handles onto CONOUT$/CONIN$).
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
 ] }
 
 [dev-dependencies]

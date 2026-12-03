@@ -44,7 +44,6 @@ function previewOnlyRoutes() {
       // one token per page load, so repeated gotos gate each on their own
       // mount. An app that never mounts fails loudly through the goto timeout.
       const mountGates = new Map();
-      let nextGateId = 0;
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url || "/", "http://preview.local");
         if (url.pathname === "/dev/mount-gate.css") {
@@ -55,6 +54,12 @@ function previewOnlyRoutes() {
           response.setHeader("Cache-Control", "no-store");
           // Hold the response open until this page's app reports the mount.
           mountGates.set(gate, response);
+          // A page that navigates away or panics before it mounts never
+          // reports; its closed connection releases the gate. Only this
+          // response's own entry goes, never a newer one for the same gate.
+          response.on("close", () => {
+            if (mountGates.get(gate) === response) mountGates.delete(gate);
+          });
           return;
         }
         if (url.pathname === "/dev/mount-ready") {

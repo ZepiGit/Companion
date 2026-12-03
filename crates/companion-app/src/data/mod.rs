@@ -8,9 +8,10 @@ pub mod builds;
 pub mod champion;
 pub mod static_data;
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use companion_core::prefs::{Mutation, PrefStore};
+use companion_core::prefs::{Mutation, PrefStore, RemoteChange, StorageChange};
 use serde_json::Value;
 
 use crate::state::AppBackend;
@@ -128,6 +129,42 @@ impl JsonRead for StoreAccess<'_> {
     }
 }
 
+/// The source a change of the storage itself arrives under: the backend, a
+/// source no window writes as, so the mirror treats it as foreign.
+const STORAGE_SOURCE: &str = "backend";
+
+/// Takes a `storage_initialize` snapshot over into the mirror after the
+/// storage changed under it without a change event per key (a settings
+/// import): every key the snapshot adds, changes or no longer holds arrives
+/// the way a foreign `app-storage-changed` would, so a local write still on
+/// its way keeps its value. Returns the changes that moved a visible value.
+pub fn adopt_snapshot(
+    store: &mut PrefStore,
+    snapshot: &BTreeMap<String, String>,
+) -> Vec<StorageChange> {
+    let dropped: Vec<String> = store
+        .entries()
+        .filter(|(key, _)| !snapshot.contains_key(*key))
+        .map(|(key, _)| key.to_owned())
+        .collect();
+    dropped
+        .into_iter()
+        .map(|key| (key, None))
+        .chain(
+            snapshot
+                .iter()
+                .map(|(key, value)| (key.clone(), Some(value.clone()))),
+        )
+        .filter_map(|(key, value)| {
+            store.apply_remote_change(&RemoteChange {
+                key,
+                value,
+                source_id: STORAGE_SOURCE.to_owned(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +173,72 @@ mod tests {
 
     fn store_with(entries: &[(&str, &str)]) -> PrefStore {
         PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
+    }
+
+    fn snapshot(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    /// A replace import leaves SQLite with the imported keys only: the mirror
+    /// takes the new values, drops what the storage no longer holds, and the
+    /// next read-modify-write starts from the imported document.
+    #[test]
+    fn a_snapshot_replaces_what_the_storage_changed_under_the_mirror() {
+        let mut store = store_with(&[
+            ("builds_v2", r#"{"old":true}"#),
+            ("mode_v1", "rift"),
+            ("gone_v1", "1"),
+        ]);
+        let changes = adopt_snapshot(
+            &mut store,
+            &snapshot(&[
+                ("builds_v2", r#"{"imported":true}"#),
+                ("mode_v1", "rift"),
+                ("new_v1", "x"),
+            ]),
+        );
+        let moved: Vec<(&str, Option<&str>)> = changes
+            .iter()
+            .map(|change| (change.key.as_str(), change.new_value.as_deref()))
+            .collect();
+        assert_eq!(
+            moved,
+            [
+                ("gone_v1", None),
+                ("builds_v2", Some(r#"{"imported":true}"#)),
+                ("new_v1", Some("x")),
+            ],
+            "an unchanged key is no change"
+        );
+        assert_eq!(store.get("builds_v2"), Some(r#"{"imported":true}"#));
+        assert_eq!(store.get("gone_v1"), None);
+        assert_eq!(store.get("new_v1"), Some("x"));
+
+        let mut access = StoreAccess::new(&mut store);
+        access.write_json("builds_v2", &json!({ "edited": true }));
+        let mutations = access.into_mutations();
+        assert_eq!(
+            mutations[0].change.old_value.as_deref(),
+            Some(r#"{"imported":true}"#),
+            "the next edit starts from the imported value"
+        );
+    }
+
+    #[test]
+    fn a_local_write_on_its_way_keeps_its_value_against_the_snapshot() {
+        let mut store = store_with(&[("mode_v1", "rift")]);
+        let pending = store.set_item("mode_v1", "aram").expect("a write");
+        let changes = adopt_snapshot(&mut store, &snapshot(&[("mode_v1", "arena")]));
+        assert!(changes.is_empty(), "the write runs after the import");
+        assert_eq!(store.get("mode_v1"), Some("aram"));
+        store.write_succeeded(&pending.ticket);
+        assert!(
+            adopt_snapshot(&mut store, &snapshot(&[("mode_v1", "aram")])).is_empty(),
+            "the stored value is the visible one"
+        );
     }
 
     #[test]

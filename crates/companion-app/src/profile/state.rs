@@ -490,6 +490,9 @@ pub fn go_back_to_own(host: &impl ProfileHost) {
 /// The `summoner` event: the client reported an account. Returns whether the
 /// own profile must reload (another account while the own view is open).
 pub fn on_summoner(host: &impl ProfileHost, payload: &SummonerPayload) -> bool {
+    // The client reports its account once per connection: the collection
+    // answers of before came from a closed or an earlier client.
+    host.with_collection(CollectionState::client_connected);
     if valid_puuid(&payload.puuid).is_none() {
         return false;
     }

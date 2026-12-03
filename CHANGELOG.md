@@ -1,5 +1,74 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Bug-/Performance-Hunt] - 2026-12-03
+
+- **Was:** 61 Befunde einer Bug-/Performance-Suche über das ganze Repo
+  (`.scratch/bug-hunt/map.md`, je ein Ticket unter `.scratch/bug-hunt/issues/`, alle `resolved`
+  mit einer Zeile zum Fix). Schwerpunkte: das Vollbild-Modal ließ sich nicht schließen, der
+  CI-Job `windows` übersprang mangels `npm ci` alle Rust-Schritte, Live-TTL und Poll-Takt passten
+  nicht zusammen (Jungle-/Relic-Tracker verloren Zustand), Overlay und App kopierten Store und
+  Kataloge pro Frame bzw. pro Komponente, Settings-Import ließ den Speicherspiegel veralten,
+  game.cfg-Restore spielte das erste Backup zurück, Arena-Filter kannte nur Queue 1700,
+  LP-Delta verglich über Divisionen, Pipe-Sitzung blieb nach Timeout halb tot, der Overlay-Client
+  prüft jetzt den Server-Prozess der Pipe.
+- **Desktop-Start:** die Desktop-CSP blockierte den Lader von Dioxus 0.7.10 (Inline-Module,
+  Edits-WebSocket, `document::eval`), das Hauptfenster blieb leer. Ausnahme und Begründung in
+  D-35 (`docs/DECISIONS.md`).
+- **Jungle Tracker (leichtes Ruckeln):** `detect()` 2,5–4,4× schneller bei bitgleichen
+  Ergebnissen (280 px: 6,1–6,6 → 2,2–2,4 ms je Tick), die WGC-Aufnahme hält einen Puffer und
+  kopiert je Tick ein Vollbild statt drei (Modell, GPU-Messung offen), der Danger-Puls fordert
+  30 statt 60 Repaints/s an. Das gerenderte FPS und das Frame-Pacing sind unter Windows noch zu
+  messen.
+- **Gewollte Ausgabeänderungen:** Goldens/Snapshots für den Elder-Timer (6:00 bei bewiesenem
+  Soul-Point) und übersetzte Objective-/Shard-Labels („DRAGON“ statt „DRACHE“) neu erzeugt,
+  zweiter Lauf stabil. Die Screenshot-Helfer blenden die Pet-Ziele (`#pet-interactions`) wie
+  Pet-Ebene und Himmel aus — ihre Lage ist nicht deterministisch.
+- **Warum:** Befunde ohne Fix wären liegen geblieben; jeder Fix hat einen Regressionstest an
+  seiner Naht, wo der Crate einen Testsitz hat.
+- **Nachgezogen aus dem Gate:** Mit Ticket 18 bleibt das Pet im sichtbaren Bereich; seine
+  Klickziele schluckten das Mausrad (die Seite scrollte nicht, wenn Gras oder Pet unter dem
+  Zeiger lagen). Das Rad wird jetzt an den Scroll-Container darunter weitergereicht
+  (Spec `a wheel over the pet's targets scrolls the page under them`). Ein Neu-Messen beim
+  Scrollen versetzt das Pet nicht mehr.
+- **Gates:** `scripts/gates.sh rust` und `win` Exit 0 (beide Workspaces; App-Clippy zusätzlich
+  für `x86_64-pc-windows-gnu`), `gates.sh js` Exit 0, `npm test` 26/26, `gates.sh next`
+  418/418 ohne Flaky, `npm run design`, `standalone`, `standalone:check` Exit 0,
+  `test:standalone` 4/4. Snapshot-Stabilität: Overlay-Szenarien 53/53 zweimal, die drei
+  Screenshot-Specs 71/71 zweimal ohne Retry. Offen auf Windows: Hauptfenster sichtbar,
+  keine Overlay-Linien, Frametime mit Jungle Tracker, neuer CI-Job `windows-app`.
+
+## [Unveröffentlicht — Eine Exe für Windows] - 2026-12-03
+
+- **Ein ausgeliefertes Programm:** `lol-companion.exe` ist jetzt auch der Overlay-Prozess — die
+  App startet sich mit dem `overlay`-Subkommando neu, bevor Single-Instance, Backend oder Dioxus
+  starten, und übergibt `--pipe --host-pid` unverändert weiter (die Prüfung, dass nur der
+  startende Prozess die Pipe bedienen darf, liegt weiter in der CLI). Die komplette
+  Overlay-Kommandozeile (`--pipe --host-pid`, `--preview`, `--selftest`, `--selftest-speech`,
+  `--renderer`, `--fixtures`, `--licenses`) liegt als `companion_overlay::cli` in der Library;
+  `companion-overlay.exe` bleibt als schlankes Dev-Binary für lokale Läufe. Die
+  Live-Sync-/Packaging-Pfade (`live-build.mjs`, `launch-latest.ps1`) bauen und stagen nur noch
+  eine Exe plus Assets; frische `build-<nr>`-Ordner enthalten kein zweites Programm, und eine
+  alte `companion-overlay.exe` im Live-Ordner wird gemeldet, aber nicht still gelöscht. Der
+  CI-Job `native-smoke` baut nur die App-Exe und läuft die Selbsttests über deren
+  `overlay`-Subkommando (gleiche Binärdatei, die ausgeliefert wird); das Artefakt enthält nur
+  noch sie.
+- **Overlay-Start versteckt:** das Root-Overlay-Fenster startet unsichtbar (`with_visible(false)`),
+  weil eframe 0.37 das Root-Fenster nach dem ersten gezeichneten Frame bedingungslos wieder
+  zeigt (`epi_integration.rs`, `post_rendering`) — eine versteckte Overlay-Wurzel blieb so als
+  zartes Topmost-Rechteck auf dem Desktop stehen. Der Pipe-Loop hält jetzt die letzte vom Host
+  gewünschte Sichtbarkeit fest und gleicht sie im bestehenden Retry-Tick mit der echten
+  Fensterlage ab: nur eine gemessene Abweichung sendet `ShowWindow` (ohne Aktivierung), ein
+  Abgleich ohne Befund sendet nichts. Der Selbsttest pinnt beides: versteckter Start im
+  App-Creator (vor dem ersten Frame) und die Abgleichung nach einem simulierten fremden Show
+  (`startup_visibility` im JSON-Report). Die Preview bleibt sichtbar.
+- **GUI-Subsystem bewusst:** die Release-Exe baut mit `windows_subsystem = "windows"` (kein
+  Konsolenfenster neben dem App-Fenster, auch nicht fürs Overlay-Kind); Debug-Bauten behalten
+  die Konsole. Report-Modi hängen sich an die Konsole des Aufrufs zurück (`AttachConsole` plus
+  frische Standard-Handles), damit CI die JSON-Berichte weiter sieht.
+- **Gates:** fmt/clippy/tests beider Workspaces lokal; der Windows-GNU-Typecheck deckt die
+  `cfg(windows)`-Pfade (Subcommand-Dispatch, Konsolen-Anhang, Sichtbarkeits-Abgleich) ab.
+  Native-Läufe (Selbsttest unter Windows, Smoke, Screenshot-Beleg) folgen auf Michels Rechner.
+
 ## [Unveröffentlicht — Gesamtdiff-Review] - 2026-11-30
 
 Branch `rewrite/p0-fundament`, Review-Stand (noch nicht gepusht).

@@ -142,6 +142,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::builds::Shared;
     use crate::dom_tests::Page;
     use crate::profile::local_time::{LocalZone, PinnedClock, PinnedYear};
     use crate::profile::AssetsMemo;
@@ -167,12 +168,14 @@ mod tests {
                 let state = use_hook(AppState::new);
                 use_context_provider(|| state.clone());
                 use_context_provider(|| PinnedYear(2026));
-                let assets: AssetsMemo = use_memo(|| Assets {
-                    champs: Some(BTreeMap::from([
-                        (11, champion("MasterYi")),
-                        (22, champion("Ashe")),
-                    ])),
-                    ..Assets::default()
+                let assets: AssetsMemo = use_memo(|| {
+                    Shared(Rc::new(Assets {
+                        champs: Some(BTreeMap::from([
+                            (11, champion("MasterYi")),
+                            (22, champion("Ashe")),
+                        ])),
+                        ..Assets::default()
+                    }))
                 });
                 use_context_provider(|| assets);
                 let skin = use_signal(|| first_skin);
@@ -261,7 +264,7 @@ mod tests {
                 let zone = use_signal(|| zone);
                 handle.set(Some(zone));
                 use_context_provider(|| LocalZone(zone));
-                let assets: AssetsMemo = use_memo(Assets::default);
+                let assets: AssetsMemo = use_memo(|| Shared(Rc::new(Assets::default())));
                 use_context_provider(|| assets);
                 let data: ProfilePayload = serde_json::from_value(json!({
                     "gameName": "Zeptarus", "tagLine": "EUW", "level": 215,

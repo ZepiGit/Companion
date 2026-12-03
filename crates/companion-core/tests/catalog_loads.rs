@@ -200,6 +200,49 @@ fn a_failed_manifest_fails_the_waiting_requests_of_both_halves() {
 }
 
 #[test]
+fn meta_requests_refused_while_the_manifest_is_down_leave_nothing_behind() {
+    // Offline, every `loadMeta()` inside the window rejects at once; the
+    // surface gets the error directly, so a long session must not pile up a
+    // record per request.
+    let mut loads = CatalogLoads::<String>::default();
+    let MetaStep::Waiting {
+        call: Some(call), ..
+    } = loads.ask_meta(EN, T0)
+    else {
+        panic!("the boot asks the manifest");
+    };
+    loads.manifest_answered(call, Err(down()), T0 + 1);
+    let refused = MetaStart::Failed("versions.json: CDN HTTP 503".to_owned());
+    assert_eq!(loads.ask_meta(DE, T0 + 2).start(), refused);
+    let after_one = loads.meta().clone();
+    for at in 3..500 {
+        assert_eq!(loads.ask_meta(DE, T0 + at).start(), refused);
+    }
+    assert_eq!(loads.meta(), &after_one, "a refusal keeps no record");
+}
+
+#[test]
+fn a_first_meta_request_refused_settles_the_number_early_surfaces_wait_on() {
+    // Surfaces that ask before any meta request bind to the number the first
+    // request takes; when that one is refused at once, they hear the error.
+    let mut loads = CatalogLoads::<String>::default();
+    let ItemStep::Waiting {
+        call: Some(call), ..
+    } = loads.ask_items(EN.to_owned(), T0)
+    else {
+        panic!("the items ask the manifest");
+    };
+    loads.manifest_answered(call, Err(down()), T0 + 1);
+    assert!(loads.meta().is_pristine());
+    let error = "versions.json: CDN HTTP 503".to_owned();
+    assert_eq!(
+        loads.ask_meta(EN, T0 + 2).start(),
+        MetaStart::Failed(error.clone())
+    );
+    assert_eq!(loads.meta().outcome(1), Some(Err(error)));
+}
+
+#[test]
 fn a_failed_recheck_with_a_manifest_known_serves_it_stale() {
     // `loadVersion` catch: `if (this.version) return this.version;`.
     let mut loads = CatalogLoads::<String>::default();

@@ -190,12 +190,10 @@ impl TrendsHandle {
         state
             .data
             .static_data
-            .state
-            .peek()
             .assets()
             .champs
-            .unwrap_or_default()
             .iter()
+            .flatten()
             .map(|(id, champ)| {
                 (
                     *id,
@@ -212,7 +210,16 @@ impl TrendsHandle {
     /// table, the search text, the lane tab, the stored rank and region and
     /// the hash.
     fn run<R>(&self, state: &AppState, apply: impl FnOnce(&mut TrendsPage, &Env<'_>) -> R) -> R {
-        let champs = Self::champs(state);
+        self.run_with(state, &Self::champs(state), apply)
+    }
+
+    /// [`Self::run`] over the champion table the caller built already.
+    fn run_with<R>(
+        &self,
+        state: &AppState,
+        champs: &BTreeMap<i64, TrendsChamp>,
+        apply: impl FnOnce(&mut TrendsPage, &Env<'_>) -> R,
+    ) -> R {
         let input = state.data.champs.rec_input.peek().clone();
         let lane = state.data.champs.rec_pos.peek().clone();
         let (tier, region) = {
@@ -225,7 +232,7 @@ impl TrendsHandle {
         };
         let hash = self.hash.peek().clone();
         let env = Env {
-            champs: &champs,
+            champs,
             input: &input,
             lane: &lane,
             stored_tier: tier.as_deref(),
@@ -270,8 +277,6 @@ impl TrendsHandle {
                 state
                     .data
                     .static_data
-                    .state
-                    .peek()
                     .assets()
                     .champ_icon_url(id)
                     .unwrap_or_default()
@@ -335,7 +340,7 @@ impl TrendsHandle {
             region: Some(region),
             ..TrendsNext::default()
         };
-        let step = self.run(state, |page, env| page.set_context(&next, env));
+        let step = self.run_with(state, &champs, |page, env| page.set_context(&next, env));
         self.apply(state, step);
     }
 

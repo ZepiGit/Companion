@@ -22,6 +22,7 @@
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
 use crate::storage::Storage;
+use companion_core::profile_history::source::filter_queues;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -800,18 +801,27 @@ fn latest_puuid(conn: &Connection) -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Does this account have games without champion damage? Those are rows from schema
-/// v2/v3, written before migration v4. Without a fix they would never show a damage
-/// bar, because a catch-up sync only touches the first page. If so, the next sync
-/// runs deep once more and rewrites the old games with the new field (INSERT OR REPLACE).
+/// Does this account have games without champion damage that a deep sync can reach?
+/// Those are rows from schema v2/v3, written before migration v4. Without a fix they
+/// would never show a damage bar, because a catch-up sync only touches the first page.
+/// If so, the next sync runs deep once more and rewrites the old games with the new
+/// field (INSERT OR REPLACE).
+///
+/// Only the newest `MAX_PAGES` pages of stored games count, the window a sync pages
+/// through. An older row is out of the sync's reach for good (only the detail backfill
+/// can still complete it), and counting it would make every sync walk all pages again.
 fn needs_damage_backfill(state: &Storage, puuid: &str) -> Result<bool, String> {
     state.with_connection(|conn| {
         conn.query_row(
             "SELECT EXISTS(
-                     SELECT 1 FROM matches
-                      WHERE puuid = ?1 AND total_damage_to_champions IS NULL
+                     SELECT 1 FROM (
+                         SELECT total_damage_to_champions FROM matches
+                          WHERE puuid = ?1
+                          ORDER BY game_creation DESC
+                          LIMIT ?2
+                     ) WHERE total_damage_to_champions IS NULL
                  )",
-            params![puuid],
+            params![puuid, MAX_PAGES * PAGE],
             |r| r.get::<_, bool>(0),
         )
         .map_err(|e| e.to_string())
@@ -1006,42 +1016,56 @@ pub async fn sync_match_history(
 }
 
 /// Command: reads filtered history from the DB, newest first. `queue_id = None`
-/// means all queues. `limit` is capped at 200, so an accidentally large limit does
-/// not flood the frontend. An empty list means nothing has been synced yet. The
-/// frontend then keeps showing the live list from the profile fetch. The binding camelCases
-/// the arguments, so the frontend calls invoke("get_match_history", { limit, offset, queueId }).
+/// means all queues. A queue id is a choice of the history filter and reads every
+/// queue `filter_queues` gives for it, the same set the live fallback of the view
+/// filters by: the Arena choice covers all Arena queues. `limit` is capped at 200,
+/// so an accidentally large limit does not flood the frontend. An empty list means
+/// nothing has been synced yet. The frontend then keeps showing the live list from
+/// the profile fetch. The binding camelCases the arguments, so the frontend calls
+/// invoke("get_match_history", { limit, offset, queueId }).
 pub async fn get_match_history(
     backend: &Backend<'_>,
     limit: u32,
     offset: u32,
     queue_id: Option<u32>,
 ) -> Result<Value, String> {
-    backend.storage.with_connection(|conn| {
-        let Some(puuid) = latest_puuid(conn)? else {
-            return Ok(json!([])); // Never synced.
-        };
-        let limit = limit.min(200) as i64;
+    backend
+        .storage
+        .with_connection(|conn| stored_history(conn, limit, offset, queue_id))
+}
 
-        let sql = if queue_id.is_some() {
-            "SELECT * FROM matches WHERE puuid = ?1 AND queue_id = ?2
-         ORDER BY game_creation DESC LIMIT ?3 OFFSET ?4"
-        } else {
-            "SELECT * FROM matches WHERE puuid = ?1
+fn stored_history(
+    conn: &Connection,
+    limit: u32,
+    offset: u32,
+    queue_id: Option<u32>,
+) -> Result<Value, String> {
+    let Some(puuid) = latest_puuid(conn)? else {
+        return Ok(json!([])); // Never synced.
+    };
+    let limit = limit.min(200) as i64;
+    // The queues of the choice as a JSON array, for `json_each`.
+    let queues = queue_id.map(|id| json!(filter_queues(&i64::from(id))).to_string());
+
+    let sql = if queues.is_some() {
+        "SELECT * FROM matches
+          WHERE puuid = ?1 AND queue_id IN (SELECT value FROM json_each(?2))
+          ORDER BY game_creation DESC LIMIT ?3 OFFSET ?4"
+    } else {
+        "SELECT * FROM matches WHERE puuid = ?1
          ORDER BY game_creation DESC LIMIT ?2 OFFSET ?3"
-        };
-        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-        let rows = if let Some(q) = queue_id {
-            stmt.query_map(params![puuid, q, limit, offset], match_json)
-        } else {
-            stmt.query_map(params![puuid, limit, offset], match_json)
-        }
-        .map_err(|e| e.to_string())?;
+    };
+    let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+    let rows = match &queues {
+        Some(queues) => stmt.query_map(params![puuid, queues, limit, offset], match_json),
+        None => stmt.query_map(params![puuid, limit, offset], match_json),
+    }
+    .map_err(|e| e.to_string())?;
 
-        let out: Vec<Value> = rows
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
-        Ok(json!(out))
-    })
+    let out: Vec<Value> = rows
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    Ok(json!(out))
 }
 
 /// Command: participants of both teams for one game, from the DB. Returns
@@ -3316,5 +3340,116 @@ mod tests {
             detail_paths(&lcu.calls()),
             ["/lol-match-history/v1/games/9202"]
         );
+    }
+
+    /// A game of the own list, `game_id` minutes after a fixed start, so a higher id
+    /// is a newer game. Without `damage` it is a row from before migration v4.
+    fn listed_game(game_id: i64, damage: bool) -> Value {
+        let mut game = list_game_only_self(game_id, "me");
+        game["gameCreation"] = json!(1_754_000_000_000i64 + game_id * 60_000);
+        if !damage {
+            game["participants"][0]["stats"]
+                .as_object_mut()
+                .expect("stats")
+                .remove("totalDamageDealtToChampions");
+        }
+        game
+    }
+
+    /// The client's list pages over the games `1..=newest`, newest first.
+    fn listed_pages(newest: i64) -> Vec<Option<Value>> {
+        (0..newest / PAGE)
+            .map(|page| {
+                let top = newest - page * PAGE;
+                FakeLcu::page(
+                    (top - PAGE + 1..=top)
+                        .rev()
+                        .map(|id| listed_game(id, true))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn list_requests(calls: &[String]) -> usize {
+        calls
+            .iter()
+            .filter(|path| path.contains("/matches?"))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_damage_gap_older_than_the_sync_window_does_not_send_every_sync_deep() {
+        let storage = memory_storage();
+        let newest = MAX_PAGES * PAGE;
+        let window: Vec<Value> = (1..=newest).map(|id| listed_game(id, true)).collect();
+        // Below a full window of complete games, one from before migration v4 that the
+        // client no longer lists: no sync can fill it in.
+        storage
+            .with_connection(|conn| {
+                write_page_transaction(conn, "me", &[listed_game(0, false)])?;
+                write_page_transaction(conn, "me", &window)
+            })
+            .unwrap();
+        let mut lcu = FakeLcu::new(Some("me"));
+        lcu.pages = listed_pages(newest);
+
+        let result = sync(&storage, &lcu).await.unwrap();
+        assert_eq!(result["synced"], json!(0));
+        assert_eq!(
+            list_requests(&lcu.calls()),
+            1,
+            "a catch-up ends at the first page that brings nothing new"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_damage_gap_inside_the_sync_window_still_sends_the_sync_deep() {
+        let storage = memory_storage();
+        // The oldest of forty games is from before migration v4: the sync pages on
+        // past the first page, which brings nothing new, and fills it in.
+        let stored: Vec<Value> = (1..=40).map(|id| listed_game(id, id != 1)).collect();
+        storage
+            .with_connection(|conn| write_page_transaction(conn, "me", &stored))
+            .unwrap();
+        let mut lcu = FakeLcu::new(Some("me"));
+        lcu.pages = listed_pages(40);
+        lcu.pages.push(FakeLcu::page(vec![]));
+
+        sync(&storage, &lcu).await.unwrap();
+        assert_eq!(list_requests(&lcu.calls()), 3);
+        let damage = storage
+            .with_connection(|conn| {
+                conn.query_row(
+                    "SELECT total_damage_to_champions FROM matches WHERE game_id = 1",
+                    [],
+                    |r| r.get::<_, Option<i64>>(0),
+                )
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(damage, Some(31450));
+    }
+
+    #[test]
+    fn the_arena_choice_reads_every_arena_queue_from_the_store() {
+        let conn = open();
+        for (game_id, queue) in [(1, 1700), (2, 1710), (3, 420), (4, 1740)] {
+            let mut game = listed_game(game_id, true);
+            game["queueId"] = json!(queue);
+            write_page_transaction(&conn, "me", &[game]).unwrap();
+        }
+        let ids = |queue_id| -> Vec<i64> {
+            stored_history(&conn, 100, 0, queue_id)
+                .unwrap()
+                .as_array()
+                .expect("rows")
+                .iter()
+                .filter_map(|row| row["gameId"].as_i64())
+                .collect()
+        };
+        assert_eq!(ids(Some(1700)), [4, 2, 1]);
+        assert_eq!(ids(Some(420)), [3]);
+        assert_eq!(ids(None), [4, 3, 2, 1]);
     }
 }

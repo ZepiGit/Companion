@@ -6,8 +6,9 @@
 //!      champions with one provider fetch each would exceed the scraper rate
 //!      limits, so the advisor recommends from what the player can play.
 //!   2. Heuristic matchup direction (draft_intel, offline, Data Dragon).
-//!   3. OP.GG matchup consensus (fetch_synergies data), only for the top K of the
-//!      offline ranking. Bounded network use; RecCache covers repeats.
+//!   3. OP.GG matchup consensus (the lane matchups of the fetch_synergies
+//!      envelope), only for the top K of the offline ranking. Bounded network
+//!      use; RecCache covers repeats.
 //!
 //! Read-only like the rest of this module: no LCU writes, the advisor only displays.
 
@@ -64,16 +65,16 @@ pub(crate) fn heuristic_label(score: Option<f64>) -> &'static str {
     }
 }
 
-/// Averages the own winrate against the known enemies from a synergy response.
+/// Averages the own winrate against the known enemies from a matchup envelope.
 /// `matchups` is the full lane-scoped list. `favored` and `counters` are the
 /// capped top and bottom 8. Older cache entries only carry those two, so they
 /// remain as a fallback. Each enemy counts once, using its first match. Returns
 /// `None` when no enemy matches, rather than inventing a value.
-pub(crate) fn meta_winrate_vs(synergies: &Value, enemy_ids: &[i64]) -> Option<f64> {
+pub(crate) fn meta_winrate_vs(envelope: &Value, enemy_ids: &[i64]) -> Option<f64> {
     let mut rates: Vec<f64> = Vec::new();
     let mut seen: Vec<i64> = Vec::new();
     for list in ["matchups", "favored", "counters"] {
-        let Some(entries) = synergies[list].as_array() else {
+        let Some(entries) = envelope[list].as_array() else {
             continue;
         };
         for entry in entries {
@@ -199,7 +200,7 @@ pub async fn get_pick_suggestions(
     // and they must not depend on DB row order.
     candidates.sort_by(compare_candidates);
 
-    // Meta enrichment (bounded): fetch the top K, one synergy fetch per candidate
+    // Meta enrichment (bounded): fetch the top K, one matchup fetch per candidate
     // (covered by RecCache). Only useful with known enemies.
     if enemy_known {
         let tier = tier.unwrap_or_else(|| "emerald".into());
@@ -227,17 +228,17 @@ pub async fn get_pick_suggestions(
             .map(|(index, slug)| {
                 let (cache, pos, tier, region) = (cache, &pos, &tier, &region_norm);
                 async move {
-                    let synergies =
-                        crate::recommendations::synergies_cached(cache, &slug, pos, tier, region)
+                    let matchups =
+                        crate::recommendations::matchups_cached(cache, &slug, pos, tier, region)
                             .await;
-                    (index, synergies)
+                    (index, matchups)
                 }
             })
             .buffer_unordered(4);
         futures_util::pin_mut!(jobs);
-        while let Some((index, synergies)) = jobs.next().await {
-            if let Some(syn) = synergies {
-                candidates[index].meta_wr = meta_winrate_vs(&syn, &enemy_ids);
+        while let Some((index, matchups)) = jobs.next().await {
+            if let Some(matchups) = matchups {
+                candidates[index].meta_wr = meta_winrate_vs(&matchups, &enemy_ids);
             }
         }
         // The meta share can change the order, so sort again. Use the same comparator

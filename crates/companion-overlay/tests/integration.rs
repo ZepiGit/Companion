@@ -334,7 +334,7 @@ fn one_inhibitor_kill_stands_on_the_layer_and_the_timeline_and_its_switch_takes_
             "the layer's {label} stands on the timeline too: {rows:?}"
         );
     }
-    assert!(rows.iter().any(|row| row.contains("DRACHE")), "{rows:?}");
+    assert!(rows.iter().any(|row| row.contains("DRAGON")), "{rows:?}");
 
     rig.storage("inhibitors_v1", "0");
     assert!(!rig.painted().contains(&"inhibitor-timers"));
@@ -344,7 +344,7 @@ fn one_inhibitor_kill_stands_on_the_layer_and_the_timeline_and_its_switch_takes_
         "{rows:?}"
     );
     assert!(
-        rows.iter().any(|row| row.contains("DRACHE")),
+        rows.iter().any(|row| row.contains("DRAGON")),
         "the dragon row stays: {rows:?}"
     );
 

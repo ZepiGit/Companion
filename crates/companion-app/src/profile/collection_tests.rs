@@ -862,3 +862,59 @@ fn a_catalog_that_is_already_cached_arrives_as_a_content_refresh_only() {
     assert!(Rc::ptr_eq(&open.assets, &later));
     assert!(Rc::ptr_eq(&open.picker_assets, &early));
 }
+
+fn summoner(puuid: &str) -> companion_ipc::SummonerPayload {
+    companion_ipc::SummonerPayload {
+        puuid: puuid.to_owned(),
+        game_name: "Zeptarus".to_owned(),
+        tag_line: "EUW".to_owned(),
+        level: 215,
+        profile_icon_id: 0,
+    }
+}
+
+/// The client was closed when the collection opened: the backend answers
+/// `{}`, the empty state. Within that session the cache serves it again, but
+/// once the client connected (it reports its account) the next opening asks
+/// the client instead of showing the closed client's answer until a restart.
+#[test]
+fn the_answer_of_a_closed_client_is_asked_again_once_the_client_connected() {
+    let session = Session::new();
+    session.backend.answer("get_collection", Ok(json!({})));
+    let page = session.open(Some("own-puuid"));
+    assert_eq!(session.phase(), "empty");
+    session.leave(page);
+    let again = session.open(Some("own-puuid"));
+    assert_eq!(session.phase(), "empty", "the session cache answers");
+    session.leave(again);
+    assert_eq!(session.backend.calls_of("get_collection").len(), 1);
+
+    session.backend.answer("get_collection", Ok(ahri_page()));
+    super::state::on_summoner(&*session.host, &summoner("own-puuid"));
+    session.open(Some("own-puuid"));
+    assert_eq!(session.phase(), "ready", "the connected client answers");
+    assert_eq!(session.backend.calls_of("get_collection").len(), 2);
+}
+
+/// A request on its way while the client connects still answers the page
+/// that asked, but the next opening asks the connected client again.
+#[test]
+fn an_answer_asked_before_the_client_connected_reaches_its_page_but_not_the_cache() {
+    let mut state = CollectionState::default();
+    let assets = Rc::new(Assets::default());
+    let (page, fetch) = state.begin_page(Some("abc"), assets.clone());
+    let fetch = fetch.expect("a request");
+    state.client_connected();
+    assert_eq!(
+        state.finish(page, &fetch, Ok(json!({})), assets.clone()),
+        Finished::Delivered
+    );
+    assert_eq!(
+        state.page().map(|page| page.phase.clone()),
+        Some(Phase::Empty)
+    );
+    assert!(state.cached(&FetchKey::new(Some("abc"), false)).is_none());
+    state.end_page(page);
+    let (_, again) = state.begin_page(Some("abc"), assets);
+    assert!(again.is_some(), "the next opening asks again");
+}

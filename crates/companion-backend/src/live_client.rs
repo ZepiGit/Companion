@@ -12,6 +12,15 @@ use std::sync::Arc;
 use crate::game_watcher::live_poll_backoff;
 use std::time::Duration;
 
+/// How long the jungle and relic trackers keep acting on one live reply. The poll
+/// starts a request one `live_poll_backoff(0)` (1 s) after the start of the
+/// previous one, so replies land about one period apart, give or take the
+/// difference between two requests' latencies. Two periods plus margin let a
+/// single slow reply (a long event list late in the game, a busy game process in a
+/// teamfight) through without a tracker discarding its running countdowns, heat
+/// map and icon set; a failed request still resets them at once.
+pub(crate) const TRACKER_LIVE_TTL: Duration = Duration::from_millis(2500);
+
 /// Polls the Live Client Data API, which exists only while a game is running.
 /// It is independent of the LCU, so it also covers a crashed client while the game runs.
 pub(crate) async fn poll_live_client(app: Handle) {
@@ -22,6 +31,12 @@ pub(crate) async fn poll_live_client(app: Handle) {
     let mut session = LiveSession::default();
 
     loop {
+        // Every pause below ends a fixed time after this request started, not after
+        // the work on its reply. A pause after the work would stretch each gap
+        // between two replies by the request, the parse and everything the reply
+        // feeds, while the overlay treats live evidence as stale 1200 ms after it
+        // was observed and the trackers act on it only for `TRACKER_LIVE_TTL`.
+        let started = tokio::time::Instant::now();
         let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
         let request_generation = loading_ticket.generation;
         let request_queue_generation = state.queue_generation.load(Ordering::SeqCst);
@@ -40,7 +55,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 let Ok(v) = resp.json::<Value>().await.map(Arc::new) else {
                     relic_failure(&app, relic_request, LiveFailure::Unavailable);
                     app.jungle_on_game_end();
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    tokio::time::sleep_until(started + Duration::from_secs(1)).await;
                     continue;
                 };
                 let same_transport = {
@@ -136,7 +151,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     app.jungle_on_game_end();
                     app.native_overlay_invalidate();
                     crate::loadscreen_manager::sync_window(&app);
-                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    tokio::time::sleep_until(started + Duration::from_millis(250)).await;
                     continue;
                 }
                 if !in_game {
@@ -325,7 +340,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 }
             }
         }
-        tokio::time::sleep(live_poll_backoff(idle_streak)).await;
+        tokio::time::sleep_until(started + live_poll_backoff(idle_streak)).await;
     }
 }
 

@@ -72,7 +72,6 @@ async fn tier_candidate(
                 },
                 tier,
                 region,
-                true,
             );
             value["fetchedAt"] = json!(now_secs());
             value["stale"] = json!(false);

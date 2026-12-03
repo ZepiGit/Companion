@@ -26,15 +26,15 @@ pub(super) async fn opgg_fetch(
     Err(last)
 }
 
-pub(super) async fn opgg(
+/// The ranked response of one lane and that lane. AUTO queries once with any
+/// lane, reads the most played lane from the response (summary.positions is
+/// champion-wide), then queries again if needed. `tier` is op.gg's own bucket.
+async fn opgg_lane(
     slug: &str,
     position: &str,
     tier: &str,
     region: &str,
-) -> anyhow::Result<Value> {
-    let tier = opgg_tier(tier);
-    // AUTO: query once with any lane, read the most played lane from the response
-    // (summary.positions is champion-wide), then query again if needed.
+) -> anyhow::Result<(String, Value)> {
     let mut pos = if position == "AUTO" { "MID" } else { position }.to_string();
     let mut v = opgg_fetch(slug, &pos, tier, region).await?;
     if position == "AUTO" {
@@ -50,6 +50,16 @@ pub(super) async fn opgg(
             }
         }
     }
+    Ok((pos, v))
+}
+
+pub(super) async fn opgg(
+    slug: &str,
+    position: &str,
+    tier: &str,
+    region: &str,
+) -> anyhow::Result<Value> {
+    let (pos, v) = opgg_lane(slug, position, opgg_tier(tier), region).await?;
     Ok(opgg_normalize(&v, &pos))
 }
 
@@ -539,22 +549,15 @@ pub(super) async fn opgg_synergies(
     region: &str,
 ) -> anyhow::Result<Value> {
     let tier = opgg_tier(tier);
-    let mut initial_main = None;
-    // Synergies need a concrete lane. For AUTO, resolve the lane first.
-    let pos = if position == "AUTO" {
-        let v = opgg_fetch(slug, "MID", tier, region).await?;
-        let pos = v["data"]["summary"]["positions"]
-            .as_array()
-            .and_then(|a| a.first())
-            .and_then(|p| p["name"].as_str())
-            .unwrap_or("MID")
-            .to_string();
-        if pos == "MID" {
-            initial_main = Some(v);
-        }
-        pos
+    // Synergies need a concrete lane. AUTO resolves it from the lane's ranked
+    // response, which then also carries the matchups. A named lane is queried
+    // only once the synergy page exists, so a page that is missing or cooled
+    // down costs the UI path one request, not two.
+    let (pos, resolved_main) = if position == "AUTO" {
+        let (pos, main) = opgg_lane(slug, position, tier, region).await?;
+        (pos, Some(main))
     } else {
-        position.to_string()
+        (position.to_string(), None)
     };
     let v = {
         let mut res = Err(anyhow::anyhow!("kein Slug-Kandidat"));
@@ -589,15 +592,41 @@ pub(super) async fn opgg_synergies(
         .unwrap_or_default();
     synergies.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
     synergies.truncate(8);
-
-    // Both matchup sides come from the same lane-scoped OP.GG dataset: highest
-    // own win rate is favored, lowest is counter. This keeps the frontend from
-    // showing team synergies as opponents.
-    let main = match initial_main {
+    let main = match resolved_main {
         Some(main) => main,
-        None => opgg_fetch(slug, &pos, tier, region).await?,
+        None => opgg_lane(slug, &pos, tier, region).await?.1,
     };
-    let matchups: Vec<Value> = main["data"]["counters"]
+    Ok(matchup_envelope(
+        &pos,
+        synergies,
+        lane_matchups(&main, &pos),
+    ))
+}
+
+/// The matchup envelope alone, from the lane's ranked response. The separate
+/// duo-synergy page is not asked for: a caller that reads only the matchups
+/// would pay one more request for it, and its failure (no duo data for the
+/// lane, a cooled-down URL) would throw the matchups away with it.
+pub(super) async fn opgg_matchups(
+    slug: &str,
+    position: &str,
+    tier: &str,
+    region: &str,
+) -> anyhow::Result<Value> {
+    let (pos, main) = opgg_lane(slug, position, opgg_tier(tier), region).await?;
+    Ok(matchup_envelope(
+        &pos,
+        Vec::new(),
+        lane_matchups(&main, &pos),
+    ))
+}
+
+/// The lane's matchups from its ranked response (`data.counters`): the own win
+/// rate against each opponent. Both matchup sides come from this one
+/// lane-scoped dataset (highest own win rate is favored, lowest is counter),
+/// which keeps the frontend from showing team synergies as opponents.
+fn lane_matchups(main: &Value, pos: &str) -> Vec<Value> {
+    main["data"]["counters"]
         .as_array()
         .map(|a| {
             a.iter()
@@ -606,15 +635,14 @@ pub(super) async fn opgg_synergies(
                         "championId": c["champion_id"],
                         // The endpoint is lane-scoped. Keep the context so both
                         // renderers reject stale or wrong roles.
-                        "position": pos.as_str(),
+                        "position": pos,
                         "winRate": f(&c["win"]) / f(&c["play"]).max(1.0),
                         "games": c["play"],
                     })
                 })
                 .collect()
         })
-        .unwrap_or_default();
-    Ok(matchup_envelope(&pos, synergies, matchups))
+        .unwrap_or_default()
 }
 
 /// Response envelope for the synergy and matchup query. `matchups` is the FULL
@@ -905,6 +933,29 @@ mod tests {
             .await
             .expect("op.gg Wukong");
         assert_rec(&v, "opgg/wukong");
+    }
+
+    /// The advisor's envelope comes from the lane's ranked response alone: each
+    /// opponent of `data.counters` keeps the lane and the own win rate against
+    /// it, and the advisor reads its meta win rate from that without any
+    /// duo-synergy data.
+    #[test]
+    fn lane_matchups_give_the_advisor_its_meta_win_rate_without_synergies() {
+        let main = json!({"data":{"counters":[
+            {"champion_id": 7, "win": 52, "play": 100},
+            {"champion_id": 1, "win": 30, "play": 75}
+        ]}});
+        let envelope = matchup_envelope("MID", Vec::new(), lane_matchups(&main, "MID"));
+        assert_eq!(envelope["synergies"], json!([]));
+        assert_eq!(
+            envelope["matchups"],
+            json!([
+                {"championId": 7, "position": "MID", "winRate": 0.52, "games": 100},
+                {"championId": 1, "position": "MID", "winRate": 0.4, "games": 75}
+            ])
+        );
+        let rate = crate::pick_advisor::meta_winrate_vs(&envelope, &[1, 7]).unwrap();
+        assert!((rate - 0.46).abs() < 1e-9);
     }
 
     #[test]

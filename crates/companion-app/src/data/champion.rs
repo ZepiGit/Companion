@@ -9,7 +9,7 @@ use companion_core::prefs::keys as PrefKeys;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use crate::data::{JsonRead, Peek, StoreAccess};
+use crate::data::{JsonRead, StoreAccess};
 use crate::state::AppState;
 
 /// The champion the user picked: the `{ id, name }` pair both stored keys
@@ -226,14 +226,6 @@ impl ChampionSelection {
             self.count_pick(false);
         }
     }
-}
-
-/// The quick-pick favorites as reactive state: reads the store signal, so a
-/// toggle or a foreign `favChamps_v1` change re-renders every reader.
-pub fn favorites(state: &AppState) -> Vec<i64> {
-    let prefs = state.prefs();
-    let prefs = prefs.read();
-    fav_champs(&mut Peek(&prefs))
 }
 
 /// `toggleFavChamp` through the app state's storage.

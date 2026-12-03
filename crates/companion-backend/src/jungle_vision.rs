@@ -48,7 +48,7 @@ const RING_SCALES: [f64; 3] = [0.9, 1.0, 1.1];
 const SECTOR_IN_FRAME_FRAC: f64 = 0.5;
 const PLATEAU_TOL: f32 = 0.001;
 /// Width of a tile of response columns whose red-pixel count is computed once
-/// via the summed-area table (`Detector::fill_responses`).
+/// via the summed-area table (`Detector::annulus_centers`).
 const RESPONSE_TILE: usize = 32;
 /// Response cells whose red-pixel upper bound falls below this are set to `0.0`.
 ///
@@ -57,8 +57,8 @@ const RESPONSE_TILE: usize = 32;
 /// kernel_value` (the f32 conversion and multiplication are monotonic). If that
 /// is below `SKIP_BOUND` (~0.448), the true response is below it too, and no
 /// decision reads it. Candidates need `best >= 0.45` (`RING_MIN_COVERAGE`).
-/// `max_filter5` changes the `best >= dilated` comparison only through cells
-/// above a valid candidate (>= 0.45). The plateau counts only cells
+/// The 5x5 window maximum changes the `best >= window maximum` comparison only
+/// through cells above a valid candidate (>= 0.45). The plateau counts only cells
 /// `>= peak - PLATEAU_TOL` (>= 0.449), and `order` only scales with a response
 /// `>= 0.45`. A capped cell therefore changes neither candidates, plateau
 /// centers, nor scale order.
@@ -611,8 +611,6 @@ pub struct Detector {
     row_sum: Vec<u32>,
     responses: Vec<Vec<f32>>,
     best: Vec<f32>,
-    dilated: Vec<f32>,
-    dilate_tmp: Vec<f32>,
     cands: Vec<(usize, usize, f32)>,
     faces: Vec<u8>,
     face_hists: Vec<FaceHist>,
@@ -678,8 +676,6 @@ impl Detector {
             row_sum: vec![0; resp_w],
             responses: scales.iter().map(|_| vec![0.0; resp_w * resp_h]).collect(),
             best: vec![0.0; resp_w * resp_h],
-            dilated: vec![0.0; resp_w * resp_h],
-            dilate_tmp: vec![0.0; resp_w * resp_h],
             cands: Vec::new(),
             faces: Vec::new(),
             face_hists: Vec::new(),
@@ -754,22 +750,28 @@ impl Detector {
         let (w, h, pad) = (self.width, self.height, self.pad);
         let (rw, rh) = (self.resp_w, self.resp_h);
         let pw = w + 2 * pad;
-        // Row prefix sums of the mask at the padded width
-        for y in 0..h {
-            let base = y * (pw + 1);
-            self.prefix[base] = 0;
-            for xp in 0..pw {
-                let red = xp >= pad && xp < pad + w && self.mask[y * w + xp - pad] != 0;
-                self.prefix[base + xp + 1] = self.prefix[base + xp] + u32::from(red);
-            }
-        }
-        // Summed-area table of the finished mask (image coordinates) for the tile check
         let sw = w + 1;
-        for y in 0..h {
+        for (y, row) in self.mask.chunks_exact(w).enumerate() {
+            // Row prefix sums of the mask at the padded width. The padding is never
+            // red, so the left part stays 0 and the right part repeats the row total.
+            let line = &mut self.prefix[y * (pw + 1)..(y + 1) * (pw + 1)];
+            line[..=pad].fill(0);
             let mut run = 0u32;
-            for x in 0..w {
-                run += u32::from(self.mask[y * w + x] != 0);
-                self.sat[(y + 1) * sw + x + 1] = self.sat[y * sw + x + 1] + run;
+            for (out, &m) in line[pad + 1..=pad + w].iter_mut().zip(row) {
+                run += u32::from(m != 0);
+                *out = run;
+            }
+            line[pad + w + 1..].fill(run);
+            // Summed-area table of the finished mask (image coordinates) for the tile
+            // check: the row above plus this row's prefix sums.
+            let (above, below) = self.sat.split_at_mut((y + 1) * sw);
+            let previous = &above[y * sw + 1..];
+            for ((cell, &up), &left) in below[1..sw]
+                .iter_mut()
+                .zip(previous)
+                .zip(&line[pad + 1..=pad + w])
+            {
+                *cell = up + left;
             }
         }
         let sat = MaskSat {
@@ -832,15 +834,28 @@ impl Detector {
                 }
             }
         }
-        max_filter5(&self.best, &mut self.dilated, &mut self.dilate_tmp, rw, rh);
-
+        // A candidate is a cell of at least RING_MIN_COVERAGE that no cell of its
+        // 5x5 window exceeds (`cv2.dilate` with a 5x5 ones kernel, border
+        // ignored). Only those cells need their window's maximum, so it is taken
+        // here instead of filtering the whole grid. The values are finite and never
+        // -0.0, so the maximum does not depend on the order it is taken in.
         let min_cov_f32 = RING_MIN_COVERAGE as f32;
         self.cands.clear();
         for y in 0..rh {
+            let rows = y.saturating_sub(2)..(y + 3).min(rh);
             for x in 0..rw {
-                let i = y * rw + x;
-                if self.best[i] >= min_cov_f32 && self.best[i] >= self.dilated[i] {
-                    self.cands.push((y, x, self.best[i]));
+                let value = self.best[y * rw + x];
+                if value < min_cov_f32 {
+                    continue;
+                }
+                let (x0, x1) = (x.saturating_sub(2), (x + 3).min(rw));
+                let peak = rows.clone().all(|yy| {
+                    self.best[yy * rw + x0..yy * rw + x1]
+                        .iter()
+                        .all(|&other| other <= value)
+                });
+                if peak {
+                    self.cands.push((y, x, value));
                 }
             }
         }
@@ -1073,49 +1088,37 @@ fn clamp_box(cx: i64, cy: i64, n: usize, w: usize, h: usize) -> (usize, usize) {
 
 /// 3x3 dilation (`grow`) or erosion of the 0/255 mask. Pixels outside do not count.
 fn morph3(mask: &mut [u8], tmp: &mut [u8], w: usize, h: usize, grow: bool) {
-    let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
-    for y in 0..h {
-        let row = y * w;
-        for x in 0..w {
-            let mut v = mask[row + x];
-            if x > 0 {
-                v = pick(v, mask[row + x - 1]);
-            }
-            if x + 1 < w {
-                v = pick(v, mask[row + x + 1]);
-            }
-            tmp[row + x] = v;
-        }
-    }
-    for y in 0..h {
-        for x in 0..w {
-            let mut v = tmp[y * w + x];
-            if y > 0 {
-                v = pick(v, tmp[(y - 1) * w + x]);
-            }
-            if y + 1 < h {
-                v = pick(v, tmp[(y + 1) * w + x]);
-            }
-            mask[y * w + x] = v;
-        }
+    if grow {
+        morph3_with(mask, tmp, w, h, u8::max);
+    } else {
+        morph3_with(mask, tmp, w, h, u8::min);
     }
 }
 
-/// 5x5 maximum filter (`cv2.dilate` with a 5x5 ones kernel). Border ignored.
-fn max_filter5(src: &[f32], dst: &mut [f32], tmp: &mut [f32], w: usize, h: usize) {
-    for y in 0..h {
-        for x in 0..w {
-            let (lo, hi) = (x.saturating_sub(2), (x + 3).min(w));
-            tmp[y * w + x] = src[y * w + lo..y * w + hi]
-                .iter()
-                .copied()
-                .fold(f32::MIN, f32::max);
+/// [`morph3`] as a row pass into `tmp` and a column pass back into `mask`, each
+/// combining whole shifted rows, so edge pixels simply have one neighbour fewer
+/// and no pixel is tested for being at an edge.
+fn morph3_with(mask: &mut [u8], tmp: &mut [u8], w: usize, h: usize, pick: impl Fn(u8, u8) -> u8) {
+    for (src, dst) in mask.chunks_exact(w).zip(tmp.chunks_exact_mut(w)) {
+        dst.copy_from_slice(src);
+        for (out, &left) in dst[1..].iter_mut().zip(src) {
+            *out = pick(*out, left);
+        }
+        for (out, &right) in dst.iter_mut().zip(&src[1..]) {
+            *out = pick(*out, right);
         }
     }
-    for y in 0..h {
-        let (lo, hi) = (y.saturating_sub(2), (y + 3).min(h));
-        for x in 0..w {
-            dst[y * w + x] = (lo..hi).map(|yy| tmp[yy * w + x]).fold(f32::MIN, f32::max);
+    for (y, out) in mask.chunks_exact_mut(w).enumerate() {
+        out.copy_from_slice(&tmp[y * w..(y + 1) * w]);
+        if y > 0 {
+            for (out, &up) in out.iter_mut().zip(&tmp[(y - 1) * w..y * w]) {
+                *out = pick(*out, up);
+            }
+        }
+        if y + 1 < h {
+            for (out, &down) in out.iter_mut().zip(&tmp[(y + 1) * w..(y + 2) * w]) {
+                *out = pick(*out, down);
+            }
         }
     }
 }
@@ -1399,16 +1402,66 @@ mod tests {
         }
     }
 
-    /// Frozen pre-change algorithm of `Detector::build_mask` (no pre-filter and no
-    /// early exit). Writes into `det.mask`.
+    /// Frozen pre-change algorithm of `Detector::build_mask` (no pre-filter, no
+    /// early exit, per-pixel morphology). Writes into `det.mask`.
     fn reference_build_mask(det: &mut Detector, bgra: &[u8]) {
         for (m, px) in det.mask.iter_mut().zip(bgra.as_chunks::<4>().0) {
             *m = if is_red(px[0], px[1], px[2]) { 255 } else { 0 };
         }
         let (w, h) = (det.width, det.height);
-        morph3(&mut det.mask, &mut det.mask_tmp, w, h, true);
-        morph3(&mut det.mask, &mut det.mask_tmp, w, h, true);
-        morph3(&mut det.mask, &mut det.mask_tmp, w, h, false);
+        reference_morph3(&mut det.mask, &mut det.mask_tmp, w, h, true);
+        reference_morph3(&mut det.mask, &mut det.mask_tmp, w, h, true);
+        reference_morph3(&mut det.mask, &mut det.mask_tmp, w, h, false);
+    }
+
+    /// Frozen pre-change `morph3`: every pixel tests its own neighbours.
+    fn reference_morph3(mask: &mut [u8], tmp: &mut [u8], w: usize, h: usize, grow: bool) {
+        let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
+        for y in 0..h {
+            let row = y * w;
+            for x in 0..w {
+                let mut v = mask[row + x];
+                if x > 0 {
+                    v = pick(v, mask[row + x - 1]);
+                }
+                if x + 1 < w {
+                    v = pick(v, mask[row + x + 1]);
+                }
+                tmp[row + x] = v;
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let mut v = tmp[y * w + x];
+                if y > 0 {
+                    v = pick(v, tmp[(y - 1) * w + x]);
+                }
+                if y + 1 < h {
+                    v = pick(v, tmp[(y + 1) * w + x]);
+                }
+                mask[y * w + x] = v;
+            }
+        }
+    }
+
+    /// Frozen pre-change 5x5 maximum filter over the whole grid (`cv2.dilate`
+    /// with a 5x5 ones kernel, border ignored).
+    fn max_filter5(src: &[f32], dst: &mut [f32], tmp: &mut [f32], w: usize, h: usize) {
+        for y in 0..h {
+            for x in 0..w {
+                let (lo, hi) = (x.saturating_sub(2), (x + 3).min(w));
+                tmp[y * w + x] = src[y * w + lo..y * w + hi]
+                    .iter()
+                    .copied()
+                    .fold(f32::MIN, f32::max);
+            }
+        }
+        for y in 0..h {
+            let (lo, hi) = (y.saturating_sub(2), (y + 3).min(h));
+            for x in 0..w {
+                dst[y * w + x] = (lo..hi).map(|yy| tmp[yy * w + x]).fold(f32::MIN, f32::max);
+            }
+        }
     }
 
     /// Frozen pre-change algorithm of `Detector::annulus_centers` (full convolution
@@ -1789,7 +1842,15 @@ mod tests {
     fn ring_search_matches_frozen_reference_on_random_masks() {
         let faces = portrait_faces();
         let mut rng = Lcg(0xc0ff_ee11);
-        for (w, h) in [(280usize, 280usize), (340, 340), (420, 420)] {
+        // Calibrated crops need not be square: the odd ones catch rows and
+        // columns swapped anywhere in the grids.
+        for (w, h) in [
+            (280usize, 280usize),
+            (340, 340),
+            (420, 420),
+            (301, 257),
+            (257, 311),
+        ] {
             let n = crate::jungle_capture::derive_icon_size(w as u32);
             let mut old = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
             let mut new = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
@@ -1803,6 +1864,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn ring_search_matches_frozen_reference_below_the_width_of_a_tall_grid() {
+        // A crop taller than wide has more response rows than columns. These
+        // rings sit in rows past the grid's width: a 5x5 window clipped at the
+        // width instead of the height is empty there, every cell of the stacked
+        // pair's bump would count as a peak and one of them as an extra centre.
+        let faces = portrait_faces();
+        let (w, h) = (280usize, 325usize);
+        let n = crate::jungle_capture::derive_icon_size(w as u32);
+        let r = n as f64 / 2.0 - 1.0;
+        let mut frame = noise_frame(w, h, &mut Lcg(2_242_315));
+        for (k, center) in [(148, 282), (24, 289), (16, 290)].into_iter().enumerate() {
+            paste_ring(&mut frame, w, h, center, r, &faces[k]);
+        }
+        let mut old = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
+        let mut new = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
+        assert!(new.resp_h > new.resp_w + 2);
+        let found = assert_equivalent("tall crop", &mut old, &mut new, &frame);
+        assert_eq!(found, 2, "the lone ring and one of the stacked pair");
     }
 
     #[test]

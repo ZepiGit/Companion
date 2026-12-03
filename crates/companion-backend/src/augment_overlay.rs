@@ -133,6 +133,9 @@ struct TierIndex {
 }
 
 impl TierIndex {
+    /// Both scopes at once, a rejected envelope as an empty scope. The refresh
+    /// goes through [`update_for_patch`] instead, which tells the two apart.
+    #[cfg(test)]
     fn from_envelopes(
         champion: &Value,
         general: &Value,
@@ -140,123 +143,129 @@ impl TierIndex {
         mode: Mode,
         _variant: Option<&str>,
     ) -> Self {
-        let index = |envelope: &Value, scope: &str| {
-            let mut result = HashMap::new();
-            let mode_name = if mode == Mode::Arena {
-                "arena"
-            } else {
-                "mayhem"
-            };
-            let expected_population = if scope == "champion" {
-                "champion-mode"
-            } else {
-                "mode"
-            };
-            if envelope["metadataSchema"] != 3
-                || envelope["mode"].as_str() != Some(mode_name)
-                || envelope["source"].as_str() != Some("blitz.gg")
-                || envelope["sourceUrl"].as_str()
-                    != Some(
-                        selection::source_url(mode, (scope == "champion").then_some(champion_id))
-                            .as_str(),
-                    )
-                || envelope["sourcePopulation"].as_str() != Some(expected_population)
-                || envelope.get("sourceVariant") != Some(&Value::Null)
-                || envelope.get("modeVariant") != Some(&Value::Null)
-                || envelope["applicability"] != "base-only"
-                || envelope["scope"]
-                    != if scope == "champion" {
-                        "champion-base-only"
-                    } else {
-                        "mode"
-                    }
-                || envelope["status"] != "available"
-                || envelope["scale"] != serde_json::json!(["S", "A", "B", "C", "D"])
-                || (scope == "champion" && envelope["championId"].as_i64() != Some(champion_id))
-                || (scope == "mode" && !envelope["championId"].is_null())
-                || envelope["sourcePatch"]
-                    .as_str()
-                    .and_then(selection::patch_series)
-                    .is_none()
-                || envelope["evaluatedAtUnixSeconds"].as_u64().is_none()
-                || envelope["retrievedAtUnixSeconds"] != envelope["evaluatedAtUnixSeconds"]
-                || !envelope["sourceGeneratedAtUnixSeconds"]
-                    .as_u64()
-                    .zip(envelope["retrievedAtUnixSeconds"].as_u64())
-                    .is_some_and(|(generated, retrieved)| generated <= retrieved)
-                || envelope["ttlSeconds"]
-                    .as_u64()
-                    .is_none_or(|ttl| !(1..=3600).contains(&ttl))
-                || envelope["sourceMaxAgeSeconds"]
-                    .as_u64()
-                    .is_none_or(|age| !(1..=172800).contains(&age))
-                || envelope["dataVersion"].as_str().is_none_or(str::is_empty)
-            {
-                return result;
-            }
-            let Some(rows) = envelope["augments"].as_array() else {
-                return result;
-            };
-            for entry in rows {
-                let Some(id) = entry["id"]
-                    .as_i64()
-                    .filter(|id| (1..=1_000_000).contains(id))
-                else {
-                    continue;
-                };
-                let rating = entry["tier"]
-                    .as_str()
-                    .filter(|tier| matches!(*tier, "S" | "A" | "B" | "C" | "D"))
-                    .map(|tier| Rating {
-                        metadata_schema: Some(3),
-                        source_population: Some(expected_population.into()),
-                        source_generated_at_unix_seconds: envelope["sourceGeneratedAtUnixSeconds"]
-                            .as_u64(),
-                        retrieved_at_unix_seconds: envelope["retrievedAtUnixSeconds"].as_u64(),
-                        source_max_age_seconds: envelope["sourceMaxAgeSeconds"].as_u64(),
-                        status: RatingStatus::Available,
-                        label: Some(tier.into()),
-                        // The numeric source ID is optional and never rebuilt from
-                        // the letter. Older normalized data gives null.
-                        tier_id: entry["tierId"]
-                            .as_u64()
-                            .filter(|id| (1..=5).contains(id))
-                            .map(|id| id as u8),
-                        // Pick rate exists only for the Arena champion population.
-                        // Mayhem and mode scope stay without a pick rate.
-                        pick_rate: if mode == Mode::Arena && scope == "champion" {
-                            entry["pickRate"]
-                                .as_f64()
-                                .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))
-                        } else {
-                            None
-                        },
-                        scale: Some("S/A/B/C/D".into()),
-                        provider: Some("blitz.gg".into()),
-                        champion_id: (scope == "champion").then_some(champion_id),
-                        mode: Some(mode),
-                        mode_variant: None,
-                        source_variant: None,
-                        source_patch: envelope["sourcePatch"].as_str().map(str::to_owned),
-                        scope: Some(scope.into()),
-                        applicability: Some("base-only".into()),
-                        region: None,
-                        source_url: envelope["sourceUrl"].as_str().map(str::to_owned),
-                        data_version: envelope["dataVersion"].as_str().map(str::to_owned),
-                        evaluated_at_unix_seconds: envelope["evaluatedAtUnixSeconds"].as_u64(),
-                        ttl_seconds: envelope["ttlSeconds"].as_u64(),
-                    });
-                result
-                    .entry(id)
-                    .and_modify(|old| *old = None)
-                    .or_insert(rating);
-            }
-            result
-        };
         Self {
-            champion: index(champion, "champion"),
-            general: index(general, "mode"),
+            champion: Self::scope(champion, "champion", champion_id, mode).unwrap_or_default(),
+            general: Self::scope(general, "mode", champion_id, mode).unwrap_or_default(),
         }
+    }
+
+    /// The ratings of one envelope, or `None` when it is no accepted source for
+    /// this champion, mode and scope.
+    fn scope(
+        envelope: &Value,
+        scope: &str,
+        champion_id: i64,
+        mode: Mode,
+    ) -> Option<HashMap<i64, Option<Rating>>> {
+        let mode_name = if mode == Mode::Arena {
+            "arena"
+        } else {
+            "mayhem"
+        };
+        let expected_population = if scope == "champion" {
+            "champion-mode"
+        } else {
+            "mode"
+        };
+        if envelope["metadataSchema"] != 3
+            || envelope["mode"].as_str() != Some(mode_name)
+            || envelope["source"].as_str() != Some("blitz.gg")
+            || envelope["sourceUrl"].as_str()
+                != Some(
+                    selection::source_url(mode, (scope == "champion").then_some(champion_id))
+                        .as_str(),
+                )
+            || envelope["sourcePopulation"].as_str() != Some(expected_population)
+            || envelope.get("sourceVariant") != Some(&Value::Null)
+            || envelope.get("modeVariant") != Some(&Value::Null)
+            || envelope["applicability"] != "base-only"
+            || envelope["scope"]
+                != if scope == "champion" {
+                    "champion-base-only"
+                } else {
+                    "mode"
+                }
+            || envelope["status"] != "available"
+            || envelope["scale"] != serde_json::json!(["S", "A", "B", "C", "D"])
+            || (scope == "champion" && envelope["championId"].as_i64() != Some(champion_id))
+            || (scope == "mode" && !envelope["championId"].is_null())
+            || envelope["sourcePatch"]
+                .as_str()
+                .and_then(selection::patch_series)
+                .is_none()
+            || envelope["evaluatedAtUnixSeconds"].as_u64().is_none()
+            || envelope["retrievedAtUnixSeconds"] != envelope["evaluatedAtUnixSeconds"]
+            || !envelope["sourceGeneratedAtUnixSeconds"]
+                .as_u64()
+                .zip(envelope["retrievedAtUnixSeconds"].as_u64())
+                .is_some_and(|(generated, retrieved)| generated <= retrieved)
+            || envelope["ttlSeconds"]
+                .as_u64()
+                .is_none_or(|ttl| !(1..=3600).contains(&ttl))
+            || envelope["sourceMaxAgeSeconds"]
+                .as_u64()
+                .is_none_or(|age| !(1..=172800).contains(&age))
+            || envelope["dataVersion"].as_str().is_none_or(str::is_empty)
+        {
+            return None;
+        }
+        let rows = envelope["augments"].as_array()?;
+        let mut result = HashMap::new();
+        for entry in rows {
+            let Some(id) = entry["id"]
+                .as_i64()
+                .filter(|id| (1..=1_000_000).contains(id))
+            else {
+                continue;
+            };
+            let rating = entry["tier"]
+                .as_str()
+                .filter(|tier| matches!(*tier, "S" | "A" | "B" | "C" | "D"))
+                .map(|tier| Rating {
+                    metadata_schema: Some(3),
+                    source_population: Some(expected_population.into()),
+                    source_generated_at_unix_seconds: envelope["sourceGeneratedAtUnixSeconds"]
+                        .as_u64(),
+                    retrieved_at_unix_seconds: envelope["retrievedAtUnixSeconds"].as_u64(),
+                    source_max_age_seconds: envelope["sourceMaxAgeSeconds"].as_u64(),
+                    status: RatingStatus::Available,
+                    label: Some(tier.into()),
+                    // The numeric source ID is optional and never rebuilt from
+                    // the letter. Older normalized data gives null.
+                    tier_id: entry["tierId"]
+                        .as_u64()
+                        .filter(|id| (1..=5).contains(id))
+                        .map(|id| id as u8),
+                    // Pick rate exists only for the Arena champion population.
+                    // Mayhem and mode scope stay without a pick rate.
+                    pick_rate: if mode == Mode::Arena && scope == "champion" {
+                        entry["pickRate"]
+                            .as_f64()
+                            .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))
+                    } else {
+                        None
+                    },
+                    scale: Some("S/A/B/C/D".into()),
+                    provider: Some("blitz.gg".into()),
+                    champion_id: (scope == "champion").then_some(champion_id),
+                    mode: Some(mode),
+                    mode_variant: None,
+                    source_variant: None,
+                    source_patch: envelope["sourcePatch"].as_str().map(str::to_owned),
+                    scope: Some(scope.into()),
+                    applicability: Some("base-only".into()),
+                    region: None,
+                    source_url: envelope["sourceUrl"].as_str().map(str::to_owned),
+                    data_version: envelope["dataVersion"].as_str().map(str::to_owned),
+                    evaluated_at_unix_seconds: envelope["evaluatedAtUnixSeconds"].as_u64(),
+                    ttl_seconds: envelope["ttlSeconds"].as_u64(),
+                });
+            result
+                .entry(id)
+                .and_modify(|old| *old = None)
+                .or_insert(rating);
+        }
+        Some(result)
     }
 
     fn rating(&self, id: i64, unix_seconds: u64) -> Option<Rating> {
@@ -279,6 +288,34 @@ impl TierIndex {
             rating.status = RatingStatus::Stale;
         }
         Some(rating)
+    }
+}
+
+/// What one tier refresh brought, per scope. A scope whose source gave nothing
+/// it could accept this time (a provider error, the full in-flight cap, another
+/// patch, a rejected envelope) is `None`: it keeps the ratings it had, which
+/// carry their own age and turn stale on their own. Replacing them with nothing
+/// would leave every new card unrated until the next refresh a minute later.
+#[derive(Default)]
+struct TierUpdate {
+    champion: Option<HashMap<i64, Option<Rating>>>,
+    general: Option<HashMap<i64, Option<Rating>>>,
+}
+
+impl TierUpdate {
+    fn apply(self, previous: Option<&TierIndex>) -> TierIndex {
+        TierIndex {
+            champion: self.champion.unwrap_or_else(|| {
+                previous
+                    .map(|index| index.champion.clone())
+                    .unwrap_or_default()
+            }),
+            general: self.general.unwrap_or_else(|| {
+                previous
+                    .map(|index| index.general.clone())
+                    .unwrap_or_default()
+            }),
+        }
     }
 }
 
@@ -363,7 +400,7 @@ impl AugmentOverlay {
     fn commit_tiers(
         &self,
         requested: &Active,
-        tiers: TierIndex,
+        update: TierUpdate,
         master_enabled: bool,
     ) -> Option<Value> {
         let _starting = self.starting.lock_recover();
@@ -377,7 +414,7 @@ impl AugmentOverlay {
         let current = active
             .as_mut()
             .filter(|active| active.generation == requested.generation)?;
-        current.tiers = Some(Arc::new(tiers));
+        current.tiers = Some(Arc::new(update.apply(current.tiers.as_deref())));
         let now = self.now_ms();
         let mut state = self.selection.lock_recover();
         // Rates only with a still-fresh rating ticket. Observation time, card
@@ -786,7 +823,7 @@ fn schedule_tier_refresh(app: &Handle, active: &Active) {
     let app = app.clone();
     let requested = active.clone();
     app.runtime().spawn(async move {
-        let tiers = load_tiers(
+        let update = load_tiers(
             &app,
             requested.champion_id,
             requested.mode,
@@ -797,7 +834,7 @@ fn schedule_tier_refresh(app: &Handle, active: &Active) {
         requested.refresh.lock_recover().complete(Instant::now());
         let overlay = app.backend().augment_overlay;
         let snapshot =
-            overlay.commit_tiers(&requested, tiers, app.backend().state.overlays_enabled());
+            overlay.commit_tiers(&requested, update, app.backend().state.overlays_enabled());
         if let Some(snapshot) = snapshot {
             let _ = app.backend().events.publish_sync(EVENT, snapshot);
         }
@@ -864,29 +901,24 @@ fn reported_game_patch(value: &Value) -> Option<String> {
     selection::patch_series(version)
 }
 
-fn index_for_patch(
+/// The refresh of both scopes from one pair of provider answers. A failed fetch
+/// arrives here as `Null` and, like an envelope for another patch, renews nothing.
+fn update_for_patch(
     champion: &Value,
     general: &Value,
     champion_id: i64,
     mode: Mode,
     patch: &str,
-) -> TierIndex {
-    let matching = |value: &Value| value["sourcePatch"].as_str() == Some(patch);
-    TierIndex::from_envelopes(
-        if matching(champion) {
-            champion
-        } else {
-            &Value::Null
-        },
-        if matching(general) {
-            general
-        } else {
-            &Value::Null
-        },
-        champion_id,
-        mode,
-        None,
-    )
+) -> TierUpdate {
+    let accepted = |envelope: &Value, scope: &str| {
+        (envelope["sourcePatch"].as_str() == Some(patch))
+            .then(|| TierIndex::scope(envelope, scope, champion_id, mode))
+            .flatten()
+    };
+    TierUpdate {
+        champion: accepted(champion, "champion"),
+        general: accepted(general, "mode"),
+    }
 }
 
 async fn load_tiers(
@@ -895,7 +927,7 @@ async fn load_tiers(
     mode: Mode,
     patch: &str,
     refresh: &Mutex<TierRefresh>,
-) -> TierIndex {
+) -> TierUpdate {
     let mode_name = if mode == Mode::Arena {
         "arena"
     } else {
@@ -946,7 +978,7 @@ async fn load_tiers(
             );
         }
     }
-    index_for_patch(&champion, &general, champion_id, mode, patch)
+    update_for_patch(&champion, &general, champion_id, mode, patch)
 }
 
 pub fn get_augment_selection_snapshot(overlay: &AugmentOverlay) -> Value {
@@ -2298,7 +2330,7 @@ mod tests {
     fn missing_tiers_recover_in_same_generation_without_refreshing_observation() {
         let (overlay, active) = observed_overlay();
         assert!(overlay
-            .commit_tiers(&active, TierIndex::default(), true)
+            .commit_tiers(&active, TierUpdate::default(), true)
             .is_none());
         assert!(overlay.selection.lock_recover().snapshot(0).choices[0]
             .rating
@@ -2307,7 +2339,7 @@ mod tests {
         assert!(overlay
             .commit_tiers(
                 &active,
-                tiers(&[json!({"name":"Goliath","tier":"A"})], &[]),
+                update(&[json!({"name":"Goliath","tier":"A"})], &[]),
                 true
             )
             .is_some());
@@ -2331,7 +2363,7 @@ mod tests {
         let (overlay, requested) = observed_overlay();
         overlay.commit_tiers(
             &requested,
-            tiers(&[json!({"name":"Goliath","tier":"C"})], &[]),
+            update(&[json!({"name":"Goliath","tier":"C"})], &[]),
             true,
         );
         let old_tick = overlay.active().unwrap();
@@ -2350,7 +2382,7 @@ mod tests {
         assert!(overlay
             .commit_tiers(
                 &requested,
-                tiers(&[json!({"name":"Goliath","tier":"S"})], &[]),
+                update(&[json!({"name":"Goliath","tier":"S"})], &[]),
                 true
             )
             .is_some());
@@ -2415,7 +2447,7 @@ mod tests {
         assert!(overlay
             .commit_tiers(
                 &active,
-                tiers(&[json!({"name":"Goliath","tier":"S"})], &[]),
+                update(&[json!({"name":"Goliath","tier":"S"})], &[]),
                 true
             )
             .is_none());
@@ -2440,7 +2472,7 @@ mod tests {
         assert!(overlay
             .commit_tiers(
                 &old,
-                tiers(&[json!({"name":"Goliath","tier":"S"})], &[]),
+                update(&[json!({"name":"Goliath","tier":"S"})], &[]),
                 true
             )
             .is_none());
@@ -2449,7 +2481,7 @@ mod tests {
         assert!(overlay.stop().is_some());
         assert!(old.cancelled.load(Ordering::Acquire));
         assert!(overlay
-            .commit_tiers(&old, TierIndex::default(), true)
+            .commit_tiers(&old, TierUpdate::default(), true)
             .is_none());
         assert!(overlay.active().is_none());
         assert!(overlay
@@ -2539,6 +2571,65 @@ mod tests {
             Mode::Arena,
             None,
         )
+    }
+    /// A refresh in which both providers answered for the session's patch.
+    fn update(champion: &[Value], general: &[Value]) -> TierUpdate {
+        update_for_patch(
+            &envelope(champion, true),
+            &envelope(general, false),
+            240,
+            Mode::Arena,
+            "16.20",
+        )
+    }
+
+    #[test]
+    fn a_failed_tier_refresh_keeps_the_ratings_it_could_not_renew() {
+        let (overlay, active) = observed_overlay();
+        let label = |id: i64| {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            overlay
+                .active()
+                .unwrap()
+                .tiers
+                .unwrap()
+                .rating(id, now)?
+                .label
+        };
+        overlay.commit_tiers(
+            &active,
+            update(
+                &[json!({"id":41,"tier":"S"})],
+                &[json!({"id":52,"tier":"B"})],
+            ),
+            true,
+        );
+        // Both providers fail on the hourly refetch (network blip, 5xx, the
+        // in-flight cap): their answers arrive as `Null` and renew nothing.
+        let failed = update_for_patch(&Value::Null, &Value::Null, 240, Mode::Arena, "16.20");
+        assert!(failed.champion.is_none() && failed.general.is_none());
+        overlay.commit_tiers(&active, failed, true);
+        assert_eq!(label(41).as_deref(), Some("S"));
+        assert_eq!(label(52).as_deref(), Some("B"));
+        assert_eq!(
+            overlay.selection.lock_recover().snapshot(0).choices[0]
+                .rating
+                .as_ref()
+                .and_then(|rating| rating.label.as_deref()),
+            Some("S")
+        );
+        // A refresh that renews only the mode list replaces that scope alone.
+        let general = envelope(&[json!({"id":52,"tier":"D"})], false);
+        overlay.commit_tiers(
+            &active,
+            update_for_patch(&Value::Null, &general, 240, Mode::Arena, "16.20"),
+            true,
+        );
+        assert_eq!(label(41).as_deref(), Some("S"));
+        assert_eq!(label(52).as_deref(), Some("D"));
     }
 
     #[test]
@@ -2931,7 +3022,7 @@ mod tests {
     fn explicit_unrated_champion_refresh_removes_a_previous_general_fallback() {
         let (overlay, active) = observed_overlay();
         assert!(overlay
-            .commit_tiers(&active, tiers(&[], &[json!({"id":41,"tier":"A"})]), true)
+            .commit_tiers(&active, update(&[], &[json!({"id":41,"tier":"A"})]), true)
             .is_some());
         assert_eq!(
             overlay.selection.lock_recover().snapshot(0).choices[0]
@@ -2945,7 +3036,7 @@ mod tests {
         assert!(overlay
             .commit_tiers(
                 &active,
-                tiers(
+                update(
                     &[json!({"id":41,"tier":null})],
                     &[json!({"id":41,"tier":"S"})]
                 ),
@@ -2975,11 +3066,18 @@ mod tests {
                     .rating(41, 0)
                     .is_none()
             );
+            // Rejected, not empty: a refresh keeps the ratings it had.
+            assert!(TierIndex::scope(&wrong, "champion", 240, Mode::Arena).is_none());
         }
         assert!(
-            index_for_patch(&source, &Value::Null, 240, Mode::Arena, "16.19")
-                .rating(41, 0)
+            update_for_patch(&source, &Value::Null, 240, Mode::Arena, "16.19")
+                .champion
                 .is_none()
+        );
+        assert!(
+            update_for_patch(&source, &Value::Null, 240, Mode::Arena, "16.20")
+                .champion
+                .is_some_and(|ratings| ratings.contains_key(&41))
         );
         let mut old = source.clone();
         old["sourceGeneratedAtUnixSeconds"] = json!(100);

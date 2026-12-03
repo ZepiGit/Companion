@@ -66,7 +66,7 @@ fn spawn_ward(app: &AppState, request: u64, ward_id: i64) {
 /// The champion catalog as it is now: the sources of what the next render
 /// builds.
 fn fresh_assets(live: AssetsMemo) -> Rc<Assets> {
-    Rc::new(live.peek().clone())
+    Rc::clone(&live.peek().0)
 }
 
 /// `.col-page`: the sub-tab. A new component per opening of the sub-tab
@@ -527,7 +527,7 @@ fn SkinCardView(card: SkinCard, lang: Lang) -> Element {
                     move |_| {
                         // The splash source is built now, from the catalog of this
                         // moment, like the old lightbox does when it opens.
-                        let assets = live.peek().clone();
+                        let assets = fresh_assets(live);
                         let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
                         let view = lightbox_view(&lightbox_skin, &assets, &tr);
                         let mut open = app.profile.lightbox;

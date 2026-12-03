@@ -3,8 +3,17 @@
 //! Platform layout:
 //! - wasm32 (`dx build --platform web`): mounts the shell into `#dioxus-root`.
 //! - `cfg(windows)`: the desktop exe with a frameless window, tray icon and the
-//!   `--smoke` / `--remote-debugging-port` flags for the CI smoke run.
+//!   `--smoke` / `--remote-debugging-port` flags for the CI smoke run. The same
+//!   exe is the overlay process: the `overlay` subcommand forwards to
+//!   companion-overlay's CLI, so one shipped binary serves both processes.
 //! - Linux: no renderer; only the library is compiled (SSR test, clippy).
+
+// Deliberate subsystem choice: the shipped release exe is a GUI program and
+// must not pop a console beside its window (nor would its overlay child).
+// Debug builds keep the console so dev runs still show the boot diagnostics.
+// Report modes (`overlay --selftest` and friends) re-attach the parent's
+// console themselves, which keeps the CI evidence intact.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 #[cfg(target_arch = "wasm32")]
 use companion_app::App;
@@ -25,7 +34,20 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
-    let launch = companion_app::desktop::host::parse_args(std::env::args().skip(1));
+    let mut args = std::env::args().skip(1);
+    // The overlay process starts here, before single-instance, backend or
+    // Dioxus: it must neither claim the Run key nor touch the data directory.
+    // The CLI owns host-pid verification, so a foreign host is refused.
+    if args.next().as_deref() == Some(companion_overlay::cli::SUBCOMMAND) {
+        std::process::exit(match companion_overlay::cli::run(args) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("overlay: {error}");
+                1
+            }
+        });
+    }
+    let launch = companion_app::desktop::host::parse_args(args);
     // A second start exits inside boot, after asking the first window forward.
     let (backend, webview_data) = companion_app::desktop::host::boot().expect("backend start");
     let config = companion_app::desktop::host::window_config(&launch, webview_data);

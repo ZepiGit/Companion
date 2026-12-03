@@ -481,7 +481,7 @@ fn the_card_is_placed_where_the_page_puts_it() {
 
 #[test]
 fn the_card_asks_for_frames_only_while_something_moves() {
-    // A danger card glows at the display's refresh rate.
+    // A danger card glows, and asks for a frame every `PULSE_FRAME`.
     let mut rig = rig_after("status-mia-danger", 1);
     rig.harness.run_steps(3);
     assert!(
@@ -533,6 +533,40 @@ fn the_card_asks_for_frames_only_while_something_moves() {
         "{:?}",
         rig.repaint_delay()
     );
+}
+
+#[test]
+fn a_glowing_card_asks_for_thirty_frames_a_second() {
+    let mut rig = rig_after("status-mia-danger", 1);
+    // Past the heat layer's fade: from here on only the glow asks for frames.
+    rig.advance(1000.0);
+    let frames = rig.advance(2000.0);
+    assert!(frames.len() >= 58, "{} frames in 2 s", frames.len());
+    for pair in frames.windows(2) {
+        assert!(pair[1] - pair[0] >= 33.0, "frames at {pair:?}");
+    }
+}
+
+#[test]
+fn the_glow_follows_the_clock_at_every_frame() {
+    let mut run = Run::new(&case("status-mia-danger").setup);
+    run.apply(&case("status-mia-danger").ops[0]);
+    let node = run.state.jungler().node().clone();
+    let content = node.content.clone().expect("a card");
+    let mut clock = PulseClock::default();
+    let frame_ms = PULSE_FRAME.as_secs_f64() * 1000.0;
+    // Two seconds of frames, a full up-and-down of the glow: each frame shows
+    // the curve at its own moment, not one step further per frame.
+    for k in 0..60 {
+        let now = node.built_at_ms + f64::from(k) * frame_ms;
+        clock.observe(&node, true, now);
+        let glow = clock.pulse(&content, true, now).glow;
+        assert_eq!(
+            glow,
+            glow_opacity(now - node.built_at_ms) as f32,
+            "frame {k}"
+        );
+    }
 }
 
 #[test]

@@ -458,8 +458,11 @@ impl Storage {
             .map_err(|e| e.to_string())
     }
 
+    /// Recovers a poisoned lock like every other accessor: a panic inside a
+    /// `with_connection` closure leaves the connection usable, and a `false`
+    /// here would make every later `storage_initialize` wait out its timeout.
     pub fn is_initialized(&self) -> bool {
-        self.connection.lock().map(|g| g.is_some()).unwrap_or(false)
+        self.connection.lock_recover().is_some()
     }
 
     pub fn init_error(&self) -> Option<String> {
@@ -544,9 +547,10 @@ impl Storage {
     }
 
     /// Writes settings-import pairs in ONE transaction. With `replace`, the table is
-    /// emptied first. Otherwise only the imported keys are overwritten. Secrets
-    /// (SECRET_STORAGE_KEYS) survive `replace` too. The export is redacted on purpose,
-    /// so restoring a backup must not silently delete the locally stored Riot key.
+    /// emptied first. Otherwise only the imported keys are overwritten. Local secrets
+    /// (SECRET_STORAGE_KEYS) survive both modes. The export is redacted on purpose,
+    /// so restoring a backup must not silently delete the locally stored Riot key, and
+    /// a shared file someone added a key to must not silently replace it.
     /// Returns the number of rows written. There is no event. After an import the
     /// frontend reloads, so every window boots from SQLite instead of mirroring row by row.
     pub fn import_entries(
@@ -559,28 +563,24 @@ impl Storage {
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
         let transaction = connection.transaction().map_err(|e| e.to_string())?;
-        // Read the local secrets BEFORE the DELETE, inside the SAME with_connection. A raw
-        // DELETE FROM app_state would otherwise remove the Riot key, which the redacted
-        // export never contains. If no key is set locally, the import stays in full control.
-        let secrets: Vec<(String, String)> = if replace {
-            let mut kept = Vec::new();
-            for key in SECRET_STORAGE_KEYS {
-                let value: Option<String> = transaction
-                    .query_row(
-                        "SELECT value FROM app_state WHERE key = ?1",
-                        params![key],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(|e| e.to_string())?;
-                if let Some(value) = value {
-                    kept.push((key.to_string(), value));
-                }
+        // Read the local secrets BEFORE any write, inside the SAME transaction. A raw
+        // DELETE FROM app_state (replace) would otherwise remove the Riot key, which the
+        // redacted export never contains, and the upsert (merge) would overwrite it with a
+        // copy the payload carries. If no key is set locally, the import stays in full control.
+        let mut secrets: Vec<(String, String)> = Vec::new();
+        for key in SECRET_STORAGE_KEYS {
+            let value: Option<String> = transaction
+                .query_row(
+                    "SELECT value FROM app_state WHERE key = ?1",
+                    params![key],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            if let Some(value) = value {
+                secrets.push((key.to_string(), value));
             }
-            kept
-        } else {
-            Vec::new()
-        };
+        }
         if replace {
             transaction
                 .execute("DELETE FROM app_state", [])
@@ -781,8 +781,8 @@ pub const EXPORT_VERSION: i64 = 1;
 
 /// Keys that must NEVER go into a settings export. The export is a shareable backup
 /// file, which ui/main.js downloads as lolcompanion-settings-*.json. The personal API
-/// keys (Riot, Parse.bot) stay only in the local SQLite. import_entries(mode=replace)
-/// also protects them on purpose (see there).
+/// keys (Riot, Parse.bot) stay only in the local SQLite. import_entries also keeps the
+/// local ones in both modes on purpose (see there).
 // Even a key left over from an older install must never reach a shareable backup after
 // the provider cutover. No active Parse.bot code remains.
 const SECRET_STORAGE_KEYS: [&str; 2] = ["riotApiKey_v1", "parsebotApiKey_v1"];
@@ -837,6 +837,9 @@ mod tests {
         storage
             .with_connection(|_| Ok(()))
             .expect("nach Poison wieder funktionsfähig");
+        // storage_initialize waits for this flag; a poisoned lock must not hide
+        // the open connection from it.
+        assert!(storage.is_initialized());
     }
 
     #[test]
@@ -1166,6 +1169,44 @@ mod tests {
         let after = storage.values().unwrap();
         assert_eq!(after.get("riotApiKey_v1"), Some(&"RGAPI-local".to_string()));
         assert_eq!(after.get("uiTheme_v1"), Some(&"oled".to_string()));
+    }
+
+    /// A shared settings file someone added keys to must not replace the local
+    /// ones, in merge (the UI default) as in replace mode. A profile without a
+    /// local key takes the imported one.
+    #[test]
+    fn an_import_never_replaces_a_local_key_with_the_payloads_copy() {
+        let shared = BTreeMap::from([
+            ("riotApiKey_v1".to_string(), "RGAPI-shared".to_string()),
+            ("parsebotApiKey_v1".to_string(), "pmx_shared".to_string()),
+            ("uiTheme_v1".to_string(), "oled".to_string()),
+        ]);
+        for replace in [false, true] {
+            let storage = memory_storage();
+            storage.set("riotApiKey_v1", "RGAPI-local").unwrap();
+            storage.set("parsebotApiKey_v1", "pmx_local").unwrap();
+            assert_eq!(storage.import_entries(&shared, replace).unwrap(), 3);
+            let after = storage.values().unwrap();
+            assert_eq!(
+                after.get("riotApiKey_v1"),
+                Some(&"RGAPI-local".to_string()),
+                "replace={replace}"
+            );
+            assert_eq!(
+                after.get("parsebotApiKey_v1"),
+                Some(&"pmx_local".to_string()),
+                "replace={replace}"
+            );
+            assert_eq!(after.get("uiTheme_v1"), Some(&"oled".to_string()));
+
+            let fresh = memory_storage();
+            fresh.import_entries(&shared, replace).unwrap();
+            assert_eq!(
+                fresh.values().unwrap().get("riotApiKey_v1"),
+                Some(&"RGAPI-shared".to_string()),
+                "replace={replace}"
+            );
+        }
     }
 
     /// Database at the state before v11 (all migrations except the last one), seeded

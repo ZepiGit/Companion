@@ -18,9 +18,10 @@ use crate::overlay_windows::{shell_state, LoadscreenSwitch, OverlaySwitch, Overl
 use crate::state::OverlayControl;
 use companion_ipc::EventName;
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 /// Screen rectangle in pixels, the shell-independent twin of the Win32 layer's
 /// `RectPx`.
@@ -98,7 +99,8 @@ pub trait Host: Send + Sync + 'static {
     /// window.
     fn shell_overlay_window(&self) -> &dyn OverlayWindows;
     /// Runs `job` on the thread that owns the windows. `Err` when that thread
-    /// is gone.
+    /// is gone. [`Handle::run_on_main_thread`] gives every job its own turn, so
+    /// a host without such a thread may run them on a pool.
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
     /// Calls `handler` with the JSON payload of every `app-storage-changed`
     /// event from now on.
@@ -123,6 +125,45 @@ pub trait Host: Send + Sync + 'static {
     fn league_monitor_rect(&self) -> Option<RectPx>;
 }
 
+/// One main-thread job at a time. The window jobs read the state and then
+/// apply it (decide "visible", then show), and the window logic relies on no
+/// other job running in between: a show decided before a hide must not land
+/// after it. A UI thread gave that for free; the desktop and the headless host
+/// run their jobs on the blocking pool, side by side. Process-wide, like the
+/// one UI thread it stands in for. Taken only around the run of a job, never
+/// around the queueing.
+static MAIN_THREAD_TURN: Mutex<()> = Mutex::new(());
+
+thread_local! {
+    /// Set while this thread runs a job in its turn. A host that runs a job
+    /// inline on the queueing thread (as a UI thread does with its own posts)
+    /// runs a job queued from inside a job right away, and that job must not
+    /// wait for the turn its own thread holds.
+    static IN_TURN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `job` once no other main-thread job runs.
+fn run_in_turn(job: impl FnOnce()) {
+    if IN_TURN.get() {
+        job();
+        return;
+    }
+    let _turn = MAIN_THREAD_TURN.lock_recover();
+    IN_TURN.set(true);
+    // Dropped before the turn, also when the job panics: the blocking pool
+    // reuses the thread.
+    let _leave = LeaveTurn;
+    job();
+}
+
+struct LeaveTurn;
+
+impl Drop for LeaveTurn {
+    fn drop(&mut self) {
+        IN_TURN.set(false);
+    }
+}
+
 /// Cloneable, `'static` stand-in for the shell's app handle: the long-running
 /// tasks own one. Derefs to [`Host`]; the runtime is the one the shell runs its
 /// tasks on, so spawning from a thread outside it (the UI thread) works.
@@ -145,8 +186,11 @@ impl Handle {
         self.runtime.clone()
     }
 
+    /// Queues `job` on the host's main thread; the job runs in its turn (see
+    /// `run_in_turn`), whichever thread the host gives it.
     pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) -> Result<(), String> {
-        self.host.run_on_main_thread_boxed(Box::new(job))
+        self.host
+            .run_on_main_thread_boxed(Box::new(move || run_in_turn(job)))
     }
 
     pub fn on_app_storage_changed(&self, handler: impl Fn(&str) + Send + Sync + 'static) {
@@ -243,11 +287,12 @@ impl Handle {
         crate::overlay_window::assert_overlay_on_top(self);
     }
 
-    /// Read-only HUD metadata and the real client geometry. The existing parser caches
-    /// game.cfg for five seconds. A missing value stays null on purpose.
+    /// Read-only HUD metadata and the real client geometry. Runs on every live poll,
+    /// so it takes the remembered game.cfg location, and the parser caches the file
+    /// for five seconds. A missing value stays null on purpose.
     pub fn minimap_hud(&self) -> Option<Value> {
         let bounds = self.league_game_client_bounds()?;
-        let path = crate::game_config::find_lol_config_path().ok()?;
+        let path = crate::game_config::cached_lol_config_path().ok()?;
         let config = crate::game_config::parse_game_config(&path).ok()?;
         Some(json!({
             "gameClientRectPx":{"x":bounds.left,"y":bounds.top,
@@ -768,7 +813,9 @@ mod tests {
     use crate::lock_ext::LockExt;
     use companion_ipc::EventName;
     use serde_json::json;
-    use std::sync::{Arc, Mutex};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::Duration;
     use tokio::sync::broadcast::error::TryRecvError;
 
     /// A replay delivers the current state in order with the live events around
@@ -910,6 +957,134 @@ mod tests {
             ]
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    /// The desktop and the headless host run main-thread jobs on the blocking
+    /// pool. A show job that decided "visible" while the preview was on must
+    /// apply before a hide job queued after the preview went off decides;
+    /// otherwise the show lands last and the overlay stays up against the state.
+    #[test]
+    fn a_job_on_the_blocking_pool_applies_before_the_next_one_decides() {
+        // The headless host queues on this runtime's blocking pool, as the desktop host does.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::inproc::InProcBackend::headless(
+            dir.path().join("config"),
+            dir.path().join("cache"),
+            "0.0.0-test",
+            runtime.handle().clone(),
+        );
+        let app = backend.handle();
+        let wanted = Arc::new(AtomicBool::new(true));
+        let shown = Arc::new(AtomicBool::new(false));
+        let steps = Arc::new(Mutex::new(Vec::new()));
+        let (decided_tx, decided_rx) = mpsc::channel();
+        let (hidden_tx, hidden_rx) = mpsc::channel::<()>();
+        let (done_tx, done_rx) = mpsc::channel();
+
+        let (show_wanted, show_shown, show_steps, show_done) = (
+            Arc::clone(&wanted),
+            Arc::clone(&shown),
+            Arc::clone(&steps),
+            done_tx.clone(),
+        );
+        app.run_on_main_thread(move || {
+            let visible = show_wanted.load(Ordering::SeqCst);
+            show_steps.lock().unwrap().push("show decides");
+            decided_tx.send(()).unwrap();
+            // Without turns the hide job runs on another pool thread meanwhile
+            // and reports here; in turns it cannot start yet and the wait runs out.
+            let _ = hidden_rx.recv_timeout(Duration::from_millis(200));
+            show_shown.store(visible, Ordering::SeqCst);
+            show_steps.lock().unwrap().push("show applies");
+            show_done.send(()).unwrap();
+        })
+        .unwrap();
+        decided_rx.recv().unwrap();
+        wanted.store(false, Ordering::SeqCst);
+        let (hide_wanted, hide_shown, hide_steps) =
+            (Arc::clone(&wanted), Arc::clone(&shown), Arc::clone(&steps));
+        app.run_on_main_thread(move || {
+            let visible = hide_wanted.load(Ordering::SeqCst);
+            hide_steps.lock().unwrap().push("hide decides");
+            hide_shown.store(visible, Ordering::SeqCst);
+            hide_steps.lock().unwrap().push("hide applies");
+            let _ = hidden_tx.send(());
+            done_tx.send(()).unwrap();
+        })
+        .unwrap();
+        for _ in 0..2 {
+            done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+
+        assert_eq!(
+            *steps.lock().unwrap(),
+            [
+                "show decides",
+                "show applies",
+                "hide decides",
+                "hide applies"
+            ]
+        );
+        assert!(
+            !shown.load(Ordering::SeqCst),
+            "the overlay follows the state"
+        );
+    }
+
+    /// A host that runs jobs inline, as a UI thread does with its own posts,
+    /// runs a job queued from inside a job right there. That job must not wait
+    /// for the turn its own thread already holds.
+    #[tokio::test]
+    async fn a_job_queued_from_inside_a_job_runs_inline_without_waiting_for_the_turn() {
+        let (app, _log) = handle(FakeWindow::default());
+        let (done_tx, done_rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let steps = Arc::new(Mutex::new(Vec::new()));
+            let (outer_app, outer_steps) = (app.clone(), Arc::clone(&steps));
+            app.run_on_main_thread(move || {
+                outer_steps.lock().unwrap().push("outer starts");
+                let inner_steps = Arc::clone(&outer_steps);
+                outer_app
+                    .run_on_main_thread(move || inner_steps.lock().unwrap().push("inner runs"))
+                    .unwrap();
+                outer_steps.lock().unwrap().push("outer ends");
+            })
+            .unwrap();
+            let _ = done_tx.send(steps.lock().unwrap().clone());
+        });
+        let steps = done_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the nested job waited for its own thread's turn");
+        worker.join().unwrap();
+        assert_eq!(steps, ["outer starts", "inner runs", "outer ends"]);
+    }
+
+    /// A panicking job poisons the lock of the turn and leaves the thread; the
+    /// next job, on any thread, still gets its turn.
+    #[tokio::test]
+    async fn a_job_after_a_panicking_job_still_gets_its_turn() {
+        let (app, _log) = handle(FakeWindow::default());
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            app.run_on_main_thread(|| panic!("a failing window job"))
+        }));
+        assert!(panicked.is_err());
+        assert!(!super::IN_TURN.get(), "the panic left the turn");
+        let (ran_tx, ran_rx) = mpsc::channel();
+        let other = app.clone();
+        std::thread::spawn(move || {
+            other
+                .run_on_main_thread(move || ran_tx.send(()).unwrap())
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+        ran_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the turn survived the panic");
     }
 
     #[tokio::test]

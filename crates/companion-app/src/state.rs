@@ -162,15 +162,20 @@ impl AppState {
             let storage_error = Rc::new(std::cell::Cell::new(storage_error));
             let storage_verdict = Rc::new(std::cell::Cell::new(storage_verdict));
             Rc::new(move |ticket, command, outcome| {
-                let mut prefs = prefs;
                 match outcome {
                     // `null` is the mock's success shape for storage writes.
-                    Ok(_) => prefs.write().write_succeeded(ticket),
+                    // A confirmed write only retires its ticket: the value was
+                    // visible since it was issued, so no reader wakes.
+                    Ok(_) => change_store(prefs, |store| store.write_succeeded(ticket), |_| false),
                     Err(error) => {
                         // The visible value rolls back while no newer write for
                         // the key is queued, like the failure path of persist().
                         // The failure stays recorded and the chain goes on.
-                        let rolled_back = prefs.write().write_failed(ticket);
+                        let rolled_back = change_store(
+                            prefs,
+                            |store| store.write_failed(ticket),
+                            Option::is_some,
+                        );
                         log_error(&format!("storage write {command} failed: {error}"));
                         storage_error.get().set(true);
                         storage_verdict.get().set(StorageVerdict::MemoryOnly);
@@ -281,12 +286,8 @@ impl AppState {
     /// not revoke its own write, and a rollback of its own key must.
     pub async fn flush_errors(&self) -> Vec<String> {
         self.writes.settled().await;
-        let failed;
-        {
-            let mut prefs = self.prefs;
-            failed = prefs.write().take_write_errors();
-        }
-        failed
+        // The failure record is no value a reader shows.
+        change_store(self.prefs, PrefStore::take_write_errors, |_| false)
     }
 
     /// The issue position the next storage write will get. A surface takes it
@@ -365,8 +366,12 @@ impl AppState {
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
     /// write. The write confirms or rolls back like persist() in ui/storage.js.
     pub fn store_set(&self, key: &str, value: &str) {
-        let mut prefs = self.prefs;
-        let Some(mutation) = prefs.write().set_item(key, value) else {
+        // Writing the value already shown is no write and wakes nobody.
+        let Some(mutation) = change_store(
+            self.prefs,
+            |store| store.set_item(key, value),
+            Option::is_some,
+        ) else {
             return;
         };
         self.flush_mutation(mutation);
@@ -375,15 +380,18 @@ impl AppState {
     /// Runs storage helpers against the mirror and flushes every write they
     /// caused. The data layer's bridges (`data::builds`, `data::champion`)
     /// read and write in one breath and hand their mutations back; the store
-    /// guard is dropped before the flush tasks spawn.
+    /// guard is dropped before the flush tasks spawn. A pass that only read
+    /// wakes no reader of the store.
     pub fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
-        let mut prefs = self.prefs;
-        let (result, mutations) = {
-            let mut guard = prefs.write();
-            let mut access = StoreAccess::new(&mut guard);
-            let result = apply(&mut access);
-            (result, access.into_mutations())
-        };
+        let (result, mutations) = change_store(
+            self.prefs,
+            |store| {
+                let mut access = StoreAccess::new(store);
+                let result = apply(&mut access);
+                (result, access.into_mutations())
+            },
+            |(_, mutations)| !mutations.is_empty(),
+        );
         for mutation in mutations {
             self.flush_mutation(mutation);
         }
@@ -483,6 +491,42 @@ impl AppState {
         });
         while let Some(event) = events.next().await {
             self.apply_event(event);
+        }
+    }
+
+    /// Takes the stored settings over again after they changed under the
+    /// mirror without a change event per key: a settings import writes SQLite
+    /// in one transaction and announces no row. Without this, every later
+    /// read-modify-write (a build edit, the favorites) would save the values
+    /// of before the import over the imported ones. The snapshot reaches the
+    /// mirror like foreign `app-storage-changed` events
+    /// ([`crate::data::adopt_snapshot`]), and the overlay cards hear about
+    /// every key that moved.
+    pub async fn reload_storage(&self) {
+        let args = json!({ "legacyEntries": {}, "legacyReadSucceeded": false });
+        let snapshot = self
+            .backend
+            .invoke(CommandName::StorageInitialize, args)
+            .await
+            .and_then(|snapshot| {
+                serde_json::from_value::<BTreeMap<String, String>>(snapshot)
+                    .map_err(|error| error.to_string())
+            });
+        let snapshot = match snapshot {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                log_error(&format!("storage_initialize failed: {error}"));
+                return;
+            }
+        };
+        let changes = change_store(
+            self.prefs,
+            |store| crate::data::adopt_snapshot(store, &snapshot),
+            |changes| !changes.is_empty(),
+        );
+        for change in changes {
+            self.overlay
+                .storage_changed(&change.key, &self.prefs.peek());
         }
     }
 
@@ -611,11 +655,17 @@ impl AppState {
                     };
                     // An own echo pops the pending write and never moves the
                     // map; a foreign change takes the remote value. Derived
-                    // signals (mode, language, theme) re-read the store.
-                    let mut prefs = self.prefs;
-                    let change = prefs.write().apply_remote_change(&remote);
+                    // signals (mode, language, theme) re-read the store, and
+                    // only for a value that moved: an echo of every own
+                    // write would otherwise wake them all a second time.
+                    let change = change_store(
+                        self.prefs,
+                        |store| store.apply_remote_change(&remote),
+                        Option::is_some,
+                    );
                     if let Some(change) = change {
-                        self.overlay.storage_changed(&change.key, &prefs.peek());
+                        self.overlay
+                            .storage_changed(&change.key, &self.prefs.peek());
                     }
                 }
             }
@@ -624,6 +674,30 @@ impl AppState {
             other => crate::settings::overlay::events::apply(self, other, payload),
         }
     }
+}
+
+/// Changes the storage mirror and wakes its readers only when `moved` says a
+/// visible value changed. Every reader follows the whole store: the language,
+/// the mode, the tabs and the theme, body-mode and `<html lang>` effects that
+/// each run a document eval again. A retired ticket, an own echo, a set to the
+/// value already shown or a drained failure list is bookkeeping no reader can
+/// see, so it must not repaint them.
+pub(crate) fn change_store<R>(
+    prefs: Signal<PrefStore>,
+    change: impl FnOnce(&mut PrefStore) -> R,
+    moved: impl FnOnce(&R) -> bool,
+) -> R {
+    // `write_silent` is the one guard that mutates without telling the
+    // readers; `peek` cannot write, and a second signal would split the store.
+    // The notifying write follows only a visible change, once the silent
+    // guard is gone.
+    #[allow(deprecated)]
+    let result = change(&mut prefs.write_silent());
+    if moved(&result) {
+        let mut prefs = prefs;
+        let _ = prefs.write();
+    }
+    result
 }
 
 /// Console error through the document: the web build must surface backend
@@ -1419,5 +1493,96 @@ mod tests {
                 .and_then(|value| value.get("latest").cloned());
             assert_eq!(shown, Some(json!("9.9.9")));
         });
+    }
+
+    /// How often `step` rendered the reader.
+    fn wakes(dom: &mut VirtualDom, renders: &std::cell::Cell<u32>, step: impl FnOnce()) -> u32 {
+        let before = renders.get();
+        dom.in_runtime(step);
+        dom.render_immediate_to_vec();
+        renders.get() - before
+    }
+
+    /// A reader of the whole store, the way the topbar, the pet host and the
+    /// theme, body-mode and `<html lang>` effects read it: only a value that
+    /// moved may wake it. A confirmed write, its own echo, a set to the value
+    /// already shown, a read-only pass, a drained failure list and a board
+    /// call without a mutation move nothing a reader can see.
+    #[test]
+    fn only_a_visible_change_wakes_the_readers_of_the_store() {
+        let host = Rc::new(FakeHost::default());
+        let renders = Rc::new(std::cell::Cell::new(0u32));
+        let held: Rc<RefCell<Option<AppState>>> = Rc::default();
+        let mut dom = VirtualDom::new_with_props(
+            {
+                let (host, renders, held) = (host.clone(), renders.clone(), held.clone());
+                move |_| {
+                    let state = use_hook(|| host.state());
+                    held.replace(Some(state.clone()));
+                    let _mode = state.mode();
+                    renders.set(renders.get() + 1);
+                    rsx! {}
+                }
+            },
+            (),
+        );
+        dom.rebuild_in_place();
+        let state = held.borrow().clone().expect("the reader mounted");
+
+        let set_mode = || state.store_set(PrefKeys::MODE_V1, "aram");
+        assert_eq!(wakes(&mut dom, &renders, set_mode), 1, "a new value");
+        let confirm = || {
+            host.settle();
+            host.answer(0, Ok(Value::Null));
+        };
+        assert_eq!(wakes(&mut dom, &renders, confirm), 0, "the confirmation");
+        let echo = || {
+            state.apply_event(event(
+                EventName::AppStorageChanged,
+                &json!({ "key": PrefKeys::MODE_V1, "value": "aram", "sourceId": SOURCE_ID }),
+            ));
+        };
+        assert_eq!(wakes(&mut dom, &renders, echo), 0, "the own echo");
+        assert_eq!(wakes(&mut dom, &renders, set_mode), 0, "the same value");
+        assert_eq!(host.sent().len(), 1, "the same value is no write either");
+        let read_only = || {
+            let shown =
+                state.with_store(|store| store.get_item(PrefKeys::MODE_V1).map(str::to_owned));
+            assert_eq!(shown.as_deref(), Some("aram"));
+        };
+        assert_eq!(wakes(&mut dom, &renders, read_only), 0, "a read-only pass");
+        let drain = || {
+            let mut flush = Box::pin(state.flush_errors());
+            let mut cx = Context::from_waker(Waker::noop());
+            assert_eq!(flush.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+        };
+        assert_eq!(
+            wakes(&mut dom, &renders, drain),
+            0,
+            "a drained failure list"
+        );
+        let board = || state.board.champion_tiers_failed(&state, 0);
+        assert_eq!(
+            wakes(&mut dom, &renders, board),
+            0,
+            "a board call without a mutation"
+        );
+
+        // A foreign value and a rollback move what the readers show.
+        let foreign = || {
+            state.apply_event(event(
+                EventName::AppStorageChanged,
+                &json!({ "key": PrefKeys::MODE_V1, "value": "arena", "sourceId": "overlay" }),
+            ));
+        };
+        assert_eq!(wakes(&mut dom, &renders, foreign), 1, "a foreign value");
+        assert_eq!(dom.in_runtime(|| state.mode()), Mode::Arena);
+        assert_eq!(wakes(&mut dom, &renders, || state.set_mode(Mode::Rift)), 1);
+        let refuse = || {
+            host.settle();
+            host.answer(1, Err("disk full".to_owned()));
+        };
+        assert_eq!(wakes(&mut dom, &renders, refuse), 1, "a rollback");
+        assert_eq!(dom.in_runtime(|| state.mode()), Mode::Arena);
     }
 }

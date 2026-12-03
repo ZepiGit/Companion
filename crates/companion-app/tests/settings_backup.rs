@@ -83,6 +83,8 @@ struct FakePage {
     answers: RefCell<VecDeque<bool>>,
     downloads: RefCell<Vec<String>>,
     seq: Cell<LoadSequence>,
+    /// How often an import handed the stored settings to the page.
+    imported: Cell<usize>,
 }
 
 impl FakePage {
@@ -125,6 +127,10 @@ impl BackupSurface for FakePage {
     async fn download(&self, content: &str) -> Result<(), String> {
         self.downloads.borrow_mut().push(content.to_owned());
         Ok(())
+    }
+
+    async fn settings_imported(&self) {
+        self.imported.set(self.imported.get() + 1);
     }
 }
 
@@ -276,6 +282,39 @@ fn a_late_failure_of_an_older_action_stays_off_the_status_line_too() {
     step(&mut a);
     assert_eq!(page.shown().len(), 1);
     assert!(!page.shown()[0].contains("kaputt"));
+}
+
+/// The import writes SQLite without a change event per key: every import
+/// that wrote hands the stored settings to the page, the late one included,
+/// so no later edit saves the settings of before it over the imported ones.
+/// A failed import changed nothing and hands nothing over.
+#[test]
+fn every_import_that_wrote_hands_the_stored_settings_to_the_page() {
+    let backend = FakeBackend::new(vec![imported(1), Err("kaputt".to_owned()), imported(3)]);
+    let page = FakePage::confirming(&[true, false, false]);
+    let (file_a, file_b) = (File(FILE_A), File(FILE_B));
+    let mut a: Action<'_> = Box::pin(import(&backend, &page, &file_a));
+    let mut failed: Action<'_> = Box::pin(import(&backend, &page, &file_b));
+    let mut b: Action<'_> = Box::pin(import(&backend, &page, &file_b));
+    step(&mut a);
+    step(&mut failed);
+    step(&mut b);
+    assert_eq!(page.imported.get(), 0, "nothing is written yet");
+
+    backend.release(2);
+    assert!(step(&mut b));
+    assert_eq!(page.imported.get(), 1);
+    backend.release(1);
+    assert!(step(&mut failed));
+    assert_eq!(page.imported.get(), 1, "the failed import wrote nothing");
+    backend.release(0);
+    assert!(step(&mut a));
+    assert_eq!(
+        page.imported.get(),
+        2,
+        "the late replace changed the storage too"
+    );
+    assert_eq!(page.shown().len(), 1, "its status stays off the line");
 }
 
 #[test]

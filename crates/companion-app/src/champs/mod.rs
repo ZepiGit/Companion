@@ -33,7 +33,8 @@ use companion_ipc::{
 use dioxus::prelude::*;
 use serde_json::json;
 
-use crate::data::static_data::{CatalogState, StaticDataState};
+use crate::builds::Shared;
+use crate::data::static_data::StaticDataState;
 use crate::state::{AppBackend, AppState};
 use quick_pick::ProfileState;
 
@@ -602,7 +603,8 @@ pub fn GameImg(url: Option<String>, class: String, title: Option<String>) -> Ele
 /// Catalogs the left column reads: the URL builders and the champion list.
 #[derive(Clone, Copy)]
 pub struct ChampsCtx {
-    pub assets: Memo<Assets>,
+    /// The window's shared catalogs: the memo changes only with them.
+    pub assets: Memo<Shared<Assets>>,
     /// Ascending by id, the iteration order of `LolData.champs`.
     pub champs: Memo<Vec<ChampRef>>,
     /// The WebView's name order for the sorted lists.
@@ -612,13 +614,14 @@ pub struct ChampsCtx {
 impl ChampsCtx {
     /// The icon URL of a champion, `None` until the meta is loaded.
     pub fn icon_of(&self, id: i64) -> Option<String> {
-        self.assets.read().champ_icon_url(id)
+        self.assets.read().0.champ_icon_url(id)
     }
 
     /// The Data Dragon slug of a champion, falling back to the name.
     pub fn slug_of(&self, champion: &ChampRef) -> String {
         self.assets
             .read()
+            .0
             .champ_by_id(champion.id)
             .map(|asset| asset.slug.clone())
             .filter(|slug| !slug.is_empty())
@@ -636,22 +639,22 @@ pub fn ChampsTab() -> Element {
     let state = use_context::<AppState>();
     let champs = state.data.champs.clone();
 
-    let assets_state = state.clone();
-    let assets = use_memo(move || assets_state.data.static_data.state.read().assets());
-    let list_state = state.clone();
-    let champ_list = use_memo(
-        move || match &list_state.data.static_data.state.read().meta {
-            CatalogState::Ready(meta) => meta
-                .champions
-                .iter()
-                .map(|(id, asset)| ChampRef {
-                    id: *id,
-                    name: asset.name.clone(),
-                })
-                .collect(),
-            _ => Vec::new(),
-        },
-    );
+    let catalogs = state.data.static_data.clone();
+    let assets = use_memo(move || Shared(catalogs.read_assets()));
+    // The champions of the meta in use, rebuilt only when the catalogs move.
+    let champ_list = use_memo(move || {
+        assets
+            .read()
+            .0
+            .champs
+            .iter()
+            .flatten()
+            .map(|(id, asset)| ChampRef {
+                id: *id,
+                name: asset.name.clone(),
+            })
+            .collect::<Vec<_>>()
+    });
     let ranks = champs.name_ranks;
     use_context_provider(|| ChampsCtx {
         assets,
@@ -853,7 +856,7 @@ pub fn current_rank(state: &AppState) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::static_data::{run_meta_chain, Clock, StaticDataState};
+    use crate::data::static_data::{run_meta_chain, CatalogState, Clock, StaticDataState};
     use companion_core::assets_url::StaticMeta;
     use companion_core::champs_model::{ChampLoad, HubView, PoolLoad, TierShown};
     use companion_ipc::AppEvent;

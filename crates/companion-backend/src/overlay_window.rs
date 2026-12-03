@@ -70,6 +70,10 @@ pub(crate) fn target_monitor_bounds(
 /// this, because tao's `execute_in_thread` runs there immediately instead of
 /// posting. Most callers are async tasks (the live poll), so the queuing lives here
 /// and not in each caller.
+///
+/// `work` decides from the current state and then changes the window. The job
+/// runs in the handle's turn, so no other window job (a hide queued right after
+/// a show, a foreground hook) runs between that decision and the change.
 fn on_ui_thread(app: &Handle, work: impl FnOnce(&Handle) + Send + 'static) {
     let handle = app.clone();
     let mut work = Some(work);

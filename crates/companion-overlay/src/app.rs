@@ -18,15 +18,15 @@ use std::time::Duration;
 
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
-use companion_core::overlay::item_diff::view::ItemDiffView;
+use companion_core::overlay::item_diff::view::{AssetVersions, ItemDiffView};
 use companion_core::overlay::jungle_route::{RouteRequest, RouteView};
-use companion_core::overlay::jungler_page::{Content as JunglerContent, HydrationId};
+use companion_core::overlay::jungler_page::{Content as JunglerContent, HydrationId, IconLookup};
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
-use companion_core::overlay::skills::SkillsModel;
+use companion_core::overlay::skills::{ChampionTable, SkillsModel};
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::overlay::wards::WardsModel;
-use companion_core::prefs::{keys, HoldMode, Mutation, OverlayHold};
+use companion_core::prefs::{keys, HoldMode, Mutation};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
 
@@ -202,10 +202,25 @@ pub struct OverlayApp {
     /// host in `ui/overlay.html` (`panel`, `inhibitor-timers`, …), and
     /// `loadscreen` for the tracks of the loadscreen.
     painted: std::collections::BTreeSet<&'static str>,
+    /// The revision of the shared store that `state` is a copy of; `None`
+    /// when `state` has to be copied again whatever the store says.
+    copied: Option<u64>,
+    /// The catalogue's champion icons, built once: the frame hands the same
+    /// lookup to the store each time, which the store does not count as a
+    /// change.
+    icon_lookup: IconLookup,
+    /// The egui theme the overlay's style was installed for. egui keeps it
+    /// until the theme switches.
+    styled: Option<egui::Theme>,
+    /// The panel models of the last frame and what they were built from.
+    panel_models: Option<PanelModels>,
+    /// The timeline of the last frame and what it was built from.
+    timeline_memo: Option<(TimelineKey, Timeline)>,
 }
 
 impl OverlayApp {
     pub fn new(state: OverlayState, opaque: bool) -> Self {
+        let catalog = ItemCatalog::new();
         Self {
             state,
             theme: Theme::overlay(),
@@ -215,7 +230,8 @@ impl OverlayApp {
             shell: None,
             drag: PanelDrag::new(),
             loadscreen: None,
-            catalog: ItemCatalog::new(),
+            icon_lookup: catalog.champion_icon_lookup(),
+            catalog,
             icons: IconCache::detached(),
             sizes: HashMap::new(),
             augment_window: augment_badges::WindowWatch::default(),
@@ -230,6 +246,10 @@ impl OverlayApp {
             pending_round: None,
             host_eof: false,
             painted: std::collections::BTreeSet::new(),
+            copied: None,
+            styled: None,
+            panel_models: None,
+            timeline_memo: None,
         }
     }
 
@@ -344,7 +364,8 @@ impl OverlayApp {
 
     /// The item table the host loads after the shell is up.
     pub fn with_catalog(mut self, catalog: ItemCatalog) -> Self {
-        self.state.set_icon_lookup(catalog.champion_icon_lookup());
+        self.icon_lookup = catalog.champion_icon_lookup();
+        self.state.set_icon_lookup(self.icon_lookup.clone());
         self.catalog = catalog;
         self
     }
@@ -377,11 +398,15 @@ impl OverlayApp {
         &self.state
     }
 
+    /// The frame's copy of the store. With a shared store an edit here lasts
+    /// until the next frame, which copies the shared store again.
     pub(crate) fn state_mut(&mut self) -> &mut OverlayState {
+        self.copied = None;
         &mut self.state
     }
 
     pub fn replace_state(&mut self, state: OverlayState) {
+        self.copied = None;
         self.state = state;
     }
 
@@ -419,19 +444,35 @@ impl OverlayApp {
     /// by `inhibitors_v1`, the inhibitors hold and the age of the evidence.
     /// Move mode opens neither; the shell draws the placeholder frame then.
     pub fn timeline(&self, now: Duration, view_height: f64) -> Timeline {
+        self.build_timeline(self.timeline_key(now, view_height))
+    }
+
+    /// Everything the timeline of this frame depends on: the store, the two
+    /// row groups' gates and the window height. Only the gates move with the
+    /// clock (the inhibitor evidence ages).
+    fn timeline_key(&self, now: Duration, view_height: f64) -> TimelineKey {
         let open = |panel: Panel| {
             let mut input = self.gate_input(panel, now);
             input.moving = false;
             self.gate.visible(panel, &input)
         };
+        TimelineKey {
+            revision: self.state.revision(),
+            timers_open: open(Panel::Timers),
+            inhibitors_open: open(Panel::Inhibitors),
+            view_height: view_height.to_bits(),
+        }
+    }
+
+    fn build_timeline(&self, key: TimelineKey) -> Timeline {
         let language = self.state.language();
         timeline::build(&TimelineInput {
             live: self.state.live().map(|live| &live.value.raw),
-            timers_open: open(Panel::Timers),
-            inhibitors_open: open(Panel::Inhibitors),
+            timers_open: key.timers_open,
+            inhibitors_open: key.inhibitors_open,
             clock_backwards: self.state.live_clock_backwards(),
             lang: lang_of(&language),
-            view_height,
+            view_height: f64::from_bits(key.view_height),
         })
     }
 
@@ -484,10 +525,7 @@ impl OverlayApp {
         let Ok(mut state) = shared.lock() else {
             return;
         };
-        let mut saved: serde_json::Map<String, serde_json::Value> = state
-            .prefs()
-            .get_json(keys::OVERLAY_PANEL_POS_V1)
-            .unwrap_or_default();
+        let mut saved = state.panel_positions().as_ref().clone();
         saved.insert(
             panel.hold_id().to_owned(),
             serde_json::json!({ "x": pos.x, "y": pos.y }),
@@ -568,6 +606,7 @@ impl OverlayApp {
                 let shell = self.shell.as_deref().unwrap_or(&NoShell);
                 if crate::bridge_frame::on_frame(&mut state, now, shell) {
                     self.state = state.clone();
+                    self.copied = Some(state.revision());
                 }
             }
         }
@@ -645,6 +684,7 @@ impl OverlayApp {
                 if let Ok(mut state) = shared.lock() {
                     apply(&mut state);
                     self.state = state.clone();
+                    self.copied = Some(state.revision());
                 }
             }
             None => apply(&mut self.state),
@@ -783,11 +823,7 @@ impl Shell for NoShell {
 pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) -> GateInput {
     let gate = PanelGate::new();
     let evidence = evidence_of(state, panel);
-    let hold = state
-        .prefs()
-        .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
-        .unwrap_or_default();
-    let config = PanelGate::hold_for(&hold, panel);
+    let config = PanelGate::hold_for(&state.hold(), panel);
     let stored = match panel {
         // The jungler's switch is the config of the snapshot the card shows
         // (`snapshot.config.enabled`, ui/jungle-tracker.js:707); the backend
@@ -798,11 +834,7 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
             .jungler()
             .enabled()
             .map(|on| if on { "1" } else { "0" }),
-        Panel::Relics => state
-            .prefs()
-            .get_json::<serde_json::Value>(keys::RELIC_TRACKER_V1)
-            .and_then(|value| value.get("enabled")?.as_bool())
-            .map(|on| if on { "1" } else { "0" }),
+        Panel::Relics => state.relic_switch().map(|on| if on { "1" } else { "0" }),
         _ => state.prefs().get(panel.switch_key()),
     };
     GateInput {
@@ -1134,7 +1166,7 @@ impl eframe::App for OverlayApp {
         let host = self.shell.clone();
         // The page asks the catalogue for a champion's icon when it builds the
         // card, in the store the events are applied to.
-        let icons = self.catalog.champion_icon_lookup();
+        let icons = self.icon_lookup.clone();
         let frame = |state: &mut OverlayState| {
             state.set_icon_lookup(icons.clone());
             state.set_system_reduced_motion(reduced_motion);
@@ -1153,7 +1185,13 @@ impl eframe::App for OverlayApp {
                 if let Ok(mut state) = shared.lock() {
                     frame(&mut state);
                     self.host_eof = state.host_eof();
-                    self.state = state.clone();
+                    // The copy is taken while the pipe thread waits for the
+                    // lock, and only when the store changed since the last one:
+                    // most frames of an animation see the same store.
+                    if self.copied != Some(state.revision()) {
+                        self.state = state.clone();
+                        self.copied = Some(state.revision());
+                    }
                 }
                 // The host pipe closed. The pipe thread only set the flag;
                 // this frame ends the window. A thread that returns leaves it.
@@ -1164,44 +1202,30 @@ impl eframe::App for OverlayApp {
             }
             None => frame(&mut self.state),
         }
-        self.theme.apply(ui.ctx());
+        // egui keeps the style of a theme until the theme switches, so it is
+        // installed again only then.
+        let egui_theme = ui.ctx().theme();
+        if self.styled != Some(egui_theme) {
+            self.theme.apply(ui.ctx());
+            self.styled = Some(egui_theme);
+        }
         // Not `input.time`: that counts from egui's own start, while the
         // receipts were stamped on the store's clock.
         let now = self.state.evidence_now();
         let language = self.state.language();
         let model = PanelModel;
-        let next_buy_model = NextBuyModel::build(
-            self.state.live().map(|live| &live.value.raw),
-            self.catalog.get().as_deref(),
-            self.state.prefs(),
-        );
-        // The champion table loads apart from the item table: the portraits and
-        // the skill panel need it with or without items, and the patches the
-        // images are named after are the catalog's own.
-        let champions = self.catalog.champions();
-        let item_table = self.catalog.get();
-        let versions = self.catalog.asset_versions();
-        let item_diff_view = ItemDiffView::build(
-            self.state.live().map(|live| &live.value.raw),
-            item_table.as_deref(),
-            champions.as_deref(),
-            &versions,
-            self.state.prefs(),
-        );
-        let skills_model = SkillsModel::build(
-            self.state.live().map(|live| &live.value.raw),
-            champions.as_deref(),
-            self.state.prefs(),
-        );
-        // `None` while the counter is hidden: outside a game or without a roster.
-        let wards_model = WardsModel::build(
-            self.state.wards(),
-            self.state.live().map(|live| &live.value.raw),
-            lang_of(&language),
-            item_table.as_deref(),
-            champions.as_deref(),
-            &versions,
-        );
+        // The models depend on the store and the catalogue only: a frame that
+        // sees both unchanged keeps the ones it has.
+        let inputs = ModelInputs {
+            revision: self.state.revision(),
+            item_table: self.catalog.get(),
+            champions: self.catalog.champions(),
+            versions: self.catalog.asset_versions(),
+        };
+        let panel_models = match self.panel_models.take() {
+            Some(models) if models.inputs.same(&inputs) => models,
+            _ => PanelModels::build(&self.state, inputs, lang_of(&language)),
+        };
 
         // The viewport in CSS px is the window's logical size; the host
         // mirrors the physical window rect, and egui scales it for us.
@@ -1211,7 +1235,11 @@ impl eframe::App for OverlayApp {
         // The window is looked at every frame, whether or not plates are due.
         self.augment_window
             .observe(&self.state, ui.ctx(), view_size);
-        let timeline = self.timeline(now, view_size.1);
+        let timeline_key = self.timeline_key(now, view_size.1);
+        let timeline = match self.timeline_memo.take() {
+            Some((key, timeline)) if key == timeline_key => timeline,
+            _ => self.build_timeline(timeline_key),
+        };
         // The route of this frame: its list takes a slot among the panels,
         // its path goes over the minimap.
         let route = jungle_route::view(&self.state, now, crate::minimap::origin_of(ui.ctx()));
@@ -1224,11 +1252,7 @@ impl eframe::App for OverlayApp {
 
         // Movable panels: one positioned slot each, the shared `stackY` of
         // one `applyPanelPositions` pass (overlay.js:128-152).
-        let saved: serde_json::Map<String, serde_json::Value> = self
-            .state
-            .prefs()
-            .get_json(keys::OVERLAY_PANEL_POS_V1)
-            .unwrap_or_default();
+        let saved = self.state.panel_positions();
         let mut stack = layout::Stack::new(view_size.0);
         // The enemy jungler's card is what the page built at its last render,
         // with the animations of its elements measured from that moment.
@@ -1243,10 +1267,10 @@ impl eframe::App for OverlayApp {
                 self.jungler_pulse.pulse(content, animates, now_ms)
             });
         let live_models = Models {
-            next_buy: Some(&next_buy_model),
-            item_diff: item_diff_view.as_ref(),
-            skills: Some(&skills_model),
-            wards: wards_model.as_ref(),
+            next_buy: Some(&panel_models.next_buy),
+            item_diff: panel_models.item_diff.as_ref(),
+            skills: Some(&panel_models.skills),
+            wards: panel_models.wards.as_ref(),
             timeline: Some(&timeline),
             route: route.as_ref(),
             jungler: jungler_content.as_ref(),
@@ -1420,12 +1444,15 @@ impl eframe::App for OverlayApp {
             }
         }
         if let Some(window) = &mut self.loadscreen {
-            let (width, height) = window.show(ui.ctx(), &mut self.state, &self.theme, &language);
-            self.report_loadscreen_view(width, height);
+            if let Some((width, height)) =
+                window.show(ui.ctx(), &mut self.state, &self.theme, &language)
+            {
+                self.report_loadscreen_view(width, height);
+            }
         }
 
-        // A card that pulses asks for a frame at the display's refresh rate,
-        // and only while it shows and something moves.
+        // A card that pulses asks for a frame every `PULSE_FRAME` (30 Hz), and
+        // only while it shows and something moves.
         let jungler_shows = self
             .gate
             .visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
@@ -1437,6 +1464,8 @@ impl eframe::App for OverlayApp {
             ui.ctx().request_repaint_after(PULSE_FRAME);
         }
         ui.ctx().request_repaint_after(self.repaint_after(now));
+        self.panel_models = Some(panel_models);
+        self.timeline_memo = Some((timeline_key, timeline));
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -1624,6 +1653,76 @@ impl Models<'_> {
             _ => paint_panel_at(ui, rect, panel, model, ctx),
         }
     }
+}
+
+/// What the panel models of a frame are built from: the store at a revision
+/// and the catalogue's tables, which the host replaces whole.
+struct ModelInputs {
+    revision: u64,
+    item_table: Option<Arc<ItemDb>>,
+    champions: Option<Arc<ChampionTable>>,
+    versions: AssetVersions,
+}
+
+impl ModelInputs {
+    fn same(&self, other: &ModelInputs) -> bool {
+        fn same_table<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
+            match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        self.revision == other.revision
+            && same_table(&self.item_table, &other.item_table)
+            && same_table(&self.champions, &other.champions)
+            && self.versions == other.versions
+    }
+}
+
+/// The models of the movable plates, built from one [`ModelInputs`].
+struct PanelModels {
+    inputs: ModelInputs,
+    next_buy: NextBuyModel,
+    item_diff: Option<ItemDiffView>,
+    skills: SkillsModel,
+    /// `None` while the counter is hidden: outside a game or without a roster.
+    wards: Option<WardsModel>,
+}
+
+impl PanelModels {
+    fn build(state: &OverlayState, inputs: ModelInputs, lang: Lang) -> Self {
+        let live = state.live().map(|live| &live.value.raw);
+        // The champion table loads apart from the item table: the portraits
+        // and the skill panel need it with or without items, and the patches
+        // the images are named after are the catalog's own.
+        let items = inputs.item_table.as_deref();
+        let champions = inputs.champions.as_deref();
+        Self {
+            next_buy: NextBuyModel::build(live, items, state.prefs()),
+            item_diff: ItemDiffView::build(live, items, champions, &inputs.versions, state.prefs()),
+            skills: SkillsModel::build(live, champions, state.prefs()),
+            wards: WardsModel::build(
+                state.wards(),
+                live,
+                lang,
+                items,
+                champions,
+                &inputs.versions,
+            ),
+            inputs,
+        }
+    }
+}
+
+/// What the timeline of a frame is built from besides the store's contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TimelineKey {
+    revision: u64,
+    timers_open: bool,
+    inhibitors_open: bool,
+    /// The window height's bits: the same height is the same axis.
+    view_height: u64,
 }
 
 /// What the node of each movable panel holds, as its renderer left it

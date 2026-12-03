@@ -66,8 +66,9 @@ explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/verify.yml` has four jobs: `windows` (fmt, Clippy and the tests of the root
-workspace plus the design check), `linux-core` (`scripts/gates.sh rust` with one test thread),
+`.github/workflows/verify.yml` has five jobs: `windows` (fmt, Clippy and the tests of the root
+workspace, the node contracts and the design check), `windows-app` (Clippy and the tests of
+the app crate's Windows build), `linux-core` (`scripts/gates.sh rust` with one test thread),
 `native-smoke` (`npm ci`, the build of overlay and app, both overlay renderers, the speech
 self-test, both `--smoke` runs and the CDP walk of the main window on the real WebView2) and
 `supply-chain` (`deny` + `audit`).
@@ -93,12 +94,13 @@ flowchart LR
     end
     subgraph Native["Real runtime — Rust tests + Windows CI"]
         APP2["lol-companion.exe (WebView2)"] --> BACK["companion-backend in-process"]
-        OV["companion-overlay.exe (egui)"] --> PIPE["Pipe"]
+        OV["lol-companion.exe overlay (egui)"] --> PIPE["Pipe"]
         LCU["LCU / Live Client API"] --> BACK
     end
     subgraph CI["verify.yml"]
         L["linux-core: gates.sh rust"]
         W["windows: build + smoke + CDP"]
+        WA["windows-app: clippy + app tests"]
         S["supply: deny + audit"]
     end
 ```
@@ -107,8 +109,8 @@ flowchart LR
 
 Before tagging `v<version>` or trusting a `main` build/release:
 
-1. `linux-core`, `windows`, `native-smoke` and `supply-chain` are green in CI for the
-   release commit.
+1. `linux-core`, `windows`, `windows-app`, `native-smoke` and `supply-chain` are green in CI
+   for the release commit.
 2. Locally: `scripts/gates.sh all` and `npm run verify` are green.
 3. A real runtime smoke on a provisioned Windows host (MSVC + Windows SDK or the
    documented LoLCompanion GCP VM): the window has no `DEV PREVIEW` badge, LCU,

@@ -60,7 +60,10 @@ impl WriteChain {
 
     /// Drains the queue forever: one write out at a time, in issue order.
     /// `confirm` settles the ticket — success, or the rollback signal —
-    /// before the next write leaves.
+    /// before the next write leaves. Over the pipe the session waits for a
+    /// storage write's answer as long as it lives, so an error here is the
+    /// host's refusal or the end of the session, never a write the host
+    /// commits after the caller stopped waiting.
     pub async fn run<C>(
         mut receiver: UnboundedReceiver<QueuedWrite>,
         host: Arc<dyn WriteHost>,

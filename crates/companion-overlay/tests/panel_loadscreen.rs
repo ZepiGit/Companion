@@ -456,6 +456,8 @@ impl Frames {
             ),
             at(0),
         );
+        // The host shows the window over the loading screen.
+        state.borrow_mut().set_loadscreen_shown(true);
         let shared = Rc::clone(&state);
         let mut window = window;
         let theme = Theme::overlay();
@@ -809,6 +811,30 @@ fn a_window_shown_mid_flight_joins_the_running_fly_in() {
     late.advance(0.5);
     assert_eq!(late.frame(), 10);
     assert_eq!(late.track_rects(), at_rest);
+}
+
+#[test]
+fn a_window_the_host_hides_is_not_painted_and_reports_no_size() {
+    // The host hides the window for the whole game. Its frames paint nothing
+    // and measure nothing, so a size it had does not render the page again.
+    let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(|| true));
+    frames.play("loading-live");
+    assert_eq!(frames.frame(), 10);
+    let shown_at = frames.state.borrow().loadscreen_view();
+    assert!(shown_at.is_some());
+
+    frames.state.borrow_mut().set_loadscreen_shown(false);
+    frames.harness.set_size(egui::vec2(1280.0, 720.0));
+    assert_eq!(frames.frame(), 0, "nothing is painted while hidden");
+    assert_eq!(frames.state.borrow().loadscreen_view(), shown_at);
+
+    // Shown again, the window paints and reports the size it has now.
+    frames.state.borrow_mut().set_loadscreen_shown(true);
+    assert_eq!(frames.frame(), 10);
+    assert_eq!(
+        frames.state.borrow().loadscreen_view(),
+        Some((1280.0, 720.0))
+    );
 }
 
 // The frame reports the window's size into the shared store.

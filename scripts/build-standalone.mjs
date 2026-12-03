@@ -59,7 +59,13 @@ const CLOSE = "</" + "script>";
 const escapeScript = (code) => code.split("</" + "script").join("<\\/" + "script");
 const tag = (code, attrs = "") => "<script" + (attrs ? " " + attrs : "") + ">\n" + escapeScript(code) + "\n" + CLOSE;
 
-// Every file below a directory, for the inventory and the assets.
+// The name a file has in the hash and in the sort order: repo-relative with
+// "/", so one checkout gives the same answer from Windows and from WSL.
+const portable = (path) => relative(repo, path).split(sep).join("/");
+
+// Every file below a directory, for the inventory and the assets. Sorted by the
+// portable spelling: "\" and "/" order differently against other characters,
+// so the native paths would sort differently per platform.
 function walkFiles(root) {
   const out = [];
   const walk = (dir) => {
@@ -70,7 +76,10 @@ function walkFiles(root) {
     }
   };
   walk(root);
-  return out.sort();
+  return out
+    .map((path) => [portable(path), path])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, path]) => path);
 }
 
 function assetInventory() {
@@ -97,8 +106,11 @@ function sourceInventory() {
 function sourceHash() {
   const hash = createHash("sha256");
   for (const path of sourceInventory()) {
-    hash.update(relative(repo, path));
-    hash.update(readBin(path));
+    // NUL ends the name (no path holds one) and the length bounds the bytes,
+    // so no name or content can run into the next file's.
+    const bytes = readBin(path);
+    hash.update(`${portable(path)}\0${bytes.length}\0`);
+    hash.update(bytes);
   }
   return hash.digest("hex").slice(0, 16);
 }

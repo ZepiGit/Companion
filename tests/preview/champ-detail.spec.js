@@ -9,7 +9,7 @@ async function expectStableScreenshot(page, name) {
     *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
     img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
     /* Begleiter (pet.js): Position, Tageszeit und Sternfeld sind nicht deterministisch. */
-    #pet-sky, #pet-layer { display: none !important; }
+    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
   ` });
   await page.waitForTimeout(300);
   await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });

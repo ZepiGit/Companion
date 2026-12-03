@@ -2381,6 +2381,12 @@
     "es": "Duración manual (segundos)",
     "ko": "수동 시간(초)"
   },
+  "minimap.elder": {
+    "en": "Elder",
+    "de": "Elder",
+    "es": "Dragón ancestral",
+    "ko": "장로 드래곤"
+  },
   "minimap.finish": {
     "en": "Done",
     "de": "Fertig",
@@ -4702,6 +4708,60 @@
     "de": "Wartet auf eine unterstützte Partie",
     "es": "Esperando una partida compatible",
     "ko": "지원되는 게임 대기 중"
+  },
+  "rune.shard.5001": {
+    "en": "Health Scaling",
+    "de": "HP-Skal.",
+    "es": "Progresión de vida",
+    "ko": "체력 증가"
+  },
+  "rune.shard.5002": {
+    "en": "Armor",
+    "de": "Rüstung",
+    "es": "Armadura",
+    "ko": "방어력"
+  },
+  "rune.shard.5003": {
+    "en": "Magic Resist",
+    "de": "MR",
+    "es": "Resistencia mágica",
+    "ko": "마법 저항력"
+  },
+  "rune.shard.5005": {
+    "en": "Attack Speed",
+    "de": "AS",
+    "es": "Velocidad de ataque",
+    "ko": "공격 속도"
+  },
+  "rune.shard.5007": {
+    "en": "Ability Haste",
+    "de": "Fähigkeits-Tempo",
+    "es": "Velocidad de habilidades",
+    "ko": "스킬 가속"
+  },
+  "rune.shard.5008": {
+    "en": "Adaptive Force",
+    "de": "Adaptive Kraft",
+    "es": "Fuerza adaptable",
+    "ko": "적응형 능력치"
+  },
+  "rune.shard.5010": {
+    "en": "Move Speed",
+    "de": "Tempo",
+    "es": "Velocidad de movimiento",
+    "ko": "이동 속도"
+  },
+  "rune.shard.5011": {
+    "en": "Health",
+    "de": "HP",
+    "es": "Vida",
+    "ko": "체력"
+  },
+  "rune.shard.5013": {
+    "en": "Tenacity and Slow Resist",
+    "de": "Zähigkeit",
+    "es": "Tenacidad y resistencia a las ralentizaciones",
+    "ko": "강인함 및 둔화 저항"
   },
   "scout.error": {
     "en": "unavailable",

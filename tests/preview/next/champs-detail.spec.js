@@ -133,7 +133,7 @@ async function expectStableScreenshot(page, name) {
     content: `
     *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
     img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
-    #pet-sky, #pet-layer { display: none !important; }
+    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
   `,
   });
   await page.waitForTimeout(300);

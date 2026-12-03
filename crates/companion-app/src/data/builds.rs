@@ -17,6 +17,7 @@
 
 use companion_core::builds_model::js_ordered;
 use companion_core::prefs::keys as PrefKeys;
+use companion_core::prefs::PrefStore;
 use dioxus::prelude::ReadableExt;
 use serde_json::{json, Map, Value};
 
@@ -57,11 +58,37 @@ fn container(name: &str, items: Option<&Value>, off: Option<&Value>) -> Value {
     })
 }
 
+/// The older forms `_migrateBuilds` lifts while `builds_v2` is missing.
+const BUILDS_V1: &str = "builds_v1";
+const LEGACY_BUILD: &str = "build";
+
+/// The stored text [`get_builds`] reads the document from. A reader that
+/// parsed the document keeps it while the store still holds this text, so a
+/// write of another key costs a string comparison instead of a parse.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildsSource([Option<String>; 3]);
+
+impl BuildsSource {
+    const KEYS: [&'static str; 3] = [PrefKeys::BUILDS_V2, BUILDS_V1, LEGACY_BUILD];
+
+    pub fn of(store: &PrefStore) -> Self {
+        Self(Self::KEYS.map(|key| store.get(key).map(str::to_owned)))
+    }
+
+    /// Whether `store` still holds the text this source was taken from.
+    pub fn holds(&self, store: &PrefStore) -> bool {
+        Self::KEYS
+            .iter()
+            .zip(&self.0)
+            .all(|(key, text)| store.get(key) == text.as_deref())
+    }
+}
+
 /// `_migrateBuilds`: the `builds_v1` form, or the oldest single-build form,
 /// lifted into the v2 document. Nothing is written back — the caller saves
 /// when the user changes something, like the JS.
 fn migrate_builds(store: &mut impl JsonRead) -> Value {
-    if let Some(v1) = store.read_json("builds_v1").filter(truthy) {
+    if let Some(v1) = store.read_json(BUILDS_V1).filter(truthy) {
         let mut per_champ = Map::new();
         if let Some(Value::Object(rows)) = v1.get("perChamp") {
             for (champion, items) in rows {
@@ -74,7 +101,7 @@ fn migrate_builds(store: &mut impl JsonRead) -> Value {
             "perChamp": js_ordered(per_champ),
         });
     }
-    let legacy = store.read_json("build").unwrap_or_else(|| json!([]));
+    let legacy = store.read_json(LEGACY_BUILD).unwrap_or_else(|| json!([]));
     json!({
         "default": container("Standard", Some(&legacy), None),
         "perChamp": {},
@@ -299,6 +326,38 @@ mod tests {
 
     fn store_with(entries: &[(&str, &str)]) -> PrefStore {
         PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
+    }
+
+    /// A write of another key keeps the parsed document: the reader holds
+    /// only the three texts the document is read from, so it compares them
+    /// instead of parsing again (a memo that wakes on every store write
+    /// would otherwise re-parse on each favorite or overlay write).
+    #[test]
+    fn a_source_holds_while_its_text_is_untouched_by_other_writes() {
+        let document = r#"{"default":{"builds":[],"active":0},"perChamp":{}}"#;
+        let mut store = store_with(&[(PrefKeys::BUILDS_V2, document), (PrefKeys::MODE_V1, "rift")]);
+        let source = BuildsSource::of(&store);
+        assert!(source.holds(&store));
+
+        store.set_item(PrefKeys::MODE_V1, "aram").expect("a write");
+        assert!(source.holds(&store), "another key changed, not the text");
+
+        store
+            .set_item(
+                PrefKeys::BUILDS_V2,
+                r#"{"default":{"builds":[],"active":0}}"#,
+            )
+            .expect("a write");
+        assert!(!source.holds(&store), "the document itself moved");
+
+        let migrated = BuildsSource::of(&store);
+        store
+            .set_item(BUILDS_V1, r#"{"default":"[3074]"}"#)
+            .expect("a write");
+        assert!(
+            !migrated.holds(&store),
+            "the older forms count too: get_builds migrates from them"
+        );
     }
 
     /// The writes as (key, Some(value) | None for a removal).

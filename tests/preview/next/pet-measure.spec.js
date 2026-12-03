@@ -49,6 +49,37 @@ test("?pet=off renders no pet, starts no pass and mounts no hook", async ({ page
   expect(await page.evaluate(() => window.__companionPetPasses ?? 0)).toBe(0);
 });
 
+test("a wheel over the pet's targets scrolls the page under them", async ({ page }) => {
+  // The targets sit on the fixed layer above the app: the wheel they receive
+  // must reach the scrollable content under the point, like a wheel over the
+  // page itself — otherwise the page under the cursor goes dead.
+  await page.setViewportSize({ width: 1568, height: 1029 });
+  await page.goto("/?preview=dashboard&pethour=12");
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
+  await page.locator('.tab[data-tab="profile"]').click();
+  await expect(page.locator(".match-row").first()).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
+  const scrollable = await page.evaluate(
+    () => document.getElementById("main").scrollHeight - document.getElementById("main").clientHeight,
+  );
+  expect(scrollable).toBeGreaterThan(100);
+  const wheelAt = async (point) => {
+    await page.evaluate(() => { document.getElementById("main").scrollTop = 0; });
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.wheel(0, 320);
+    await page.waitForTimeout(120);
+    return page.evaluate(() => document.getElementById("main").scrollTop);
+  };
+  const away = { x: 1200, y: 500 };
+  expect(await wheelAt(away)).toBeGreaterThan(0);
+  for (const locator of ["[data-pet-grass]:visible", "#pet-touch"]) {
+    const box = await page.locator(locator).first().boundingBox();
+    if (!box) continue;
+    const scrolled = await wheelAt({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    expect(scrolled, `${locator} lets the page under it scroll`).toBeGreaterThan(0);
+  }
+});
+
 test("one mount owns one interval and one listener set", async ({ page }) => {
   // Every page interval is counted from the outside too: a released machine
   // leaves none of its own behind, which its own counter could not show.

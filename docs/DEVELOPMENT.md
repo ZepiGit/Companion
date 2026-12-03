@@ -104,17 +104,19 @@ npx playwright test --project="app:next/champs-detail.spec.js"
 
 ### Port Configuration
 
-`npm run dev` serves on **5173**; the app suite starts its own server on **5174**. Both read:
+`npm run dev` serves on **5173**; the app suite starts its own server on **5174**.
 
-- `NEXT_PORT` — the port the server listens on
-- `VITE_PORT` — fallback if `NEXT_PORT` is unset
-- `NEXT_BASE_URL` — full base URL for the app suite (overrides host/port)
+- `NEXT_PORT` — the port the server listens on (dev server and app suite)
+- `VITE_PORT` — fallback for `npm run dev` if `NEXT_PORT` is unset; the app suite ignores it
+- `NEXT_BASE_URL` — full base URL for the app suite (overrides host/port); its port wins over `NEXT_PORT`
 
-Parallel workers choose their own port, so two checkouts never collide:
+`playwright.config.js` derives the one port of the app suite and starts the server on it, so
+Playwright waits on and navigates to the same port. Parallel workers choose their own port,
+so two checkouts never collide:
 
 ```bash
-NEXT_PORT=6255 VITE_PORT=6255 npm run dev
-NEXT_PORT=6255 NEXT_BASE_URL=http://127.0.0.1:6255 npm run test:next
+NEXT_PORT=6255 npm run dev
+NEXT_PORT=6255 npm run test:next
 ```
 
 
@@ -122,7 +124,7 @@ NEXT_PORT=6255 NEXT_BASE_URL=http://127.0.0.1:6255 npm run test:next
 
 - **Port already in use**: The server fails to start when another process holds the port. Stop that process or pick another port with `NEXT_PORT`/`VITE_PORT`.
 - **Self-signed certificate warnings**: The preview server runs on HTTP (`http://127.0.0.1`), so HTTPS is not required locally.
-- **Tests hitting the wrong server**: The app suite starts its own server and reads `NEXT_BASE_URL`; `versions.spec.js` asserts that the port of the page matches `VITE_PORT`.
+- **Tests hitting the wrong server**: The app suite starts its own server on the port of its base URL (`NEXT_BASE_URL`, else `NEXT_PORT`, else 5174); `versions.spec.js` asserts that the page is served from that port.
 - **Server already running locally**: Playwright always starts its own server (`reuseExistingServer: false`), both locally and in CI. Stop a dev server occupying the test port or pick another one with `NEXT_PORT`/`NEXT_BASE_URL`. `npm run dev` serves on 5173 and rebuilds the wasm in place, so a page reload picks up source edits; the test server on 5174 stages `dist-next/` and never watches.
 
 ## Performance-Messung Jungle Tracker
@@ -164,6 +166,7 @@ PowerShell-CPU-Zeitdelta von `lol-companion` und den `msedgewebview2`-Kindern ü
 3. `npm run standalone` + `npm run test:standalone` — the single file opened per `file://`
 
 The workflow covers the Rust stages only: `scripts/gates.sh rust` (in `linux-core`, over both
-workspaces), `scripts/gates.sh supply`, the Windows standalone build (`native-smoke`) and the
+workspaces), clippy and the tests of the app's Windows build (`windows-app`),
+`scripts/gates.sh supply`, the Windows standalone build (`native-smoke`) and the
 `npm test` node contracts (in the `windows` job). `scripts/gates.sh win` and
 `scripts/gates.sh next` are local gates; the preview suite needs Linux baselines and a browser.

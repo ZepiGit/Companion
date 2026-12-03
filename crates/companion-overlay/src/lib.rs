@@ -9,6 +9,11 @@ pub mod backend_pipe;
 /// The minimap frame the native renderer receives, and when it goes out.
 pub mod bridge_frame;
 pub mod catalog;
+/// The command-line surface of the overlay process: argument parsing, the
+/// eframe runners, the pipe shell and the selftest dispatch. The shipped
+/// Windows app exe serves the same surface as its `overlay` subcommand, so
+/// the CLI has to live in the library, not in a bin.
+pub mod cli;
 pub mod drag;
 pub mod gate;
 /// How the primary button's presses are read from a frame's input events.
@@ -28,6 +33,8 @@ pub mod move_mode;
 pub mod panels;
 pub mod preview;
 pub mod renderer;
+/// The Win32 selftests behind `--selftest`; driven by the CLI, reports JSON.
+mod selftest;
 /// The engine that speaks the jungle tracker's callouts.
 pub mod speech;
 pub mod store;

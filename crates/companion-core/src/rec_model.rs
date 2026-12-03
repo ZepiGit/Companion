@@ -57,7 +57,7 @@ pub use render::{
 };
 pub use runes::{
     build_rune_page, rune_tabs, runes_view, RuneBoard, RuneColumn, RuneOptionView, RunePageView,
-    RuneSlotView, RuneTab, RunesView, ShardOption, SHARD_LABELS, SHARD_ROWS,
+    RuneSlotView, RuneTab, RunesView, ShardOption, SHARD_ROWS,
 };
 pub use skills::{skills_view, PrioItem, SkillGridRow, SkillHead, SkillsView};
 pub use visibility::{

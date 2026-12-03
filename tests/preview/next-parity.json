@@ -51,7 +51,9 @@
       "champion-select fixtures render Ahri and Jinx recommendations",
       "main preview boots without Tauri and exposes navigation",
       "every control-panel scenario boots its requested stable state",
-      "preview runtime emits events, coalesces replays, and rejects unknown commands"
+      "preview runtime emits events, coalesces replays, and rejects unknown commands",
+      "rec-act-overlay opens the Overlay settings subtab with the mounted cards",
+      "live-act-overlay opens the Overlay settings subtab with the mounted cards"
     ],
     "next/champs-left.spec.js": "all",
     "next/champs-detail.spec.js": "all",
@@ -133,6 +135,62 @@
       {
         "title": "main, loadscreen, and overlay previews have no WCAG A or AA axe violations",
         "reason": "Ersatz: die axe-Scans je Seite in next/*.spec.js; loadscreen/overlay sind nativ (kein Browser-DOM)."
+      }
+    ],
+    "profile-repair.spec.js": [
+      {
+        "title": "profile values and focus stay inside cards at 1080x720 scale=0",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1080x720 scale=1",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1280x800 scale=0",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1280x800 scale=1",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1568x1029 scale=0",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1568x1029 scale=1",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1080x1920 scale=0",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile values and focus stay inside cards at 1080x1920 scale=1",
+        "reason": "Ersatz: next/history.spec.js (long values and focus stay inside the row and its detail, gleiche Viewports und Skalen); der Test baut Zeile und Detail über matchRow/mdSideTeams der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile history contains wheel and keyboard scrolling at 1080x720",
+        "reason": "Ersatz: next/history.spec.js (the history contains wheel and keyboard scrolling, gleiche Viewports); der Test füllt die Liste über matchRow der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      },
+      {
+        "title": "profile history contains wheel and keyboard scrolling at 1568x1029",
+        "reason": "Ersatz: next/history.spec.js (the history contains wheel and keyboard scrolling, gleiche Viewports); der Test füllt die Liste über matchRow der alten UI, die der Dioxus-Build nicht veröffentlicht."
+      }
+    ],
+    "overlay-control.spec.js": [
+      {
+        "title": "master synchronizes native surfaces, preserves choices and stays off after reload",
+        "reason": "Ersatz: öffnet die alten Web-Overlays /overlay.html und /loadscreen.html, die der Dioxus-Build nicht ausliefert; Hauptfenster-Teil in next/overlay.spec.js (Master aus, Wahl bleibt, nach Reload aus), die nativen Flächen in crates/companion-overlay/tests/integration.rs (docs/OVERLAY_TESTS.md)."
+      },
+      {
+        "title": "delayed initial snapshot cannot reveal overlays after a newer off event",
+        "reason": "Ersatz: öffnet das alte Web-Overlay /overlay.html; Hauptfenster-Teil in next/overlay.spec.js (verspäteter Snapshot), nativ in crates/companion-overlay/tests/store.rs und hydration.rs (docs/OVERLAY_TESTS.md)."
+      },
+      {
+        "title": "master off leaves the loading view in the Live tab usable",
+        "reason": "Duplikat: next/overlay.spec.js (die Live-Schalter des Ladebildschirms bleiben nach Master aus bedienbar; docs/OVERLAY_TESTS.md)."
       }
     ]
   }

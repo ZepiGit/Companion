@@ -5,7 +5,14 @@ import { selectNextRuns, titleRegExp } from "./scripts/next-parity.cjs";
 
 // Dioxus web build (Ticket 09): eigener Port, damit parallele Worker auf 5173
 // unberührt bleiben.
-const appBaseURL = process.env.NEXT_BASE_URL || "http://127.0.0.1:5174";
+// One port for both ends: the server below listens where Playwright waits and
+// the specs navigate. NEXT_BASE_URL wins, else NEXT_PORT, else 5174. The server
+// receives it as NEXT_PORT, which vite.next.config.mjs reads before VITE_PORT,
+// so a VITE_PORT exported for `npm run dev` cannot move the test server off the
+// URL Playwright polls.
+const appBaseURL = process.env.NEXT_BASE_URL || `http://127.0.0.1:${process.env.NEXT_PORT || 5174}`;
+// The preview server speaks plain http, whose default port URL drops.
+const appPort = new URL(appBaseURL).port || "80";
 
 // Die Projekt-Familie "app" führt genau die Specs aus, die in
 // tests/preview/next-parity.json gegen den Dioxus-Build registriert sind. Je
@@ -35,7 +42,10 @@ export default defineConfig({
   // (Worker-Crashs "browser has been closed"). Daher seriell + 1 Worker.
   fullyParallel: false,
   workers: 1,
-  forbidOnly: Boolean(process.env.CI),
+  // Always on: the app family and the standalone oracle never run in CI, so
+  // their gate is the local `npm run verify`, where a forgotten test.only would
+  // run one test and pass. Focus a test with `--grep` or `<file>:<line>`.
+  forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : "line",
   use: {
@@ -69,7 +79,8 @@ export default defineConfig({
     // Ticket 64: the single-file artifact of `npm run standalone`, opened over
     // file://. It is not part of the manifest — the artifact is gitignored, so
     // the gate of the app suite must not depend on it — and runs as its own
-    // project after the build step (`npm run test:standalone`).
+    // project after the build step: `npm run test:standalone` selects it
+    // through playwright.standalone.config.js, which starts no web server.
     {
       name: "standalone",
       testMatch: /standalone\.spec\.js$/,
@@ -81,6 +92,7 @@ export default defineConfig({
     : {
         command: "npm run next:serve",
         url: `${appBaseURL}/`,
+        env: { NEXT_PORT: appPort },
         reuseExistingServer: false,
         timeout: 60_000,
       },

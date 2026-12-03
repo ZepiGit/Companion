@@ -13,26 +13,14 @@ use super::js::{finite, games_text, truthy};
 use super::render::Img;
 use crate::assets_url::Assets;
 use crate::format::pct;
-use crate::i18n::Lang;
+use crate::i18n::{t, Lang};
 use crate::profile_history::field::Field;
+use crate::profile_history::shard_label;
 use crate::rune_trees::RuneTree;
 
 /// The three stat shard rows since patch 14.2. The same id may stand in two
 /// rows; each row compares its own position (`LolData.SHARD_ROWS`).
 pub const SHARD_ROWS: [[i64; 3]; 3] = [[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]];
-
-/// The shard labels of the old UI (`LolData.SHARDS`), German on purpose.
-pub const SHARD_LABELS: [(i64, &str); 9] = [
-    (5001, "HP-Skal."),
-    (5002, "R\u{fc}stung"),
-    (5003, "MR"),
-    (5005, "AS"),
-    (5007, "F\u{e4}higkeits-Tempo"),
-    (5008, "Adaptive Kraft"),
-    (5010, "Tempo"),
-    (5011, "HP"),
-    (5013, "Z\u{e4}higkeit"),
-];
 
 /// Tree id to the token that tints the ring of its chosen runes.
 const TREE_TINTS: [(i64, &str); 5] = [
@@ -122,6 +110,9 @@ pub struct RunesView {
     /// Counts the pages built so far: every tab click builds the page anew,
     /// even the one already shown.
     pub builds: u64,
+    /// The language the area was drawn in. A tab click builds the next page
+    /// in it too, so the shard names match the tabs until the next render.
+    pub lang: Lang,
 }
 
 fn ids(page: &Value, key: &str) -> Vec<i64> {
@@ -254,15 +245,10 @@ fn rune_board(assets: &Assets, tree: &RuneTree, selected: &[i64], primary: bool)
     }
 }
 
-fn shard_label(id: i64) -> String {
-    SHARD_LABELS
-        .iter()
-        .find(|(shard, _)| *shard == id)
-        .map_or_else(|| format!("Shard {id}"), |(_, label)| (*label).to_owned())
-}
-
-/// `runeShards(shardIds)`: the selection is bound to the row position.
-fn rune_shards(assets: &Assets, shards: &[Value]) -> RuneColumn {
+/// `runeShards(shardIds)`: the selection is bound to the row position; each
+/// shard is named in `lang`.
+fn rune_shards(assets: &Assets, shards: &[Value], lang: Lang) -> RuneColumn {
+    let translate = |key: &str| t(key, lang).into_owned();
     let rows = SHARD_ROWS
         .iter()
         .enumerate()
@@ -271,7 +257,7 @@ fn rune_shards(assets: &Assets, shards: &[Value]) -> RuneColumn {
             ids.iter()
                 .map(|id| {
                     let on = selected == Some(*id as f64);
-                    let label = shard_label(*id);
+                    let label = shard_label(*id, &translate);
                     let url = assets.rune_shard_icon_url(*id);
                     let (img, dot) = match url {
                         Some(url) => (
@@ -297,8 +283,8 @@ fn rune_shards(assets: &Assets, shards: &[Value]) -> RuneColumn {
 }
 
 /// `buildRunePage(page)`: the board columns of one page, built with the
-/// catalog of the moment it shows.
-pub fn build_rune_page(assets: &Assets, page: &Value) -> RunePageView {
+/// catalog of the moment it shows, the shards named in `lang`.
+pub fn build_rune_page(assets: &Assets, page: &Value, lang: Lang) -> RunePageView {
     let runes = ids(page, "runes");
     let secondary = ids(page, "secondary");
     let mut columns = Vec::new();
@@ -351,7 +337,7 @@ pub fn build_rune_page(assets: &Assets, page: &Value) -> RunePageView {
         .cloned()
         .unwrap_or_default();
     if !shards.is_empty() {
-        stack.push(rune_shards(assets, &shards));
+        stack.push(rune_shards(assets, &shards, lang));
     }
     if !stack.is_empty() {
         columns.push(RuneColumn::Stack { children: stack });
@@ -409,24 +395,88 @@ pub fn runes_view(assets: &Assets, rec: &Value, lang: Lang) -> RunesView {
             page: None,
             pages,
             builds: 0,
+            lang,
         };
     }
     RunesView {
         tabs: rune_tabs(assets, &pages, lang),
         shown: 0,
-        page: Some(build_rune_page(assets, &pages[0])),
+        page: Some(build_rune_page(assets, &pages[0], lang)),
         pages,
         builds: 1,
+        lang,
     }
 }
 
 impl RunesView {
-    /// A tab click: the page is built anew with the catalog of the click.
+    /// A tab click: the page is built anew with the catalog of the click, in
+    /// the language the area was drawn in.
     pub fn show(&mut self, assets: &Assets, index: usize) {
         if let Some(page) = self.pages.get(index) {
-            self.page = Some(build_rune_page(assets, page));
+            self.page = Some(build_rune_page(assets, page, self.lang));
             self.shown = index;
             self.builds += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The shard names of the page that shows, row by row: the image title,
+    /// or the text of a shard without an icon.
+    fn shard_names(view: &RunesView) -> Vec<Vec<String>> {
+        let page = view.page.as_ref().expect("a page shows");
+        let rows = page
+            .columns
+            .iter()
+            .find_map(|column| match column {
+                RuneColumn::Stack { children } => children.iter().find_map(|child| match child {
+                    RuneColumn::Shards { rows } => Some(rows),
+                    _ => None,
+                }),
+                _ => None,
+            })
+            .expect("the page has shard rows");
+        rows.iter()
+            .map(|row| {
+                row.iter()
+                    .map(|option| match (&option.img, &option.dot) {
+                        (Some(img), _) => img.title.clone().unwrap_or_default(),
+                        (None, dot) => dot.clone().unwrap_or_default(),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_shards_are_named_in_the_language_the_area_was_drawn_in() {
+        let assets = Assets::default();
+        let rec = json!({ "runePages": [
+            { "runes": [8005], "shards": [5008, 5010, 5011] },
+            { "runes": [8112], "shards": [5005, 5008, 5001] },
+        ]});
+        let mut view = runes_view(&assets, &rec, Lang::Es);
+        assert_eq!(
+            shard_names(&view)[0],
+            [
+                "Fuerza adaptable",
+                "Velocidad de ataque",
+                "Velocidad de habilidades"
+            ]
+        );
+        // A tab click builds the next page in the same language as its tabs.
+        view.show(&assets, 1);
+        assert_eq!(
+            shard_names(&view)[2],
+            [
+                "Vida",
+                "Tenacidad y resistencia a las ralentizaciones",
+                "Progresi\u{f3}n de vida"
+            ]
+        );
     }
 }

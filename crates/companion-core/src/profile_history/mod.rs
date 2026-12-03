@@ -73,29 +73,32 @@ pub struct Icon {
     pub title: String,
 }
 
-/// The stat shard names the old UI shows (`LolData.SHARDS`).
-pub fn shard_name(id: i64) -> Option<&'static str> {
-    match id {
-        5001 => Some("HP-Skal."),
-        5002 => Some("R\u{fc}stung"),
-        5003 => Some("MR"),
-        5005 => Some("AS"),
-        5007 => Some("F\u{e4}higkeits-Tempo"),
-        5008 => Some("Adaptive Kraft"),
-        5010 => Some("Tempo"),
-        5011 => Some("HP"),
-        5013 => Some("Z\u{e4}higkeit"),
-        _ => None,
-    }
+/// The translation key of a stat shard's name, `None` for a shard the
+/// catalog does not name (the ids of `LolData.SHARDS`, whose German names the
+/// old UI showed in every language).
+pub fn shard_key(id: i64) -> Option<&'static str> {
+    Some(match id {
+        5001 => "rune.shard.5001",
+        5002 => "rune.shard.5002",
+        5003 => "rune.shard.5003",
+        5005 => "rune.shard.5005",
+        5007 => "rune.shard.5007",
+        5008 => "rune.shard.5008",
+        5010 => "rune.shard.5010",
+        5011 => "rune.shard.5011",
+        5013 => "rune.shard.5013",
+        _ => return None,
+    })
 }
 
 /// The three rows of stat shard options (`LolData.SHARD_ROWS`): repeated ids
 /// across the rows are part of the Riot contract.
 pub const SHARD_ROWS: [[i64; 3]; 3] = [[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]];
 
-/// A shard's label: its name, or `Shard <id>` for an unknown one.
-pub fn shard_label(id: i64) -> String {
-    shard_name(id).map_or_else(|| format!("Shard {id}"), str::to_owned)
+/// A shard's label: its name translated with `t`, or `Shard <id>` for a shard
+/// without a name.
+pub fn shard_label(id: i64, t: &dyn Fn(&str) -> String) -> String {
+    shard_key(id).map_or_else(|| format!("Shard {id}"), t)
 }
 
 /// The name a rune carries in the loaded catalog (`LolData.runes?.[id]?.name`).

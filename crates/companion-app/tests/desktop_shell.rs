@@ -235,6 +235,69 @@ fn the_desktop_index_carries_the_shipped_csp() {
     );
 }
 
+/// The dioxus desktop runtime (0.7.10) appends two inline
+/// `<script type="module">` blocks to whatever index it serves, and streams
+/// edits into the page over a WebSocket on a dynamic localhost port
+/// (`ws://127.0.0.1:{port}/{webview_id}/{key}`). A policy that keeps
+/// `script-src 'self'` and a `connect-src` without that WebSocket blocks
+/// both, and the window stays blank on Windows. `document::eval` compiles
+/// `new AsyncFunction` inside the webview for every pushed effect. The
+/// regression: the shipped policy must admit exactly those three things and
+/// nothing remote.
+#[test]
+fn the_shipped_csp_admits_the_dioxus_desktop_loader() {
+    let html = companion_app::desktop::index::index_html();
+    let csp = html
+        .split_once("Content-Security-Policy\" content=\"")
+        .and_then(|(_, rest)| rest.split_once("\""))
+        .expect("the desktop index ships a Content-Security-Policy")
+        .0;
+
+    let script_src = csp
+        .split(';')
+        .find(|d| d.trim_start().starts_with("script-src"))
+        .expect("script-src directive present");
+    for keyword in ["'self'", "'unsafe-inline'", "'unsafe-eval'"] {
+        assert!(
+            script_src.contains(keyword),
+            "script-src must keep {keyword} for the injected loader modules and document::eval: {script_src}"
+        );
+    }
+
+    let connect_src = csp
+        .split(';')
+        .find(|d| d.trim_start().starts_with("connect-src"))
+        .expect("connect-src directive present");
+    assert!(
+        connect_src.contains("ws://127.0.0.1:*"),
+        "connect-src must admit the localhost edits WebSocket: {connect_src}"
+    );
+
+    // Still no remote capability: script-src names no host at all, and the
+    // connect hosts stay the two ddragon names the image allowlist carries.
+    let script_hosts: Vec<&str> = script_src
+        .split_whitespace()
+        .filter(|t| t.contains("http") || t.ends_with(":*") || t.starts_with("ws"))
+        .collect();
+    assert!(
+        script_hosts.is_empty(),
+        "script-src must stay host-free (no remote scripts): {script_src}"
+    );
+    let remote_connects: Vec<&str> = connect_src
+        .split_whitespace()
+        .skip(1)
+        .filter(|t| t.starts_with("https://"))
+        .collect();
+    assert_eq!(
+        remote_connects,
+        vec![
+            "https://ddragon.leagueoflegends.com",
+            "https://raw.communitydragon.org"
+        ],
+        "connect-src keeps exactly the two ddragon hosts, nothing wider: {connect_src}"
+    );
+}
+
 /// The window the shell opens must fit a 1080p desktop with the taskbar.
 /// The old shell pinned this in `main.rs`; the constants survived the cutover,
 /// the guard did not.

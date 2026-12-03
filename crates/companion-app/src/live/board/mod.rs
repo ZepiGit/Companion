@@ -264,7 +264,10 @@ impl LiveBoardHandle {
     }
 
     /// Runs one board call with the inputs of this moment and carries out
-    /// what it asked for.
+    /// what it asked for. A call writes the store only through the mutations
+    /// it hands back, and many hand back none (every champion-tier answer,
+    /// most augment selection and pick events): the readers of the whole store
+    /// hear about a call only when it moved a value, as in [`Self::live`].
     fn call(
         &self,
         state: &AppState,
@@ -272,14 +275,16 @@ impl LiveBoardHandle {
     ) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
-        let outcome = {
-            let session = state.live.session.peek();
-            let mut board = self.board;
-            let mut board = board.write();
-            let mut prefs = state.prefs();
-            let mut prefs = prefs.write();
-            apply(&mut board, &mut prefs, &session, &env)
-        };
+        let outcome = crate::state::change_store(
+            state.prefs(),
+            |prefs| {
+                let session = state.live.session.peek();
+                let mut board = self.board;
+                let mut board = board.write();
+                apply(&mut board, prefs, &session, &env)
+            },
+            |outcome| !outcome.mutations.is_empty(),
+        );
         self.carry_out(state, outcome);
     }
 

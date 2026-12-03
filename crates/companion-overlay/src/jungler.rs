@@ -22,9 +22,12 @@ use companion_core::overlay::jungler_page::{glow_opacity, strip_glow, Content, P
 
 use crate::panels::jungler::Pulse;
 
-/// How often a frame is due while the card pulses: the compositor of the page
-/// draws the animations at the display's refresh rate, 60 Hz.
-pub const PULSE_FRAME: Duration = Duration::from_micros(16_667);
+/// How often a frame is due while the card pulses: 30 Hz at most, like the
+/// heat layer's fade. A danger card glows for as long as the jungler stays
+/// missing, most of a game, and each frame repaints the whole overlay over the
+/// running game. The glow is read from the clock at every frame, so each frame
+/// shows the curve where it stands at that moment, whatever the frame rate.
+pub const PULSE_FRAME: Duration = Duration::from_micros(33_334);
 
 /// When the animations of the card began.
 #[derive(Clone, Debug, Default)]

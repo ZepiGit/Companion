@@ -210,6 +210,10 @@ pub struct MetaChain {
     /// so nothing is pruned.
     loads: BTreeMap<u64, Load>,
     /// The attempts that waited for the manifest and did not begin a load.
+    /// The surface that asked holds the number and reads the outcome whenever
+    /// it looks again, so they are kept like the loads; one arises only for a
+    /// request made while a manifest call is on its way. A request refused at
+    /// once is not among them (see [`Self::refuse_request`]).
     attempts: BTreeMap<u64, Attempt>,
     /// The predecessor the manifest known now names, for the loads that
     /// begin from now on.
@@ -274,6 +278,23 @@ impl MetaChain {
         };
         self.attempts.insert(attempt, state);
         None
+    }
+
+    /// A `loadMeta()` for `locale` that `loadVersion()` rejects at once with
+    /// `error` (no manifest known and the last call failed, `_versionError`):
+    /// its language is the requested one. The caller hands the error straight
+    /// to the surface, so no number is handed out and nothing is kept, however
+    /// long the manifest stays down. The one exception is the first request of
+    /// the chain: surfaces that asked before any request bind to the number
+    /// the first one takes (see [`Self::is_pristine`]), so it takes that
+    /// number and settles it with the error.
+    pub fn refuse_request(&mut self, locale: &str, error: String) {
+        if self.is_pristine() {
+            let attempt = self.start_attempt(locale);
+            self.fail_attempt(attempt, error);
+        } else {
+            self.requested = Some(locale.to_owned());
+        }
     }
 
     /// `loadVersion()` threw for the waiting `attempt`: `loadMeta` rejects

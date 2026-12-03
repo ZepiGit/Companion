@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import nodePath, { join, relative, resolve } from "node:path";
 
 const repo = resolve(import.meta.dirname, "../..");
 const read = (path) => readFileSync(resolve(repo, path), "utf8");
@@ -44,18 +44,45 @@ test("no desktop source file mentions the preview or the mocks", () => {
   assert.deepEqual(offenders, []);
 });
 
+// Whether the path an `include_str!`/`include_bytes!` in `file` names lies in
+// the repo's tools/ tree. The first segment of the repo-relative path decides:
+// resolve() answers with the platform separator, so a string prefix with "/"
+// never matched on Windows. `flavor` is a node:path implementation.
+function includesTools(flavor, root, file, literal) {
+  const included = flavor.resolve(flavor.dirname(file), literal);
+  return flavor.relative(root, included).split(flavor.sep)[0] === "tools";
+}
+
+test("an include into tools/ is found with either path separator", () => {
+  assert.equal(
+    includesTools(nodePath.win32, "C:\\repo", "C:\\repo\\crates\\companion-core\\src\\lib.rs", "../../../tools/augment-probe/fixtures.json"),
+    true,
+  );
+  assert.equal(
+    includesTools(nodePath.posix, "/repo", "/repo/crates/companion-core/src/lib.rs", "../../../tools/augment-probe/fixtures.json"),
+    true,
+  );
+  // A sibling whose name merely starts with "tools" is not the tools tree.
+  assert.equal(
+    includesTools(nodePath.win32, "C:\\repo", "C:\\repo\\crates\\companion-core\\src\\lib.rs", "../../../tools-extra/x.json"),
+    false,
+  );
+  assert.equal(
+    includesTools(nodePath.win32, "C:\\repo", "C:\\repo\\crates\\companion-core\\src\\lib.rs", "../tests/fixtures/tools/x.json"),
+    false,
+  );
+});
+
 test("no compiled file embeds a preview or mock file", () => {
   // `include_str!`/`include_bytes!` bake a file into the binary. Fixtures and
   // assets of the other crates are legitimate; the preview tooling under
   // tools/ is not — that is where a mock would sneak into the product.
-  const tools = resolve(repo, "tools") + "/";
   const offenders = [];
-  for (const path of walk(resolve(repo, "crates")).filter((file) => file.endsWith(".rs"))) {
-    const source = readFileSync(path, "utf8");
+  for (const file of walk(resolve(repo, "crates")).filter((name) => name.endsWith(".rs"))) {
+    const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"\s*\)/g)) {
-      const included = resolve(dirname(path), match[1]);
-      if (included.startsWith(tools) || /(?:^|\/)tools\/(?:preview|standalone)\//.test(match[1])) {
-        offenders.push(`${relative(repo, path)}: ${match[1]}`);
+      if (includesTools(nodePath, repo, file, match[1]) || /(?:^|\/)tools\/(?:preview|standalone)\//.test(match[1])) {
+        offenders.push(`${relative(repo, file)}: ${match[1]}`);
       }
     }
   }

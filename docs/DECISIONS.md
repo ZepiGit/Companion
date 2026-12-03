@@ -161,6 +161,13 @@ LoL-Pfad.
 (`default-src 'self'`, Data Dragon/CDragon in `img-src`). Mit dem Cutover (`1474460`) ging die
 Datei; der Gesamtdiff-Review hat die Policy als `<meta>` im Desktop-Index
 (`crates/companion-app/src/desktop/index.rs`) wiederhergestellt und mit zwei Tests gepinnt.
+Nachtrag 2026-12-03: Die wiederhergestellte Policy (`script-src 'self'`, `connect-src` ohne
+`ws:`) blockierte den Lader, den Dioxus 0.7.10 selbst in die Seite schreibt: zwei Inline-Module mit
+instanzeigenem Edits-Pfad (kein Nonce/Hash möglich), die Edits-WebSocket auf `ws://127.0.0.1:*`
+und `document::eval` über `new AsyncFunction`. Das Hauptfenster blieb leer. `script-src` trägt
+deshalb `'unsafe-inline' 'unsafe-eval'`, `connect-src` zusätzlich `ws://127.0.0.1:*`; Remote-Skripte
+bleiben ausgeschlossen, alle anderen Direktiven unverändert. Test:
+`the_shipped_csp_admits_the_dioxus_desktop_loader`.
 
 ## C. Qualität, Tests, Prozess
 

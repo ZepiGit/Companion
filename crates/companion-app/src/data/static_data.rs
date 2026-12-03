@@ -35,14 +35,18 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use companion_core::assets_url::{parse_item_db, Assets, ItemEntry, StaticMeta};
+use companion_core::builds_model::item_db_from_catalog_at;
 use companion_core::catalog_loads::{CatalogLoads, ItemStep, ManifestFailure, MetaStep};
 use companion_core::champs_model::MetaStart;
 use companion_core::item_status::{
     evidence_complete_of_rows, merge_item_rows, CatalogStatus, FailureReport, Installed, ItemAsk,
     ItemReport, ManifestNews,
 };
+use companion_core::items::ItemDb;
 use companion_core::meta_chain::{Applied, MetaAsk, MetaKey, MetaOpen, MetaResult};
 use companion_core::prefs::keys as PrefKeys;
 use companion_ipc::backend::Backend;
@@ -50,6 +54,7 @@ use companion_ipc::payloads::catalog::{
     load_args, manifest_answer_of, ItemDbPayload, MetaStatus, StaticLoadFailure,
 };
 use companion_ipc::CommandName;
+use dioxus::core::{current_scope_id, ReactiveContext};
 use dioxus::prelude::*;
 use serde_json::Value;
 
@@ -529,14 +534,14 @@ impl StaticDataState {
     /// The newest patch known (`LolData.version`): the manifest's, else, from
     /// a host that names none, the patch of the meta in use.
     pub fn latest_patch(&self) -> Option<String> {
-        self.loads
-            .manifest()
-            .version()
-            .map(str::to_owned)
-            .or_else(|| match &self.meta {
-                CatalogState::Ready(meta) => Some(meta.version.clone()),
-                _ => None,
-            })
+        self.newest_patch().map(str::to_owned)
+    }
+
+    fn newest_patch(&self) -> Option<&str> {
+        self.loads.manifest().version().or(match &self.meta {
+            CatalogState::Ready(meta) => Some(meta.version.as_str()),
+            _ => None,
+        })
     }
 
     /// The URL-builder state the catalogs in use derive: the newest patch
@@ -556,6 +561,56 @@ impl StaticDataState {
         assets.version = self.latest_patch();
         assets.item_version = self.item_version().map(str::to_owned);
         assets
+    }
+
+    /// Whether [`Self::assets`] would build exactly `assets` from this state,
+    /// decided without copying a catalog: a write that left the catalogs as
+    /// they were (a load begun, the manifest step, a request joined) keeps the
+    /// copy the surfaces share.
+    pub fn matches_assets(&self, assets: &Assets) -> bool {
+        let items = match &self.items {
+            CatalogState::Ready(items) => Some(items),
+            _ => None,
+        };
+        let meta_matches = match &self.meta {
+            CatalogState::Ready(meta) => {
+                assets.meta_version.as_deref() == Some(meta.version.as_str())
+                    && assets.champs.as_ref() == Some(&meta.champions)
+                    && assets.runes.as_ref() == Some(&meta.runes)
+                    && assets.spells.as_ref() == Some(&meta.spells)
+                    && assets.rune_trees == meta.rune_trees
+            }
+            _ => {
+                assets.meta_version.is_none()
+                    && assets.champs.is_none()
+                    && assets.runes.is_none()
+                    && assets.spells.is_none()
+                    && assets.rune_trees.is_none()
+            }
+        };
+        assets.version.as_deref() == self.newest_patch()
+            && assets.item_version.as_deref() == self.item_version()
+            && meta_matches
+            && assets.items.as_ref() == items
+    }
+
+    /// The item table with the shop rules (`LolData.items`) once both
+    /// catalogs are in: the full rows with the champion slugs, the newest
+    /// patch (`LolData.version`, the manifest's, which the meta of a
+    /// predecessor patch does not name) and the patch of the table in use
+    /// (`LolData.itemVersion`), so a historic row the newest table lacks is
+    /// never sold.
+    pub fn item_db(&self) -> Option<ItemDb> {
+        let CatalogState::Ready(meta) = &self.meta else {
+            return None;
+        };
+        let slugs = meta
+            .champions
+            .iter()
+            .map(|(id, champ)| (*id, champ.slug.clone()))
+            .collect();
+        let latest = self.newest_patch().unwrap_or(meta.version.as_str());
+        item_db_from_catalog_at(self.item_rows.as_ref()?, latest, self.item_version(), slugs).ok()
     }
 }
 
@@ -922,6 +977,57 @@ pub struct StaticData {
     handled: Signal<Option<(u64, String)>>,
     /// The surfaces awaiting an item load or the manifest call.
     gates: Rc<Gates>,
+    /// The catalogs in use as every surface shares them ([`Self::assets`],
+    /// [`Self::item_db`]).
+    shared: Rc<SharedCatalogs>,
+}
+
+/// The catalogs in use, each behind one `Rc`: a mount, a render or a step of
+/// a chain takes a clone of the shared table instead of copying every catalog
+/// or building the item rules from the raw rows again. Every write of the
+/// state raises `stale` (the watch below is subscribed to the state signal,
+/// whoever writes it); the next read compares the state with what is held and
+/// builds anew only what the write changed. A write that left the catalogs as
+/// they were — a request joined, the manifest step, a load begun — keeps the
+/// `Rc`s, so a completed load builds each table once.
+struct SharedCatalogs {
+    stale: Arc<AtomicBool>,
+    held: RefCell<HeldCatalogs>,
+}
+
+#[derive(Default)]
+struct HeldCatalogs {
+    assets: Rc<Assets>,
+    /// The item table, built on its first read after a change: `None` until
+    /// then, `Some(None)` while the catalogs cannot build one.
+    item_db: Option<Option<Rc<ItemDb>>>,
+    /// The completed item loads and whether rows were there at the last
+    /// check. The rows behind the item table change only with a completed
+    /// load, or together with the narrow table the assets comparison sees.
+    rows: (u64, bool),
+}
+
+impl SharedCatalogs {
+    /// Starts watching `state`: every write of it marks what is held stale.
+    fn watching(state: Signal<StaticDataState>) -> Self {
+        let stale = Arc::new(AtomicBool::new(true));
+        let raise = {
+            let stale = stale.clone();
+            move || stale.store(true, Ordering::Relaxed)
+        };
+        // The context lives as long as the scope that builds the app state; it
+        // stays subscribed because nothing ever resets it.
+        let watch = ReactiveContext::new_with_callback(
+            raise,
+            current_scope_id(),
+            std::panic::Location::caller(),
+        );
+        watch.subscribe(state.subscribers());
+        Self {
+            stale,
+            held: RefCell::default(),
+        }
+    }
 }
 
 impl StaticData {
@@ -936,13 +1042,70 @@ impl StaticData {
 
 impl StaticData {
     pub fn new(backend: Rc<AppBackend>) -> Self {
+        let state = Signal::new(StaticDataState::default());
         Self {
-            state: Signal::new(StaticDataState::default()),
+            shared: Rc::new(SharedCatalogs::watching(state)),
+            state,
             backend,
             loading_locale: Signal::new(None),
             handled: Signal::new(None),
             gates: Rc::new(Gates::default()),
         }
+    }
+
+    /// The URL builders over the catalogs in use ([`StaticDataState::assets`]),
+    /// shared: the same `Rc` until a write changes the catalogs. Reading does
+    /// not subscribe the caller; a render or a memo that follows the catalogs
+    /// takes [`Self::read_assets`].
+    pub fn assets(&self) -> Rc<Assets> {
+        self.refresh_shared();
+        Rc::clone(&self.shared.held.borrow().assets)
+    }
+
+    /// [`Self::assets`] for a render, a memo or an effect that follows the
+    /// catalogs: it is subscribed to the state, so it runs again after every
+    /// write, and gets the same `Rc` back until the catalogs changed.
+    pub fn read_assets(&self) -> Rc<Assets> {
+        drop(self.state.read());
+        self.assets()
+    }
+
+    /// The item table with the shop rules over the catalogs in use
+    /// ([`StaticDataState::item_db`]), shared like [`Self::assets`] and built
+    /// on its first read after a change. `None` until both catalogs are in.
+    pub fn item_db(&self) -> Option<Rc<ItemDb>> {
+        self.refresh_shared();
+        let mut held = self.shared.held.borrow_mut();
+        held.item_db
+            .get_or_insert_with(|| self.state.peek().item_db().map(Rc::new))
+            .clone()
+    }
+
+    /// [`Self::item_db`] for a render, a memo or an effect that follows the
+    /// catalogs (see [`Self::read_assets`]).
+    pub fn read_item_db(&self) -> Option<Rc<ItemDb>> {
+        drop(self.state.read());
+        self.item_db()
+    }
+
+    /// Brings the shared catalogs up to the state once a write marked them
+    /// stale: the assets are built anew only when they differ from the held
+    /// ones, the item table is dropped (and built on its next read) when the
+    /// catalogs or the rows behind it moved.
+    fn refresh_shared(&self) {
+        if !self.shared.stale.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        let state = self.state.peek();
+        let mut held = self.shared.held.borrow_mut();
+        let rows = (state.items_loaded, state.item_rows.is_some());
+        if !state.matches_assets(&held.assets) {
+            held.assets = Rc::new(state.assets());
+            held.item_db = None;
+        } else if held.rows != rows {
+            held.item_db = None;
+        }
+        held.rows = rows;
     }
 
     /// The reload trigger: the boot load (event `0`) and every `locale`
@@ -1313,6 +1476,66 @@ mod tests {
             "runes": { "8112": { "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png", "name": "Electrocute", "tree": 8100 } },
             "spells": { "14": { "img": "SummonerIgnite.png", "name": "Ignite" } },
         })
+    }
+
+    /// Signals need a runtime: the check runs inside a rebuilt virtual DOM
+    /// and its panic is carried out.
+    fn in_runtime(check: impl Fn() + Clone + 'static) {
+        let outcome = Rc::new(RefCell::new(None));
+        let slot = outcome.clone();
+        let mut dom = VirtualDom::new_with_props(
+            move |_| {
+                *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    &check,
+                )));
+                rsx! {}
+            },
+            (),
+        );
+        dom.rebuild_in_place();
+        let outcome = outcome.borrow_mut().take();
+        match outcome {
+            Some(Ok(())) => {}
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => panic!("the check never ran"),
+        }
+    }
+
+    /// Every surface shares one catalog and one item table per load: a write
+    /// that leaves the catalogs as they were keeps both `Rc`s, any writer's
+    /// change of them (a test writing a field included) builds them anew.
+    #[test]
+    fn the_surfaces_share_one_catalog_until_a_write_changes_it() {
+        in_runtime(|| {
+            let data = StaticData::new(Rc::new(AppBackend::new()));
+            let backend = FakeBackend::new(Ok(backend_items()), Ok(backend_meta()));
+            wait_immediate(reload(&data.state, &backend, &clock(), "en_US"));
+            let assets = data.assets();
+            let db = data.item_db().expect("both catalogs are in");
+            assert_eq!(*assets, data.state.peek().assets());
+            assert!(data.state.peek().matches_assets(&assets));
+
+            let mut cell = data.state;
+            let unchanged = cell.peek().clone();
+            cell.set(unchanged);
+            assert!(Rc::ptr_eq(&assets, &data.assets()), "nothing moved");
+            let same_db = data.item_db().expect("the table");
+            assert!(Rc::ptr_eq(&db, &same_db), "no rebuild of the rules");
+
+            let CatalogState::Ready(mut meta) = cell.peek().meta.clone() else {
+                panic!("a meta");
+            };
+            meta.champions
+                .get_mut(&131)
+                .expect("Diana")
+                .name
+                .push_str(" (de)");
+            cell.write().meta = CatalogState::Ready(meta);
+            let renamed = data.assets();
+            assert!(!Rc::ptr_eq(&assets, &renamed), "a new catalog");
+            assert_eq!(*renamed, cell.peek().assets());
+            assert!(!Rc::ptr_eq(&db, &data.item_db().expect("the table")));
+        });
     }
 
     #[test]
@@ -2823,7 +3046,7 @@ mod tests {
         assert_eq!(state.assets().item_version.as_deref(), Some(NEW));
         // The rules of the table never sell the historic row
         // (ui/shared.js:700-701), and only the current rows are found by name.
-        let db = crate::builds::item_db_of(&state).expect("the tab's table");
+        let db = state.item_db().expect("the tab's table");
         let rift = companion_core::items::ItemContext::from_json(
             &serde_json::json!({ "mode": "RIFT", "mapId": 11 }),
         );

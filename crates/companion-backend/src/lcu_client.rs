@@ -443,17 +443,11 @@ pub(crate) async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyho
         .await?
         .json()
         .await?;
-    let reconnecting_to_draft =
-        phase == "ChampSelect" && state.gameflow_phase.lock_recover().as_str() == "ChampSelect";
     emit_runtime_event(app, EventName::Gameflow, json!({ "phase": phase }));
-    handle_phase(app, lcu, phase.as_str().unwrap_or(""));
-    if reconnecting_to_draft {
-        // Disconnect clears the queue mode but not the phase, so the normal phase
-        // change does not fire here. Query the new connection before the draft
-        // replay, instead of showing Arena as SR for good.
-        let generation = state.queue_generation.load(Ordering::SeqCst);
-        fetch_queue_mode(app.clone(), lcu.clone(), generation).await;
-    }
+    // A session this phase opens is not fetched here: no transport is current
+    // before the handshake, so its reply would be dropped. The context of every
+    // occupied phase is fetched once this connection is current, below.
+    let _ = handle_phase(app, lcu, phase.as_str().unwrap_or(""));
 
     // Game language (for example en_GB, de_DE). The frontend uses it to load
     // the matching localized item database. Read-only, Vanguard-safe.
@@ -496,6 +490,7 @@ pub(crate) async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyho
     // player's identity to the frontend right away, including on reconnect.
     *state.current_lcu.lock_recover() = Some(lcu.clone());
     app.runtime().spawn(emit_summoner(app.clone(), lcu.clone()));
+    // From here on a queue reply of this transport commits.
     if matches!(
         phase.as_str(),
         Some("GameStart" | "InProgress" | "Reconnect")
@@ -520,6 +515,12 @@ pub(crate) async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyho
     // Reconnect during a live draft: WS does not deliver picks that already exist.
     let in_draft = state.gameflow_phase.lock_recover().as_str() == "ChampSelect";
     if in_draft {
+        // The queue context first, so the replayed draft carries its mode. Nothing
+        // else asks for it during the draft: a draft open before this connection
+        // has none yet, and one whose first request failed would stay without a
+        // mode, queue and map until it ends.
+        let generation = state.queue_generation.load(Ordering::SeqCst);
+        fetch_queue_mode(app.clone(), lcu.clone(), generation).await;
         if let Some(session) = lcu_get(lcu, "/lol-champ-select/v1/session").await {
             let initial = json!([8,"OnJsonApiEvent_lol-champ-select_v1_session",{"data":session,"eventType":"Update"}]);
             handle_lcu_event(app, lcu, &initial.to_string(), &mut select_state, champs);
@@ -563,7 +564,11 @@ fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
     });
 }
 
-pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) {
+/// Applies a gameflow phase. Returns the generation of the queue session a new
+/// draft opened. Fetching its context is the caller's job, because only the
+/// caller knows whether `lcu` is the current transport yet: `fetch_queue_mode`
+/// drops the reply of any other.
+pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
     let state = app.backend().state;
     let previous = std::mem::replace(&mut *state.gameflow_phase.lock_recover(), phase.to_string());
     if phase != "ChampSelect" && previous == "ChampSelect" {
@@ -577,11 +582,9 @@ pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) {
                 observe_queue_phase(state, "ChampSelect");
                 crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
                 app.reset_fullscreen_hint();
-                app.runtime()
-                    .spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
-            } else {
-                observe_queue_phase(state, phase);
+                return Some(generation);
             }
+            observe_queue_phase(state, phase);
         }
         "GameStart" | "InProgress" | "Reconnect" => {
             observe_queue_phase(state, phase);
@@ -613,6 +616,7 @@ pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) {
             }
         }
     }
+    None
 }
 
 fn clear_champ_select(app: &Handle) {
@@ -758,7 +762,11 @@ pub(crate) fn handle_lcu_event(
                 *state = ChampSelectState::default();
             }
             emit_runtime_event(app, EventName::Gameflow, json!({"phase":phase}));
-            handle_phase(app, lcu, phase);
+            // Events arrive over the current transport, so the reply commits.
+            if let Some(generation) = handle_phase(app, lcu, phase) {
+                app.runtime()
+                    .spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
+            }
         }
         "OnJsonApiEvent_lol-champ-select_v1_session" => {
             let data = &payload["data"];

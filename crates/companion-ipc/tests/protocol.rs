@@ -1112,3 +1112,274 @@ async fn an_unanswered_ordered_request_expires_and_a_late_response_is_ignored() 
     drop(write);
     drop(peer);
 }
+
+/// The host's `Hello`, as a peer that stands in for it writes it.
+fn host_hello() -> String {
+    encode(&Message::Hello {
+        protocol: PROTOCOL,
+        role: Role::Host,
+        pid: 1,
+        hwnds: Vec::new(),
+    })
+}
+
+/// A request the host does not take within the write budget may leave half a
+/// line on the wire, so the whole session ends: both streams report why and
+/// end, instead of delivering events for a session that refuses every
+/// command, and later calls fail at once with the same reason.
+#[tokio::test(start_paused = true)]
+async fn a_request_write_that_cannot_drain_ends_the_whole_session() {
+    // The pipe holds less than the request, and the peer reads nothing after
+    // the handshake.
+    let (client_io, mut peer_io) = tokio::io::duplex(1024);
+    let client = tokio::spawn(async move { ClientSession::new(client_io).await });
+    let _ = read_line(&mut peer_io).await;
+    write_line(&mut peer_io, &host_hello()).await;
+    let client = client
+        .await
+        .expect("the client task joins")
+        .expect("the handshake succeeds");
+    let mut events = client.events().expect("the event stream");
+    let mut windows = client.windows().expect("the window stream");
+    write_line(&mut peer_io, &key_event(true)).await;
+    let before = events.next().await.expect("an event").expect("no error");
+    assert!(key_down(&before), "events flow before the stall");
+
+    let error = client
+        .invoke("storage_set", json!({ "value": "x".repeat(16 * 1024) }))
+        .await
+        .expect_err("the request cannot drain");
+    assert!(matches!(error, SessionError::Timeout), "got {error:?}");
+
+    let ended = tokio::time::timeout(Duration::from_secs(1), events.next())
+        .await
+        .expect("the event stream ends instead of waiting for more");
+    assert!(
+        matches!(ended, Some(Err(SessionError::Timeout))),
+        "the stream reports why the session ended, got {ended:?}"
+    );
+    assert!(events.next().await.is_none(), "and then ends");
+    let ended = tokio::time::timeout(Duration::from_secs(1), windows.next())
+        .await
+        .expect("the window stream ends with it");
+    assert!(
+        matches!(ended, Some(Err(SessionError::Timeout))),
+        "got {ended:?}"
+    );
+    let later = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect_err("the session is over");
+    assert!(matches!(later, SessionError::Timeout), "got {later:?}");
+    drop(peer_io);
+}
+
+/// The storage writes and the commands that fetch from the network wait for
+/// the host's answer past the default budget, because the host bounds them
+/// itself: a write given up on is rolled back while the host still commits
+/// it, and an icon given up on stays a text fallback while the host caches
+/// it. Every other command keeps the default budget.
+#[tokio::test(start_paused = true)]
+async fn host_bounded_commands_wait_for_the_answer_past_the_default_budget() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |cmd: String, _args: Value| async move {
+                    // As slow as a locked database or a throttled CDN can be.
+                    tokio::time::sleep(INVOKE_TIMEOUT * 12).await;
+                    Ok(json!({ "answered": cmd }))
+                },
+                FixedEvents(VecDeque::new()),
+            )
+            .await
+    });
+    let client = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    for cmd in [
+        "storage_set",
+        "storage_remove",
+        "get_image",
+        "get_item_db",
+        "get_static_meta",
+        "get_data_dragon_version",
+        "get_jungle_route",
+    ] {
+        let answer = client
+            .invoke(cmd, json!({}))
+            .await
+            .unwrap_or_else(|error| panic!("{cmd} gave up on the host: {error:?}"));
+        assert_eq!(answer, json!({ "answered": cmd }));
+    }
+    let error = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect_err("a command the host answers at once keeps the default budget");
+    assert!(matches!(error, SessionError::Timeout), "got {error:?}");
+}
+
+/// A handler that panics still answers its request, so a call that waits for
+/// the host without a deadline is not left open, and the session goes on.
+#[tokio::test(start_paused = true)]
+async fn a_handler_that_panics_still_answers_its_request() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |cmd: String, _args: Value| async move {
+                    if cmd == "storage_set" {
+                        // `resume_unwind` skips the panic hook, which keeps
+                        // the test output clean.
+                        std::panic::resume_unwind(Box::new("the storage handler broke"));
+                    }
+                    Ok::<Value, String>(json!({ "answered": cmd }))
+                },
+                FixedEvents(VecDeque::new()),
+            )
+            .await
+    });
+    let client = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    let answered =
+        tokio::time::timeout(INVOKE_TIMEOUT * 12, client.invoke("storage_set", json!({})))
+            .await
+            .expect("the request is answered instead of left open");
+    assert!(
+        matches!(&answered, Err(SessionError::Command(message)) if message.contains("the storage handler broke")),
+        "got {answered:?}"
+    );
+    let next = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("the session is still up");
+    assert_eq!(next, json!({ "answered": "get_overlay_control" }));
+}
+
+/// A transport that hands the reader at most `piece` bytes per read, so a
+/// line arrives in many reads however the peer wrote it.
+struct Trickle<S> {
+    inner: S,
+    piece: usize,
+}
+
+impl<S: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for Trickle<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let mut piece = vec![0_u8; this.piece.min(buf.remaining())];
+        let mut piece_buf = tokio::io::ReadBuf::new(&mut piece);
+        let polled = Pin::new(&mut this.inner).poll_read(cx, &mut piece_buf);
+        if let Poll::Ready(Ok(())) = polled {
+            buf.put_slice(piece_buf.filled());
+        }
+        polled
+    }
+}
+
+impl<S: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for Trickle<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.get_mut().inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
+}
+
+/// A long line that arrives a few bytes per read decodes whole, and the line
+/// the same reads carry behind it follows intact: the reader searches each
+/// byte once and keeps what came after a newline for the next line, from the
+/// handshake on.
+#[tokio::test]
+async fn a_line_read_a_few_bytes_at_a_time_arrives_whole_and_in_order() {
+    let (client_io, mut peer_io) = tokio::io::duplex(64 * 1024);
+    let client = tokio::spawn(async move {
+        ClientSession::new(Trickle {
+            inner: client_io,
+            piece: 7,
+        })
+        .await
+    });
+    let _ = read_line(&mut peer_io).await;
+    let long = "x".repeat(96 * 1024);
+    let long_event = encode(&Message::Event {
+        name: EventName::Status,
+        payload: raw(&format!("\"{long}\"")),
+    });
+    // One write: the handshake, the long line and a short one share reads.
+    write_line(
+        &mut peer_io,
+        &format!("{}{long_event}{}", host_hello(), key_event(true)),
+    )
+    .await;
+    let client = client
+        .await
+        .expect("the client task joins")
+        .expect("the handshake succeeds");
+    let mut events = client.events().expect("the event stream");
+
+    let first = events.next().await.expect("an event").expect("no error");
+    assert_eq!(first.name, EventName::Status);
+    assert_eq!(first.payload.get(), format!("\"{long}\""));
+    let second = events.next().await.expect("an event").expect("no error");
+    assert!(key_down(&second), "the line behind it is intact");
+    drop(peer_io);
+}
+
+/// `decode` reads a line the same whether it opens with its tag, as `encode`
+/// writes it, or spells the same message another way, and it refuses a
+/// repeated or unknown tag in both forms.
+#[test]
+fn decode_reads_a_message_the_same_whatever_its_spelling() {
+    let spellings = [
+        "{\"t\":\"response\",\"id\":7,\"ok\":{\"a\":[1,2]},\"err\":null}",
+        "{\"ok\":{\"a\":[1,2]},\"err\":null,\"id\":7,\"t\":\"response\"}",
+        " { \"t\" : \"response\", \"id\": 7, \"ok\": {\"a\": [1, 2]}, \"err\": null }",
+        "{\"t\":\"respons\\u0065\",\"id\":7,\"ok\":{\"a\":[1,2]},\"err\":null}",
+    ];
+    for line in spellings {
+        match decode(line) {
+            Ok(Message::Response { id, ok, err }) => {
+                assert_eq!(
+                    (id, ok, err),
+                    (7, Some(json!({ "a": [1, 2] })), None),
+                    "{line}"
+                );
+            }
+            other => panic!("{line} must decode as the response, got {other:?}"),
+        }
+    }
+    let refused = [
+        "{\"t\":\"event\",\"name\":\"status\",\"payload\":1,\"t\":\"bye\"}",
+        "{\"name\":\"status\",\"t\":\"event\",\"payload\":1,\"t\":\"event\"}",
+        "{\"t\":\"shout\",\"id\":1}",
+        "{\"id\":1,\"t\":\"shout\"}",
+    ];
+    for line in refused {
+        assert!(
+            matches!(decode(line), Err(CodecError::Json(_))),
+            "{line} must be refused"
+        );
+    }
+}

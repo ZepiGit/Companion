@@ -76,8 +76,8 @@ pub struct DeltaChip {
 pub struct LpSparkline {
     /// The number of snapshots behind the curve (at most 24).
     pub count: usize,
-    /// The LP change over the window; only known when both ends share a tier,
-    /// because raw LP is comparable within one tier only.
+    /// The LP change over the window; only known when both ends share a tier
+    /// and a division, because raw LP is comparable within one division only.
     pub delta: Option<f64>,
     pub view_box: String,
     pub shapes: Vec<SparkShape>,
@@ -94,7 +94,7 @@ impl LpSparkline {
         format!("{queue_label}: {}", self.label(t))
     }
 
-    /// The delta chip, absent when the window crosses a tier.
+    /// The delta chip, absent when the window crosses a division or a tier.
     pub fn delta_chip(&self) -> Option<DeltaChip> {
         let delta = self.delta?;
         let (sign, class) = if delta > 0.0 {
@@ -149,7 +149,11 @@ pub fn lp_sparkline(entries: &[LpPoint]) -> Option<LpSparkline> {
     );
     let first = rows[0];
     let latest = rows[rows.len() - 1];
-    let comparable = !first.tier.is_empty() && first.tier == latest.tier;
+    // Raw LP restarts at every promotion and demotion, so two values are only
+    // comparable inside one division. Apex tiers have no division (`None` on
+    // both ends) and keep one LP scale.
+    let comparable =
+        !first.tier.is_empty() && first.tier == latest.tier && first.division == latest.division;
     let delta = comparable.then(|| latest.lp.unwrap_or_default() - first.lp.unwrap_or_default());
     Some(LpSparkline {
         count: rows.len(),

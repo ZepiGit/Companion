@@ -13,7 +13,7 @@
 
 use serde_json::Value;
 
-use super::{js_to_number, rune_icon, rune_name, shard_label, shard_name, Icon, SHARD_ROWS};
+use super::{js_to_number, rune_icon, rune_name, shard_key, shard_label, Icon, SHARD_ROWS};
 use crate::assets_url::Assets;
 use crate::rune_trees::{RuneOption, RuneSlot, RuneTree};
 
@@ -116,8 +116,12 @@ pub struct RunesPreview {
 
 /// `matchRunesPreview`: `None` without a resolved keystone icon (the catalog
 /// is not loaded or does not know the rune), so the row shows spells and
-/// items only.
-pub fn runes_preview(runes: Option<&Value>, assets: &Assets) -> Option<RunesPreview> {
+/// items only. `t` names the stat shards.
+pub fn runes_preview(
+    runes: Option<&Value>,
+    assets: &Assets,
+    t: &dyn Fn(&str) -> String,
+) -> Option<RunesPreview> {
     let runes = normalize_runes(runes)?;
     let keystone = runes.keystone?;
     let key_icon = rune_icon(assets, keystone);
@@ -151,7 +155,7 @@ pub fn runes_preview(runes: Option<&Value>, assets: &Assets) -> Option<RunesPrev
         }
     }
     for id in runes.shards.iter().take(3) {
-        let label = shard_label(*id);
+        let label = shard_label(*id, t);
         names.push(label.clone());
         minis.push(Mini::Shard(Icon {
             url: assets.rune_shard_icon_url(*id),
@@ -376,10 +380,11 @@ pub fn rune_board(
         .chain(runes.secondary.iter())
         .filter_map(|id| rune_name(assets, *id))
         .collect();
-    let shard_names: Vec<&str> = runes
+    let shard_names: Vec<String> = runes
         .shards
         .iter()
-        .filter_map(|id| shard_name(*id))
+        .filter_map(|id| shard_key(*id))
+        .map(t)
         .collect();
     let aria = format!(
         "{}: {}{}",
@@ -412,7 +417,7 @@ pub fn rune_board(
                             dot: url.is_none(),
                             icon: Icon {
                                 url,
-                                title: shard_label(*id),
+                                title: shard_label(*id, t),
                             },
                             on: runes.shards.get(row_index) == Some(id),
                         }
@@ -441,11 +446,12 @@ pub enum StripItem {
 }
 
 /// `mdPlayerDetailStrip`: the keystone, the remaining runes and the shards of
-/// one player; a note says what is missing.
+/// one player, the shards named with `t`; a note says what is missing.
 pub fn detail_strip(
     runes_applicable: bool,
     runes: Option<&Value>,
     assets: &Assets,
+    t: &dyn Fn(&str) -> String,
 ) -> Vec<StripItem> {
     let runes = runes_applicable.then(|| normalize_runes(runes)).flatten();
     let mut strip = Vec::new();
@@ -467,7 +473,7 @@ pub fn detail_strip(
                     if let Some(url) = assets.rune_shard_icon_url(*id) {
                         strip.push(StripItem::Shard(Icon {
                             url: Some(url),
-                            title: shard_label(*id),
+                            title: shard_label(*id, t),
                         }));
                     }
                 }

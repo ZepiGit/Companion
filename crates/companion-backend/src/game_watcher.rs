@@ -43,6 +43,7 @@ use rusqlite::params;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Sends a status update to the frontend. For source "lcu" it is deduplicated: the
@@ -230,12 +231,6 @@ pub(crate) async fn lcu_detail_fetch(
     crate::lcu_client::lcu_detail_fetch(&lcu, path).await
 }
 
-/// Full summoner profile (identity, solo/flex rank, top-5 mastery, last 100 matches)
-/// for the profile view. Reads the current LCU credentials. If the client is not
-/// connected, it returns Value::Null, which the frontend treats as "disconnected".
-/// The degradation rule applies throughout: a missing field is omitted, never
-/// invented, and unranked queues are dropped. The three independent requests run
-/// concurrently (futures join3). The lock is never held across an await.
 /// Fetches the match history window page by page and merges it into ONE LCU response.
 /// Each call returns only about 20 games, the page size the client itself uses, so a
 /// 100-game window needs five pages (0–19, 20–39, 40–59, 60–79, 80–99). The first page
@@ -243,15 +238,32 @@ pub(crate) async fn lcu_detail_fetch(
 /// parse_profile_matches does not notice the merge. An empty or short page means the
 /// history has ended.
 async fn fetch_matches_window(lcu: &Lcu, puuid: &str, total: usize) -> Option<Value> {
+    merge_match_pages(total, |start, end| {
+        let path = format!(
+            "/lol-match-history/v1/products/lol/{puuid}/matches?begIndex={start}&endIndex={end}"
+        );
+        async move { lcu_get(lcu, &path).await }
+    })
+    .await
+}
+
+/// The paging and merging of [`fetch_matches_window`] over any page source, which gets
+/// the inclusive index range of each page. The LCU serves the history through Riot's
+/// backend, so a later page can time out or fail on its own: a failed page ends the
+/// window with the games merged so far, and only a failed first page leaves nothing.
+async fn merge_match_pages<F, Fut>(total: usize, mut fetch_page: F) -> Option<Value>
+where
+    F: FnMut(usize, usize) -> Fut,
+    Fut: Future<Output = Option<Value>>,
+{
     const PAGE: usize = 20;
     let mut merged: Option<Value> = None;
     let mut start = 0usize;
     while start < total {
         let end = (start + PAGE - 1).min(total - 1);
-        let path = format!(
-            "/lol-match-history/v1/products/lol/{puuid}/matches?begIndex={start}&endIndex={end}"
-        );
-        let page = lcu_get(lcu, &path).await?;
+        let Some(page) = fetch_page(start, end).await else {
+            break;
+        };
         let is_full_page = page["games"]["games"]
             .as_array()
             .is_some_and(|g| g.len() == end - start + 1);
@@ -274,6 +286,12 @@ async fn fetch_matches_window(lcu: &Lcu, puuid: &str, total: usize) -> Option<Va
     merged
 }
 
+/// Full summoner profile (identity, solo/flex rank, top-5 mastery, last 100 matches)
+/// for the profile view. Reads the current LCU credentials. If the client is not
+/// connected, it returns Value::Null, which the frontend treats as "disconnected".
+/// The degradation rule applies throughout: a missing field is omitted, never
+/// invented, and unranked queues are dropped. The three independent requests run
+/// concurrently (futures join3). The lock is never held across an await.
 pub async fn fetch_profile(state: &AppState) -> Value {
     let lcu = {
         let guard = state.current_lcu.lock_recover();
@@ -1284,14 +1302,17 @@ pub async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> V
     Value::Array(out)
 }
 
+/// One CDragon metadata document, cached for the life of the app. Shared behind an
+/// `Arc`: the documents run to megabytes, and the callers only read them.
+type MetaCache = Mutex<Option<Arc<Value>>>;
+
 /// CDragon skin metadata (skinId → name and rarity). This is a roughly 2 MB fetch,
 /// cached in a module static for the life of the app. Locks are held only for cache
 /// access, never across an await. On failure it returns None, and the collection
 /// still shows splashes, but without rarity or name.
-async fn skin_meta() -> Option<Value> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
-    if let Some(v) = cache.lock_recover().clone() {
+async fn skin_meta() -> Option<Arc<Value>> {
+    static CACHE: MetaCache = Mutex::new(None);
+    if let Some(v) = CACHE.lock_recover().clone() {
         return Some(v);
     }
     let fetched = crate::recommendations::http()
@@ -1307,17 +1328,14 @@ async fn skin_meta() -> Option<Value> {
     if !fetched.is_object() {
         return None;
     }
-    *cache.lock_recover() = Some(fetched.clone());
+    let fetched = Arc::new(fetched);
+    *CACHE.lock_recover() = Some(Arc::clone(&fetched));
     Some(fetched)
 }
 
 /// Caches one CDragon metadata fetch for the life of the app, using the same pattern as
 /// [`skin_meta`]. Locks are held only for cache access, never across an await.
-async fn cdragon_meta(
-    cache: &'static std::sync::OnceLock<std::sync::Mutex<Option<Value>>>,
-    url: &str,
-) -> Option<Value> {
-    let cache = cache.get_or_init(|| std::sync::Mutex::new(None));
+async fn cdragon_meta(cache: &'static MetaCache, url: &str) -> Option<Arc<Value>> {
     if let Some(v) = cache.lock_recover().clone() {
         return Some(v);
     }
@@ -1334,13 +1352,14 @@ async fn cdragon_meta(
     if !fetched.is_array() {
         return None;
     }
-    *cache.lock_recover() = Some(fetched.clone());
+    let fetched = Arc::new(fetched);
+    *cache.lock_recover() = Some(Arc::clone(&fetched));
     Some(fetched)
 }
 
 /// Ward skin metadata (id → name, event, image path). Array form, about 100 KB.
-async fn ward_meta() -> Option<Value> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
+async fn ward_meta() -> Option<Arc<Value>> {
+    static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/ward-skins.json",
@@ -1352,8 +1371,8 @@ async fn ward_meta() -> Option<Value> {
 /// titles, only id and iconPath. Names would come from the LCU store catalog, and they
 /// are deliberately not invented (§9). The iconPath keeps the image references valid, because
 /// Data Dragon often gets new icons only some patches later.
-async fn icon_meta() -> Option<Value> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
+async fn icon_meta() -> Option<Arc<Value>> {
+    static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons.json",
@@ -1362,8 +1381,8 @@ async fn icon_meta() -> Option<Value> {
 }
 
 /// Emote metadata (id → name, image path). Array form, about 600 KB.
-async fn emote_meta() -> Option<Value> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
+async fn emote_meta() -> Option<Arc<Value>> {
+    static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/summoner-emotes.json",
@@ -1689,7 +1708,7 @@ pub async fn get_collection(
     let skins_fut = async {
         let meta = skin_meta()
             .await
-            .unwrap_or(Value::Object(serde_json::Map::new()));
+            .unwrap_or_else(|| Arc::new(Value::Object(serde_json::Map::new())));
         let inventory = first_skins_inventory(&lcu, &skins_paths, &meta).await;
         (inventory, meta)
     };
@@ -1721,20 +1740,24 @@ pub async fn get_collection(
         }
     }
     if let Some(icons) = &icons {
-        let list = enrich_inventory_ids(icons, imeta.as_ref(), "iconPath", None);
+        let list = enrich_inventory_ids(icons, imeta.as_deref(), "iconPath", None);
         if !list.is_empty() {
             out.insert("icons".into(), Value::Array(list));
         }
     }
     if let Some(wards) = &wards {
-        let list =
-            enrich_inventory_ids(wards, wmeta.as_ref(), "wardImagePath", Some("description"));
+        let list = enrich_inventory_ids(
+            wards,
+            wmeta.as_deref(),
+            "wardImagePath",
+            Some("description"),
+        );
         if !list.is_empty() {
             out.insert("wards".into(), Value::Array(list));
         }
     }
     if let Some(emotes) = &emotes {
-        let list = enrich_inventory_ids(emotes, emeta.as_ref(), "inventoryIcon", None);
+        let list = enrich_inventory_ids(emotes, emeta.as_deref(), "inventoryIcon", None);
         if !list.is_empty() {
             out.insert("emotes".into(), Value::Array(list));
         }
@@ -2909,5 +2932,40 @@ mod tests {
             fetch_match_timeline(&storage, &state, 9999).await,
             Value::Null
         );
+    }
+
+    /// One page of the LCU list format: `count` games numbered from `first`.
+    fn history_page(first: usize, count: usize) -> Value {
+        let games: Vec<Value> = (first..first + count)
+            .map(|id| json!({ "gameId": id }))
+            .collect();
+        json!({ "games": { "games": games } })
+    }
+
+    #[tokio::test]
+    async fn a_failed_history_page_keeps_the_games_merged_before_it() {
+        // Pages one and two answer, the third fails on its own (a timeout behind
+        // Riot's backend): the profile still shows the forty games it got.
+        let mut asked = Vec::new();
+        let window = merge_match_pages(100, |start, end| {
+            asked.push((start, end));
+            let page = (start < 40).then(|| history_page(start, end - start + 1));
+            async move { page }
+        })
+        .await
+        .expect("the first pages answered");
+        assert_eq!(asked, [(0, 19), (20, 39), (40, 59)]);
+        let ids: Vec<_> = window["games"]["games"]
+            .as_array()
+            .expect("the merged games")
+            .iter()
+            .map(|game| game["gameId"].as_u64())
+            .collect();
+        assert_eq!(ids, (0..40).map(Some).collect::<Vec<_>>());
+
+        // Only a failed first page leaves nothing to show.
+        assert!(merge_match_pages(100, |_, _| async { None })
+            .await
+            .is_none());
     }
 }

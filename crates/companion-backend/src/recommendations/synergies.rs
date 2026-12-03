@@ -57,30 +57,44 @@ pub async fn fetch_synergies(
     }
 }
 
-/// Synergies with RecCache for the pick advisor (pick_advisor.rs). Same cache keys
-/// as fetch_synergies, but returns `Option` instead of a UI error text. A missing
-/// matchup consensus leaves the candidate score without a meta share.
-pub(crate) async fn synergies_cached(
+/// Lane matchups with RecCache for the pick advisor (pick_advisor.rs), in the
+/// envelope of fetch_synergies; `None` instead of a UI error text. The advisor
+/// reads only the matchup lists, so it asks only for the lane's ranked response
+/// and never for the duo-synergy page (see `opgg_matchups`). A synergy response
+/// of the UI for the same champion, lane, rank and region carries the same
+/// lists and is taken first. A missing matchup consensus leaves the candidate
+/// score without a meta share.
+pub(crate) async fn matchups_cached(
     cache: &RecCache,
     slug: &str,
     position: &str,
     tier: &str,
     region: &str,
 ) -> Option<Value> {
-    let key = format!("syn:{slug}:{position}:{tier}:{region}");
-    // Same key space as fetch_synergies. The advisor and UI paths share one
-    // single-flight lock instead of fetching in parallel.
+    let synergies_key = format!("syn:{slug}:{position}:{tier}:{region}");
+    {
+        // A UI fetch of the same synergies still in flight is waited for, so
+        // the two paths do not ask for the same lane in parallel.
+        let synergies_lock = source_lock(&synergies_key);
+        let _guard = synergies_lock.lock().await;
+        if let Some(v) = cache_get(cache, &synergies_key) {
+            return Some(v);
+        }
+    }
+    // Its own key: an envelope without synergies must never answer the UI's
+    // synergy request.
+    let key = format!("matchups:{slug}:{position}:{tier}:{region}");
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(cache, &key) {
         return Some(v);
     }
-    match opgg_synergies(slug, position, tier, region).await {
+    match opgg_matchups(slug, position, tier, region).await {
         Ok(v) => {
             cache_put(cache, key, v.clone());
             Some(v)
         }
-        Err(_) => cache_get_stale(cache, &key),
+        Err(_) => cache_get_stale(cache, &key).or_else(|| cache_get_stale(cache, &synergies_key)),
     }
 }
 

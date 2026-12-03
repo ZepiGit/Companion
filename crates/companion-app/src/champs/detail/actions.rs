@@ -74,7 +74,7 @@ pub fn run_auto_import(state: &AppState) {
         let page = detail.page.peek();
         (page.last_rec.clone(), page.last_champ.clone())
     };
-    let assets = state.data.static_data.state.peek().assets();
+    let assets = state.data.static_data.assets();
     let rec_pos = state.data.champs.rec_pos.peek().clone();
     let plan = auto_import(
         rec.as_ref(),
@@ -153,10 +153,9 @@ fn edit_in_builds_tab(state: &AppState, champion: i64) {
     let name = state
         .data
         .static_data
-        .state
-        .peek()
         .assets()
         .champs
+        .as_ref()
         .and_then(|champs| champs.get(&champion).map(|champ| champ.name.clone()))
         .unwrap_or_default();
     let mut request = state.data.champion.scope_request;
@@ -213,7 +212,7 @@ fn save_recommendation_as_build(state: &AppState, rec: &Value, core: &Value) {
     let Some(db) = item_db(state) else {
         return;
     };
-    let assets = state.data.static_data.state.peek().assets();
+    let assets = state.data.static_data.assets();
     let known = |id: i64| {
         assets
             .champs

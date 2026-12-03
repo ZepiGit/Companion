@@ -266,6 +266,13 @@ pub struct PrefStore {
     values: BTreeMap<String, String>,
     /// Unresolved writes per key; the head is the oldest.
     pending: BTreeMap<String, VecDeque<PendingWrite>>,
+    /// Per key, the writes whose success was reported before their own
+    /// `app-storage-changed` echo arrived. The backend publishes the echo
+    /// before it answers, but the answer and the event reach the store on
+    /// separate paths, so either may come first. The first of the two retires
+    /// the write; the late echo of a write retired this way is counted off
+    /// here instead of retiring the next write of the key.
+    unechoed: BTreeMap<String, usize>,
     next_seq: u64,
     /// Keys of the writes the backend reported as failed, in failure order
     /// (the writeFailures list of ui/storage.js).
@@ -279,6 +286,7 @@ impl PrefStore {
             source_id: source_id.into(),
             values: BTreeMap::new(),
             pending: BTreeMap::new(),
+            unechoed: BTreeMap::new(),
             next_seq: 0,
             write_errors: Vec::new(),
         }
@@ -398,17 +406,13 @@ impl PrefStore {
     }
 
     /// `applyRemoteChange` of an `app-storage-changed` payload. An own echo
-    /// pops the oldest pending write and never touches the map; a foreign
-    /// event loses against a pending local write; otherwise the map takes the
-    /// remote value (null removes the key) and reports a change if it moved.
+    /// retires its own write (see [`Self::take_own_echo`]) and never touches
+    /// the map; a foreign event loses against a pending local write;
+    /// otherwise the map takes the remote value (null removes the key) and
+    /// reports a change if it moved.
     pub fn apply_remote_change(&mut self, change: &RemoteChange) -> Option<StorageChange> {
         if change.source_id == self.source_id {
-            if let Some(queue) = self.pending.get_mut(&change.key) {
-                queue.pop_front();
-                if queue.is_empty() {
-                    self.pending.remove(&change.key);
-                }
-            }
+            self.take_own_echo(&change.key, change.value.as_deref());
             return None;
         }
         if self
@@ -438,14 +442,51 @@ impl PrefStore {
     }
 
     /// The backend confirmed the write. Removing an already-consumed ticket
-    /// is a no-op, like removePending by identity.
+    /// is a no-op, like removePending by identity: its echo came first and
+    /// retired it.
     pub fn write_succeeded(&mut self, ticket: &WriteTicket) {
-        if let Some(queue) = self.pending.get_mut(&ticket.key) {
-            if let Some(index) = queue.iter().position(|p| p.seq == ticket.seq) {
-                queue.remove(index);
+        let Some(queue) = self.pending.get_mut(&ticket.key) else {
+            return;
+        };
+        let Some(index) = queue.iter().position(|p| p.seq == ticket.seq) else {
+            return;
+        };
+        queue.remove(index);
+        if queue.is_empty() {
+            self.pending.remove(&ticket.key);
+        }
+        // The echo of this write is still on its way.
+        *self.unechoed.entry(ticket.key.clone()).or_default() += 1;
+    }
+
+    /// An own `app-storage-changed` echo for `key` carrying `value`. Writes
+    /// leave one at a time, each after the previous one was answered, and the
+    /// backend publishes every echo before its answer, in commit order. So
+    /// when an echo arrives, every older write is settled and every older
+    /// echo has arrived: the echo belongs either to a write whose success was
+    /// reported first (counted in `unechoed`, nothing left to retire) or to
+    /// the oldest pending write of the key. That write is retired only when
+    /// the echo carries the value it stored; an echo of anything else, like a
+    /// write that was abandoned before the host answered but still landed,
+    /// leaves the newer write pending.
+    fn take_own_echo(&mut self, key: &str, value: Option<&str>) {
+        if let Some(owed) = self.unechoed.get_mut(key) {
+            *owed -= 1;
+            if *owed == 0 {
+                self.unechoed.remove(key);
             }
+            return;
+        }
+        let Some(queue) = self.pending.get_mut(key) else {
+            return;
+        };
+        if queue
+            .front()
+            .is_some_and(|head| head.desired_value.as_deref() == value)
+        {
+            queue.pop_front();
             if queue.is_empty() {
-                self.pending.remove(&ticket.key);
+                self.pending.remove(key);
             }
         }
     }

@@ -25,12 +25,12 @@
 //! GPU-less CI with `--renderer wgpu`.
 
 #[cfg(not(windows))]
-pub fn run(renderer: super::RendererChoice) -> i32 {
+pub fn run(renderer: crate::cli::RendererChoice) -> i32 {
     imp::run(renderer)
 }
 
 #[cfg(windows)]
-pub fn run(renderer: super::RendererChoice) -> i32 {
+pub fn run(renderer: crate::cli::RendererChoice) -> i32 {
     imp::run(renderer)
 }
 
@@ -41,7 +41,7 @@ pub fn run(renderer: super::RendererChoice) -> i32 {
 mod imp {
     use eframe::egui;
 
-    use super::super::{run_native_with_fallback, RendererChoice};
+    use crate::cli::{run_native_with_fallback, RendererChoice};
 
     /// Closes on its first frame: this run only probes the renderer.
     struct StartProbe;
@@ -54,7 +54,7 @@ mod imp {
 
     pub fn run(requested: RendererChoice) -> i32 {
         let options = eframe::NativeOptions {
-            viewport: super::super::overlay_builder("Companion Selftest Overlay")
+            viewport: crate::cli::overlay_builder("Companion Selftest Overlay")
                 .with_position(egui::pos2(100.0, 100.0))
                 .with_inner_size(egui::vec2(400.0, 300.0)),
             ..Default::default()
@@ -64,7 +64,7 @@ mod imp {
             options,
             requested,
             StartProbe,
-            |_| {},
+            &|_| {},
         );
         let report = match &result {
             Ok(()) => serde_json::json!({
@@ -110,22 +110,24 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
         GetWindowLongPtrW, GetWindowRect, IsWindowVisible, RegisterClassW, SetWindowLongPtrW,
-        ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_SHOW, WINDOW_EX_STYLE,
+        ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE,
         WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
+    use crate::panels::loadscreen::LoadscreenWindow;
+    use crate::store::OverlayState;
+    use crate::theme::Theme;
+    use crate::window::{self, LOADSCREEN_TITLE};
     use companion_ipc::protocol::session::WindowMessage;
     use companion_ipc::protocol::{WindowRect, WindowTarget};
-    use companion_overlay::panels::loadscreen::LoadscreenWindow;
-    use companion_overlay::store::OverlayState;
-    use companion_overlay::theme::Theme;
-    use companion_overlay::window::{self, LOADSCREEN_TITLE};
 
-    use super::super::RendererChoice;
+    use crate::cli::RendererChoice;
 
     /// Distinct titles so `FindWindowW` can anchor each window unambiguously.
     const OVERLAY_TITLE: PCWSTR = w!("Companion Selftest Overlay");
+    /// The same title in the string form `window::hwnd_by_title` takes.
+    const OVERLAY_TITLE_NAME: &str = "Companion Selftest Overlay";
     /// The deferred placeholder's title in the string form
     /// `window::hwnd_by_title` takes: one literal feeds both the viewport
     /// builder and the probe, so the two cannot drift apart.
@@ -181,6 +183,10 @@ mod imp {
         window_shown: bool,
         window_hardened: bool,
         window_interactive: bool,
+        // The live root starts hidden and an external show (eframe's
+        // first-paint show) is reconciled back to the wanted state.
+        window_hidden_start: bool,
+        window_reassert: bool,
         // The loadscreen viewport, one check per property.
         loadscreen_deferred: bool,
         loadscreen_hidden_start: bool,
@@ -218,6 +224,8 @@ mod imp {
                 && self.window_shown
                 && self.window_hardened
                 && self.window_interactive
+                && self.window_hidden_start
+                && self.window_reassert
                 && self.loadscreen_deferred
                 && self.loadscreen_hidden_start
                 && self.loadscreen_applied
@@ -263,6 +271,9 @@ mod imp {
         WindowInteractive,
         /// Evaluates the interactive-phase check.
         WindowFinalCheck,
+        /// The production reconciliation: an external show over a hidden
+        /// window (what eframe's first-paint show does) must end hidden.
+        WindowReassert,
         /// The host's `Window` message for the loadscreen arrives before its
         /// viewport exists and must stay pending.
         LoadscreenPending,
@@ -408,6 +419,12 @@ mod imp {
                 .ok();
             }
             drop(checks);
+
+            // The live window starts hidden (the startup fix under test); the
+            // style, transparency and capture phases need it painted, so ask
+            // for the show explicitly — applied after this frame, exactly when
+            // eframe's own first-paint show would fire anyway.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 
             // 3d, first half: click-through off. The builder starts the window
             // with passthrough on, so this is the only thing that can clear
@@ -605,6 +622,31 @@ mod imp {
             self.set_phase(Phase::WindowFinalCheck, 2);
         }
 
+        /// Replays eframe's first-paint show over a hidden window and runs the
+        /// production reconciliation the pipe loop's retry tick uses: the
+        /// window must end hidden again, without a second `ShowWindow` when a
+        /// later tick finds it already hidden (the query gates the call).
+        fn step_window_reassert(&mut self) {
+            let Some(hwnd) = self.overlay_hwnd else {
+                self.set_phase(Phase::LoadscreenPending, 0);
+                return;
+            };
+            // The hidden state the host's last message left, then the rogue
+            // show: exactly the race the reconciliation exists for.
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                let _ = ShowWindow(hwnd, SW_SHOW);
+            }
+            let after = crate::cli::reassert_root_visibility(OVERLAY_TITLE_NAME, false);
+            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            checks.window_reassert = after == Some(false);
+            // A second tick must find nothing to do: idempotent, no re-show.
+            checks.window_reassert &=
+                crate::cli::reassert_root_visibility(OVERLAY_TITLE_NAME, false) == Some(false);
+            drop(checks);
+            self.set_phase(Phase::LoadscreenPending, 0);
+        }
+
         /// The loadscreen message the host would mirror: always visible-state
         /// and rect as given, and `interactive: true` on purpose — the
         /// production path (`loadscreen_message`) must drop it.
@@ -635,7 +677,7 @@ mod imp {
             // The viewport does not exist yet: the production retry must keep
             // the message instead of dropping it.
             self.loadscreen_pending = Some(Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
-            super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
             self.checks
                 .lock()
                 .expect("checks mutex poisoned")
@@ -649,7 +691,7 @@ mod imp {
         fn step_loadscreen_open(&mut self) {
             let Some(hwnd) = window::hwnd_by_title(LOADSCREEN_TITLE) else {
                 // Not created yet: the retry tick of the pipe reader.
-                super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
                 self.retries += 1;
                 if self.retries >= LOADSCREEN_OPEN_FRAMES {
                     self.set_phase(Phase::Done, 0);
@@ -660,7 +702,7 @@ mod imp {
             // Seen before the host's message touched it: the viewport starts
             // hidden.
             let hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
-            super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
             let mut checks = self.checks.lock().expect("checks mutex poisoned");
             checks.loadscreen_hidden_start = hidden_start;
             checks.loadscreen_applied = self.loadscreen_pending.is_none();
@@ -771,8 +813,9 @@ mod imp {
                         // Every phase ends in `Done`, so a failed check still
                         // prints JSON and exits 1 instead of hanging the CI
                         // step.
-                        self.set_phase(Phase::LoadscreenPending, 0);
+                        self.set_phase(Phase::WindowReassert, 0);
                     }
+                    Phase::WindowReassert => self.step_window_reassert(),
                     Phase::LoadscreenPending => self.step_loadscreen_pending(),
                     Phase::LoadscreenOpen => self.step_loadscreen_open(),
                     Phase::LoadscreenShown => self.step_loadscreen_shown(),
@@ -803,21 +846,33 @@ mod imp {
     pub fn run(renderer: RendererChoice) -> i32 {
         let checks = Arc::new(Mutex::new(Checks::default()));
         let app_checks = checks.clone();
+        let start_checks = checks.clone();
         let evidence = Arc::new(Mutex::new(Evidence::default()));
         let app_evidence = evidence.clone();
 
         let options = eframe::NativeOptions {
-            viewport: super::super::overlay_builder("Companion Selftest Overlay")
+            viewport: crate::cli::overlay_builder(OVERLAY_TITLE_NAME)
                 .with_position(egui::pos2(100.0, 100.0))
                 .with_inner_size(egui::vec2(400.0, 300.0)),
             ..Default::default()
         };
-        let (run_result, used) = super::super::run_native_with_fallback(
+        let (run_result, used) = crate::cli::run_native_with_fallback(
             "companion-overlay-selftest",
             options,
             renderer,
             SelftestApp::new(app_checks, app_evidence),
-            |_| {},
+            &move |_: &egui::Context| {
+                // The creator runs after the window exists and before any
+                // frame painted: the exact moment between winit's hidden
+                // creation and eframe's first-paint show. The builder starts
+                // the window hidden, so it must still be hidden here.
+                if let Some(hwnd) = window::hwnd_by_title(OVERLAY_TITLE_NAME) {
+                    start_checks
+                        .lock()
+                        .expect("checks mutex poisoned")
+                        .window_hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+                }
+            },
         );
         // What the run promises is decided by the renderer that actually ran,
         // which is wgpu after a glow fallback. Only glow gets per-pixel alpha.
@@ -873,6 +928,10 @@ mod imp {
                 "shown": checks.window_shown,
                 "hardened": checks.window_hardened,
                 "interactive": checks.window_interactive,
+            },
+            "startup_visibility": {
+                "hidden_start": checks.window_hidden_start,
+                "reassert_after_external_show": checks.window_reassert,
             },
             "loadscreen_window": {
                 "deferred_creation_keeps_message": checks.loadscreen_deferred,

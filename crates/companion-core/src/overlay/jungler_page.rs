@@ -47,6 +47,16 @@ impl IconLookup {
     fn url(&self, champion_id: i64) -> Option<String> {
         self.0.as_ref()?(champion_id)
     }
+
+    /// Whether `other` is this lookup or a clone of it. Two lookups built apart
+    /// are never the same, whatever they answer.
+    pub fn is_same(&self, other: &IconLookup) -> bool {
+        match (&self.0, &other.0) {
+            (Some(this), Some(that)) => std::sync::Arc::ptr_eq(this, that),
+            (None, None) => true,
+            _ => false,
+        }
+    }
 }
 
 impl std::fmt::Debug for IconLookup {

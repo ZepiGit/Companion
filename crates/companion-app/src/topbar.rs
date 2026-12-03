@@ -80,11 +80,24 @@ pub fn Topbar() -> Element {
     };
     // The click handlers need their own copies of the Copy signal handles.
     let set_mode_state = state.clone();
-    let fullscreen = state.overlay.facts_peek().fullscreen_hint;
+    // The exclusive-fullscreen hint, followed: the badge appears with the
+    // `overlay-hint` event and leaves when the next game starts. The memo
+    // passes on only the flag, since the facts move with every live snapshot
+    // and the topbar paints none of them.
+    let hint_state = state.clone();
+    let fullscreen = use_memo(move || hint_state.overlay.facts().fullscreen_hint);
     let mut fullscreen_open = use_signal(|| false);
-    if fullscreen {
-        fullscreen_open.set(true);
-    }
+    // The modal opens by itself on the hint's rising edge, once per session
+    // like `fullscreenModalShown` of the old page: a hint the next match
+    // raises again shows the badge, and the badge opens the modal on demand.
+    // Opening it from the render instead put it back on every repaint while
+    // the hint stood, so "Understood" could not close it until the next game.
+    let opened_once = use_hook(|| Rc::new(Cell::new(false)));
+    use_effect(move || {
+        if fullscreen() && !opened_once.replace(true) {
+            fullscreen_open.set(true);
+        }
+    });
 
     rsx! {
         header { class: "app-topbar",
@@ -212,12 +225,13 @@ pub fn Topbar() -> Element {
                         }
                     }
                 }
-                // Fullscreen notice: only visible when the backend detects
-                // real exclusive fullscreen (the hint source follows later).
+                // Fullscreen notice: visible while the backend's
+                // exclusive-fullscreen hint stands; a click opens the warning
+                // again after it was closed.
                 button {
                     id: "overlay-hint-badge",
                     class: "badge update",
-                    hidden: !fullscreen,
+                    hidden: !fullscreen(),
                     onclick: move |_| fullscreen_open.set(true),
                     {i18n_ctx::tr(lang, "overlay.hintBadge").as_ref()}
                 }
@@ -385,6 +399,67 @@ mod tests {
         let from = html.find(r#"id="banner-matchup""#).expect("the matchup");
         let to = html[from..].find(r#"id="phase""#).expect("the second line") + from;
         &html[from..to]
+    }
+
+    /// The backend's `overlay-hint` for a game in exclusive fullscreen.
+    fn fullscreen_hint() -> companion_ipc::AppEvent {
+        companion_ipc::AppEvent {
+            name: companion_ipc::EventName::OverlayHint,
+            payload: serde_json::value::RawValue::from_string(
+                json!({ "kind": "exclusive_fullscreen" }).to_string(),
+            )
+            .expect("valid JSON"),
+        }
+    }
+
+    fn badge_hidden(html: &str) -> bool {
+        let at = html.find(r#"id="overlay-hint-badge""#).expect("the badge");
+        let from = html[..at].rfind('<').expect("the tag");
+        let to = at + html[at..].find('>').expect("the end of the tag");
+        html[from..to].contains("hidden=true")
+    }
+
+    #[test]
+    fn the_fullscreen_warning_closes_while_the_hint_stands() {
+        let (mut page, state) = page();
+        assert!(badge_hidden(&page.html()));
+        let before = page.listener_count("click");
+
+        // The hint alone, with no other repaint of the topbar, shows the
+        // badge and opens the warning.
+        page.update(|| state.apply_event(fullscreen_hint()));
+        page.run_effects();
+        let html = page.html();
+        assert!(!badge_hidden(&html), "{html}");
+        assert!(html.contains(r#"id="fullscreen-warning-modal""#), "{html}");
+
+        // "Understood" closes it while the hint still stands, and a later
+        // repaint of the topbar leaves it closed.
+        assert_eq!(page.listener_count("click"), before + 1, "the close button");
+        page.click(before);
+        page.run_effects();
+        page.update(|| state.switch_tab(TabId::Profile));
+        page.run_effects();
+        let html = page.html();
+        assert!(state.overlay.facts_peek().fullscreen_hint);
+        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
+        assert!(!badge_hidden(&html), "the badge stays while the hint does");
+
+        // The next game ends the hint and the badge leaves with it. When the
+        // following match raises the hint again, the badge returns and the
+        // warning waits for it: it opens by itself once per session.
+        page.update(|| {
+            state
+                .overlay
+                .set_facts(|facts| facts.fullscreen_hint = false)
+        });
+        page.run_effects();
+        assert!(badge_hidden(&page.html()), "{}", page.html());
+        page.update(|| state.apply_event(fullscreen_hint()));
+        page.run_effects();
+        let html = page.html();
+        assert!(!badge_hidden(&html), "{html}");
+        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
     }
 
     #[test]

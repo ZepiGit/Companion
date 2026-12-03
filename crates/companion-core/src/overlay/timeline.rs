@@ -214,7 +214,7 @@ fn rows_of(live: &Value, p: &Map<String, Value>, input: &TimelineInput<'_>) -> V
             match row {
                 TimerRow::Objective(row) => objectives.push(Row {
                     tone: Tone::of(row.cls),
-                    label: row.lbl.to_owned(),
+                    label: t(row.label_key, input.lang).into_owned(),
                     value: row.val,
                     remaining: row.rem,
                     death: false,

@@ -16,7 +16,7 @@ use crate::state::{
 use companion_ipc::EventName;
 use futures_util::{stream, StreamExt};
 use serde_json::{json, Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -1004,7 +1004,7 @@ async fn publish_player_stats(
     expected: LoadingRequestTicket,
     player: &Value,
     key: &LoadingPlayerKey,
-) {
+) -> bool {
     stream_player_stats(
         player,
         key,
@@ -1012,7 +1012,7 @@ async fn publish_player_stats(
         |patch| commit_player_patch(app, expected, key, patch),
         || player_current(app, expected, key),
     )
-    .await;
+    .await
 }
 
 fn profile_field(value: &Value, numeric: bool) -> bool {
@@ -1025,41 +1025,48 @@ fn profile_field(value: &Value, numeric: bool) -> bool {
 
 // A small request and commit seam for controlled tests. It runs the same sequential
 // endpoint order as the runtime job. Parallelism stays in the roster executor.
+// Returns whether the player is served: the LCU answered both the identity and the
+// rank lookup. Otherwise the roster pass asks again (see `PlayerStatsProgress`).
+// A missing mastery or history is no reason to: not every player has them.
 async fn stream_player_stats<F, Fut, P, C>(
     player: &Value,
     key: &LoadingPlayerKey,
     mut request: F,
     mut publish: P,
     current: C,
-) where
+) -> bool
+where
     F: FnMut(String) -> Fut,
     Fut: Future<Output = Option<Value>>,
     P: FnMut(Map<String, Value>),
     C: Fn() -> bool,
 {
+    // Bots have no stats to ask for.
     let LoadingPlayerKey::Player(puuid, champion) = key else {
-        return;
+        return true;
     };
     if player["bot"] == true
         || player["botDifficulty"]
             .as_str()
             .is_some_and(|d| !d.is_empty() && d != "NONE")
     {
-        return;
+        return true;
     }
     let id = url_encode(puuid);
-    let mut summoner = player["summonerId"].as_i64().unwrap_or(0);
+    // Mastery is keyed by the summoner id. Only the identity lookup provides it:
+    // the roster rows carry none.
+    let mut summoner = None;
+    let mut identity_answered = false;
+    let mut rank_answered = false;
     if !current() {
-        return;
+        return false;
     }
     if let Some(s) = request(format!("/lol-summoner/v2/summoners/puuid/{id}")).await {
         if !current() {
-            return;
+            return false;
         }
-        summoner = s["summonerId"]
-            .as_i64()
-            .filter(|id| *id > 0)
-            .unwrap_or(summoner);
+        identity_answered = true;
+        summoner = s["summonerId"].as_i64().filter(|id| *id > 0);
         if let Some(name) = s["gameName"].as_str().filter(|n| !n.is_empty()) {
             let tag = s["tagLine"].as_str().unwrap_or("");
             let value = if tag.is_empty() {
@@ -1071,12 +1078,13 @@ async fn stream_player_stats<F, Fut, P, C>(
         }
     }
     if !current() {
-        return;
+        return false;
     }
     if let Some(r) = request(format!("/lol-ranked/v1/ranked-stats/{id}")).await {
         if !current() {
-            return;
+            return false;
         }
+        rank_answered = true;
         let q = &r["queueMap"]["RANKED_SOLO_5x5"];
         let patch: Map<String, Value> = [
             ("tier", "tier"),
@@ -1097,47 +1105,50 @@ async fn stream_player_stats<F, Fut, P, C>(
         }
     }
     if !current() {
-        return;
+        return false;
     }
-    let mastery = request(format!(
-        "/lol-champion-mastery/v1/{summoner}/champion-mastery"
-    ))
-    .await;
-    if !current() {
-        return;
-    }
-    let mastery = if mastery.as_ref().is_some_and(Value::is_array) {
-        mastery
-    } else {
-        request(format!(
-            "/lol-collections/v1/inventories/{summoner}/champion-mastery"
+    // Without a summoner id both endpoints would only be asked about summoner 0.
+    if let Some(summoner) = summoner {
+        let mastery = request(format!(
+            "/lol-champion-mastery/v1/{summoner}/champion-mastery"
         ))
-        .await
-    };
-    if !current() {
-        return;
-    }
-    if let Some(m) = mastery.as_ref().and_then(Value::as_array).and_then(|rows| {
-        rows.iter()
-            .find(|m| m["championId"].as_i64() == Some(*champion))
-    }) {
-        let patch: Map<String, Value> = [
-            ("masteryPoints", "championPoints"),
-            ("masteryLevel", "championLevel"),
-        ]
-        .into_iter()
-        .filter_map(|(dst, src)| {
-            m.get(src)
-                .filter(|v| profile_field(v, true))
-                .map(|v| (dst.to_string(), v.clone()))
-        })
-        .collect();
-        if !patch.is_empty() {
-            publish(patch);
+        .await;
+        if !current() {
+            return false;
         }
-    }
-    if !current() {
-        return;
+        let mastery = if mastery.as_ref().is_some_and(Value::is_array) {
+            mastery
+        } else {
+            request(format!(
+                "/lol-collections/v1/inventories/{summoner}/champion-mastery"
+            ))
+            .await
+        };
+        if !current() {
+            return false;
+        }
+        if let Some(m) = mastery.as_ref().and_then(Value::as_array).and_then(|rows| {
+            rows.iter()
+                .find(|m| m["championId"].as_i64() == Some(*champion))
+        }) {
+            let patch: Map<String, Value> = [
+                ("masteryPoints", "championPoints"),
+                ("masteryLevel", "championLevel"),
+            ]
+            .into_iter()
+            .filter_map(|(dst, src)| {
+                m.get(src)
+                    .filter(|v| profile_field(v, true))
+                    .map(|v| (dst.to_string(), v.clone()))
+            })
+            .collect();
+            if !patch.is_empty() {
+                publish(patch);
+            }
+        }
+        if !current() {
+            return false;
+        }
     }
     if let Some(history) = request(format!(
         "/lol-match-history/v1/products/lol/{id}/matches?begIndex=0&endIndex=19"
@@ -1145,7 +1156,7 @@ async fn stream_player_stats<F, Fut, P, C>(
     .await
     {
         if !current() {
-            return;
+            return false;
         }
         let mut patch = parse_match_history(&history, puuid, *champion)
             .as_object()
@@ -1181,6 +1192,41 @@ async fn stream_player_stats<F, Fut, P, C>(
             publish(patch);
         }
     }
+    identity_answered && rank_answered
+}
+
+/// How many roster passes ask the LCU for one player's stats. A pass that failed
+/// (a timeout while the client loads the game) is repeated on the next pass; a
+/// player the LCU never answers for stops after this many instead of being asked
+/// every 500 ms for the whole loading screen.
+const PLAYER_STATS_PASSES: u8 = 3;
+
+/// Which roster players still need a stats pass, per LCU connection: a rebind
+/// asks everyone again.
+#[derive(Default)]
+struct PlayerStatsProgress {
+    finished: HashSet<(u64, LoadingPlayerKey)>,
+    failed_passes: HashMap<(u64, LoadingPlayerKey), u8>,
+}
+
+impl PlayerStatsProgress {
+    fn pending(&self, connection: u64, key: &LoadingPlayerKey) -> bool {
+        !self.finished.contains(&(connection, key.clone()))
+    }
+
+    /// A served player is finished; one that was not, after its last pass.
+    fn record(&mut self, connection: u64, key: LoadingPlayerKey, served: bool) {
+        let player = (connection, key);
+        if !served {
+            let failed = self.failed_passes.entry(player.clone()).or_insert(0);
+            *failed += 1;
+            if *failed < PLAYER_STATS_PASSES {
+                return;
+            }
+        }
+        self.failed_passes.remove(&player);
+        self.finished.insert(player);
+    }
 }
 
 async fn run_player_jobs<T, F, Fut, C>(rows: Vec<T>, job: F, mut completed: C)
@@ -1197,7 +1243,7 @@ where
 }
 
 async fn enrich_roster(app: &Handle, generation: u64) {
-    let mut done = HashSet::new();
+    let mut progress = PlayerStatsProgress::default();
     loop {
         let Some((lcu, expected)) = request_context(app, generation) else {
             return;
@@ -1211,7 +1257,8 @@ async fn enrich_roster(app: &Handle, generation: u64) {
                 .enumerate()
                 .filter_map(|(index, row)| {
                     let key = row_key(&loading, index)?;
-                    (!done.contains(&(expected.connection_revision, key.clone())))
+                    progress
+                        .pending(expected.connection_revision, &key)
                         .then(|| (row.clone(), key))
                 })
                 .collect::<Vec<_>>()
@@ -1221,13 +1268,11 @@ async fn enrich_roster(app: &Handle, generation: u64) {
             |(row, key)| {
                 let lcu = &lcu;
                 async move {
-                    publish_player_stats(app, lcu, expected, &row, &key).await;
-                    key
+                    let served = publish_player_stats(app, lcu, expected, &row, &key).await;
+                    (key, served)
                 }
             },
-            |key| {
-                done.insert((expected.connection_revision, key));
-            },
+            |(key, served)| progress.record(expected.connection_revision, key, served),
         )
         .await;
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1571,6 +1616,11 @@ fn schedule_pulses(app: &Handle, token: PulseToken) {
     }
 }
 
+/// Decides the loading-screen presentation from the current state and applies it
+/// to the window. The job runs in the handle's turn: a sync queued meanwhile sees
+/// this one's commit, so two syncs that change nothing do not both show the window
+/// and schedule pulses, and no later sync hides the window between this one's
+/// decision and its show.
 pub fn sync_window(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -1840,12 +1890,13 @@ mod master_tests {
         let expected = ticket(&loading);
         let key = LoadingPlayerKey::Player("own".into(), 100);
         let seen = RefCell::new(Vec::new());
-        stream_player_stats(&json!({"summonerId":1}),&key,|path| {
+        let served = stream_player_stats(&json!({}),&key,|path| {
             seen.borrow_mut().push(path.clone());
             std::future::ready(if path.contains("ranked-stats") {
                 Some(json!({"queueMap":{"RANKED_SOLO_5x5":{"tier":"GOLD","leaguePoints":"invalid"}}}))
             } else { None })
         },|patch| { if apply_player_patch(&mut loading,expected,&key,patch) { loading.revision+=1; } },||true).await;
+        assert!(!served, "a failed identity lookup is worth another pass");
         assert!(loading.active);
         assert_eq!(loading.players[0]["tier"], "GOLD");
         assert!(loading.players[0]["lp"].is_null());
@@ -1853,10 +1904,63 @@ mod master_tests {
             .borrow()
             .iter()
             .any(|path| path.contains("match-history")));
-        assert!(seen
+        // Mastery is keyed by the summoner id, which only the failed lookup gives:
+        // neither endpoint is asked about summoner 0.
+        assert!(!seen
             .borrow()
             .iter()
-            .any(|path| path.contains("lol-collections")));
+            .any(|path| path.contains("champion-mastery")));
+    }
+
+    /// One stats pass against an LCU that fails the paths containing `failing`.
+    async fn stats_pass(failing: &[&str]) -> bool {
+        let key = LoadingPlayerKey::Player("own".into(), 100);
+        stream_player_stats(
+            &json!({}),
+            &key,
+            |path| {
+                std::future::ready(if failing.iter().any(|part| path.contains(part)) {
+                    None
+                } else if path.contains("summoners/puuid") {
+                    Some(json!({"gameName":"fixture","summonerId":5}))
+                } else if path.contains("ranked-stats") {
+                    Some(json!({"queueMap":{}}))
+                } else if path.contains("champion-mastery") {
+                    Some(json!([]))
+                } else {
+                    Some(json!({"games":{"games":[]}}))
+                })
+            },
+            |_| {},
+            || true,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn loadscreen_player_is_served_once_identity_and_rank_answered() {
+        assert!(stats_pass(&[]).await);
+        assert!(!stats_pass(&["summoners/puuid"]).await);
+        assert!(!stats_pass(&["ranked-stats"]).await);
+        // Not every player has mastery or a history; that is no reason to ask again.
+        assert!(stats_pass(&["champion-mastery", "match-history"]).await);
+    }
+
+    /// A pass that failed is repeated on the next roster pass, up to the last
+    /// one; a new LCU connection asks again.
+    #[test]
+    fn loadscreen_player_stats_retry_failed_passes_until_the_last() {
+        let key = LoadingPlayerKey::Player("own".into(), 100);
+        let mut progress = PlayerStatsProgress::default();
+        for _ in 1..PLAYER_STATS_PASSES {
+            progress.record(7, key.clone(), false);
+            assert!(progress.pending(7, &key), "a failed pass is repeated");
+        }
+        progress.record(7, key.clone(), false);
+        assert!(!progress.pending(7, &key), "the last failed pass gives up");
+        assert!(progress.pending(8, &key), "a rebind asks again");
+        progress.record(8, key.clone(), true);
+        assert!(!progress.pending(8, &key), "a served player is done");
     }
 
     #[tokio::test]

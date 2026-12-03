@@ -66,7 +66,7 @@ fn RuneTabs(tabs: Vec<RuneTab>, shown: usize) -> Element {
                         let state = state.clone();
                         move |_| {
                             // The page is built with the catalog of the click.
-                            let assets = state.data.static_data.state.peek().assets();
+                            let assets = state.data.static_data.assets();
                             let mut page = detail.page;
                             let mut page = page.write();
                             if let Some(view) = page.view.as_mut() {

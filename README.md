@@ -42,8 +42,9 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
 ## Native Overlay
 
-Das Overlay und der Ladebildschirm werden **nativ** gezeichnet: `companion-overlay.exe`
-(egui) läuft als eigener Prozess neben dem Hauptfenster und malt Next Buy,
+Das Overlay und der Ladebildschirm werden **nativ** gezeichnet: derselbe
+`lol-companion.exe`-Prozessstamm (egui) läuft als eigener Prozess neben dem
+Hauptfenster — die App startet sich selbst mit dem `overlay`-Subkommando — und malt Next Buy,
 Skill-Reihenfolge, Item-Wert, Kontrollaugen, Zeitachse, Minimap-Ebenen (Marker,
 Inhibitoren, Heilrelikte, Kalibrierwerkzeug), Jungle-Route, Gegner-Jungler mit Heatmap
 und Sprachansagen, Augment-Badges und den Ladebildschirm. Die Vorschau pinnt den
@@ -58,7 +59,8 @@ Overlay daneben liegen.
 ausschalten, oder den Storage-Key `overlayRenderer_v1` auf `webview` setzen; beides
 wirkt nach einem Neustart von Companion. Die Umgebungsvariable
 `COMPANION_OVERLAY=native` überstimmt den Key und erzwingt den Prozess (für Tests und
-Support). Die App startet `companion-overlay.exe` aus demselben Verzeichnis, übergibt
+Support). Die App startet sich mit dem `overlay`-Subkommando neu (eine einzige
+ausgelieferte Exe, kein zweites Programm im Installationsordner), übergibt
 ihr die Overlay-Events und -Commands über die benutzergebundene Named Pipe und
 spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den Kindprozess. Beim Start
 holt sich das Programm, was die Seiten beim Laden holten: Storage, Master-Schalter,

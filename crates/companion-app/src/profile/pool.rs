@@ -204,7 +204,7 @@ fn PoolPanel(
     let state = use_context::<AppState>();
     let live = use_context::<AssetsMemo>();
     let detail = use_hook(|| {
-        let assets = live.peek().clone();
+        let assets = Rc::clone(&live.peek().0);
         let env = PoolEnv {
             assets: &assets,
             lang: lang_code(lang),

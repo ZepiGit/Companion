@@ -51,7 +51,10 @@ fn config_path(config_dir: &Path) -> Result<PathBuf, String> {
     Ok(config_dir.join("settings.json"))
 }
 
-fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
+/// Replaces `path` with `contents` through a synced temp file and a rename, so a
+/// crash or a lock in the middle leaves either the old file or the new one,
+/// never a truncated one. Also used for League's `game.cfg`.
+pub(crate) fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
@@ -59,7 +62,7 @@ fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or("Ungueltiger Settings-Dateiname")?;
+        .ok_or("Ungueltiger Dateiname")?;
     let temporary = path.with_file_name(format!(".{file_name}.tmp-{}-{nonce}", std::process::id()));
 
     let result = (|| {

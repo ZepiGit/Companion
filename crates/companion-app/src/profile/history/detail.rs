@@ -296,6 +296,7 @@ fn Strip(source: StripSource, player: usize, id: String, hidden: bool, lang: Lan
         source.applicable,
         source.runes.get(player).and_then(Option::as_ref),
         &assets,
+        &t,
     );
     rsx! {
         div { id: "{id}", class: "md-player-detail", hidden,

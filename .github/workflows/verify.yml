@@ -28,6 +28,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+          cache: npm
       - name: Install Rust
         # Warm-cache only: rust-toolchain.toml at the repo root decides which
         # toolchain cargo actually uses for the workspace (rustup auto-installs
@@ -36,29 +37,43 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # The root workspace only; companion-app keeps its own lockfile and is
-          # built by native-smoke.
+          # built by native-smoke and gated by windows-app.
           workspaces: "."
-      # The node contracts need no install: they import node:test/node:fs only.
-      # They guard the wire contract, the manifest selection and the suite's
-      # own drift checks, none of which have another CI gate.
+      # The node contracts load the Playwright test runner: the runtime fixture
+      # imports it, and the manifest drift check asks `playwright test --list`
+      # for every test title. Neither downloads nor starts a browser. They
+      # guard the wire contract, the manifest selection and the suite's own
+      # drift checks, none of which have another CI gate.
+      - name: Install the node tooling
+        run: npm ci
       - name: Node contracts
         run: npm test
       - name: JavaScript syntax
+        if: ${{ !cancelled() }}
         run: bash scripts/gates.sh js
+      # The Rust steps do not wait on the JavaScript ones above: a red node
+      # contract once skipped formatting, lint and tests of the root workspace
+      # on every run, and this job is their only Windows run. Among themselves
+      # they still stop at the first failure.
       - name: Check formatting
+        id: fmt
+        if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
       # `cargo check` is gone: clippy type-checks the same graph with
       # `--all-targets --all-features`, and the Windows job rebuilds the whole
       # workspace either way (three full builds pushed it into the timeout in
       # run 45877901297).
       - name: Lint Rust
+        id: clippy
+        if: ${{ !cancelled() && steps.fmt.outcome == 'success' }}
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test Rust
+        if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
         # Without debug info: the same lever that saved the Linux linker cuts
         # the codegen of every test binary, which took 2h24 on this runner
         # (run 45957480490, `Test Rust` 07:23→09:47 before the timeout).
         # companion-app is not part of this workspace (own lockfile, see the
-        # root Cargo.toml); native-smoke builds it for the platform it needs.
+        # root Cargo.toml); windows-app lints and tests it on this platform.
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_TEST_DEBUG: "0"
@@ -66,6 +81,37 @@ jobs:
       - name: Check design bundle
         if: always()
         run: node .design-sync/build.mjs
+
+  # companion-app picks its backend by target: Windows compiles DesktopBackend
+  # and the desktop shell (host with the overlay supervision, chrome, smoke,
+  # the Windows branches of settings and titlebar), every other target the
+  # stub. linux-core lints and tests the stub build, and native-smoke only
+  # builds the release exe, so the Windows code gets its clippy and its unit
+  # tests here. Like native-smoke, the crate is built from its own directory,
+  # where its .cargo/config.toml points the target dir at the repo root.
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # Without debug info, as in the windows job: linking the test binaries
+      # dominates otherwise. Job-wide, so clippy and the tests share the build
+      # scripts and proc macros.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+      # After the toolchain install: the cache key includes the active rustc version.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/companion-app -> ../../target
+      - name: Lint the app for Windows
+        working-directory: crates/companion-app
+        run: cargo clippy --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+      - name: Test the app on Windows
+        working-directory: crates/companion-app
+        run: cargo test --locked --target x86_64-pc-windows-msvc
 
   # Ticket 04: the platform-neutral crates (companion-core, companion-overlay,
   # companion-ipc) are gated on Linux exactly as scripts/gates.sh rust runs them
@@ -102,11 +148,12 @@ jobs:
           RUST_TEST_THREADS: "1"
         run: scripts/gates.sh rust
 
-  # Ticket 04: release-build both Windows executables and run the self-tests
-  # from tickets 08 and 09. companion-app keeps its own workspace and lockfile
-  # (root Cargo.toml), so -p cannot see it and it is built from its own
-  # directory (see the build steps below). Both builds pass --target
-  # explicitly: without it cargo would place the executables in
+  # Ticket 04: release-build the one shipped Windows executable and run the
+  # self-tests from tickets 08 and 09 — through the same exe the product uses,
+  # with the `overlay` subcommand. companion-app keeps its own workspace and
+  # lockfile (root Cargo.toml), so -p cannot see it and it is built from its
+  # own directory (see the build step below). The build passes --target
+  # explicitly: without it cargo would place the executable in
   # target/release/, not in the triple directory the smoke steps and the
   # artifact below read from.
   native-smoke:
@@ -124,11 +171,6 @@ jobs:
           workspaces: |
             . -> target
             crates/companion-app -> ../../target
-      - name: Build the overlay
-        # --target pins the triple so the executable lands in
-        # target/x86_64-pc-windows-msvc/release/, where the smoke steps and
-        # the artifact read it (without it cargo uses target/release/).
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc -p companion-overlay
       - name: Build the app
         # companion-app is excluded from the workspace, so -p cannot see it.
         # Like stage_rust/stage_win in gates.sh it is built from its own
@@ -139,14 +181,17 @@ jobs:
         # convention as gates.sh stage_win).
         working-directory: crates/companion-app
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
-      # Ticket 08 answer: both renderers, JSON report, exit 0.
+      # Ticket 08 answer: both renderers, JSON report, exit 0. The self-tests
+      # run against the shipped exe (its `overlay` subcommand), so what CI
+      # proves is exactly what ships; the release build is GUI-subsystem and
+      # the CLI re-attaches the parent console for the JSON report.
       # `if: always()` on the diagnostics only: one red self-test used to hide
       # the glow run, the speech check and both smoke runs for a whole CI round
       # (runs 45877901297 and 45889525678), and each of them answers a different
       # question from the checklist. The job still fails if one of them does.
       - name: Overlay self-test (wgpu)
         if: always()
-        run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
+        run: target\x86_64-pc-windows-msvc\release\lol-companion.exe overlay --selftest --renderer wgpu
       - name: Overlay self-test (glow)
         # Informational on this runner: `windows-latest` has no OpenGL driver, so
         # glow reports every check false (`center_green: false` in runs
@@ -156,13 +201,13 @@ jobs:
         # check that must fail loudly.
         if: always()
         continue-on-error: true
-        run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer glow
+        run: target\x86_64-pc-windows-msvc\release\lol-companion.exe overlay --selftest --renderer glow
       # The callouts' engine: one sentence spoken by SAPI 5 into a memory
       # stream, nothing played; JSON report, exit 0 (also when the runner has
       # no voice installed, with a "skipped" line).
       - name: Overlay speech self-test
         if: always()
-        run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest-speech
+        run: target\x86_64-pc-windows-msvc\release\lol-companion.exe overlay --selftest-speech
       # Ticket 09 answer: --smoke exits 0 five seconds after the first render.
       # Ticket 63: the product binary is lol-companion.exe.
       - name: Shell smoke
@@ -213,15 +258,15 @@ jobs:
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload the Windows executables
-        # A red self-test must still ship its exe and logs for diagnosis.
+      - name: Upload the Windows executable
+        # The single shipped exe (the overlay process is the same binary with
+        # its `overlay` subcommand). A red self-test must still ship it with
+        # its logs for diagnosis.
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: companion-${{ github.sha }}
-          path: |
-            target/x86_64-pc-windows-msvc/release/companion-overlay.exe
-            target/x86_64-pc-windows-msvc/release/lol-companion.exe
+          path: target/x86_64-pc-windows-msvc/release/lol-companion.exe
           if-no-files-found: error
 
   supply-chain:

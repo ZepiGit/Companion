@@ -2,10 +2,10 @@
 //! Windows, so the whole file is gated; `scripts/gates.sh win` proves the
 //! cross-compile, and the cases themselves run in the Windows CI.
 //!
-//! Two cases: the session from ticket 22 travels `Hello` and one event over a
-//! pipe whose client PID is this process, and a client that connects with a
-//! PID the server does not expect is disconnected and never completes a
-//! handshake.
+//! Three cases: the session from ticket 22 travels `Hello` and one event over
+//! a pipe whose client PID is this process, a client that connects with a PID
+//! the server does not expect is disconnected and never completes a
+//! handshake, and a client refuses a pipe that its host does not serve.
 
 #![cfg(windows)]
 
@@ -102,8 +102,9 @@ fn server_and_client_exchange_hello_and_one_event() {
 
         // Every step carries its own budget: a step that hangs must fail with a
         // message that names it, not park the whole test binary (run 45977213309
-        // sat here for two hours without printing a line).
-        let client = tokio::time::timeout(Duration::from_secs(10), connect())
+        // sat here for two hours without printing a line). The server runs in
+        // this process, so this process is the host the client expects.
+        let client = tokio::time::timeout(Duration::from_secs(10), connect(expected))
             .await
             .expect("the client reaches the pipe within the test budget")
             .expect("the client opens the pipe the server is listening on");
@@ -145,27 +146,40 @@ fn a_client_with_the_wrong_pid_is_rejected() {
             tokio::time::timeout(Duration::from_secs(8), server.accept(wrong)).await
         });
 
-        let client = connect()
-            .await
-            .expect("the client opens the pipe; the PID check happens after connect");
-        // A rejected client is cut off from the pipe: its `Hello` write or the
-        // handshake read fails with the Windows error of a closed pipe, and
-        // `ClosedDuringHandshake` is the clean-close spelling of the same cutoff.
-        // Anything else — a missing pipe, or a `Hello` arriving — means the PID
-        // check did not happen, so only the pipe-closed errors count.
-        let handshake = ClientSession::new(client).await;
-        let cut_off = match &handshake {
-            Err(SessionError::ClosedDuringHandshake) => true,
-            Err(SessionError::Io(error)) => matches!(
-                error.raw_os_error(),
-                Some(ERROR_BROKEN_PIPE | ERROR_NO_DATA | ERROR_PIPE_NOT_CONNECTED)
+        // The server is this process, so the client's own check of who serves
+        // the pipe passes; the server's check of the client is the one under
+        // test.
+        match connect(std::process::id()).await {
+            // A server quick enough to cut the client off before the client
+            // has read who serves the pipe makes the client refuse the pipe
+            // itself: the same cutoff, seen one step earlier.
+            Err(error) => assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "only a pipe that is already cut off may fail the connect, got {error}"
             ),
-            _ => false,
-        };
-        assert!(
-            cut_off,
-            "a rejected client gets no Hello back, got {handshake:?}"
-        );
+            Ok(client) => {
+                // A rejected client is cut off from the pipe: its `Hello` write
+                // or the handshake read fails with the Windows error of a closed
+                // pipe, and `ClosedDuringHandshake` is the clean-close spelling
+                // of the same cutoff. Anything else — a missing pipe, or a
+                // `Hello` arriving — means the PID check did not happen, so only
+                // the pipe-closed errors count.
+                let handshake = ClientSession::new(client).await;
+                let cut_off = match &handshake {
+                    Err(SessionError::ClosedDuringHandshake) => true,
+                    Err(SessionError::Io(error)) => matches!(
+                        error.raw_os_error(),
+                        Some(ERROR_BROKEN_PIPE | ERROR_NO_DATA | ERROR_PIPE_NOT_CONNECTED)
+                    ),
+                    _ => false,
+                };
+                assert!(
+                    cut_off,
+                    "a rejected client gets no Hello back, got {handshake:?}"
+                );
+            }
+        }
 
         // Nothing was accepted: the wrong PID never becomes a session.
         let outcome = accepted.await.expect("the accept task finishes");
@@ -173,6 +187,34 @@ fn a_client_with_the_wrong_pid_is_rejected() {
             outcome.is_err(),
             "accept must still be waiting when the test budget runs out, got {outcome:?}"
         );
+    });
+}
+
+/// A client refuses a pipe that any process but its host serves. The name is
+/// derivable and pipe names are machine-wide, so another account's process
+/// can own it while the host is not listening; the overlay must not take that
+/// process's events or hand it its storage writes.
+#[test]
+fn a_client_refuses_a_pipe_its_host_does_not_serve() {
+    with_pipe(async {
+        let mut server = listen().expect("the pipe server is created for the current user");
+        let accepted = tokio::spawn(async move {
+            tokio::time::timeout(Duration::from_secs(8), server.accept(std::process::id())).await
+        });
+
+        // The server runs in this process, so a client whose host is any
+        // other process is talking to a stranger.
+        let other_host = std::process::id().wrapping_add(1);
+        let refused = tokio::time::timeout(Duration::from_secs(10), connect(other_host))
+            .await
+            .expect("the connect finishes within the test budget")
+            .expect_err("a pipe served by another process is refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::PermissionDenied,
+            "got {refused}"
+        );
+        accepted.abort();
     });
 }
 

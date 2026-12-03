@@ -58,6 +58,7 @@ use companion_ipc::SummonerPayload;
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 
+use crate::builds::Shared;
 use crate::data::StoreAccess;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -82,10 +83,11 @@ use crate::state::{AppBackend, AppState};
 use crate::state_card::StateCard;
 
 /// The asset catalog the tab keeps up to date: the champion names and icons and
-/// the Data Dragon patch of the profile icons. One memo per tab, so the
-/// catalog is not cloned per component. Components do not read it while they
-/// render — they take [`use_snapshot_assets`].
-pub type AssetsMemo = Memo<Assets>;
+/// the Data Dragon patch of the profile icons — the window's shared catalog, so
+/// a component takes a clone of its `Rc` instead of copying the catalog.
+/// Components do not read it while they render — they take
+/// [`use_snapshot_assets`].
+pub type AssetsMemo = Memo<Shared<Assets>>;
 
 /// The catalog as it was when the calling component was built. The old UI
 /// builds the source of an image once per render (`profileIconImage`,
@@ -100,7 +102,7 @@ pub type AssetsMemo = Memo<Assets>;
 pub fn use_snapshot_assets() -> Rc<Assets> {
     let live = use_context::<AssetsMemo>();
     // `peek`: the component must not subscribe to the catalog.
-    use_hook(move || Rc::new(live.peek().clone()))
+    use_hook(move || Rc::clone(&live.peek().0))
 }
 
 /// The profile tab's handle on the app state: the tab state, the activation
@@ -210,7 +212,7 @@ impl ProfileHost for LiveHost {
     }
 
     fn live_assets(&self) -> Rc<Assets> {
-        Rc::new(self.app.data.static_data.state.peek().assets())
+        self.app.data.static_data.assets()
     }
 
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
@@ -281,8 +283,8 @@ pub fn ProfilePanel() -> Element {
     let state = use_context::<AppState>();
     let lang = state.lang();
     let assets: AssetsMemo = use_memo({
-        let state = state.clone();
-        move || state.data.static_data.state.read().assets()
+        let catalogs = state.data.static_data.clone();
+        move || Shared(catalogs.read_assets())
     });
     use_context_provider(|| assets);
     local_time::provide_local_zone();

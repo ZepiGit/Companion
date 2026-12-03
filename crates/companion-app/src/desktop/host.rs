@@ -661,12 +661,17 @@ mod overlay {
     }
 
     async fn run_child(handle: &Handle) -> std::io::Result<()> {
+        // One shipped exe: the child is this binary with the overlay
+        // subcommand, so no companion-overlay.exe has to sit beside it.
         let own = std::env::current_exe()?;
-        let directory = own
-            .parent()
-            .ok_or_else(|| std::io::Error::other("no executable directory"))?;
-        let mut child = tokio::process::Command::new(directory.join("companion-overlay.exe"))
+        let mut child = tokio::process::Command::new(own)
+            .arg(companion_overlay::cli::SUBCOMMAND)
             .arg("--pipe")
+            // The child keeps the pipe only when this process serves it: the
+            // name is derivable, and another account's process may own it
+            // while no listener is up.
+            .arg("--host-pid")
+            .arg(std::process::id().to_string())
             // A bind that fails after `spawn` returns through `?`. Without
             // this the half-started child would outlive the attempt.
             .kill_on_drop(true)

@@ -146,6 +146,8 @@ impl Default for PanelView {
                 page: None,
                 pages: Vec::new(),
                 builds: 0,
+                // Without pages nothing is built in it; a render replaces it.
+                lang: Lang::En,
             },
             skills: SkillsHost::Empty,
             spells: Vec::new(),

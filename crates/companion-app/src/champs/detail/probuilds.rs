@@ -4,8 +4,6 @@
 //! rows; the list is built when the answer renders, with the clock, the
 //! language and the catalog of that moment.
 
-use std::rc::Rc;
-
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::rec_model::ProArea;
@@ -80,7 +78,7 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
 #[component]
 fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool) -> Element {
     let state = use_context::<AppState>();
-    let assets = use_hook(|| Shared(Rc::new(state.data.static_data.state.peek().assets())));
+    let assets = use_hook(|| Shared(state.data.static_data.assets()));
     let snapshot: Shared<Assets> = assets.clone();
     let detail = state.data.champs.detail.clone();
     let open = *detail.pro_open.read();
@@ -95,7 +93,7 @@ fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool)
             now_ms,
             lang,
             assets: snapshot,
-            detail_assets: move |_| Shared(Rc::new(detail_state.data.static_data.state.peek().assets())),
+            detail_assets: move |_| Shared(detail_state.data.static_data.assets()),
             generation: 0,
             expanded,
             open,

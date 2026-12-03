@@ -16,6 +16,12 @@ use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 const MAX_FRAME_BYTES: usize = 65536;
 const TICK: Duration = Duration::from_millis(250);
 const WRITE_TIMEOUT: Duration = Duration::from_millis(750);
+/// How long one live observation may carry minimap markers. The value is wire
+/// contract, not tuning: the native renderer takes only frames with exactly this
+/// `ttlMs` and expires them on its own clock, and the overlay process expires the
+/// same observation after the same time. The live poll starts a request every
+/// second counted from the previous start, so the next observation is recorded
+/// before this one runs out unless a reply takes 200 ms longer than the one before.
 const EVIDENCE_TTL_MS: u64 = 1200;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

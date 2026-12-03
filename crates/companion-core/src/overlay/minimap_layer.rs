@@ -24,6 +24,7 @@ use crate::i18n::{t, Lang};
 use crate::minimap::{self, Calibration, Geometry, GeometrySource, Hud, Point, Rect};
 use serde::Deserialize;
 use serde_json::{json, Map, Number, Value};
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 /// `markers.slice(0, 32)` (minimap-timers.js:158); the backend refuses a
@@ -130,12 +131,23 @@ pub fn client_rect(live: Option<&Value>) -> Option<Rect> {
 }
 
 /// What `LolData.readJSON("minimapCalibration_v1", {})` hands the minimap.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Calibrations {
     stored: Stored,
     /// The stored text does not parse. `readJSON` removes such a value the
     /// first time it reads it.
     pub corrupt: bool,
+    /// [`Self::table`], built once from `stored`: every geometry resolve
+    /// reads it.
+    table: BTreeMap<String, Calibration>,
+}
+
+/// Two reads of the same stored value are equal. The table is derived from
+/// it and may hold NaN rects, which never compare equal.
+impl PartialEq for Calibrations {
+    fn eq(&self, other: &Self) -> bool {
+        self.stored == other.stored && self.corrupt == other.corrupt
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -155,19 +167,28 @@ impl Calibrations {
             return Self::default();
         };
         match serde_json::from_str::<Value>(raw) {
-            Err(_) => Self {
-                stored: Stored::Nothing,
-                corrupt: true,
-            },
+            Err(_) => Self::of(Stored::Nothing, true),
             Ok(Value::Null) => Self::default(),
-            Ok(Value::Object(map)) => Self {
-                stored: Stored::Object(js_ordered(map)),
-                corrupt: false,
-            },
-            Ok(other) => Self {
-                stored: Stored::Other(other),
-                corrupt: false,
-            },
+            Ok(Value::Object(map)) => Self::of(Stored::Object(js_ordered(map)), false),
+            Ok(other) => Self::of(Stored::Other(other), false),
+        }
+    }
+
+    fn of(stored: Stored, corrupt: bool) -> Self {
+        // An entry the JS would find but refuse (`validReference` returns null
+        // for it) still has to block every fallback, so it stays in the table
+        // with a rect that can never be valid.
+        let table = match &stored {
+            Stored::Object(map) => map
+                .iter()
+                .map(|(key, entry)| (key.clone(), calibration_of(entry)))
+                .collect(),
+            _ => BTreeMap::new(),
+        };
+        Self {
+            stored,
+            corrupt,
+            table,
         }
     }
 
@@ -178,17 +199,9 @@ impl Calibrations {
         }
     }
 
-    /// The table `minimap::resolve_geometry` reads. An entry the JS would
-    /// find but refuse (`validReference` returns null for it) still has to
-    /// block every fallback, so it stays in the table with a rect that can
-    /// never be valid.
-    pub fn table(&self) -> BTreeMap<String, Calibration> {
-        let Some(map) = self.object() else {
-            return BTreeMap::new();
-        };
-        map.iter()
-            .map(|(key, entry)| (key.clone(), calibration_of(entry)))
-            .collect()
+    /// The table `minimap::resolve_geometry` reads.
+    pub fn table(&self) -> &BTreeMap<String, Calibration> {
+        &self.table
     }
 
     /// The valid anchors of the stored entry `key`, in its key order.
@@ -263,7 +276,7 @@ fn calibration_of(entry: &Value) -> Calibration {
 
 /// `MinimapGeometry.resolveGeometry(live, calibrations, { dpi })`.
 pub fn resolve(live: Option<&Value>, calibrations: &Calibrations, dpi: f64) -> Option<Geometry> {
-    minimap::resolve_geometry(&geometry_live(live)?, &calibrations.table(), dpi)
+    minimap::resolve_geometry(&geometry_live(live)?, calibrations.table(), dpi)
 }
 
 /// `MinimapGeometry.layoutKey(live)`.
@@ -309,7 +322,7 @@ pub fn legacy_reference(live: Option<&Value>, calibrations: &Calibrations) -> Op
 
 /// `targets(live)`.
 pub fn targets(live: Option<&Value>) -> Vec<timers::Target> {
-    live.map(|live| timers::targets(&timers::TimerLive::deserialize(live).unwrap_or_default()))
+    live.map(|live| timers::targets(&timers::TimerLive::map_fields(live)))
         .unwrap_or_default()
 }
 
@@ -405,6 +418,10 @@ pub struct MinimapFrame {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MinimapController {
     live: Option<Value>,
+    /// The typed view of `live` and its calibration targets, read once when
+    /// the payload is accepted: every frame builds its markers from them.
+    timer_live: timers::TimerLive,
+    targets: Vec<timers::Target>,
     session: Option<String>,
     manual: Vec<ManualTimer>,
 }
@@ -446,6 +463,10 @@ impl MinimapController {
             self.manual.clear();
         }
         self.session = next;
+        self.timer_live = valid
+            .map(|live| timers::TimerLive::deserialize(live).unwrap_or_default())
+            .unwrap_or_default();
+        self.targets = timers::targets(&self.timer_live);
         self.live = valid.cloned();
     }
 
@@ -483,8 +504,9 @@ impl MinimapController {
         let Some(reference) = legacy_reference(self.live.as_ref(), calibrations) else {
             return false;
         };
-        let Some(target) = targets(self.live.as_ref())
-            .into_iter()
+        let Some(target) = self
+            .targets
+            .iter()
             .find(|target| target.id == id && target.manual == Some(true))
         else {
             return false;
@@ -541,12 +563,11 @@ impl MinimapController {
         let reference = legacy_reference(Some(live), calibrations)?;
         let client = client_rect(Some(live))?;
         let game_time = self.game_time()?;
-        let available = targets(Some(live));
+        let available = &self.targets;
         // Swiftplay and the other modes have no automatic markers (strict
         // rows only answer on the verified queues and terrain).
-        let timer_live = timers::TimerLive::deserialize(live).unwrap_or_default();
         let mut entries: Vec<(String, &'static str, &'static str, f64, f64)> =
-            timers::timer_rows_data(&timer_live, true)
+            timers::timer_rows_data(&self.timer_live, true)
                 .into_iter()
                 .filter_map(|row| match row {
                     timers::TimerRow::Objective(row) => Some((
@@ -741,12 +762,27 @@ impl LayerView {
     /// One frame of the layer (`render` of the marker view plus
     /// `renderObservedMinimapLayers`).
     pub fn build(input: &LayerInput<'_>) -> Self {
+        // Both observed layers place their labels on the geometry at the
+        // window's scale: it is resolved once, by the first layer that is
+        // open, and not at all while neither is.
+        let geometry = OnceCell::new();
         Self {
             markers: marker_badges(input),
-            inhibitors: inhibitor_layer(input),
-            heals: heal_layer(input),
+            inhibitors: inhibitor_layer(input, &geometry),
+            heals: heal_layer(input, &geometry),
         }
     }
+}
+
+/// The geometry the observed layers share in one frame, at `origin.scale`.
+fn layer_geometry<'g>(
+    geometry: &'g OnceCell<Option<Geometry>>,
+    input: &LayerInput<'_>,
+    origin: &Origin,
+) -> Option<&'g Geometry> {
+    geometry
+        .get_or_init(|| resolve(input.live, input.calibrations, origin.scale))
+        .as_ref()
 }
 
 fn marker_badges(input: &LayerInput<'_>) -> Vec<MarkerBadge> {
@@ -796,7 +832,10 @@ fn base<'a>(input: &LayerInput<'a>) -> Option<(&'a Map<String, Value>, Origin)> 
         .then_some((live, origin))
 }
 
-fn inhibitor_layer(input: &LayerInput<'_>) -> Option<InhibitorLayer> {
+fn inhibitor_layer(
+    input: &LayerInput<'_>,
+    geometry: &OnceCell<Option<Geometry>>,
+) -> Option<InhibitorLayer> {
     if !input.inhibitors_open {
         return None;
     }
@@ -806,14 +845,14 @@ fn inhibitor_layer(input: &LayerInput<'_>) -> Option<InhibitorLayer> {
     }
     let raw = input.live?;
     let host = place_host(raw, &origin)?;
-    let geometry = resolve(input.live, input.calibrations, origin.scale)?;
+    let geometry = layer_geometry(geometry, input, &origin)?;
     let now = number(live.get("gameTime"))?;
     let model = inhibitors::model(
         &inhibitors::InhibitorLive::deserialize(raw).unwrap_or_default(),
         now,
     );
     let rows: Vec<inhibitors::InhibitorTimerRow> = model.iter().map(Into::into).collect();
-    let spans = inhibitors::spans(&rows, &(&geometry).into());
+    let spans = inhibitors::spans(&rows, &geometry.into());
     (!spans.is_empty()).then_some(InhibitorLayer { host, spans })
 }
 
@@ -828,7 +867,7 @@ fn heal_context_allowed(live: &Map<String, Value>) -> bool {
         && live.get("mapTerrain").and_then(Value::as_str) == Some("Default")
 }
 
-fn heal_layer(input: &LayerInput<'_>) -> Option<HealLayer> {
+fn heal_layer(input: &LayerInput<'_>, geometry: &OnceCell<Option<Geometry>>) -> Option<HealLayer> {
     if !input.heals_open {
         return None;
     }
@@ -838,14 +877,14 @@ fn heal_layer(input: &LayerInput<'_>) -> Option<HealLayer> {
     }
     let raw = input.live?;
     let host = place_host(raw, &origin)?;
-    let geometry = resolve(input.live, input.calibrations, origin.scale)?;
+    let geometry = layer_geometry(geometry, input, &origin)?;
     let snapshot = relics::RelicSnapshot::deserialize(input.relic?).unwrap_or_default();
     let heal_live = relics::HealLive::deserialize(raw).unwrap_or_default();
     let rows: Vec<relics::HealTimerRow> = relics::model(&snapshot, &heal_live)
         .iter()
         .map(Into::into)
         .collect();
-    let spans = relics::layout(&rows, &(&geometry).into());
+    let spans = relics::layout(&rows, &geometry.into());
     (!spans.is_empty()).then_some(HealLayer { host, spans })
 }
 
@@ -947,5 +986,19 @@ mod tests {
         }
         assert!(Calibrations::read(Some("not json")).corrupt);
         assert!(!Calibrations::read(Some("null")).corrupt);
+    }
+
+    #[test]
+    fn two_reads_of_one_stored_value_are_equal() {
+        // The refused entry stands in the table with a NaN rect; equality
+        // compares what is stored, so a value equals a second read of itself.
+        let text = r#"{"12:Default:2560:1440:1470:550:0":{"rect":"no"}}"#;
+        let stored = Calibrations::read(Some(text));
+        assert!(stored.table()["12:Default:2560:1440:1470:550:0"]
+            .rect
+            .x
+            .is_nan());
+        assert_eq!(stored, Calibrations::read(Some(text)));
+        assert_ne!(stored, Calibrations::read(Some("{}")));
     }
 }
