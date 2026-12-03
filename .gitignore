@@ -47,3 +47,4 @@ write_payload.json
 
 # Local-only archive of old builds and evidence
 /archive/
+build.log
