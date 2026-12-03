@@ -105,14 +105,20 @@ pub fn mode(queue: Option<i64>, raw: &str) -> &'static str {
     }
 }
 
-/// Map-11 fallback for the queue-less path (Summoner's Rift Classic without a
-/// queue id). (Moved verbatim from `src-tauri/src/game_context.rs`.)
+/// Map-11 fallback for the queue-less path: Summoner's Rift Classic without a
+/// queue id, and the Practice Tool, which the client reports as
+/// `PRACTICETOOL` on map 11 with no queue. Both are a Summoner's Rift game, so
+/// builds, runes and the item overlay apply.
 ///
 /// The JS side normalises first (`gameMode.trim().toUpperCase()`, ui/shared.js:36)
-/// and only then compares against `"CLASSIC"`; compare the normalized form here
-/// too, or `" classic "` loses its RIFT admission.
+/// and only then compares; compare the normalized form here too, or
+/// `" classic "` loses its RIFT admission.
 pub fn mode_with_map(queue: Option<i64>, raw: &str, map: Option<i64>) -> &'static str {
-    if queue.is_none() && raw.trim().eq_ignore_ascii_case("CLASSIC") && map == Some(11) {
+    let raw = raw.trim();
+    if queue.is_none()
+        && map == Some(11)
+        && (raw.eq_ignore_ascii_case("CLASSIC") || raw.eq_ignore_ascii_case("PRACTICETOOL"))
+    {
         "RIFT"
     } else {
         mode(queue, raw)

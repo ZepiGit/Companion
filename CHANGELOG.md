@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Practice Tool zählt als Rift] - 2026-12-03
+
+- **Was:** Das Practice Tool (`gameMode="PRACTICETOOL"`, Map 11, keine Queue-ID) wird als
+  Summoner's Rift erkannt (`companion_core::context::mode_with_map`). Item-Overlay, „Next Buy“,
+  Runen und Position greifen dort wie in einer normalen Rift-Runde.
+- **Warum:** Im Live-Test von Build 38 zeigte das Item-Overlay im Practice Tool nur
+  „500 G — game mode not verified“ statt des Build-Ziels; der Modus fiel auf `UNKNOWN`, weil
+  ohne Queue nur `CLASSIC` auf Map 11 als Rift galt.
+- **Gates:** `scripts/gates.sh rust` (beide Workspaces). Neuer Test
+  `a_queue_less_practice_tool_on_the_rift_admits_rift` (Map- und Queue-Sperre bleiben).
+
 ## [Unveröffentlicht — Bug-/Performance-Hunt] - 2026-12-03
 
 - **Was:** 61 Befunde einer Bug-/Performance-Suche über das ganze Repo

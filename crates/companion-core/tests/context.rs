@@ -96,6 +96,33 @@ fn a_queue_less_classic_admits_rift_regardless_of_case_and_whitespace() {
     assert_eq!(context::normalize_context(&input).mode, "UNKNOWN");
 }
 
+/// The Practice Tool reports `PRACTICETOOL` on map 11 without a queue id (as
+/// observed in the live client). It is a Summoner's Rift game, so it admits
+/// RIFT and keeps the Rift-only position; the queue and map gates still hold.
+#[test]
+fn a_queue_less_practice_tool_on_the_rift_admits_rift() {
+    for raw in ["PRACTICETOOL", "practicetool", " PracticeTool "] {
+        let input = serde_json::json!({
+            "queueId": null, "gameMode": raw, "mapId": 11, "position": "bottom"
+        });
+        let context = context::normalize_context(&input);
+        assert_eq!(context.mode, "RIFT", "gameMode {raw:?} not admitted");
+        assert_eq!(context.role, Some("ADC"));
+        assert!(context.runes_applicable);
+    }
+    for input in [
+        serde_json::json!({ "queueId": null, "gameMode": "PRACTICETOOL", "mapId": 12 }),
+        serde_json::json!({ "queueId": null, "gameMode": "PRACTICETOOL", "mapId": null }),
+        serde_json::json!({ "queueId": 99999, "gameMode": "PRACTICETOOL", "mapId": 11 }),
+    ] {
+        assert_eq!(
+            context::normalize_context(&input).mode,
+            "UNKNOWN",
+            "{input}"
+        );
+    }
+}
+
 /// JS numbers are doubles: `Number.isInteger(420.0)` is true, so a
 /// float-backed queue id must normalise like the integer one.
 #[test]
