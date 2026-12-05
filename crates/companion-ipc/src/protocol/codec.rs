@@ -126,7 +126,8 @@ fn json_error(error: serde_json::Error) -> CodecError {
 /// same verdict at the cost of a second pass; replies of several MiB (the
 /// catalogs) are why the common form skips it.
 pub fn decode(line: &str) -> Result<Message, CodecError> {
-    if line.len() > MAX_LINE_BYTES {
+    // The limit counts the message, not the newline that frames it.
+    if line.strip_suffix('\n').unwrap_or(line).len() > MAX_LINE_BYTES {
         return Err(CodecError::TooLong);
     }
     if let Some(decoded) = leading_tag(line).and_then(|tag| decode_variant(tag, line)) {

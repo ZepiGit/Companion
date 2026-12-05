@@ -11,6 +11,22 @@
 - **Gates:** `scripts/gates.sh rust` (beide Workspaces). Neuer Test
   `a_queue_less_practice_tool_on_the_rift_admits_rift` (Map- und Queue-Sperre bleiben).
 
+## [Unveröffentlicht — Zeilenlimit des Pipe-Codecs] - 2026-12-05
+
+- **Was:** `decode` (`crates/companion-ipc/src/protocol/codec.rs`) zählt den Zeilenumbruch nicht
+  mehr zum 4-MiB-Limit. Eine Zeile mit genau `MAX_LINE_BYTES` Nutzlast wurde ohne `\n`
+  angenommen und mit `\n` als `TooLong` abgelehnt, obwohl die Funktion beide Formen annimmt und
+  das Limit laut Doku ohne Umbruch gilt; `decode(&encode(m))` scheiterte damit an der Grenze.
+- **Warum:** Vertrag der öffentlichen Funktion. Die Sitzung war nicht betroffen: ihr Leser
+  entfernt den Umbruch vor `decode` und misst das Limit an der Nutzlast.
+- **Gates:** nur der Crate `companion-ipc`: `cargo fmt -p companion-ipc -- --check`,
+  `cargo clippy --locked -p companion-ipc --all-targets --all-features -- -D warnings` und
+  `cargo test --locked -p companion-ipc --all-targets --all-features` Exit 0. Der erweiterte Fall
+  `lines_beyond_four_mib_are_rejected` schlägt mit dem alten `decode` fehl, und ebenso, wenn
+  `decode` mehr als den einen Umbruch abzieht. Die Parser sehen die Zeile unverändert, ihre
+  Fehlertexte bleiben gleich. Offen:
+  `scripts/gates.sh rust` über beide Workspaces und die Windows-Läufe.
+
 ## [Unveröffentlicht — Bug-/Performance-Hunt] - 2026-12-03
 
 - **Was:** 61 Befunde einer Bug-/Performance-Suche über das ganze Repo

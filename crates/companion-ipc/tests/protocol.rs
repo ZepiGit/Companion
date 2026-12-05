@@ -703,6 +703,21 @@ async fn lines_beyond_four_mib_are_rejected() {
         matches!(decode(&one_over), Err(CodecError::TooLong)),
         "a longer line reports TooLong"
     );
+    // The framing newline is no part of the limit: a line `encode` wrote for
+    // a message of exactly 4 MiB decodes, and one byte more still does not.
+    assert!(
+        matches!(decode(&format!("{at_limit}\n")), Ok(Message::Event { .. })),
+        "a line of exactly MAX_LINE_BYTES decodes with its newline"
+    );
+    assert!(
+        matches!(decode(&format!("{one_over}\n")), Err(CodecError::TooLong)),
+        "a longer line reports TooLong with its newline too"
+    );
+    // Only the one framing newline is free: a second one is a byte of the line.
+    assert!(
+        matches!(decode(&format!("{at_limit}\n\n")), Err(CodecError::TooLong)),
+        "a second newline counts toward the limit"
+    );
 
     // Session level: the peer sends a 4 MiB + 1 line and the client session
     // ends with the codec error instead of buffering forever.
