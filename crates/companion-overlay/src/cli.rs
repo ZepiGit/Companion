@@ -114,6 +114,33 @@ const OVERLAY_SOURCE_ID: &str = "overlay";
 #[cfg(windows)]
 const WINDOW_RETRY: Duration = Duration::from_millis(200);
 
+/// How long the last live tick still means a game is running. The host polls
+/// the live client several times a second, so a gap this long means the game
+/// ended or its API went away.
+#[cfg(windows)]
+const LIVE_FRESH: Duration = Duration::from_secs(5);
+
+/// Whether the overlay's native window stays shown although the host asked to
+/// hide it. Showing or hiding a full-screen layered window over the game makes
+/// Windows rebuild its display planes, and League's `Present` blocks for
+/// 18-32 ms each time (PresentMon, 5v5 game, 2026-12-08) — once per focus
+/// change. During a game a hide therefore only empties the window: the store's
+/// visibility gates every panel off and the frame clears to transparent, while
+/// the click-through window stays where it is. Outside a game, or before the
+/// window was shown at all, a hide is a real hide.
+pub(crate) fn keep_window_shown(wanted: bool, game_live: bool, shown_now: bool) -> bool {
+    wanted || (game_live && shown_now)
+}
+
+/// A game is running: the last live tick reports one and is recent.
+#[cfg(windows)]
+fn game_live(state: &OverlayState) -> bool {
+    state.live().is_some_and(|live| {
+        in_game(&live.value.raw)
+            && state.evidence_now().saturating_sub(live.received_at) < LIVE_FRESH
+    })
+}
+
 pub(crate) struct Args {
     selftest: bool,
     /// `--selftest-speech`: synthesize one callout, play nothing, report.
@@ -684,8 +711,21 @@ fn apply_live_window(
         let mut state = shared
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut native = command;
         match command.target {
-            WindowTarget::Overlay => state.set_window_visible(command.visible),
+            WindowTarget::Overlay => {
+                state.set_window_visible(command.visible);
+                if keep_window_shown(
+                    command.visible,
+                    game_live(&state),
+                    crate::window::is_visible(hwnd),
+                ) && !command.visible
+                {
+                    native.visible = true;
+                    // The emptied frame still has to reach the screen.
+                    state.request_event_repaint();
+                }
+            }
             WindowTarget::Loadscreen => {
                 state.set_loadscreen_shown(command.visible);
                 if command.visible {
@@ -694,10 +734,14 @@ fn apply_live_window(
             }
         }
         drop(state);
-        crate::window::apply(hwnd, &command);
+        crate::window::apply(hwnd, &native);
         *pending = None;
         if *last != Some(command) {
-            eprintln!("{}", window_record(&command));
+            if native.visible == command.visible {
+                eprintln!("{}", window_record(&command));
+            } else {
+                eprintln!("{} kept_shown=true", window_record(&command));
+            }
             *last = Some(command);
         }
     }
@@ -1016,7 +1060,18 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                         // would come back visible for good (the desktop
                         // outline). The query gates the ShowWindow call, so a
                         // window in the wanted state sends nothing.
-                        reassert_root_visibility(OVERLAY_TITLE, desired_visible);
+                        // During a game an emptied window stays shown (see
+                        // keep_window_shown); once the game is over the next
+                        // tick hides it for real.
+                        let live = game_live(
+                            &shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
+                        );
+                        let shown_now = crate::window::hwnd_by_title(OVERLAY_TITLE)
+                            .is_some_and(crate::window::is_visible);
+                        reassert_root_visibility(
+                            OVERLAY_TITLE,
+                            keep_window_shown(desired_visible, live, shown_now),
+                        );
                     }
                 }
             }
@@ -1130,6 +1185,18 @@ pub(crate) fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 mod diagnostic_tests {
     use super::*;
     use companion_ipc::protocol::WindowRect;
+
+    #[test]
+    fn a_hide_during_a_game_keeps_the_shown_window_and_is_real_otherwise() {
+        // Shown in a game: the hide only empties the window.
+        assert!(keep_window_shown(false, true, true));
+        // Never shown yet: nothing to keep, the window stays hidden.
+        assert!(!keep_window_shown(false, true, false));
+        // Game over: the hide is real.
+        assert!(!keep_window_shown(false, false, true));
+        // A show is always a show.
+        assert!(keep_window_shown(true, false, false));
+    }
 
     #[test]
     fn records_are_single_line_and_have_stable_fields() {

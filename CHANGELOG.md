@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [Build 46 — Kein Ruckler mehr beim Ein- und Ausblenden des Overlays] - 2026-12-08
+
+- **Messung (PresentMon, 5v5-Spiel, Borderless, 240 Hz):** Laufendes Overlay und Jungle-Tracker
+  kosten nichts Messbares (2 min Spiel: längster Frame 7,1 ms; Tracker-Start/-Stopp ohne Spitze).
+  Jedes Ein- oder Ausblenden des Overlay-Fensters ließ Windows aber die Bildebenen umbauen
+  (`Hardware Composed` → `Hardware: Independent Flip` → zurück); League hing dabei 18–32 ms in
+  `Present`. Das passierte bei jedem Fokuswechsel, auch bei den kurzen Explorer-Fokusblitzen.
+- **Fix (`companion-overlay::cli`):** Während eines Spiels leert ein „Ausblenden“ das Overlay nur
+  (alle Panels aus, Bild transparent, Klickdurchlass bleibt); das Fenster selbst bleibt stehen.
+  Außerhalb eines Spiels (letzter Live-Tick älter als 5 s) wird wie bisher wirklich ausgeblendet.
+  Das Log markiert das mit `kept_shown=true`.
+- **Prüfung:** Clippy `-D warnings`, Lib-Tests (neuer Test der Entscheidung); im Spiel dieselben vier
+  Wechsel: vorher 6 Spitzen bis 29 ms, jetzt 0, längster Frame 7,25 ms; geleertes Overlay 0 Pixel
+  Inhalt, nach dem Einblenden wieder alle Panels.
+
 ## [Build 45 — Overlay wird im Spiel wirklich angezeigt] - 2026-12-08
 
 - **Ursache:** Der Klickdurchlass macht das Overlay-Fenster zu einem Layered-Fenster
