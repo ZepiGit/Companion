@@ -166,10 +166,13 @@ pub const SUBCOMMAND: &str = "overlay";
 /// (`--selftest`, `--selftest-speech`, `--licenses`) started from a terminal
 /// would otherwise print into the void, and CI would lose its evidence.
 /// `AttachConsole` binds the parent's console, and the standard handles are
-/// re-opened onto it because attaching does not set them. This runs before
-/// any print — Rust caches the standard handles on first use. A GUI launch
-/// (Explorer, the app's spawn) has no console to attach and the calls fail
-/// harmlessly.
+/// re-opened onto it because attaching does not set them. A handle the
+/// process already holds — redirected to a file or pipe (`> report.json`, a
+/// test capturing `output()`), or a console binary's own console — is kept:
+/// re-opening it onto `CONOUT$` would send the report past the caller. This
+/// runs before any print — Rust caches the standard handles on first use. A
+/// GUI launch (Explorer, the app's spawn) has no console to attach and the
+/// calls fail harmlessly.
 #[cfg(windows)]
 fn attach_parent_console() {
     use windows::core::w;
@@ -188,6 +191,9 @@ fn attach_parent_console() {
             (STD_ERROR_HANDLE, w!("CONOUT$")),
             (STD_INPUT_HANDLE, w!("CONIN$")),
         ] {
+            if GetStdHandle(id).is_ok_and(|handle| !handle.is_invalid()) {
+                continue;
+            }
             if let Ok(handle) = CreateFileW(
                 name,
                 GENERIC_WRITE.0,

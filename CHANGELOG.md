@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Windows-Tests: Konsole und Champs] - 2026-12-03
+
+- **Konsolenumleitung (`companion-overlay::cli::attach_parent_console`):** Ein Standard-Handle,
+  den der Prozess schon hält (Umleitung in Datei/Pipe, die eigene Konsole), bleibt erhalten; nur
+  ein fehlender wird auf `CONOUT$` geöffnet. Vorher bog die Funktion jeden Handle auf die Konsole
+  um: `lol-companion.exe overlay --selftest > report.json` schrieb 0 Bytes, und
+  `the_license_of_the_font_ships_inside_the_binary` sah unter Windows keine Ausgabe.
+- **Champs-Tests unter Windows (`companion-app::state`):** `log_info`/`log_error` riefen
+  `document::eval` auch ohne Dioxus-Runtime auf und brachten zehn `champs::tests` zum Absturz
+  (nur Windows; die Linux-Builds übersetzen den Zweig nicht). Ohne Runtime wird die Konsolenzeile
+  jetzt verworfen; im laufenden Programm ändert sich nichts.
+- **Gates:** `cargo fmt` beide Workspaces, Clippy `-D warnings` (`companion-overlay`, App),
+  App-Tests 660/660, `companion-overlay` 894/894. `move_mode_shell` und `panel_minimap_layer`
+  brachen im Gesamtlauf einmal mit `STATUS_ACCESS_VIOLATION` nach grünen Tests ab, einzeln
+  (1 und 8 Threads) grün — Flake, nicht Teil dieser Änderung. Release-Exe: `--licenses` und
+  `--selftest` landen umgeleitet in der Datei, ohne Umleitung weiter in der Konsole.
+
 ## [Unveröffentlicht — Practice Tool zählt als Rift] - 2026-12-03
 
 - **Was:** Das Practice Tool (`gameMode="PRACTICETOOL"`, Map 11, keine Queue-ID) wird als

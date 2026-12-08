@@ -704,32 +704,34 @@ pub(crate) fn change_store<R>(
 /// failures the same way the old UI logs them. Never runs in SSR (tasks are
 /// not driven there), and the desktop renderer has a document too.
 fn log_error(message: &str) {
-    #[cfg(any(target_arch = "wasm32", windows))]
-    {
-        // JSON quoting, not a hand-rolled `\\`/`"` pass: a newline (a serde
-        // error with a position) used to turn the eval into a SyntaxError and
-        // the line vanished.
-        let line = serde_json::to_string(message).expect("a message serializes");
-        let _ = dioxus::document::eval(&format!("console.error({line});"));
-    }
-    #[cfg(not(any(target_arch = "wasm32", windows)))]
-    {
-        let _ = message;
-    }
+    console_line("error", message);
 }
 
 /// Console line for failures the old UI only logs (`log(...)` is a
 /// `console.log`): a failed list load shows its state card, and an expected
 /// outage must not count as a runtime error.
 pub(crate) fn log_info(message: &str) {
+    console_line("log", message);
+}
+
+/// `console.<method>(message)` through the document. Without a Dioxus runtime
+/// (unit tests drive the fetch futures by hand) there is no document to write
+/// to, and `document::eval` would panic, so the line is dropped.
+fn console_line(method: &str, message: &str) {
     #[cfg(any(target_arch = "wasm32", windows))]
     {
+        if dioxus::core::Runtime::try_current().is_none() {
+            return;
+        }
+        // JSON quoting, not a hand-rolled `\\`/`"` pass: a newline (a serde
+        // error with a position) used to turn the eval into a SyntaxError and
+        // the line vanished.
         let line = serde_json::to_string(message).expect("a message serializes");
-        let _ = dioxus::document::eval(&format!("console.log({line});"));
+        let _ = dioxus::document::eval(&format!("console.{method}({line});"));
     }
     #[cfg(not(any(target_arch = "wasm32", windows)))]
     {
-        let _ = message;
+        let _ = (method, message);
     }
 }
 
