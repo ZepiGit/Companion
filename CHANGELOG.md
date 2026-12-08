@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [Build 44 — Icon und Dateiinformationen der Exe] - 2026-12-08
+
+- **Exe-Icon:** Das vorhandene Companion-Icon ist als Windows-Ressource in der Exe enthalten
+  (alle sieben ICO-Größen), nicht nur im Fenster und Tray. Produktname und Dateibeschreibung
+  lauten „LoL Companion“; Datei- und Produktversion kommen aus `Cargo.toml`.
+- **Build:** `winresource` ist eine reine Build-Abhängigkeit (MIT). Ressourcen werden nur für
+  Windows-Ziele erzeugt; der GNU-Build behandelt den Repository-Pfad mit Leerzeichen, MSVC
+  verwendet das Windows SDK. Web- und Linux-Ziele benötigen keinen Ressourcencompiler.
+- **Prüfung:** App `cargo fmt --check`, GNU-Clippy `--all-targets -D warnings`, wasm-Check und
+  `npm run live:build` erfolgreich; PE-Iconbilder bytegleich mit `icons/icon.ico`, Windows-
+  Versionsinformationen geprüft. Die autorisierten sieben alten Tauri-Exes wurden lokal gelöscht.
+
 ## [Build 41 — Overlay im Spiel nach dem Rust-Rewrite] - 2026-12-08
 
 Erster echter Einsatz von Build 39 (7./8.12.): keine Overlays in Borderless und Vollbild, Laggs
