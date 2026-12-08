@@ -43,3 +43,27 @@ pub enum ShowStep {
 pub fn restore_steps() -> [ShowStep; 3] {
     [ShowStep::Unminimize, ShowStep::Visible, ShowStep::Focus]
 }
+
+/// Visible teardown precedes the bounded cache flush; exit must not skip it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuitStep {
+    HideWindow,
+    RemoveTray,
+    EndOverlay,
+    Flush,
+    Exit,
+}
+
+pub fn quit_steps() -> [QuitStep; 5] {
+    [
+        QuitStep::HideWindow,
+        QuitStep::RemoveTray,
+        QuitStep::EndOverlay,
+        QuitStep::Flush,
+        QuitStep::Exit,
+    ]
+}
+
+pub fn boot_failure_text(error: &str) -> String {
+    format!("LoL Companion could not start.\nLoL Companion konnte nicht starten.\n\n{error}")
+}

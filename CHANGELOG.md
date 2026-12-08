@@ -1,5 +1,58 @@
 # CHANGELOG
 
+## [Build 41 — Overlay im Spiel nach dem Rust-Rewrite] - 2026-12-08
+
+Erster echter Einsatz von Build 39 (7./8.12.): keine Overlays in Borderless und Vollbild, Laggs
+durch den Jungle-Tracker, nur dessen Stimme hörbar, „mehrere Instanzen“. Diagnose und Belege:
+`.scratch/overlay-regression/`.
+
+- **Overlay-Prozess startet immer (`desktop/host.rs`, `desktop/overlay_child.rs`):** Der alte
+  Storage-Wert `overlayRenderer_v1 = "webview"` (Tauri-Standard) bedeutete seit dem Rewrite „nichts
+  zeichnen“ — der Kindprozess wurde nie gestartet, das Log meldete trotzdem `visible=true`. Der Wert
+  wird jetzt ignoriert; nur `COMPANION_OVERLAY=off` unterdrückt den Prozess. Start, Ende
+  (Exit-Code, Lebensdauer) und die stderr-Zeilen des Kindes stehen im Log; der Neustart hat eine
+  begrenzte Leiter (Reset nach 60 s Laufzeit, Aufgabe nach fünf schnellen Abstürzen) und endet mit
+  „Beenden“.
+- **Schalter „Natives Overlay (Beta)“ entfernt** (Einstellungen → Overlay, Modell, Texte, Tests).
+  Der Key bleibt als stillgelegter Eintrag registriert, damit alte Stores und Backups laden.
+- **Vordergrund und Vollbild (`companion-win`, `overlay_window.rs`, `overlay_windows.rs`):** Der Host
+  kennt den Overlay-Prozess (PID, Fenster): dessen Fenster im Vordergrund blendet das Overlay nicht
+  mehr aus, und das Log nennt Klasse/PID des Fensters, das League den Fokus nimmt. Nach Alt-Tab oder
+  spätem Einstieg erscheint das Overlay wieder (Gate auf `in_game`), in der Größe des League-Monitors.
+  Der Vollbild-Hinweis nutzt wieder die Z-Order und zusätzlich `WindowMode` aus der `game.cfg`, wird
+  geloggt und zurückgezogen (`overlay-hint` mit additivem Feld `active`). Exklusives Vollbild selbst
+  bleibt nicht unterstützt (D-70). Der Host schreibt keine Fensterstile des Kindprozesses.
+- **Jungle-Tracker-Aufnahme (`jungle_tracker.rs`, `augment_capture.rs`):** Die Aufnahme übersteht
+  10 s ohne League-Fokus statt bei jedem Wechsel neu aufgebaut zu werden, wartet nach Fehlern
+  1/2/4/8/15 s, verwendet das D3D11-Gerät wieder und baut sich nach 3,5 s ohne Frame neu auf.
+  Statuswechsel, Start und Stopp stehen im Log. Takt, Minimap-Bereich und Erkennung unverändert.
+- **Overlay-Prozess (`companion-overlay`):** Periodische Neuzeichnungen nur bei sichtbarem Fenster,
+  Rohdaten als `Arc` statt Kopie je Frame, Diagnosezeilen (`overlay: start|pipe|window|
+  renderer_fallback`), Selbsttest-Prüfung `focus.kept_on_show`. Sprachansagen und der
+  Snapshot-Neuabruf laufen versteckt weiter.
+- **Beenden, Identität, Startfehler (`desktop/chrome.rs`, `main.rs`):** „Beenden“ versteckt das
+  Fenster sofort, entfernt das Tray-Icon und beendet das Overlay vor dem Flush — kein Geister-Icon,
+  kein nachstartendes Overlay. Fenster und Tray tragen das Companion-Icon, das Tray den Tooltip. Ein
+  Startfehler zeigt eine Meldung statt still zu enden (im `--smoke`-Lauf nur Exit-Code 1); Panics
+  stehen im Log. Das erste Startargument wird nicht mehr verworfen (`--smoke`, CDP-Port).
+- **Eine Exe ohne Beiwerk (`desktop/embedded_assets.rs`):** Logo, Rang-Icons und JetBrains Mono sind
+  eingebettet; `launch-latest.ps1` und der CI-Smoke kopieren keinen `assets`-Ordner mehr, der Smoke
+  prüft Bild und Schrift aus der Exe.
+- **Offen:** Ursache der Fokusverluste in Borderless und die Wirkung der Aufnahme auf Leagues
+  Bildausgabe sind nicht gemessen (D-46) — das neue Log liefert die Daten beim nächsten Spiel. PE-Icon
+  und Versionsinfo der Exe (braucht eine Build-Abhängigkeit) sowie die alten Tauri-Exes in
+  `%OUT%\build-33..36` sind nicht angefasst.
+- **Gates:** `cargo fmt --check` und Clippy `-D warnings` in beiden Workspaces; Tests Wurzel 1553,
+  `companion-overlay` 946 (ein Test-Thread, siehe Flake-Notiz unten), App 675. `npm run verify` unter
+  Windows: design, `npm test` 26/26, `next:build`, `standalone`, `test:standalone` 4/4; `test:next`
+  409 von 417 — die acht übrigen sind die Screenshot-Fälle, deren Baselines nur für Linux
+  existieren. Diese fünf Projekte liefen unter WSL (111 Fälle): `settings-graphics-1080/1568` neu
+  erzeugt (die Schalterzeile fehlt, die Seite ist 89/128 px kürzer; zwei Folgeläufe 10/10 grün),
+  `champs-continuous-ahri` im Wiederholungslauf grün, `trends-win-rate` weicht dort nur in der
+  Canvas-Beschriftung ab (Systemschrift der WSL-Umgebung, Baseline unverändert). Release-Exe aus
+  leerem Ordner: CDP-Smoke, Overlay-Kind gestartet, Zweitstart endet, nach Schließen kein Prozess;
+  `overlay --selftest` mit glow und wgpu grün. Ein Spiel wurde nicht gespielt.
+
 ## [Unveröffentlicht — Windows-Tests: Konsole und Champs] - 2026-12-03
 
 - **Konsolenumleitung (`companion-overlay::cli::attach_parent_console`):** Ein Standard-Handle,

@@ -21,6 +21,128 @@ const FRAME_TTL: Duration = Duration::from_millis(3500);
 const CLOCK_TTL: Duration = Duration::from_secs(15);
 const CV_TICK: Duration = Duration::from_nanos(166_666_667);
 
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CaptureOutcome {
+    None,
+    Frame,
+    Failed,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CaptureAction {
+    Keep,
+    Start,
+    Drop,
+    Idle,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Default)]
+struct CaptureLifecycle {
+    active: bool,
+    foreground_lost: Option<Instant>,
+    frame_watchdog: Option<Instant>,
+    retry_at: Option<Instant>,
+    delay_seconds: u64,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl CaptureLifecycle {
+    fn step(
+        &mut self,
+        now: Instant,
+        wanted: bool,
+        foreground: bool,
+        last: CaptureOutcome,
+    ) -> CaptureAction {
+        if !wanted {
+            let active = self.active;
+            *self = Self::default();
+            return if active {
+                CaptureAction::Drop
+            } else {
+                CaptureAction::Idle
+            };
+        }
+        match last {
+            CaptureOutcome::Failed => {
+                self.active = false;
+                self.foreground_lost = None;
+                self.frame_watchdog = None;
+                self.delay_seconds = if self.delay_seconds == 0 {
+                    1
+                } else {
+                    (self.delay_seconds * 2).min(15)
+                };
+                self.retry_at = Some(now + Duration::from_secs(self.delay_seconds));
+                return CaptureAction::Drop;
+            }
+            CaptureOutcome::Frame => {
+                self.frame_watchdog = Some(now);
+                self.delay_seconds = 0;
+                self.retry_at = None;
+            }
+            CaptureOutcome::None => {}
+        }
+        if !foreground {
+            self.frame_watchdog = None;
+            let lost = *self.foreground_lost.get_or_insert(now);
+            if self.active && now.saturating_duration_since(lost) >= Duration::from_secs(10) {
+                self.active = false;
+                return CaptureAction::Drop;
+            }
+            return if self.active {
+                CaptureAction::Keep
+            } else {
+                CaptureAction::Idle
+            };
+        }
+        self.foreground_lost = None;
+        if self.active {
+            self.frame_watchdog.get_or_insert(now);
+            CaptureAction::Keep
+        } else if self.retry_at.is_none_or(|retry| now >= retry) {
+            self.active = true;
+            self.frame_watchdog = Some(now);
+            CaptureAction::Start
+        } else {
+            CaptureAction::Idle
+        }
+    }
+
+    fn observe_frame(&mut self, now: Instant, fresh: bool) -> Result<bool, String> {
+        if fresh {
+            self.frame_watchdog = Some(now);
+        } else if self
+            .frame_watchdog
+            .is_some_and(|last| now.saturating_duration_since(last) >= FRAME_TTL)
+        {
+            return Err("Aufnahme liefert seit 3,5 Sekunden kein frisches Bild".into());
+        }
+        Ok(fresh)
+    }
+
+    fn finish_tick(
+        &mut self,
+        now: Instant,
+        result: Result<CaptureOutcome, String>,
+    ) -> Result<(), String> {
+        // A frame only resets the backoff after analysis and publication checks succeeded.
+        match &result {
+            Ok(CaptureOutcome::None) => {}
+            Ok(outcome) => {
+                self.step(now, true, true, *outcome);
+            }
+            Err(_) => {
+                self.step(now, true, true, CaptureOutcome::Failed);
+            }
+        }
+        result.map(|_| ())
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
@@ -1312,10 +1434,22 @@ impl View {
         window: crate::augment_capture::GameWindow,
         geometry: crate::augment_capture::WindowGeometry,
         minimap: Rect,
+        device: &mut crate::augment_capture::CaptureDevice,
     ) -> Result<Self, String> {
         let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
             .ok_or("Kalibrierte ROI liegt außerhalb des Capture-Rahmens")?;
-        let capture = crate::augment_capture::Capture::start(window, geometry.frame, true)?;
+        let capture =
+            crate::augment_capture::Capture::start_with(device, window, geometry, true)
+                .inspect_err(|error| tracing::warn!(error, "Jungle-Aufnahme nicht gestartet"))?;
+        tracing::info!(
+            client_width = geometry.client.width,
+            client_height = geometry.client.height,
+            roi_x = roi.x,
+            roi_y = roi.y,
+            roi_width = roi.width,
+            roi_height = roi.height,
+            "Jungle-Aufnahme gestartet"
+        );
         Ok(Self {
             window,
             geometry,
@@ -1370,10 +1504,36 @@ fn current(app: &Handle, generation: u64) -> bool {
 }
 
 #[cfg(windows)]
+fn capture_status(
+    previous: &mut Option<(&'static str, Option<String>)>,
+    status: &'static str,
+    reason: Option<&str>,
+) {
+    if previous
+        .as_ref()
+        .is_some_and(|(old, detail)| *old == status && detail.as_deref() == reason)
+    {
+        return;
+    }
+    tracing::info!(status, reason, "Jungle-Aufnahmeentscheidung");
+    *previous = Some((status, reason.map(str::to_owned)));
+}
+
+#[cfg(windows)]
+fn stop_capture(view: &mut Option<View>, reason: &str) {
+    if view.take().is_some() {
+        tracing::info!(reason, "Jungle-Aufnahme gestoppt");
+    }
+}
+
+#[cfg(windows)]
 fn observe_loop(app: Handle) {
     use crate::augment_capture as capture;
     capture::per_monitor_dpi_thread();
     let mut winrt = None;
+    let mut device = capture::CaptureDevice::default();
+    let mut lifecycle = CaptureLifecycle::default();
+    let mut logged_status = None;
     let origin = Instant::now();
     let mut generation = None;
     let mut pending: Option<PendingAssets> = None;
@@ -1406,10 +1566,12 @@ fn observe_loop(app: Handle) {
                 .flatten()
         };
         let Some((live, config)) = active.filter(|(live, _)| current(&app, live.epoch)) else {
-            view = None;
+            lifecycle.step(started, false, false, CaptureOutcome::None);
+            stop_capture(&mut view, "Beobachtung nicht angefordert");
             detector = None;
             assets = None;
             pending = None;
+            device = capture::CaptureDevice::default();
             winrt = None;
             generation = None;
             facts_cache = None;
@@ -1434,11 +1596,23 @@ fn observe_loop(app: Handle) {
             if let Some(snapshot) = stale {
                 let _ = app.backend().events.publish_sync(EVENT, snapshot);
             }
+            {
+                let tracker = app.backend().jungle_tracker;
+                let inner = tracker.inner.lock_recover();
+                let status =
+                    if !inner.snapshot.config.enabled || !app.backend().state.overlays_enabled() {
+                        "off"
+                    } else {
+                        inner.snapshot.status
+                    };
+                capture_status(&mut logged_status, status, inner.snapshot.reason.as_deref());
+            }
             std::thread::sleep(Duration::from_millis(200));
             continue;
         };
         if generation != Some(live.epoch) {
-            view = None;
+            lifecycle.step(started, false, false, CaptureOutcome::None);
+            stop_capture(&mut view, "Live-Bindung geändert");
             detector = None;
             assets = None;
             pending = None;
@@ -1484,49 +1658,60 @@ fn observe_loop(app: Handle) {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
-        let result = (|| -> Result<(), String> {
+        let mut paused = false;
+        let result = (|| -> Result<CaptureOutcome, String> {
             let Some(assets) = assets.as_ref() else {
-                return Ok(());
+                return Ok(CaptureOutcome::None);
             };
-            if winrt.is_none() {
-                winrt = Some(capture::WinRt::init()?);
+            if lifecycle
+                .retry_at
+                .is_some_and(|retry| Instant::now() < retry)
+            {
+                return Ok(CaptureOutcome::None);
             }
             let window = capture::find_game()?;
+            if !capture::is_foreground(window) {
+                paused = true;
+                return Ok(CaptureOutcome::None);
+            }
             let geometry = capture::geometry(window)?;
             if geometry.client != live.client {
                 return Err(
                     "Clientgeometrie hat sich geändert; nächste Live-Bindung abwarten".into(),
                 );
             }
-            if !capture::is_foreground(window) {
-                return Err("Spielfenster ist nicht im Vordergrund".into());
-            }
             if view
                 .as_ref()
                 .is_some_and(|view| view.window != window || view.geometry != geometry)
             {
-                view = None;
-                let _ = estimator.clear();
-                observations = Observations::default();
-                probability = None;
-                frame_at = None;
+                return Err("Spielfenster oder Aufnahmegeometrie geändert".into());
             }
             if detector.is_none() {
                 return Err("Vorbereiteter Championdetektor fehlt".into());
             }
             if !current(&app, live.epoch) {
-                return Ok(());
+                return Ok(CaptureOutcome::None);
             }
-            if view.is_none() {
-                view = Some(View::start(window, geometry, live.minimap)?);
+            if lifecycle.step(Instant::now(), true, true, CaptureOutcome::None)
+                == CaptureAction::Start
+            {
+                if winrt.is_none() {
+                    winrt = Some(capture::WinRt::init()?);
+                }
+                view = Some(View::start(window, geometry, live.minimap, &mut device)?);
             }
             let Some(view) = view.as_mut() else {
-                return Ok(());
+                return Ok(CaptureOutcome::None);
             };
-            if !current(&app, live.epoch) || !capture::is_foreground(window) {
-                return Err("Beobachtung gestoppt".into());
+            if !current(&app, live.epoch) {
+                return Ok(CaptureOutcome::None);
             }
-            let new_frame = view.capture.latest(view.roi, &mut view.pixels)?;
+            if !capture::is_foreground(window) {
+                paused = true;
+                return Ok(CaptureOutcome::None);
+            }
+            let fresh = view.capture.latest(view.roi, &mut view.pixels)?;
+            let new_frame = lifecycle.observe_frame(Instant::now(), fresh)?;
             let timestamp = unix_ms() as f64 / 1000.0;
             // Any backward step of the wall clock against the previous frame (not
             // only before the last sighting) would shorten the hold and MIA age and
@@ -1571,7 +1756,7 @@ fn observe_loop(app: Handle) {
                 facts_cache = Some((live.clone(), facts(&live, &assets.item_prices)?));
             }
             let Some((_, facts)) = facts_cache.as_ref() else {
-                return Ok(());
+                return Ok(CaptureOutcome::None);
             };
             if facts.is_dead {
                 sighting = None;
@@ -1592,7 +1777,7 @@ fn observe_loop(app: Handle) {
                     Some("Keine frische Fensteraufnahme".into()),
                     true,
                 );
-                return Ok(());
+                return Ok(CaptureOutcome::None);
             }
             if let Some(frame) = estimator.update(Input {
                 now: origin.elapsed().as_secs_f64(),
@@ -1612,7 +1797,11 @@ fn observe_loop(app: Handle) {
                 probability = None;
             }
             if last_emit.elapsed() >= Duration::from_secs(1) {
-                if !capture::is_foreground(window) || capture::geometry(window)? != geometry {
+                if !capture::is_foreground(window) {
+                    paused = true;
+                    return Ok(CaptureOutcome::None);
+                }
+                if capture::geometry(window)? != geometry {
                     return Err(
                         "Spielfenster nach Bildanalyse nicht mehr im beobachteten Zustand".into(),
                     );
@@ -1624,7 +1813,7 @@ fn observe_loop(app: Handle) {
                         || !inner.snapshot.config.enabled
                         || !current_without_lock(&inner)
                     {
-                        return Ok(());
+                        return Ok(CaptureOutcome::None);
                     }
                     inner.snapshot.status = "tracking";
                     inner.snapshot.reason = None;
@@ -1638,7 +1827,11 @@ fn observe_loop(app: Handle) {
                     ));
                     inner.next()
                 };
-                if !capture::is_foreground(window) || capture::geometry(window)? != geometry {
+                if !capture::is_foreground(window) {
+                    paused = true;
+                    return Ok(CaptureOutcome::None);
+                }
+                if capture::geometry(window)? != geometry {
                     return Err(
                         "Spielfenster vor Veröffentlichung nicht mehr im beobachteten Zustand"
                             .into(),
@@ -1649,15 +1842,48 @@ fn observe_loop(app: Handle) {
                 }
                 last_emit = Instant::now();
             }
-            Ok(())
+            Ok(if new_frame {
+                CaptureOutcome::Frame
+            } else {
+                CaptureOutcome::None
+            })
         })();
-        if let Err(error) = result {
-            view = None;
+        if paused {
+            if lifecycle.step(Instant::now(), true, false, CaptureOutcome::None)
+                == CaptureAction::Drop
+            {
+                stop_capture(&mut view, "Vordergrund seit zehn Sekunden verloren");
+            }
+            capture_status(&mut logged_status, "waiting_foreground", None);
             let _ = estimator.clear();
             probability = None;
             frame_at = None;
             observations = Observations::default();
-            set_status(&app, live.epoch, "unavailable", Some(error), true);
+            set_status(
+                &app,
+                live.epoch,
+                "unavailable",
+                Some("Spielfenster ist nicht im Vordergrund".into()),
+                true,
+            );
+        } else {
+            match lifecycle.finish_tick(Instant::now(), result) {
+                Ok(_) => {
+                    if view.is_some() {
+                        capture_status(&mut logged_status, "capturing", None);
+                    }
+                }
+                Err(error) => {
+                    stop_capture(&mut view, &error);
+                    let detail = format!("{error}; Wartezeit={} s", lifecycle.delay_seconds);
+                    capture_status(&mut logged_status, "backoff", Some(&detail));
+                    let _ = estimator.clear();
+                    probability = None;
+                    frame_at = None;
+                    observations = Observations::default();
+                    set_status(&app, live.epoch, "unavailable", Some(error), true);
+                }
+            }
         }
         if let Some(rest) = CV_TICK.checked_sub(started.elapsed()) {
             std::thread::sleep(rest);
@@ -1672,6 +1898,423 @@ fn current_without_lock(inner: &Inner) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_keeps_session_across_three_seconds_without_foreground() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        assert_eq!(
+            lifecycle.step(now, true, true, CaptureOutcome::None),
+            CaptureAction::Start
+        );
+        assert_eq!(
+            lifecycle.step(now, true, false, CaptureOutcome::None),
+            CaptureAction::Keep
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(3),
+                true,
+                false,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Keep
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(3),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Keep
+        );
+    }
+
+    #[test]
+    fn capture_drops_at_ten_seconds_without_foreground() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        lifecycle.step(now, true, false, CaptureOutcome::None);
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_millis(9999),
+                true,
+                false,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Keep
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(10),
+                true,
+                false,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Drop
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(11),
+                true,
+                false,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Idle
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(12),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+    }
+
+    #[test]
+    fn capture_failures_follow_backoff_ladder_and_cap() {
+        let mut now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        assert_eq!(
+            lifecycle.step(now, true, true, CaptureOutcome::None),
+            CaptureAction::Start
+        );
+        for seconds in [1, 2, 4, 8, 15, 15, 15] {
+            assert_eq!(
+                lifecycle.step(now, true, true, CaptureOutcome::Failed),
+                CaptureAction::Drop
+            );
+            let retry = now + Duration::from_secs(seconds);
+            for tick in 0..seconds * 6 {
+                assert_eq!(
+                    lifecycle.step(
+                        now + CV_TICK * tick as u32,
+                        true,
+                        true,
+                        CaptureOutcome::None
+                    ),
+                    CaptureAction::Idle
+                );
+            }
+            assert_eq!(
+                lifecycle.step(
+                    retry - Duration::from_nanos(1),
+                    true,
+                    true,
+                    CaptureOutcome::None
+                ),
+                CaptureAction::Idle
+            );
+            assert_eq!(
+                lifecycle.step(retry, true, true, CaptureOutcome::None),
+                CaptureAction::Start
+            );
+            now = retry;
+        }
+    }
+
+    #[test]
+    fn successful_capture_frame_resets_failure_backoff() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        lifecycle.step(now, true, true, CaptureOutcome::Failed);
+        lifecycle.step(
+            now + Duration::from_secs(1),
+            true,
+            true,
+            CaptureOutcome::None,
+        );
+        lifecycle.step(
+            now + Duration::from_secs(1),
+            true,
+            true,
+            CaptureOutcome::Failed,
+        );
+        lifecycle.step(
+            now + Duration::from_secs(3),
+            true,
+            true,
+            CaptureOutcome::None,
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(3),
+                true,
+                true,
+                CaptureOutcome::Frame
+            ),
+            CaptureAction::Keep
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(3),
+                true,
+                true,
+                CaptureOutcome::Failed
+            ),
+            CaptureAction::Drop
+        );
+        assert_eq!(
+            lifecycle.step(
+                now + Duration::from_secs(4),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+    }
+
+    #[test]
+    fn foreground_frame_stall_drops_backs_off_and_restarts() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        assert_eq!(
+            lifecycle.step(now, true, true, CaptureOutcome::None),
+            CaptureAction::Start
+        );
+        assert_eq!(
+            lifecycle.observe_frame(now + FRAME_TTL - Duration::from_nanos(1), false),
+            Ok(false)
+        );
+        let stalled = now + FRAME_TTL;
+        let error = lifecycle
+            .observe_frame(stalled, false)
+            .expect_err("a stalled capture must fail");
+        assert!(error.contains("3,5 Sekunden"));
+        assert_eq!(
+            lifecycle.step(stalled, true, true, CaptureOutcome::Failed),
+            CaptureAction::Drop
+        );
+        assert_eq!(lifecycle.delay_seconds, 1);
+        let retry = stalled + Duration::from_secs(1);
+        assert_eq!(
+            lifecycle.step(
+                retry - Duration::from_nanos(1),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Idle
+        );
+        assert_eq!(
+            lifecycle.step(retry, true, true, CaptureOutcome::None),
+            CaptureAction::Start
+        );
+        assert_eq!(lifecycle.observe_frame(retry, false), Ok(false));
+    }
+
+    #[test]
+    fn frame_watchdog_pauses_during_grace_and_restarts_on_foreground_return() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        lifecycle.step(
+            now + Duration::from_secs(3),
+            true,
+            false,
+            CaptureOutcome::None,
+        );
+        let resumed = now + Duration::from_secs(12);
+        assert_eq!(
+            lifecycle.step(resumed, true, false, CaptureOutcome::None),
+            CaptureAction::Keep
+        );
+        assert!(lifecycle.frame_watchdog.is_none());
+        assert_eq!(lifecycle.observe_frame(resumed, false), Ok(false));
+        assert_eq!(
+            lifecycle.step(resumed, true, true, CaptureOutcome::None),
+            CaptureAction::Keep
+        );
+        assert_eq!(
+            lifecycle.observe_frame(resumed + FRAME_TTL - Duration::from_nanos(1), false),
+            Ok(false)
+        );
+        assert!(lifecycle.observe_frame(resumed + FRAME_TTL, false).is_err());
+    }
+
+    #[test]
+    fn a_fresh_frame_restarts_the_watchdog() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        let frame = now + Duration::from_secs(3);
+        assert_eq!(lifecycle.observe_frame(frame, true), Ok(true));
+        assert_eq!(lifecycle.observe_frame(now + FRAME_TTL, false), Ok(false));
+        assert_eq!(
+            lifecycle.observe_frame(frame + FRAME_TTL - Duration::from_nanos(1), false),
+            Ok(false)
+        );
+        assert!(lifecycle.observe_frame(frame + FRAME_TTL, false).is_err());
+    }
+
+    #[test]
+    fn failure_during_foreground_grace_drops_and_backs_off() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        lifecycle.step(now, true, false, CaptureOutcome::None);
+        let failed = now + Duration::from_secs(2);
+        assert_eq!(
+            lifecycle.step(failed, true, false, CaptureOutcome::Failed),
+            CaptureAction::Drop
+        );
+        assert!(!lifecycle.active);
+        assert!(lifecycle.frame_watchdog.is_none());
+        assert_eq!(
+            lifecycle.step(
+                failed + Duration::from_millis(500),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Idle
+        );
+        assert_eq!(
+            lifecycle.step(
+                failed + Duration::from_secs(1),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+    }
+
+    #[test]
+    fn foreground_return_after_expired_grace_respects_existing_backoff() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        lifecycle.step(now, true, false, CaptureOutcome::None);
+        let expired = now + Duration::from_secs(10);
+        assert_eq!(
+            lifecycle.step(expired, true, false, CaptureOutcome::None),
+            CaptureAction::Drop
+        );
+        assert_eq!(
+            lifecycle.step(expired, true, false, CaptureOutcome::Failed),
+            CaptureAction::Drop
+        );
+        assert_eq!(
+            lifecycle.step(
+                expired + Duration::from_millis(500),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Idle
+        );
+        assert_eq!(
+            lifecycle.step(
+                expired + Duration::from_secs(1),
+                true,
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+    }
+
+    #[test]
+    fn post_frame_tick_failures_keep_increasing_backoff() {
+        let mut now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        for seconds in [1, 2, 4, 8, 15] {
+            assert_eq!(lifecycle.observe_frame(now, true), Ok(true));
+            assert_eq!(
+                lifecycle.finish_tick(now, Err("Respawn-Fakt fehlt".into())),
+                Err("Respawn-Fakt fehlt".into())
+            );
+            assert!(!lifecycle.active);
+            assert_eq!(lifecycle.delay_seconds, seconds);
+            let retry = now + Duration::from_secs(seconds);
+            assert_eq!(
+                lifecycle.step(
+                    retry - Duration::from_nanos(1),
+                    true,
+                    true,
+                    CaptureOutcome::None
+                ),
+                CaptureAction::Idle
+            );
+            assert_eq!(
+                lifecycle.step(retry, true, true, CaptureOutcome::None),
+                CaptureAction::Start
+            );
+            now = retry;
+        }
+        assert_eq!(
+            lifecycle.finish_tick(now, Ok(CaptureOutcome::Frame)),
+            Ok(())
+        );
+        assert_eq!(lifecycle.delay_seconds, 0);
+        assert!(lifecycle.retry_at.is_none());
+    }
+
+    #[test]
+    fn incomplete_tick_does_not_start_capture_without_assets() {
+        let mut lifecycle = CaptureLifecycle::default();
+        assert_eq!(
+            lifecycle.finish_tick(Instant::now(), Ok(CaptureOutcome::None)),
+            Ok(())
+        );
+        assert!(!lifecycle.active);
+        assert!(lifecycle.frame_watchdog.is_none());
+    }
+
+    #[test]
+    fn unwanted_capture_drops_immediately_and_stays_parked() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        lifecycle.step(now, true, true, CaptureOutcome::None);
+        assert_eq!(
+            lifecycle.step(now, false, true, CaptureOutcome::None),
+            CaptureAction::Drop
+        );
+        for seconds in 0..60 {
+            assert_eq!(
+                lifecycle.step(
+                    now + Duration::from_secs(seconds),
+                    false,
+                    true,
+                    CaptureOutcome::None
+                ),
+                CaptureAction::Idle
+            );
+        }
+    }
+
+    #[test]
+    fn nine_foreground_losses_in_one_minute_start_only_once() {
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        let mut starts = 0;
+        let mut previous_foreground = true;
+        let mut losses = 0;
+        for tick in 0..360 {
+            let elapsed = CV_TICK * tick;
+            let seconds = elapsed.as_secs();
+            let foreground = seconds >= 54 || seconds % 6 < 3;
+            if previous_foreground && !foreground {
+                losses += 1;
+            }
+            previous_foreground = foreground;
+            match lifecycle.step(now + elapsed, true, foreground, CaptureOutcome::None) {
+                CaptureAction::Start => starts += 1,
+                CaptureAction::Drop => panic!("a short foreground loss must not rebuild capture"),
+                CaptureAction::Keep | CaptureAction::Idle => {}
+            }
+        }
+        assert_eq!(losses, 9);
+        assert_eq!(starts, 1);
+    }
 
     fn sighting(timestamp: f64, x: f64, y: f64) -> Sighting {
         Sighting {

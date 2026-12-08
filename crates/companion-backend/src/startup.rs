@@ -348,33 +348,6 @@ mod tests {
         assert!(!confirmed_terminal_gameflow(&malformed, Some(&malformed)));
     }
 
-    /// Both exit paths of the shells wait for `shutdown`: a cache write that is
-    /// still queued when it is called must be on the disk when it returns.
-    #[tokio::test]
-    async fn shutdown_gets_a_queued_cache_write_onto_the_disk() {
-        let dir = tempfile::tempdir().unwrap();
-        let backend = InProcBackend::headless(
-            dir.path().join("config"),
-            dir.path().join("cache"),
-            "0.0.0-test",
-            tokio::runtime::Handle::current(),
-        );
-        init_caches(backend.handle());
-        let file = dir.path().join("cache").join("rec_cache.json");
-
-        let busy = backend
-            .handle()
-            .backend()
-            .rec_cache
-            .queue_write_behind_a_busy_map("k", json!({ "a": 1 }), Duration::from_millis(150));
-        assert!(!file.exists(), "the write must still be queued");
-
-        backend.shutdown().await;
-        assert!(file.exists(), "shutdown returned before the queued write");
-        assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
-        busy.join().unwrap();
-    }
-
     /// A writer that never finishes must not keep the process alive: past the
     /// bound `flush_caches_within` gives up and says so.
     #[tokio::test]

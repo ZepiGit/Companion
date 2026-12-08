@@ -270,13 +270,6 @@ impl InProcBackend {
     pub fn config_dir(&self) -> &Path {
         &self.config_dir
     }
-
-    /// Call before the process exits: puts the queued cache writes on the disk
-    /// (bounded by [`crate::startup::FLUSH_BOUND`]). The shell that owns the exit
-    /// awaits it, as the Tauri shell does through the same function.
-    pub async fn shutdown(&self) {
-        crate::startup::flush_caches(&self.handle.backend()).await;
-    }
 }
 
 impl Backend for InProcBackend {

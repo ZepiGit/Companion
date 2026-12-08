@@ -18,10 +18,10 @@ use std::task::{Context, Poll, Waker};
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay_cards::control::ActionKind;
 use companion_core::overlay_cards::hold::{hotkey_change, Direction, HoldDoc};
+use companion_core::overlay_cards::is_corrupt_json;
 use companion_core::overlay_cards::jungle::{merge_calibration, LiveContext};
 use companion_core::overlay_cards::model::{OverlayModel, ViewCtx, AUGMENTS, ITEMS, LOADSCREEN};
 use companion_core::overlay_cards::registry::{read_switch, Source, CARDS, PREFIX};
-use companion_core::overlay_cards::{is_corrupt_json, native};
 use companion_core::prefs::keys as K;
 use companion_core::prefs::PrefStore;
 use companion_ipc::backend::Backend;
@@ -824,22 +824,6 @@ pub async fn change_hotkey<H: OverlayHost>(
             });
             report(host, &error);
         }
-    }
-}
-
-// ---- the native overlay switch ---------------------------------------------------------------------------------
-
-/// The native overlay switch changed. The renderer is read at start, so the
-/// page only writes the key.
-pub async fn change_native<H: OverlayHost>(host: &H, native_on: bool) {
-    if !with_model(host, |model, _, _| model.native.begin()) {
-        return;
-    }
-    host.store_set(native::KEY, native::value(native_on));
-    let result = host.flush().await;
-    with_model(host, |model, _, _| model.native.finish(result.is_ok()));
-    if let Err(error) = result {
-        report(host, &error);
     }
 }
 

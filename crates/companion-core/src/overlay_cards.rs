@@ -15,7 +15,6 @@ pub mod illustration;
 pub mod jungle;
 pub mod loadscreen;
 pub mod model;
-pub mod native;
 pub mod preflight;
 pub mod preview;
 pub mod registry;

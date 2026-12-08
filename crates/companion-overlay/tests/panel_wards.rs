@@ -206,7 +206,7 @@ fn used(state: &OverlayState, key: &str) -> u64 {
 fn model_in(state: &OverlayState, lang: Lang, tables: &Tables) -> Option<WardsModel> {
     WardsModel::build(
         state.wards(),
-        state.live().map(|live| &live.value.raw),
+        state.live().map(|live| live.value.raw.as_ref()),
         lang,
         tables.items.as_ref(),
         tables.champions.as_ref(),

@@ -51,7 +51,8 @@ pub mod keys {
     pub const TARGET_MODE_V1: &str = "targetMode_v1";
     pub const BUILD_HOTKEYS_V1: &str = "buildHotkeys_v1";
     pub const OVERLAY_PANEL_POS_V1: &str = "overlayPanelPos_v1";
-    /// Which renderer draws the overlay: `"webview"` (default) or `"native"`.
+    /// Retired renderer choice; its value is ignored. Kept in the stable key
+    /// catalog so old stores and settings backups remain compatible.
     pub const OVERLAY_RENDERER_V1: &str = "overlayRenderer_v1";
     /// Minimap und Loadscreen.
     pub const MINIMAP_CALIBRATION_V1: &str = "minimapCalibration_v1";

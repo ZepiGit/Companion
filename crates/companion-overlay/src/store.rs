@@ -82,7 +82,7 @@ pub struct RawPayload;
 /// match the type stays `None` in the fields; `raw` always holds what arrived.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parsed<T> {
-    pub raw: Value,
+    pub raw: Arc<Value>,
     pub locale: Option<String>,
     pub on: Option<bool>,
     pub key: Option<String>,
@@ -99,7 +99,7 @@ impl<T> Parsed<T> {
     {
         let typed = T::deserialize(&raw).ok();
         Self {
-            raw,
+            raw: Arc::new(raw),
             locale: None,
             on: None,
             key: None,
@@ -157,7 +157,7 @@ impl Parsed<RawPayload> {
     fn parse(raw: Value) -> Self {
         let key = raw.get("key").and_then(Value::as_str).map(str::to_owned);
         Self {
-            raw,
+            raw: Arc::new(raw),
             locale: None,
             on: None,
             key,
@@ -370,13 +370,14 @@ pub struct OverlayState {
     /// `get_augment_selection_snapshot`. Its lifetimes are shorter by it.
     augment_transport: Duration,
     /// The consumer of that stream: the offer on screen and its ratings.
-    augments: Controller,
+    augments: Arc<Controller>,
     /// The last event after which the page draws the augment plates again.
     /// The page rates the cards when it draws, so a frame between two draws
     /// keeps the decision of the last.
     augment_redraw: Option<RedrawStamp>,
     /// Whether the overlay window is shown (the host's `Window` messages).
     window_visible: bool,
+    repaint_context: Option<egui::Context>,
     /// The host pipe reached EOF. The frame closes the window.
     host_eof: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
@@ -394,7 +395,7 @@ pub struct OverlayState {
     /// The loadscreen page: generation/revision rule, last accepted snapshot
     /// and the renders its events cause; `loading_screen` above only records
     /// the raw receipt.
-    loadscreen: LoadscreenController,
+    loadscreen: Arc<LoadscreenController>,
     /// The window's size as a frame last saw it; none until the first frame.
     loadscreen_view: Option<(f64, f64)>,
     /// Whether the host shows the loadscreen window (its `Window` messages).
@@ -422,7 +423,7 @@ pub struct OverlayState {
     minimap_expiry: Option<Duration>,
     /// The static jungle route: asked for once per session, observed at every
     /// `live` tick, whatever the window shows.
-    jungle_route: RouteController,
+    jungle_route: Arc<RouteController>,
     /// Routes the controller wants from the host and nobody has taken yet.
     route_requests: Vec<RouteRequest>,
     /// The enemy jungler: the tracker's snapshots, the card and the layer
@@ -471,9 +472,10 @@ impl OverlayState {
             augment_transport: Duration::ZERO,
             // `create({ enabled: overlaysAllowed() })` before the master
             // switch is known (ui/overlay.js:807).
-            augments: Controller::new(false),
+            augments: Arc::new(Controller::new(false)),
             augment_redraw: None,
             window_visible: true,
+            repaint_context: None,
             host_eof: false,
             move_mode: None,
             overlay_control: None,
@@ -483,7 +485,7 @@ impl OverlayState {
             live_clock_backwards: false,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
-            loadscreen: LoadscreenController::new(),
+            loadscreen: Arc::new(LoadscreenController::new()),
             loadscreen_view: None,
             loadscreen_shown: false,
             page_clock: PageClock::monotonic(),
@@ -494,7 +496,7 @@ impl OverlayState {
             minimap_tool: CalibrationTool::new(),
             minimap_publisher: BridgePublisher::default(),
             minimap_expiry: None,
-            jungle_route: RouteController::new(),
+            jungle_route: Arc::new(RouteController::new()),
             route_requests: Vec::new(),
             jungler: JunglerPage::new(),
             window_origin: None,
@@ -591,8 +593,10 @@ impl OverlayState {
             EventName::Live => {
                 // ui/overlay.js:746 — judged against the payload this one
                 // replaces, before it is replaced.
-                self.live_clock_backwards =
-                    clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
+                self.live_clock_backwards = clock_ran_backwards(
+                    self.live.as_ref().map(|live| live.value.raw.as_ref()),
+                    Some(&raw),
+                );
                 self.observe_wards(&raw);
                 self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
@@ -626,7 +630,7 @@ impl OverlayState {
                 // ui/overlay.js:901 — the listener hands the event to the
                 // consumer, which keeps the offer and its own deadlines; its
                 // receipt is only renewed by a snapshot the consumer takes.
-                if self.augments.accept(&raw, millis(now), 0.0) {
+                if Arc::make_mut(&mut self.augments).accept(&raw, millis(now), 0.0) {
                     self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
                     self.augment_transport = Duration::ZERO;
                     self.redraw_augments();
@@ -648,7 +652,7 @@ impl OverlayState {
                 // snapshot still counts as received. An accepted one is
                 // rendered now, as `receive` does in the page, and not when
                 // the window next paints.
-                if self.loadscreen.receive(&raw) {
+                if Arc::make_mut(&mut self.loadscreen).receive(&raw) {
                     self.render_loadscreen();
                 }
                 self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
@@ -686,7 +690,7 @@ impl OverlayState {
             self.render_loadscreen();
             // ui/overlay.js:910-922 — every notification of the master switch
             // tells the augment consumer; only a known state is authoritative.
-            self.augments
+            Arc::make_mut(&mut self.augments)
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
             // A master change clears the route and its generation at once;
             // switching on starts without a live tick (ui/overlay.js:923).
@@ -777,6 +781,12 @@ impl OverlayState {
         Some(Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0) + WAKE_MARGIN)
     }
 
+    /// Snapshot retries still need the host while the window is hidden.
+    pub(crate) fn jungler_retry_wake(&self, now: Duration) -> Option<Duration> {
+        let due = self.jungler.next_retry_ms()?;
+        Some(Duration::from_secs_f64((due - millis(now)).max(0.0) / 1000.0) + WAKE_MARGIN)
+    }
+
     /// How the catalogue names the icon of a champion. The page asks when it
     /// builds the card, and the card keeps the answer until its next render
     /// (a catalogue that completes later does not render this panel).
@@ -815,6 +825,11 @@ impl OverlayState {
         {
             // The start snapshot is remembered and never spoken.
             self.consider_callout(JunglerSource::Snapshot, now);
+        }
+        if !self.window_visible {
+            if let (Some(ctx), Some(wake)) = (&self.repaint_context, self.jungler_retry_wake(now)) {
+                ctx.request_repaint_after(wake);
+            }
         }
     }
 
@@ -876,10 +891,11 @@ impl OverlayState {
                 let transport = now.saturating_sub(sent);
                 match answer {
                     Ok(snapshot) => {
-                        if self
-                            .augments
-                            .accept(&snapshot, millis(now), millis(transport))
-                        {
+                        if Arc::make_mut(&mut self.augments).accept(
+                            &snapshot,
+                            millis(now),
+                            millis(transport),
+                        ) {
                             self.augment_selection =
                                 Some(received(Parsed::<RawPayload>::parse(snapshot), now));
                             self.augment_transport = transport;
@@ -997,8 +1013,8 @@ impl OverlayState {
             master_enabled: self.overlays_allowed(),
         };
         let clocks = self.route_clocks(now);
-        let live = self.live.as_ref().map(|live| &live.value.raw);
-        if let Some(request) = self.jungle_route.observe(live, gates, clocks) {
+        let live = self.live.as_ref().map(|live| live.value.raw.as_ref());
+        if let Some(request) = Arc::make_mut(&mut self.jungle_route).observe(live, gates, clocks) {
             self.route_requests.push(request);
         }
     }
@@ -1030,7 +1046,7 @@ impl OverlayState {
     pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
         self.touch();
         let clocks = self.route_clocks(self.evidence_now());
-        self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
+        Arc::make_mut(&mut self.jungle_route).commit(id, answer.ok().as_ref(), clocks);
     }
 
     /// `jungleRoute.get()` at `now`.
@@ -1145,6 +1161,9 @@ impl OverlayState {
         if self.minimap_expiry != at {
             self.touch();
             self.minimap_expiry = at;
+            if let (Some(ctx), Some(at)) = (&self.repaint_context, at) {
+                ctx.request_repaint_after(at.saturating_sub(self.evidence_now()));
+            }
         }
     }
 
@@ -1209,7 +1228,7 @@ impl OverlayState {
                 writes = press_build_hotkey(
                     &mut self.prefs,
                     items,
-                    self.live.as_ref().map(|live| &live.value.raw),
+                    self.live.as_ref().map(|live| live.value.raw.as_ref()),
                     &key,
                 );
                 self.down_keys.insert(key);
@@ -1315,14 +1334,31 @@ impl OverlayState {
     /// a message that repeats the state changes nothing.
     pub fn set_window_visible(&mut self, visible: bool) {
         if self.window_visible != visible {
+            let repaint = visibility_repaint(self.window_visible, visible);
             self.touch();
             self.window_visible = visible;
+            if repaint {
+                if let Some(ctx) = &self.repaint_context {
+                    ctx.request_repaint();
+                }
+            }
             self.redraw_augments();
             // The page renders every panel when it shows again and renders
             // the jungler once the origin has been read, shown or hidden
             // (ui/overlay.js:772, 909).
             self.render_jungler(self.evidence_now());
         }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn request_event_repaint(&self) {
+        if let Some(ctx) = &self.repaint_context {
+            ctx.request_repaint();
+        }
+    }
+
+    pub(crate) fn set_repaint_context(&mut self, ctx: &egui::Context) {
+        self.repaint_context = Some(ctx.clone());
     }
 
     pub fn window_visible(&self) -> bool {
@@ -1333,6 +1369,9 @@ impl OverlayState {
     pub fn note_host_eof(&mut self) {
         self.touch();
         self.host_eof = true;
+        if let Some(ctx) = &self.repaint_context {
+            ctx.request_repaint();
+        }
     }
 
     pub fn host_eof(&self) -> bool {
@@ -1439,7 +1478,7 @@ impl OverlayState {
         ));
         let env = self.loadscreen_env(width, height);
         let now = self.page_clock.now();
-        self.loadscreen.render_event(&env, now);
+        Arc::make_mut(&mut self.loadscreen).render_event(&env, now);
     }
 
     pub fn prefs(&self) -> &PrefStore {
@@ -1498,6 +1537,10 @@ fn received<T>(value: T, received_at: Duration) -> Received<T> {
 
 /// Added to the moment the jungler asks the shell to wake for.
 const WAKE_MARGIN: Duration = Duration::from_millis(1);
+
+pub(crate) fn visibility_repaint(was_visible: bool, visible: bool) -> bool {
+    !was_visible && visible
+}
 
 /// A point on the monotonic clock in the milliseconds the augment consumer
 /// counts in.
@@ -1571,4 +1614,109 @@ fn accepted_relic_revision(snapshot: &Value) -> Option<u64> {
         && nullable_number(&object["observedAtUnixMs"])
         && rows_valid;
     valid.then_some(revision as u64)
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn frame_snapshot_shares_raw_and_immutable_controllers() {
+        let mut state = OverlayState::new();
+        let event = AppEvent {
+            name: EventName::Live,
+            payload: serde_json::value::to_raw_value(&serde_json::json!({
+                "inGame": false,
+                "allPlayers": [{"items": [1001, 2003]}]
+            }))
+            .expect("fixture JSON"),
+        };
+        state.apply(&event, Duration::ZERO);
+        let revision = state.revision();
+        state.apply_control_snapshot(&serde_json::json!({"enabled": true, "revision": 1}));
+        assert_ne!(state.revision(), revision);
+        let snapshot = state.clone();
+        assert!(Arc::ptr_eq(
+            &state.live().expect("live").value.raw,
+            &snapshot.live().expect("live").value.raw
+        ));
+        assert!(Arc::ptr_eq(&state.jungle_route, &snapshot.jungle_route));
+        assert!(Arc::ptr_eq(&state.augments, &snapshot.augments));
+        assert!(Arc::ptr_eq(&state.loadscreen, &snapshot.loadscreen));
+        state.apply(&event, Duration::from_millis(100));
+        assert!(!Arc::ptr_eq(
+            &state.live().expect("live").value.raw,
+            &snapshot.live().expect("live").value.raw
+        ));
+    }
+
+    fn repaint_counter() -> (egui::Context, Arc<AtomicUsize>) {
+        let ctx = egui::Context::default();
+        // Finish egui's startup repaints before observing store requests.
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+            output.textures_delta.clear();
+        }
+        let requests = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&requests);
+        ctx.set_request_repaint_callback(move |_| {
+            counter.fetch_add(1, Ordering::Relaxed);
+        });
+        (ctx, requests)
+    }
+
+    #[test]
+    fn showing_the_window_requests_exactly_one_repaint() {
+        let (ctx, requests) = repaint_counter();
+        let mut state = OverlayState::new();
+        state.set_repaint_context(&ctx);
+        state.set_window_visible(false);
+        state.set_window_visible(false);
+        assert_eq!(requests.load(Ordering::Relaxed), 0);
+        state.set_window_visible(true);
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+        state.set_window_visible(true);
+        state.set_window_visible(false);
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn failed_snapshot_schedules_a_hidden_retry_wake() {
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+            output.textures_delta.clear();
+        }
+        let delays = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&delays);
+        ctx.set_request_repaint_callback(move |request| {
+            recorded
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request.delay);
+        });
+        let mut state = OverlayState::new().with_page_clock(PageClock::from_fn(|| 0.0));
+        state.set_window_visible(false);
+        state.set_repaint_context(&ctx);
+        state.connect_jungler();
+        let requests = state.take_jungler_requests();
+        assert_eq!(requests.len(), 1);
+        state.commit_jungler_snapshot(requests[0], Err("offline".into()));
+        assert_eq!(
+            *delays.lock().unwrap_or_else(PoisonError::into_inner),
+            vec![Duration::from_millis(5001)]
+        );
+    }
+
+    #[test]
+    fn host_eof_wakes_a_hidden_window() {
+        let (ctx, requests) = repaint_counter();
+        let mut state = OverlayState::new();
+        state.set_window_visible(false);
+        state.set_repaint_context(&ctx);
+        state.note_host_eof();
+        assert!(state.host_eof());
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+    }
 }

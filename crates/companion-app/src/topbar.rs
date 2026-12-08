@@ -94,7 +94,9 @@ pub fn Topbar() -> Element {
     // the hint stood, so "Understood" could not close it until the next game.
     let opened_once = use_hook(|| Rc::new(Cell::new(false)));
     use_effect(move || {
-        if fullscreen() && !opened_once.replace(true) {
+        if !fullscreen() {
+            fullscreen_open.set(false);
+        } else if !opened_once.replace(true) {
             fullscreen_open.set(true);
         }
     });
@@ -417,6 +419,32 @@ mod tests {
         let from = html[..at].rfind('<').expect("the tag");
         let to = at + html[at..].find('>').expect("the end of the tag");
         html[from..to].contains("hidden=true")
+    }
+
+    #[test]
+    fn withdrawing_the_fullscreen_hint_closes_its_warning() {
+        let (mut page, state) = page();
+        page.update(|| state.apply_event(fullscreen_hint()));
+        page.run_effects();
+        assert!(page.html().contains(r#"id="fullscreen-warning-modal""#));
+        page.update(|| {
+            state.apply_event(companion_ipc::AppEvent {
+                name: companion_ipc::EventName::OverlayHint,
+                payload: serde_json::value::RawValue::from_string(
+                    json!({ "kind": "exclusive_fullscreen", "active": false }).to_string(),
+                )
+                .expect("valid JSON"),
+            });
+        });
+        page.run_effects();
+        let html = page.html();
+        assert!(badge_hidden(&html), "{html}");
+        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
+        page.update(|| state.apply_event(fullscreen_hint()));
+        page.run_effects();
+        let html = page.html();
+        assert!(!badge_hidden(&html), "{html}");
+        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
     }
 
     #[test]

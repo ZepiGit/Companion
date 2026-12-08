@@ -111,8 +111,8 @@ pub fn layer_view(state: &OverlayState, now: Duration, origin: Option<Origin>) -
     let calibrations = state.minimap_calibrations();
     let frame = state.minimap().peek(gates.frame, &calibrations);
     LayerView::build(&LayerInput {
-        live: state.live().map(|live| &live.value.raw),
-        relic: state.relic_timers().map(|relic| &relic.value.raw),
+        live: state.live().map(|live| live.value.raw.as_ref()),
+        relic: state.relic_timers().map(|relic| relic.value.raw.as_ref()),
         calibrations: &calibrations,
         origin,
         moving: state.moving(),
@@ -129,7 +129,7 @@ pub fn layer_view(state: &OverlayState, now: Duration, origin: Option<Origin>) -
 pub fn tool_view(state: &OverlayState, origin: Option<Origin>) -> Option<ToolView> {
     (state.moving() && state.window_visible()).then(|| {
         state.minimap_tool().view(
-            state.live().map(|live| &live.value.raw),
+            state.live().map(|live| live.value.raw.as_ref()),
             origin,
             lang_of(&state.language()),
         )
@@ -165,7 +165,7 @@ pub fn apply_tool_action(
         return;
     }
     let live = state.live().map(|live| live.value.raw.clone());
-    let live = live.as_ref();
+    let live = live.as_deref();
     let calibrations = state.minimap_calibrations();
     let fresh = || {
         let input = gate_input_for(state, Panel::Minimap, now);

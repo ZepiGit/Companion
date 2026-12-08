@@ -59,6 +59,10 @@ pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFA
 /// The frame interval while nothing is due earlier.
 const IDLE_REPAINT: Duration = Duration::from_millis(250);
 
+fn periodic_repaint(visible: bool, after: Duration) -> Option<Duration> {
+    visible.then_some(after)
+}
+
 /// Added to the whole milliseconds left of the evidence: the boundary itself
 /// is still fresh, so the frame has to land after it (`+ 1` of
 /// ui/overlay.js:976).
@@ -467,7 +471,7 @@ impl OverlayApp {
     fn build_timeline(&self, key: TimelineKey) -> Timeline {
         let language = self.state.language();
         timeline::build(&TimelineInput {
-            live: self.state.live().map(|live| &live.value.raw),
+            live: self.state.live().map(|live| live.value.raw.as_ref()),
             timers_open: key.timers_open,
             inhibitors_open: key.inhibitors_open,
             clock_backwards: self.state.live_clock_backwards(),
@@ -483,6 +487,19 @@ impl OverlayApp {
     /// after that moment, so its rows are gone in the frame that follows. The
     /// gate owns the freshness rule; this only asks it for every panel.
     pub fn repaint_after(&self, now: Duration) -> Duration {
+        // Hidden windows keep snapshot retries, bridge-expiry publishes and pipe/event
+        // notifications: they serve the host, not pixels. Speech follows tracker events;
+        // pulse, fade, visual expiry and idle ticks do not wake a hidden window.
+        if !self.state.window_visible() {
+            return [
+                self.state.jungler_retry_wake(now),
+                self.state.minimap_expiry().map(|at| at.saturating_sub(now)),
+            ]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(Duration::MAX);
+        }
         let due = Panel::ALL
             .into_iter()
             .filter_map(|panel| self.gate.next_expiry(panel, &self.gate_input(panel, now)))
@@ -660,7 +677,11 @@ impl OverlayApp {
             route_panel::paint_path(ui, &path, pose, &self.theme);
             self.painted.insert("jungle-route-minimap");
             if animates {
-                ui.ctx().request_repaint_after(jungle_route::RING_FRAME);
+                if let Some(after) =
+                    periodic_repaint(self.state.window_visible(), jungle_route::RING_FRAME)
+                {
+                    ui.ctx().request_repaint_after(after);
+                }
             }
         }
         let Some(tool) = tool else {
@@ -1168,6 +1189,7 @@ impl eframe::App for OverlayApp {
         // card, in the store the events are applied to.
         let icons = self.icon_lookup.clone();
         let frame = |state: &mut OverlayState| {
+            state.set_repaint_context(ui.ctx());
             state.set_icon_lookup(icons.clone());
             state.set_system_reduced_motion(reduced_motion);
             state.set_window_origin(origin);
@@ -1461,9 +1483,14 @@ impl eframe::App for OverlayApp {
                 .as_ref()
                 .is_some_and(|content| self.jungler_pulse.moves(content, animates, now_ms))
         {
-            ui.ctx().request_repaint_after(PULSE_FRAME);
+            if let Some(after) = periodic_repaint(self.state.window_visible(), PULSE_FRAME) {
+                ui.ctx().request_repaint_after(after);
+            }
         }
-        ui.ctx().request_repaint_after(self.repaint_after(now));
+        let after = self.repaint_after(now);
+        if after != Duration::MAX {
+            ui.ctx().request_repaint_after(after);
+        }
         self.panel_models = Some(panel_models);
         self.timeline_memo = Some((timeline_key, timeline));
     }
@@ -1692,7 +1719,7 @@ struct PanelModels {
 
 impl PanelModels {
     fn build(state: &OverlayState, inputs: ModelInputs, lang: Lang) -> Self {
-        let live = state.live().map(|live| &live.value.raw);
+        let live = state.live().map(|live| live.value.raw.as_ref());
         // The champion table loads apart from the item table: the portraits
         // and the skill panel need it with or without items, and the patches
         // the images are named after are the catalog's own.
@@ -1919,4 +1946,107 @@ fn paint_wards_at(
 /// the test and the app cannot drift apart.
 pub fn default_plate(theme: &Theme) -> Color32 {
     theme.plate(DEFAULT_OPACITY_PERCENT)
+}
+
+#[cfg(test)]
+mod repaint_tests {
+    use super::*;
+    use companion_ipc::events::EventName;
+
+    #[test]
+    fn hidden_bridge_expiry_keeps_its_host_publish_deadline() {
+        let mut state = OverlayState::new();
+        state.set_window_visible(false);
+        state.set_minimap_expiry(Some(Duration::from_millis(1201)));
+        let mut app = OverlayApp::new(state, false);
+        assert_eq!(
+            app.repaint_after(Duration::from_secs(1)),
+            Duration::from_millis(201)
+        );
+        app.state.set_minimap_expiry(None);
+        assert_eq!(app.repaint_after(Duration::from_secs(1)), Duration::MAX);
+    }
+
+    #[test]
+    fn hidden_visual_timers_do_not_schedule_repaints() {
+        let mut state = OverlayState::new();
+        state.set_window_visible(false);
+        state.apply(
+            &AppEvent {
+                name: EventName::JungleTracker,
+                payload: serde_json::value::to_raw_value(&serde_json::json!({
+                    "schemaVersion": 1,
+                    "revision": 1,
+                    "status": "tracking",
+                    "sessionKey": "hidden-game",
+                    "gameTime": 600,
+                    "observedAtUnixMs": 0,
+                    "config": {
+                        "enabled": true,
+                        "heatmapEnabled": true,
+                        "calloutsEnabled": false,
+                        "lostAfterSeconds": 15
+                    }
+                }))
+                .expect("tracker fixture JSON"),
+            },
+            Duration::ZERO,
+        );
+        assert!(state.jungler().snapshot().is_some());
+        assert!(state.jungler_wake(Duration::ZERO).is_some());
+        let app = OverlayApp::new(state, false);
+        assert_eq!(app.repaint_after(Duration::ZERO), Duration::MAX);
+    }
+
+    #[test]
+    fn hidden_snapshot_retry_wakes_only_at_its_deadline() {
+        use crate::store::PageClock;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        let clock = Arc::new(AtomicU64::new(0));
+        let now = Arc::clone(&clock);
+        let mut state = OverlayState::new().with_page_clock(PageClock::from_fn(move || {
+            now.load(Ordering::Relaxed) as f64
+        }));
+        state.set_window_visible(false);
+        let mut app = OverlayApp::new(state, false);
+        assert_eq!(app.repaint_after(Duration::ZERO), Duration::MAX);
+        app.state.connect_jungler();
+        let requests = app.state.take_jungler_requests();
+        assert_eq!(requests.len(), 1);
+        app.state
+            .commit_jungler_snapshot(requests[0], Err("offline".into()));
+        let wake = app.repaint_after(Duration::ZERO);
+        assert_eq!(wake, Duration::from_millis(5001));
+        assert_eq!(
+            app.repaint_after(Duration::from_secs(4)),
+            Duration::from_millis(1001)
+        );
+        app.state.run_jungler(Duration::from_secs(4));
+        assert!(app.state.take_jungler_requests().is_empty());
+        app.state.run_jungler(wake);
+        let retries = app.state.take_jungler_requests();
+        assert_eq!(retries.len(), 1);
+        assert_eq!(app.repaint_after(wake), Duration::MAX);
+        clock.store(8, Ordering::Relaxed);
+        app.state
+            .commit_jungler_snapshot(retries[0], Err("still offline".into()));
+        assert_eq!(
+            app.repaint_after(Duration::from_secs(8)),
+            Duration::from_millis(5001)
+        );
+        // A late frame consumes the retry instead of leaving a past wake armed.
+        let late = Duration::from_secs(20);
+        app.state.run_jungler(late);
+        assert_eq!(app.state.take_jungler_requests().len(), 1);
+        assert_eq!(app.repaint_after(late), Duration::MAX);
+        app.state.run_jungler(late + Duration::from_secs(1));
+        assert!(app.state.take_jungler_requests().is_empty());
+        assert_eq!(
+            app.repaint_after(late + Duration::from_secs(1)),
+            Duration::MAX
+        );
+        app.state.set_window_visible(true);
+        assert_eq!(app.repaint_after(wake), IDLE_REPAINT);
+    }
 }

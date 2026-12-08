@@ -6,7 +6,7 @@
 //! and `window()` panics there.
 
 use super::host::installed;
-use super::{close_action, restore_steps, CloseAction, ShowStep};
+use super::{close_action, quit_steps, restore_steps, CloseAction, QuitStep, ShowStep};
 
 /// `id` is one of the three titlebar buttons. `tray_on` is the live
 /// `minimizeTray_v1` from the render that built the click, not a value
@@ -41,14 +41,33 @@ pub fn apply_close(stored: Option<String>) {
 }
 
 pub fn quit() {
-    // The job that owns the overlay child closes with this process. Dropping
-    // it on the runtime thread, before exit, is what ends a child that never
-    // finished the handshake.
-    super::host::end_overlay();
+    let desktop = dioxus::desktop::window();
+    let tray = dioxus::prelude::consume_context::<dioxus::desktop::trayicon::DioxusTray>();
     let backend = installed();
-    backend.handle().runtime().spawn(async move {
-        backend.shutdown().await;
-        std::process::exit(0);
+    dioxus::prelude::spawn(async move {
+        for step in quit_steps() {
+            match step {
+                QuitStep::HideWindow => desktop.window.set_visible(false),
+                QuitStep::RemoveTray => {
+                    // process::exit skips Drop, so Explorer must receive NIM_DELETE now.
+                    if let Err(error) = tray.set_visible(false) {
+                        tracing::error!(%error, "could not remove tray icon before exit");
+                    }
+                }
+                QuitStep::EndOverlay => super::host::end_overlay(),
+                QuitStep::Flush => {
+                    let handle = backend.handle().clone();
+                    let flush = backend.handle().runtime().spawn(async move {
+                        companion_backend::startup::hide_overlays_for_exit(&handle);
+                        companion_backend::startup::flush_caches(&handle.backend()).await
+                    });
+                    if let Err(error) = flush.await {
+                        tracing::error!(%error, "cache flush task failed before exit");
+                    }
+                }
+                QuitStep::Exit => std::process::exit(0),
+            }
+        }
     });
 }
 

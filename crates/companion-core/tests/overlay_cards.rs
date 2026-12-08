@@ -1634,16 +1634,7 @@ fn the_card_texts_reproduce_the_js_golden() {
         } else {
             OverlayModel::new()
         };
-        let mut texts = model.texts(&store, &ctx);
-        // The native-overlay row is new: it closes the global section.
-        let native = model.native_text(lang);
-        assert!(
-            texts[0].ends_with(&native),
-            "{}: the native row closes the global section",
-            case.id
-        );
-        let end = texts[0].len() - native.len();
-        texts[0].truncate(end);
+        let texts = model.texts(&store, &ctx);
         let expected: Vec<&str> = case
             .result
             .as_array()
@@ -1718,73 +1709,6 @@ fn the_preflight_reproduces_the_js_golden() {
         });
         assert_eq!(actual, case.result, "{}", case.id);
     }
-}
-
-// ---- the native overlay switch ----------------------------------------------------------------------------------
-
-use companion_core::overlay_cards::native::{self, NativeSwitch};
-use companion_core::settings_model::extra_text;
-
-#[test]
-fn the_renderer_switch_writes_the_two_values_the_backend_reads() {
-    assert_eq!(native::KEY, "overlayRenderer_v1");
-    assert_eq!(native::value(true), "native");
-    assert_eq!(native::value(false), "webview");
-    assert!(native::is_native(Some("native")));
-    assert!(
-        !native::is_native(Some("webview")),
-        "the switch's off position is the only value that keeps the webview renderer"
-    );
-    // Ticket 63: the shell is gone, so an untouched install (no value) and a
-    // value the switch never wrote both mean the native renderer.
-    for stored in [None, Some(""), Some("Native"), Some("1")] {
-        assert!(native::is_native(stored), "{stored:?} means native");
-    }
-}
-
-#[test]
-fn the_renderer_switch_saves_once_at_a_time_and_remembers_the_failure() {
-    let mut switch = NativeSwitch::default();
-    assert_eq!(switch.status_key(), None);
-    assert!(switch.begin());
-    assert_eq!(switch.status_key(), Some("settings.overlay.cards.busy"));
-    assert!(!switch.begin(), "a second change waits for the first");
-    switch.finish(true);
-    assert_eq!(switch.status_key(), Some("settings.overlay.nativeSaved"));
-    assert!(switch.begin());
-    switch.finish(false);
-    assert_eq!(switch.status_key(), Some("settings.overlay.cards.failed"));
-    assert!(switch.begin());
-    assert_eq!(
-        switch.status_key(),
-        Some("settings.overlay.cards.busy"),
-        "a new save clears the failure"
-    );
-}
-
-#[test]
-fn the_renderer_switch_texts_exist_in_every_language() {
-    for key in [
-        "settings.overlay.native",
-        "settings.overlay.nativeHint",
-        "settings.overlay.nativeSaved",
-    ] {
-        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
-            assert!(
-                extra_text(key, lang).is_some_and(|text| !text.trim().is_empty()),
-                "{key} {lang:?}"
-            );
-        }
-        let fr = extra_text(key, Lang::Fr).expect("a French text");
-        assert!(
-            fr.split_whitespace().all(|word| word == "Baguette"),
-            "{key}"
-        );
-    }
-    assert_eq!(
-        extra_text("settings.overlay.native", Lang::En).as_deref(),
-        Some("Native overlay (beta)")
-    );
 }
 
 // ---- the settings preview ---------------------------------------------------------------------

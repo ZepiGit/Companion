@@ -130,7 +130,7 @@ fn scenario(name: &str) -> OverlayState {
 /// The model of the store as it is, the way the shell builds it.
 fn model_in(state: &OverlayState) -> NextBuyModel {
     NextBuyModel::build(
-        state.live().map(|live| &live.value.raw),
+        state.live().map(|live| live.value.raw.as_ref()),
         Some(&item_db()),
         state.prefs(),
     )
@@ -454,7 +454,7 @@ fn outside_a_game_the_panel_is_hidden() {
     assert!(!model.emptied);
     let early = scenario("ingame-early");
     let no_catalog = NextBuyModel::build(
-        early.live().map(|live| &live.value.raw),
+        early.live().map(|live| live.value.raw.as_ref()),
         None,
         early.prefs(),
     );
@@ -468,7 +468,7 @@ fn without_a_live_event_or_item_data_the_panel_is_hidden() {
     assert!(matches!(nothing.view, View::Hidden));
     let early = scenario("ingame-early");
     let no_catalog = NextBuyModel::build(
-        early.live().map(|live| &live.value.raw),
+        early.live().map(|live| live.value.raw.as_ref()),
         None,
         early.prefs(),
     );
@@ -1065,6 +1065,7 @@ fn live_of(name: &str) -> Value {
         .expect("the scenario has a live event")
         .value
         .raw
+        .as_ref()
         .clone()
 }
 

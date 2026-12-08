@@ -4,6 +4,7 @@
 //! Decisions live in the sibling modules. This file only orders the steps and
 //! owns the window.
 
+use super::overlay_child;
 use super::{
     cache_dir, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
     registry_value, second_start, tray_action, webview_data_dir, win32_io_error, AutostartChange,
@@ -327,7 +328,7 @@ mod logging {
             .ok();
         let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
             tracing_subscriber::EnvFilter::new(format!(
-                "off,companion_app=info,{}",
+                "off,companion_app=info,overlay_child=info,{}",
                 companion_backend::LOG_DIRECTIVE
             ))
         });
@@ -409,7 +410,10 @@ mod instance {
                 Err(error) if retry_show(attempt, pipe_missing_or_busy(&error)) => {
                     std::thread::sleep(SHOW_RETRY);
                 }
-                Err(_) => return,
+                Err(error) => {
+                    tracing::warn!(%error, "running instance did not answer the show request");
+                    return;
+                }
             }
         }
     }
@@ -573,13 +577,18 @@ mod overlay {
     use super::Arc;
     use companion_backend::host::Handle;
     use companion_backend::inproc::InProcBackend;
+    use companion_backend::overlay_windows::ChildProcess;
     use companion_ipc::backend::Backend;
     use companion_ipc::{AppEvent, CommandName, EventName};
+    use companion_overlay::cli::OVERLAY_TITLE;
+    use companion_overlay::window::LOADSCREEN_TITLE;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::OnceLock;
 
+    static STOPPING: AtomicBool = AtomicBool::new(false);
     static BACKEND: OnceLock<Arc<InProcBackend>> = OnceLock::new();
     /// The job the running child is in. Quit drops it, which is what ends the
-    /// child. Empty while no child is up, so a quit then is a no-op.
+    /// child. The same lock serializes child creation with shutdown.
     static JOB: std::sync::Mutex<Option<KillOnCloseJob>> = std::sync::Mutex::new(None);
 
     /// The raw value of a Win32 `HANDLE`. The windows type is a pointer and
@@ -594,10 +603,18 @@ mod overlay {
         }
     }
 
-    pub fn end() {
-        if let Ok(mut slot) = JOB.lock() {
-            *slot = None;
+    // Clear the identity even when a child attempt fails or its future is cancelled.
+    struct ChildRegistration<'a>(&'a Handle);
+
+    impl Drop for ChildRegistration<'_> {
+        fn drop(&mut self) {
+            self.0.backend().native_windows.set_child(None);
         }
+    }
+
+    pub fn end() {
+        STOPPING.store(true, Ordering::Release);
+        forget_job();
     }
 
     pub fn start(backend: Arc<InProcBackend>) {
@@ -609,107 +626,160 @@ mod overlay {
     }
 
     async fn supervise(handle: Handle) {
-        let env = std::env::var("COMPANION_OVERLAY").ok();
-        let forced = env
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
-        let native = match forced {
-            Some(value) => value == "native",
-            None => wait_for_native(&handle).await,
-        };
-        if !native {
+        if !super::overlay_child::overlay_process_wanted(
+            std::env::var("COMPANION_OVERLAY").ok().as_deref(),
+        ) {
+            tracing::info!("overlay process disabled by COMPANION_OVERLAY environment");
             return;
         }
         let mut deaths = 0_u32;
-        loop {
+        let mut quick_deaths = 0_u32;
+        while !STOPPING.load(Ordering::Acquire) {
+            let started = std::time::Instant::now();
             if let Err(error) = run_child(&handle).await {
                 tracing::warn!(error = %error, "overlay child failed");
             }
-            deaths = deaths.saturating_add(1);
-            let pause = match deaths {
-                1 => 1,
-                2 => 2,
-                _ => 5,
+            let Some(pause) = super::overlay_child::respawn_pause(
+                &mut deaths,
+                &mut quick_deaths,
+                started.elapsed(),
+                STOPPING.load(Ordering::Acquire),
+            ) else {
+                if !STOPPING.load(Ordering::Acquire) {
+                    tracing::error!(
+                        "overlay process is not restarted until Companion is restarted"
+                    );
+                }
+                return;
             };
-            tokio::time::sleep(std::time::Duration::from_secs(pause)).await;
+            tokio::time::sleep(pause).await;
         }
-    }
-
-    async fn wait_for_native(handle: &Handle) -> bool {
-        for _ in 0..1200 {
-            if handle.backend().storage.is_initialized() {
-                let value = handle.backend().storage.with_connection(|connection| {
-                    use rusqlite::OptionalExtension;
-                    connection
-                        .query_row(
-                            "SELECT value FROM app_state WHERE key = ?1",
-                            ["overlayRenderer_v1"],
-                            |row| row.get::<_, String>(0),
-                        )
-                        .optional()
-                        .map_err(|error| error.to_string())
-                });
-                // Ticket 63: the webview overlay windows are gone with the
-                // shell, so every value but the switch's own off position
-                // (and every missing one) means the overlay process draws.
-                return value.ok().flatten().as_deref().map(str::trim) != Some("webview");
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        false
     }
 
     async fn run_child(handle: &Handle) -> std::io::Result<()> {
+        use tokio::io::AsyncBufReadExt;
+
+        let child_registration = ChildRegistration(handle);
         // One shipped exe: the child is this binary with the overlay
         // subcommand, so no companion-overlay.exe has to sit beside it.
         let own = std::env::current_exe()?;
-        let mut child = tokio::process::Command::new(own)
-            .arg(companion_overlay::cli::SUBCOMMAND)
-            .arg("--pipe")
-            // The child keeps the pipe only when this process serves it: the
-            // name is derivable, and another account's process may own it
-            // while no listener is up.
-            .arg("--host-pid")
-            .arg(std::process::id().to_string())
-            // A bind that fails after `spawn` returns through `?`. Without
-            // this the half-started child would outlive the attempt.
-            .kill_on_drop(true)
-            .spawn()?;
+        let mut child = {
+            // end() waits for this lock, so it also kills a child created concurrently.
+            let mut job = JOB
+                .lock()
+                .map_err(|_| std::io::Error::other("overlay child job lock poisoned"))?;
+            if STOPPING.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            let child = tokio::process::Command::new(own)
+                .arg(companion_overlay::cli::SUBCOMMAND)
+                .arg("--pipe")
+                // The child keeps the pipe only when this process serves it.
+                .arg("--host-pid")
+                .arg(std::process::id().to_string())
+                .stderr(std::process::Stdio::piped())
+                // A failed job bind must not leave the half-started child alive.
+                .kill_on_drop(true)
+                .spawn()?;
+            let pid = child
+                .id()
+                .ok_or_else(|| std::io::Error::other("overlay child has no pid"))?;
+            *job = Some(bind_child(pid)?);
+            child
+        };
+        let started = std::time::Instant::now();
         let pid = child
             .id()
             .ok_or_else(|| std::io::Error::other("overlay child has no pid"))?;
-        // Bound before accept. A child that dies first, or a listen that
-        // fails, still drops the job, and the next start is not waiting on
-        // that pid. Quit drops the same guard.
-        let job = bind_child(pid)?;
-        remember_job(job);
-        let _ = handle.activate_native_windows();
-        let served = async {
-            let mut server = companion_ipc::pipe::listen()?;
-            let pipe = server.accept(pid).await?;
-            let session = companion_ipc::protocol::session::ServerSession::new(pipe)
-                .await
-                .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
-            let events = events_of(handle);
-            let windows = handle.backend().native_windows.messages();
-            session
-                .serve_with_windows(dispatch, events, windows)
-                .await
-                .map_err(|error| std::io::Error::other(format!("{error:?}")))
-        };
-        let outcome = tokio::select! {
-            result = served => result,
-            status = child.wait() => {
-                status?;
-                Ok(())
+        tracing::info!(pid, "overlay child started");
+        let stderr = child.stderr.take();
+        let forward_stderr = async move {
+            if let Some(stderr) = stderr {
+                let mut reader = tokio::io::BufReader::new(stderr);
+                let mut bytes = Vec::new();
+                loop {
+                    bytes.clear();
+                    match reader.read_until(b'\n', &mut bytes).await {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            let line = String::from_utf8_lossy(&bytes);
+                            let line = line.trim_end_matches(['\r', '\n']);
+                            tracing::info!(target: "overlay_child", "{line}");
+                        }
+                        Err(error) => {
+                            tracing::warn!(error = %error, "overlay child stderr failed");
+                            break;
+                        }
+                    }
+                }
             }
         };
-        let _ = child.start_kill();
-        // Dropping the job closes it. KILL_ON_JOB_CLOSE ends whatever the
-        // kill above missed, including a child that never connected.
-        forget_job();
-        outcome
+        let lifecycle = async {
+            let outcome = async {
+                let _ = handle.activate_native_windows();
+                let served = async {
+                    let mut server = companion_ipc::pipe::listen()?;
+                    let pipe = server.accept(pid).await?;
+                    let session = companion_ipc::protocol::session::ServerSession::new(pipe)
+                        .await
+                        .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+                    {
+                        // Serialize with end(): a completed handshake must not restore a stopped child.
+                        let job = JOB.lock().map_err(|_| {
+                            std::io::Error::other("overlay child job lock poisoned")
+                        })?;
+                        if STOPPING.load(Ordering::Acquire) || job.is_none() {
+                            return Ok(());
+                        }
+                        handle
+                            .backend()
+                            .native_windows
+                            .set_child(Some(ChildProcess {
+                                pid,
+                                overlay_title: OVERLAY_TITLE.into(),
+                                loadscreen_title: LOADSCREEN_TITLE.into(),
+                            }));
+                    }
+                    let events = events_of(handle);
+                    let windows = handle.backend().native_windows.messages();
+                    session
+                        .serve_with_windows(dispatch, events, windows)
+                        .await
+                        .map_err(|error| std::io::Error::other(format!("{error:?}")))
+                };
+                tokio::select! {
+                    result = served => result,
+                    status = child.wait() => status.map(|_| ()),
+                }
+            }
+            .await;
+            drop(child_registration);
+            let _ = child.start_kill();
+            // Closing the job also closes inherited stderr handles in any
+            // surviving descendants, so the reader can finish at EOF.
+            forget_job();
+            let status = child.wait().await;
+            let lived_ms = started.elapsed().as_millis();
+            tracing::warn!(?status, lived_ms, "overlay child exited");
+            outcome.and(status.map(|_| ()))
+        };
+        // An inherited pipe handle must not hold up the next child attempt.
+        tokio::pin!(lifecycle, forward_stderr);
+        tokio::select! {
+            outcome = &mut lifecycle => {
+                if tokio::time::timeout(
+                    std::time::Duration::from_millis(250),
+                    &mut forward_stderr,
+                )
+                .await
+                .is_err()
+                {
+                    tracing::warn!("overlay child stderr did not close after exit");
+                }
+                outcome
+            }
+            () = &mut forward_stderr => lifecycle.await,
+        }
     }
 
     fn bind_child(pid: u32) -> std::io::Result<KillOnCloseJob> {
@@ -759,14 +829,12 @@ mod overlay {
         Ok(KillOnCloseJob(job.0 as usize))
     }
 
-    fn remember_job(job: KillOnCloseJob) {
-        if let Ok(mut slot) = JOB.lock() {
-            *slot = Some(job);
-        }
-    }
-
     fn forget_job() {
-        if let Ok(mut slot) = JOB.lock() {
+        let slot = JOB.lock();
+        if let Some(backend) = BACKEND.get() {
+            backend.handle().backend().native_windows.set_child(None);
+        }
+        if let Ok(mut slot) = slot {
             *slot = None;
         }
     }
@@ -848,8 +916,8 @@ mod overlay {
 
 static INSTALLED: OnceLock<Arc<InProcBackend>> = OnceLock::new();
 
-/// Drops the overlay job. The child's process ends with the job, including
-/// one that never finished the handshake.
+/// Stops overlay restarts and drops the running child's job, including
+/// a child that never finished the handshake.
 pub fn end_overlay() {
     overlay::end();
 }

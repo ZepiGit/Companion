@@ -16,6 +16,15 @@ test("the desktop window shows the titlebar, five tabs and the version", async (
   page.on("pageerror", (error) => errors.push(String(error)));
 
   await expect(page.locator("#window-titlebar")).toBeVisible();
+  const brandMark = page.locator('#window-titlebar img[src="assets/brand-mark.svg"]');
+  await expect(brandMark).toBeVisible();
+  await expect.poll(() => brandMark.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+  const font = await page.evaluate(async () => {
+    const response = await fetch("assets/fonts/JetBrainsMono-Regular.ttf");
+    return { status: response.status, size: (await response.arrayBuffer()).byteLength };
+  });
+  expect(font.status).toBe(200);
+  expect(font.size).toBeGreaterThan(0);
   // A fresh data directory shows the onboarding dialog over the rail. Skip
   // it; the five tabs are the rail under #tabs-nav, not the settings subtabs.
   const onboarding = page.locator("#onboarding-overlay");

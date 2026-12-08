@@ -1439,6 +1439,11 @@ impl Page {
         self.timers.next()
     }
 
+    /// A hidden overlay must wake for snapshot retries, not for visual timers.
+    pub fn next_retry_ms(&self) -> Option<f64> {
+        self.timers.retry.map(|timer| timer.due_ms)
+    }
+
     /// The callback of the display's refresh while a fade runs.
     pub fn frame(&mut self, now_ms: f64) {
         self.fade.frame(now_ms);

@@ -1036,7 +1036,8 @@ impl Vision {
     ) -> Result<Self, String> {
         let roi = vision::analysis_crop(geometry.frame, geometry.client)
             .ok_or("Clientbereich passt nicht in die Aufnahme")?;
-        let capture = Capture::start(window, geometry.frame, true)?;
+        let capture = Capture::start(window, geometry.frame, true)
+            .map_err(|error| format!("{error}; roi={roi:?}"))?;
         let ocr = Ocr::new(language.as_deref())?;
         tracing::info!(
             client_width = geometry.client.width,

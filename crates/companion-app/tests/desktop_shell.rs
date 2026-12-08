@@ -5,14 +5,155 @@
 //! second start is, what closing does, and the exact string the Run key gets.
 
 use companion_app::desktop::{
-    close_action, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
-    registry_value, restore_steps, retry_show, second_start, stored_after_click, tray_action,
-    webview_data_dir, win32_error_code, win32_io_error, CloseAction, InstanceRole, ShowStep,
-    TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
+    close_action, data_root, is_show_request, navigation_allowed, overlay_process_wanted,
+    pipe_missing_or_busy, registry_value, respawn_pause, restore_steps, retry_show, second_start,
+    stored_after_click, tray_action, webview_data_dir, win32_error_code, win32_io_error,
+    CloseAction, InstanceRole, ShowStep, TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW,
+    MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_app::settings::app;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+#[test]
+fn only_an_explicit_environment_off_disables_the_overlay_process() {
+    for value in [
+        None,
+        Some(""),
+        Some("native"),
+        Some("webview"),
+        Some("other"),
+    ] {
+        assert!(overlay_process_wanted(value), "environment: {value:?}");
+    }
+    for value in [Some("off"), Some(" OFF ")] {
+        assert!(!overlay_process_wanted(value), "environment: {value:?}");
+    }
+}
+
+#[test]
+fn overlay_child_restarts_use_the_existing_one_two_five_second_ladder() {
+    let mut deaths = 0;
+    let mut quick_deaths = 0;
+    for seconds in [1, 2, 5, 5, 5, 5] {
+        assert_eq!(
+            respawn_pause(
+                &mut deaths,
+                &mut quick_deaths,
+                Duration::from_secs(10),
+                false
+            ),
+            Some(Duration::from_secs(seconds))
+        );
+    }
+}
+
+#[test]
+fn a_minute_lived_overlay_child_resets_both_crash_counters() {
+    let mut deaths = 0;
+    let mut quick_deaths = 0;
+    for _ in 0..4 {
+        assert!(respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false).is_some());
+    }
+    assert_eq!(
+        respawn_pause(
+            &mut deaths,
+            &mut quick_deaths,
+            Duration::from_secs(60),
+            false
+        ),
+        Some(Duration::from_secs(1))
+    );
+    assert_eq!(deaths, 1);
+    assert_eq!(quick_deaths, 0);
+    assert_eq!(
+        respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false),
+        Some(Duration::from_secs(2))
+    );
+}
+
+#[test]
+fn five_consecutive_quick_overlay_deaths_stop_restarts() {
+    let mut deaths = 0;
+    let mut quick_deaths = 0;
+    let lived = Duration::from_millis(9_999);
+    for seconds in [1, 2, 5, 5] {
+        assert_eq!(
+            respawn_pause(&mut deaths, &mut quick_deaths, lived, false),
+            Some(Duration::from_secs(seconds))
+        );
+    }
+    assert_eq!(
+        respawn_pause(&mut deaths, &mut quick_deaths, lived, false),
+        None
+    );
+}
+
+#[test]
+fn a_ten_second_lifetime_breaks_the_quick_death_streak_without_resetting_backoff() {
+    let mut deaths = 0;
+    let mut quick_deaths = 0;
+    for _ in 0..4 {
+        assert!(respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false).is_some());
+    }
+    assert_eq!(
+        respawn_pause(
+            &mut deaths,
+            &mut quick_deaths,
+            Duration::from_secs(10),
+            false
+        ),
+        Some(Duration::from_secs(5))
+    );
+    for _ in 0..4 {
+        assert_eq!(
+            respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false),
+            Some(Duration::from_secs(5))
+        );
+    }
+    assert_eq!(
+        respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false),
+        None
+    );
+}
+
+#[test]
+fn a_lifetime_shorter_than_a_minute_does_not_reset_overlay_backoff() {
+    let mut deaths = 0;
+    let mut quick_deaths = 0;
+    assert_eq!(
+        respawn_pause(&mut deaths, &mut quick_deaths, Duration::ZERO, false),
+        Some(Duration::from_secs(1))
+    );
+    assert_eq!(
+        respawn_pause(
+            &mut deaths,
+            &mut quick_deaths,
+            Duration::from_millis(59_999),
+            false,
+        ),
+        Some(Duration::from_secs(2))
+    );
+}
+
+#[test]
+fn shutdown_blocks_overlay_restarts_without_advancing_crash_counters() {
+    for lived in [
+        Duration::ZERO,
+        Duration::from_secs(10),
+        Duration::from_secs(60),
+    ] {
+        for (mut deaths, mut quick_deaths) in [(0, 0), (3, 2), (4, 4)] {
+            let before = (deaths, quick_deaths);
+            assert_eq!(
+                respawn_pause(&mut deaths, &mut quick_deaths, lived, true),
+                None
+            );
+            assert_eq!((deaths, quick_deaths), before);
+        }
+    }
+}
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 

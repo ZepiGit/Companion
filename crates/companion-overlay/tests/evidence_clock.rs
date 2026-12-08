@@ -727,7 +727,10 @@ fn a_scenario_payload_that_is_no_object_is_left_alone() {
     let scenario = Scenario::parse("stamped", r#"[["live", null]]"#).expect("scenario parses");
     let now = state.evidence_now();
     scenario.play_into(&mut state, now);
-    assert_eq!(state.live().expect("live played").value.raw, Value::Null);
+    assert_eq!(
+        state.live().expect("live played").value.raw.as_ref(),
+        &Value::Null
+    );
 }
 
 /// The rig's storage with the timers hold as given; the rest is what

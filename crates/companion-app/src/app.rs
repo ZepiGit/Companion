@@ -75,6 +75,25 @@ impl PartialEq for SharedState {
 /// one store. The web build and the SSR oracle use [`App`], which creates it.
 #[component]
 pub fn AppWithState(state: SharedState) -> Element {
+    // SSR shares this component but has no desktop window; wasm keeps its existing URLs.
+    #[cfg(windows)]
+    if try_consume_context::<dioxus::desktop::DesktopContext>().is_some() {
+        dioxus::desktop::use_asset_handler("assets", |request, responder| {
+            use dioxus::desktop::wry::http::{header, HeaderValue, Response, StatusCode};
+
+            let (status, mime, bytes) = crate::desktop::embedded_asset(request.uri().path())
+                .map_or(
+                    (StatusCode::NOT_FOUND, "text/plain", &[] as &'static [u8]),
+                    |(mime, bytes)| (StatusCode::OK, mime, bytes),
+                );
+            let mut response = Response::new(bytes);
+            *response.status_mut() = status;
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+            responder.respond(response);
+        });
+    }
     let state = state.0;
     use_context_provider(|| state.clone());
     crate::settings::log::provide_diagnostic_log();

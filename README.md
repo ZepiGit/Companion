@@ -55,11 +55,11 @@ kleineren Bildschirm maximiert oder vollflächig anzeigen.
 **an**. Die frühere Webview-Fassung gibt es nicht mehr, es kann also nie ein zweites
 Overlay daneben liegen.
 
-**Abschalten.** In der Oberfläche unter Einstellungen → Overlay → „Natives Overlay"
-ausschalten, oder den Storage-Key `overlayRenderer_v1` auf `webview` setzen; beides
-wirkt nach einem Neustart von Companion. Die Umgebungsvariable
-`COMPANION_OVERLAY=native` überstimmt den Key und erzwingt den Prozess (für Tests und
-Support). Die App startet sich mit dem `overlay`-Subkommando neu (eine einzige
+**Abschalten.** Einen Schalter in der Oberfläche gibt es nicht mehr, und der frühere
+Storage-Key `overlayRenderer_v1` wird ignoriert (er bleibt nur lesbar, damit alte
+Stores und Backups laden). Allein die Umgebungsvariable `COMPANION_OVERLAY=off`
+unterdrückt den Overlay-Prozess (für Tests und Support); der Start protokolliert das.
+Die Overlays selbst schaltet weiterhin der Master-Schalter. Die App startet sich mit dem `overlay`-Subkommando neu (eine einzige
 ausgelieferte Exe, kein zweites Programm im Installationsordner), übergibt
 ihr die Overlay-Events und -Commands über die benutzergebundene Named Pipe und
 spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den Kindprozess. Beim Start

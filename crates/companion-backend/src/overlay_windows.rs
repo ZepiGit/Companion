@@ -3,20 +3,21 @@
 //!
 //! `overlay_window` and the Win32 layer (`companion-win`) decide when the
 //! overlay is shown, placed, made interactive or put back on top; they act
-//! through [`OverlayWindows`]. Two renderers stand behind it. While the webview
-//! renderer is active, the shell implements the trait over its own window.
-//! Once the overlay process paints (`overlayRenderer_v1 = "native"`), the same
-//! calls go to [`NativeWindows`]: it keeps the state of both windows, and the
+//! through [`OverlayWindows`]. The overlay process always paints both windows.
+//! Calls go to [`NativeWindows`]: it keeps the state of both windows, and the
 //! overlay host sends every change to the child as a `Window` message. The
 //! child applies a message as a whole (rect, visibility, click-through) and
 //! re-asserts its hardening and the topmost band each time, so no anchor
 //! window has to be mirrored.
 
 use crate::host::{LoadingTarget, LoadingTargetProbe, LoadscreenWindow};
+use crate::lock_ext::LockExt;
 use companion_ipc::protocol::{Message, WindowRect, WindowTarget};
 use futures_util::future::Either;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 /// The overlay window operations the window logic needs. Each method is one
@@ -48,9 +49,8 @@ pub trait OverlayWindows: Send + Sync {
         self.set_focusable(interactive);
         self.set_ignore_cursor_events(!interactive);
     }
-    /// Win32 handle of the overlay or the loading-screen window, for the
-    /// hardening and the fullscreen check. `None` when this side does not own
-    /// the window.
+    /// Win32 handle for read-only owner and fullscreen probes. A native child
+    /// owns all of its style and z-order writes, even when its handle is known.
     fn hwnd(&self, target: WindowTarget) -> Option<isize>;
     /// Bounds (x, y, width, height in physical px) of the primary monitor, the
     /// overlay's place while League is not found.
@@ -130,17 +130,70 @@ pub(crate) fn shell_state(
     })
 }
 
-/// One window of the overlay process. Every change of its state reaches the
-/// overlay host's session; a session that starts later gets the current state
-/// first.
+/// Identity of the connected child and the exact titles of its top-level windows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChildProcess {
+    pub pid: u32,
+    pub overlay_title: String,
+    pub loadscreen_title: String,
+}
+
+#[derive(Default)]
+struct ChildWindows {
+    process: Option<ChildProcess>,
+    overlay: Option<isize>,
+    loadscreen: Option<isize>,
+    overlay_missed_at: Option<Instant>,
+    loadscreen_missed_at: Option<Instant>,
+}
+
+impl ChildWindows {
+    fn resolve(
+        &mut self,
+        target: WindowTarget,
+        now: Instant,
+        valid: impl FnOnce(isize, u32, &str) -> bool,
+        find: impl FnOnce(u32, &str) -> Option<isize>,
+    ) -> Option<isize> {
+        let process = self.process.as_ref()?;
+        let (cached, missed_at, title) = match target {
+            WindowTarget::Overlay => (
+                &mut self.overlay,
+                &mut self.overlay_missed_at,
+                process.overlay_title.as_str(),
+            ),
+            WindowTarget::Loadscreen => (
+                &mut self.loadscreen,
+                &mut self.loadscreen_missed_at,
+                process.loadscreen_title.as_str(),
+            ),
+        };
+        *cached = cached.filter(|hwnd| valid(*hwnd, process.pid, title));
+        if cached.is_some() {
+            return *cached;
+        }
+        if missed_at
+            .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_millis(500))
+        {
+            return None;
+        }
+        *cached = find(process.pid, title);
+        *missed_at = cached.is_none().then_some(now);
+        *cached
+    }
+}
+
+/// One child window's desired state, replayed when its session connects.
 pub struct NativeWindow {
     state: watch::Sender<WindowState>,
+    child: Arc<Mutex<ChildWindows>>,
 }
 
 impl NativeWindow {
-    fn new(initial: WindowState) -> Self {
+    fn new(initial: WindowState, child: Arc<Mutex<ChildWindows>>) -> Self {
         Self {
             state: watch::Sender::new(initial),
+            child,
         }
     }
 
@@ -217,14 +270,110 @@ impl OverlayWindows for NativeWindow {
         self.state.send_modify(|_| {});
     }
 
-    /// The child owns its windows; their handles are not known on this side.
-    fn hwnd(&self, _target: WindowTarget) -> Option<isize> {
-        None
+    fn hwnd(&self, target: WindowTarget) -> Option<isize> {
+        #[cfg(windows)]
+        {
+            self.child.lock_recover().resolve(
+                target,
+                Instant::now(),
+                native_window::matches,
+                native_window::find,
+            )
+        }
+        #[cfg(not(windows))]
+        {
+            self.child
+                .lock_recover()
+                .resolve(target, Instant::now(), |_, _, _| false, |_, _| None)
+        }
     }
 
-    /// There is no monitor API here; the switch asks the shell.
     fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
-        None
+        #[cfg(windows)]
+        {
+            native_window::primary_monitor()
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+}
+
+#[cfg(windows)]
+mod native_window {
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindow,
+    };
+
+    pub(super) fn matches(handle: isize, pid: u32, title: &str) -> bool {
+        let hwnd = HWND(handle as *mut _);
+        if !unsafe { IsWindow(Some(hwnd)).as_bool() } {
+            return false;
+        }
+        let mut owner = 0;
+        if unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) } == 0 || owner != pid {
+            return false;
+        }
+        let length = unsafe { GetWindowTextLengthW(hwnd) };
+        if length <= 0 {
+            return false;
+        }
+        let mut text = vec![0; length as usize + 1];
+        let copied = unsafe { GetWindowTextW(hwnd, &mut text) };
+        copied > 0
+            && text[..copied as usize]
+                .iter()
+                .copied()
+                .eq(title.encode_utf16())
+    }
+
+    struct Search<'a> {
+        pid: u32,
+        title: &'a str,
+        found: Option<isize>,
+    }
+
+    unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> windows::core::BOOL {
+        let search = &mut *(data.0 as *mut Search<'_>);
+        if search.found.is_none() && matches(hwnd.0 as isize, search.pid, search.title) {
+            search.found = Some(hwnd.0 as isize);
+            return windows::core::BOOL(0);
+        }
+        windows::core::BOOL(1)
+    }
+
+    pub(super) fn find(pid: u32, title: &str) -> Option<isize> {
+        let mut search = Search {
+            pid,
+            title,
+            found: None,
+        };
+        // FALSE also means the callback found its target and stopped early.
+        let _ = unsafe { EnumWindows(Some(collect), LPARAM(&mut search as *mut _ as isize)) };
+        search.found
+    }
+
+    pub(super) fn primary_monitor() -> Option<(i32, i32, u32, u32)> {
+        let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !unsafe { GetMonitorInfoW(monitor, &mut info).as_bool() } {
+            return None;
+        }
+        let rect = info.rcMonitor;
+        Some((
+            rect.left,
+            rect.top,
+            (rect.right - rect.left) as u32,
+            (rect.bottom - rect.top) as u32,
+        ))
     }
 }
 
@@ -239,10 +388,11 @@ pub struct NativeWindows {
 
 impl Default for NativeWindows {
     fn default() -> Self {
+        let child = Arc::new(Mutex::new(ChildWindows::default()));
         Self {
             active: AtomicBool::new(false),
-            overlay: NativeWindow::new(WindowState::hidden(1920, 1080)),
-            loadscreen: NativeWindow::new(WindowState::hidden(800, 600)),
+            overlay: NativeWindow::new(WindowState::hidden(1920, 1080), Arc::clone(&child)),
+            loadscreen: NativeWindow::new(WindowState::hidden(800, 600), child),
         }
     }
 }
@@ -251,6 +401,24 @@ impl Default for NativeWindows {
 pub type WindowMessages = Pin<Box<dyn futures_util::Stream<Item = Message> + Send>>;
 
 impl NativeWindows {
+    /// Replaces the connected child identity and invalidates both cached handles.
+    /// Register after the pipe connects; clear before restarting or discarding it.
+    pub fn set_child(&self, child: Option<ChildProcess>) {
+        *self.overlay.child.lock_recover() = ChildWindows {
+            process: child,
+            ..ChildWindows::default()
+        };
+    }
+
+    pub fn child_pid(&self) -> Option<u32> {
+        self.overlay
+            .child
+            .lock_recover()
+            .process
+            .as_ref()
+            .map(|child| child.pid)
+    }
+
     /// From now on the window logic drives the overlay process's windows. The
     /// switch is one-way: the renderer is chosen once per launch.
     pub fn activate(&self) {
@@ -368,9 +536,10 @@ impl OverlayWindows for OverlaySwitch<'_> {
     fn hwnd(&self, target: WindowTarget) -> Option<isize> {
         self.active().hwnd(target)
     }
-    /// The monitor layout is not window state; only the shell can read it.
     fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
-        self.shell.primary_monitor()
+        self.shell
+            .primary_monitor()
+            .or_else(|| self.native.and_then(|native| native.primary_monitor()))
     }
 }
 
@@ -480,6 +649,40 @@ mod tests {
     use serde_json::{json, Value};
     use std::sync::atomic::Ordering;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn clearing_or_replacing_child_invalidates_both_window_handles() {
+        let windows = NativeWindows::default();
+        let child = || ChildProcess {
+            pid: 7,
+            overlay_title: "overlay".into(),
+            loadscreen_title: "loadscreen".into(),
+        };
+        windows.set_child(Some(child()));
+        assert_eq!(windows.child_pid(), Some(7));
+        {
+            let mut cached = windows.overlay.child.lock_recover();
+            cached.overlay = Some(11);
+            cached.loadscreen = Some(12);
+        }
+        windows.set_child(None);
+        assert_eq!(windows.child_pid(), None);
+        let cached = windows.loadscreen.child.lock_recover();
+        assert_eq!(cached.overlay, None);
+        assert_eq!(cached.loadscreen, None);
+        drop(cached);
+        windows.set_child(Some(child()));
+        {
+            let mut cached = windows.overlay.child.lock_recover();
+            cached.overlay = Some(21);
+            cached.loadscreen = Some(22);
+        }
+        windows.set_child(Some(ChildProcess { pid: 8, ..child() }));
+        assert_eq!(windows.child_pid(), Some(8));
+        let cached = windows.overlay.child.lock_recover();
+        assert_eq!(cached.overlay, None);
+        assert_eq!(cached.loadscreen, None);
+    }
 
     const MONITOR: RectPx = RectPx {
         left: -2560,
@@ -614,6 +817,153 @@ mod tests {
         state.set_overlay_preview(true);
         overlay_window::show_overlay(app);
         after_each("preview without League");
+    }
+
+    #[tokio::test]
+    async fn foreground_reshow_places_late_attach_on_the_league_monitor() {
+        let shell = shell(true);
+        let native = shell.app.backend().native_windows;
+        assert!(!shell
+            .app
+            .backend()
+            .state
+            .game_started
+            .load(Ordering::Acquire));
+        assert!(overlay_window::should_reshow_overlay(
+            true,
+            native.overlay.state().visible
+        ));
+        overlay_window::place_and_show_overlay(&shell.app, &native.overlay);
+        assert_eq!(native.overlay.state().x, MONITOR.left);
+        assert_eq!(native.overlay.state().y, MONITOR.top);
+        assert_eq!(native.overlay.state().width, 2560);
+        assert_eq!(native.overlay.state().height, 1440);
+        assert!(native.overlay.state().visible);
+    }
+
+    #[test]
+    fn invalid_cached_child_handle_is_resolved_again_by_identity() {
+        let mut child = ChildWindows {
+            process: Some(ChildProcess {
+                pid: 7,
+                overlay_title: "overlay".into(),
+                loadscreen_title: "loadscreen".into(),
+            }),
+            overlay: Some(11),
+            loadscreen: Some(12),
+            ..ChildWindows::default()
+        };
+        assert_eq!(
+            child.resolve(
+                WindowTarget::Overlay,
+                Instant::now(),
+                |hwnd, pid, title| {
+                    assert_eq!((hwnd, pid, title), (11, 7, "overlay"));
+                    false
+                },
+                |pid, title| {
+                    assert_eq!((pid, title), (7, "overlay"));
+                    Some(13)
+                }
+            ),
+            Some(13)
+        );
+        assert_eq!(child.loadscreen, Some(12));
+        assert_eq!(
+            child.resolve(
+                WindowTarget::Overlay,
+                Instant::now(),
+                |_, _, _| true,
+                |_, _| panic!("valid cache avoids enumeration")
+            ),
+            Some(13)
+        );
+        assert_eq!(
+            child.resolve(
+                WindowTarget::Overlay,
+                Instant::now(),
+                |_, _, _| false,
+                |_, _| None
+            ),
+            None
+        );
+        assert_eq!(child.overlay, None);
+    }
+
+    #[test]
+    fn child_window_misses_are_throttled_and_reset_with_the_child() {
+        let windows = NativeWindows::default();
+        let process = ChildProcess {
+            pid: 7,
+            overlay_title: "overlay".into(),
+            loadscreen_title: "loadscreen".into(),
+        };
+        windows.set_child(Some(process.clone()));
+        let now = Instant::now();
+        {
+            let mut child = windows.overlay.child.lock_recover();
+            assert_eq!(
+                child.resolve(WindowTarget::Overlay, now, |_, _, _| false, |_, _| None),
+                None
+            );
+            assert_eq!(
+                child.resolve(
+                    WindowTarget::Overlay,
+                    now + Duration::from_millis(499),
+                    |_, _, _| false,
+                    |_, _| panic!("a recent miss must not enumerate")
+                ),
+                None
+            );
+            assert_eq!(
+                child.resolve(
+                    WindowTarget::Loadscreen,
+                    now,
+                    |_, _, _| false,
+                    |_, _| Some(12)
+                ),
+                Some(12)
+            );
+            assert_eq!(
+                child.resolve(
+                    WindowTarget::Overlay,
+                    now + Duration::from_millis(500),
+                    |_, _, _| false,
+                    |_, _| Some(11)
+                ),
+                Some(11)
+            );
+            assert_eq!(
+                child.resolve(
+                    WindowTarget::Overlay,
+                    now + Duration::from_millis(501),
+                    |_, _, _| true,
+                    |_, _| panic!("a valid handle must not enumerate")
+                ),
+                Some(11)
+            );
+            assert_eq!(
+                child.resolve(
+                    WindowTarget::Overlay,
+                    now + Duration::from_millis(502),
+                    |_, _, _| false,
+                    |_, _| None
+                ),
+                None
+            );
+        }
+        windows.set_child(None);
+        windows.set_child(Some(process));
+        let mut child = windows.overlay.child.lock_recover();
+        assert_eq!(
+            child.resolve(
+                WindowTarget::Overlay,
+                now + Duration::from_millis(503),
+                |_, _, _| false,
+                |_, _| Some(21)
+            ),
+            Some(21)
+        );
     }
 
     #[tokio::test]

@@ -29,12 +29,14 @@
 
 use std::sync::OnceLock;
 
-use companion_backend::events::EventBus;
 use companion_backend::host::Handle;
+use companion_backend::lock_ext::LockExt;
+use companion_backend::overlay_window::{
+    foreground_owner, log_foreground, may_host_harden_window, should_reshow_overlay,
+    ForegroundOwner, FullscreenConfig,
+};
 use companion_backend::overlay_windows::OverlayWindows;
-use companion_backend::state::AppState;
 use companion_ipc::protocol::WindowTarget;
-use companion_ipc::EventName;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -45,9 +47,9 @@ use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, SetWindowLongPtrW, SetWindowPos,
-    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOOLWINDOW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, SetWindowLongPtrW,
+    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    WS_EX_TOOLWINDOW,
 };
 
 /// Window class of the LoL game render window. See the module doc.
@@ -136,29 +138,6 @@ fn select_loading_target(
         .ok_or(LoadingTargetProbe::Unknown)
 }
 
-fn loading_topmost_flags() -> SET_WINDOW_POS_FLAGS {
-    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
-}
-
-/// Touches only our own HWND. No show flag, no activation, and no off-then-on
-/// topmost toggle.
-pub fn reassert_loading_topmost(app: &Handle) {
-    let Some(hwnd) = hwnd_of(&*app.overlay_windows(), WindowTarget::Loadscreen) else {
-        return;
-    };
-    unsafe {
-        let _ = SetWindowPos(
-            hwnd,
-            Some(HWND_TOPMOST),
-            0,
-            0,
-            0,
-            0,
-            loading_topmost_flags(),
-        );
-    }
-}
-
 #[derive(Default)]
 struct LoadingWindows {
     candidates: Vec<LoadingTarget>,
@@ -243,16 +222,6 @@ pub fn is_league_game_window_class(class_name: &str) -> bool {
     class_name.eq_ignore_ascii_case(LEAGUE_GAME_WINDOW_CLASS)
 }
 
-/// Derives a possible fullscreen conflict from two signals. The shell state is
-/// system-wide, and the z-order does not describe the actual output. The result
-/// is therefore only a hint, not proof of exclusive fullscreen.
-pub fn exclusive_fullscreen_signal(
-    quns_is_d3d_fullscreen: bool,
-    overlay_reachable: Option<bool>,
-) -> bool {
-    quns_is_d3d_fullscreen || overlay_reachable == Some(false)
-}
-
 /// Is `overlay` above `target` in the z-order (topmost first, as `EnumWindows`
 /// returns it)? Returns `None` if either window is missing from the list, for
 /// example because it already closed. No answer is possible in that case, and
@@ -308,11 +277,19 @@ fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
 /// only reason the hardening must run AGAIN after every window change (see
 /// `reassert_hardening`).
 ///
-/// Only the GWL_EXSTYLE bit of our OWN window is changed. No other process is touched.
+/// Only host-owned shell windows may be hardened. The overlay process alone
+/// owns its style and topmost writes; its HWND is retained only for probes.
 pub fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget) {
     let Some(hwnd) = hwnd_of(windows, target) else {
         return;
     };
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    if !may_host_harden_window(pid, std::process::id()) {
+        return;
+    }
     unsafe {
         let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let want = cur | (WS_EX_TOOLWINDOW.0 as isize);
@@ -330,6 +307,9 @@ pub fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget)
 /// overtakes our correction. From an async task, always queue through
 /// `run_on_main_thread`.
 pub fn reassert_hardening(app: &Handle) {
+    if app.backend().native_windows.is_active() {
+        return;
+    }
     let windows = app.overlay_windows();
     for target in [WindowTarget::Overlay, WindowTarget::Loadscreen] {
         harden_overlay_window(&*windows, target);
@@ -394,9 +374,7 @@ fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
     let handle = app.clone();
     let game_window_id = game_hwnd.0 as isize;
     let _ = app.run_on_main_thread(move || {
-        let Some(w) = handle.overlay_window() else {
-            return;
-        };
+        let w = handle.overlay_windows();
         let state = handle.backend().state;
         if !state.overlays_enabled()
             || !league_game_is_foreground()
@@ -406,27 +384,32 @@ fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
         {
             return;
         }
-        if state
-            .game_started
-            .load(std::sync::atomic::Ordering::Acquire)
-            && companion_backend::game_watcher::in_game(state)
-            && !w.is_visible().unwrap_or(false)
+        // The loading screen owns game_started; live evidence also admits late
+        // attach without changing the loading screen's independent lifecycle.
+        if !state.overlay_interactive()
+            && should_reshow_overlay(
+                companion_backend::game_watcher::in_game(state),
+                w.is_visible().unwrap_or(false),
+            )
         {
-            companion_backend::overlay_window::log_decision(true, "foreground_hook");
-            w.show();
+            companion_backend::overlay_window::place_and_show_overlay(&handle, &*w);
+            let native = handle.backend().native_windows;
+            let missing = !w.exists() || (native.is_active() && native.child_pid().is_none());
+            companion_backend::overlay_window::log_decision(
+                !missing,
+                if missing {
+                    "no_overlay_process"
+                } else {
+                    "foreground_hook"
+                },
+            );
         }
         w.reassert_topmost();
         reassert_hardening(&handle);
         // Check only after the window changes. Before them, the z-order state we
         // just fixed could still trigger a false hint.
         let game_hwnd = HWND(game_window_id as *mut _);
-        if unsafe { GetForegroundWindow() } == game_hwnd
-            && state
-                .game_started
-                .load(std::sync::atomic::Ordering::Acquire)
-            && companion_backend::game_watcher::in_game(state)
-            && w.is_visible().unwrap_or(false)
-        {
+        if league_game_is_foreground() && companion_backend::game_watcher::in_game(state) {
             check_exclusive_fullscreen(&handle, &*w, game_hwnd);
         }
     });
@@ -437,7 +420,10 @@ fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
 fn on_league_background(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if league_game_is_foreground() {
+        let foreground = unsafe { GetForegroundWindow() };
+        let (pid, owner) = foreground_window_owner(Some(&handle), foreground);
+        log_foreground(window_class_name(foreground), pid, owner);
+        if owner.keeps_game_foreground() {
             return;
         }
         // Preview and move mode are explicit user choices and stay visible outside
@@ -469,11 +455,49 @@ fn on_league_background(app: &Handle) {
     });
 }
 
-/// Shows a possible conflict once per round. Monitor size, shell state and z-order
-/// cannot reliably tell real exclusive fullscreen apart from Fullscreen
-/// Optimizations or other overlays.
+static FULLSCREEN_CONFIG: std::sync::Mutex<FullscreenConfig> =
+    std::sync::Mutex::new(FullscreenConfig::new());
+
+fn configured_fullscreen(app: &Handle, game_hwnd: HWND) -> Option<bool> {
+    let session = (
+        app.backend()
+            .state
+            .queue_generation
+            .load(std::sync::atomic::Ordering::Acquire),
+        game_hwnd.0 as isize,
+    );
+    let mut cache = FULLSCREEN_CONFIG.lock_recover();
+    if !cache.request(session) {
+        return cache.value();
+    }
+    drop(cache);
+    // Path discovery can scan drives. Neither the hook nor the UI thread may
+    // do that work, and each game session gets at most one attempt.
+    let spawned = std::thread::Builder::new()
+        .name("overlay-config".into())
+        .spawn(move || {
+            // A panic while reading must still free the slot, or no later game
+            // could ask for the config again until the app restarts.
+            let value = std::panic::catch_unwind(|| {
+                companion_backend::game_config::cached_lol_config_path()
+                    .ok()
+                    .and_then(|path| companion_backend::game_config::parse_game_config(&path).ok())
+                    .map(|config| config.window_mode == 0)
+            })
+            .unwrap_or(None);
+            FULLSCREEN_CONFIG.lock_recover().complete(session, value);
+        });
+    if spawned.is_err() {
+        FULLSCREEN_CONFIG.lock_recover().complete(session, None);
+    }
+    None
+}
+
+/// Shell state and z-order are live signals; game.cfg is only an off-thread,
+/// once-per-game fallback when the overlay's reachability is unknown.
 fn check_exclusive_fullscreen(app: &Handle, overlay_win: &dyn OverlayWindows, game_hwnd: HWND) {
-    if !app.backend().state.overlays_enabled() {
+    let state = app.backend().state;
+    if !state.overlays_enabled() {
         return;
     }
     let Some(game_rect) = window_rect(game_hwnd) else {
@@ -483,50 +507,51 @@ fn check_exclusive_fullscreen(app: &Handle, overlay_win: &dyn OverlayWindows, ga
         return;
     };
     if !rect_covers_monitor(game_rect, mon_rect, 2) {
-        return; // Not a monitor-filling window, so it is no candidate for this hint.
+        companion_backend::overlay_window::publish_fullscreen_hint(
+            state,
+            app.backend().events,
+            false,
+            None,
+            Some(false),
+            true,
+        );
+        return;
     }
     // System-wide notification state. It is not tied to this HWND.
     let quns_d3d = unsafe { SHQueryUserNotificationState() }
         .map(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
         .unwrap_or(false);
-    publish_fullscreen_hint(
-        app.backend().state,
-        app.backend().events,
-        quns_d3d,
-        hwnd_of(overlay_win, WindowTarget::Overlay),
-        game_hwnd,
-        z_order_snapshot,
-    );
-}
-
-/// The signals of the fullscreen check once the game covers its monitor, and the
-/// hint once per round. Only the secondary signal needs the overlay's own handle:
-/// the overlay process's windows have none on this side, so there the z-order
-/// stays unknown and the shell state alone decides.
-fn publish_fullscreen_hint(
-    state: &AppState,
-    events: &EventBus,
-    quns_d3d: bool,
-    overlay_hwnd: Option<HWND>,
-    game_hwnd: HWND,
-    z_order_snapshot: impl FnOnce() -> Vec<isize>,
-) {
-    // The secondary signal (z-order of all top-level windows) is needed only if
-    // the primary signal has not already decided.
     let reachable = if quns_d3d {
         None
     } else {
-        overlay_hwnd.and_then(|overlay_hwnd| {
-            let order = z_order_snapshot();
-            overlay_above_target(&order, &(overlay_hwnd.0 as isize), &(game_hwnd.0 as isize))
+        hwnd_of(overlay_win, WindowTarget::Overlay).and_then(|overlay| {
+            overlay_above_target(
+                &z_order_snapshot(),
+                &(overlay.0 as isize),
+                &(game_hwnd.0 as isize),
+            )
         })
     };
-    if exclusive_fullscreen_signal(quns_d3d, reachable) && state.fullscreen_hint.try_emit() {
-        let _ = events.publish_sync(
-            EventName::OverlayHint,
-            serde_json::json!({ "kind": "exclusive_fullscreen" }),
-        );
-    }
+    let session = (
+        state
+            .queue_generation
+            .load(std::sync::atomic::Ordering::Acquire),
+        game_hwnd.0 as isize,
+    );
+    let probes_evaluated = FULLSCREEN_CONFIG.lock_recover().evaluate_probes(session);
+    let configured = if !quns_d3d && reachable.is_none() {
+        configured_fullscreen(app, game_hwnd)
+    } else {
+        None
+    };
+    companion_backend::overlay_window::publish_fullscreen_hint(
+        state,
+        app.backend().events,
+        quns_d3d,
+        reachable,
+        configured,
+        probes_evaluated,
+    );
 }
 
 /// Finds the LoL game window by its window class. Window manager query only
@@ -577,8 +602,38 @@ fn client_bounds(hwnd: HWND) -> Option<RectPx> {
     })
 }
 
+fn foreground_window_owner(app: Option<&Handle>, hwnd: HWND) -> (u32, ForegroundOwner) {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    let overlay_pid = app.and_then(|app| app.backend().native_windows.child_pid());
+    let game = find_league_game_window();
+    let game_available = game.is_some_and(|game| !unsafe { IsIconic(game).as_bool() });
+    let game_pid = game.and_then(|game| {
+        let mut pid = 0;
+        unsafe {
+            GetWindowThreadProcessId(game, Some(&mut pid));
+        }
+        (pid != 0).then_some(pid)
+    });
+    (
+        pid,
+        foreground_owner(
+            pid,
+            std::process::id(),
+            game_pid,
+            overlay_pid,
+            game_available,
+        ),
+    )
+}
+
 pub fn league_game_is_foreground() -> bool {
-    find_league_game_window().is_some_and(|game| unsafe { GetForegroundWindow() } == game)
+    matches!(
+        foreground_window_owner(APP_HANDLE.get(), unsafe { GetForegroundWindow() }).1,
+        ForegroundOwner::Game | ForegroundOwner::Overlay
+    )
 }
 
 /// Monitor rectangle (physical pixels) of the screen that shows the LoL game
@@ -599,7 +654,10 @@ pub fn reassert_and_check(app: &Handle) -> bool {
     let Some(game_hwnd) = find_league_game_window() else {
         return false;
     };
-    if unsafe { GetForegroundWindow() } == game_hwnd {
+    if matches!(
+        foreground_window_owner(Some(app), unsafe { GetForegroundWindow() }).1,
+        ForegroundOwner::Game | ForegroundOwner::Overlay
+    ) {
         on_league_foreground(app, game_hwnd);
     } else {
         on_league_background(app);
@@ -621,14 +679,15 @@ unsafe extern "system" fn win_event_proc(
     if event != EVENT_SYSTEM_FOREGROUND || id_object != 0 || id_child != 0 || hwnd.0.is_null() {
         return;
     }
-    if !is_league_game_window_class(&window_class_name(hwnd)) {
-        if let Some(app) = APP_HANDLE.get() {
-            on_league_background(app);
-        }
-        return;
-    }
     if let Some(app) = APP_HANDLE.get() {
-        on_league_foreground(app, hwnd);
+        match foreground_window_owner(Some(app), hwnd).1 {
+            owner if owner.keeps_game_foreground() => {
+                if let Some(game) = find_league_game_window() {
+                    on_league_foreground(app, game);
+                }
+            }
+            _ => on_league_background(app),
+        }
     }
 }
 
@@ -702,18 +761,6 @@ mod tests {
     }
 
     #[test]
-    fn loadscreen_topmost_is_noactivate_geometry_noop() {
-        assert_eq!(
-            loading_topmost_flags(),
-            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
-        );
-        assert_eq!(
-            loading_topmost_flags().0 & windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW.0,
-            0
-        );
-    }
-
-    #[test]
     fn rect_covers_monitor_exact_match() {
         let mon = rect(0, 0, 1920, 1080);
         assert!(rect_covers_monitor(mon, mon, 0));
@@ -778,125 +825,5 @@ mod tests {
         let order = vec![10i64, 20, 30];
         assert_eq!(overlay_above_target(&order, &10, &999), None);
         assert_eq!(overlay_above_target(&order, &999, &10), None);
-    }
-
-    #[test]
-    fn once_latch_fires_exactly_once_until_reset() {
-        let latch = companion_backend::state::OnceLatch::default();
-        assert!(latch.try_emit(), "erster Aufruf muss feuern");
-        assert!(!latch.try_emit(), "zweiter Aufruf darf nicht erneut feuern");
-        assert!(!latch.try_emit(), "bleibt stumm bis reset()");
-        latch.reset();
-        assert!(latch.try_emit(), "nach reset() muss er wieder feuern");
-    }
-
-    #[test]
-    fn exclusive_fullscreen_when_quns_reports_d3d_fullscreen() {
-        // The primary signal (SHQueryUserNotificationState) always wins, whatever
-        // the z-order says, even if the overlay is reachable there.
-        assert!(exclusive_fullscreen_signal(true, Some(true)));
-        assert!(exclusive_fullscreen_signal(true, Some(false)));
-        assert!(exclusive_fullscreen_signal(true, None));
-    }
-
-    #[test]
-    fn exclusive_fullscreen_when_overlay_unreachable_despite_quns_negative() {
-        // Secondary signal: QUNS reports no fullscreen, but the overlay is still NOT
-        // above the game after the reassert, so DWM no longer composites it.
-        assert!(exclusive_fullscreen_signal(false, Some(false)));
-    }
-
-    #[test]
-    fn no_exclusive_fullscreen_when_neither_signal_fires() {
-        // Overlay reachable (above the game) and QUNS negative: everything is normal.
-        assert!(!exclusive_fullscreen_signal(false, Some(true)));
-        // No z-order answer is possible (window missing) and QUNS negative: do not
-        // assume fullscreen.
-        assert!(!exclusive_fullscreen_signal(false, None));
-    }
-
-    const HINT: &str = r#"{"kind":"exclusive_fullscreen"}"#;
-
-    /// The `overlay-hint` events (name and payload text) `run` published.
-    fn published(events: &EventBus, run: impl FnOnce()) -> Vec<(EventName, String)> {
-        let mut receiver = events.subscribe();
-        run();
-        let mut seen = Vec::new();
-        while let Ok(event) = receiver.try_recv() {
-            seen.push((event.name, event.payload.to_string()));
-        }
-        seen
-    }
-
-    fn hwnd(id: isize) -> HWND {
-        HWND(id as *mut _)
-    }
-
-    /// The native renderer: the overlay process's window has no handle here.
-    /// The shell state reports D3D fullscreen, so the hint goes out anyway,
-    /// with the event name and payload of the webview path.
-    #[test]
-    fn the_shell_state_alone_publishes_the_hint_without_an_overlay_handle() {
-        let state = AppState::default();
-        let events = EventBus::default();
-        let no_z_order = || -> Vec<isize> { panic!("the shell state already decided") };
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
-        });
-        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
-        // Once per round: a second check stays silent until the next match
-        // re-arms the latch.
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
-        });
-        assert!(seen.is_empty());
-        state.fullscreen_hint.reset();
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
-        });
-        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
-    }
-
-    /// Without the overlay's handle the z-order is not read: it stays unknown,
-    /// and unknown is never a conflict.
-    #[test]
-    fn without_an_overlay_handle_the_z_order_stays_unknown() {
-        let state = AppState::default();
-        let events = EventBus::default();
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, false, None, hwnd(30), || {
-                panic!("no handle, no z-order")
-            })
-        });
-        assert!(seen.is_empty());
-        assert!(state.fullscreen_hint.try_emit(), "the latch was not spent");
-    }
-
-    /// With the handle (webview renderer) the secondary signal works as before:
-    /// read only when the shell state did not decide, a hint only when the
-    /// overlay is below the game.
-    #[test]
-    fn with_the_overlay_handle_the_z_order_decides_as_before() {
-        let state = AppState::default();
-        let events = EventBus::default();
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, false, Some(hwnd(10)), hwnd(30), || {
-                vec![10, 20, 30]
-            })
-        });
-        assert!(seen.is_empty(), "the overlay is above the game");
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, false, Some(hwnd(10)), hwnd(30), || {
-                vec![30, 20, 10]
-            })
-        });
-        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
-        state.fullscreen_hint.reset();
-        let seen = published(&events, || {
-            publish_fullscreen_hint(&state, &events, true, Some(hwnd(10)), hwnd(30), || {
-                panic!("the shell state already decided")
-            })
-        });
-        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
     }
 }

@@ -1155,42 +1155,6 @@ fn the_polled_keys_go_out_when_they_change_and_come_again_after_a_failure() {
     });
 }
 
-#[test]
-fn the_native_switch_writes_its_key_one_save_at_a_time() {
-    in_runtime(|| {
-        let host = bound_host(&[]);
-        let flush = host.hold_flush();
-        let mut tasks = Tasks::new();
-        let started = host.clone();
-        tasks.spawn(async move { runtime::change_native(&*started, true).await });
-        assert_eq!(host.stored("overlayRenderer_v1").as_deref(), Some("native"));
-        assert_eq!(
-            host.overlay.peek(|model| model.native.status_key()),
-            Some("settings.overlay.cards.busy")
-        );
-        let again = host.clone();
-        tasks.spawn(async move { runtime::change_native(&*again, false).await });
-        assert_eq!(
-            host.stored("overlayRenderer_v1").as_deref(),
-            Some("native"),
-            "a second change waits"
-        );
-        *flush.borrow_mut() = Some(Ok(()));
-        tasks.run();
-        assert_eq!(
-            host.overlay.peek(|model| model.native.status_key()),
-            Some("settings.overlay.nativeSaved")
-        );
-        host.flush_fails_once();
-        let started = host.clone();
-        tasks.spawn(async move { runtime::change_native(&*started, false).await });
-        assert_eq!(
-            host.overlay.peek(|model| model.native.status_key()),
-            Some("settings.overlay.cards.failed")
-        );
-    });
-}
-
 // ---- the jungle tracker -------------------------------------------------------------------------------
 
 #[test]

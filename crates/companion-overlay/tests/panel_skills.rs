@@ -158,7 +158,7 @@ fn with_pref(mut state: OverlayState, key: &str, value: &str) -> OverlayState {
 /// The model of the store as it is, the way the shell builds it.
 fn model_in(state: &OverlayState) -> SkillsModel {
     SkillsModel::build(
-        state.live().map(|live| &live.value.raw),
+        state.live().map(|live| live.value.raw.as_ref()),
         Some(&champion_table()),
         state.prefs(),
     )
@@ -267,7 +267,7 @@ fn a_new_recommendation_changes_the_next_skill_at_identical_points() {
             .prefs_mut()
             .set_item("skillOrder_v1", &saved.to_string());
         let model = SkillsModel::build(
-            state.live().map(|live| &live.value.raw),
+            state.live().map(|live| live.value.raw.as_ref()),
             Some(&table),
             state.prefs(),
         );
@@ -370,7 +370,7 @@ fn without_a_champion_table_the_panel_is_empty() {
     // overlay.js:638 — `LolData.champs` is null until the metadata is loaded.
     let state = scenario("ingame-early");
     let model = SkillsModel::build(
-        state.live().map(|live| &live.value.raw),
+        state.live().map(|live| live.value.raw.as_ref()),
         None,
         state.prefs(),
     );
@@ -1824,6 +1824,7 @@ fn a_level_up_moves_the_lit_key() {
         .expect("a live event")
         .value
         .raw
+        .as_ref()
         .clone();
     // The seventh point went into Q: the eighth entry is an E.
     live["abilities"]["Q"] = json!(3);

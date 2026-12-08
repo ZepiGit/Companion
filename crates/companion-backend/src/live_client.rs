@@ -155,6 +155,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     continue;
                 }
                 if !in_game {
+                    state.fullscreen_hint.reset();
                     in_game = true;
                     state
                         .in_game

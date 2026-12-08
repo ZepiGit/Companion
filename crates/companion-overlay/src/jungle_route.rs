@@ -45,7 +45,7 @@ pub fn view(state: &OverlayState, now: Duration, origin: Option<Origin>) -> Opti
     let calibrations = state.minimap_calibrations();
     jungle_route::view(&ViewInput {
         snapshot: &snapshot,
-        live: state.live().map(|live| &live.value.raw),
+        live: state.live().map(|live| live.value.raw.as_ref()),
         calibrations: &calibrations,
         origin,
         visible,

@@ -127,7 +127,11 @@ pub fn apply(state: &AppState, name: EventName, payload: &str) {
         EventName::OverlayHint
             if value.get("kind").and_then(Value::as_str) == Some("exclusive_fullscreen") =>
         {
-            overlay.set_facts(|facts| facts.fullscreen_hint = true);
+            // `active` is additive: hosts that only ever raise the hint send no
+            // field, so a missing one still means "raised". `false` withdraws a
+            // hint that came from a stale signal (the game is borderless after all).
+            let active = value.get("active").and_then(Value::as_bool).unwrap_or(true);
+            overlay.set_facts(|facts| facts.fullscreen_hint = active);
             overlay.notify();
         }
         _ => {}

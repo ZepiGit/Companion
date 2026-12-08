@@ -27,7 +27,6 @@ use super::jungle::{
     CalContext, Controller, Inputs, JungleSettings, LiveContext, Proposal, SettingsView,
 };
 use super::loadscreen::{self, LoadscreenModel};
-use super::native::NativeSwitch;
 use super::preflight::{preflight, Preflight};
 use super::preview::{Page, PreviewState};
 use super::registry::{
@@ -64,7 +63,6 @@ pub struct OverlayModel {
     pub monitor: MonitorSync,
     /// The key of the line under the hotkey selects, `None` while it is empty.
     pub hotkey_status: Option<&'static str>,
-    pub native: NativeSwitch,
     /// The inline preview and the hotkey diagram.
     pub preview: PreviewState,
     augment: AugmentSync,
@@ -409,9 +407,7 @@ impl OverlayModel {
     /// The text content of the thirteen settings cards in DOM order: the
     /// global section, the eleven cards and the fullscreen card.
     pub fn texts(&self, store: &PrefStore, ctx: &ViewCtx) -> Vec<String> {
-        let mut globals = self.globals_text(store, ctx);
-        globals.push_str(&self.native_text(ctx.lang));
-        let mut out = vec![globals];
+        let mut out = vec![self.globals_text(store, ctx)];
         for (index, card) in CARDS.iter().enumerate() {
             out.push(self.card_text(index, card, store, ctx));
         }
@@ -466,17 +462,6 @@ impl OverlayModel {
         }
         put(&t("settings.overlay.diagram.next", lang));
         put(&diagram.example);
-        text
-    }
-
-    /// The text of the native-overlay row below the global controls: its
-    /// label, the hint and the save status.
-    pub fn native_text(&self, lang: Lang) -> String {
-        let mut text = label("settings.overlay.native", lang).into_owned();
-        text.push_str(&label("settings.overlay.nativeHint", lang));
-        if let Some(key) = self.native.status_key() {
-            text.push_str(&label(key, lang));
-        }
         text
     }
 
@@ -619,8 +604,8 @@ impl OverlayModel {
     }
 }
 
-/// A text of the overlay settings: the supplemental table first (the native
-/// switch has no dictionary key), then the shared dictionary.
+/// A text of the overlay settings: the supplemental table first, then the
+/// shared dictionary.
 pub fn label(key: &str, lang: Lang) -> std::borrow::Cow<'static, str> {
     crate::settings_model::extra_text(key, lang)
         .unwrap_or_else(|| std::borrow::Cow::Owned(t(key, lang).into_owned()))

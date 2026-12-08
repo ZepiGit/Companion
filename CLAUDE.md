@@ -203,7 +203,7 @@ Fester, git-ignorierter Live-Ordner mit dem wörtlichen Namen `%OUT%`:
 <repo>\%OUT%\lol-companion.exe          ← immer die neueste, direkt startbar
 <repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch
 <repo>\%OUT%\LoL Companion (latest).lnk
-<repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv (eine Exe plus Assets)
+<repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv (eine Exe; Bilder und Schriften sind eingebettet)
 ```
 
 Eine ausgelieferte Exe: der Overlay-Prozess ist dieselbe Binärdatei mit dem

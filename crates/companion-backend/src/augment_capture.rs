@@ -52,7 +52,7 @@ use windows::{
         },
         UI::{
             HiDpi::{
-                GetDpiForWindow, SetThreadDpiAwarenessContext,
+                GetDpiForWindow, GetThreadDpiAwarenessContext, SetThreadDpiAwarenessContext,
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
             },
             WindowsAndMessaging::{
@@ -198,7 +198,51 @@ pub fn geometry(window: GameWindow) -> CaptureResult<WindowGeometry> {
     })
 }
 
-/// A window capture session with its own D3D11 device.
+/// Device lifetime is independent of the window capture session.
+#[derive(Default)]
+pub struct CaptureDevice {
+    inner: Option<(ID3D11Device, ID3D11DeviceContext, IDirect3DDevice)>,
+}
+
+impl CaptureDevice {
+    fn get(&mut self) -> CaptureResult<&(ID3D11Device, ID3D11DeviceContext, IDirect3DDevice)> {
+        if self
+            .inner
+            .as_ref()
+            .is_some_and(|(device, _, _)| unsafe { device.GetDeviceRemovedReason() }.is_err())
+        {
+            self.inner = None;
+        }
+        if self.inner.is_none() {
+            let mut device = None;
+            let mut context = None;
+            unsafe {
+                D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+                .map_err(|e| fail("D3D11-Gerät", e))?;
+            }
+            let device = device.ok_or("D3D11-Gerät fehlt")?;
+            let context = context.ok_or("D3D11-Kontext fehlt")?;
+            let dxgi: IDXGIDevice = device.cast().map_err(|e| fail("DXGI", e))?;
+            let winrt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }
+                .and_then(|device| device.cast())
+                .map_err(|e| fail("WinRT-Gerät", e))?;
+            self.inner = Some((device, context, winrt));
+        }
+        Ok(self.inner.as_ref().expect("Capture-Gerät gesetzt"))
+    }
+}
+
+/// A window capture session using a caller-owned D3D11 device.
 pub struct Capture {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
@@ -228,66 +272,97 @@ impl Capture {
     /// `frame` must be the current DWM frame. A capture that disagrees with it is
     /// rejected.
     pub fn start(window: GameWindow, frame: Rect, borderless: bool) -> CaptureResult<Self> {
-        if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
-            return Err("Windows Graphics Capture nicht verfügbar".into());
-        }
-        let mut device = None;
-        let mut context = None;
-        unsafe {
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )
-            .map_err(|e| fail("D3D11-Gerät", e))?;
-        }
-        let device = device.ok_or("D3D11-Gerät fehlt")?;
-        let context = context.ok_or("D3D11-Kontext fehlt")?;
-        let dxgi: IDXGIDevice = device.cast().map_err(|e| fail("DXGI", e))?;
-        let winrt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }
-            .and_then(|device| device.cast())
-            .map_err(|e| fail("WinRT-Gerät", e))?;
-        let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
-            .map_err(|e| fail("Capture-Interop", e))?;
-        let item: GraphicsCaptureItem =
-            unsafe { interop.CreateForWindow(window.hwnd) }.map_err(|e| fail("Capture-Ziel", e))?;
-        let size = item.Size().map_err(|e| fail("Capture-Größe", e))?;
-        if size.Width != frame.width as i32 || size.Height != frame.height as i32 {
-            return Err("Aufnahme- und Fensterrahmen widersprechen sich".into());
-        }
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &winrt,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            POOL_BUFFERS as i32,
-            size,
+        Self::start_inner(
+            &mut CaptureDevice::default(),
+            window,
+            frame,
+            geometry(window).ok(),
+            borderless,
         )
-        .map_err(|e| fail("Frame-Pool", e))?;
-        let session = pool
-            .CreateCaptureSession(&item)
-            .map_err(|e| fail("Capture-Sitzung", e))?;
-        let _ = session.SetIsCursorCaptureEnabled(false);
-        // The yellow Windows border is removed only when Windows grants the
-        // documented access. Without it, the border stays visible.
-        if borderless && borderless_allowed() {
-            let _ = session.SetIsBorderRequired(false);
-        }
-        session
-            .StartCapture()
-            .map_err(|e| fail("Capture-Start", e))?;
-        Ok(Self {
-            device,
-            context,
-            session,
-            pool,
-            size,
-            staging: None,
-            held: None,
+    }
+
+    pub fn start_with(
+        device: &mut CaptureDevice,
+        window: GameWindow,
+        geometry: WindowGeometry,
+        borderless: bool,
+    ) -> CaptureResult<Self> {
+        Self::start_inner(device, window, geometry.frame, Some(geometry), borderless)
+    }
+
+    fn start_inner(
+        device: &mut CaptureDevice,
+        window: GameWindow,
+        frame: Rect,
+        geometry: Option<WindowGeometry>,
+        borderless: bool,
+    ) -> CaptureResult<Self> {
+        let mut capture_size = None;
+        let mut borderless_granted = false;
+        let result = (|| {
+            if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
+                return Err(
+                    "Capture-Unterstützung: Windows Graphics Capture nicht verfügbar".into(),
+                );
+            }
+            let (device, context, winrt) = device.get()?;
+            let interop =
+                windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
+                    .map_err(|e| fail("Capture-Interop", e))?;
+            let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(window.hwnd) }
+                .map_err(|e| fail("Capture-Ziel", e))?;
+            let size = item.Size().map_err(|e| fail("Capture-Größe", e))?;
+            capture_size = Some((size.Width, size.Height));
+            if size.Width != frame.width as i32 || size.Height != frame.height as i32 {
+                return Err(
+                    "Capture-Größenvergleich: Aufnahme- und Fensterrahmen widersprechen sich"
+                        .into(),
+                );
+            }
+            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+                winrt,
+                DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                POOL_BUFFERS as i32,
+                size,
+            )
+            .map_err(|e| fail("Frame-Pool", e))?;
+            let session = match pool.CreateCaptureSession(&item) {
+                Ok(session) => session,
+                Err(error) => {
+                    let _ = pool.Close();
+                    return Err(fail("Capture-Sitzung", error));
+                }
+            };
+            let capture = Self {
+                device: device.clone(),
+                context: context.clone(),
+                session,
+                pool,
+                size,
+                staging: None,
+                held: None,
+            };
+            let _ = capture.session.SetIsCursorCaptureEnabled(false);
+            // Without the documented grant the yellow Windows border stays visible.
+            borderless_granted = borderless && borderless_allowed();
+            if borderless_granted {
+                let _ = capture.session.SetIsBorderRequired(false);
+            }
+            capture
+                .session
+                .StartCapture()
+                .map_err(|e| fail("Capture-Start", e))?;
+            Ok(capture)
+        })();
+        result.map_err(|error: String| {
+            format!(
+                "{error}; window={window:?}; frame={frame:?}; client={:?}; dpi={:?}; dpi_now={}; dpi_context={:?}; capture_size={capture_size:?}; buffers={POOL_BUFFERS}; borderless_requested={borderless}; borderless_granted={borderless_granted}; foreground={}",
+                geometry.map(|geometry| geometry.client),
+                geometry.map(|geometry| geometry.dpi),
+                unsafe { GetDpiForWindow(window.hwnd) },
+                unsafe { GetThreadDpiAwarenessContext() },
+                is_foreground(window)
+            )
         })
     }
 

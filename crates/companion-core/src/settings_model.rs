@@ -564,7 +564,7 @@ pub fn push_log_line(current: &str, time_label: &str, line: &str) -> String {
 
 /// Texts of the settings tab that the shared dictionary (exported from
 /// `ui/i18n.js`, which this migration does not touch) has no key for: the two
-/// desktop-shell switches and the native overlay switch. Same fallback as the dictionary: the language,
+/// desktop-shell switches. Same fallback as the dictionary: the language,
 /// then English; French is the Baguette Easter Egg over English.
 pub fn extra_text(key: &str, lang: Lang) -> Option<Cow<'static, str>> {
     let [en, de, es, ko] = match key {
@@ -597,24 +597,6 @@ pub fn extra_text(key: &str, lang: Lang) -> Option<Cow<'static, str>> {
             "In den Tray minimieren",
             "Minimizar a la bandeja",
             "트레이로 최소화",
-        ],
-        "settings.overlay.native" => [
-            "Native overlay (beta)",
-            "Natives Overlay (Beta)",
-            "Overlay nativo (beta)",
-            "네이티브 오버레이 (베타)",
-        ],
-        "settings.overlay.nativeHint" => [
-            "Draws the overlay in its own program instead of the app windows. Takes effect after restarting Companion. The environment variable COMPANION_OVERLAY overrides this switch.",
-            "Zeichnet das Overlay in einem eigenen Programm statt in den App-Fenstern. Wirkt nach einem Neustart von Companion. Die Umgebungsvariable COMPANION_OVERLAY überstimmt diesen Schalter.",
-            "Dibuja el overlay en un programa propio en lugar de las ventanas de la app. Se aplica tras reiniciar Companion. La variable de entorno COMPANION_OVERLAY tiene prioridad sobre este interruptor.",
-            "앱 창 대신 별도의 프로그램에서 오버레이를 그립니다. Companion을 다시 시작하면 적용됩니다. 환경 변수 COMPANION_OVERLAY가 이 스위치보다 우선합니다.",
-        ],
-        "settings.overlay.nativeSaved" => [
-            "Saved. Restart Companion to apply.",
-            "Gespeichert. Starte Companion neu, damit es wirkt.",
-            "Guardado. Reinicia Companion para aplicarlo.",
-            "저장되었습니다. 적용하려면 Companion을 다시 시작하세요.",
         ],
         _ => return None,
     };

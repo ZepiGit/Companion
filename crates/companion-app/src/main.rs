@@ -34,11 +34,12 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
     // The overlay process starts here, before single-instance, backend or
     // Dioxus: it must neither claim the Run key nor touch the data directory.
     // The CLI owns host-pid verification, so a foreign host is refused.
-    if args.next().as_deref() == Some(companion_overlay::cli::SUBCOMMAND) {
+    if args.peek().map(String::as_str) == Some(companion_overlay::cli::SUBCOMMAND) {
+        let _ = args.next();
         std::process::exit(match companion_overlay::cli::run(args) {
             Ok(()) => 0,
             Err(error) => {
@@ -47,10 +48,49 @@ fn main() {
             }
         });
     }
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(target: "companion_app::desktop", panic = %info, "desktop panic");
+        previous_hook(info);
+    }));
     let launch = companion_app::desktop::host::parse_args(args);
     // A second start exits inside boot, after asking the first window forward.
-    let (backend, webview_data) = companion_app::desktop::host::boot().expect("backend start");
-    let config = companion_app::desktop::host::window_config(&launch, webview_data);
+    let (backend, webview_data) = match companion_app::desktop::host::boot() {
+        Ok(started) => started,
+        Err(error) => {
+            tracing::error!(target: "companion_app::desktop", %error, "desktop boot failed");
+            if launch.smoke {
+                eprintln!("desktop boot failed: {error}");
+                std::process::exit(1);
+            }
+            let text: Vec<u16> = companion_app::desktop::boot_failure_text(&error)
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            // A release GUI process has no console to display a boot error.
+            unsafe {
+                use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+                MessageBoxW(
+                    None,
+                    windows::core::PCWSTR(text.as_ptr()),
+                    windows::core::w!("LoL Companion"),
+                    MB_OK | MB_ICONERROR,
+                );
+            }
+            std::process::exit(1);
+        }
+    };
+    tracing::info!(
+        target: "companion_app::desktop",
+        version = env!("CARGO_PKG_VERSION"),
+        exe = ?std::env::current_exe(),
+        pid = std::process::id(),
+        "desktop started"
+    );
+    let config = companion_app::desktop::host::window_config(&launch, webview_data).with_icon(
+        dioxus::desktop::icon_from_memory(include_bytes!("../icons/128x128.png"))
+            .expect("embedded Companion window icon"),
+    );
     // The shell component takes its own clone. launch does not return.
     companion_app::desktop::host::install(backend);
     let builder = dioxus::LaunchBuilder::new().with_cfg(config);
@@ -68,6 +108,12 @@ fn main() {
 #[allow(non_snake_case)]
 fn Shell() -> Element {
     use_hook(|| {
+        use dioxus::desktop::tao::platform::windows::WindowExtWindows;
+        // Tao sets ICON_SMALL for the window icon; the taskbar needs ICON_BIG.
+        dioxus::desktop::window().window.set_taskbar_icon(Some(
+            dioxus::desktop::icon_from_memory(include_bytes!("../icons/128x128.png"))
+                .expect("embedded Companion taskbar icon"),
+        ));
         let (show_id, quit_id) = companion_app::desktop::host::menu_ids();
         let menu = dioxus::desktop::trayicon::menu::Menu::new();
         let show =
@@ -75,7 +121,12 @@ fn Shell() -> Element {
         let quit =
             dioxus::desktop::trayicon::menu::MenuItem::with_id(quit_id, "Beenden", true, None);
         let _ = menu.append_items(&[&show, &quit]);
-        dioxus::desktop::trayicon::init_tray_icon(menu, None);
+        let icon = dioxus::desktop::icon_from_memory(include_bytes!("../icons/32x32.png"))
+            .expect("embedded Companion tray icon");
+        let tray = dioxus::desktop::trayicon::init_tray_icon(menu, Some(icon));
+        if let Err(error) = tray.set_tooltip(Some("LoL Companion")) {
+            tracing::error!(target: "companion_app::desktop", %error, "could not set tray tooltip");
+        }
     });
     dioxus::desktop::window()
         .set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);

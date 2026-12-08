@@ -1,13 +1,11 @@
 //! The global section above the cards: the master switch with its status,
 //! the preflight checklist, the move and preview buttons, the opacity, the
-//! build-target hotkeys with their diagram, and the switch for the native
-//! overlay renderer.
+//! build-target hotkeys with their diagram.
 
 use companion_core::i18n::Lang;
 use companion_core::overlay_cards::control::ActionKind;
 use companion_core::overlay_cards::hold::Direction;
-use companion_core::overlay_cards::model::{hotkey_selects, label, opacity};
-use companion_core::overlay_cards::native;
+use companion_core::overlay_cards::model::{hotkey_selects, opacity};
 use companion_core::overlay_cards::registry::build_keys;
 use dioxus::prelude::*;
 
@@ -25,27 +23,16 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
     let host = use_host();
     let mut disclosures = use_context::<Disclosures>().0;
 
-    let (
-        controls,
-        flight,
-        opacity_text,
-        selects,
-        hotkey_status,
-        native_on,
-        native_busy,
-        native_status,
-    ) = read_overlay(&state, |model, store, ctx| {
-        (
-            model.control.view(ctx.in_game),
-            bound.then(|| model.preflight(store, ctx.fullscreen_hint)),
-            opacity(store),
-            hotkey_selects(store),
-            model.hotkey_status,
-            native::is_native(store.get(native::KEY)),
-            model.native.is_busy(),
-            model.native.status_key(),
-        )
-    });
+    let (controls, flight, opacity_text, selects, hotkey_status) =
+        read_overlay(&state, |model, store, ctx| {
+            (
+                model.control.view(ctx.in_game),
+                bound.then(|| model.preflight(store, ctx.fullscreen_hint)),
+                opacity(store),
+                hotkey_selects(store),
+                model.hotkey_status,
+            )
+        });
     let hidden_mark = hidden.then_some("1");
     let toggle_busy = controls.toggle_busy.then_some("true");
     let (previous, next) = selects;
@@ -55,8 +42,7 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
     let preview_host = host.clone();
     let opacity_host = host.clone();
     let previous_host = host.clone();
-    let next_host = host.clone();
-    let native_host = host;
+    let next_host = host;
     let (next_for_previous, previous_for_next) = (next.clone(), previous.clone());
 
     rsx! {
@@ -249,36 +235,6 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
                 {hotkey_status.map(|key| text(lang, key).into_owned()).unwrap_or_default()}
             }
             HotkeyDiagram { lang, bound }
-            div { class: "overlay-renderer settings-control-block", id: "overlay-renderer",
-                label { class: "switch-row", r#for: "overlay-renderer-native",
-                    input {
-                        r#type: "checkbox",
-                        role: "switch",
-                        id: "overlay-renderer-native",
-                        aria_describedby: "overlay-renderer-hint overlay-renderer-status",
-                        aria_busy: native_busy.then_some("true"),
-                        checked: native_on,
-                        disabled: native_busy,
-                        onchange: move |event| {
-                            let host = native_host.clone();
-                            let desired = event.checked();
-                            spawn(async move { runtime::change_native(&host, desired).await });
-                        },
-                    }
-                    span { "data-i18n": "settings.overlay.native", {label("settings.overlay.native", lang).into_owned()} }
-                }
-                p { class: "settings-hint", id: "overlay-renderer-hint", "data-i18n": "settings.overlay.nativeHint",
-                    {label("settings.overlay.nativeHint", lang).into_owned()}
-                }
-                p {
-                    class: "settings-status",
-                    id: "overlay-renderer-status",
-                    role: "status",
-                    aria_live: "polite",
-                    "data-i18n": native_status,
-                    {native_status.map(|key| label(key, lang).into_owned()).unwrap_or_default()}
-                }
-            }
         }
     }
 }

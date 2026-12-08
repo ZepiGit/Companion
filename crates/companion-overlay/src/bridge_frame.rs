@@ -64,7 +64,7 @@ pub fn on_frame(state: &mut OverlayState, now: Duration, shell: &dyn Shell) -> b
 pub fn payload(state: &OverlayState, now: Duration) -> Option<Value> {
     bridge_payload(
         &minimap::peek_frame(state, now),
-        state.live().map(|live| &live.value.raw),
+        state.live().map(|live| live.value.raw.as_ref()),
     )
 }
 
@@ -132,7 +132,7 @@ where
 }
 
 fn offer(state: &mut OverlayState, frame: &MinimapFrame, shell: &dyn Shell) {
-    let payload = bridge_payload(frame, state.live().map(|live| &live.value.raw));
+    let payload = bridge_payload(frame, state.live().map(|live| live.value.raw.as_ref()));
     if let Some(frame) = state.minimap_publisher_mut().offer(payload) {
         shell.publish_minimap(frame);
     }

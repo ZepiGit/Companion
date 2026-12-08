@@ -55,13 +55,53 @@ use companion_ipc::commands::{
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use companion_ipc::protocol::message::WindowTarget;
+#[cfg(any(windows, test))]
+use companion_ipc::protocol::session::WindowMessage;
 #[cfg(windows)]
-use companion_ipc::protocol::session::{ClientSession, Ordered, WindowMessage};
+use companion_ipc::protocol::session::{ClientSession, Ordered};
 
 /// Window title of the main overlay viewport.
-pub(crate) const OVERLAY_TITLE: &str = "LoL Companion Overlay";
+pub const OVERLAY_TITLE: &str = "LoL Companion Overlay";
+
+fn start_record(
+    pid: u32,
+    host_pid: Option<u32>,
+    renderer: RendererChoice,
+    version: &str,
+) -> String {
+    format!(
+        "overlay: start pid={pid} host_pid={} renderer={} version={version}",
+        host_pid.unwrap_or(0),
+        renderer.name()
+    )
+}
+
+#[cfg(any(windows, test))]
+fn pipe_record(state: &str) -> String {
+    format!("overlay: pipe state={state}")
+}
+
+#[cfg(any(windows, test))]
+fn window_record(command: &WindowMessage) -> String {
+    let target = match command.target {
+        WindowTarget::Overlay => "overlay",
+        WindowTarget::Loadscreen => "loadscreen",
+    };
+    let rect = command.rect;
+    format!(
+        "overlay: window target={target} visible={} x={} y={} w={} h={} interactive={}",
+        command.visible, rect.x, rect.y, rect.width, rect.height, command.interactive
+    )
+}
+
+fn renderer_fallback_record(reason: &str) -> String {
+    format!(
+        "overlay: renderer_fallback reason={}",
+        serde_json::Value::String(reason.to_owned())
+    )
+}
 
 /// The pref-store identity the shell writes under. The store ignores an echo
 /// of its own source, so a drag's position write must leave through `Shell`
@@ -222,8 +262,12 @@ fn attach_parent_console() {}
 /// binary forwards `std::env::args().skip(1)`; the app exe forwards the args
 /// after it has consumed [`SUBCOMMAND`].
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> eframe::Result<()> {
-    attach_parent_console();
-    let args = match parse_args(args.into_iter()) {
+    let parsed = parse_args(args.into_iter());
+    // The host owns stderr in pipe mode; never attach or reopen its handle.
+    if !parsed.as_ref().is_ok_and(|args| args.pipe.is_some()) {
+        attach_parent_console();
+    }
+    let args = match parsed {
         Ok(args) => args,
         Err(msg) => {
             eprintln!("{msg}");
@@ -276,6 +320,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> eframe::Result<()> {
         args.renderer,
         app,
         &crate::theme::install_overlay_fonts,
+        args.pipe,
     );
     result
 }
@@ -303,6 +348,7 @@ pub(crate) fn run_native_with_fallback<A: eframe::App + 'static>(
     requested: RendererChoice,
     app: A,
     setup: ContextSetup<'_>,
+    host_pid: Option<u32>,
 ) -> (eframe::Result<()>, RendererChoice) {
     // A renderer failure must come back as an error to be retried; with
     // `run_and_return: false` eframe ends the process inside the event loop and
@@ -319,6 +365,15 @@ pub(crate) fn run_native_with_fallback<A: eframe::App + 'static>(
                 let app = pending
                     .take()
                     .ok_or("the overlay app was already created")?;
+                eprintln!(
+                    "{}",
+                    start_record(
+                        std::process::id(),
+                        host_pid,
+                        renderer,
+                        env!("CARGO_PKG_VERSION")
+                    )
+                );
                 setup(&cc.egui_ctx);
                 Ok(Box::new(app) as Box<dyn eframe::App>)
             }),
@@ -332,9 +387,7 @@ pub(crate) fn run_native_with_fallback<A: eframe::App + 'static>(
                     // refuses to build a second event loop after a failed one.
                     return (Err(error), renderer);
                 }
-                eprintln!(
-                    "overlay: the glow renderer could not initialise ({error}); starting with wgpu instead - the overlay will be opaque there"
-                );
+                eprintln!("{}", renderer_fallback_record(&error.to_string()));
                 renderer = RendererChoice::Wgpu;
             }
             Err(error) => return (Err(error), renderer),
@@ -607,13 +660,46 @@ impl Shell for LateShell {
 /// retries until then, because the connect runs before eframe creates the
 /// windows (the loadscreen viewport only appears with the first frame).
 #[cfg(windows)]
-pub(crate) fn apply_pending_window(pending: &mut Option<WindowMessage>, title: &str) {
-    let Some(command) = pending else {
-        return;
-    };
-    if let Some(hwnd) = crate::window::hwnd_by_title(title) {
-        crate::window::apply(hwnd, command);
+pub(crate) fn apply_pending_window(
+    pending: &mut Option<WindowMessage>,
+    title: &str,
+) -> Option<WindowMessage> {
+    let command = (*pending)?;
+    let hwnd = crate::window::hwnd_by_title(title)?;
+    crate::window::apply(hwnd, &command);
+    *pending = None;
+    Some(command)
+}
+
+#[cfg(windows)]
+fn apply_live_window(
+    pending: &mut Option<WindowMessage>,
+    title: &str,
+    shared: &std::sync::Mutex<OverlayState>,
+    last: &mut Option<WindowMessage>,
+) {
+    if let Some((command, hwnd)) = (*pending)
+        .and_then(|command| crate::window::hwnd_by_title(title).map(|hwnd| (command, hwnd)))
+    {
+        let mut state = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match command.target {
+            WindowTarget::Overlay => state.set_window_visible(command.visible),
+            WindowTarget::Loadscreen => {
+                state.set_loadscreen_shown(command.visible);
+                if command.visible {
+                    state.request_event_repaint();
+                }
+            }
+        }
+        drop(state);
+        crate::window::apply(hwnd, &command);
         *pending = None;
+        if *last != Some(command) {
+            eprintln!("{}", window_record(&command));
+            *last = Some(command);
+        }
     }
 }
 
@@ -650,6 +736,10 @@ pub fn reassert_root_visibility(title: &str, desired: bool) -> Option<bool> {
 #[cfg(windows)]
 fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
     let state = std::sync::Arc::new(std::sync::Mutex::new(OverlayState::new()));
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .set_window_visible(false);
     let shared = std::sync::Arc::clone(&state);
     // The app is built before the connect; the pipe side installs the real
     // shell into this slot once the session exists.
@@ -690,9 +780,12 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
         // spawned shell tasks can re-enter it while block_on runs the loop.
         let handle = runtime.handle().clone();
         runtime.block_on(async move {
+            // This client attempts one connection; the host supervises a new process on failure.
+            eprintln!("{}", pipe_record("reconnecting"));
             let pipe = match companion_ipc::pipe::connect(host_pid).await {
                 Ok(pipe) => pipe,
                 Err(error) => {
+                    eprintln!("{}", pipe_record("disconnected"));
                     eprintln!("pipe connect failed: {error}");
                     // Without a session nothing will ever arrive; close the
                     // window instead of leaving an invisible zombie that
@@ -709,6 +802,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let backend = match crate::backend_pipe::PipeBackend::connect(pipe).await {
                 Ok(backend) => backend,
                 Err(error) => {
+                    eprintln!("{}", pipe_record("disconnected"));
                     eprintln!("pipe session failed: {error}");
                     shared
                         .lock()
@@ -717,6 +811,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                     return;
                 }
             };
+            eprintln!("{}", pipe_record("connected"));
             // The storage write chain (ui/storage.js:133-160): writes leave
             // one at a time, in issue order, each settled before the next
             // goes out. The confirm reports the ticket through the pref
@@ -790,7 +885,11 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // session on its first message.
             let (mut events, mut windows) = match (backend.session().events(), backend.windows()) {
                 (Some(events), Some(windows)) => (events, windows),
-                _ => return,
+                _ => {
+                    eprintln!("{}", pipe_record("disconnected"));
+                    shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).note_host_eof();
+                    return;
+                },
             };
             // The consumers listen now and ask the host for the snapshots it
             // holds: the host replays no `jungle-tracker`, `augment-selection`
@@ -812,6 +911,8 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // hidden (overlay_builder) and only the host's messages may show
             // it; the retry tick re-asserts this against the real window.
             let mut desired_visible = false;
+            let mut applied_overlay = None;
+            let mut applied_loadscreen = None;
             let mut retry = tokio::time::interval(WINDOW_RETRY);
             // Everything an event decides is decided here, in the order the
             // events arrive and under the store's lock: the hotkeys against
@@ -828,6 +929,9 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                         catalog_sync.catalog().get().as_deref(),
                         shell,
                     );
+                    if state.window_visible() || state.loadscreen_shown() {
+                        state.request_event_repaint();
+                    }
                     match event.name {
                         // ui/overlay.js:74 — the client's language decides
                         // which item table is loaded.
@@ -876,26 +980,18 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                                 // The page's `visibilitychange`: a shown or
                                 // hidden overlay window draws the augment
                                 // plates again (ui/overlay.js:909).
-                                shared
-                                    .lock()
-                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                    .set_window_visible(window.visible);
                                 desired_visible = window.visible;
                                 pending_window = Some(window);
-                                apply_pending_window(&mut pending_window, OVERLAY_TITLE);
+                                apply_live_window(&mut pending_window, OVERLAY_TITLE, &shared, &mut applied_overlay);
                             }
                             // Always click-through, whatever the host mirrors.
                             WindowTarget::Loadscreen => {
-                                // The frame paints the window only while the
-                                // host shows it; the store learns that first,
-                                // so the frame after the show paints it.
-                                shared
-                                    .lock()
-                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                    .set_loadscreen_shown(window.visible);
+                                // apply_live_window updates the store before
+                                // showing the HWND, so its first paint sees
+                                // the current loadscreen visibility.
                                 pending_loadscreen =
                                     Some(crate::window::loadscreen_message(&window));
-                                apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                                apply_live_window(&mut pending_loadscreen, LOADSCREEN_TITLE, &shared, &mut applied_loadscreen);
                             }
                         },
                         _ => {
@@ -911,8 +1007,8 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                         }
                     },
                     _ = retry.tick() => {
-                        apply_pending_window(&mut pending_window, OVERLAY_TITLE);
-                        apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                        apply_live_window(&mut pending_window, OVERLAY_TITLE, &shared, &mut applied_overlay);
+                        apply_live_window(&mut pending_loadscreen, LOADSCREEN_TITLE, &shared, &mut applied_loadscreen);
                         // eframe shows the root window once after the first
                         // painted frame, whatever the builder said; the host's
                         // messages are applied once when the HWND first
@@ -924,6 +1020,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                     }
                 }
             }
+            eprintln!("{}", pipe_record("disconnected"));
         });
     });
     // The app copies the shared state in each frame. Until the first event
@@ -1027,4 +1124,45 @@ pub(crate) fn overlay_builder(title: &str) -> egui::ViewportBuilder {
         .with_active(false) // never steal focus from the game
         .with_visible(false)
         .with_mouse_passthrough(true)
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+    use companion_ipc::protocol::WindowRect;
+
+    #[test]
+    fn records_are_single_line_and_have_stable_fields() {
+        assert_eq!(
+            start_record(12, Some(34), RendererChoice::Glow, "1.2.3"),
+            "overlay: start pid=12 host_pid=34 renderer=glow version=1.2.3"
+        );
+        assert_eq!(
+            start_record(12, None, RendererChoice::Wgpu, "1.2.3"),
+            "overlay: start pid=12 host_pid=0 renderer=wgpu version=1.2.3"
+        );
+        for state in ["connected", "disconnected", "reconnecting"] {
+            assert_eq!(pipe_record(state), format!("overlay: pipe state={state}"));
+        }
+        let mut command = WindowMessage {
+            target: WindowTarget::Overlay,
+            visible: true,
+            rect: WindowRect {
+                x: -40,
+                y: 20,
+                width: 1920,
+                height: 1080,
+            },
+            interactive: false,
+        };
+        assert_eq!(window_record(&command), "overlay: window target=overlay visible=true x=-40 y=20 w=1920 h=1080 interactive=false");
+        command.target = WindowTarget::Loadscreen;
+        command.visible = false;
+        command.interactive = true;
+        assert_eq!(window_record(&command), "overlay: window target=loadscreen visible=false x=-40 y=20 w=1920 h=1080 interactive=true");
+        assert_eq!(
+            renderer_fallback_record("driver\nfailed"),
+            r#"overlay: renderer_fallback reason="driver\nfailed""#
+        );
+    }
 }

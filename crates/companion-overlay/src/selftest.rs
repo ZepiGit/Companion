@@ -65,6 +65,7 @@ mod imp {
             requested,
             StartProbe,
             &|_| {},
+            None,
         );
         let report = match &result {
             Ok(()) => serde_json::json!({
@@ -109,10 +110,10 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
-        GetWindowLongPtrW, GetWindowRect, IsWindowVisible, RegisterClassW, SetWindowLongPtrW,
-        ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE,
-        WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetWindowLongPtrW, GetWindowRect, IsWindowVisible, RegisterClassW, SetForegroundWindow,
+        SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_HIDE,
+        SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     use crate::panels::loadscreen::LoadscreenWindow;
@@ -174,6 +175,9 @@ mod imp {
         passthrough_on_sets: bool,
         center_green: bool,
         edge_magenta: bool,
+        focus_attempted: bool,
+        focus_kept_on_show: Option<bool>,
+        focus_skip_reason: Option<&'static str>,
         second_viewport: bool,
         // Ticket 27: one simulated `Window` message per phase, checked on
         // real Win32 (rect, visibility and ex-styles).
@@ -217,6 +221,8 @@ mod imp {
                 && self.passthrough_on_sets
                 && self.center_green
                 && (!alpha_supported || self.edge_magenta)
+                && self.focus_attempted
+                && self.focus_kept_on_show.unwrap_or(true)
                 && self.second_viewport
                 && self.window_rect_while_hidden
                 && self.window_hidden
@@ -314,6 +320,7 @@ mod imp {
         retries: u32,
         overlay_hwnd: Option<HWND>,
         helper_hwnd: Option<HWND>,
+        previous_foreground: Option<HWND>,
         pending_check: Option<WindowCheck>,
         loadscreen: Option<LoadscreenWindow>,
         loadscreen_state: OverlayState,
@@ -337,6 +344,10 @@ mod imp {
                 retries: 0,
                 overlay_hwnd: None,
                 helper_hwnd: None,
+                previous_foreground: {
+                    let hwnd = unsafe { GetForegroundWindow() };
+                    (!hwnd.0.is_null()).then_some(hwnd)
+                },
                 pending_check: None,
                 loadscreen: None,
                 loadscreen_state: OverlayState::new(),
@@ -520,6 +531,14 @@ mod imp {
                 _ => false,
             };
             self.second_viewport = false;
+            self.check_focus_on_show();
+            // Restore before destroying the helper, while this process may
+            // still own the foreground and can hand it back, including on skips.
+            if let Some(previous) = self.previous_foreground.take() {
+                unsafe {
+                    let _ = SetForegroundWindow(previous);
+                }
+            }
             if let Some(helper) = self.helper_hwnd {
                 unsafe {
                     let _ = DestroyWindow(helper);
@@ -527,6 +546,37 @@ mod imp {
             }
             self.helper_hwnd = None;
             self.set_phase(Phase::WindowHide, 0);
+        }
+
+        fn check_focus_on_show(&self) {
+            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            checks.focus_attempted = true;
+            let (Some(helper), Some(overlay)) = (self.helper_hwnd, self.overlay_hwnd) else {
+                checks.focus_skip_reason = Some("no_window");
+                return;
+            };
+            let Some((x, y, width, height)) = Self::window_rect(overlay) else {
+                checks.focus_kept_on_show = Some(false);
+                return;
+            };
+            let rect = WindowRect {
+                x,
+                y,
+                width,
+                height,
+            };
+            self.apply_window_message(false, rect, false);
+            unsafe {
+                let _ = SetForegroundWindow(helper);
+            }
+            // Windows can refuse foreground activation for a background process.
+            // That invalidates the probe rather than proving focus was stolen.
+            if unsafe { GetForegroundWindow() } != helper {
+                checks.focus_skip_reason = Some("helper_not_foreground");
+                return;
+            }
+            self.apply_window_message(true, rect, false);
+            checks.focus_kept_on_show = Some(unsafe { GetForegroundWindow() } == helper);
         }
 
         /// 27: drives one simulated `Window` message through the same
@@ -677,7 +727,8 @@ mod imp {
             // The viewport does not exist yet: the production retry must keep
             // the message instead of dropping it.
             self.loadscreen_pending = Some(Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
-            crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            let _ =
+                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
             self.checks
                 .lock()
                 .expect("checks mutex poisoned")
@@ -691,7 +742,10 @@ mod imp {
         fn step_loadscreen_open(&mut self) {
             let Some(hwnd) = window::hwnd_by_title(LOADSCREEN_TITLE) else {
                 // Not created yet: the retry tick of the pipe reader.
-                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+                let _ = crate::cli::apply_pending_window(
+                    &mut self.loadscreen_pending,
+                    LOADSCREEN_TITLE,
+                );
                 self.retries += 1;
                 if self.retries >= LOADSCREEN_OPEN_FRAMES {
                     self.set_phase(Phase::Done, 0);
@@ -702,7 +756,8 @@ mod imp {
             // Seen before the host's message touched it: the viewport starts
             // hidden.
             let hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
-            crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            let _ =
+                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
             let mut checks = self.checks.lock().expect("checks mutex poisoned");
             checks.loadscreen_hidden_start = hidden_start;
             checks.loadscreen_applied = self.loadscreen_pending.is_none();
@@ -873,6 +928,7 @@ mod imp {
                         .window_hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
                 }
             },
+            None,
         );
         // What the run promises is decided by the renderer that actually ran,
         // which is wgpu after a glow fallback. Only glow gets per-pixel alpha.
@@ -919,6 +975,11 @@ mod imp {
                 "beside_rgb": evidence.beside_rgb,
                 "overlay_rect": evidence.overlay_rect,
                 "helper_rect": evidence.helper_rect,
+            },
+            "focus": {
+                "kept_on_show": checks.focus_kept_on_show,
+                "supported": checks.focus_kept_on_show.is_some(),
+                "reason": checks.focus_skip_reason,
             },
             "second_viewport": { "own_hwnd": checks.second_viewport },
             "window_apply": {

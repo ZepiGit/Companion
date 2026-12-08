@@ -32,7 +32,8 @@ test("the web mock is compiled for wasm and the native build gets the stub", () 
   const main = read("crates/companion-app/src/main.rs");
   // The native entry boots the desktop host and never reaches the mock bridge
   // (boot also hands the WebView data directory to window_config).
-  assert.match(main, /let \(backend, webview_data\) = companion_app::desktop::host::boot\(\)/);
+  // A failed boot is handled (log, message box), so the call sits in a match.
+  assert.match(main, /let \(backend, webview_data\) = match companion_app::desktop::host::boot\(\)/);
   assert.doesNotMatch(main, /WebMockBackend|__TAURI__/);
 });
 

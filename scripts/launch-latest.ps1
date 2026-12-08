@@ -5,8 +5,8 @@
 #
 # The overlay process is the same exe started with its `overlay` subcommand:
 # the live folder and every fresh build-<nr> archive contain one executable
-# plus the assets. A companion-overlay.exe left in the live folder by an older
-# build is unused (the app spawns itself) and is reported, never deleted.
+# with its UI assets embedded. A companion-overlay.exe left in the live folder
+# by an older build is unused (the app spawns itself) and is reported, never deleted.
 #
 # Shippable exe: npm run live:build (release build of the app, then this
 # script -Sync).
@@ -153,22 +153,6 @@ function Sync-LiveBuild {
     # it; fresh build-<nr> folders never receive one.
     if (Test-Path (Join-Path $outDir "companion-overlay.exe")) {
         Write-Warning "companion-overlay.exe im Live-Ordner wird nicht mehr benoetigt (die App startet ihr Overlay als eigenen Prozess derselben Exe). Kann geloescht werden."
-    }
-    # Dioxus serves /assets/ from the folder beside the executable: the title
-    # bar and the boot image request assets/brand-mark.svg, the picker the rank
-    # files and the terminal CSS the two JetBrains Mono faces. A plain cargo
-    # build does not copy them, so the live folder must carry them.
-    $assetsSrc = Join-Path $repoRoot "crates\companion-app\assets"
-    if (Test-Path $assetsSrc) {
-        # Copy the CONTENTS: copying the directory into an existing "assets"
-        # nests it as assets/assets on the second sync (and grows every run).
-        foreach ($target in @($outDir, $buildDir)) {
-            $dst = Join-Path $target "assets"
-            New-Item -ItemType Directory -Force -Path $dst | Out-Null
-            Copy-Item -Path (Join-Path $assetsSrc "*") -Destination $dst -Recurse -Force
-        }
-    } else {
-        Write-Warning "assets-Ordner fehlt: $assetsSrc"
     }
     if ($src.FullName -ne $versioned -and $src.Name -eq "lol-companion.exe") {
         Copy-Item -LiteralPath $src.FullName -Destination $versioned -Force

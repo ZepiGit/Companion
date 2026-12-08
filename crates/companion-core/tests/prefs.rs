@@ -238,6 +238,18 @@ fn every_contract_key_exists_exactly_once() {
 }
 
 #[test]
+fn retired_renderer_values_load_unchanged_from_old_snapshots() {
+    for value in ["webview", "native", "", "unexpected", "{not-json"] {
+        let store = PrefStore::with_snapshot("test-window", [(keys::OVERLAY_RENDERER_V1, value)]);
+        assert_eq!(store.get(keys::OVERLAY_RENDERER_V1), Some(value));
+        assert_eq!(
+            store.entries().collect::<Vec<_>>(),
+            [(keys::OVERLAY_RENDERER_V1, value)]
+        );
+    }
+}
+
+#[test]
 fn desktop_shell_switches_are_off_until_written() {
     // The two switches ship without an effect (the desktop shell reads them
     // later); an absent key must read as off, and the spelling is the contract.

@@ -4,8 +4,8 @@ import { expect, test } from "@playwright/test";
 // cards write, which commands they run and how they follow the backend. The
 // cases of the old UI (settings-previews, fullscreen-card, overlay-control)
 // run beside this file through the parity manifest; these cover what the
-// Dioxus build adds or does differently: the native overlay switch, the write
-// queue behind every switch, the polled keys, the live-page switches and the
+// Dioxus build adds or does differently: the write queue behind every
+// switch, the polled keys, the live-page switches and the
 // calibration proposal. The file runs inside the manifest-registered project
 // family "app".
 
@@ -25,24 +25,6 @@ const callsOf = (page, command) =>
     (name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args),
     command
   );
-
-test("the native overlay switch writes overlayRenderer_v1 and asks for a restart", async ({ page }) => {
-  await openOverlay(page);
-  const native = page.locator("#overlay-renderer-native");
-  // Ticket 63: with the shell gone the native renderer is the default, so an
-  // untouched store shows the switch on; only its off position writes the
-  // old value.
-  await expect(native).toBeChecked();
-  await expect(page.locator("#overlay-renderer-status")).toHaveText("");
-  await native.uncheck();
-  await expect.poll(() => stored(page, "overlayRenderer_v1")).toBe("webview");
-  await expect(page.locator("#overlay-renderer-status")).toHaveText("Saved. Restart Companion to apply.");
-  await native.check();
-  await expect.poll(() => stored(page, "overlayRenderer_v1")).toBe("native");
-  await page.evaluate(() => I18N.setLang("de"));
-  await expect(page.locator("#overlay-renderer-hint")).toContainText("Neustart von Companion");
-  await page.evaluate(() => I18N.setLang("en"));
-});
 
 test("a switch whose write fails keeps its confirmed state and shows the failure until the next good write", async ({ page }) => {
   await openOverlay(page);
@@ -348,7 +330,7 @@ test("the search counts the thirteen overlay cards and filters the hidden detail
   const search = page.locator("#settings-search");
   await search.fill("zzzz-no-match");
   await expect(page.locator("#settings-search-status")).toHaveText("No matches in this section");
-  await search.fill("native overlay");
+  await search.fill("Opacity");
   await expect(page.locator("#settings-search-status")).toHaveText("1 of 13 cards match");
   await expect(page.locator("#overlay-globals")).toBeVisible();
   await expect(page.locator("#overlay-card-grid > .overlay-card:not([hidden])")).toHaveCount(0);

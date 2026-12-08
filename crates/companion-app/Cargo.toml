@@ -72,7 +72,7 @@ companion-win = { path = "../companion-win" }
 companion-overlay = { path = "../companion-overlay" }
 # The shell names these types itself: the runtime it builds, and the mutex,
 # the Run key and the show pipe. Neither crate re-exports them.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process", "io-util"] }
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_IO",
@@ -82,6 +82,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_JobObjects",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 # Same versions the Tauri shell logs with. The desktop exe writes the same
 # rotating files under the log directory.

@@ -2,9 +2,7 @@
 //! `companion-core/tests/golden/overlay_cards.json` holds the DOM the real
 //! ui/overlay-cards.js leaves in `#overlay-cards-host` as canonical lines (one
 //! per node, attributes in name order); the components must render the same
-//! tree, element for element, before and after the cards are bound. What the
-//! page leaves to the native overlay switch (a new row) is cut out on both
-//! sides.
+//! tree, element for element, before and after the cards are bound.
 
 use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
 use companion_app::settings::overlay::card::{OverlayCard, TIMER_ENTRY};
@@ -285,7 +283,7 @@ fn lines(node: &Node, depth: usize, out: &mut Vec<String>) {
 }
 
 /// The canonical lines of the first element named by `id` and everything
-/// below it, with the native-overlay row cut out.
+/// below it.
 fn host_lines(html: &str) -> Vec<String> {
     fn find<'a>(nodes: &'a [Node], id: &str) -> Option<&'a Node> {
         for node in nodes {
@@ -307,28 +305,6 @@ fn host_lines(html: &str) -> Vec<String> {
     let host = find(&tree, "overlay-cards-host").expect("the card host renders");
     let mut out = Vec::new();
     lines(host, 0, &mut out);
-    cut_native_row(out)
-}
-
-/// Drops the lines of `#overlay-renderer`, the native switch the old page
-/// does not have, and of everything below it.
-fn cut_native_row(all: Vec<String>) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut skip: Option<usize> = None;
-    for line in all {
-        let depth = line.len() - line.trim_start().len();
-        if let Some(cut) = skip {
-            if depth > cut {
-                continue;
-            }
-            skip = None;
-        }
-        if line.trim_start().starts_with('<') && line.contains("id=\"overlay-renderer\"") {
-            skip = Some(depth);
-            continue;
-        }
-        out.push(line);
-    }
     out
 }
 
@@ -460,19 +436,11 @@ fn the_bound_panel_renders_the_tree_of_the_old_page() {
 
 // ---- texts ---------------------------------------------------------------------------------------
 
-/// The text content of a node, the native-overlay row left out.
+/// The text content of a node.
 fn text_content(node: &Node, out: &mut String) {
     match node {
         Node::Text(text) => out.push_str(text),
-        Node::Element {
-            attrs, children, ..
-        } => {
-            if attrs
-                .iter()
-                .any(|(key, value)| key == "id" && value == "overlay-renderer")
-            {
-                return;
-            }
+        Node::Element { children, .. } => {
             for child in children {
                 text_content(child, out);
             }
@@ -645,6 +613,15 @@ fn stored_switch_values_decide_each_switch_with_the_getters_of_the_old_page() {
 }
 
 #[test]
+fn retired_renderer_values_do_not_change_overlay_settings() {
+    let expected = host_lines(&panel(vec![], bound));
+    for value in ["webview", "native", "", "unexpected", "{not-json"] {
+        let actual = host_lines(&panel(vec![("overlayRenderer_v1", value)], bound));
+        assert_eq!(actual, expected, "retired renderer value {value:?}");
+    }
+}
+
+#[test]
 fn stored_details_decide_the_rows_the_slider_and_the_radios() {
     let page = Page::bound(vec![
         (
@@ -655,7 +632,6 @@ fn stored_details_decide_the_rows_the_slider_and_the_radios() {
         ("overlayItemMode_v1", "icon"),
         ("lsField_kda", "0"),
         ("buildHotkeys_v1", r#"{"previous":"F5","next":"F6"}"#),
-        ("overlayRenderer_v1", "native"),
         (
             "loadingCalibration_v1",
             r#"{"enabled":true,"scale":150,"x":12.5,"y":-20}"#,
@@ -688,7 +664,6 @@ fn stored_details_decide_the_rows_the_slider_and_the_radios() {
         Some("F5")
     );
     assert_eq!(attr(page.node("build-hotkey-next"), "value"), Some("F6"));
-    assert!(has(page.node("overlay-renderer-native"), "checked"));
     assert!(has(page.node("ls-calibration-on"), "checked"));
     assert_eq!(
         attr(page.node("ls-calibration-scale"), "value"),
@@ -1836,9 +1811,7 @@ fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
             } = node
             {
                 if let Some((_, key)) = attrs.iter().find(|(name, _)| name == "data-i18n") {
-                    // The dictionary is not the only source: the native switch
-                    // is served from `settings_model::extra_text` in all four
-                    // languages, which `label()` prefers over the catalog.
+                    // Supplemental settings texts are resolved before the shared catalog.
                     assert!(
                         has_key(key)
                             || companion_core::overlay_cards::model::label(key, lang).as_ref()

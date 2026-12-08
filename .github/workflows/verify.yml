@@ -227,15 +227,6 @@ jobs:
       - run: npm ci
       - name: Install Playwright
         run: npx playwright install chromium
-      - name: Stage the assets next to the exe
-        # Dioxus serves /assets/ from the directory beside the executable
-        # (dioxus-asset-resolver native.rs): the titlebar and the boot image
-        # request assets/brand-mark.svg, the picker assets/ranks/*.svg and the
-        # terminal CSS assets/fonts/*.ttf. Idempotent when the build copied
-        # them already.
-        run: |
-          New-Item -ItemType Directory -Force -Path "target\x86_64-pc-windows-msvc\release\assets" | Out-Null
-          Copy-Item -Recurse -Force "crates\companion-app\assets\*" "target\x86_64-pc-windows-msvc\release\assets\"
       - name: Desktop CDP smoke
         # Not with `--smoke`: that ends the process five seconds after the first
         # render, so the port can close between the readiness probe and

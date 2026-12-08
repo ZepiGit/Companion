@@ -4,7 +4,7 @@ export const interactionManifest = Object.freeze([
   { key: "build-chips", selector: "#build-chips .chip", count: 1, coverage: "automated", reason: "Build-Chips des aktiven Champions; Klick aktiviert und der Stern markiert (next/builds.spec.js:275)." },
   { key: "build-tags", selector: "#build-tags .tag-chip", count: 6, dynamic: true, coverage: "automated", reason: "Tag-Zeile des Builds, Fixture-abhängig (6 Tags im Dashboard); Verhalten in next/builds.spec.js:118." },
   { key: "search-results", selector: "#search-results .item-cell", count: 12, dynamic: true, coverage: "automated", reason: "Item-Suchergebnisse, abhängig vom Suchtext (12 im Leerzustand); Klickverhalten in next/builds.spec.js:164." },
-  { key: "desktop-switches", selector: "#overlay-renderer-native, #auto-start, #minimize-tray", count: 3, coverage: "static", reason: "Desktop-Schalter (Renderer/Panel, Autostart, Tray) — Wirkung ist nativ und nur unter Windows prüfbar; Persistenz in settings.spec.js:114." },
+  { key: "desktop-switches", selector: "#auto-start, #minimize-tray", count: 2, coverage: "static", reason: "Desktop-Schalter (Autostart, Tray) — Wirkung ist nativ und nur unter Windows prüfbar; Persistenz in settings.spec.js:114." },
   { key: "window-controls", selector: "#window-minimize, #window-maximize, #window-close", count: 3, coverage: "static", reason: "Native window effects are Integration-worktree-only; labels and disabled preview state are asserted." },
   { key: "skip-links", selector: "a.skip-link", count: 2, coverage: "automated" },
   { key: "status-actions", selector: "#update-badge, #overlay-hint-badge", count: 2, coverage: "automated", reason: "Profil sitzt in der Icon-Rail; Update- und Overlay-Hinweise bleiben in der Kontextleiste." },
