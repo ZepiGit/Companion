@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [Build 45 — Overlay wird im Spiel wirklich angezeigt] - 2026-12-08
+
+- **Ursache:** Der Klickdurchlass macht das Overlay-Fenster zu einem Layered-Fenster
+  (`WS_EX_LAYERED`), dem nie Attribute gesetzt wurden. Windows hat davon nur den Frame übernommen,
+  den das Fenster beim Ein-/Ausblenden oder Verschieben hielt; jeder spätere OpenGL-Frame blieb
+  unsichtbar. Gemessen im Practice Tool (Borderless): `PrintWindow` zeigte den aktuellen Inhalt
+  („649 G …“), der Bildschirm noch einen alten Move-Mode-Platzhalter; im Move-Mode fing das
+  unsichtbare Fenster Klicks ab. Der Selbsttest war grün, weil er direkt nach dem Einblenden misst.
+- **Fix (`companion-overlay::window::apply`):** Für ein Layered-Fenster wird
+  `SetLayeredWindowAttributes(alpha 255, LWA_ALPHA)` gesetzt; DWM übernimmt damit jeden Frame,
+  die Transparenz pro Pixel bleibt. Gilt für Overlay und Ladebildschirm.
+- **Selbsttest:** neue Prüfung `window_apply.layered_alpha` (Attribute nach `apply` gesetzt).
+- **Prüfung:** fmt, Clippy `-D warnings` (`companion-overlay`), Lib-Tests; im laufenden Spiel
+  (Build 45): Bildschirm folgt dem Fensterinhalt fortlaufend (1581 → 1613 → 1640 Gold), Move-Mode-
+  Platzhalter und Kalibrierdialog sichtbar, danach Klickdurchlass wieder aktiv.
+
 ## [Build 44 — Icon und Dateiinformationen der Exe] - 2026-12-08
 
 - **Exe-Icon:** Das vorhandene Companion-Icon ist als Windows-Ressource in der Exe enthalten

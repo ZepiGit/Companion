@@ -95,12 +95,13 @@ pub fn hardened_ex_style(current: u32, interactive: bool) -> u32 {
 #[cfg(windows)]
 mod native {
     use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, IsWindowVisible, SetWindowLongPtrW, SetWindowPos,
-        ShowWindow, SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, SPI_GETCLIENTAREAANIMATION,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
-        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        FindWindowW, GetWindowLongPtrW, IsWindowVisible, SetLayeredWindowAttributes,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, GWL_EXSTYLE,
+        HWND_TOPMOST, LWA_ALPHA, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     use super::{
@@ -161,6 +162,15 @@ mod native {
             let wanted = hardened_ex_style(current, command.interactive);
             if wanted != current {
                 let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted as isize);
+            }
+            // winit's click-through makes the window layered (WS_EX_LAYERED with
+            // WS_EX_TRANSPARENT). A layered window without attributes is composed
+            // only from the frame it holds when it is shown or moved; every later
+            // OpenGL frame stays off screen (measured in game: the screen kept an
+            // old move-mode frame while the window held the current one).
+            // Alpha 255 makes DWM compose each frame; per-pixel alpha is kept.
+            if wanted & WS_EX_LAYERED.0 != 0 {
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
             }
             // Topmost re-assert: the game render window makes itself topmost
             // and would otherwise cover the overlay (overlay_window.rs:

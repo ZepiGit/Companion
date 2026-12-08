@@ -186,6 +186,8 @@ mod imp {
         window_rect: bool,
         window_shown: bool,
         window_hardened: bool,
+        // A layered window without attributes shows only stale frames.
+        window_layered_alpha: bool,
         window_interactive: bool,
         // The live root starts hidden and an external show (eframe's
         // first-paint show) is reconciled back to the wanted state.
@@ -229,6 +231,7 @@ mod imp {
                 && self.window_rect
                 && self.window_shown
                 && self.window_hardened
+                && self.window_layered_alpha
                 && self.window_interactive
                 && self.window_hidden_start
                 && self.window_reassert
@@ -646,6 +649,12 @@ mod imp {
                     && style & WS_EX_NOACTIVATE.0 != 0
                     && style & WS_EX_TRANSPARENT.0 != 0
                     && style & WS_EX_TOPMOST.0 != 0;
+                let (mut alpha, mut flags) = (0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+                let read = unsafe {
+                    GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags))
+                };
+                checks.window_layered_alpha = style & WS_EX_LAYERED.0 == 0
+                    || (read.is_ok() && flags.contains(LWA_ALPHA) && alpha == 255);
             }));
             self.set_phase(Phase::WindowInteractive, 2);
         }
@@ -988,6 +997,7 @@ mod imp {
                 "rect": checks.window_rect,
                 "shown": checks.window_shown,
                 "hardened": checks.window_hardened,
+                "layered_alpha": checks.window_layered_alpha,
                 "interactive": checks.window_interactive,
             },
             "startup_visibility": {
