@@ -110,9 +110,10 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
-        GetWindowLongPtrW, GetWindowRect, IsWindowVisible, RegisterClassW, SetForegroundWindow,
-        SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_HIDE,
-        SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        GetLayeredWindowAttributes, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+        RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE,
+        GWL_EXSTYLE, HCURSOR, HICON, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOW,
+        WINDOW_EX_STYLE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
