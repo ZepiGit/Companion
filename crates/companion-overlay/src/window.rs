@@ -115,6 +115,7 @@ fn apply_plan(
     command: &WindowMessage,
     current_exstyle: u32,
     actual: Option<(companion_ipc::protocol::message::WindowRect, bool)>,
+    layered_ok: bool,
 ) -> ApplyPlan {
     let changed = last.is_none_or(|last| {
         last.command.rect != command.rect
@@ -130,6 +131,7 @@ fn apply_plan(
             || actual
                 .is_none_or(|(rect, visible)| rect != command.rect || visible != command.visible),
         style_and_layered: changed
+            || !layered_ok
             || ex_style != current_exstyle
             || last.is_some_and(|last| {
                 last.ex_style & WS_EX_LAYERED_BIT != current_exstyle & WS_EX_LAYERED_BIT
@@ -149,12 +151,12 @@ mod native {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Foundation::{COLORREF, HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible,
-        SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA, SPI_GETCLIENTAREAANIMATION,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
-        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT,
+        FindWindowW, GetLayeredWindowAttributes, GetWindowLongPtrW, GetWindowRect, IsWindow,
+        IsWindowVisible, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, LAYERED_WINDOW_ATTRIBUTES_FLAGS,
+        LWA_ALPHA, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     use super::{WS_EX_NOACTIVATE_BIT, WS_EX_TOOLWINDOW_BIT, WS_EX_TRANSPARENT_BIT};
@@ -200,7 +202,19 @@ mod native {
                 unsafe { IsWindowVisible(hwnd).as_bool() },
             )
         });
-        let plan = super::apply_plan(applied.get(&key), command, current, actual);
+        // The cache cannot vouch for the layered attributes: a recreated viewport
+        // may reuse the old HWND value, and other code can reset the attributes.
+        // A layered window without them shows only stale frames, so read the
+        // real state on every apply (one cheap call, no allocation).
+        let layered_ok = current & WS_EX_LAYERED.0 == 0 || {
+            let mut alpha = 0u8;
+            let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+            unsafe { GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags)) }
+                .is_ok()
+                && flags.contains(LWA_ALPHA)
+                && alpha == 255
+        };
+        let plan = super::apply_plan(applied.get(&key), command, current, actual, layered_ok);
         let rect = &command.rect;
         let mut succeeded = true;
         unsafe {
@@ -332,6 +346,7 @@ mod tests {
             &command(true),
             WS_EX_LAYERED_BIT,
             Some((command(true).rect, true)),
+            true,
         );
         assert!(plan.geometry_and_visibility);
         assert!(plan.style_and_layered);
@@ -346,7 +361,8 @@ mod tests {
                 Some(&last),
                 &last.command,
                 last.ex_style,
-                Some((last.command.rect, last.command.visible))
+                Some((last.command.rect, last.command.visible)),
+                true
             ),
             ApplyPlan {
                 geometry_and_visibility: false,
@@ -365,7 +381,8 @@ mod tests {
                 Some(&last),
                 &last.command,
                 last.ex_style,
-                Some((last.command.rect, last.command.visible))
+                Some((last.command.rect, last.command.visible)),
+                true
             ),
             ApplyPlan {
                 geometry_and_visibility: false,
@@ -397,6 +414,7 @@ mod tests {
                 &next,
                 last.ex_style,
                 Some((last.command.rect, last.command.visible)),
+                true,
             );
             assert!(plan.geometry_and_visibility);
             assert!(plan.style_and_layered);
@@ -410,7 +428,7 @@ mod tests {
         let mut moved = last.command.rect;
         moved.x -= 100;
         for actual in [Some((moved, false)), Some((last.command.rect, true)), None] {
-            let plan = apply_plan(Some(&last), &last.command, last.ex_style, actual);
+            let plan = apply_plan(Some(&last), &last.command, last.ex_style, actual, true);
             assert!(plan.geometry_and_visibility);
             assert!(!plan.style_and_layered);
             assert!(!plan.topmost);
@@ -431,12 +449,28 @@ mod tests {
                 &last.command,
                 last.ex_style & !bit,
                 Some((last.command.rect, last.command.visible)),
+                true,
             );
             assert!(!plan.geometry_and_visibility);
             assert!(plan.style_and_layered);
             assert!(plan.topmost);
             assert_eq!(plan.ex_style, last.ex_style);
         }
+    }
+
+    #[test]
+    fn unverified_layered_attributes_force_reapply_despite_cached_state() {
+        let last = applied(command(true));
+        let plan = apply_plan(
+            Some(&last),
+            &last.command,
+            last.ex_style,
+            Some((last.command.rect, last.command.visible)),
+            false,
+        );
+        assert!(!plan.geometry_and_visibility);
+        assert!(plan.style_and_layered);
+        assert_eq!(plan.ex_style, last.ex_style);
     }
 
     #[test]
@@ -451,6 +485,7 @@ mod tests {
             &last.command,
             current,
             Some((last.command.rect, last.command.visible)),
+            true,
         );
         assert!(!plan.geometry_and_visibility);
         assert!(plan.style_and_layered);
@@ -466,6 +501,7 @@ mod tests {
             &last.command,
             current,
             Some((last.command.rect, last.command.visible)),
+            true,
         );
         assert!(!plan.geometry_and_visibility);
         assert!(!plan.style_and_layered);

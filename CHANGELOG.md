@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [Build 48 — Skills- und Wards-Panel] - 2026-12-09
+## [Build 49 — Skills- und Wards-Panel, Overlay-Apply-Cache] - 2026-12-09
 
 - **Nächster Skill:** Das Skills-Panel nennt den frühesten Eintrag der gespeicherten Reihenfolge,
   den die Live-Ränge noch nicht erfüllen, statt `Reihenfolge[Summe der Ränge]`. Champions mit freiem
@@ -15,11 +15,15 @@
   nach der bestehenden 60-s-Sperre erneut (eine Anfrage zur Zeit, Stopp bei Erfolg, neuer Versuch bei
   Sprachwechsel). Vorher blieb Skills bis zum nächsten Locale-Event aus. Diagnosezeile
   `overlay: champion-table load failed chain=… retry_after_s=… error="…"`.
+- **Overlay-Fenster (Review-Befund):** Der Apply-Cache im Overlay vertraut den Layered-Attributen
+  nicht mehr blind. Vor dem Überspringen liest `apply` sie mit `GetLayeredWindowAttributes` nach und
+  setzt sie neu, wenn Alpha 255/`LWA_ALPHA` fehlt (wiederverwendetes Fensterhandle nach neu erzeugtem
+  Viewport, externes Zurücksetzen). Ohne diese Attribute zeigt DWM nur alte Frames.
 - **Hinweis:** Skills und Wards sind Opt-in (`skills_v1`, `wards_v1`) und standardmäßig an die
   Halte-Taste gebunden; ohne Einschalten in den Einstellungen erscheinen sie nicht.
-- **Prüfung (Windows-GNU):** fmt, Clippy `-D warnings` (Wurzel-Workspace), Core 620, Overlay 923
+- **Prüfung (Windows-GNU):** fmt, Clippy `-D warnings` (Wurzel-Workspace), Core 620, Overlay 924
   (ein Thread, inkl. Szenarien), App-Lib 484, `overlay_ssr` 20, `overlay_chains` 20. Snapshot
-  `skills_ingame-gold-short` bewusst neu („Next: E“), zweimal stabil. Review: Opus 5.5 APPROVED.
+  `skills_ingame-gold-short` bewusst neu („Next: E“), zweimal stabil. Reviews: Opus 5.5 (PW-2) und Sol (Apply-Cache) APPROVED.
 
 ## [Build 47 — Item-Diff im Tab-Scoreboard, Jungle-Tracker „Aktiv bis Minute“] - 2026-12-09
 
