@@ -276,8 +276,8 @@ pub struct WardsModel {
 
 impl WardsModel {
     /// The panel for the counter state and the latest `live` payload, `None`
-    /// while it is hidden: outside a game (`renderWards` checks `inGame` of
-    /// the latest payload, not of the state) or with nobody on the roster.
+    /// while it is hidden: outside a verified Summoner's Rift game (the
+    /// latest payload decides, not the state) or with nobody on the roster.
     /// The master switch, the panel switch and the hold key are the shell's
     /// decision, as is the freshness of the evidence, which this panel does
     /// not ask for.
@@ -299,7 +299,9 @@ impl WardsModel {
         champions: Option<&ChampionTable>,
         versions: &AssetVersions,
     ) -> Option<Self> {
-        live.filter(|live| in_game(live))?;
+        live.filter(|live| {
+            in_game(live) && crate::context::normalize_context(live).mode == "RIFT"
+        })?;
         let players: Vec<&WardPlayer> = state
             .order
             .iter()

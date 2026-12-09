@@ -157,6 +157,7 @@ fn tick_with(session: &str, me: Option<u64>, support_items: Inventory) -> Value 
     };
     json!({
         "inGame": true, "sessionKey": session, "team": "ORDER", "gameTime": 600,
+        "queueId": 420, "gameMode": "CLASSIC", "mapId": 11,
         "players": [
             player("W2Ally1#EUW", "Garen", "ORDER", Some(vec![(3868, 1, 0), (2055, 1, 1)])),
             player("W2Ally2#EUW", "LeeSin", "ORDER", Some(vec![(6653, 1, 0), (2055, 1, 3)])),
@@ -227,6 +228,65 @@ fn used_without_icon(count: u64) -> Cell {
     Cell::Used {
         count,
         icon_url: None,
+    }
+}
+
+#[test]
+fn fiddle_sticks_uses_the_canonical_data_dragon_portrait() {
+    let mut live = tick(Some(1));
+    live["queueId"] = json!(420);
+    live["players"][2]["championKey"] = json!("FiddleSticks");
+    let mut state = game(prefs(&[]));
+    feed(&mut state, live);
+    let mut tables = Tables::loaded();
+    tables.champions = ChampionTable::from_meta(&json!({ "champions": {
+        "9": { "slug": "Fiddlesticks", "name": "Fiddlesticks" }
+    }}));
+    let model = model_in(&state, Lang::En, &tables).expect("Rift roster");
+    let row = model
+        .rows
+        .iter()
+        .find(|row| row.key == ME)
+        .expect("own row");
+    assert!(row
+        .portrait_url
+        .as_deref()
+        .is_some_and(|url| url.ends_with("/Fiddlesticks.png")));
+}
+
+#[test]
+fn ward_panel_is_visible_only_in_verified_rift_contexts() {
+    for (context, visible) in [
+        (
+            json!({ "queueId": 420, "gameMode": "CLASSIC", "mapId": 11 }),
+            true,
+        ),
+        (json!({ "gameMode": "PRACTICETOOL", "mapId": 11 }), true),
+        (
+            json!({ "queueId": 450, "gameMode": "ARAM", "mapId": 12 }),
+            false,
+        ),
+        (
+            json!({ "queueId": 2400, "gameMode": "ARAM", "mapId": 12 }),
+            false,
+        ),
+        (json!({ "gameMode": "CHERRY", "mapId": 30 }), false),
+        (json!({}), false),
+    ] {
+        let mut live = tick(Some(1));
+        for key in ["queueId", "gameMode", "mapId"] {
+            live.as_object_mut().expect("live object").remove(key);
+        }
+        live.as_object_mut()
+            .expect("live object")
+            .extend(context.as_object().expect("context").clone());
+        let mut state = game(prefs(&[]));
+        feed(&mut state, live);
+        assert_eq!(
+            model_in(&state, Lang::En, &Tables::loaded()).is_some(),
+            visible,
+            "{context}"
+        );
     }
 }
 

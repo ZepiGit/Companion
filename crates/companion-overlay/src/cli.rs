@@ -37,7 +37,7 @@ use eframe::egui;
 #[cfg(windows)]
 use crate::app::{receive_event, Shell};
 #[cfg(windows)]
-use crate::catalog::{CatalogSync, Followed, LoadTicket};
+use crate::catalog::{CatalogSync, LoadTicket};
 #[cfg(windows)]
 use crate::window::LOADSCREEN_TITLE;
 #[cfg(windows)]
@@ -1100,12 +1100,8 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
     };
     let sync = sync.clone();
     tokio::spawn(async move {
-        match sync.load(&ticket).await {
-            Ok(Followed::Installed {
-                meta_error: Some(error),
-            }) => eprintln!("get_static_meta failed: {error}"),
-            Ok(_) => {}
-            Err(error) => eprintln!("get_item_db failed: {error}"),
+        if let Err(error) = sync.load(&ticket).await {
+            eprintln!("get_item_db failed: {error}");
         }
     });
 }

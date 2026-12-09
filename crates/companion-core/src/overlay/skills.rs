@@ -9,9 +9,11 @@
 //! key) is the shell's decision, not the model's.
 //!
 //! The model is stateless: it draws from the latest payload and the current
-//! prefs on every call. The JS keeps the box it built while a signature of the
-//! points and the order stays equal, and the language is not part of that
-//! signature; here a language switch shows at once. Where the saved order has
+//! prefs on every call. The next key is the earliest unsatisfied entry, so
+//! free ranks never skip basic skills and deviations still follow the saved
+//! order. The JS keeps the box it built while a signature of the points and
+//! the order stays equal, and the language is not part of that signature;
+//! here a language switch shows at once. Where the saved order has
 //! an entry that is no skill, the panel hides as the JS comment says it does:
 //! the JS test (`"QWER".includes(next)`) lets an empty string and any run of
 //! letters through and then draws an empty "Next: ".
@@ -93,7 +95,7 @@ pub struct SkillKey {
 /// The line under the keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
-    /// Every point of the saved order is spent.
+    /// Every entry of the saved order is met by the live ranks.
     Maxed(String),
     /// The word and the skill it names.
     Next { label: String, key: char },
@@ -155,19 +157,22 @@ fn skills_of(
     let champion = champions?.champion_id(&champion_name(&live["champion"])?)?;
     let order = saved_order(prefs, champion, &normalize_context(live))?;
 
-    let points = |key: char| points_of(&abilities[key.to_string().as_str()]);
-    let spent: f64 = SKILLS.iter().map(|(key, _)| points(*key)).sum();
-    // At level 18, with every point spent, there is no next skill.
-    let maxed_out = spent >= order.len() as f64;
-    let next = if maxed_out {
-        None
-    } else {
-        // A fractional or negative count names no entry of the order.
-        if spent.fract() != 0.0 || spent < 0.0 {
-            return None;
+    let ranks = SKILLS.map(|(key, _)| points_of(&abilities[key.to_string().as_str()]));
+    if ranks.iter().any(|rank| rank.fract() != 0.0 || *rank < 0.0) {
+        return None;
+    }
+    let mut required = [0; 4];
+    let mut next = None;
+    // Free ranks do not spend entries; a deviating player gets the earliest missing entry.
+    for index in 0..order.len() {
+        let key = order.skill_at(index)?;
+        let at = SKILLS.iter().position(|(skill, _)| *skill == key)?;
+        required[at] += 1;
+        if f64::from(required[at]) > ranks[at] {
+            next = Some(key);
+            break;
         }
-        Some(order.skill_at(spent as usize)?)
-    };
+    }
     let line = match next {
         None => Line::Maxed(tr("overlay.skillsMaxed", lang).into_owned()),
         Some(key) => Line::Next {
@@ -177,10 +182,13 @@ fn skills_of(
     };
     Some(Skills {
         title: tr("overlay.panel.skills", lang).into_owned(),
-        keys: SKILLS.map(|(key, cap)| SkillKey {
-            key,
-            next: next == Some(key),
-            max: points(key) >= cap,
+        keys: std::array::from_fn(|index| {
+            let (key, cap) = SKILLS[index];
+            SkillKey {
+                key,
+                next: next == Some(key),
+                max: ranks[index] >= cap,
+            }
         }),
         line,
     })

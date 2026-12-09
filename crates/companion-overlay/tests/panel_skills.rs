@@ -186,9 +186,167 @@ fn keys(skills: &Skills) -> Vec<(char, bool, bool)> {
 }
 
 #[test]
-fn the_next_skill_is_the_entry_after_the_points_spent() {
-    // overlay.js:647-650 — ingame-early has spent 2+2+1+1 = 6 points, so the
-    // seventh entry of the order, a Q, is next. Nothing is at its cap yet.
+fn skills_resolve_fiddle_sticks_against_the_canonical_champion_table() {
+    let table = table_of(json!({ "9": { "slug": "Fiddlesticks", "name": "Fiddlesticks" } }));
+    let mut prefs = seeded_prefs();
+    prefs.insert(
+        "skillOrder_v1".into(),
+        json!({ "9": { "order": AHRI_ORDER, "context": rift() } }).to_string(),
+    );
+    let state = play(
+        "ingame-early",
+        prefs,
+        |live| live["champion"] = json!("FiddleSticks"),
+        Duration::ZERO,
+    );
+    let model = SkillsModel::build(
+        state.live().map(|live| live.value.raw.as_ref()),
+        Some(&table),
+        state.prefs(),
+    );
+    assert!(matches!(shown(&model).line, Line::Next { key: 'Q', .. }));
+}
+
+#[test]
+fn free_ultimate_ranks_do_not_skip_missing_basic_skills() {
+    for r in [1, 2, 3] {
+        let state = play(
+            "ingame-early",
+            seeded_prefs(),
+            |live| {
+                live["abilities"] = json!({ "Q": 1, "W": 0, "E": 0, "R": r });
+            },
+            Duration::ZERO,
+        );
+        assert!(matches!(
+            shown(&model_in(&state)).line,
+            Line::Next { key: 'W', .. }
+        ));
+    }
+}
+
+#[test]
+fn a_deviation_names_the_earliest_missing_entry_even_at_eighteen_points() {
+    let state = play(
+        "ingame-early",
+        seeded_prefs(),
+        |live| {
+            live["abilities"] = json!({ "Q": 4, "W": 6, "E": 5, "R": 3 });
+        },
+        Duration::ZERO,
+    );
+    assert!(matches!(
+        shown(&model_in(&state)).line,
+        Line::Next { key: 'Q', .. }
+    ));
+}
+
+#[test]
+fn following_the_order_keeps_the_next_skill_at_every_level() {
+    let mut points = json!({ "Q": 0, "W": 0, "E": 0, "R": 0 });
+    for (spent, next) in AHRI_ORDER.iter().enumerate() {
+        let state = play(
+            "ingame-early",
+            seeded_prefs(),
+            |live| {
+                live["level"] = json!(spent + 1);
+                live["abilities"] = points.clone();
+            },
+            Duration::ZERO,
+        );
+        assert!(
+            matches!(shown(&model_in(&state)).line, Line::Next { key, .. } if key.to_string() == *next),
+            "level {}",
+            spent + 1
+        );
+        points[*next] = json!(points[*next].as_u64().expect("rank") + 1);
+    }
+    let state = play(
+        "ingame-early",
+        seeded_prefs(),
+        |live| live["abilities"] = points,
+        Duration::ZERO,
+    );
+    assert!(matches!(shown(&model_in(&state)).line, Line::Maxed(_)));
+}
+
+#[tokio::test]
+async fn missing_champions_retry_on_live_after_failure_and_stop_after_success() {
+    let (sync, host, clock) = meta_failed_once().await;
+    host.meta_answers(Ok(ahri_meta()));
+    clock.advance(REVALIDATE_BACKOFF - Duration::from_secs(1));
+    assert!(sync.on_live(true).is_none());
+    clock.advance(Duration::from_secs(1));
+    assert!(sync.on_live(false).is_none(), "no retry outside a game");
+    let ticket = sync
+        .on_live(true)
+        .expect("missing champions must retry without another locale event");
+    assert!(
+        sync.on_live(true).is_none(),
+        "only one request may be in flight"
+    );
+    sync.load(&ticket).await.expect("retry succeeds");
+    assert_eq!(host.asked("get_static_meta"), 2);
+    assert_eq!(host.asked("get_item_db"), 1);
+    let model = SkillsModel::build(
+        scenario("ingame-early")
+            .live()
+            .map(|live| live.value.raw.as_ref()),
+        sync.catalog().champions().as_deref(),
+        &PrefStore::with_snapshot("overlay", seeded_prefs()),
+    );
+    assert!(matches!(shown(&model).line, Line::Next { key: 'Q', .. }));
+    clock.advance(REVALIDATE_BACKOFF * 2);
+    assert!(
+        sync.on_live(true).is_none(),
+        "loaded champions stop retries"
+    );
+}
+
+#[test]
+fn missing_champions_retry_policy_uses_completion_time_and_resets_for_locale() {
+    use companion_core::item_status::ManifestNews;
+    let catalog = ItemCatalog::new();
+    catalog.manifest_told(
+        ManifestNews {
+            version: Some("16.24.1".into()),
+            previous: None,
+            stale: false,
+            recheck_after_ms: None,
+        },
+        Duration::ZERO,
+    );
+    let first = catalog
+        .request(Some("en_US".into()), Duration::ZERO)
+        .expect("initial request");
+    catalog
+        .claim_champions(&first)
+        .expect("claim")
+        .finish(Err("down".into()), Duration::from_secs(10))
+        .expect_err("failed");
+    for ended in [10, 70, 130, 190] {
+        assert!(catalog.retry(Duration::from_secs(ended + 59)).is_none());
+        let ticket = catalog
+            .retry(Duration::from_secs(ended + 60))
+            .expect("bounded retry after each failure");
+        assert!(catalog.retry(Duration::from_secs(ended + 60)).is_none());
+        catalog
+            .claim_champions(&ticket)
+            .expect("champion retry claim")
+            .finish(Err("down".into()), Duration::from_secs(ended + 60))
+            .expect_err("failed again");
+    }
+    let new_locale = catalog
+        .request(Some("de_DE".into()), Duration::from_secs(251))
+        .expect("locale resets the failed key");
+    assert!(catalog.claim_champions(&new_locale).is_some());
+}
+
+#[test]
+fn the_next_skill_is_the_earliest_unmet_entry_of_the_order() {
+    // ingame-early has ranks Q2 W2 E1 R1 and follows its order, so the first
+    // six entries are met and the seventh, a Q, is next. Nothing is at its
+    // cap yet.
     let model = model_of(&scenario("ingame-early"), Lang::En);
     let skills = shown(&model);
     assert_eq!(
@@ -212,15 +370,14 @@ fn the_next_skill_is_the_entry_after_the_points_spent() {
 
 #[test]
 fn a_skill_at_its_rank_cap_is_marked_and_the_next_one_still_named() {
-    // overlay.js:673-674 — Q and R are at 5 and 3 points, W and E at 4. Sixteen
-    // points are spent: the seventeenth entry is a W.
+    // Q and R are capped; E is the earliest missing entry despite surplus W ranks.
     let model = model_of(&scenario("ingame-gold-short"), Lang::En);
     assert_eq!(
         keys(shown(&model)),
         vec![
             ('Q', false, true),
-            ('W', true, false),
-            ('E', false, false),
+            ('W', false, false),
+            ('E', true, false),
             ('R', false, true)
         ]
     );
@@ -423,7 +580,7 @@ fn a_gap_in_the_order_hides_the_panel() {
     // overlay.js:651-657 — "Invalid or empty entry (gap in the order): do not
     // guess, hide the panel". The JS test lets "" through; the model does not.
     let mut order: Vec<&str> = AHRI_ORDER.to_vec();
-    order[6] = "";
+    order[3] = "";
     let state = with_pref(
         scenario("ingame-early"),
         "skillOrder_v1",
@@ -585,10 +742,10 @@ fn only_the_next_key_is_lit() {
 fn keys_at_their_cap_are_dimmed() {
     let harness = panel_harness(model_of(&scenario("ingame-gold-short"), Lang::En));
     assert_eq!(key_state(&harness, "Q"), (false, true));
-    assert_eq!(key_state(&harness, "W"), (true, false));
-    assert_eq!(key_state(&harness, "E"), (false, false));
+    assert_eq!(key_state(&harness, "W"), (false, false));
+    assert_eq!(key_state(&harness, "E"), (true, false));
     assert_eq!(key_state(&harness, "R"), (false, true));
-    harness.get_by_label("Next: W");
+    harness.get_by_label("Next: E");
 }
 
 #[test]
@@ -1410,17 +1567,14 @@ async fn a_failed_meta_retry_waits_a_whole_backoff_from_its_own_failure() {
 }
 
 #[tokio::test]
-async fn a_live_tick_never_asks_for_the_meta() {
-    // The JS has no retry for it on the ticks (overlay.js:753-761 asks for the
-    // items only).
+async fn a_live_tick_retries_missing_meta_without_reloading_complete_items() {
     let (sync, host, clock) = meta_failed_once().await;
-    // Past the backoff of the failure, and past the six hours a loaded table
-    // stands: nothing about the items is due, and the meta is no reason.
     for step in [REVALIDATE_BACKOFF * 2, Duration::from_secs(7 * 3600)] {
         clock.advance(step);
-        assert!(sync.on_live(true).is_none());
+        let ticket = sync.on_live(true).expect("missing meta is due");
+        sync.load(&ticket).await.expect("items stay installed");
     }
-    assert_eq!(host.asked("get_static_meta"), 1);
+    assert_eq!(host.asked("get_static_meta"), 3);
     assert_eq!(host.asked("get_item_db"), 1);
 }
 
@@ -1553,12 +1707,9 @@ async fn a_running_item_retry_does_not_swallow_a_due_meta_event() {
     let retry = spawn_load(&sync, sync.on_live(true).expect("a tick retries the items"));
     until("the retry never asked", || host.asked("get_item_db") == 2).await;
 
-    let ticket = sync
-        .request(en())
-        .expect("the meta is due while the item retry runs");
-    assert_eq!(
-        sync.load(&ticket).await,
-        Ok(Followed::Installed { meta_error: None })
+    assert!(
+        sync.request(en()).is_none(),
+        "the live retry already loaded the champions"
     );
     assert_eq!(
         host.asked("get_item_db"),
@@ -1826,8 +1977,8 @@ fn a_level_up_moves_the_lit_key() {
         .raw
         .as_ref()
         .clone();
-    // The seventh point went into Q: the eighth entry is an E.
-    live["abilities"]["Q"] = json!(3);
+    // Two Q ranks were still missing from the saved prefix; satisfying them names E.
+    live["abilities"]["Q"] = json!(4);
     rig.shared
         .lock()
         .expect("state")

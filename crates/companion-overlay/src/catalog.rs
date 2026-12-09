@@ -25,6 +25,7 @@
 //!   ticks ask for the items alone (ui/overlay.js:753-761) once the table needs
 //!   evidence (`partial`, `stale`, `unavailable`) and its time is up.
 //! - champions (`loadMeta`, ui/shared.js:482-496, `companion_core::meta_chain`),
+//!   also retried on live ticks while missing, after the chain's failure lock;
 //!   keyed by patch and language: nothing once the champions of this key are in
 //!   use (no recheck), nothing while a load of it is on its way, nothing while
 //!   this key failed (`_metaFailedUntil`, a minute or the server's wait; the
@@ -504,14 +505,30 @@ impl ItemCatalog {
     /// the table needs evidence (missing, partial, of the manifest's
     /// predecessor, or unable to follow the locale), no item load is running
     /// and its time is up; it asks for the locale last asked for, the host's
-    /// own when none was. The champions are no reason to ask, and a champion
-    /// load on its way is no reason to wait: the JS has no tick retry for
-    /// them. `None` otherwise, so the host is never asked on every tick.
+    /// own when none was. Missing champions retry independently after their
+    /// failure lock (60 seconds or the server's longer wait), without waiting
+    /// for the items or starting a second champion load for the same key.
     pub fn retry(&self, now: Duration) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let step = inner.loads.tick(ms(now))?;
+        let items = inner.loads.tick(ms(now));
         let locale = inner.loads.items().requested().cloned().flatten();
-        inner.ticket_of(locale, Some(step), None)
+        let key = companion_core::meta_chain::MetaKey::new(
+            inner.loads.manifest().version(),
+            locale.as_deref().unwrap_or_default(),
+        );
+        // Reuse the meta chain's failure deadline and single-flight admission.
+        let meta = (inner.champions.is_none()
+            && !inner.loads.manifest_pending()
+            && matches!(
+                inner.loads.meta().ask(&key, ms(now)),
+                companion_core::meta_chain::MetaAsk::Begin
+            ))
+        .then(|| {
+            inner
+                .loads
+                .ask_meta(locale.as_deref().unwrap_or_default(), ms(now))
+        });
+        inner.ticket_of(locale, items, meta)
     }
 
     /// The claim to install the item answer of `ticket`'s load, `None` when the
@@ -807,6 +824,37 @@ pub enum Followed {
     Outdated,
 }
 
+// `chain` is the meta chain number, not a failure count; the retry fires on the
+// first in-game tick or locale event after `retry_after_s`, hence "after". The
+// error is host text and may hold spaces or newlines, so it is JSON-quoted to
+// keep the record on one line, like `renderer_fallback_record` in cli.rs.
+fn champion_failure_record(chain: u64, retry_after_ms: Option<u64>, error: &str) -> String {
+    let retry_after_s = companion_core::meta_chain::FAILURE_LOCK_MS
+        .max(retry_after_ms.unwrap_or(0))
+        .div_ceil(1000);
+    format!(
+        "overlay: champion-table load failed chain={chain} retry_after_s={retry_after_s} error={}",
+        Value::String(error.to_owned())
+    )
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::champion_failure_record;
+
+    #[test]
+    fn champion_failure_records_chain_bounded_retry_delay_and_quoted_error() {
+        assert_eq!(
+            champion_failure_record(3, None, "offline"),
+            "overlay: champion-table load failed chain=3 retry_after_s=60 error=\"offline\""
+        );
+        assert_eq!(
+            champion_failure_record(4, Some(120_001), "host busy\nretry"),
+            "overlay: champion-table load failed chain=4 retry_after_s=121 error=\"host busy\\nretry\""
+        );
+    }
+}
+
 /// Keeps the catalog on the language the client reports.
 #[derive(Clone)]
 pub struct CatalogSync {
@@ -861,8 +909,8 @@ impl CatalogSync {
     /// still on its way, failed, or came back empty. A failed or partial item
     /// load, and a table of the manifest's predecessor, is tried again by an
     /// event for the same locale and by a live tick once its time is up
-    /// ([`on_live`](Self::on_live)). Failed champions are asked for again by
-    /// an event for the same locale once their own backoff has passed
+    /// ([`on_live`](Self::on_live)). Missing champions are also asked for again
+    /// by live ticks or a locale event once their own backoff has passed
     /// ([`request`](Self::request)). A failure answers with the error text of
     /// the host, without the status it carried.
     pub async fn load(&self, ticket: &LoadTicket) -> Result<Followed, String> {
@@ -943,11 +991,20 @@ impl CatalogSync {
         };
         let args = self.catalog.meta_load_args(ticket.locale(), chain);
         let reply = self.host.invoke("get_static_meta", args).await;
+        let retry_after_ms = reply.as_ref().err().and_then(|error| {
+            StaticLoadFailure::from_error_text(error)
+                .retry_after_ms
+                .copied()
+        });
         let now = self.clock.now();
         let Some(claim) = self.catalog.claim_champions(ticket) else {
             return Some(Ok(false));
         };
-        Some(claim.finish(reply, now))
+        let result = claim.finish(reply, now);
+        if let Err(error) = &result {
+            eprintln!("{}", champion_failure_record(chain, retry_after_ms, error));
+        }
+        Some(result)
     }
 
     /// [`request`](Self::request) and [`load`](Self::load) in one call, for a

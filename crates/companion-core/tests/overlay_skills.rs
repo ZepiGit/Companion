@@ -2,8 +2,8 @@
 //! `tests/golden/overlay_skills.json` (recorded by running the real
 //! `renderSkills` of ui/overlay.js with the readers of ui/shared.js and
 //! ui/i18n.js, see `tools/oracle/cases/overlay_skills.mjs`) must be
-//! reproduced by `companion_core::overlay::skills`, except for the three cases
-//! the JS draws wrongly, which `DEVIATIONS` names.
+//! reproduced by `companion_core::overlay::skills`, except for the intentional
+//! differences named by `deviation` below.
 //!
 //! The champion table of a case reaches the model through
 //! `ChampionTable::from_meta`, the same constructor the overlay process uses
@@ -89,8 +89,25 @@ fn deviation(id: &str, cases: &[GoldenCase]) -> Option<Value> {
         // language out and `onI18nApply` does not redraw this panel, so the
         // JS keeps the old language until the next level-up.
         "stale-language-after-the-switch" => Some(result_of("language-de-next")),
+        // Per-key ranks name the earliest missing entry, including deviating builds.
+        "q-maxed-mid-game" | "one-point-left" => next_deviation(result_of(id), 'R'),
+        "w-and-e-maxed" | "r-maxed-at-three" | "short-order-is-maxed-at-its-length" => {
+            next_deviation(result_of(id), 'Q')
+        }
+        "all-points-spent-below-the-caps" => next_deviation(result_of(id), 'E'),
+        "gap-trailing-empties-after-the-last-point" => Some(result_of("not-in-game")),
         _ => None,
     }
+}
+
+fn next_deviation(mut expected: Value, next: char) -> Option<Value> {
+    let letter = next.to_string();
+    for key in expected["keys"].as_array_mut().expect("shown keys") {
+        key["next"] = json!(key["key"] == letter);
+    }
+    expected["line"] = json!(format!("Next: {letter}"));
+    expected["bold"] = json!(letter);
+    Some(expected)
 }
 
 #[test]
@@ -126,6 +143,13 @@ fn a_deviation_names_a_case_where_the_js_really_differs() {
         "gap-hides-the-panel",
         "entry-with-two-letters",
         "stale-language-after-the-switch",
+        "q-maxed-mid-game",
+        "one-point-left",
+        "w-and-e-maxed",
+        "r-maxed-at-three",
+        "short-order-is-maxed-at-its-length",
+        "all-points-spent-below-the-caps",
+        "gap-trailing-empties-after-the-last-point",
     ] {
         let case = cases
             .iter()

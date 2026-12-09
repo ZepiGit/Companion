@@ -432,8 +432,8 @@ pub fn champion_icon_url(
     ))
 }
 
-/// `portraitUrl(championKey)` of ui/item-diff.js: only an exact slug match
-/// builds a URL, never a slug guessed from a localized name. The slugs are the
+/// `portraitUrl(championKey)` of ui/item-diff.js: only a known slug match
+/// builds a URL, ignoring ASCII case but never guessing from a localized name. The slugs are the
 /// champion table's (`LolData.champs`), which loads apart from the item table:
 /// a portrait needs no item table. The control ward panel builds its
 /// portraits the same way.
@@ -443,11 +443,12 @@ pub(crate) fn portrait_url(
     versions: &AssetVersions,
 ) -> Option<String> {
     let key = champion_key.filter(|key| !key.is_empty())?;
-    if !champions?.slugs().values().any(|slug| slug == key) {
-        return None;
-    }
+    let slug = champions?
+        .slugs()
+        .values()
+        .find(|slug| slug.eq_ignore_ascii_case(key))?;
     let version = versions.portrait()?;
     Some(format!(
-        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{key}.png"
+        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
     ))
 }

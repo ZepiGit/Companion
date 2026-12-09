@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## [Build 48 — Skills- und Wards-Panel] - 2026-12-09
+
+- **Nächster Skill:** Das Skills-Panel nennt den frühesten Eintrag der gespeicherten Reihenfolge,
+  den die Live-Ränge noch nicht erfüllen, statt `Reihenfolge[Summe der Ränge]`. Champions mit freiem
+  oder automatischem R-Rang (Karma, Jayce, Elise, Nidalee) bekamen vorher einen Schritt zu weit
+  voraus empfohlen; wer von der Reihenfolge abweicht, sieht den ältesten offenen Eintrag.
+- **Ward-Porträts:** Der Champion-Abgleich ignoriert Groß-/Kleinschreibung (`FiddleSticks` aus dem
+  Live-Client → `Fiddlesticks` aus Data Dragon); das Bild nutzt die Schreibweise der Tabelle.
+- **Ward-Panel nur auf Summoner's Rift:** Entscheidung über `normalize_context` (dieselbe Regel wie
+  Runen/Items; Custom Games und Practice Tool auf Map 11 zählen als Rift). In ARAM, Mayhem und Arena
+  gibt es keine Control Wards zu kaufen, das Panel bleibt dort aus.
+- **Champion-Tabelle im Overlay:** Schlägt `get_static_meta` fehl, lädt das Overlay im laufenden Spiel
+  nach der bestehenden 60-s-Sperre erneut (eine Anfrage zur Zeit, Stopp bei Erfolg, neuer Versuch bei
+  Sprachwechsel). Vorher blieb Skills bis zum nächsten Locale-Event aus. Diagnosezeile
+  `overlay: champion-table load failed chain=… retry_after_s=… error="…"`.
+- **Hinweis:** Skills und Wards sind Opt-in (`skills_v1`, `wards_v1`) und standardmäßig an die
+  Halte-Taste gebunden; ohne Einschalten in den Einstellungen erscheinen sie nicht.
+- **Prüfung (Windows-GNU):** fmt, Clippy `-D warnings` (Wurzel-Workspace), Core 620, Overlay 923
+  (ein Thread, inkl. Szenarien), App-Lib 484, `overlay_ssr` 20, `overlay_chains` 20. Snapshot
+  `skills_ingame-gold-short` bewusst neu („Next: E“), zweimal stabil. Review: Opus 5.5 APPROVED.
+
 ## [Build 47 — Item-Diff im Tab-Scoreboard, Jungle-Tracker „Aktiv bis Minute“] - 2026-12-09
 
 - **Item-Diff im Scoreboard:** Itemwerte stehen über den Inventaren im Tab-Scoreboard, Paar-Differenzen
