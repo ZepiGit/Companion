@@ -1,0 +1,7 @@
+const fs=require('fs');
+const samples=fs.readFileSync(__dirname+'/PerfProcs-raw.jsonl','utf8').trim().split(/\r?\n/).map(x=>JSON.parse(x.replace(/^\uFEFF/,'')));
+const anchors=[['frames_1','2026-12-08T20:24:12.365604300Z'],['frames_2','2026-12-08T20:26:21.995796900Z'],['frames_3','2026-12-08T20:28:22.692237900Z']];
+let frames=[];for(const [name,time] of anchors){const rows=fs.readFileSync(__dirname+'/pm/'+name+'.csv','utf8').trim().replace(/^\uFEFF/,'').split(/\r?\n/);const h=rows.shift().split(',');for(const line of rows){const v=line.split(',');const o=Object.fromEntries(h.map((k,i)=>[k,v[i]]));frames.push({t:Date.parse(time)+ +o.TimeInMs,p:+o.MsBetweenPresents,d:+o.MsBetweenDisplayChange});}}
+const bins=[];for(const x of samples){const cpu=x.processes.find(p=>p.pid===1996)?.cpu1c;if(cpu===undefined)continue;const end=Date.parse(x.utc),start=end-x.dt*1000;const f=frames.filter(f=>f.t>start&&f.t<=end);if(!f.length)continue;const focus=start<Date.parse('2026-12-08T20:25:16Z')&&end>Date.parse('2026-12-08T20:25:08Z');bins.push({utc:x.utc,cpu,focus,n:f.length,h:f.filter(v=>v.p>12||v.d>12).length,max:Math.max(...f.map(v=>v.p))});}
+for(const high of [false,true]){const a=bins.filter(x=>!x.focus&&(x.cpu>=100)===high); console.log(high?'python >=100% one-core':'python <100% one-core',JSON.stringify({bins:a.length,frames:a.reduce((s,x)=>s+x.n,0),hitches:a.reduce((s,x)=>s+x.h,0),max:Math.max(...a.map(x=>x.max))}));}
+console.log('highest proxy bins',JSON.stringify(bins.sort((a,b)=>b.cpu-a.cpu).slice(0,8)));

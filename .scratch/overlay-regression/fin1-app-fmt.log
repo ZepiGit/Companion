@@ -1,0 +1,11 @@
+Diff in \\?\C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app\src\settings\overlay\card.rs:199:
+         "jungler" => rsx! { JunglerDetails { lang, bound } },
+         "wards" => rsx! { WardsDetails { lang, bound } },
+         "aram-heal" => rsx! { AramHealDetails { lang, bound } },
+-        "jungle-route" => rsx! { HoldBlock { panel: "jungle-route", lang, bound, key_only: false } },
++        "jungle-route" => {
++            rsx! { HoldBlock { panel: "jungle-route", lang, bound, key_only: false } }
++        }
+         other => unreachable!("a card without details: {other}"),
+     }
+ }

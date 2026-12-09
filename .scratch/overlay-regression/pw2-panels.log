@@ -1,0 +1,141 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.41s
+     Running tests\panel_skills.rs (target\debug\deps\panel_skills-4447ab551fa23e68.exe)
+
+running 75 tests
+test a_deviation_names_the_earliest_missing_entry_even_at_eighteen_points ... ok
+test a_dragged_panel_is_clamped_with_its_real_size ... ok
+test a_failed_meta_is_asked_again_by_a_later_event_of_the_same_language ... ok
+test a_failed_meta_retry_waits_a_whole_backoff_from_its_own_failure ... ok
+test a_failed_reload_keeps_the_champions_in_use ... ok
+test a_failing_champion_table_keeps_the_panel_empty_and_the_item_table_in_place ... ok
+test a_gap_in_the_order_hides_the_panel ... FAILED
+test a_hidden_panel_paints_nothing ... ok
+test a_language_switch_shows_at_the_next_frame_without_a_level_up ... ok
+test a_level_up_moves_the_lit_key ... FAILED
+test a_live_tick_retries_missing_meta_without_reloading_complete_items ... ok
+test a_maxed_panel_names_no_skill ... ok
+test a_new_recommendation_changes_the_next_skill_at_identical_points ... ok
+test a_panel_saved_beyond_the_top_left_corner_sits_at_the_origin ... ok
+test a_panel_saved_near_the_bottom_edge_is_clamped_with_its_real_height ... ok
+test a_panel_saved_near_the_right_edge_is_clamped_with_its_real_width ... ok
+test a_running_item_retry_does_not_swallow_a_due_meta_event ... FAILED
+test a_running_meta_load_is_not_asked_twice_when_the_items_are_due ... ok
+test a_skill_at_its_rank_cap_is_marked_and_the_next_one_still_named ... FAILED
+test a_storage_event_alone_moves_the_lit_key_at_unchanged_points ... ok
+test a_table_not_checked_for_six_hours_is_loaded_again_by_an_event_of_the_same_language ... ok
+test a_tick_retry_of_the_items_does_not_outdate_the_meta_load_running ... ok
+test an_event_back_to_the_loaded_language_outdates_the_running_load_of_another ... ok
+test an_event_back_to_the_table_in_use_ends_its_stale_state ... ok
+test an_event_of_the_same_language_inside_the_item_backoff_asks_nobody ... ok
+test an_invalid_stored_ui_language_reads_as_english ... ok
+test an_item_failure_and_an_event_inside_the_meta_backoff_ask_for_the_items_only ... ok
+test an_older_answer_of_either_part_installs_nothing_once_a_newer_event_came ... ok
+test an_order_saved_for_another_mode_is_not_used ... ok
+test an_order_without_a_variant_key_does_not_match_a_game_without_variant ... ok
+test an_outdated_answer_installs_no_champions ... ok
+test an_outdated_meta_retry_installs_no_champions ... ok
+test another_language_asks_for_the_meta_inside_the_backoff ... ok
+test both_parts_run_at_once_and_answer_in_any_order ... ok
+test champions_that_come_after_the_items_reach_the_table_in_use ... ok
+test each_champion_reads_its_own_order ... ok
+test following_the_order_keeps_the_next_skill_at_every_level ... ok
+test free_ultimate_ranks_do_not_skip_missing_basic_skills ... ok
+test items_that_come_after_the_meta_know_the_champion_slugs ... ok
+test keys_at_their_cap_are_dimmed ... FAILED
+test missing_champions_retry_on_live_after_failure_and_stop_after_success ... ok
+test missing_champions_retry_policy_uses_completion_time_and_resets_for_locale ... ok
+test next_buy_still_takes_its_champion_slugs_from_the_meta ... ok
+test only_the_next_key_is_lit ... ok
+test outside_a_game_the_panel_is_empty ... ok
+test snapshot_german ... ok
+test snapshot_ingame_early ... ok
+test snapshot_ingame_gold_short ... FAILED
+test snapshot_maxed ... ok
+test spending_every_point_names_no_next_skill ... ok
+test the_champion_is_found_by_name_or_slug ... ok
+test the_champions_install_when_the_meta_answers_with_the_items_still_on_their_way ... ok
+test the_client_locale_is_not_the_ui_language ... ok
+test the_default_position_is_the_anchor_above_the_skill_bar ... ok
+test the_move_mode_shows_the_panel_name_for_the_empty_panel ... ok
+test the_newest_answer_replaces_the_champions ... ok
+test the_next_skill_is_the_entry_after_the_points_spent ... ok
+test the_order_of_another_champion_is_not_used ... ok
+test the_panel_colours_are_the_computed_styles_of_the_overlay_document ... ok
+test the_panel_does_not_age_out_with_the_live_evidence ... ok
+test the_panel_does_not_wait_for_the_item_table ... ok
+test the_panel_measures_match_overlay_html ... ok
+test the_panel_paints_its_korean_texts ... ok
+test the_panel_paints_title_keys_and_the_line ... ok
+test the_plate_follows_the_opacity_slider ... ok
+test the_shell_draws_nothing_without_a_saved_order ... ok
+test the_shell_follows_a_saved_order_that_arrives_later ... ok
+test the_shell_paints_the_panel_for_a_game_with_a_saved_order ... ok
+test the_shell_reads_the_ui_language_from_the_store_only ... ok
+test the_shell_waits_for_the_champion_table ... ok
+test the_switch_and_the_hold_key_decide_before_the_panel_paints ... ok
+test the_texts_follow_the_ui_language ... ok
+test the_texts_of_the_panel_follow_the_language ... ok
+test without_a_champion_table_the_panel_is_empty ... ok
+test without_a_saved_order_the_panel_is_empty ... ok
+
+failures:
+
+---- a_gap_in_the_order_hides_the_panel stdout ----
+
+thread 'a_gap_in_the_order_hides_the_panel' (5964) panicked at crates\companion-overlay\tests\panel_skills.rs:507:5:
+assertion `left == right` failed
+  left: Shown(Skills { title: "Skill order", keys: [SkillKey { key: 'Q', next: true, max: false }, SkillKey { key: 'W', next: false, max: false }, SkillKey { key: 'E', next: false, max: false }, SkillKey { key: 'R', next: false, max: false }], line: Next { label: "Next: ", key: 'Q' } })
+ right: Hidden
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_level_up_moves_the_lit_key stdout ----
+
+thread 'a_level_up_moves_the_lit_key' (20368) panicked at crates\companion-overlay\tests\panel_skills.rs:1908:5:
+assertion `left == right` failed
+  left: (false, false)
+ right: (true, false)
+
+---- a_running_item_retry_does_not_swallow_a_due_meta_event stdout ----
+overlay: champion-table load failed attempt=1 next_retry_s=60 error=meta down
+
+thread 'a_running_item_retry_does_not_swallow_a_due_meta_event' (25512) panicked at crates\companion-overlay\tests\panel_skills.rs:1630:10:
+the meta is due while the item retry runs
+
+---- a_skill_at_its_rank_cap_is_marked_and_the_next_one_still_named stdout ----
+
+thread 'a_skill_at_its_rank_cap_is_marked_and_the_next_one_still_named' (20840) panicked at crates\companion-overlay\tests\panel_skills.rs:293:5:
+assertion `left == right` failed
+  left: [('Q', false, true), ('W', false, false), ('E', true, false), ('R', false, true)]
+ right: [('Q', false, true), ('W', true, false), ('E', false, false), ('R', false, true)]
+
+---- keys_at_their_cap_are_dimmed stdout ----
+
+thread 'keys_at_their_cap_are_dimmed' (20676) panicked at crates\companion-overlay\tests\panel_skills.rs:663:5:
+assertion `left == right` failed
+  left: (false, false)
+ right: (true, false)
+
+---- snapshot_ingame_gold_short stdout ----
+
+thread 'snapshot_ingame_gold_short' (18112) panicked at /rustc/48a229ceaefd4985c50990b14116b6d856af0985/library\core\src\ptr\mod.rs:823:1:
+Snapshot errors:
+  'skills_ingame-gold-short' Image did not match snapshot. Diff: 252, C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay\tests\snapshots\skills_ingame-gold-short.diff.png.
+  Failing pixels by threshold: 0.0: 297, 0.1: 269, 0.2: 269, 0.4: 269, 0.6: 252, 1.0: 252, 1.5: 252, 2.0: 252, 3.0: 251, 5.0: 251, 10.0: 251
+  Run `UPDATE_SNAPSHOTS=1 cargo test --all-features` to update the snapshots.
+
+
+
+failures:
+    a_gap_in_the_order_hides_the_panel
+    a_level_up_moves_the_lit_key
+    a_running_item_retry_does_not_swallow_a_due_meta_event
+    a_skill_at_its_rank_cap_is_marked_and_the_next_one_still_named
+    keys_at_their_cap_are_dimmed
+    snapshot_ingame_gold_short
+
+test result: FAILED. 69 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.89s
+
+error: test failed, to rerun pass `-p companion-overlay --test panel_skills`

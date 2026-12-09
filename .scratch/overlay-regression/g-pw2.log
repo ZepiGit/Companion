@@ -1,0 +1,18 @@
+npm notice run npx
+npm notice run ^"playwright^" test --project=app:next/overlay.spec.js -g jungle minute
+[WebServer] npm notice run next:serve
+
+[WebServer] npm notice run vite --config vite.next.config.mjs
+
+[WebServer] (node:24900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 1 test using 1 worker
+
+(node:14380) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:312:5 › the jungle minute limit is confirmed by the backend and can return to the whole game
+  1 passed (3.8s)

@@ -1,0 +1,114 @@
+
+**Vergleich / [INFERENCE]:** OP.GG eignet sich zur erlaubten Bewertung und als eigenständiges kompaktes Panel, ist aber kein Beweis für Blitz' Scoreboardgeometrie oder Do
+
+## 4. Datenquellen und Auslöser — Einstufungsvorschlag
+
+| Quelle | Einstufung | Begründung |
+|---|---|---|
+| Riot Live Client `/allgamedata` bzw. `/playerlist`, `items`, `scores.kills`, `team`, `position` | **erlaubt** | Lokale Riot-Live-Daten nach D-01. R1 dokumentiert alle b
+| Data Dragon versioniertes Item-JSON `gold.total`, Itembilder | **erlaubt** | Öffentliche statische Daten; R1 Data-Dragon-Abschnitt. Patchzuordnung nötig, keine Live-Inf
+| OP.GG öffentliche `/api/meta/items` | **erlaubt** als statische Alternative | Im Paket O2 belegt; Providerabhängigkeit ohne Not vermeiden. Kein privater Endpoint abgeru
+| Eigener konfigurierter Hold-Key / vorhandener `global-key`-Pfad | **erlaubt** | Lokale Eingabebeobachtung, keine Eingabeautomation. Kein sicherer Nachweis, dass wirklic
+| Sichtbares Scoreboard per WGC + lokale Erkennung von Rechteck/Zeilen/Items | **erlaubt** im D-55-Rahmen | Nur sichtbare Pixel, sitzungs-/fenstergebunden; keine unsichtb
+| Eigener nativer Fullscreen-Renderer, nur Darstellungssnapshots | **erlaubt-mit-D-65** | Eigener DX11-Test zuerst, dann autorisierte Custom Games; keine Ausweitung der D
+| Blitz' dynamische Offsets / direktes Lesen von Hero-, Inventar- oder UI-Strukturen | **verboten** | Pointer-/Resourcezugriff B4, dynamischer Offsettransport B3; D-65 er
+
+Riot warnt wörtlich: **“Products may not provide any game-session-specific information that would be previously unknown to the player.”** ([R1, Game Policy](https://devel
+
+**Triggerbefund:** Blitz Haupt-Hotkey Fallback TAB/9, `isAlwaysVisible` Fallback false (B1:423-425,466-468), aber diese globalen Werte beweisen **nicht** den Itemdiff-Gat
+
+## 5. Zustandsautomat
+
+Die Tabelle ist ein **empfohlenes Companion-Modell**, keine rekonstruierte Flutter-Ausführung. Grundlage: B1 Enabled, B2/B4 Scoreboardsnapshot, R1 Liveinventare, D-04 kei
+
+| Zustand | Bedingung / Übergang | Anzeige |
+|---|---|---|
+| AUS | Master/Feature aus oder Spiel beendet | Alles weg; alte Sitzung verwerfen |
+| WARTET_DATEN | Spiel aktiv, Inventare/Team-/Preisbelege fehlen | Kein plausibler 0-Gold-Ersatz |
+| BEREIT_VERBORGEN | Daten verfügbar, Scoreboard nicht sichtbar / Hold nicht erfüllt | Keine Scoreboard-Erweiterung |
+| SICHTBAR | Einstellung an + gültige Daten + sichtbares Scoreboard belegt | Totals und zeilengenaue Goldwerte/Pfeile |
+| TEILWEISE | Einzelner Spieler/Itempreis unbekannt | Betroffene Zahl unbekannt, keine vollständige Teamtotal behaupten |
+| GEOMETRIE_UNKLAR | Scoreboard-Rect/Spielerpaar nicht sicher erkennbar | Zeilenoverlay verbergen, niemals Lanegegner raten |
+
+Bei Key-only-Modus muss die UI „bei gedrückter Taste“ statt „Scoreboard erkannt“ sagen. Neukalibrierung/DPI-/Fensterwechsel invalidiert Geometrie. Zeitgrenzen sind Produk
+
+## 6. Konstanten und Timings
+
+| Wert | Beobachteter Geltungsbereich / Quelle |
+|---|---|
+| ItemDifference default true | B1 Schema:24-32 und Getter:133-135; kein Beweis des aktuell gespeicherten Nutzerwerts |
+| TAB VK 9; global always-visible false | B1:423-425,466-468; nicht automatisch Itemdiff-Kontrakt |
+| Global UI scale 1.0; Hintergrund 85, Hover 0 | B1:150-153; Itemview-Anwendung unbekannt |
+| 6 normale Inventarslots; Spezial-IDs 2419/2421/2424→0, 2423→650 | B4 `0x180028565–0x1800285df` |
+| Zusätzlicher bedingter Wert 500 | B4 `0x1800286be`, `0x180028a86–0x180028b0d`; Prädikat nicht identifiziert |
+| Scoreboard-Snapshot hier Map-ID 11 / Status 2 | B4 `0x18003b898–0x18003b8bb`; Statusname unbekannt |
+| OP.GG Poll-Nachlauf 2000 ms | O3:12603-12620; kein exakt 2-Hz-/Echtzeitversprechen |
+| OP.GG 5 Paarzeilen | O1:1065, O2:14693 |
+| Blitz Refreshinterval, Fadezeit, Single/Double-Schwelle, Pixelmaße | **Unbekannt**, keine Zahl erfinden |
+
+## 7. Geometrie und exaktes Layoutmodell
+
+### 7.1 Belegbares Blitz-Kompositionsmodell
+
+```text
+                    Spiel-Scoreboard / Header
+  [linkes Team Inventarwert] [Richtung + |Differenz|] [rechtes Team Inventarwert]
+             20125                 3825                     23950
+                    Spiel-Killanzeige 8 / 16
+  ------------------------------------------------------------------------
+  linke Spielzeile 0 / Items  | Gold links / Pfeil / Gold rechts | rechte Zeile 0
+  linke Spielzeile 1 / Items  | Gold links / Pfeil / Gold rechts | rechte Zeile 1
+                           ... weitere Scoreboard-Zeilen ...
+```
+
+**Status der Skizze:** Top-Level links→Differenz→rechts und Beispielzahlen stammen aus der **vom Auftrag beschriebenen V1-Vorschau**, nicht aus einem beobachteten Spiel. 
+
+**Modell für den Nachbau / [INFERENCE]:**
+
+1. Erkanntes Scoreboardrechteck `R=(x,y,w,h)` bildet den Anker, nicht Minimap oder pauschal Bildschirmmitte.
+2. Aus sichtbaren Scoreboardzeilen Paare `row[i]={leftPlayerId,rightPlayerId,rect}` bilden. Ihre Reihenfolge folgt dem **aktuellen Scoreboard**, nicht einer erfundenen La
+3. Goldtotals mit drei Spalten `[L, D, R]`, `D=abs(sumLeft-sumRight)`. Richtung zum größeren Wert; Gleichstand eigenes Equal-Asset. Farben Blau/Rot, Single/Double-Variant
+4. Kills aus `Σ scores.kills` je sichtbarer Mannschaft nur dann selbst rendern, wenn Companion ein eigenes Vergleichspanel statt einer Spiel-Scoreboard-Erweiterung baut (
+5. Falls eine eigene Itemleiste erforderlich: IDs aus Live-Client, nach belegtem `slot` geordnet, nicht nach Kaufpreis oder Kategorie. Fehlende Slots nicht mit geratenen 
+6. Auflösung/DPI/HUD-Scale ändern `R` und die sichtbaren Zeilenrects. In Clientpixel umrechnen über tatsächliche Capturegröße/Fenstergeometrie; keine unbelegte feste Blit
+
+**Exakte Blitz-Geometrie offen:** Außenposition, Breite/Höhe, Abstände, Font, Textausrichtung, Paarspaltenposition, Teamumschaltung, Scoreboarddrag-Reaktion. Die vorhande
+
+### 7.2 Companion-Ist und Abweichungsliste
+
+| Ist im aktuellen Code | Abweichung zu gewünschter Blitz-naher UX |
+|---|---|
+| `player_summary`: `Σ items[].price * count`, Defaults price=0/count=1 | Kein versionierter Gesamtpreislookup; Blitz-Spezialfälle fehlen; tatsächliche `price`-Semantik m
+| Payload nur Champion/Team/Position/Level/Respawn/itemGold | Keine Item-ID-/Slot-Leiste, keine Namen/IDs zum sicheren Pairing, keine Kills. gleiche Quelle |
+| `renderItemValue` aggregiert Team/Gegner; drei Textzeilen Team/Gegner/Δ | Keine Zeilenwerte, kein Richtungs-/Equal-/Double-Pfeil, keine Kills/Inventare. `C/ui/overlay.j
+| Signatur nur `${ally}|${enemy}` | Spieler-/Slotwechsel bei gleichen Totals aktualisiert keinen Paarinhalt. gleiche Quelle |
+| Beide Totals 0 → Panel unsichtbar | Gültiger Nullwert und fehlender Beleg werden nicht unterschieden. gleiche Quelle |
+| Eigene Team-Perspektive statt nachgewiesener Scoreboard links/rechts | Seitenmapping nicht als Blitzgleichheit behaupten. gleiche Quelle |
+| Hold-Modus pro Panel vorhanden, `global-key` | Nicht behaupten, dass kein Hold existiert; tatsächlich vorhanden, aber kein Scoreboard-Visibilitätsdetektor. `C/ui/overla
+| Defaultanker 62/1920,168/1080, gespeicherte Position gewinnt | Frei schwebend statt nachgewiesenem Scoreboard-Rect. `C/ui/overlay.js:70-97` |
+| `TIMER_MODES={CLASSIC,ARAM,KIWI}` | Explizite aktuelle Modusgrenze; nicht unbesehen auf alle Rift-Normalisierungen/Arena ausweiten. `C/ui/overlay.js:387,634` |
+| Gegnerwert rot, drei flex rows 11.5px | Kein Scoreboard-ähnliches mehrspaltiges Vergleichsbild. `C/ui/overlay.html:186-208` |
+
+## 8. Assets
+
+**Beobachtung:** `app.so` enthält die folgenden relativen PNG-Assetnamen (B2 Datei-Offsets):
+
+| Pfad | paddr |
+|---|---:|
+| `images/item-value-difference/base.png` | 6,015,968 |
+| `images/item-value-difference/gold.png` | 6,475,648 |
+| `images/item-value-difference/equal.png` | 4,991,568 |
+| `.../left-blue-single.png` | 5,769,936 |
+| `.../left-blue-double.png` | 5,743,904 |
+| `.../right-blue-single.png` | 7,031,360 |
+| `.../right-blue-double.png` | 5,132,272 |
+| `.../left-red-single.png` | 5,066,304 |
+| `.../left-red-double.png` | 6,886,432 |
+| `.../right-red-single.png` | 5,939,120 |
+| `.../right-red-double.png` | 5,145,136 |
+
+Bei einzelnen rabin2-ASCII-Läufen steht ein angehängtes `r`; dieses ist nicht als sicherer Dateinamenbestandteil übernommen. Die tatsächlichen PNG-Dateien wurden im aktue
+
+Für erlaubte Companion-Itembilder Data Dragon verwenden (R1); OP.GG-Pfeil ist inline SVG mit vollständigem Pfad in O1:700-727 bzw. O2:14891-14912. Font der Blitz-Itemview
+
+## 9. UI / Animation / Interaktion

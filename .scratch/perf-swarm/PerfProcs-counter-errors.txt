@@ -1,0 +1,2 @@
+Das angegebene Objekt wurde nicht auf dem Computer gefunden.
+Die Daten in einer der Leistungsindikator-Stichproben sind ungültig. Überprüfen Sie für jedes PerformanceCounterSample-Objekt, ob die Status-Eigenschaft gültige Daten enthält.

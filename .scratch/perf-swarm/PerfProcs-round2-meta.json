@@ -1,0 +1,1724 @@
+[
+    {
+        "ProcessId":  0,
+        "ParentProcessId":  0,
+        "Name":  "System Idle Process",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4,
+        "ParentProcessId":  0,
+        "Name":  "System",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  236,
+        "ParentProcessId":  4,
+        "Name":  "Secure System",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  280,
+        "ParentProcessId":  4,
+        "Name":  "Registry",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  876,
+        "ParentProcessId":  4,
+        "Name":  "smss.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1452,
+        "ParentProcessId":  1120,
+        "Name":  "csrss.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1712,
+        "ParentProcessId":  1120,
+        "Name":  "wininit.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1720,
+        "ParentProcessId":  1704,
+        "Name":  "csrss.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1812,
+        "ParentProcessId":  1704,
+        "Name":  "winlogon.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1832,
+        "ParentProcessId":  1712,
+        "Name":  "services.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1876,
+        "ParentProcessId":  1712,
+        "Name":  "LsaIso.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1884,
+        "ParentProcessId":  1712,
+        "Name":  "lsass.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2028,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  916,
+        "ParentProcessId":  1712,
+        "Name":  "fontdrvhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  912,
+        "ParentProcessId":  1812,
+        "Name":  "fontdrvhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1440,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  848,
+        "ParentProcessId":  1832,
+        "Name":  "WUDFHost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2144,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2184,
+        "ParentProcessId":  1812,
+        "Name":  "dwm.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2448,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2464,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2472,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2604,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2664,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2672,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2796,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2852,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2564,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3208,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3292,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3320,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3392,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3708,
+        "ParentProcessId":  1832,
+        "Name":  "atiesrxx.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3716,
+        "ParentProcessId":  1832,
+        "Name":  "amdfendrsr.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3780,
+        "ParentProcessId":  3708,
+        "Name":  "atieclxx.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3788,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3848,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3968,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3992,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3612,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4368,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4440,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4516,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4632,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4796,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4852,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4964,
+        "ParentProcessId":  2028,
+        "Name":  "WmiPrvSE.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5088,
+        "ParentProcessId":  1832,
+        "Name":  "spoolsv.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4568,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5144,
+        "ParentProcessId":  1832,
+        "Name":  "AmdPpkgSvc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5160,
+        "ParentProcessId":  1832,
+        "Name":  "DtsApo4Service.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5172,
+        "ParentProcessId":  1832,
+        "Name":  "DSAService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5180,
+        "ParentProcessId":  1832,
+        "Name":  "DSAUpdateService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5188,
+        "ParentProcessId":  1832,
+        "Name":  "IpOverUsbSvc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5200,
+        "ParentProcessId":  1832,
+        "Name":  "vmcompute.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5216,
+        "ParentProcessId":  1832,
+        "Name":  "IntelGraphicsSoftware.Service.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5228,
+        "ParentProcessId":  1832,
+        "Name":  "WsidService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5240,
+        "ParentProcessId":  1832,
+        "Name":  "collector_service.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5252,
+        "ParentProcessId":  1832,
+        "Name":  "igfxShaderDistributionService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5264,
+        "ParentProcessId":  1832,
+        "Name":  "RaiDrive.Mount.Service.x64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5280,
+        "ParentProcessId":  1832,
+        "Name":  "RtkAudUService64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5288,
+        "ParentProcessId":  1832,
+        "Name":  "sshd.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5300,
+        "ParentProcessId":  1832,
+        "Name":  "lghub_updater.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5308,
+        "ParentProcessId":  1832,
+        "Name":  "logi_lamparray_service.AMD64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5332,
+        "ParentProcessId":  1832,
+        "Name":  "MpDefenderCoreService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5380,
+        "ParentProcessId":  1832,
+        "Name":  "PresentMonService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5436,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5504,
+        "ParentProcessId":  1832,
+        "Name":  "SurSvc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5512,
+        "ParentProcessId":  1832,
+        "Name":  "launcher-x64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5520,
+        "ParentProcessId":  1832,
+        "Name":  "MsMpEng.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5552,
+        "ParentProcessId":  2448,
+        "Name":  "dasHost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5576,
+        "ParentProcessId":  1832,
+        "Name":  "wslservice.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5852,
+        "ParentProcessId":  5512,
+        "Name":  "conhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6008,
+        "ParentProcessId":  1832,
+        "Name":  "cowork-svc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6032,
+        "ParentProcessId":  1832,
+        "Name":  "codex-windows-sandbox-service.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6312,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6604,
+        "ParentProcessId":  5332,
+        "Name":  "DefenderAiPlatformHost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5988,
+        "ParentProcessId":  1832,
+        "Name":  "SearchIndexer.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6344,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  6432,
+        "ParentProcessId":  6344,
+        "Name":  "NgcIso.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5724,
+        "ParentProcessId":  2448,
+        "Name":  "dasHost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  8052,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  8632,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  8764,
+        "ParentProcessId":  5216,
+        "Name":  "PresentMonService.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  8788,
+        "ParentProcessId":  8764,
+        "Name":  "conhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  8912,
+        "ParentProcessId":  5520,
+        "Name":  "DefenderSessionHelper.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  9224,
+        "ParentProcessId":  2604,
+        "Name":  "sihost.exe",
+        "CommandLine":  "sihost.exe"
+    },
+    {
+        "ProcessId":  9316,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k LocalSystemNetworkRestricted -p"
+    },
+    {
+        "ProcessId":  9432,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k UnistackSvcGroup"
+    },
+    {
+        "ProcessId":  9592,
+        "ParentProcessId":  2604,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\System32\\conhost.exe\" --headless powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"C:\\Users\\miche\\.headroom\\headroom-proxy.ps1\""
+    },
+    {
+        "ProcessId":  9600,
+        "ParentProcessId":  2604,
+        "Name":  "MSIAfterburner.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  9608,
+        "ParentProcessId":  2604,
+        "Name":  "taskhostw.exe",
+        "CommandLine":  "taskhostw.exe {222A245B-E637-4AE9-A93F-A59CA119A75E}"
+    },
+    {
+        "ProcessId":  9644,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  9708,
+        "ParentProcessId":  2604,
+        "Name":  "MicrosoftEdgeUpdate.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  9756,
+        "ParentProcessId":  1832,
+        "Name":  "telemetry_agent.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10100,
+        "ParentProcessId":  9592,
+        "Name":  "powershell.exe",
+        "CommandLine":  "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\\Users\\miche\\.headroom\\headroom-proxy.ps1"
+    },
+    {
+        "ProcessId":  9596,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10596,
+        "ParentProcessId":  10476,
+        "Name":  "explorer.exe",
+        "CommandLine":  "C:\\WINDOWS\\Explorer.EXE"
+    },
+    {
+        "ProcessId":  10728,
+        "ParentProcessId":  2028,
+        "Name":  "WindowsTerminal.exe",
+        "CommandLine":  "\"C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\\WindowsTerminal.exe\" -Embedding"
+    },
+    {
+        "ProcessId":  7056,
+        "ParentProcessId":  9224,
+        "Name":  "CrossDeviceResume.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\CrossDeviceResume.exe\" /tileid MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CrossDeviceResumeApp"
+    },
+    {
+        "ProcessId":  11328,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10456,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k ClipboardSvcGroup -p"
+    },
+    {
+        "ProcessId":  12344,
+        "ParentProcessId":  10856,
+        "Name":  "vmmemCmZygote",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  12480,
+        "ParentProcessId":  2028,
+        "Name":  "SearchHost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe\" -ServerName:CortanaUI.AppXstmwaab17q5s3y22tp6apqz7a45vwv65.mca"
+    },
+    {
+        "ProcessId":  12488,
+        "ParentProcessId":  2028,
+        "Name":  "StartMenuExperienceHost.exe",
+        "CommandLine":  "\"C:\\Windows\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe\" -ServerName:FullTrustApp.AppXykjsye98af63ez2annt9djke8trg8stn.mca"
+    },
+    {
+        "ProcessId":  12860,
+        "ParentProcessId":  2028,
+        "Name":  "RuntimeBroker.exe",
+        "CommandLine":  "C:\\Windows\\System32\\RuntimeBroker.exe -Embedding"
+    },
+    {
+        "ProcessId":  12900,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k UdkSvcGroup"
+    },
+    {
+        "ProcessId":  11696,
+        "ParentProcessId":  12480,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe\" --embedded-browser-webview=1 --webview-exe-name=SearchHost.exe --webview-exe-version=2609.12000.100.0 --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\" --noerrdialogs --disable-features=msSmartScreenProtection --edge-webview-enable-mojo-ipcz --enable-features=msEdgeFluentOverlayScrollbar --user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; Cortana 1.18.9.23723; 10.0.0.0.26200.9974) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26200 IsWebView2/True (WebView2Version 154.0.4258.62)\" --lang=de-DE --mojo-named-platform-channel-pipe=12480.11588.3404616311966365862 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e"
+    },
+    {
+        "ProcessId":  9892,
+        "ParentProcessId":  11696,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe --type=crashpad-handler --user-data-dir=C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView /prefetch:4 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e --monitor-self --monitor-self-argument=--type=crashpad-handler --monitor-self-argument=--user-data-dir=C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView --monitor-self-argument=/prefetch:4 --monitor-self-argument=/pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e --monitor-self-annotation=ptype=crashpad-handler --database=C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\\Crashpad --annotation=IsOfficialBuild=1 --annotation=channel= --annotation=chromium-version=154.0.8037.98 --annotation=exe=C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe --annotation=plat=Win64 \"--annotation=prod=Edge WebView2\" --annotation=ver=154.0.4258.62 --initial-client-data=0x174,0x178,0x17c,0x150,0x184,0x7ffaa27583e0,0x7ffaa27583f0,0x7ffaa2758400"
+    },
+    {
+        "ProcessId":  11016,
+        "ParentProcessId":  9892,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe --type=crashpad-handler --user-data-dir=C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView /prefetch:4 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e --no-periodic-tasks --monitor-self-annotation=ptype=crashpad-handler --database=C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\\Crashpad --annotation=IsOfficialBuild=1 --annotation=channel= --annotation=chromium-version=154.0.8037.98 --annotation=exe=C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe --annotation=plat=Win64 \"--annotation=prod=Edge WebView2\" --annotation=ver=154.0.4258.62 --initial-client-data=0x208,0x20c,0x210,0x204,0x214,0x7ff7289b75c0,0x7ff7289b75d0,0x7ff7289b75e0"
+    },
+    {
+        "ProcessId":  11596,
+        "ParentProcessId":  11696,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=de --service-sandbox-type=none --noerrdialogs --user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; Cortana 1.18.9.23723; 10.0.0.0.26200.9974) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26200 IsWebView2/True (WebView2Version 154.0.4258.62)\" --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\" --webview-exe-name=SearchHost.exe --webview-exe-version=2609.12000.100.0 --embedded-browser-webview=1 --startup-read-main-dll --metrics-shmem-handle=2188,i,17449160876839630302,6431127817689890789,524288 --field-trial-handle=2044,i,445123107786342712,2921522715971160301,262144 --enable-features=SingleAxisScrollContainers,msEdgeFluentOverlayScrollbar --disable-features=msSmartScreenProtection --variations-seed-version --pseudonymization-salt-handle=2052,i,6256696917959660006,17969714060965711863,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2260 /prefetch:11 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e"
+    },
+    {
+        "ProcessId":  11668,
+        "ParentProcessId":  11696,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe\" --type=gpu-process --gpu-recent-crash-count=0 --noerrdialogs --user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; Cortana 1.18.9.23723; 10.0.0.0.26200.9974) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26200 IsWebView2/True (WebView2Version 154.0.4258.62)\" --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\" --webview-exe-name=SearchHost.exe --webview-exe-version=2609.12000.100.0 --embedded-browser-webview=1 --gpu-preferences=WAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --startup-read-main-dll --metrics-shmem-handle=1900,i,2323916872680078121,15536390822727645265,262144 --field-trial-handle=2044,i,445123107786342712,2921522715971160301,262144 --enable-features=SingleAxisScrollContainers,msEdgeFluentOverlayScrollbar --disable-features=msSmartScreenProtection --variations-seed-version --pseudonymization-salt-handle=2052,i,6256696917959660006,17969714060965711863,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=2040 /prefetch:2 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e"
+    },
+    {
+        "ProcessId":  3236,
+        "ParentProcessId":  11696,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=de --service-sandbox-type=service --noerrdialogs --user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; Cortana 1.18.9.23723; 10.0.0.0.26200.9974) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26200 IsWebView2/True (WebView2Version 154.0.4258.62)\" --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\" --webview-exe-name=SearchHost.exe --webview-exe-version=2609.12000.100.0 --embedded-browser-webview=1 --startup-read-main-dll --metrics-shmem-handle=2620,i,6574771142095171269,10650455216760109900,524288 --field-trial-handle=2044,i,445123107786342712,2921522715971160301,262144 --enable-features=SingleAxisScrollContainers,msEdgeFluentOverlayScrollbar --disable-features=msSmartScreenProtection --variations-seed-version --pseudonymization-salt-handle=2052,i,6256696917959660006,17969714060965711863,4 --trace-process-track-uuid=3190708990060038890 --mojo-platform-channel-handle=2372 /prefetch:13 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e"
+    },
+    {
+        "ProcessId":  2656,
+        "ParentProcessId":  11696,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\Microsoft-Edge-WebView\\msedgewebview2.exe\" --type=renderer --noerrdialogs --user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; Cortana 1.18.9.23723; 10.0.0.0.26200.9974) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26200 IsWebView2/True (WebView2Version 154.0.4258.62)\" --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\Packages\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\LocalState\\EBWebView\" --webview-exe-name=SearchHost.exe --webview-exe-version=2609.12000.100.0 --embedded-browser-webview=1 --video-capture-use-gpu-memory-buffer --lang=de --js-flags --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --js-flags=--ms-user-locale=de_DE --ssd-no-pressure-read-main-dll --launch-time-ticks=26187892 --metrics-shmem-handle=4052,i,12224998268003422285,7494491059925761087,1048576 --field-trial-handle=2044,i,445123107786342712,2921522715971160301,262144 --enable-features=SingleAxisScrollContainers,msEdgeFluentOverlayScrollbar --disable-features=msSmartScreenProtection --variations-seed-version --pseudonymization-salt-handle=2052,i,6256696917959660006,17969714060965711863,4 --trace-process-track-uuid=3190708990997080739 --mojo-platform-channel-handle=4076 /pfhostedapp:19246f46c9b426b3da9b3b9841647f199adbd88e /prefetch:1"
+    },
+    {
+        "ProcessId":  14248,
+        "ParentProcessId":  9692,
+        "Name":  "BraveCrashHandler.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  14264,
+        "ParentProcessId":  9692,
+        "Name":  "BraveCrashHandler64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10000,
+        "ParentProcessId":  9700,
+        "Name":  "cua-driver.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  13732,
+        "ParentProcessId":  10000,
+        "Name":  "conhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10924,
+        "ParentProcessId":  1832,
+        "Name":  "NisSrv.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  2272,
+        "ParentProcessId":  10100,
+        "Name":  "headroom.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\.local\\bin\\headroom.exe\" proxy --host 127.0.0.1 --port 8787 --mode token --openai-api-url https://cliproxy.tiedemann.art/v1 --no-telemetry --log-file C:\\Users\\miche\\.headroom\\logs\\proxy.jsonl"
+    },
+    {
+        "ProcessId":  4112,
+        "ParentProcessId":  2272,
+        "Name":  "python.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Roaming\\uv\\tools\\headroom-ai\\Scripts\\python.exe\" \"C:\\Users\\miche\\.local\\bin\\headroom.exe\" proxy --host 127.0.0.1 --port 8787 --mode token --openai-api-url https://cliproxy.tiedemann.art/v1 --no-telemetry --log-file C:\\Users\\miche\\.headroom\\logs\\proxy.jsonl"
+    },
+    {
+        "ProcessId":  1996,
+        "ParentProcessId":  4112,
+        "Name":  "python.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Roaming\\uv\\tools\\headroom-ai\\Scripts\\python.exe\" \"C:\\Users\\miche\\.local\\bin\\headroom.exe\" proxy --host 127.0.0.1 --port 8787 --mode token --openai-api-url https://cliproxy.tiedemann.art/v1 --no-telemetry --log-file C:\\Users\\miche\\.headroom\\logs\\proxy.jsonl"
+    },
+    {
+        "ProcessId":  4180,
+        "ParentProcessId":  5172,
+        "Name":  "DSATray.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Intel\\Driver and Support Assistant\\x86\\DSATray.exe\""
+    },
+    {
+        "ProcessId":  14036,
+        "ParentProcessId":  2448,
+        "Name":  "ctfmon.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  13720,
+        "ParentProcessId":  2028,
+        "Name":  "TextInputHost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe\" -ServerName:InputApp.AppXk0k6mrh4r2q0ct33a9wgbez0x7v9cz5y.mca"
+    },
+    {
+        "ProcessId":  14620,
+        "ParentProcessId":  10596,
+        "Name":  "RtkAudUService64.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\DriverStore\\FileRepository\\realtekservice.inf_amd64_ac680e5c6c566c10\\RtkAudUService64.exe\" -background"
+    },
+    {
+        "ProcessId":  14704,
+        "ParentProcessId":  10596,
+        "Name":  "lghub_system_tray.exe",
+        "CommandLine":  "\"C:\\Program Files\\LGHUB\\system_tray\\lghub_system_tray.exe\" --minimized"
+    },
+    {
+        "ProcessId":  14812,
+        "ParentProcessId":  14704,
+        "Name":  "lghub_agent.exe",
+        "CommandLine":  "\"C:\\Program Files\\LGHUB\\lghub_agent.exe\""
+    },
+    {
+        "ProcessId":  8892,
+        "ParentProcessId":  2604,
+        "Name":  "pythonw.exe",
+        "CommandLine":  "\"C:\\Python314\\pythonw.exe\" C:\\Users\\miche\\.config\\rclone-hermes\\hermes-tunnel.py"
+    },
+    {
+        "ProcessId":  7100,
+        "ParentProcessId":  14812,
+        "Name":  "logi_crashpad_handler.exe",
+        "CommandLine":  "\"C:\\Program Files\\LGHUB\\logi_crashpad_handler.exe\" --no-rate-limit --log-file=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent\\30212ad6-c6c6-487a-b4d9-2ff508f0c028.run\\crashpad-handler.log --database=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent --metrics-dir=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent --url=https://sentry.io:443/api/1779200/minidump/?sentry_client=sentry.native/0.17.0\u0026sentry_key=91ca51384751442380bd8987a6be91ab --attachment=C:\\Users\\miche\\AppData\\Local\\LGHUB\\settings.db --attachment=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent\\30212ad6-c6c6-487a-b4d9-2ff508f0c028.run\\__sentry-event --attachment=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent\\30212ad6-c6c6-487a-b4d9-2ff508f0c028.run\\__sentry-breadcrumb1 --attachment=C:\\Users\\miche\\AppData\\Local\\LGHUB\\sentry_db_lghub_agent\\30212ad6-c6c6-487a-b4d9-2ff508f0c028.run\\__sentry-breadcrumb2 --report-id=5883b470-acdc-44e0-27de-ad7eae1371cf --initial-client-data=0xdec,0xdf0,0xdf4,0xde4,0xde8,0x7ff6be0c6620,0x7ff6be0c6638,0x7ff6be0c6650"
+    },
+    {
+        "ProcessId":  7452,
+        "ParentProcessId":  2028,
+        "Name":  "unsecapp.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\wbem\\unsecapp.exe -Embedding"
+    },
+    {
+        "ProcessId":  15444,
+        "ParentProcessId":  5300,
+        "Name":  "logi_crashpad_handler.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  17888,
+        "ParentProcessId":  9716,
+        "Name":  "RadeonSoftware.exe",
+        "CommandLine":  "\"C:\\Program Files\\AMD\\CNext\\CNext\\Radeonsoftware.exe\" atlogon"
+    },
+    {
+        "ProcessId":  17552,
+        "ParentProcessId":  2604,
+        "Name":  "CPUMetricsServer.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  18668,
+        "ParentProcessId":  17888,
+        "Name":  "cncmd.exe",
+        "CommandLine":  "\"C:\\Program Files\\AMD\\CNext\\CNext\\cncmd.exe\" watch 17888"
+    },
+    {
+        "ProcessId":  8044,
+        "ParentProcessId":  18588,
+        "Name":  "cmd.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\system32\\cmd.exe\" /C \"C:\\Program Files\\AMD\\CNext\\CNext\\AMDRSServ.exe\""
+    },
+    {
+        "ProcessId":  17216,
+        "ParentProcessId":  8044,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  19444,
+        "ParentProcessId":  8044,
+        "Name":  "AMDRSServ.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  17416,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  17876,
+        "ParentProcessId":  19444,
+        "Name":  "AMDRSSrcExt.exe",
+        "CommandLine":  "\"C:\\Program Files\\AMD\\CNext\\CNext\\AMDRSSrcExt.exe\" fb28e830-7c29-4591-b2df-4e16275fa0d9 SOFTWARE\\AMD\\DVR\\Overlays"
+    },
+    {
+        "ProcessId":  9364,
+        "ParentProcessId":  17876,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  15584,
+        "ParentProcessId":  19444,
+        "Name":  "amdow.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5320,
+        "ParentProcessId":  2028,
+        "Name":  "dllhost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\DllHost.exe /Processid:{17696EAC-9568-4CF5-BB8C-82515AAD6C09}"
+    },
+    {
+        "ProcessId":  23272,
+        "ParentProcessId":  14244,
+        "Name":  "cmd.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\cmd.exe\" /c \"C:\\Users\\miche\\AppData\\Roaming\\npm\\meridian.cmd\""
+    },
+    {
+        "ProcessId":  14288,
+        "ParentProcessId":  23272,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  8116,
+        "ParentProcessId":  23272,
+        "Name":  "node.exe",
+        "CommandLine":  "\"node\"   \"C:\\Users\\miche\\AppData\\Roaming\\npm\\\\node_modules\\@rynfar\\meridian\\dist\\cli.js\" "
+    },
+    {
+        "ProcessId":  10832,
+        "ParentProcessId":  22228,
+        "Name":  "powershell.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\UltraServer\\mount-runion.ps1\""
+    },
+    {
+        "ProcessId":  14136,
+        "ParentProcessId":  10832,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  21308,
+        "ParentProcessId":  10832,
+        "Name":  "rclone.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Microsoft\\WinGet\\Links\\rclone.exe\" mount runion:/mnt/gdrive F: --vfs-cache-mode writes --dir-cache-time 30m --vfs-cache-max-age 1h --attr-timeout 1s --volname runion --links --log-file C:\\UltraServer\\runion-windows.log --log-level NOTICE "
+    },
+    {
+        "ProcessId":  23324,
+        "ParentProcessId":  10596,
+        "Name":  "syncthing.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Syncthing.Syncthing_Microsoft.Winget.Source_8wekyb3d8bbwe\\syncthing-windows-amd64-v2.1.3\\syncthing.exe\" serve --no-browser --no-restart"
+    },
+    {
+        "ProcessId":  22756,
+        "ParentProcessId":  23324,
+        "Name":  "syncthing.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Syncthing.Syncthing_Microsoft.Winget.Source_8wekyb3d8bbwe\\syncthing-windows-amd64-v2.1.3\\syncthing.exe serve --no-browser --no-restart"
+    },
+    {
+        "ProcessId":  24312,
+        "ParentProcessId":  23484,
+        "Name":  "pythonw.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\OpenWhisprDeepgram\\.venv\\Scripts\\pythonw.exe\" \"C:\\Users\\miche\\OpenWhisprDeepgram\\server.py\" "
+    },
+    {
+        "ProcessId":  23796,
+        "ParentProcessId":  24312,
+        "Name":  "pythonw.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\Python\\Python312\\pythonw.exe\" \"C:\\Users\\miche\\OpenWhisprDeepgram\\server.py\" "
+    },
+    {
+        "ProcessId":  22836,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  18688,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  11936,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  23896,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  14684,
+        "ParentProcessId":  14676,
+        "Name":  "conhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  18964,
+        "ParentProcessId":  22760,
+        "Name":  "esrv.exe",
+        "CommandLine":  "\"C:\\Program Files\\Intel\\SUR\\QUEENCREEK\\x64\\esrv.exe\" \"--start\" \"--start_options_handle\" \"1116\""
+    },
+    {
+        "ProcessId":  9588,
+        "ParentProcessId":  17888,
+        "Name":  "AMDChat.exe",
+        "CommandLine":  "\"C:\\Program Files\\AMD\\AMDChat\\\\amdchat.exe\" server"
+    },
+    {
+        "ProcessId":  13896,
+        "ParentProcessId":  9588,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  21420,
+        "ParentProcessId":  22480,
+        "Name":  "AMDInstallManager.exe",
+        "CommandLine":  " -ForShowProgress -StartMinimizedToTray"
+    },
+    {
+        "ProcessId":  21476,
+        "ParentProcessId":  2028,
+        "Name":  "ShellExperienceHost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe\" -ServerName:App.AppXtk181tbxbce2qsex02s8tw7hfxa9xb3t.mca"
+    },
+    {
+        "ProcessId":  22592,
+        "ParentProcessId":  2028,
+        "Name":  "RuntimeBroker.exe",
+        "CommandLine":  "C:\\Windows\\System32\\RuntimeBroker.exe -Embedding"
+    },
+    {
+        "ProcessId":  8856,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k LocalService -p"
+    },
+    {
+        "ProcessId":  29116,
+        "ParentProcessId":  29592,
+        "Name":  "herdr-core.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\herdr-core.exe serve"
+    },
+    {
+        "ProcessId":  4116,
+        "ParentProcessId":  29116,
+        "Name":  "herdr-core.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\herdr-core.exe hold --socket \\\\.\\pipe\\herdr-core-Michel-default.holder.8da37b69.sock"
+    },
+    {
+        "ProcessId":  8624,
+        "ParentProcessId":  29116,
+        "Name":  "ssh.exe",
+        "CommandLine":  "\"ssh\" -o BatchMode=yes agentruntime sudo -n -u laptop env PATH=/home/laptop/.local/bin:/usr/bin:/bin \"sh -c \u0027p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; [ -x \\\"$p\\\" ] || { echo \\\"herdr-core is not installed here\\\" \u003e\u00262; exit 127; }; exec \\\"$p\\\" connect\u0027\""
+    },
+    {
+        "ProcessId":  24932,
+        "ParentProcessId":  8624,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  27432,
+        "ParentProcessId":  4116,
+        "Name":  "OpenConsole.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\conpty\\x64\\OpenConsole.exe\" --headless --width 200 --height 120 --signal 0x220 --server 0x218"
+    },
+    {
+        "ProcessId":  27728,
+        "ParentProcessId":  4116,
+        "Name":  "pwsh.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -NoExit -Command \"$global:__hc_prompt = $function:prompt; function global:prompt { $p = \u0026 $global:__hc_prompt; $l = $ExecutionContext.SessionState.Path.CurrentLocation; if ($l.Provider.Name -eq \u0027FileSystem\u0027) { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }\""
+    },
+    {
+        "ProcessId":  10704,
+        "ParentProcessId":  4116,
+        "Name":  "OpenConsole.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\conpty\\x64\\OpenConsole.exe\" --headless --width 200 --height 120 --signal 0x384 --server 0x390"
+    },
+    {
+        "ProcessId":  28164,
+        "ParentProcessId":  4116,
+        "Name":  "pwsh.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -NoExit -Command \"$global:__hc_prompt = $function:prompt; function global:prompt { $p = \u0026 $global:__hc_prompt; $l = $ExecutionContext.SessionState.Path.CurrentLocation; if ($l.Provider.Name -eq \u0027FileSystem\u0027) { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }\""
+    },
+    {
+        "ProcessId":  6088,
+        "ParentProcessId":  4116,
+        "Name":  "OpenConsole.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\conpty\\x64\\OpenConsole.exe\" --headless --width 200 --height 120 --signal 0x3c4 --server 0x3bc"
+    },
+    {
+        "ProcessId":  28304,
+        "ParentProcessId":  4116,
+        "Name":  "pwsh.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -NoExit -Command \"$global:__hc_prompt = $function:prompt; function global:prompt { $p = \u0026 $global:__hc_prompt; $l = $ExecutionContext.SessionState.Path.CurrentLocation; if ($l.Provider.Name -eq \u0027FileSystem\u0027) { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }\""
+    },
+    {
+        "ProcessId":  30140,
+        "ParentProcessId":  28164,
+        "Name":  "omp.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe\""
+    },
+    {
+        "ProcessId":  28300,
+        "ParentProcessId":  30140,
+        "Name":  "omp.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe __omp_supervised C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe"
+    },
+    {
+        "ProcessId":  31304,
+        "ParentProcessId":  2028,
+        "Name":  "dllhost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\system32\\DllHost.exe\" /Processid:{CAE3F1D4-7765-4D98-A060-52CD14D56EAB}"
+    },
+    {
+        "ProcessId":  27652,
+        "ParentProcessId":  4116,
+        "Name":  "OpenConsole.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\conpty\\x64\\OpenConsole.exe\" --headless --width 115 --height 56 --signal 0x394 --server 0x25c"
+    },
+    {
+        "ProcessId":  25556,
+        "ParentProcessId":  4116,
+        "Name":  "pwsh.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -NoExit -Command \"$global:__hc_prompt = $function:prompt; function global:prompt { $p = \u0026 $global:__hc_prompt; $l = $ExecutionContext.SessionState.Path.CurrentLocation; if ($l.Provider.Name -eq \u0027FileSystem\u0027) { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }\""
+    },
+    {
+        "ProcessId":  19256,
+        "ParentProcessId":  25556,
+        "Name":  "omp.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe\""
+    },
+    {
+        "ProcessId":  22328,
+        "ParentProcessId":  19256,
+        "Name":  "omp.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe __omp_supervised C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe"
+    },
+    {
+        "ProcessId":  29016,
+        "ParentProcessId":  22328,
+        "Name":  "omp.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe\" __omp_worker_daemon"
+    },
+    {
+        "ProcessId":  28760,
+        "ParentProcessId":  4116,
+        "Name":  "OpenConsole.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\conpty\\x64\\OpenConsole.exe\" --headless --width 233 --height 56 --signal 0x3b0 --server 0x390"
+    },
+    {
+        "ProcessId":  25272,
+        "ParentProcessId":  4116,
+        "Name":  "pwsh.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -NoExit -Command \"$global:__hc_prompt = $function:prompt; function global:prompt { $p = \u0026 $global:__hc_prompt; $l = $ExecutionContext.SessionState.Path.CurrentLocation; if ($l.Provider.Name -eq \u0027FileSystem\u0027) { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }\""
+    },
+    {
+        "ProcessId":  32340,
+        "ParentProcessId":  25272,
+        "Name":  "omp.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe\""
+    },
+    {
+        "ProcessId":  30664,
+        "ParentProcessId":  32340,
+        "Name":  "omp.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe __omp_supervised C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe"
+    },
+    {
+        "ProcessId":  32400,
+        "ParentProcessId":  2028,
+        "Name":  "dllhost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\system32\\DllHost.exe\" /Processid:{CA6CC9F1-867A-481E-951E-A28C5E4F01EA}"
+    },
+    {
+        "ProcessId":  32040,
+        "ParentProcessId":  2028,
+        "Name":  "dllhost.exe",
+        "CommandLine":  "\"C:\\WINDOWS\\system32\\DllHost.exe\" /Processid:{6A1F6B13-3B82-48A1-9E06-7BB0A6D0BFFD}"
+    },
+    {
+        "ProcessId":  25316,
+        "ParentProcessId":  29016,
+        "Name":  "node.exe",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.EXE\" C:\\Users\\miche\\.omp\\plugins\\node_modules\\context-mode\\server.mjs"
+    },
+    {
+        "ProcessId":  30880,
+        "ParentProcessId":  25316,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  34992,
+        "ParentProcessId":  29016,
+        "Name":  "node.exe",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\miche\\AppData\\Roaming\\npm\\node_modules\\rea-agents\\scripts\\rea.mjs mcp"
+    },
+    {
+        "ProcessId":  34584,
+        "ParentProcessId":  34992,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  35132,
+        "ParentProcessId":  30664,
+        "Name":  "python.exe",
+        "CommandLine":  "C:\\Python314\\python.exe -u C:\\Users\\miche\\AppData\\Local\\Temp\\omp-python-runner\\runner-keau99s9ahd4.py"
+    },
+    {
+        "ProcessId":  22724,
+        "ParentProcessId":  2604,
+        "Name":  "taskhostw.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  19656,
+        "ParentProcessId":  1832,
+        "Name":  "tailscaled.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  11436,
+        "ParentProcessId":  19656,
+        "Name":  "tailscaled.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  34580,
+        "ParentProcessId":  8892,
+        "Name":  "ssh.exe",
+        "CommandLine":  "C:/Windows/System32/OpenSSH/ssh.exe -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:19120:127.0.0.1:9120 mediaserver"
+    },
+    {
+        "ProcessId":  33536,
+        "ParentProcessId":  34580,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  15648,
+        "ParentProcessId":  1996,
+        "Name":  "python.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe\" \"-c\" \"from multiprocessing.spawn import spawn_main; spawn_main(parent_pid=1996, pipe_handle=1564)\" \"--multiprocessing-fork\""
+    },
+    {
+        "ProcessId":  33460,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k BthAppGroup -p"
+    },
+    {
+        "ProcessId":  16516,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\svchost.exe -k DevicesFlow"
+    },
+    {
+        "ProcessId":  27452,
+        "ParentProcessId":  2028,
+        "Name":  "ApplicationFrameHost.exe",
+        "CommandLine":  "C:\\WINDOWS\\system32\\ApplicationFrameHost.exe -Embedding"
+    },
+    {
+        "ProcessId":  33348,
+        "ParentProcessId":  2028,
+        "Name":  "RuntimeBroker.exe",
+        "CommandLine":  "C:\\Windows\\System32\\RuntimeBroker.exe -Embedding"
+    },
+    {
+        "ProcessId":  15540,
+        "ParentProcessId":  10596,
+        "Name":  "kleopatra.exe",
+        "CommandLine":  "\"C:\\Program Files\\Gpg4win\\bin\\kleopatra.exe\" "
+    },
+    {
+        "ProcessId":  21804,
+        "ParentProcessId":  18504,
+        "Name":  "gpg-agent.exe",
+        "CommandLine":  "\"C:\\Program Files\\GnuPG\\bin\\gpg-agent.exe\" --homedir C:\\Users\\miche\\AppData\\Roaming\\gnupg --daemon"
+    },
+    {
+        "ProcessId":  29132,
+        "ParentProcessId":  5140,
+        "Name":  "keyboxd.exe",
+        "CommandLine":  "\"C:\\Program Files\\GnuPG\\bin\\keyboxd.exe\" --homedir C:\\Users\\miche\\AppData\\Roaming\\gnupg --daemon"
+    },
+    {
+        "ProcessId":  15296,
+        "ParentProcessId":  21804,
+        "Name":  "scdaemon.exe",
+        "CommandLine":  "\"C:\\Program Files\\GnuPG\\bin\\scdaemon.exe\" --multi-server"
+    },
+    {
+        "ProcessId":  1292,
+        "ParentProcessId":  25048,
+        "Name":  "dirmngr.exe",
+        "CommandLine":  "\"C:\\Program Files\\GnuPG\\bin\\dirmngr.exe\" --homedir C:\\Users\\miche\\AppData\\Roaming\\gnupg --daemon"
+    },
+    {
+        "ProcessId":  6880,
+        "ParentProcessId":  10596,
+        "Name":  "tailscale-ipn.exe",
+        "CommandLine":  "\"C:\\Program Files\\Tailscale\\tailscale-ipn.exe\" "
+    },
+    {
+        "ProcessId":  16116,
+        "ParentProcessId":  1832,
+        "Name":  "RustDesk.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  20724,
+        "ParentProcessId":  16116,
+        "Name":  "RustDesk.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  32616,
+        "ParentProcessId":  34532,
+        "Name":  "RustDesk.exe",
+        "CommandLine":  "\"C:\\Program Files\\RustDesk\\RustDesk.exe\" --tray"
+    },
+    {
+        "ProcessId":  2504,
+        "ParentProcessId":  6192,
+        "Name":  "herdr-app.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-app\\herdr-app.exe\" "
+    },
+    {
+        "ProcessId":  27020,
+        "ParentProcessId":  2504,
+        "Name":  "herdr-core.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Programs\\herdr-core\\herdr-core.exe\" connect"
+    },
+    {
+        "ProcessId":  4352,
+        "ParentProcessId":  27020,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  12760,
+        "ParentProcessId":  5288,
+        "Name":  "sshd.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  3376,
+        "ParentProcessId":  12760,
+        "Name":  "sshd.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  15384,
+        "ParentProcessId":  3376,
+        "Name":  "powershell.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10756,
+        "ParentProcessId":  15384,
+        "Name":  "conhost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  30608,
+        "ParentProcessId":  15384,
+        "Name":  "cmd.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10304,
+        "ParentProcessId":  30608,
+        "Name":  "herdr-core.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  32664,
+        "ParentProcessId":  29116,
+        "Name":  "ssh.exe",
+        "CommandLine":  "\"ssh\" -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -T laptop-hp \"sh -c \u0027p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; [ -x \\\"$p\\\" ] || { echo \\\"herdr-core is not installed here\\\" \u003e\u00262; exit 127; }; exec \\\"$p\\\" connect\u0027\""
+    },
+    {
+        "ProcessId":  18716,
+        "ParentProcessId":  32664,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  26820,
+        "ParentProcessId":  3612,
+        "Name":  "audiodg.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  5644,
+        "ParentProcessId":  10596,
+        "Name":  "RiotClientServices.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientServices.exe\" --launch-product=league_of_legends --launch-patchline=live"
+    },
+    {
+        "ProcessId":  6192,
+        "ParentProcessId":  5644,
+        "Name":  "RiotClientCrashHandler.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientCrashHandler.exe\" --no-rate-limit \"--database=C:\\Users\\miche\\AppData\\Local\\Riot Games\\Riot Client\\Crashes\\Riot Client\" \"--metrics-dir=C:\\Users\\miche\\AppData\\Local\\Riot Games\\Riot Client\\Crashes\\Riot Client\" --url=https://sentry.io:443/api/1339107/minidump/?sentry_client=sentry.native/0.7.5\u0026sentry_key=dc54709324504ab18ddf517a83f99e1a \"--attachment=C:/Users/miche/AppData/Local/Riot Games/Riot Client/Logs/Riot Client Logs/2026-12-08T20-30-17_5644_Riot Client.0.log\" \"--attachment=C:/Users/miche/AppData/Local/Riot Games/Riot Client/Logs/Riot Client Logs/2026-12-08T20-30-17_5644_Riot Client.log\" \"--attachment=C:\\Users\\miche\\AppData\\Local\\Riot Games\\Riot Client\\Crashes\\Riot Client\\d5084939-190e-458e-a767-3c35c6f8afb3.run\\__sentry-event\" \"--attachment=C:\\Users\\miche\\AppData\\Local\\Riot Games\\Riot Client\\Crashes\\Riot Client\\d5084939-190e-458e-a767-3c35c6f8afb3.run\\__sentry-breadcrumb1\" \"--attachment=C:\\Users\\miche\\AppData\\Local\\Riot Games\\Riot Client\\Crashes\\Riot Client\\d5084939-190e-458e-a767-3c35c6f8afb3.run\\__sentry-breadcrumb2\" --initial-client-data=0x40c,0x410,0x414,0x3d8,0x418,0x7ffa001b98a0,0x7ffa001b98b0,0x7ffa001b98c8"
+    },
+    {
+        "ProcessId":  35384,
+        "ParentProcessId":  5644,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:/Riot Games/Riot Client/RiotClientElectron/Riot Client.exe\" --app-port=56978 --remoting-auth-token=QZYHDBWWc9ARnpwgxxaNSA --app-pid=5644 \"--log-dir=C:/Users/miche/AppData/Local/Riot Games/Riot Client/Logs\" \"--user-data-root=C:/Users/miche/AppData/Local/Riot Games/Riot Client\" \"--app-root=C:/Riot Games/Riot Client\" --crashpad-environment=KeystoneFoundationLiveWin --session-id=b6a31d8b-2663-0b49-b4f4-0789df6b35df --machine-id=TVezfCn0xECMd7109If05Q== --enable-hardware-acceleration --launch-product=league_of_legends"
+    },
+    {
+        "ProcessId":  31588,
+        "ParentProcessId":  35384,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\Riot Client.exe\" --type=crashpad-handler --user-data-dir=C:\\Users\\miche\\AppData\\Roaming\\riot-client-ux /prefetch:4 --no-rate-limit --monitor-self-annotation=ptype=crashpad-handler --database=C:\\Users\\miche\\AppData\\Roaming\\riot-client-ux\\Crashpad --url=https://f.a.k/e \"--annotation=_productName=Riot Client\" --annotation=_version=144.0.0 --annotation=plat=Win64 --annotation=prod=Electron --annotation=ver=43.8.13 --initial-client-data=0x474,0x478,0x47c,0x470,0x480,0x7ff6469cee38,0x7ff6469cee48,0x7ff6469cee58"
+    },
+    {
+        "ProcessId":  33268,
+        "ParentProcessId":  35384,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\Riot Client.exe\" --type=gpu-process --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\Riot Client\" --gpu-preferences=UAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAOAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAABgAAAAAAAAAGAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=1720,i,15530202802856505333,13447250066236223597,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1724,i,1643830787422276842,7005830160557393752,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=1712 /prefetch:2"
+    },
+    {
+        "ProcessId":  7816,
+        "ParentProcessId":  35384,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\Riot Client.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=de --service-sandbox-type=none --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\Riot Client\" --secure-schemes=sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=sentry-ipc --fetch-schemes=sentry-ipc --field-trial-handle=1720,i,15530202802856505333,13447250066236223597,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1724,i,1643830787422276842,7005830160557393752,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2040 /prefetch:11"
+    },
+    {
+        "ProcessId":  27736,
+        "ParentProcessId":  35384,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\Riot Client.exe\" --type=renderer --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\Riot Client\" --secure-schemes=sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=sentry-ipc --fetch-schemes=sentry-ipc --app-user-model-id=com.riotgames.RiotGames.RiotClient --app-path=\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\resources\\app.asar\" --enable-sandbox --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --time-ticks-at-unix-epoch=-1796721392004551 --launch-time-ticks=36829344744 --field-trial-handle=1720,i,15530202802856505333,13447250066236223597,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1724,i,1643830787422276842,7005830160557393752,4 --trace-process-track-uuid=3190708990997080739 --mojo-platform-channel-handle=2984 /prefetch:1"
+    },
+    {
+        "ProcessId":  34592,
+        "ParentProcessId":  35384,
+        "Name":  "Riot Client.exe",
+        "CommandLine":  "\"C:\\Riot Games\\Riot Client\\RiotClientElectron\\Riot Client.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=de --service-sandbox-type=audio --video-capture-use-gpu-memory-buffer --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\Riot Client\" --secure-schemes=sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=sentry-ipc --fetch-schemes=sentry-ipc --field-trial-handle=1720,i,15530202802856505333,13447250066236223597,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1724,i,1643830787422276842,7005830160557393752,4 --trace-process-track-uuid=3190708991934122588 --mojo-platform-channel-handle=3696 /prefetch:12"
+    },
+    {
+        "ProcessId":  20624,
+        "ParentProcessId":  1832,
+        "Name":  "vgc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  29176,
+        "ParentProcessId":  20624,
+        "Name":  "vgtray.exe",
+        "CommandLine":  "\"C:\\Program Files\\Riot Vanguard\\vgtray.exe\""
+    },
+    {
+        "ProcessId":  5408,
+        "ParentProcessId":  5644,
+        "Name":  "LeagueClient.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  25208,
+        "ParentProcessId":  5408,
+        "Name":  "LeagueClientUx.exe",
+        "CommandLine":  "\"C:/Riot Games/League of Legends/LeagueClientUx.exe\" \"--riotclient-auth-token=Bacq09BzX-svxA6iUH3Gdw\" \"--riotclient-app-port=56978\" \"--no-rads\" \"--disable-self-update\" \"--region=EUW\" \"--locale=en_GB\" \"--riotgamesapi-standalone\" \"--riotgamesapi-settings=eyJjbGllbnQtY29uZmlnIjp7InVybCI6Imh0dHBzOi8vY2xpZW50Y29uZmlnLnJwZy5yaW90Z2FtZXMuY29tIn0sImRlZmF1bHRfcmVnaW9uIjoiRVVXIiwiZ2xvYmFscyI6eyJwYXJlbnQtc2Vzc2lvbi1pZCI6IjNjYjc0MjQzLWFiODYtYjA0NS04MjAyLWE4ZjQ1ZDcwY2RlZCJ9LCJsb2NhbGl6YXRpb24iOnsibG9jYWxlIjoiZW5fR0IiLCJyZWdpb24iOiJFVVcifSwicGF0Y2hsaW5lX2lkIjoibGl2ZSIsInByb2R1Y3QtaW50ZWdyYXRpb24iOnsiYXBwLXVwZGF0ZS1zdGF0dXMiOiJDOi9Qcm9ncmFtRGF0YS9SaW90IEdhbWVzL01ldGFkYXRhL2xlYWd1ZV9vZl9sZWdlbmRzLmxpdmUvbGVhZ3VlX29mX2xlZ2VuZHMubGl2ZS51cGRhdGUtc3RhdHVzLmpzb24iLCJoZWFydGJlYXQiOiJDOi9Vc2Vycy9taWNoZS9BcHBEYXRhL0xvY2FsL1Jpb3QgR2FtZXMvUmlvdCBDbGllbnQvRGF0YS9TZXNzaW9ucy9iNmEzMWQ4Yi0yNjYzLTBiNDktYjRmNC0wNzg5ZGY2YjM1ZGYvQmFjcTA5QnpYLXN2eEE2aVVIM0dkdy5oZWFydGJlYXQuanNvbiIsImxvY2tmaWxlIjoiQzovUHJvZ3JhbURhdGEvUmlvdCBHYW1lcy9NZXRhZGF0YS9sZWFndWVfb2ZfbGVnZW5kcy5saXZlL2xlYWd1ZV9vZl9sZWdlbmRzLmxpdmUubG9ja2ZpbGUiLCJzZXR0aW5ncyI6IkM6L1Byb2dyYW1EYXRhL1Jpb3QgR2FtZXMvTWV0YWRhdGEvbGVhZ3VlX29mX2xlZ2VuZHMubGl2ZS9sZWFndWVfb2ZfbGVnZW5kcy5saXZlLnByb2R1Y3Rfc2V0dGluZ3MueWFtbCJ9LCJwcm9kdWN0X2lkIjoibGVhZ3VlX29mX2xlZ2VuZHMiLCJwdWJsaXNoZXIiOiJyaW90IiwicmVnaW9uX2RhdGEiOnsiRVVXIjp7ImF2YWlsYWJsZV9sb2NhbGVzIjpbImFyX0FFIiwiaWRfSUQiLCJjc19DWiIsImRlX0RFIiwiZWxfR1IiLCJlbl9BVSIsImVuX0dCIiwiZW5fUEgiLCJlbl9TRyIsImVuX1VTIiwiZXNfQVIiLCJlc19FUyIsImVzX01YIiwiZnJfRlIiLCJodV9IVSIsIml0X0lUIiwiamFfSlAiLCJrb19LUiIsInBsX1BMIiwicHRfQlIiLCJyb19STyIsInJ1X1JVIiwidGhfVEgiLCJ0cl9UUiIsInZpX1ZOIiwiemhfTVkiLCJ6aF9UVyJdLCJkZWZhdWx0X2xvY2FsZSI6ImVuX0dCIiwicnNvIjp7ImNsaWVudCI6ImxvbCJ9fX0sInJpb3RjbGllbnQiOnsiYXBwLXBvcnQiOiI1Njk3OCIsImF1dGgtdG9rZW4iOiJCYWNxMDlCelgtc3Z4QTZpVUgzR2R3In0sInJpb3RnYW1lc2FwaSI6eyJwZXJzaXN0ZW5jZS1wYXRoIjoiQzovVXNlcnMvbWljaGUvQXBwRGF0YS9Mb2NhbC9SaW90IEdhbWVzL0xlYWd1ZSBvZiBMZWdlbmRzIn0sInJzb19hdXRoIjp7ImF1dGhvcml6YXRpb24ta2V5IjoiZXlKamIyUmxJam9pV2xkTmVFOXRXbFJqUlVWNVUyMWtWVmRIUm5wV1Z6bEdXbFZrYkdKRVNteFVXR04xVDFjeFNsSnROVVZoTUhSd1UyMUtNRTB5Um5oa1ZGWlpZa2hTVmxWUlBUMGlMQ0pqYjJSbFgzWmxjbWxtYVdWeUlqb2lRalowVW5SRWF6Tk1NREZrUm14blVUQmphRFp1YlRaaWRFdENWRWRTUmxoT1pYUTFlbkZ6UTBZd01IcFZNVTVVVmxkdGIyVlZUSFV6ZHpnMWFtdzNYMEZMWldSc1FUbGpWbTVTZERRMGNGRlJSVFpoUzFFaWZRPT0ifX0=\" \"--rga-lite\" \"--subject=e95c80f3-f153-513c-8b30-74891de23d8a\" \"--remoting-auth-token=_yseYNfEMMQx1donsLY-dA\" \"--respawn-command=LeagueClient.exe\" \"--respawn-display-name=League of Legends\" \"--app-port=57081\" \"--install-directory=C:\\Riot Games\\League of Legends\" \"--app-name=LeagueClient\" \"--ux-name=LeagueClientUx\" \"--ux-helper-name=LeagueClientUxHelper\" \"--log-dir=LeagueClient Logs\" \"--crash-reporting=\" \"--crash-environment=EUW1\" \"--app-log-file-path=C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" \"--session-log-prefix=2026-12-08T20-30-42_5408_\" \"--app-pid=5408\" \"--output-base-dir=C:\\Riot Games\\League of Legends\" \"--no-proxy-server\" \"--ignore-certificate-errors\""
+    },
+    {
+        "ProcessId":  29228,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=gpu-process --no-sandbox --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --lang=en-US --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --gpu-preferences=UAAAAAAAAADgACgYAAAAAAAAAAAAAAAAAABgAAAAAAAwAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAEgAAAAAAAAASAAAAAAAAAAYAAAAAgAAABAAAAAAAAAAGAAAAAAAAAAQAAAAAAAAAAAAAAAOAAAAEAAAAAAAAAABAAAADgAAAAgAAAAAAAAACAAAAAAAAAA= --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --mojo-platform-channel-handle=1628 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling /prefetch:2 --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_"
+    },
+    {
+        "ProcessId":  33788,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=en-US --service-sandbox-type=service --no-sandbox --ignore-certificate-errors --ignore-certificate-errors --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --lang=en-US --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --mojo-platform-channel-handle=1596 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling /prefetch:8 --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_"
+    },
+    {
+        "ProcessId":  25768,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --ignore-certificate-errors --ignore-certificate-errors --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --lang=en-US --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --mojo-platform-channel-handle=2316 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling /prefetch:8 --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_"
+    },
+    {
+        "ProcessId":  30016,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=renderer --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --disable-spell-checking --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --first-renderer-process --no-sandbox --autoplay-policy=no-user-gesture-required --force-device-scale-factor=1 --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --max-active-webgl-contexts=20 --lang=en-US --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=6 --time-ticks-at-unix-epoch=-1796721392003335 --launch-time-ticks=36858483971 --mojo-platform-channel-handle=2564 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_ /prefetch:1"
+    },
+    {
+        "ProcessId":  16452,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=renderer --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --disable-spell-checking --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --no-sandbox --autoplay-policy=no-user-gesture-required --force-device-scale-factor=1 --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --max-active-webgl-contexts=20 --lang=en-US --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --time-ticks-at-unix-epoch=-1796721392003335 --launch-time-ticks=36858490678 --mojo-platform-channel-handle=2572 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_ /prefetch:1"
+    },
+    {
+        "ProcessId":  7912,
+        "ParentProcessId":  25208,
+        "Name":  "LeagueClientUxRender.exe",
+        "CommandLine":  "\"C:\\Riot Games\\League of Legends\\LeagueClientUxRender.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US --service-sandbox-type=audio --no-sandbox --ignore-certificate-errors --ignore-certificate-errors --log-severity=warning --user-agent-product=\"LeagueOfLegendsClient/16.23.843.1362 (CEF 108)\" --lang=en-US --user-data-dir=\"C:\\Users\\miche\\AppData\\Local\\CEF\\User Data\" --log-file=\"C:\\Riot Games\\League of Legends\\debug.log\" --mojo-platform-channel-handle=3652 --field-trial-handle=1668,i,3070095361346473874,11538403870427677765,131072 --disable-features=HardwareMediaKeyHandling /prefetch:8 --app-name=LeagueClient --ux-name=LeagueClientUx --ux-helper-name=LeagueClientUxHelper --log-dir=\"LeagueClient Logs\" --app-port=57081 --output-base-dir=\"C:\\Riot Games\\League of Legends\" --crash-reporting --crash-environment=EUW1 --app-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_LeagueClient.log\" --primary-ux-log-file-path=\"C:/Riot Games/League of Legends/Logs/LeagueClient Logs/2026-12-08T20-30-42_5408_25208_LeagueClientUx.log\" --session-log-prefix=2026-12-08T20-30-42_5408_"
+    },
+    {
+        "ProcessId":  5660,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  4132,
+        "ParentProcessId":  34484,
+        "Name":  "Discord.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe\" "
+    },
+    {
+        "ProcessId":  22056,
+        "ParentProcessId":  4132,
+        "Name":  "Discord.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe --type=crashpad-handler --user-data-dir=C:\\Users\\miche\\AppData\\Roaming\\discord /prefetch:4 --no-rate-limit --monitor-self-annotation=ptype=crashpad-handler --database=C:\\Users\\miche\\AppData\\Roaming\\discord\\Crashpad --url=https://f.a.k/e --annotation=_productName=discord --annotation=_version=1.0.9271 --annotation=plat=Win64 --annotation=prod=Electron --annotation=ver=44.11.5 --initial-client-data=0x54c,0x570,0x574,0x548,0x588,0x7ff7e1899dd8,0x7ff7e1899de8,0x7ff7e1899df8"
+    },
+    {
+        "ProcessId":  33824,
+        "ParentProcessId":  4132,
+        "Name":  "Discord.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe\" --type=gpu-process --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\discord\" --gpu-preferences=WAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=1980,i,2397848565430067536,15063469892155101262,262144 --enable-features=AllowWindowCaptureExclusionInRemoteSessions,DiscordFullscreenPopupOcclusion,DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=AllowAggressiveThrottlingWithWebSocket,DropInputEventsWhilePaintHolding,HardwareMediaKeyHandling,IntensiveWakeUpThrottling,LocalNetworkAccessChecks,MediaSessionService,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation,UseEcoQoSForBackgroundProcess,WinRetrieveSuggestionsOnlyOnDemand --variations-seed-version --pseudonymization-salt-handle=2000,i,12579133983465508929,1928866144925875422,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=1976 /prefetch:2"
+    },
+    {
+        "ProcessId":  15860,
+        "ParentProcessId":  4132,
+        "Name":  "Discord.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=de --service-sandbox-type=none --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\discord\" --standard-schemes=disclip --secure-schemes=disclip,sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=disclip,sentry-ipc --fetch-schemes=disclip,sentry-ipc --streaming-schemes=disclip --field-trial-handle=1980,i,2397848565430067536,15063469892155101262,262144 --enable-features=AllowWindowCaptureExclusionInRemoteSessions,DiscordFullscreenPopupOcclusion,DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=AllowAggressiveThrottlingWithWebSocket,DropInputEventsWhilePaintHolding,HardwareMediaKeyHandling,IntensiveWakeUpThrottling,LocalNetworkAccessChecks,MediaSessionService,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation,UseEcoQoSForBackgroundProcess,WinRetrieveSuggestionsOnlyOnDemand --variations-seed-version --pseudonymization-salt-handle=2000,i,12579133983465508929,1928866144925875422,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2228 /prefetch:11"
+    },
+    {
+        "ProcessId":  29428,
+        "ParentProcessId":  4132,
+        "Name":  "Discord.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe\" --type=renderer --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\discord\" --standard-schemes=disclip --secure-schemes=disclip,sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=disclip,sentry-ipc --fetch-schemes=disclip,sentry-ipc --streaming-schemes=disclip --app-user-model-id=com.squirrel.Discord.Discord --app-path=\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\resources\\app.asar\" --no-sandbox --no-zygote --enable-blink-features=EnumerateDevices,AudioOutputDevices --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --enable-h264-mf --enable-h264-mf-zero-copy --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=8 --launch-time-ticks=37236395022 --field-trial-handle=1980,i,2397848565430067536,15063469892155101262,262144 --enable-features=AllowWindowCaptureExclusionInRemoteSessions,DiscordFullscreenPopupOcclusion,DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=AllowAggressiveThrottlingWithWebSocket,DropInputEventsWhilePaintHolding,HardwareMediaKeyHandling,IntensiveWakeUpThrottling,LocalNetworkAccessChecks,MediaSessionService,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation,UseEcoQoSForBackgroundProcess,WinRetrieveSuggestionsOnlyOnDemand --variations-seed-version --pseudonymization-salt-handle=2000,i,12579133983465508929,1928866144925875422,4 --trace-process-track-uuid=3190708993808206286 --mojo-platform-channel-handle=4716 --enable-node-leakage-in-renderers /prefetch:1"
+    },
+    {
+        "ProcessId":  11632,
+        "ParentProcessId":  4132,
+        "Name":  "Discord.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local\\Discord\\app-1.0.9271\\Discord.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=de --service-sandbox-type=audio --video-capture-use-gpu-memory-buffer --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\discord\" --standard-schemes=disclip --secure-schemes=disclip,sentry-ipc --bypasscsp-schemes=sentry-ipc --cors-schemes=disclip,sentry-ipc --fetch-schemes=disclip,sentry-ipc --streaming-schemes=disclip --field-trial-handle=1980,i,2397848565430067536,15063469892155101262,262144 --enable-features=AllowWindowCaptureExclusionInRemoteSessions,DiscordFullscreenPopupOcclusion,DocumentPolicyIncludeJSCallStacksInCrashReports,PdfUseShowSaveFilePicker --disable-features=AllowAggressiveThrottlingWithWebSocket,DropInputEventsWhilePaintHolding,HardwareMediaKeyHandling,IntensiveWakeUpThrottling,LocalNetworkAccessChecks,MediaSessionService,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation,UseEcoQoSForBackgroundProcess,WinRetrieveSuggestionsOnlyOnDemand --variations-seed-version --pseudonymization-salt-handle=2000,i,12579133983465508929,1928866144925875422,4 --trace-process-track-uuid=3190708994745248135 --mojo-platform-channel-handle=5392 /prefetch:12"
+    },
+    {
+        "ProcessId":  4280,
+        "ParentProcessId":  35780,
+        "Name":  "DiscordSystemHelper.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  25068,
+        "ParentProcessId":  27484,
+        "Name":  "DiscordSystemHelper.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  28732,
+        "ParentProcessId":  9224,
+        "Name":  "ShellHost.exe",
+        "CommandLine":  "\"C:\\Windows\\System32\\ShellHost.exe\""
+    },
+    {
+        "ProcessId":  13176,
+        "ParentProcessId":  10596,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" "
+    },
+    {
+        "ProcessId":  27028,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=crashpad-handler \"--user-data-dir=C:\\Users\\miche\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\" /prefetch:4 --monitor-self-annotation=ptype=crashpad-handler --user-stream-region=224,65568 \"--database=C:\\Users\\miche\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\Crashpad\" \"--metrics-dir=C:\\Users\\miche\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\" --url=https://cr.brave.com --annotation=plat=Win64 --annotation=prod=Brave --annotation=ver=158.1.100.62 --initial-client-data=0x12c,0x130,0x134,0x128,0x138,0x7ff9dd73e540,0x7ff9dd73e550,0x7ff9dd73e560"
+    },
+    {
+        "ProcessId":  25564,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=gpu-process --gpu-recent-crash-count=0 --no-pre-read-main-dll --start-stack-profiler --gpu-preferences=WAAAAAAAAABgAACBAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --metrics-shmem-handle=1944,i,14904817657151484900,16726575660845635621,262144 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=2040 /prefetch:2"
+    },
+    {
+        "ProcessId":  12184,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=de --service-sandbox-type=none --no-pre-read-main-dll --start-stack-profiler --metrics-shmem-handle=2392,i,14812672889122945666,14647298684077650633,524288 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2312 /prefetch:11"
+    },
+    {
+        "ProcessId":  25616,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=de --service-sandbox-type=service --no-pre-read-main-dll --metrics-shmem-handle=2716,i,13411611079502915888,9038202593525108483,524288 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708990060038890 --mojo-platform-channel-handle=2740 /prefetch:13"
+    },
+    {
+        "ProcessId":  18796,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=6 --launch-time-ticks=38025011547 --metrics-shmem-handle=4168,i,5918288705104213535,11397634089283236064,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708991934122588 --mojo-platform-channel-handle=4184 /prefetch:1"
+    },
+    {
+        "ProcessId":  2344,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --extension-process --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=11 --launch-time-ticks=38025064380 --metrics-shmem-handle=4788,i,13841956320342090325,8018479410880879249,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708996619331833 --mojo-platform-channel-handle=4792 /prefetch:9"
+    },
+    {
+        "ProcessId":  23780,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --extension-process --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=14 --launch-time-ticks=38025069894 --metrics-shmem-handle=5116,i,5169884516481514474,17694566886659972176,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190708999430457380 --mojo-platform-channel-handle=5232 /prefetch:9"
+    },
+    {
+        "ProcessId":  26508,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --extension-process --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=15 --launch-time-ticks=38025085910 --metrics-shmem-handle=5784,i,5980872191041198166,69069302199315445,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190709000367499229 --mojo-platform-channel-handle=5736 /prefetch:9"
+    },
+    {
+        "ProcessId":  33152,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --start-stack-profiler --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=17 --launch-time-ticks=38027397209 --metrics-shmem-handle=4104,i,18020615056491635641,14584865436400547941,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190709002241582927 --mojo-platform-channel-handle=7464 /prefetch:1"
+    },
+    {
+        "ProcessId":  21040,
+        "ParentProcessId":  13176,
+        "Name":  "brave.exe",
+        "CommandLine":  "\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe\" --type=renderer --enable-distillability-service --origin-trial-public-key=bYUKPJoPnCxeNvu72j4EmPuK7tr1PAC7SHh8ld9Mw3E=,fMS4mpO6buLQ/QMd+zJmxzty/VQ6B1EUZqoCU04zoRU= --no-pre-read-main-dll --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=31 --launch-time-ticks=38054937705 --metrics-shmem-handle=8032,i,6505778215414242321,17385347198088598168,1572864 --field-trial-handle=2024,i,308928395098869783,4282793986855488493,262144 --enable-features=DevToolsProtocolMonitor,FileSystemAccessAPI,WebContentsForceDark --variations-seed-version=main@dcadd32f8f66e045a8e5f7a655bc3b4510ce6707 --pseudonymization-salt-handle=1864,i,2317439681120206613,13317247520262591514,4 --trace-process-track-uuid=3190709015360168813 --mojo-platform-channel-handle=7836 /prefetch:1"
+    },
+    {
+        "ProcessId":  18288,
+        "ParentProcessId":  17120,
+        "Name":  "lol-companion.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe\" --remote-debugging-port=9333"
+    },
+    {
+        "ProcessId":  15276,
+        "ParentProcessId":  18288,
+        "Name":  "lol-companion.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe\" overlay --pipe --host-pid 18288"
+    },
+    {
+        "ProcessId":  34460,
+        "ParentProcessId":  18288,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --embedded-browser-webview=1 --webview-exe-name=lol-companion.exe --webview-exe-version=0.2.0 --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --remote-debugging-port=9333 --lang=de-DE --mojo-named-platform-channel-pipe=18288.23280.5660338980541478943 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3"
+    },
+    {
+        "ProcessId":  29020,
+        "ParentProcessId":  34460,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --type=crashpad-handler --user-data-dir=C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView /prefetch:4 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3 --monitor-self-annotation=ptype=crashpad-handler --database=C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\\Crashpad --annotation=IsOfficialBuild=1 --annotation=channel= --annotation=chromium-version=149.0.7827.115 \"--annotation=exe=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --annotation=plat=Win64 \"--annotation=prod=Edge WebView2\" --annotation=ver=149.0.4022.69 --initial-client-data=0x184,0x188,0x18c,0x160,0xb0,0x7ff9d3409c38,0x7ff9d3409c44,0x7ff9d3409c50"
+    },
+    {
+        "ProcessId":  16612,
+        "ParentProcessId":  34460,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --type=gpu-process --noerrdialogs --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\" --webview-exe-name=lol-companion.exe --webview-exe-version=0.2.0 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --gpu-preferences=SAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --startup-read-main-dll --metrics-shmem-handle=1920,i,2207652297489438641,9327767731443037661,262144 --field-trial-handle=1948,i,4508609226082633943,541945569513539961,262144 --variations-seed-version --pseudonymization-salt-handle=1984,i,1928800852044084627,5443386207199136311,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=1968 /prefetch:2 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3"
+    },
+    {
+        "ProcessId":  1844,
+        "ParentProcessId":  34460,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=de --service-sandbox-type=none --noerrdialogs --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\" --webview-exe-name=lol-companion.exe --webview-exe-version=0.2.0 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --startup-read-main-dll --metrics-shmem-handle=2140,i,15926926007097037891,15435407408074756545,524288 --field-trial-handle=1948,i,4508609226082633943,541945569513539961,262144 --variations-seed-version --pseudonymization-salt-handle=1984,i,1928800852044084627,5443386207199136311,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2244 /prefetch:11 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3"
+    },
+    {
+        "ProcessId":  21540,
+        "ParentProcessId":  34460,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=de --service-sandbox-type=service --noerrdialogs --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\" --webview-exe-name=lol-companion.exe --webview-exe-version=0.2.0 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --startup-read-main-dll --metrics-shmem-handle=2548,i,2843409842464276965,7741509884725985928,524288 --field-trial-handle=1948,i,4508609226082633943,541945569513539961,262144 --variations-seed-version --pseudonymization-salt-handle=1984,i,1928800852044084627,5443386207199136311,4 --trace-process-track-uuid=3190708990060038890 --mojo-platform-channel-handle=2260 /prefetch:13 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3"
+    },
+    {
+        "ProcessId":  21628,
+        "ParentProcessId":  34460,
+        "Name":  "msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\149.0.4022.69\\msedgewebview2.exe\" --type=renderer --noerrdialogs --user-data-dir=\"C:\\Users\\miche\\AppData\\Roaming\\dev.miche.lolcompanion\\webview2\\EBWebView\" --webview-exe-name=lol-companion.exe --webview-exe-version=0.2.0 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --remote-debugging-port=9333 --video-capture-use-gpu-memory-buffer --lang=de --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --js-flags=\"--expose-gc --ms-user-locale=de_DE\" --time-ticks-at-unix-epoch=-1796721391973502 --launch-time-ticks=38833457316 --ssd-no-pressure-read-main-dll --metrics-shmem-handle=4080,i,13732359142057295811,6078887636689441305,2097152 --field-trial-handle=1948,i,4508609226082633943,541945569513539961,262144 --variations-seed-version --pseudonymization-salt-handle=1984,i,1928800852044084627,5443386207199136311,4 --trace-process-track-uuid=3190708990997080739 --mojo-platform-channel-handle=3284 /pfhostedapp:5c74e956536f32467145521360f0c3a1012d90b3 /prefetch:1"
+    },
+    {
+        "ProcessId":  5372,
+        "ParentProcessId":  30664,
+        "Name":  "omp.exe",
+        "CommandLine":  "C:\\Users\\miche\\AppData\\Local\\omp\\omp.exe __omp_worker_js_eval_process"
+    },
+    {
+        "ProcessId":  18640,
+        "ParentProcessId":  1832,
+        "Name":  "esrv_svc.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  32160,
+        "ParentProcessId":  2028,
+        "Name":  "WmiPrvSE.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  19012,
+        "ParentProcessId":  2028,
+        "Name":  "WmiPrvSE.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  9460,
+        "ParentProcessId":  5408,
+        "Name":  "League of Legends.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  25164,
+        "ParentProcessId":  9460,
+        "Name":  "LeagueCrashHandler64.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  1300,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  27400,
+        "ParentProcessId":  1832,
+        "Name":  "WmiApSrv.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  10380,
+        "ParentProcessId":  30664,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\\\?\\C:\\WINDOWS\\system32\\conhost.exe --headless --width 120 --height 30 --signal 0x9d4 --server 0xee8"
+    },
+    {
+        "ProcessId":  28632,
+        "ParentProcessId":  30664,
+        "Name":  "presentmon.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local/Microsoft/WinGet/Packages/Intel.PresentMon.Console_Microsoft.Winget.Source_8wekyb3d8bbwe/presentmon.exe\" --process_name \"League of Legends.exe\" --output_file .scratch\\perf-swarm\\pm\\frames_11.csv --timed 120 --terminate_after_timed --no_console_stats --stop_existing_session --session_name PerfFrames"
+    },
+    {
+        "ProcessId":  35500,
+        "ParentProcessId":  30664,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\\\?\\C:\\WINDOWS\\system32\\conhost.exe --headless --width 120 --height 30 --signal 0x900 --server 0x1258"
+    },
+    {
+        "ProcessId":  27232,
+        "ParentProcessId":  30664,
+        "Name":  "presentmon.exe",
+        "CommandLine":  "\"C:\\Users\\miche\\AppData\\Local/Microsoft/WinGet/Packages/Intel.PresentMon.Console_Microsoft.Winget.Source_8wekyb3d8bbwe/presentmon.exe\" --process_name \"League of Legends.exe\" --output_file .scratch\\perf-swarm\\pm\\ab_baseline_newgame.csv --timed 45 --terminate_after_timed --no_console_stats --stop_existing_session --session_name PerfAB"
+    },
+    {
+        "ProcessId":  16984,
+        "ParentProcessId":  1832,
+        "Name":  "svchost.exe",
+        "CommandLine":  null
+    },
+    {
+        "ProcessId":  20660,
+        "ParentProcessId":  30664,
+        "Name":  "conhost.exe",
+        "CommandLine":  "\\\\?\\C:\\WINDOWS\\system32\\conhost.exe --headless --width 120 --height 30 --signal 0x16d0 --server 0x11e0"
+    },
+    {
+        "ProcessId":  35116,
+        "ParentProcessId":  30664,
+        "Name":  "powershell.exe",
+        "CommandLine":  "\"powershell.exe\" -NoProfile -ExecutionPolicy Bypass -File .scratch/perf-swarm/PerfProcs-sample.ps1 -Seconds 180 -Label PerfProcs-round2 -CimFallback"
+    }
+]

@@ -1,0 +1,87 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+   Compiling companion-win v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-win)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 20s
+     Running tests\overlay_chains.rs (../../target\debug\deps\overlay_chains-20987147a975ce14.exe)
+
+running 20 tests
+test a_storage_switch_confirms_after_the_flush_and_never_before ... ok
+test a_master_reply_that_a_newer_event_overtook_changes_nothing_whether_it_succeeds_or_fails ... ok
+test a_tracker_patch_the_controller_refuses_sends_nothing ... ok
+test a_storage_switch_whose_flush_fails_stays_confirmed_and_shows_the_failure ... ok
+test an_opacity_write_that_fails_marks_the_global_line_and_a_good_one_clears_it ... ok
+test a_calibration_is_proposed_read_only_and_written_only_when_the_user_confirms ... ok
+test a_tracker_save_shows_the_pending_config_and_a_late_failure_after_a_newer_save_is_dropped ... ok
+test a_hotkey_change_writes_the_pair_and_says_whether_it_cleared_the_other_one ... ok
+test a_hold_row_change_writes_the_document_and_a_failed_flush_marks_its_card ... ok
+test a_corrupt_hold_document_is_removed_and_a_primitive_one_takes_no_row ... ok
+test the_augment_switch_hands_over_after_the_flush_and_takes_a_refusal_back ... ok
+test changing_the_jungle_minute_limit_writes_and_clears_the_field ... ok
+test the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with ... ok
+test an_augment_click_waits_for_the_startup_hand_over_and_its_failure_cannot_mark_the_newer_write ... ok
+test a_detection_that_the_game_outlived_is_dropped ... ok
+test the_master_switch_shows_the_confirmed_state_while_it_saves_and_after_a_refusal ... ok
+test the_tracker_snapshot_is_asked_for_again_every_five_seconds_until_it_arrives ... ok
+test the_polled_keys_go_out_when_they_change_and_come_again_after_a_failure ... ok
+test the_loading_screen_chains_reproduce_the_js_golden ... ok
+test the_master_and_action_chains_reproduce_the_js_golden ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests\overlay_ssr.rs (../../target\debug\deps\overlay_ssr-68b320801ea2d0b7.exe)
+
+running 20 tests
+test every_preview_grammar_key_exists_in_the_four_languages ... ok
+test every_w2_key_exists_in_the_four_languages ... ok
+test a_card_in_the_middle_of_a_write_shows_the_confirmed_state_busy_and_locked ... ok
+test stored_switch_values_decide_each_switch_with_the_getters_of_the_old_page ... ok
+test the_search_hides_cards_by_their_position_and_keeps_the_markup ... ok
+test every_illustration_node_has_one_preview_class_and_no_colour_attribute ... ok
+test the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker ... ok
+test stored_details_decide_the_rows_the_slider_and_the_radios ... ok
+test the_master_state_decides_the_status_the_buttons_and_the_checklist ... ok
+test the_spoken_callouts_are_unavailable_until_the_webview_says_it_can_speak ... ok
+test the_fullscreen_card_is_information_only_and_its_buttons_wait_for_the_binding ... ok
+test the_timers_entry_opens_and_closes_only_the_companion_move_mode ... ok
+test the_bound_panel_renders_the_tree_of_the_old_page ... FAILED
+test the_unbound_panel_renders_the_tree_of_the_old_page ... FAILED
+test the_jungle_minute_control_is_localized_and_follows_config_availability ... ok
+test retired_renderer_values_do_not_change_overlay_settings ... ok
+test a_language_switch_repaints_the_cards_without_rebuilding_them ... ok
+test every_card_says_what_the_old_page_says_in_every_language ... ok
+test the_jungle_settings_match_the_extended_golden_in_every_language ... ok
+test the_populated_preview_renders_the_dom_of_the_old_page ... ok
+
+failures:
+
+---- the_bound_panel_renders_the_tree_of_the_old_page stdout ----
+
+thread 'the_bound_panel_renders_the_tree_of_the_old_page' (26912) panicked at tests\overlay_ssr.rs:403:9:
+bound tree: line 518 differs
+  actual:               "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values."
+  expected:     "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values."
+  before:   ["            \"Illustrative preview\"", "          \" — \"", "          <span data-i18n=\"settings.preview.itemdiff\">"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_unbound_panel_renders_the_tree_of_the_old_page stdout ----
+
+thread 'the_unbound_panel_renders_the_tree_of_the_old_page' (18948) panicked at tests\overlay_ssr.rs:403:9:
+unbound tree: line 501 differs
+  actual:               "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values."
+  expected:     "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values."
+  before:   ["            \"Illustrative preview\"", "          \" — \"", "          <span data-i18n=\"settings.preview.itemdiff\">"]
+
+
+failures:
+    the_bound_panel_renders_the_tree_of_the_old_page
+    the_unbound_panel_renders_the_tree_of_the_old_page
+
+test result: FAILED. 18 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+error: test failed, to rerun pass `--test overlay_ssr`

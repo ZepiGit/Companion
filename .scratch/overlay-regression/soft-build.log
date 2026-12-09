@@ -1,0 +1,9 @@
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+    Finished `release` profile [optimized] target(s) in 50.01s
+Quelle: C:\Users\miche\Desktop\Companion - Kopie\target\release\lol-companion.exe
+mtime : 12/08/2026 21:03:42
+Build : 46  Version: 0.2.0
+WARNUNG: WebView2Loader.dll nicht gefunden - Exe startet ohne Sibling oft nicht.
+Shortcut: C:\Users\miche\Desktop\Companion - Kopie\%OUT%\LoL Companion (latest).lnk -> C:\Users\miche\Desktop\Companion - Kopie\%OUT%\lol-companion.exe
+Live-Exe: C:\Users\miche\Desktop\Companion - Kopie\%OUT%\lol-companion.exe

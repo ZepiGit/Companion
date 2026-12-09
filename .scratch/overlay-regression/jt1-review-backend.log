@@ -1,0 +1,31 @@
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.60s
+     Running unittests src\lib.rs (target\debug\deps\companion_backend-6cecce383781c536.exe)
+
+running 23 tests
+test jungle_tracker::tests::a_fresh_frame_restarts_the_watchdog ... ok
+test jungle_tracker::tests::capture_drops_at_ten_seconds_without_foreground ... ok
+test jungle_tracker::tests::capture_failures_follow_backoff_ladder_and_cap ... ok
+test jungle_tracker::tests::capture_keeps_session_across_three_seconds_without_foreground ... ok
+test jungle_tracker::tests::a_live_reply_one_poll_period_late_keeps_the_observer_bound ... ok
+test jungle_tracker::tests::failure_during_foreground_grace_drops_and_backs_off ... ok
+test jungle_tracker::tests::foreground_return_after_expired_grace_respects_existing_backoff ... ok
+test jungle_tracker::tests::foreground_frame_stall_drops_backs_off_and_restarts ... ok
+test jungle_tracker::tests::frame_watchdog_pauses_during_grace_and_restarts_on_foreground_return ... ok
+test jungle_tracker::tests::incomplete_tick_does_not_start_capture_without_assets ... ok
+test jungle_tracker::tests::minute_limit_stops_capture_at_the_boundary_and_can_be_raised ... ok
+test jungle_tracker::tests::fractional_user_calibration_is_preserved_in_physical_pixel_rounding ... ok
+test jungle_tracker::tests::estimator_item_gold_uses_catalog_total_and_never_invents_unknown_item_zero ... ok
+test jungle_tracker::tests::nine_foreground_losses_in_one_minute_start_only_once ... ok
+test jungle_tracker::tests::post_frame_tick_failures_keep_increasing_backoff ... ok
+test jungle_tracker::tests::minute_config_accepts_legacy_and_rejects_invalid_values ... ok
+test jungle_tracker::tests::reappearance_and_region_refire_use_inclusive_boundaries_without_queued_move ... ok
+test jungle_tracker::tests::status_never_invents_initial_mia_and_death_overrides_held_position ... ok
+test jungle_tracker::tests::successful_capture_frame_resets_failure_backoff ... ok
+test jungle_tracker::tests::unwanted_capture_drops_immediately_and_stays_parked ... ok
+test jungle_tracker::tests::ingest_keeps_the_limit_status_even_when_the_clock_or_geometry_is_unavailable ... ok
+test jungle_tracker::tests::only_a_game_end_that_clears_something_is_published ... ok
+test jungle_tracker::tests::minute_limit_gates_the_observer_publication_and_calibration ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 741 filtered out; finished in 0.00s
+

@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.99s
+     Running tests\overlay_jungler_page.rs (target\debug\deps\overlay_jungler_page-3e44a869a11646fe.exe)
+
+running 9 tests
+test the_strip_pulse_runs_twice_and_is_gone ... ok
+test the_glow_runs_forth_and_back ... ok
+test the_card_says_what_the_tracker_knows_and_the_layer_where_it_estimates ... ok
+test reaching_the_minute_limit_clears_the_card_heat_and_callouts_immediately ... ok
+test a_timer_a_clock_tick_short_of_its_moment_has_fired ... ok
+test the_fade_draws_its_first_image_and_its_last_whatever_the_refreshes_do ... ok
+test a_timer_runs_at_its_own_moment_however_late_the_frame_is ... ok
+test a_snapshot_of_an_older_or_equal_revision_is_dropped ... ok
+test a_fade_stands_still_without_animations_and_in_move_mode ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

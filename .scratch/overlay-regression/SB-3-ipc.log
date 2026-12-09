@@ -1,0 +1,210 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.39s
+     Running unittests src\lib.rs (target\debug\deps\companion_ipc-6a5b144ec1622cac.exe)
+
+running 3 tests
+test commands::tests::argument_free_commands_serialize_an_empty_object ... ok
+test backend::tests::backend_is_implementable_and_drivable_without_a_runtime ... ok
+test commands::tests::argument_structs_serialize_the_camel_case_keys_tauri_expects ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\augment_picks_roundtrip.rs (target\debug\deps\augment_picks_roundtrip-635758382fdf7756.exe)
+
+running 2 tests
+test an_explicit_null_of_the_names_stays_null ... ok
+test the_producer_fixtures_roundtrip_with_and_without_names ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\catalog_status.rs (target\debug\deps\catalog_status-fc1eec3b7f215bb1.exe)
+
+running 10 tests
+test a_plain_error_text_is_the_error_and_says_nothing_more ... ok
+test a_failed_manifest_is_told_as_null ... ok
+test the_failure_of_the_real_loader_roundtrips_and_names_the_manifest_patch ... ok
+test an_explicit_null_manifest_patch_is_a_failed_manifest_not_an_older_host ... ok
+test the_status_is_asked_for_with_one_argument_next_to_the_locale ... ok
+test the_meta_of_the_real_loader_reads_as_the_fallback_it_is ... ok
+test the_meta_with_status_of_the_real_loader_roundtrips ... ok
+test the_envelope_names_when_the_evidence_check_ends ... ok
+test a_bare_table_is_an_envelope_without_status ... ok
+test the_item_envelope_of_the_real_loader_roundtrips_and_tells_the_fallback ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\collection_roundtrip.rs (target\debug\deps\collection_roundtrip-05707344d42ab673.exe)
+
+running 9 tests
+test the_arguments_match_the_calls_the_old_ui_makes ... ok
+test no_client_is_an_empty_object_not_an_error ... ok
+test an_unknown_key_and_a_wrong_typed_section_survive_the_roundtrip_as_they_read ... ok
+test an_explicit_null_stays_a_null_and_a_missing_key_stays_missing ... ok
+test the_producer_answer_without_metadata_roundtrips ... ok
+test the_pool_rows_of_the_producer_roundtrip_with_their_explicit_null ... ok
+test the_producer_answer_with_metadata_roundtrips ... ok
+test the_stats_payload_carries_the_typed_pool_rows_next_to_the_other_aggregates ... ok
+test the_preview_fixture_roundtrips_with_bare_and_enriched_icons ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests\command_payloads.rs (target\debug\deps\command_payloads-1a973a8e5e464d4a.exe)
+
+running 10 tests
+test the_preview_mock_shapes_parse ... ok
+test the_stale_provider_list_with_unrated_rows_roundtrips ... ok
+test a_champions_mayhem_augments_roundtrip ... ok
+test the_mayhem_tiers_events_roundtrip ... ok
+test a_rate_the_provider_does_not_serve_stays_a_null_member ... ok
+test the_ranked_tier_list_roundtrips ... ok
+test the_mayhem_pools_roundtrip ... ok
+test a_pool_error_marks_the_pools_as_partial ... ok
+test payload_rows_convert_into_the_core_model ... ok
+test absent_null_and_value_survive_for_every_optional_member ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\draft_roundtrip.rs (target\debug\deps\draft_roundtrip-b370bbeeaaac07d8.exe)
+
+running 5 tests
+test the_pick_suggestions_of_the_producer_roundtrip ... ok
+test the_intel_fixtures_of_the_producer_roundtrip ... ok
+test the_snapshot_keeps_absent_null_and_values_apart ... ok
+test every_champ_select_fixture_of_the_producer_roundtrips ... ok
+test the_preview_snapshots_roundtrip_too ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\history_roundtrip.rs (target\debug\deps\history_roundtrip-daac62d44dd2f104.exe)
+
+running 10 tests
+test no_argument_carries_the_riot_key ... ok
+test the_answers_of_the_sync_commands_roundtrip ... ok
+test a_mistyped_row_still_reads_and_a_mistyped_timeline_point_reads_as_unknown ... ok
+test an_explicit_null_stays_apart_from_a_missing_key_in_every_payload ... ok
+test the_client_window_roundtrips ... ok
+test the_stored_history_roundtrips_row_by_row ... ok
+test the_timelines_roundtrip ... ok
+test a_match_detail_roundtrips_from_both_producers ... ok
+test the_arguments_match_the_calls_the_old_ui_makes ... ok
+test the_preview_fixtures_read_and_write_back_unchanged ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests\names.rs (target\debug\deps\names-11a940a5007b3335.exe)
+
+running 4 tests
+test name_counts_match_the_contract_headings ... ok
+test event_names_match_the_contract ... ok
+test command_names_match_the_contract ... ok
+test readme_tables_match_the_enums ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\probuilds.rs (target\debug\deps\probuilds-a41fbc8db380204d.exe)
+
+running 7 tests
+test an_empty_answer_is_an_empty_list ... ok
+test the_lists_the_backend_builds_tolerate_a_null ... ok
+test the_preview_shape_loads_with_absent_keys ... ok
+test the_typed_fields_carry_the_values ... ok
+test the_render_lists_skip_the_empty_slots_but_keep_the_keystone_slot ... ok
+test explicit_nulls_stay_where_the_backend_put_them ... ok
+test the_backend_shape_roundtrips ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\profile_roundtrip.rs (target\debug\deps\profile_roundtrip-b1661a2c3ae24aeb.exe)
+
+running 14 tests
+test a_disconnected_client_answers_null ... ok
+test the_arguments_use_the_wire_spellings ... ok
+test a_malformed_queue_entry_is_an_unknown_rank_not_a_failed_profile ... ok
+test the_search_hit_roundtrips ... ok
+test a_snapshot_without_a_tier_roundtrips_without_inventing_one ... ok
+test the_summoner_event_feeds_the_account_helpers ... ok
+test unknown_profile_fields_survive_a_typed_pass ... ok
+test a_teammate_with_unknown_results_keeps_its_explicit_null ... ok
+test the_mock_lobby_profile_has_no_identity_and_still_parses ... ok
+test the_rank_history_fixture_roundtrips ... ok
+test the_season_rank_fixture_roundtrips ... ok
+test the_profile_stats_fixture_roundtrips ... ok
+test the_own_profile_fixture_roundtrips ... ok
+test the_saved_profile_seed_roundtrips ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\protocol.rs (target\debug\deps\protocol-76e5765503f0305e.exe)
+
+running 19 tests
+test a_foreign_protocol_version_ends_with_bye ... ok
+test broken_json_ends_the_session_with_an_error_not_a_panic ... ok
+test mirrored_windows_arrive_as_window_messages ... ok
+test hello_is_exchanged_in_the_pinned_wire_form ... ok
+test a_plain_reader_keeps_an_ordered_response_for_later ... ok
+test decode_reads_a_message_the_same_whatever_its_spelling ... ok
+test an_ordered_response_arrives_between_the_events_it_was_sent_between ... ok
+test a_handler_that_panics_still_answers_its_request ... ok
+test an_unanswered_ordered_request_expires_and_a_late_response_is_ignored ... ok
+test a_request_write_that_cannot_drain_ends_the_whole_session ... ok
+test server_events_reach_the_client_stream ... ok
+test the_client_yields_windows_and_stays_alive ... ok
+test the_host_mirror_channel_reaches_the_client_window_stream ... ok
+test host_bounded_commands_wait_for_the_answer_past_the_default_budget ... ok
+test a_line_read_a_few_bytes_at_a_time_arrives_whole_and_in_order ... ok
+test lines_beyond_four_mib_are_rejected ... ok
+test a_plain_invoke_is_answered_to_its_waiter_not_into_the_stream ... ok
+test responses_are_matched_by_id_even_when_reordered ... ok
+test invoke_gives_up_after_five_seconds ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+
+     Running tests\recommendations.rs (target\debug\deps\recommendations-cc0a27318900813a.exe)
+
+running 6 tests
+test the_preview_answer_loads ... ok
+test a_member_kept_back_stays_out_and_a_null_stays_null ... ok
+test the_rift_answer_carries_what_the_page_reads ... ok
+test every_synergy_fixture_roundtrips ... ok
+test explicit_nulls_survive_where_the_producer_writes_them ... ok
+test every_recommendation_fixture_roundtrips ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\roundtrip.rs (target\debug\deps\roundtrip-f05d99e1a2f21f21.exe)
+
+running 5 tests
+test scenarios_exist_for_this_oracle ... ok
+test typed_payloads_without_recorded_scenarios_roundtrip ... ok
+test live_idle_and_in_game_do_not_swallow_each_other ... ok
+test loading_screen_scenarios_decode_into_the_typed_snapshot ... ok
+test scenario_events_with_typed_payloads_roundtrip ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\static_meta.rs (target\debug\deps\static_meta-060262a601d6156c.exe)
+
+running 4 tests
+test a_preview_tree_without_the_descriptions_loads_and_writes_back_the_same_keys ... ok
+test an_explicit_null_stays_null_at_every_level ... ok
+test an_answer_from_before_the_trees_keeps_the_key_out ... ok
+test the_answer_of_the_real_parser_roundtrips ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\trends.rs (target\debug\deps\trends-c06eca255bf4028b.exe)
+
+running 7 tests
+test a_wrong_shape_is_refused ... ok
+test the_preview_mock_shape_loads ... ok
+test a_null_member_is_not_a_missing_member ... ok
+test the_page_scrape_has_rank_deltas_and_no_status ... ok
+test the_lane_answer_carries_what_the_view_reads ... ok
+test every_trends_fixture_roundtrips ... ok
+test explicit_nulls_survive_where_the_producer_writes_them ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

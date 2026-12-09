@@ -1,0 +1,62 @@
+npm notice run test
+npm notice run node --test tests/preview/runtime-contract.spec.js tests/preview/boundaries.spec.js tests/preview/live-suite-fixture.spec.js tests/preview/next-parity.spec.js
+(node:15976) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/boundaries.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the web mock is compiled for wasm and the native build gets the stub (1.3692ms)
+✔ no desktop source file mentions the preview or the mocks (2.1001ms)
+✔ an include into tools/ is found with either path separator (0.189ms)
+✔ no compiled file embeds a preview or mock file (56.3852ms)
+✔ the desktop shell keeps its one navigation origin (0.3953ms)
+(node:28800) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/live-suite-fixture.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime failure collector keeps every unconsumed failure (7.2158ms)
+✔ runtime failure expectations consume exactly one exact field match (0.4268ms)
+✔ runtime failure expectations reject missing and ambiguous matches (0.2137ms)
+(node:23628) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/next-parity.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ selectNextRuns
+  ✔ maps every manifest entry to its file and keeps the entry kinds distinct (1.6918ms)
+  ✔ selects exactly the registered tests from a mixed manifest (0.3214ms)
+✔ selectNextRuns (2.7152ms)
+▶ titleRegExp
+  ✔ matches the full anchored grep title of a registered test (0.2524ms)
+  ✔ escapes every regex metacharacter of the registered titles (0.108ms)
+  ✔ does not select a longer title that extends a registered one (0.1239ms)
+  ✔ does not select a longer title that a registered one is a suffix of (0.1308ms)
+  ✔ selects nothing for an empty title list (0.1003ms)
+  ✔ escapes pipes and brackets that titles may carry (0.1051ms)
+✔ titleRegExp (1.0798ms)
+▶ escapeRegExp
+  ✔ leaves plain titles untouched (0.1035ms)
+✔ escapeRegExp (0.2069ms)
+▶ interaction manifest hygiene
+  ✔ names only live coverage and never a deleted suite (1.8703ms)
+✔ interaction manifest hygiene (1.9243ms)
+▶ manifest registration
+  ✔ every test of a title-list file is registered or explicitly omitted (577.6409ms)
+✔ manifest registration (577.7244ms)
+(node:26100) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/runtime-contract.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the wire list has the size of the contract (0.4926ms)
+✔ tools/preview/mock-bootstrap.js answers every command (0.672ms)
+✔ tools/standalone/backend.js answers every command (4.0145ms)
+✔ the default replay runs the classic game (602.5478ms)
+✔ ?mode=aram replays the aram game (607.0194ms)
+✔ ?mode=arena replays the arena game (611.235ms)
+✔ tools/standalone/backend.js subscribes to every event (1.6146ms)
+ℹ tests 26
+ℹ suites 5
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1909.2211

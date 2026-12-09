@@ -1,0 +1,23 @@
+    Blocking waiting for file lock on build directory
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 10s
+     Running unittests src\lib.rs (target\debug\deps\companion_backend-6cecce383781c536.exe)
+
+running 1 test
+test jungle_tracker::tests::minute_limit_gates_the_observer_publication_and_calibration ... FAILED
+
+failures:
+
+---- jungle_tracker::tests::minute_limit_gates_the_observer_publication_and_calibration stdout ----
+
+thread 'jungle_tracker::tests::minute_limit_gates_the_observer_publication_and_calibration' (7132) panicked at crates\companion-backend\src\jungle_tracker.rs:2665:9:
+assertion failed: !current(&app, generation)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    jungle_tracker::tests::minute_limit_gates_the_observer_publication_and_calibration
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 763 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p companion-backend --lib`

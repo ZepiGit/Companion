@@ -1,0 +1,147 @@
+npm notice run npx
+npm notice run ^"playwright^" test --project=app:next/overlay.spec.js --project=app:settings-previews.spec.js
+[WebServer] npm notice run next:serve
+
+[WebServer] npm notice run vite --config vite.next.config.mjs
+
+[WebServer] (node:23744) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 28 tests using 1 worker
+
+(node:14184) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080
+(node:19812) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[2/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568
+(node:21884) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[3/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:178:5 › Overlay cards collapse to one column below 900px without horizontal overflow
+[4/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:188:5 › Every overlay disclosure is closed initially, keyboard operable and closes with Escape back to its button
+[5/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:222:5 › Loadscreen calibration inputs are bound by the early mount and persist, display and reset
+[6/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:246:5 › Settings App log keeps untranslated diagnostics closed behind a localized disclosure
+[7/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:277:5 › Settings offers a keyboard-operable hold control for every overlay panel and a separate augment detection opt-in
+[8/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:327:5 › Settings preview captions and card texts follow every existing language, closed and opened
+[9/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:361:5 › Settings search finds hidden detail text, clears again and keeps working after refresh and language change
+[10/28] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:388:5 › Heal card: consent outside details, status text, calibration proxy uses the existing move action, no own hold
+(node:22472) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[11/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:29:5 › a switch whose write fails keeps its confirmed state and shows the failure until the next good write
+[WebServer] 10:22:08 [vite] (client) [console.error] storage write storage_set failed: disk full
+
+[12/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:48:5 › a switch locks while its write runs and takes the confirmed value afterwards
+[13/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:61:5 › hold rows and hotkeys write their keys and hand the polled keys to the backend
+[14/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:82:5 › the opacity slider writes overlayOpacity_v1 and the preview follows it
+[15/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:94:5 › the master off cancels preview and move, keeps the module choices and survives the checklist
+[16/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:114:5 › the master off disables preview and move, keeps every stored choice and stays off after a reload
+[17/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:138:5 › a delayed initial snapshot cannot overwrite a newer off event
+[18/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:156:5 › master off leaves the live-page switches of the loading screen usable
+[19/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:164:5 › without an open build target the preview is a sample and the diagram buttons are off
+[20/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:175:5 › the preview shows the real build target and the diagram buttons cycle a preview-only target through the build
+[21/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:218:5 › the next live snapshot of the game replaces a preview-only target, even an identical one
+[22/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:236:5 › the augment switch hands the stored value to the capture backend
+[23/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:251:5 › the live page switches run their commands and live-only follows the live page
+[24/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:272:5 › the relic card follows the snapshots of the backend and its switch only asks the command
+[25/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:289:5 › a calibration is only proposed by the detection and written when the user confirms it
+[26/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:309:5 › the jungle minute limit is confirmed by the backend and can return to the whole game
+(node:8708) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[27/28] (retries) [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:309:5 › the jungle minute limit is confirmed by the backend and can return to the whole game (retry #1)
+  1) [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:309:5 › the jungle minute limit is confirmed by the backend and can return to the whole game 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 15
+    Received: undefined
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      315 |   await until.selectOption("15");
+      316 |   await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBe(15);
+    > 317 |   await expect.poll(() => stored(page, "jungleTracker_v1").then((value) => JSON.parse(value)?.activeUntilMinute)).toBe(15);
+          |                                                                                                                   ^
+      318 |   await expect(until).toHaveValue("15");
+      319 |   await until.selectOption("");
+      320 |   await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBeUndefined();
+        at C:\Users\miche\Desktop\Companion - Kopie\tests\preview\next\overlay.spec.js:317:115
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 15
+    Received: undefined
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      315 |   await until.selectOption("15");
+      316 |   await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBe(15);
+    > 317 |   await expect.poll(() => stored(page, "jungleTracker_v1").then((value) => JSON.parse(value)?.activeUntilMinute)).toBe(15);
+          |                                                                                                                   ^
+      318 |   await expect(until).toHaveValue("15");
+      319 |   await until.selectOption("");
+      320 |   await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBeUndefined();
+        at C:\Users\miche\Desktop\Companion - Kopie\tests\preview\next\overlay.spec.js:317:115
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js-retry1\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js-retry1\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js-retry1\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js-retry1\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\next-overlay-the-jungle-mi-81777-an-return-to-the-whole-game-app-next-overlay-spec-js-retry1\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+(node:26556) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[28/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:325:5 › the spoken callout slider follows what the webview can speak
+[29/28] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:344:5 › the search counts the thirteen overlay cards and filters the hidden detail text
+  3 failed
+    [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080 
+    [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568 
+    [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:309:5 › the jungle minute limit is confirmed by the backend and can return to the whole game 
+  25 passed (1.9m)

@@ -1,0 +1,12 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+error[E0433]: cannot find module or crate `tracing` in this scope
+   --> crates\companion-overlay\src\catalog.rs:960:13
+    |
+960 |             tracing::warn!(%error, locale = ?ticket.locale(), "get_static_meta failed");
+    |             ^^^^^^^ use of unresolved module or unlinked crate `tracing`
+
+For more information about this error, try `rustc --explain E0433`.
+error: could not compile `companion-overlay` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

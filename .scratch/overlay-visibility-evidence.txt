@@ -1,0 +1,45 @@
+2026-12-08T13:11:35.356688Z  INFO overlay_child: overlay: start pid=21868 host_pid=33908 renderer=glow version=0.1.0
+2026-12-08T13:11:35.490020Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+2026-12-08T13:11:41.373333Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T13:57:21.197280Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\AppData\\Local\\Temp\\companion-smoke\\lol-companion.exe") pid=31312
+2026-12-08T13:57:21.202405Z  INFO companion_app::desktop::host::overlay: overlay child started pid=33088
+2026-12-08T13:57:21.938764Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-08T13:57:21.949773Z  INFO overlay_child: overlay: start pid=33088 host_pid=31312 renderer=glow version=0.1.0
+2026-12-08T13:57:22.130612Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+2026-12-08T13:57:28.644243Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:43:53.128960Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe") pid=19340
+2026-12-08T14:43:53.134226Z  INFO companion_app::desktop::host::overlay: overlay child started pid=5772
+2026-12-08T14:43:53.333150Z  INFO overlay_child: overlay: start pid=5772 host_pid=19340 renderer=glow version=0.1.0
+2026-12-08T14:43:53.445465Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-08T14:43:53.485711Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+2026-12-08T14:43:54.424784Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:46:41.194748Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe") pid=3988
+2026-12-08T14:46:41.199731Z  INFO companion_app::desktop::host::overlay: overlay child started pid=35604
+2026-12-08T14:46:41.455715Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-08T14:46:41.457197Z  INFO overlay_child: overlay: start pid=35604 host_pid=3988 renderer=glow version=0.1.0
+2026-12-08T14:46:41.674586Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+2026-12-08T14:46:43.647703Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:48:59.511616Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe") pid=6956
+2026-12-08T14:48:59.516417Z  INFO companion_app::desktop::host::overlay: overlay child started pid=34636
+2026-12-08T14:48:59.809662Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-08T14:48:59.811053Z  INFO overlay_child: overlay: start pid=34636 host_pid=6956 renderer=glow version=0.1.0
+2026-12-08T14:49:00.016546Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+2026-12-08T14:49:00.679494Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:54:56.068702Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="move_mode"
+2026-12-08T14:54:56.111547Z  INFO overlay_child: overlay: window target=overlay visible=true x=0 y=0 w=2560 h=1440 interactive=true
+2026-12-08T14:57:17.392832Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="master_off"
+2026-12-08T14:57:17.407052Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T14:57:17.770221Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:57:18.861730Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="move_mode"
+2026-12-08T14:57:18.864553Z  INFO overlay_child: overlay: window target=overlay visible=true x=0 y=0 w=2560 h=1440 interactive=true
+2026-12-08T14:57:19.548545Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T14:57:19.548996Z  INFO overlay_child: overlay: window target=overlay visible=true x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T14:57:19.562644Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T14:57:23.422121Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="foreground_hook"
+2026-12-08T14:57:23.427079Z  INFO overlay_child: overlay: window target=overlay visible=true x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T15:00:55.719419Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T15:00:55.724502Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T15:00:57.127913Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="foreground_hook"
+2026-12-08T15:00:57.131917Z  INFO overlay_child: overlay: window target=overlay visible=true x=0 y=0 w=2560 h=1440 interactive=false
+2026-12-08T15:00:57.917308Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+2026-12-08T15:00:57.922513Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=2560 h=1440 interactive=false

@@ -1,0 +1,1 @@
+etwprobe_3               frames= 1192 avg=  4.18ms fps= 239.2 p99=  5.27 p999=  6.07 max=   6.17 spikes>2.5x=   0 modes={'Hardware Composed: Independent Flip': 1160, 'Hardware: Independent Flip': 32} display_p99=5.36 display_max=6.23

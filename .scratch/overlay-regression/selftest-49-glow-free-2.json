@@ -1,0 +1,80 @@
+overlay: start pid=21008 host_pid=0 renderer=glow version=0.1.0
+{
+  "renderer": "glow",
+  "renderer_requested": "glow",
+  "alpha_supported": true,
+  "styles": {
+    "layered": true,
+    "transparent": true,
+    "topmost": true,
+    "toolwindow": true,
+    "noactivate": true
+  },
+  "passthrough": {
+    "off_clears_transparent": true,
+    "on_sets_transparent": true
+  },
+  "transparency": {
+    "supported": true,
+    "center_green": true,
+    "edge_magenta": true,
+    "edge_rgb": [
+      255,
+      0,
+      255
+    ],
+    "beside_rgb": [
+      255,
+      0,
+      255
+    ],
+    "overlay_rect": [
+      100,
+      100,
+      400,
+      300
+    ],
+    "helper_rect": [
+      76,
+      76,
+      448,
+      348
+    ]
+  },
+  "focus": {
+    "kept_on_show": true,
+    "supported": true,
+    "reason": null
+  },
+  "second_viewport": {
+    "own_hwnd": true
+  },
+  "window_apply": {
+    "rect_while_hidden": true,
+    "hidden": true,
+    "rect": true,
+    "shown": true,
+    "hardened": true,
+    "layered_alpha": true,
+    "interactive": true
+  },
+  "startup_visibility": {
+    "hidden_start": true,
+    "reassert_after_external_show": true
+  },
+  "loadscreen_window": {
+    "deferred_creation_keeps_message": true,
+    "hidden_start": true,
+    "applied_after_retry": true,
+    "rect": true,
+    "shown": true,
+    "click_through_with_interactive": true,
+    "not_foreground_after_show": true,
+    "hidden": true,
+    "rect_while_hidden": true,
+    "click_through_while_hidden": true,
+    "reshown": true,
+    "click_through_reshown": true,
+    "system_reduced_motion": true
+  }
+}

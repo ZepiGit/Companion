@@ -1,0 +1,2555 @@
+{
+  "window": [
+    "2026-12-08T20:24:36.2786819Z",
+    "2026-12-08T20:28:35.5132967Z"
+  ],
+  "samples": 120,
+  "processes": [
+    {
+      "key": "16496 League of Legends",
+      "mean": 150.17,
+      "p95": 175.9,
+      "max": 193.04,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "1996 python",
+      "mean": 141.23,
+      "p95": 609.35,
+      "max": 705.85,
+      "active": 103,
+      "n": 119
+    },
+    {
+      "key": "5408 LeagueClient",
+      "mean": 62.58,
+      "p95": 66.75,
+      "max": 70.66,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "25208 LeagueClientUx",
+      "mean": 34.89,
+      "p95": 46.64,
+      "max": 49.69,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "16452 LeagueClientUxRender",
+      "mean": 28.02,
+      "p95": 38.85,
+      "max": 42.92,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "25716 powershell",
+      "mean": 11.51,
+      "p95": 14.81,
+      "max": 38.01,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "30664 omp",
+      "mean": 9.18,
+      "p95": 26.39,
+      "max": 30.24,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "2504 herdr-app",
+      "mean": 7.38,
+      "p95": 10.9,
+      "max": 17.1,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "29428 Discord",
+      "mean": 5.86,
+      "p95": 10.09,
+      "max": 21.74,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "18288 lol-companion",
+      "mean": 4.09,
+      "p95": 7.76,
+      "max": 10.09,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "21628 msedgewebview2",
+      "mean": 2.59,
+      "p95": 8.54,
+      "max": 17.11,
+      "active": 109,
+      "n": 119
+    },
+    {
+      "key": "26820 audiodg",
+      "mean": 2.3,
+      "p95": 7.75,
+      "max": 10.1,
+      "active": 114,
+      "n": 119
+    },
+    {
+      "key": "23400 node",
+      "mean": 1.45,
+      "p95": 3.9,
+      "max": 3.9,
+      "active": 12,
+      "n": 14
+    },
+    {
+      "key": "15276 lol-companion",
+      "mean": 1.3,
+      "p95": 3.88,
+      "max": 5.45,
+      "active": 88,
+      "n": 119
+    },
+    {
+      "key": "26912 node",
+      "mean": 1.22,
+      "p95": 6.24,
+      "max": 6.24,
+      "active": 11,
+      "n": 14
+    },
+    {
+      "key": "20604 presentmon",
+      "mean": 1.04,
+      "p95": 2.32,
+      "max": 2.32,
+      "active": 5,
+      "n": 6
+    },
+    {
+      "key": "34460 msedgewebview2",
+      "mean": 0.9,
+      "p95": 3.12,
+      "max": 6.21,
+      "active": 67,
+      "n": 119
+    },
+    {
+      "key": "29116 herdr-core",
+      "mean": 0.87,
+      "p95": 2.34,
+      "max": 5.44,
+      "active": 72,
+      "n": 119
+    },
+    {
+      "key": "5644 RiotClientServices",
+      "mean": 0.84,
+      "p95": 2.34,
+      "max": 23.27,
+      "active": 50,
+      "n": 119
+    },
+    {
+      "key": "9600 MSIAfterburner",
+      "mean": 0.74,
+      "p95": 2.33,
+      "max": 3.12,
+      "active": 79,
+      "n": 119
+    },
+    {
+      "key": "10596 explorer",
+      "mean": 0.7,
+      "p95": 1.56,
+      "max": 3.89,
+      "active": 76,
+      "n": 119
+    },
+    {
+      "key": "22328 omp",
+      "mean": 0.6,
+      "p95": 2.33,
+      "max": 3.12,
+      "active": 58,
+      "n": 119
+    },
+    {
+      "key": "9764 presentmon",
+      "mean": 0.59,
+      "p95": 2.33,
+      "max": 3.12,
+      "active": 25,
+      "n": 59
+    },
+    {
+      "key": "9820 presentmon",
+      "mean": 0.56,
+      "p95": 1.55,
+      "max": 1.55,
+      "active": 8,
+      "n": 18
+    },
+    {
+      "key": "28384 presentmon",
+      "mean": 0.56,
+      "p95": 2.32,
+      "max": 2.34,
+      "active": 20,
+      "n": 47
+    },
+    {
+      "key": "32628 presentmon",
+      "mean": 0.56,
+      "p95": 1.55,
+      "max": 1.55,
+      "active": 10,
+      "n": 22
+    },
+    {
+      "key": "18964 esrv",
+      "mean": 0.51,
+      "p95": 3.1,
+      "max": 3.12,
+      "active": 42,
+      "n": 119
+    },
+    {
+      "key": "28300 omp",
+      "mean": 0.48,
+      "p95": 1.56,
+      "max": 2.34,
+      "active": 55,
+      "n": 119
+    },
+    {
+      "key": "16612 msedgewebview2",
+      "mean": 0.41,
+      "p95": 1.56,
+      "max": 2.33,
+      "active": 40,
+      "n": 119
+    },
+    {
+      "key": "17012 presentmon",
+      "mean": 0.39,
+      "p95": 0.78,
+      "max": 0.78,
+      "active": 3,
+      "n": 6
+    },
+    {
+      "key": "13176 brave",
+      "mean": 0.33,
+      "p95": 1.55,
+      "max": 2.33,
+      "active": 40,
+      "n": 119
+    },
+    {
+      "key": "27736 Riot Client",
+      "mean": 0.33,
+      "p95": 1.55,
+      "max": 1.56,
+      "active": 43,
+      "n": 119
+    },
+    {
+      "key": "25564 brave",
+      "mean": 0.3,
+      "p95": 1.55,
+      "max": 2.33,
+      "active": 38,
+      "n": 119
+    },
+    {
+      "key": "5372 omp",
+      "mean": 0.26,
+      "p95": 1.55,
+      "max": 6.98,
+      "active": 7,
+      "n": 57
+    },
+    {
+      "key": "19444 AMDRSServ",
+      "mean": 0.23,
+      "p95": 0.78,
+      "max": 13.18,
+      "active": 8,
+      "n": 119
+    },
+    {
+      "key": "35132 python",
+      "mean": 0.23,
+      "p95": 0,
+      "max": 25.63,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "32616 RustDesk",
+      "mean": 0.23,
+      "p95": 1.55,
+      "max": 2.33,
+      "active": 26,
+      "n": 119
+    },
+    {
+      "key": "4116 herdr-core",
+      "mean": 0.22,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 31,
+      "n": 119
+    },
+    {
+      "key": "14812 lghub_agent",
+      "mean": 0.22,
+      "p95": 1.55,
+      "max": 3.89,
+      "active": 18,
+      "n": 119
+    },
+    {
+      "key": "1844 msedgewebview2",
+      "mean": 0.22,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 29,
+      "n": 119
+    },
+    {
+      "key": "4132 Discord",
+      "mean": 0.19,
+      "p95": 1.55,
+      "max": 1.56,
+      "active": 22,
+      "n": 119
+    },
+    {
+      "key": "25068 DiscordSystemHelper",
+      "mean": 0.16,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 22,
+      "n": 119
+    },
+    {
+      "key": "35384 Riot Client",
+      "mean": 0.15,
+      "p95": 0.78,
+      "max": 1.55,
+      "active": 22,
+      "n": 119
+    },
+    {
+      "key": "27020 herdr-core",
+      "mean": 0.12,
+      "p95": 0.78,
+      "max": 2.34,
+      "active": 14,
+      "n": 119
+    },
+    {
+      "key": "23796 pythonw",
+      "mean": 0.12,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 18,
+      "n": 119
+    },
+    {
+      "key": "23780 brave",
+      "mean": 0.1,
+      "p95": 0.78,
+      "max": 2.33,
+      "active": 10,
+      "n": 119
+    },
+    {
+      "key": "28760 OpenConsole",
+      "mean": 0.1,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 14,
+      "n": 119
+    },
+    {
+      "key": "25768 LeagueClientUxRender",
+      "mean": 0.09,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 12,
+      "n": 119
+    },
+    {
+      "key": "22756 syncthing",
+      "mean": 0.07,
+      "p95": 0.78,
+      "max": 1.56,
+      "active": 9,
+      "n": 119
+    },
+    {
+      "key": "29176 vgtray",
+      "mean": 0.06,
+      "p95": 0.78,
+      "max": 0.78,
+      "active": 9,
+      "n": 119
+    },
+    {
+      "key": "17888 RadeonSoftware",
+      "mean": 0.05,
+      "p95": 0,
+      "max": 2.34,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "27728 pwsh",
+      "mean": 0.04,
+      "p95": 0.77,
+      "max": 0.78,
+      "active": 6,
+      "n": 119
+    },
+    {
+      "key": "33152 brave",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 1.56,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "11632 Discord",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 1.56,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "29228 LeagueClientUxRender",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 1.56,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "14704 lghub_system_tray",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 0.78,
+      "active": 5,
+      "n": 119
+    },
+    {
+      "key": "32340 omp",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 2.34,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "28304 pwsh",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 0.78,
+      "active": 4,
+      "n": 119
+    },
+    {
+      "key": "8624 ssh",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 1.55,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "32664 ssh",
+      "mean": 0.03,
+      "p95": 0,
+      "max": 1.55,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "10000 cua-driver",
+      "mean": 0.02,
+      "p95": 0,
+      "max": 0.78,
+      "active": 3,
+      "n": 119
+    },
+    {
+      "key": "21420 AMDInstallManager",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "2344 brave",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "12184 brave",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "21040 brave",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "25616 brave",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "14036 ctfmon",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 2,
+      "n": 119
+    },
+    {
+      "key": "33824 Discord",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.77,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "4280 DiscordSystemHelper",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "31304 dllhost",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "21804 gpg-agent",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "29132 keyboxd",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "7912 LeagueClientUxRender",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "11668 msedgewebview2",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "11696 msedgewebview2",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "8116 node",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 2,
+      "n": 119
+    },
+    {
+      "key": "21308 rclone",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "7816 Riot Client",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "33268 Riot Client",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 2,
+      "n": 119
+    },
+    {
+      "key": "14620 RtkAudUService64",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 2,
+      "n": 119
+    },
+    {
+      "key": "8856 svchost",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 1.56,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "9432 svchost",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "6880 tailscale-ipn",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 2,
+      "n": 119
+    },
+    {
+      "key": "7452 unsecapp",
+      "mean": 0.01,
+      "p95": 0,
+      "max": 0.78,
+      "active": 1,
+      "n": 119
+    },
+    {
+      "key": "9588 AMDChat",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3716 amdfendrsr",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15584 amdow",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5144 AmdPpkgSvc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "17876 AMDRSSrcExt",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "27452 ApplicationFrameHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3780 atieclxx",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3708 atiesrxx",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "18796 brave",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "26508 brave",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "27028 brave",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14248 BraveCrashHandler",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14264 BraveCrashHandler64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8044 cmd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "23272 cmd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "30608 cmd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "18668 cncmd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6032 codex-windows-sandbox-service",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5240 collector_service",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4352 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5852 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8788 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9364 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9592 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10756 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "13732 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "13896 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14136 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14288 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14684 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "17216 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "18716 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "22040 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 47
+    },
+    {
+      "key": "24932 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "29864 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "30880 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "33536 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34584 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34976 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 18
+    },
+    {
+      "key": "6008 cowork-svc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "17552 CPUMetricsServer",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "7056 CrossDeviceResume",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1452 csrss",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1720 csrss",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5552 dasHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5724 dasHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6604 DefenderAiPlatformHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8912 DefenderSessionHelper",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1292 dirmngr",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15860 Discord",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "22056 Discord",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5320 dllhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "32040 dllhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "32400 dllhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5172 DSAService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4180 DSATray",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5180 DSAUpdateService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5160 DtsApo4Service",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2184 dwm",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "17268 esrv_svc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 62
+    },
+    {
+      "key": "912 fontdrvhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "916 fontdrvhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2272 headroom",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10304 herdr-core",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "0 Idle",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5252 igfxShaderDistributionService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5216 IntelGraphicsSoftware.Service",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5188 IpOverUsbSvc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15540 kleopatra",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5512 launcher-x64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "30016 LeagueClientUxRender",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "33788 LeagueClientUxRender",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "164 LeagueCrashHandler64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5300 lghub_updater",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "7100 logi_crashpad_handler",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15444 logi_crashpad_handler",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5308 logi_lamparray_service.AMD64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1876 LsaIso",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1884 lsass",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9708 MicrosoftEdgeUpdate",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5332 MpDefenderCoreService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2656 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3236 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9892 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "11016 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "11596 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "21540 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "29020 msedgewebview2",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5520 MsMpEng",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6432 NgcIso",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10924 NisSrv",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "25316 node",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34992 node",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "19256 omp",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "29016 omp",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "30140 omp",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6088 OpenConsole",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10704 OpenConsole",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "27432 OpenConsole",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "27652 OpenConsole",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10100 powershell",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10832 powershell",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15384 powershell",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5380 PresentMonService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8764 PresentMonService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "25272 pwsh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "25556 pwsh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "28164 pwsh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4112 python",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15648 python",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8892 pythonw",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "24312 pythonw",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5264 RaiDrive.Mount.Service.x64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "280 Registry",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "31588 Riot Client",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34592 Riot Client",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6192 RiotClientCrashHandler",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5280 RtkAudUService64",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12860 RuntimeBroker",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "22592 RuntimeBroker",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "33348 RuntimeBroker",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "16116 RustDesk",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "20724 RustDesk",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "15296 scdaemon",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12480 SearchHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5988 SearchIndexer",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "236 Secure System",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1832 services",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "21476 ShellExperienceHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "28732 ShellHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9224 sihost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "876 smss",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5088 spoolsv",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34580 ssh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3376 sshd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5288 sshd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12760 sshd",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12488 StartMenuExperienceHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5504 SurSvc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1440 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2028 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2144 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2448 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2464 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2472 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2564 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2604 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2664 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2672 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2796 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "2852 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3208 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3292 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3320 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3392 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3612 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3788 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3848 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3968 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "3992 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4368 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4440 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4516 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4568 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4632 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4796 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4852 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5436 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5660 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6312 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "6344 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8052 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "8632 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9316 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9596 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9644 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10456 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "11328 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "11936 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12900 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "16516 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "17416 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "18688 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "22836 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "23896 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "33460 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "34408 svchost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 70
+    },
+    {
+      "key": "23324 syncthing",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4 System",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "11436 tailscaled",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "19656 tailscaled",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9608 taskhostw",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "22724 taskhostw",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "9756 telemetry_agent",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "13720 TextInputHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "20624 vgc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5200 vmcompute",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "12344 vmmemCmZygote",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "10728 WindowsTerminal",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1712 wininit",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "1812 winlogon",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "4964 WmiPrvSE",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5228 WsidService",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "5576 wslservice",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "848 WUDFHost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 119
+    },
+    {
+      "key": "14828 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "28168 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "18992 ssh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "19012 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 22
+    },
+    {
+      "key": "18280 MicrosoftEdgeUpdate",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "13828 MicrosoftEdgeUpdate",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 5
+    },
+    {
+      "key": "1472 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 59
+    },
+    {
+      "key": "33432 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "15732 ssh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "33244 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 1
+    },
+    {
+      "key": "18380 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 14
+    },
+    {
+      "key": "18640 esrv_svc",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 52
+    },
+    {
+      "key": "21600 WmiApSrv",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 52
+    },
+    {
+      "key": "32160 WmiPrvSE",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 52
+    },
+    {
+      "key": "33920 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 14
+    },
+    {
+      "key": "31288 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "22340 ssh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "27212 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "24232 ssh",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    },
+    {
+      "key": "23616 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 6
+    },
+    {
+      "key": "32880 conhost",
+      "mean": 0,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 6
+    },
+    {
+      "key": "16132 ssh",
+      "mean": -0.09,
+      "p95": 0,
+      "max": 0,
+      "active": 0,
+      "n": 9
+    }
+  ],
+  "counters": [
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_16496_luid_0x00000000_0x0001310e_phys_0_eng_4_engtype_timer 0)\\utilization percentage",
+      "mean": 42.75,
+      "p95": 56.95,
+      "max": 58.58,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_16496_luid_0x00000000_0x0001310e_phys_0_eng_0_engtype_3d)\\utilization percentage",
+      "mean": 29.49,
+      "p95": 50.92,
+      "max": 56.89,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_2184_luid_0x00000000_0x0001310e_phys_0_eng_0_engtype_3d)\\utilization percentage",
+      "mean": 0.52,
+      "p95": 0.74,
+      "max": 0.8,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_4_luid_0x00000000_0x0001310e_phys_0_eng_3_engtype_copy)\\utilization percentage",
+      "mean": 0.19,
+      "p95": 0.48,
+      "max": 0.48,
+      "active": 8,
+      "n": 8
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_2504_luid_0x00000000_0x0001310e_phys_0_eng_0_engtype_3d)\\utilization percentage",
+      "mean": 0.14,
+      "p95": 0.17,
+      "max": 0.2,
+      "active": 119,
+      "n": 119
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_15276_luid_0x00000000_0x0001310e_phys_0_eng_0_engtype_3d)\\utilization percentage",
+      "mean": 0.12,
+      "p95": 0.14,
+      "max": 0.14,
+      "active": 4,
+      "n": 4
+    },
+    {
+      "key": "\\\\desktop-rveve3e\\gpu engine(pid_2184_luid_0x00000000_0x0001310e_phys_0_eng_1_engtype_copy)\\utilization percentage",
+      "mean": 0.1,
+      "p95": 0.1,
+      "max": 0.1,
+      "active": 1,
+      "n": 1
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+   Compiling companion-win v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-win)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+error: unable to copy \\?\C:\Users\miche\Desktop\Companion - Kopie\target\debug\incremental\companion_app-130pfelr322d4\s-howeaj3zuj-1p4i9my-working\45kq72rjrwxj2k355morwbb8v.o to C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app\../../target\debug\deps\companion_app-449fa326ce61940e.45kq72rjrwxj2k355morwbb8v.1kd2bpd.rcgu.o: Das System kann den angegebenen Pfad nicht finden. (os error 3)
+
+error: could not compile `companion-app` (lib) due to 1 previous error

@@ -1,0 +1,63 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.30s
+     Running tests\panel_wards.rs (target\debug\deps\panel_wards-b0a57f4775b3b711.exe)
+
+running 53 tests
+test a_catalog_that_arrives_later_is_used_by_the_next_frame ... ok
+test a_counter_behind_its_hold_still_shows_in_move_mode ... ok
+test a_counter_that_is_off_shows_its_name_in_move_mode ... ok
+test a_failed_image_leaves_the_field_and_its_count ... ok
+test a_failed_item_load_takes_neither_the_portraits_nor_the_icon_with_it ... ok
+test a_hidden_model_paints_nothing ... ok
+test a_language_change_redraws_the_texts_and_keeps_the_counters ... ok
+test a_longer_title_takes_more_lines_and_the_plate_follows ... ok
+test a_new_game_on_screen_starts_empty ... ok
+test a_new_game_starts_with_an_empty_counter ... ok
+test a_panel_saved_at_the_edge_of_the_measured_width_is_not_pushed_in ... ok
+test a_panel_saved_near_the_bottom_edge_is_clamped_with_its_real_height ... ok
+test a_panel_saved_near_the_right_edge_is_clamped_with_its_real_width ... ok
+test a_payload_nobody_can_read_changes_nothing ... ok
+test a_purchase_a_placement_a_sale_and_a_support_item_play_out_in_order ... ok
+test a_support_item_bought_later_takes_the_player_out_from_then_on ... ok
+test a_tick_outside_a_game_before_any_roster_leaves_the_state_empty ... ok
+test a_tick_while_the_switch_is_off_is_counted_for_later ... ok
+test a_used_field_paints_its_count_and_an_empty_one_no_zero ... ok
+test an_excluded_and_an_unknown_field_paint_a_dash ... ok
+test an_unknown_inventory_is_no_sale ... ok
+test every_tick_is_folded_when_it_arrives ... ok
+test fiddle_sticks_uses_the_canonical_data_dragon_portrait ... ok
+test move_mode_keeps_the_counter_and_puts_the_outline_over_it ... ok
+test snapshot_first_sight ... ok
+test snapshot_german ... ok
+test snapshot_images_not_there_yet ... ok
+test snapshot_running_game ... ok
+test snapshot_unknown_and_excluded ... ok
+test the_counter_counts_across_every_gate ... ok
+test the_counter_follows_the_ticks_between_two_frames ... ok
+test the_counter_leaves_the_screen_with_the_game_and_comes_back_with_it ... ok
+test the_counter_lives_on_without_a_fresh_event ... ok
+test the_counter_runs_while_nothing_is_painted ... ok
+test the_default_position_is_next_to_the_chat ... ok
+test the_hold_key_decides_and_the_counter_keeps_counting ... ok
+test the_images_are_asked_for_once_by_their_address ... ok
+test the_limitations_describe_the_hint_for_assistive_tools ... ok
+test the_master_switch_takes_the_counter_off_the_screen ... ok
+test the_panel_colours_and_sizes_match_overlay_html ... ok
+test the_panel_paints_its_korean_texts ... ok
+test the_panel_paints_the_texts_and_one_field_per_player ... ok
+test the_panel_takes_its_colours_from_the_theme_it_is_given ... ok
+test the_plate_measures_what_the_css_lays_out ... ok
+test the_rows_sit_centered_with_a_portrait_beside_a_square_field ... ok
+test the_same_game_after_a_tick_outside_it_keeps_its_counters ... ok
+test the_shell_asks_for_the_images_the_roster_names ... ok
+test the_shell_names_the_images_after_the_three_patches_of_the_catalog ... ok
+test the_shell_paints_the_counter_of_a_running_game ... ok
+test the_shell_reads_the_ui_language_from_the_store_only ... ok
+test the_switch_is_off_until_the_stored_value_is_a_one ... ok
+test ward_panel_is_visible_only_in_verified_rift_contexts ... ok
+test without_any_patch_for_items_only_the_portraits_are_there ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.46s
+

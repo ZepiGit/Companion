@@ -1,0 +1,898 @@
+npm notice run verify
+npm notice run npm run design && npm test && npm run next:build && npm run standalone && npm run test:next && npm run test:standalone
+npm notice run design
+npm notice run node .design-sync/build.mjs
+  copy  crates/companion-app/assets/tokens.css → tokens/tokens.css
+  copy  crates/companion-app/assets/style.css → _ds_bundle.css
+  copy  crates/companion-app/assets/themes.css → tokens/themes.css
+  copy  crates/companion-app/assets/variants.css → variants.css
+  copy  crates/companion-app/assets/settings.css → settings.css
+  copy  crates/companion-app/assets/profile.css → profile.css
+  copy  crates/companion-app/assets/terminal.css → terminal.css
+  copy  crates/companion-app/assets/draft.css → draft.css
+  copy  crates/companion-app/assets/loading-view.css → loading-view.css
+  copy  crates/companion-app/assets/jungle-tracker.css → jungle-tracker.css
+  copy  crates/companion-app/assets/overlay-cards.css → overlay-cards.css
+  copy  .design-sync/grid-overlay.css → grid-overlay.css
+  write styles.css (11 App-Stylesheets + Grid)
+  write README.md (aus .design-sync/conventions.md)
+  write _ds_needs_recompile
+  coverage: 11/11 App-Stylesheets aus app.rs übernommen
+
+  tokens: 115 definiert, 17 @kind-Marker
+  validate: clean
+
+npm notice run test
+npm notice run node --test tests/preview/runtime-contract.spec.js tests/preview/boundaries.spec.js tests/preview/live-suite-fixture.spec.js tests/preview/next-parity.spec.js
+(node:13276) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/boundaries.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the web mock is compiled for wasm and the native build gets the stub (2.2304ms)
+✔ no desktop source file mentions the preview or the mocks (3.4214ms)
+✔ an include into tools/ is found with either path separator (0.2348ms)
+✔ no compiled file embeds a preview or mock file (448.5102ms)
+✔ the desktop shell keeps its one navigation origin (0.5278ms)
+(node:20432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/live-suite-fixture.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime failure collector keeps every unconsumed failure (11.1444ms)
+✔ runtime failure expectations consume exactly one exact field match (1.0113ms)
+✔ runtime failure expectations reject missing and ambiguous matches (0.3622ms)
+(node:7456) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/next-parity.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ selectNextRuns
+  ✔ maps every manifest entry to its file and keeps the entry kinds distinct (2.4706ms)
+  ✔ selects exactly the registered tests from a mixed manifest (0.4705ms)
+✔ selectNextRuns (3.8589ms)
+▶ titleRegExp
+  ✔ matches the full anchored grep title of a registered test (0.3931ms)
+  ✔ escapes every regex metacharacter of the registered titles (0.1653ms)
+  ✔ does not select a longer title that extends a registered one (0.1821ms)
+  ✔ does not select a longer title that a registered one is a suffix of (0.1932ms)
+  ✔ selects nothing for an empty title list (0.1429ms)
+  ✔ escapes pipes and brackets that titles may carry (0.1579ms)
+✔ titleRegExp (1.6454ms)
+▶ escapeRegExp
+  ✔ leaves plain titles untouched (0.1529ms)
+✔ escapeRegExp (0.3011ms)
+▶ interaction manifest hygiene
+  ✔ names only live coverage and never a deleted suite (1.8174ms)
+✔ interaction manifest hygiene (1.9158ms)
+▶ manifest registration
+  ✔ every test of a title-list file is registered or explicitly omitted (627.0293ms)
+✔ manifest registration (627.1191ms)
+(node:1892) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/runtime-contract.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the wire list has the size of the contract (1.4373ms)
+✔ tools/preview/mock-bootstrap.js answers every command (0.8791ms)
+✔ tools/standalone/backend.js answers every command (5.235ms)
+✔ the default replay runs the classic game (601.6772ms)
+✔ ?mode=aram replays the aram game (609.6198ms)
+✔ ?mode=arena replays the arena game (616.1196ms)
+✔ tools/standalone/backend.js subscribes to every event (2.3055ms)
+ℹ tests 26
+ℹ suites 5
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1970.4519
+npm notice run next:build
+npm notice run node scripts/next-build.mjs
+  0.02s  INFO Building project...
+[33mwarning[0m: Waiting for cargo-metadata...
+[33mwarning[0m: (Try 1) Taking a while...
+ 10.03s  INFO Compiled [ 21/155]: ident_case
+ 10.04s  INFO Compiled [ 22/155]: unicode_xid
+ 10.05s  INFO Compiled [ 23/155]: unicode_ident
+ 10.13s  INFO Compiled [ 26/155]: bumpalo
+ 10.22s  INFO Compiled [ 27/155]: fnv
+ 10.32s  INFO Compiled [ 36/155]: version_check
+ 10.33s  INFO Compiled [ 37/155]: lazy_js_bundle
+ 10.55s  INFO Compiled [ 38/155]: unicode_segmentation
+ 10.70s  INFO Compiled [ 39/155]: build-script-build
+ 10.71s  INFO Compiled [ 40/155]: build-script-build
+ 10.71s  INFO Compiled [ 41/155]: build-script-build
+ 10.71s  INFO Compiled [ 42/155]: build-script-build
+ 10.71s  INFO Compiled [ 43/155]: build-script-build
+ 10.71s  INFO Compiled [ 44/155]: build-script-build
+ 10.72s  INFO Compiled [ 45/155]: build-script-build
+ 10.72s  INFO Compiled [ 46/155]: build-script-build
+ 10.72s  INFO Compiled [ 47/155]: build-script-build
+ 10.72s  INFO Compiled [ 48/155]: build-script-build
+ 10.72s  INFO Compiled [ 49/155]: build-script-build
+ 10.72s  INFO Compiled [ 50/155]: build-script-build
+ 10.72s  INFO Compiled [ 51/155]: build-script-build
+ 10.78s  INFO Compiled [ 53/155]: winresource
+ 10.79s  INFO Compiled [ 54/155]: autocfg
+ 11.03s  INFO Compiled [ 60/155]: convert_case
+ 11.47s  INFO Compiled [ 71/155]: build-script-build
+ 11.48s  INFO Compiled [ 72/155]: build-script-build
+ 11.51s  INFO Compiled [ 73/155]: build-script-build
+ 11.51s  INFO Compiled [ 74/155]: build-script-build
+ 11.57s  INFO Compiled [ 75/155]: wasm_bindgen_shared
+ 11.61s  INFO Compiled [ 76/155]: parking_lot_core
+ 11.62s  INFO Compiled [ 77/155]: zmij
+ 11.63s  INFO Compiled [ 78/155]: build-script-build
+ 11.65s  INFO Compiled [ 79/155]: wasm_bindgen_shared
+ 11.71s  INFO Compiled [ 83/155]: anyhow
+ 11.85s  INFO Compiled [ 86/155]: rustversion
+ 11.90s  INFO Compiled [ 87/155]: parking_lot
+ 12.00s  INFO Compiled [ 88/155]: proc_macro2
+ 12.05s  INFO Compiled [ 89/155]: quote
+ 12.12s  INFO Compiled [ 90/155]: build-script-build
+ 12.34s  INFO Compiled [ 92/155]: dioxus_config_macro
+ 12.37s  INFO Compiled [ 93/155]: num_traits
+ 12.69s  INFO Compiled [ 94/155]: const_format_proc_macros
+ 12.92s  INFO Compiled [ 95/155]: euclid
+ 12.99s  INFO Compiled [ 96/155]: serde_core
+ 13.13s  INFO Compiled [ 97/155]: const_format
+ 13.84s  INFO Compiled [ 98/155]: serde_json
+ 14.74s  INFO Compiled [ 99/155]: proc_macro2_diagnostics
+ 15.38s  INFO Compiled [100/155]: syn
+ 15.38s  INFO Compiled [101/155]: syn
+ 15.80s  INFO Compiled [102/155]: dioxus_rsx
+ 15.92s  INFO Compiled [103/155]: dioxus_html_internal_macro
+ 15.96s  INFO Compiled [104/155]: warnings_macro
+ 16.44s  INFO Compiled [105/155]: dioxus_stores_macro
+ 16.51s  INFO Compiled [106/155]: futures_macro
+ 16.94s  INFO Compiled [107/155]: async_trait
+ 17.19s  INFO Compiled [108/155]: pin_project_internal
+ 17.27s  INFO Compiled [109/155]: thiserror_impl
+ 17.28s  INFO Compiled [110/155]: tracing_attributes
+ 17.38s  INFO Compiled [111/155]: sledgehammer_bindgen_macro
+ 17.45s  INFO Compiled [112/155]: pin_project
+ 17.53s  INFO Compiled [113/155]: thiserror
+ 17.63s  INFO Compiled [114/155]: dioxus_core_macro
+ 17.69s  INFO Compiled [115/155]: darling_core
+ 17.72s  INFO Compiled [116/155]: tracing
+ 17.93s  INFO Compiled [117/155]: warnings
+ 18.09s  INFO Compiled [118/155]: generational_box
+ 18.20s  INFO Compiled [119/155]: darling_macro
+ 18.40s  INFO Compiled [120/155]: darling
+ 18.45s  INFO Compiled [121/155]: serde_derive
+ 19.03s  INFO Compiled [122/155]: serde
+ 19.05s  INFO Compiled [123/155]: subsecond_types
+ 19.06s  INFO Compiled [124/155]: wasm_bindgen_macro_support
+ 19.33s  INFO Compiled [125/155]: enumset_derive
+ 19.39s  INFO Compiled [126/155]: slotmap
+ 19.46s  INFO Compiled [127/155]: wasm_bindgen_macro
+ 19.74s  INFO Compiled [128/155]: enumset
+ 19.92s  INFO Compiled [129/155]: futures_util
+ 20.84s  INFO Compiled [130/155]: wasm_bindgen
+ 20.88s  INFO Compiled [131/155]: sledgehammer_bindgen
+ 20.89s  INFO Compiled [132/155]: dioxus_cli_config
+ 26.02s  INFO Compiled [133/155]: wasm_bindgen_futures
+ 26.16s  INFO Compiled [134/155]: web_time
+ 26.30s  INFO Compiled [135/155]: serde_wasm_bindgen
+ 26.52s  INFO Compiled [136/155]: js_sys
+ 27.75s  INFO Compiled [137/155]: companion_ipc
+ 29.14s  INFO Compiled [138/155]: companion_core
+ 32.10s  INFO Compiled [139/155]: subsecond
+ 32.25s  INFO Compiled [140/155]: web_sys
+ 32.29s  INFO Compiled [141/155]: dioxus_interpreter_js
+ 33.40s  INFO Compiled [142/155]: dioxus_devtools_types
+ 33.42s  INFO Compiled [143/155]: dioxus_history
+ 33.81s  INFO Compiled [144/155]: dioxus_signals
+ 33.82s  INFO Compiled [145/155]: dioxus_core
+ 33.96s  INFO Compiled [146/155]: dioxus_devtools
+ 34.12s  INFO Compiled [147/155]: wasm_streams
+ 34.24s  INFO Compiled [148/155]: dioxus_hooks
+ 34.30s  INFO Compiled [149/155]: dioxus_stores
+ 35.43s  INFO Compiled [150/155]: dioxus_html
+ 35.88s  INFO Compiled [151/155]: dioxus_document
+ 36.51s  INFO Compiled [152/155]: dioxus
+ 36.64s  INFO Compiled [153/155]: dioxus_web
+ 53.93s  INFO Compiled [154/155]: companion_app
+ 55.07s  INFO Compiled [155/155]: lol-companion
+ 55.11s  INFO Bundling app...
+ 55.74s  INFO Running wasm-bindgen...
+ 63.39s  INFO Client build completed successfully! 🚀 path="C:\\Users\\miche\\Desktop\\Companion - Kopie\\crates\\companion-app\\../../target\\dx\\lol-companion\\debug\\web\\public"
+next:build staged C:\Users\miche\Desktop\Companion - Kopie\target\dx\lol-companion\debug\web\public -> C:\Users\miche\Desktop\Companion - Kopie\dist-next
+(node:28064) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+npm notice run standalone
+npm notice run node scripts/build-standalone.mjs
+{
+  "file": "lolcompanion_app.html",
+  "hash": "c3b47d8308d1566a",
+  "bytes": 191217695,
+  "wasmBytes": 142837021
+}
+npm notice run test:next
+npm notice run node scripts/next-test.mjs
+npm notice run npx
+npm notice run ^"playwright^" test --project=app:next/shell.spec.js --project=app:next/data.spec.js --project=app:next/builds.spec.js --project=app:next/settings.spec.js --project=app:champ-detail.spec.js --project=app:versions.spec.js --project=app:preview.spec.js --project=app:next/champs-left.spec.js --project=app:next/champs-detail.spec.js --project=app:next/context-repair.spec.js --project=app:interaction-contract.spec.js --project=app:next/profile.spec.js --project=app:next/history.spec.js --project=app:next/collection.spec.js --project=app:next/trends.spec.js --project=app:profile-v2-contract.spec.js --project=app:profile-repair.spec.js --project=app:settings-previews.spec.js --project=app:fullscreen-card.spec.js --project=app:overlay-control.spec.js --project=app:next/overlay.spec.js --project=app:next/draft.spec.js --project=app:next/live.spec.js --project=app:pet-bond.spec.js --project=app:next/pet-bond-store.spec.js --project=app:next/pet-life.spec.js --project=app:next/pet-measure.spec.js --project=app:next/pet-notice.spec.js
+[WebServer] npm notice run next:serve
+
+[WebServer] npm notice run vite --config vite.next.config.mjs
+
+[WebServer] (node:7788) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 417 tests using 1 worker
+
+(node:22080) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/417] [app:next/shell.spec.js] › tests\preview\next\shell.spec.js:17:5 › arrow keys move the active tab and the roving focus together
+[2/417] [app:next/shell.spec.js] › tests\preview\next\shell.spec.js:30:5 › digits 1-5 switch tabs, move the focus and respect every form field type
+[3/417] [app:next/shell.spec.js] › tests\preview\next\shell.spec.js:95:5 › the theme reacts to uiAnim_v1 and uiAutoscale_v1 storage changes
+[4/417] [app:next/shell.spec.js] › tests\preview\next\shell.spec.js:122:5 › the shell fills the window: rail full height, settings at the bottom edge, main the only scroll container
+(node:8064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[5/417] [app:next/data.spec.js] › tests\preview\next\data.spec.js:21:5 › the app loads the item DB and the static meta from the preview mock
+[6/417] [app:next/data.spec.js] › tests\preview\next\data.spec.js:42:5 › a language switch reloads both catalogs for the new locale
+(node:1788) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[7/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:63:5 › the builds tab shows the hint until a champion is chosen
+[8/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:74:5 › the champion search suggests by keyboard and mouse and opens the manager
+[9/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:110:5 › a typed name resolves on commit like the old change handler
+[10/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:118:5 › + Build asks for a name, activates the new build and persists it
+[11/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:139:5 › rename changes the active build and delete clears the last one
+[12/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:164:5 › search results add an item, the total sums the gold and Enter takes the best match
+[13/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:195:5 › the include checkbox, the arrow buttons and remove edit one build
+[14/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:224:5 › rows reorder by drag and drop with the mouse
+[15/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:237:5 › rows reorder by keyboard and the focus follows the item
+[16/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:258:5 › clicking an item name sets the manual target and the radios follow
+[17/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:275:5 › chips switch builds, mark the favorite and the live button follows
+[18/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:306:5 › tags toggle on the active build and a custom tag is asked by prompt
+[19/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:321:5 › text import replaces the items and an unrecognized text is refused
+[20/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:346:5 › an item-set JSON imports in purchase order
+[21/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:359:5 › the stored document keeps the key order and the fields the old UI reads
+[22/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:376:5 › a champion added later lands in integer key order in the stored document
+[23/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:384:5 › the quick pick offers the champion's popular items and adds one
+[24/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:416:5 › a champion switch asks for that champion's recommendation once
+[25/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:427:5 › the pro card loads once per champion, shows six rows and expands
+[26/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:461:5 › a pro row opens as an accordion by mouse and keyboard and Escape closes it
+[27/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:486:5 › Escape closes the open pro row after the focus moved into the item search
+[28/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:497:5 › Escape closes the open pro row when no element holds the focus
+[29/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:511:5 › the shell root handler closes the open pro row without the document listener
+[30/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:524:5 › a pro detail is built on its first opening and only hidden when it collapses
+[31/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:546:5 › Escape without an open pro row leaves the page alone
+[32/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:558:5 › one Escape closes the first-start dialog and the open pro row together
+[33/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:586:5 › import top build replaces the items with the pro's known final build
+[34/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:601:5 › the favorite button saves a pro match as a build and a second press clears it
+[35/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:623:5 › outside Rift the pro card hides and a returning Rift shows it again without a new request
+[36/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:711:5 › after a trip to ARAM the memoized pro list comes back collapsed with no row open
+[37/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:735:5 › a manager redraw rebuilds the memoized pro list, an item edit does not
+[38/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:766:5 › a catalog reload redraws the pro list when its items are in, not when the names leave or arrive
+[39/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:789:5 › a names load on its own neither redraws the pro list nor fetches it again
+[40/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:825:5 › a blank build name redraws nothing, the same name again redraws the manager
+[41/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:842:5 › a failing pro request shows an error card and never the provider name
+[42/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:859:5 › the restored champion and the live inventory mark owned rows and the next step
+[43/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:876:5 › the age of a pro match follows the UI language
+[44/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:899:5 › the age of a pro match counts from the time of each render
+[45/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:919:5 › the language switch retranslates the tab
+[46/417] [app:next/builds.spec.js] › tests\preview\next\builds.spec.js:931:5 › a quick pick a minute after a partial item table loads the table again
+(node:22324) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[47/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:30:5 › Overlay is the start sub-tab; a click selects, persists and moves the tab order
+[48/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:51:5 › arrow keys, Home and End move the sub-tab selection and the focus together
+[49/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:71:5 › the search filters the cards of the active section and keeps its status line
+[50/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:114:5 › the region and language pickers write their storage keys
+[51/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:135:5 › the desktop switches are stored prefs: the start switch is disabled in the web build
+[52/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:151:5 › About shows a real version and no stale text or build label
+[53/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:161:5 › Terminal is the fixed design and the autoscale switch toggles from Settings
+[54/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:198:5 › a ?scale override moves the autoscale switch and the shell to the same value
+[55/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:227:5 › the animation switch writes uiAnim_v1 and the shell follows
+[56/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:244:5 › game config: nothing writes before a click; check, apply and restore report their status
+[57/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:281:5 › game config: a confirmed restore runs once and a failure is reported
+[58/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:299:5 › backup: export downloads the dated file, import merges by default and replaces on confirmation
+[59/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:339:5 › backup: a slow earlier import neither overwrites the later status nor loses its own file
+[60/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:388:5 › reset layout removes the saved order and the hidden widgets
+[61/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:403:5 › the technical-details log opens and starts empty
+[62/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:412:7 › first-start onboarding › shows once with a trapped focus; the region choice reaches the settings picker
+[63/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:443:7 › first-start onboarding › a language change inside the dialog retranslates it and the shell
+[64/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:455:7 › first-start onboarding › Escape and Skip close it for good and set the key
+[65/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:468:7 › first-start onboarding › focus that slipped behind the dialog is pulled back on the next Tab
+[66/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:487:9 › first-start onboarding › focus on a rail tab behind the dialog is pulled back on Tab
+[67/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:499:9 › first-start onboarding › Escape closes the dialog while the focus sits on a rail tab
+[68/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:487:9 › first-start onboarding › focus on a titlebar button behind the dialog is pulled back on Tab
+[69/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:499:9 › first-start onboarding › Escape closes the dialog while the focus sits on a titlebar button
+[70/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:508:7 › first-start onboarding › a click on a titlebar surface that holds no focus does not free the keyboard
+[71/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:527:7 › first-start onboarding › the document listener cancels Tab exactly where the dialog steers it
+[72/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:577:9 › first-start onboarding › two Tab from the last stop typed back to back land on the second stop
+[73/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:577:9 › first-start onboarding › two Shift+Tab from the first stop typed back to back land on the second stop
+[74/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:606:7 › first-start onboarding › closing the dialog takes the document listener away
+[75/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:623:7 › first-start onboarding › a digit on Done routes the rail like the old UI; Tab and Escape still belong to the dialog
+[76/417] [app:next/settings.spec.js] › tests\preview\next\settings.spec.js:642:7 › first-start onboarding › a stored onboarded_v1 never shows the dialog
+(node:24952) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[77/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:63:5 › Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts
+(node:13852) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[78/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:102:5 › Runen-Board zeigt Primär-, Sekundär- und Stat-Auswahl vollständig und eindeutig
+[79/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:116:5 › Auto-Import übergibt die normalisierte 4+2+3-Runenseite an die LCU-Grenze
+[80/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:131:5 › Data-Dragon-Manifest liefert Ability-Dateien und kein Renderer erzeugt leere src
+[81/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:140:5 › Nautilus Skill-Order lädt alle vier manifestierten Ability-Icons
+[82/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:160:7 › Terminal-Layout hält Runen und Items bei 1080px räumlich getrennt
+[83/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:160:7 › Terminal-Layout hält Runen und Items bei 1568px räumlich getrennt
+[84/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:218:5 › ProBuilds zeigen 6 Zeilen und expandieren per Toggle auf alle 15
+[85/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:245:5 › Runen-Tabs zeigen auch ohne Statistik genau eine Seite
+[86/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:268:5 › Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl
+[87/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:298:5 › Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine Builds
+[88/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:368:7 › Continuous-Seite, Modusgruppe und App-Settings ohne Overflow (minimum)
+[89/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:368:7 › Continuous-Seite, Modusgruppe und App-Settings ohne Overflow (native)
+[90/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:387:5 › Champs-Continuous-Seite bleibt frei von WCAG-Verstößen
+[91/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:399:5 › Live-Board bleibt frei von WCAG-Verstößen
+[92/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:412:5 › Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss
+[93/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:440:5 › Pick-Advisor erscheint vor dem eigenen Pick und lädt den Klick-Champion
+[94/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:467:5 › Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab
+[95/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:516:5 › Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lobby-Scout
+[96/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:540:5 › Draft-Board bleibt außerhalb des Champ Selects unsichtbar
+[97/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:551:5 › ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenherkunft
+[98/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:577:7 › Mayhem item tiers form compact wrapping icon rows at 1080x720
+[99/417] [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:577:7 › Mayhem item tiers form compact wrapping icon rows at 1568x1029
+(node:26436) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[100/417] [app:versions.spec.js] › tests\preview\versions.spec.js:3:5 › Settings shows the version the running preview runtime serves (not a stale literal)
+[101/417] [app:versions.spec.js] › tests\preview\versions.spec.js:13:5 › tests hit the local preview server on the configured test port (not a remote/GitHub URL)
+[102/417] [app:versions.spec.js] › tests\preview\versions.spec.js:26:5 › preview runtime advertises the same version to the app and to the badge
+(node:23228) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[103/417] [app:preview.spec.js] › tests\preview\preview.spec.js:15:5 › main preview boots without Tauri and exposes navigation
+(node:27356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[104/417] [app:preview.spec.js] › tests\preview\preview.spec.js:34:5 › unknown preview scenarios use the disconnected fixture
+[105/417] [app:preview.spec.js] › tests\preview\preview.spec.js:108:7 › rec-act-overlay opens the Overlay settings subtab with the mounted cards
+[106/417] [app:preview.spec.js] › tests\preview\preview.spec.js:108:7 › live-act-overlay opens the Overlay settings subtab with the mounted cards
+[107/417] [app:preview.spec.js] › tests\preview\preview.spec.js:202:7 › main navigation fits the minimum Tauri viewport
+[108/417] [app:preview.spec.js] › tests\preview\preview.spec.js:202:7 › main navigation fits the native Tauri viewport
+[109/417] [app:preview.spec.js] › tests\preview\preview.spec.js:227:5 › dashboard DOM contains no unexpected duplicate element ids
+[110/417] [app:preview.spec.js] › tests\preview\preview.spec.js:240:5 › browse champion and mode remain separate from the authoritative live pick
+[111/417] [app:preview.spec.js] › tests\preview\preview.spec.js:267:5 › champion-select fixtures render Ahri and Jinx recommendations
+(node:12828) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[112/417] [app:preview.spec.js] › tests\preview\preview.spec.js:358:5 › in-game Jinx fixture renders the live tab in the tight Terminal look
+(node:21120) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[113/417] [app:preview.spec.js] › tests\preview\preview.spec.js:369:5 › champ-select surfaces the enemy bot duo before the game starts
+[114/417] [app:preview.spec.js] › tests\preview\preview.spec.js:493:5 › live augment offers require a positive matching current game identity
+[115/417] [app:preview.spec.js] › tests\preview\preview.spec.js:516:5 › live retains hidden augment choices until explicit resolution or game end
+[116/417] [app:preview.spec.js] › tests\preview\preview.spec.js:556:5 › EOG shows confirmed local picks for the completed observed Mayhem game
+[117/417] [app:preview.spec.js] › tests\preview\preview.spec.js:568:5 › EOG from game A cannot leak into same-champion same-mode game B
+[118/417] [app:preview.spec.js] › tests\preview\preview.spec.js:583:5 › continuous live connection cannot carry game A EOG into unidentified game B
+[119/417] [app:preview.spec.js] › tests\preview\preview.spec.js:601:5 › EOG never substitutes a non-local player for the local Mayhem picks
+[120/417] [app:preview.spec.js] › tests\preview\preview.spec.js:613:5 › every control-panel scenario boots its requested stable state
+[121/417] [app:preview.spec.js] › tests\preview\preview.spec.js:696:5 › preview runtime emits events, coalesces replays, and rejects unknown commands
+[WebServer] 09:56:31 [vite] (client) [console.error] [PreviewRuntime] Unhandled invoke command: unknown_preview_command
+
+(node:22796) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[122/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:55:5 › the tier list stays in the left column and the mode decides the host
+[123/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:73:5 › the Top-20 scenario shows twenty rows and the toggle expands to all 25
+[124/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:94:5 › the table names the champions and formats the rates like the old list
+[125/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:108:5 › a tier search narrows the list by normalized name
+[126/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:121:5 › a row click selects the champion and the role; Enter does the same
+[127/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:134:5 › the queue and role rows request the selection and keep one tab stop
+[128/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:162:5 › the role filter of Summoner's Rift is sent and the table follows it
+[129/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:170:5 › the mode chip moves the queue and the position scope
+[130/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:184:5 › the tier list shows the data origin and marks a stale cache
+[131/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:200:5 › a late tier answer never replaces the newer list, whether it succeeds or fails
+[132/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:225:5 › a failed tier list shows the error card, retries, and keeps the hub reachable
+[133/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:250:5 › the search autocomplete picks a champion by mouse and by keyboard
+[134/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:286:5 › a typed champion name resolves on blur without a dropdown pick
+[135/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:299:5 › the position tabs choose the scope
+[136/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:319:5 › the rank dropdown is an icon combobox that stores recTier_v1
+[137/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:347:5 › the quick pick shows tiles, stars favorites and expands to all champions
+[138/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:385:5 › the quick pick stays hidden without a client profile or favorites
+[139/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:397:7 › under a Danish browser locale › the autocomplete and the expanded quick pick follow the browser's collation
+[140/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:421:5 › the customize switches store the section flags
+[141/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:441:5 › the Mayhem hub lists the pool in a ten card window and filters by search
+[142/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:475:5 › the Mayhem hub filters by champion and the clear button restores the pool
+[143/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:496:5 › a champion without Mayhem data reads as unavailable, other failures retry
+[144/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:514:5 › a champion answer arriving after Clear does not bring the champion back
+[145/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:535:5 › the mayhem-tiers event refreshes the pools; a late refresh answer is dropped
+[146/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:552:5 › a pool error marks the data as partial but keeps the cards
+[147/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:567:5 › the augment drawer shows the details, toggles on the card, and Escape returns the focus
+[148/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:610:5 › the drawer shows a pick rate when the source serves one and never invents a win rate
+[149/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:629:5 › Escape closes the drawer while the focus rests on the page, but not from a field
+[150/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:667:5 › a search during a running fetch draws the list on screen, not the loading card
+[151/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:685:5 › the first load keeps its loading card through a search edit and a language switch
+[152/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:751:5 › a failed meta load keeps the list's names, an attempt and a retry inside the lock fail at once, and one after it starts the meta again
+[153/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:797:5 › a failed restart locks the next attempts again, counted from its own failure
+[154/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:829:5 › going back to a language whose meta load failed fails at once while the other language's load is held
+[155/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:867:5 › an attempt waits for the meta load it joined even when a newer load overtakes it
+[156/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:898:5 › a meta load that fails after the attempt found the catalog loaded does not fail the attempt
+[157/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:933:5 › an early tier answer stays provisional until the meta of its attempt is in, and a failing meta drops it
+[158/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:972:5 › a language switch retranslates the column and keeps the data
+[159/417] [app:next/champs-left.spec.js] › tests\preview\next\champs-left.spec.js:985:5 › a role selection repaints the radiogroup without rebuilding it
+(node:7156) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[160/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:154:5 › the champion page is one continuous page; the anchors scroll and only Trends swaps the panel
+(node:21516) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[161/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:198:5 › the head names the champion, and the variants, spells and items follow the recommendation
+[162/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:216:5 › ARAM, Mayhem and Arena show what their sources carry and hide the rest
+[163/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:257:5 › Nautilus' skill order shows the four ability icons of the manifest
+[164/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:271:5 › a late answer of an earlier champion never replaces the shown one, whether it succeeds or fails
+[165/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:296:5 › a mode switch drops the running answer and shows the new mode's
+[166/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:320:5 › all rejected provider candidates show the localized unavailable card, and its retry asks again
+[167/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:351:5 › a failing recommendation shows the error card, and its retry loads the page
+[168/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:368:5 › a champion restored before the first names load resolves loads its page once they are in
+[169/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:387:5 › a load that starts while the names load again does not leave the page loading
+[170/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:407:5 › a mode switch while the item table loads cannot publish the previous Rift build
+[171/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:427:5 › a region synchronized while the item table loads rejects the obsolete provider answer
+[172/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:446:5 › late ProBuilds cannot publish after a region change or a champion switch
+[173/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:468:5 › late synergies cannot publish after a region change
+[174/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:484:5 › Auto-Import writes to the client only on the click and reports through the toast
+[175/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:545:5 › Auto-Import names only what it sent: runes alone
+[176/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:550:5 › Auto-Import names only what it sent: spells alone in a mode without a rune page
+[177/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:560:5 › Auto-Import says when the rune page is incomplete and only the spells went out
+[178/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:569:5 › Auto-Import says when there is nothing to import
+[179/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:579:5 › save as build stores the chosen variant for the champion and opens the builds tab
+[180/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:605:5 › Use in Live opens the live tab and the overlay action the overlay settings
+[181/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:615:5 › the hide buttons act only in the edit mode and the switches bring the section back
+[182/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:638:5 › the matchup card lists favored picks and counters of the lane
+[183/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:645:5 › a pro row opens as an accordion and Escape closes it on the champion page
+[184/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:669:5 › one Escape closes only the first open pro row of the document, the next one the other
+[185/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:707:5 › a load that empties the pro list leaves no open row behind
+[186/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:773:5 › a pro detail is built on its first opening with the names of then and only hidden when it collapses
+[187/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:800:5 › the language switch retranslates the page
+[188/417] [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:829:5 › a recommendation a minute after a partial item table loads the table again first
+(node:21660) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[189/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:119:5 › late Diana and Olaf replies cannot overwrite Jinx quick picks or the browsed build
+[190/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:149:5 › mode changes invalidate quick picks immediately and reject reversed ARAM and Mayhem replies
+[191/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:183:5 › autocomplete refocus cancels an older blur close while a genuine outside blur still closes
+[192/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:214:5 › core combination frequencies never become item popularity and popular tiles do not duplicate the catalog
+[193/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:245:5 › SS10 cold manifest resolution finishes the browsed champion item quick picks
+[194/417] [app:next/context-repair.spec.js] › tests\preview\next\context-repair.spec.js:263:5 › a meta reload while a champion is browsed finishes the champion's item quick picks
+(node:20472) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[195/417] [app:interaction-contract.spec.js] › tests\preview\interaction-contract.spec.js:20:5 › every shipped main-window touchpoint is classified
+[196/417] [app:interaction-contract.spec.js] › tests\preview\interaction-contract.spec.js:99:5 › customize drawer docks at the bottom and keeps cards full-width
+[197/417] [app:interaction-contract.spec.js] › tests\preview\interaction-contract.spec.js:141:5 › Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape
+(node:28252) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[198/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:25:5 › the overview classifies its touchpoints with exact counts
+[199/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:54:5 › the past ranks sit quietly in the hero, one per year
+[200/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:62:5 › the LP sparkline is an SVG with the delta of one tier
+[201/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:74:5 › the recap and the sample windows name their real population
+[202/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:95:5 › the profile skin background uses the Data-Dragon slug, not the localized name
+[203/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:158:5 › an image that fails once is retried with a cache-buster before the fallback
+[204/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:185:5 › an image whose retry fails as well moves on to the fallback source
+[205/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:209:5 › an image that fails on every source and retry hides itself
+[206/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:230:5 › the account switcher keeps favorites, recents and the snapshot under the old keys
+[207/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:258:5 › the name opens the summoner search; a miss stays an inline note
+[208/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:284:5 › a failed search keeps the raw backend text in a closed disclosure
+[209/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:300:5 › a searched profile opens in the same tab and the back row returns without refetching
+[210/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:347:5 › a disconnected client shows the welcome card, not an error (D-27)
+[211/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:359:5 › the saved profile survives a closed client: snapshot, favorites and recents
+[212/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:387:5 › a rail click returns from a foreign profile to the own account with one fetch
+[213/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:399:7 › the overview has no horizontal overflow at 1080x720
+[214/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:399:7 › the overview has no horizontal overflow at 1568x1029
+[215/417] [app:next/profile.spec.js] › tests\preview\next\profile.spec.js:418:5 › the overview has no axe violations, with the search open and on the welcome card
+(node:15988) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[216/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:52:5 › the filter bar asks the store with the chosen queue and keeps the client window as fallback
+[217/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:79:5 › the sync button asks the client, holds both buttons while it runs, and reloads the list
+[218/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:95:5 › a failed sync names the error and keeps the list
+[219/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:106:5 › the sync answer of the client may report a problem without failing
+[220/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:116:5 › the Riot backfill needs a key and a Riot region, and the key never travels with a command
+[221/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:150:5 › the stored history wins over the client window, and the recap and the note follow it
+[222/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:166:5 › the match-history event reloads the own list and leaves a foreign profile alone
+[223/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:187:5 › after the match-history event a queue change still updates the list and the note
+[224/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:203:5 › after the match-history event the sync button still reloads the list and the note
+[225/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:220:5 › a row opens with Enter and Space, and showing it again does not fetch it again
+[226/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:250:5 › a detail the client cannot give says so, and a failing one keeps its raw text apart
+[227/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:266:5 › a player name opens that player's profile, and the champion icon opens one rune strip at a time
+[228/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:298:5 › the chart draws the two series of the selection, one dot per game
+[229/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:317:5 › a row image that fails once is retried with a cache-buster
+[230/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1080x720 scale=0
+[231/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1080x720 scale=1
+[232/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1280x800 scale=0
+[233/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1280x800 scale=1
+[234/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1568x1029 scale=0
+[235/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1568x1029 scale=1
+[236/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1080x1920 scale=0
+[237/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:386:7 › long values and focus stay inside the row and its detail at 1080x1920 scale=1
+[238/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:461:7 › the history contains wheel and keyboard scrolling at 1080x720
+[239/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:461:7 › the history contains wheel and keyboard scrolling at 1568x1029
+[240/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:531:7 › the history with an open detail has no horizontal overflow at 1080x720
+[241/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:531:7 › the history with an open detail has no horizontal overflow at 1568x1029
+[242/417] [app:next/history.spec.js] › tests\preview\next\history.spec.js:558:5 › the history has no axe violations with an open detail
+(node:20376) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[243/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:61:5 › the pool rows are buttons: Enter and Space open and close a panel, a held key does not repeat
+[244/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:85:5 › the pool is a loading card while the aggregates load and rebuilds with them
+[245/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:98:5 › a pool without games, and unavailable aggregates, show the empty state
+[246/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:106:5 › a failing aggregate request leaves the pool empty and the profile usable
+[247/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:117:5 › the pool stays inside its card and passes the accessibility scan with panels open
+[248/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:141:5 › opening the sub-tab asks for the own account once and a second opening is served from the session
+[249/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:151:5 › the page starts from its defaults on every opening
+[250/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:161:5 › the search applies after the debounce and keeps what is typed
+[251/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:177:5 › a search without hits offers the reset, which clears the search and the champion
+[252/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:190:5 › a champion chip narrows the skins, a second click clears it, and the unowned chips are dimmed
+[253/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:209:5 › show all skins asks for the catalog once, on the first switch
+[254/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:227:5 › the catalog card shows while the catalog loads
+[255/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:237:5 › a failing catalog leaves nothing to show, like the old page, and the reset is offered
+[256/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:247:5 › the catalog answer arriving after the page was left is not shown on the next page
+[257/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:264:5 › a failed request is the unavailable card, an empty answer the empty one, and neither has controls
+[258/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:280:5 › a slow answer shows the loading card first, and an answer for the page that was left is dropped
+[259/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:289:5 › icons, ward skins and emotes list their entries, group the wards, and search them
+[260/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:321:5 › a ward without an emblem path fetches it as a data URI, once per card, and shows it before the monogram
+[261/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:340:5 › a ward emblem that arrives after its card is gone is dropped, and a failing request keeps the monogram
+[262/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:361:5 › images come only from the hosts of the content security policy
+[263/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:386:5 › a skin card lazy-loads its splash and shows the rarity as a gem, a tier name and a chroma badge
+[264/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:401:5 › any click closes the lightbox and returns the focus to the button that opened it
+[265/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:415:5 › the lightbox holds the focus and keeps Escape to itself while open, and lets go of both when closed
+[266/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:445:5 › opening a lightbox twice does not stack the keyboard trap
+[267/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:461:5 › the lightbox sits above every tab, outside the page, and names the skin and its tier
+[268/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:482:5 › a skin of the catalog that is not owned opens as not owned
+[269/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:492:5 › the lightbox passes the accessibility scan
+[270/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:500:5 › the collection stays inside its columns with every category and passes the scan
+[271/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:527:5 › the page follows the language of the interface, in the pool and in the collection
+[272/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:540:5 › a language switch closes the pool with the whole profile, and the pool opened again is German
+[273/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:557:5 › a splash that gave up loads again when a control builds the content anew
+[274/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:576:5 › the aggregates arriving late build the open sub-view anew, with its controls back to the defaults
+[275/417] [app:next/collection.spec.js] › tests\preview\next\collection.spec.js:593:5 › a language change replaces the whole profile and returns to the overview
+(node:16144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[276/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:176:5 › the Trends tab asks for the resolved lane and draws the series as SVG charts
+[277/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:250:5 › a lane that is not resolved waits; an equal context does not ask again; a new rank asks once
+[278/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:304:5 › a new rank asks for the lane AUTO resolved to at once, even while the recommendation is held and fails
+[279/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:336:5 › an alternate mode asks for its own series
+[280/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:350:7 › a late answer of an earlier rank never renders (ok)
+[281/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:364:7 › a late answer of an earlier lane never renders (ok)
+[282/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:377:7 › a late answer after a region change never renders (ok)
+[283/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:391:7 › an answer that comes after the build view is back never renders (ok)
+[284/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:350:7 › a late answer of an earlier rank never renders (err)
+[285/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:364:7 › a late answer of an earlier lane never renders (err)
+[286/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:377:7 › a late answer after a region change never renders (err)
+[287/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:391:7 › an answer that comes after the build view is back never renders (err)
+[288/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:402:5 › a lane the page cannot resolve any more empties an older in-flight load
+[289/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:414:5 › a failed load names the failure, keeps the raw text closed and retries
+[290/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:443:5 › an unavailable mode is not a failure and an error status keeps its retry without a disclosure
+[291/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:461:5 › an answer for another champion or another mode never becomes visible trend data
+[292/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:479:5 › a daily Arena series keeps its gaps and invents no rank
+[293/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:500:5 › a low pick rate is drawn on an axis that resolves it, without a negative rate
+[294/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:526:5 › the route follows the Trends tab and the build view
+[295/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:539:5 › a trends link opens the champs tab, the champion, the lane and the Trends view
+[296/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:555:5 › a trends link while the view shows another champion asks in the old order and ends on the stored rank and region
+[297/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:576:5 › a hash that is no trends link and a champion that does not exist change nothing
+[298/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:586:5 › a language change keeps the drawn page until the next load draws it in the new language
+[299/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:649:7 › the charts lay out at the width of their container, 205px high, and follow a resize at 1080x720 (zoom 1)
+[300/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:649:7 › the charts lay out at the width of their container, 205px high, and follow a resize at 1568x1029 (zoom 1.44)
+[301/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:667:5 › at autoscale 1.44 the axes are the ones the bundled Chart.js picks in the same container
+[302/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:728:5 › the charts keep their drawing
+(node:17084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[303/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:746:5 › the trends page has no WCAG violations
+[304/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:760:7 › the charts fit the column without horizontal overflow at 1080x720
+[305/417] [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:760:7 › the charts fit the column without horizontal overflow at 1568x1029
+(node:6344) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[306/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:24:5 › profile overview v2 classifies every touchpoint with exact counts
+[307/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:44:5 › profile client windows include up to 100 games and report smaller samples honestly
+[308/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:66:5 › profile skin background uses the Data-Dragon slug, not the localized name
+[309/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:75:5 › match detail v2 renders board, skill panel, and both teams
+[310/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:115:5 › collection v2 classifies filters, groups by rarity, and shows the catalog
+[311/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:154:5 › collection lightbox traps focus, closes with Escape, and restores focus
+[312/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:172:5 › champion pool rows expand to detail panels with mastery, stats, matches, and builds
+[313/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:211:5 › collection grid holds 5–8 skin card tracks per row on both viewports
+[314/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:231:7 › profile v2 has no horizontal overflow at 1080x720
+[315/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:231:7 › profile v2 has no horizontal overflow at 1568x1029
+[316/417] [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:273:5 › profile v2 overview and collection have no axe violations
+(node:4260) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[317/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: own, ranks=false
+[318/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: own, ranks=true
+[319/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: foreign, ranks=false
+[320/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: foreign, ranks=true
+[321/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: cached, ranks=false
+[322/417] [app:profile-repair.spec.js] › tests\preview\profile-repair.spec.js:125:7 › identity actions precede historical ranks and tabs: cached, ranks=true
+(node:22864) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[323/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080
+(node:24276) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[324/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568
+(node:13488) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[325/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:178:5 › Overlay cards collapse to one column below 900px without horizontal overflow
+[326/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:188:5 › Every overlay disclosure is closed initially, keyboard operable and closes with Escape back to its button
+[327/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:222:5 › Loadscreen calibration inputs are bound by the early mount and persist, display and reset
+[328/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:246:5 › Settings App log keeps untranslated diagnostics closed behind a localized disclosure
+[329/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:277:5 › Settings offers a keyboard-operable hold control for every overlay panel and a separate augment detection opt-in
+[330/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:327:5 › Settings preview captions and card texts follow every existing language, closed and opened
+[331/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:361:5 › Settings search finds hidden detail text, clears again and keeps working after refresh and language change
+[332/417] [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:388:5 › Heal card: consent outside details, status text, calibration proxy uses the existing move action, no own hold
+(node:1752) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[333/417] [app:fullscreen-card.spec.js] › tests\preview\fullscreen-card.spec.js:17:7 › grid has 11 card switches plus one info card with exactly 3 proxies at 1080
+[334/417] [app:fullscreen-card.spec.js] › tests\preview\fullscreen-card.spec.js:17:7 › grid has 11 card switches plus one info card with exactly 3 proxies at 1568
+[335/417] [app:fullscreen-card.spec.js] › tests\preview\fullscreen-card.spec.js:42:5 › pointer, Enter and Space on each proxy reach exactly one existing command path; restore cancel sends nothing
+[336/417] [app:fullscreen-card.spec.js] › tests\preview\fullscreen-card.spec.js:77:5 › four languages and fr show no raw keys; limit and restart text stay visible; language change invokes nothing
+(node:6780) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[337/417] [app:overlay-control.spec.js] › tests\preview\overlay-control.spec.js:67:5 › failed master persistence restores its authoritative check state and exposes the error
+[338/417] [app:overlay-control.spec.js] › tests\preview\overlay-control.spec.js:81:7 › off invalidates a delayed preview_overlay response
+[339/417] [app:overlay-control.spec.js] › tests\preview\overlay-control.spec.js:81:7 › off invalidates a delayed set_overlay_move_mode response
+(node:19708) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[340/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:29:5 › a switch whose write fails keeps its confirmed state and shows the failure until the next good write
+[WebServer] 10:06:41 [vite] (client) [console.error] storage write storage_set failed: disk full
+
+[341/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:48:5 › a switch locks while its write runs and takes the confirmed value afterwards
+[342/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:61:5 › hold rows and hotkeys write their keys and hand the polled keys to the backend
+(node:4064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[343/417] (retries) [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:61:5 › hold rows and hotkeys write their keys and hand the polled keys to the backend (retry #1)
+  1) [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:61:5 › hold rows and hotkeys write their keys and hand the polled keys to the backend 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('#overlay-card-timers-details .hold-row').locator('.hold-mode')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" with timeout 5000ms
+      - waiting for locator('#overlay-card-timers-details .hold-row').locator('.hold-mode')
+        14 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      67 |   await expect.poll(() => stored(page, "overlayHold_v1")).toBe('{"timers":{"mode":"hold","key":"V"}}');
+      68 |   await expect.poll(() => callsOf(page, "set_monitored_keys")).toEqual([{ keys: ["Tab"] }, { keys: ["Tab", "V"] }]);
+    > 69 |   await expect(row.locator(".hold-mode")).toHaveCount(0);
+         |                                           ^
+      70 |   await page.locator("#build-hotkey-previous").selectOption("F5");
+      71 |   await expect.poll(() => stored(page, "buildHotkeys_v1")).toBe('{"previous":"F5","next":""}');
+      72 |   await expect(page.locator("#build-hotkeys-status")).toHaveText(/Hotkeys saved/);
+        at C:\Users\miche\Desktop\Companion - Kopie\tests\preview\next\overlay.spec.js:69:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('#overlay-card-timers-details .hold-row').locator('.hold-mode')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" with timeout 5000ms
+      - waiting for locator('#overlay-card-timers-details .hold-row').locator('.hold-mode')
+        14 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      67 |   await expect.poll(() => stored(page, "overlayHold_v1")).toBe('{"timers":{"mode":"hold","key":"V"}}');
+      68 |   await expect.poll(() => callsOf(page, "set_monitored_keys")).toEqual([{ keys: ["Tab"] }, { keys: ["Tab", "V"] }]);
+    > 69 |   await expect(row.locator(".hold-mode")).toHaveCount(0);
+         |                                           ^
+      70 |   await page.locator("#build-hotkey-previous").selectOption("F5");
+      71 |   await expect.poll(() => stored(page, "buildHotkeys_v1")).toBe('{"previous":"F5","next":""}');
+      72 |   await expect(page.locator("#build-hotkeys-status")).toHaveText(/Hotkeys saved/);
+        at C:\Users\miche\Desktop\Companion - Kopie\tests\preview\next\overlay.spec.js:69:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js-retry1\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js-retry1\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js-retry1\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js-retry1\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\next-overlay-hold-rows-and-e9ebc--polled-keys-to-the-backend-app-next-overlay-spec-js-retry1\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+(node:5412) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[344/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:81:5 › the opacity slider writes overlayOpacity_v1 and the preview follows it
+[345/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:93:5 › the master off cancels preview and move, keeps the module choices and survives the checklist
+[346/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:113:5 › the master off disables preview and move, keeps every stored choice and stays off after a reload
+[347/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:137:5 › a delayed initial snapshot cannot overwrite a newer off event
+[348/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:155:5 › master off leaves the live-page switches of the loading screen usable
+[349/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:163:5 › without an open build target the preview is a sample and the diagram buttons are off
+[350/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:174:5 › the preview shows the real build target and the diagram buttons cycle a preview-only target through the build
+[351/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:217:5 › the next live snapshot of the game replaces a preview-only target, even an identical one
+[352/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:235:5 › the augment switch hands the stored value to the capture backend
+[353/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:250:5 › the live page switches run their commands and live-only follows the live page
+[354/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:271:5 › the relic card follows the snapshots of the backend and its switch only asks the command
+[355/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:288:5 › a calibration is only proposed by the detection and written when the user confirms it
+[356/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:308:5 › the spoken callout slider follows what the webview can speak
+[357/417] [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:327:5 › the search counts the thirteen overlay cards and filters the hidden detail text
+(node:22576) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[358/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:70:5 › the draft board condenses champ select into one surface of the live tab
+[359/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:108:5 › outside champ select the draft board stays hidden
+[360/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:116:5 › the draft scenarios boot their board states
+[361/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:150:5 › the phase clock counts down while the live tab shows and catches up at once on return
+[362/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:173:5 › an older champ-select snapshot never overwrites a newer one
+[363/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:191:5 › a late advisor answer after the own pick is dropped, success or failure
+[364/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:210:5 › a late analysis of the previous pick never lands on the new one
+[365/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:228:5 › a scout answer belongs to the row that asked, and a failure shows on that row
+[366/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:250:5 › the topbar shows the champ-select matchup as chips
+[367/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:263:5 › a language switch redraws the board in the new language
+[368/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:278:5 › Enter and Space on an advisor row select its champion once, other keys nothing, and Space does not scroll
+[369/417] [app:next/draft.spec.js] › tests\preview\next\draft.spec.js:324:5 › a hidden document stops the clock and showing it catches up at once
+(node:12516) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[370/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:32:5 › the running game fills the board: runes, skills, next buy with its gold bar, spells and power spikes
+[371/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:47:5 › the no-game hint opens the Champions and the Builds tab
+[372/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:58:5 › customize opens, hides, restores, moves by keyboard and closes with the focus given back
+[373/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:98:5 › a keyboard move re-appends the cards: the focus falls back to the page like on the old board
+[374/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:108:5 › a stored order and hidden widgets come back when the board applies the layout again
+[375/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:137:5 › a drag across the columns moves the very card and saves the order
+[376/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:160:5 › the toast's undo restores the layout before the change
+[377/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:173:5 › Tab wraps inside the open drawer and Escape from outside closes it
+[378/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:190:5 › leaving the live tab ends the edit mode and hides the customize button
+[379/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:199:5 › a running game takes the stored pick, clears the last match's skips and ends a bought manual target
+[380/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:220:5 › save as build stores the live recommendation's first core for the active champion and opens Builds
+[381/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:248:5 › loading-live shows the result sequence, not the win-rate fallback
+[382/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:257:5 › loading-roster and loading-ended keep the live tab normal
+[383/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:264:5 › main window status card shares the pulse and shows no glow under .no-anim
+[384/417] [app:next/live.spec.js] › tests\preview\next\live.spec.js:292:5 › saving without a favorite points the next buy at the stored build before the next tick
+(node:22568) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[385/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:31:5 › grass click and keyboard share the bite; unlock requires a new touch and survives reload
+[386/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:48:5 › captured grass returns on invalid drop and commits once under window scaling
+[387/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:66:5 › Escape, modal and disable clean input; accessible target layers do not block app controls
+[388/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:86:5 › appearance toggles preserve grass and feeding instead of restarting the pet
+[389/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:117:5 › grass has no mouse-selection frame and keeps a keyboard focus indicator
+[390/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:132:7 › touch input › real touch capture ignores a second finger, cancels cleanly, then accepts tap selection
+[391/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:152:5 › animated first petting produces three pixel hearts and keeps the original sprite footprint
+[392/417] [app:pet-bond.spec.js] › tests\preview\pet-bond.spec.js:165:5 › the sprite paints its pixel frame as a bounded shadow list
+(node:14736) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[393/417] [app:next/pet-bond-store.spec.js] › tests\preview\next\pet-bond-store.spec.js:25:5 › a bond of a newer app survives the drag and the offer byte for byte
+[394/417] [app:next/pet-bond-store.spec.js] › tests\preview\next\pet-bond-store.spec.js:71:5 › a store that rolls the write back keeps the meal out and returns the grass
+[WebServer] 10:09:06 [vite] (client) [console.error] storage write storage_set failed: refused
+
+[395/417] [app:next/pet-bond-store.spec.js] › tests\preview\next\pet-bond-store.spec.js:98:5 › a refused write returns the bitten tuft and keeps the second one
+[WebServer] 10:09:08 [vite] (client) [console.error] storage write storage_set failed: refused
+
+(node:3820) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[396/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:36:5 › the idle loop paints its keys with one frame each and both facings
+[397/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:138:5 › a control that newly covers the pose sends the pet off and back
+[398/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:171:5 › a lost capture cancels the held drag, and a finished drop counts once
+[399/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:237:5 › a rebuild between down and up keeps the capture and the selection
+[400/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:256:5 › a memory store keeps the session, says so and writes nothing durable
+[401/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:304:5 › a static drawing holds the sprite still and still takes a meal
+[402/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:367:5 › a cover during a selection returns the tuft and ends the input
+[403/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:407:5 › a second pass under the cover installs no stale pose
+[404/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:451:5 › an away pass under a cover waits for the pose it installs
+[405/417] [app:next/pet-life.spec.js] › tests\preview\next\pet-life.spec.js:507:5 › an offered tuft brings the away pet back and the held drop counts
+(node:25148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[406/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:9:5 › a measure pass the shell cannot read stops after the capped retries
+[407/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:36:5 › ?pet=off renders no pet, starts no pass and mounts no hook
+[408/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:52:5 › a wheel over the pet's targets scrolls the page under them
+[409/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:83:5 › one mount owns one interval and one listener set
+[410/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:131:5 › a running match stays off across a settings switch
+[411/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:157:5 › a throwing measure answers and leaves the next pass possible
+[412/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:192:5 › the scuttler walks its measured path and stands still while a match runs
+[413/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:226:5 › the end of a match brings the pet back at once
+[414/417] [app:next/pet-measure.spec.js] › tests\preview\next\pet-measure.spec.js:248:5 › the reported tuft is the target that shows it
+(node:4264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[415/417] [app:next/pet-notice.spec.js] › tests\preview\next\pet-notice.spec.js:30:5 › a meal inside the cooldown keeps the tuft and says the pet is full
+[416/417] [app:next/pet-notice.spec.js] › tests\preview\next\pet-notice.spec.js:49:5 › a meal and the first touch record their milestones
+[417/417] [app:next/pet-notice.spec.js] › tests\preview\next\pet-notice.spec.js:67:5 › grass offered while the pet is away invites it and records the invitation
+[418/417] [app:next/pet-notice.spec.js] › tests\preview\next\pet-notice.spec.js:81:5 › a touch before six meals says the pet is shy
+  9 failed
+    [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:63:5 › Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts 
+    [app:preview.spec.js] › tests\preview\preview.spec.js:15:5 › main preview boots without Tauri and exposes navigation 
+    [app:preview.spec.js] › tests\preview\preview.spec.js:267:5 › champion-select fixtures render Ahri and Jinx recommendations 
+    [app:preview.spec.js] › tests\preview\preview.spec.js:358:5 › in-game Jinx fixture renders the live tab in the tight Terminal look 
+    [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:154:5 › the champion page is one continuous page; the anchors scroll and only Trends swaps the panel 
+    [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:728:5 › the charts keep their drawing 
+    [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080 
+    [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568 
+    [app:next/overlay.spec.js] › tests\preview\next\overlay.spec.js:61:5 › hold rows and hotkeys write their keys and hand the polled keys to the backend 
+  408 passed (21.8m)

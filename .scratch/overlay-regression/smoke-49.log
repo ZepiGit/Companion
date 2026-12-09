@@ -1,0 +1,10 @@
+2026-12-09T12:01:33.545067Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_game"
+2026-12-09T12:01:33.562797Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe") pid=19568
+2026-12-09T12:01:33.568098Z  INFO companion_app::desktop::host::overlay: overlay child started pid=10496
+companion-ipc: listening on \\.\pipe\LoLCompanion.Overlay.<sid> for pid 10496
+2026-12-09T12:01:33.604962Z  INFO overlay_child: overlay: pipe state=reconnecting
+2026-12-09T12:01:33.605291Z  INFO overlay_child: overlay: pipe state=connected
+2026-12-09T12:01:33.819158Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-09T12:01:33.819741Z  INFO overlay_child: overlay: start pid=10496 host_pid=19568 renderer=glow version=0.1.0
+2026-12-09T12:01:34.258037Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false
+[1209/130139.558:ERROR:ui\gfx\win\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1411

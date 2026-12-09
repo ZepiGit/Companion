@@ -1,0 +1,9 @@
+2026-12-09T09:26:24.768949Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_game"
+2026-12-09T09:26:24.780159Z  INFO companion_app::desktop: desktop started version="0.2.0" exe=Ok("C:\\Users\\miche\\Desktop\\Companion - Kopie\\%OUT%\\lol-companion.exe") pid=21824
+2026-12-09T09:26:24.785478Z  INFO companion_app::desktop::host::overlay: overlay child started pid=25352
+companion-ipc: listening on \\.\pipe\LoLCompanion.Overlay.<sid> for pid 25352
+2026-12-09T09:26:24.812320Z  INFO overlay_child: overlay: pipe state=reconnecting
+2026-12-09T09:26:24.812702Z  INFO overlay_child: overlay: pipe state=connected
+2026-12-09T09:26:25.202742Z  INFO overlay_child: overlay: window target=overlay visible=false x=0 y=0 w=1920 h=1080 interactive=false
+2026-12-09T09:26:25.204200Z  INFO overlay_child: overlay: start pid=25352 host_pid=21824 renderer=glow version=0.1.0
+2026-12-09T09:26:25.644109Z  INFO overlay_child: overlay: window target=loadscreen visible=false x=0 y=0 w=800 h=600 interactive=false

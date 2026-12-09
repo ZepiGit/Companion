@@ -1,0 +1,19 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.58s
+     Running unittests src\lib.rs (target\debug\deps\companion_overlay-8468daef8ff5fa2d.exe)
+
+running 9 tests
+test app::repaint_tests::hidden_bridge_expiry_keeps_its_host_publish_deadline ... ok
+test app::repaint_tests::hidden_snapshot_retry_wakes_only_at_its_deadline ... ok
+test app::repaint_tests::hidden_visual_timers_do_not_schedule_repaints ... ok
+test cli::diagnostic_tests::records_are_single_line_and_have_stable_fields ... ok
+test preview::route_contract::one_route_preview_asks_once_for_the_local_player ... ok
+test store::snapshot_tests::failed_snapshot_schedules_a_hidden_retry_wake ... ok
+test store::snapshot_tests::frame_snapshot_shares_raw_and_immutable_controllers ... ok
+test store::snapshot_tests::host_eof_wakes_a_hidden_window ... ok
+test store::snapshot_tests::showing_the_window_requests_exactly_one_repaint ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

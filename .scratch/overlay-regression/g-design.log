@@ -1,0 +1,22 @@
+npm notice run design
+npm notice run node .design-sync/build.mjs
+  copy  crates/companion-app/assets/tokens.css → tokens/tokens.css
+  copy  crates/companion-app/assets/style.css → _ds_bundle.css
+  copy  crates/companion-app/assets/themes.css → tokens/themes.css
+  copy  crates/companion-app/assets/variants.css → variants.css
+  copy  crates/companion-app/assets/settings.css → settings.css
+  copy  crates/companion-app/assets/profile.css → profile.css
+  copy  crates/companion-app/assets/terminal.css → terminal.css
+  copy  crates/companion-app/assets/draft.css → draft.css
+  copy  crates/companion-app/assets/loading-view.css → loading-view.css
+  copy  crates/companion-app/assets/jungle-tracker.css → jungle-tracker.css
+  copy  crates/companion-app/assets/overlay-cards.css → overlay-cards.css
+  copy  .design-sync/grid-overlay.css → grid-overlay.css
+  write styles.css (11 App-Stylesheets + Grid)
+  write README.md (aus .design-sync/conventions.md)
+  write _ds_needs_recompile
+  coverage: 11/11 App-Stylesheets aus app.rs übernommen
+
+  tokens: 115 definiert, 17 @kind-Marker
+  validate: clean
+

@@ -1,0 +1,48 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests\overlay_cards.rs (target\debug\deps\overlay_cards-703ff0eeab690baa.exe)
+
+running 26 tests
+test a_failed_push_goes_out_again_with_the_same_keys ... ok
+test every_storage_card_owns_the_key_the_old_page_writes ... ok
+test illustrations_use_token_classes_and_stay_inside_the_safe_area ... ok
+test every_id_the_registry_mounts_is_unique ... ok
+test jungle_minute_limit_is_optional_and_strictly_validated ... ok
+test the_loading_screen_calibration_reproduces_the_js_golden ... ok
+test the_keys_handed_to_the_backend_at_the_binding_reproduce_the_js_golden ... ok
+test the_hotkey_selects_reproduce_the_js_golden ... ok
+test the_heal_relic_card_reproduces_the_js_golden ... ok
+test the_master_and_action_machine_reproduces_the_js_golden ... ok
+test jungle_settings_text_matches_the_extended_golden_in_every_language ... ok
+test the_registry_reproduces_the_js_golden ... ok
+test every_illustration_reproduces_the_js_golden ... ok
+test the_card_texts_reproduce_the_js_golden ... FAILED
+test the_preflight_reproduces_the_js_golden ... ok
+test the_polled_keys_follow_the_storage_and_go_out_only_when_they_change ... ok
+test a_hold_row_change_writes_the_document_like_the_js ... ok
+test the_loading_screen_card_reproduces_the_js_golden ... ok
+test calibration_proposals_reproduce_the_js_golden ... ok
+test the_registry_counts_are_pinned ... ok
+test merged_calibrations_reproduce_the_js_golden ... ok
+test the_select_options_reproduce_the_js_golden ... ok
+test the_switch_state_machine_reproduces_the_js_golden ... ok
+test the_tracker_controller_reproduces_the_js_golden ... ok
+test the_settings_preview_reproduces_the_js_golden ... ok
+test the_tracker_settings_reproduce_the_js_golden ... ok
+
+failures:
+
+---- the_card_texts_reproduce_the_js_golden stdout ----
+
+thread 'the_card_texts_reproduce_the_js_golden' (35096) panicked at crates\companion-core\tests\overlay_cards.rs:1686:13:
+assertion `left == right` failed: texts/unbound/fr: card 3
+  left: "Baguette Baguette Baguette BaguetteBaguette2.4k2.0k4002.4k2.0k4002.4k2.0k4002.4k2.0k4002.4k2.0k40012.4k2.3k10.1kBaguetteBaguetteBaguette Baguette — Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguetteBaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguette BaguetteBaguette Baguette Baguette BaguetteBaguetteBaguetteBaguetteBaguetteBaguetteBaguette BaguetteXCVY"
+ right: "Baguette Baguette Baguette BaguetteBaguette2.4k2.0k4002.4k2.0k4002.4k2.0k4002.4k2.0k4002.4k2.0k40012.4k2.3k10.1kBaguetteBaguetteBaguette Baguette — Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguetteBaguetteBaguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette BaguetteBaguette BaguetteBaguette BaguetteBaguette Baguette Baguette BaguetteBaguetteBaguetteBaguetteBaguetteBaguetteBaguette BaguetteXCVY"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_card_texts_reproduce_the_js_golden
+
+test result: FAILED. 25 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p companion-core --test overlay_cards`

@@ -1,0 +1,136 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.62s
+     Running unittests src\lib.rs (target\debug\deps\companion_overlay-8468daef8ff5fa2d.exe)
+
+running 19 tests
+test cli::diagnostic_tests::a_hide_during_a_game_keeps_the_shown_window_and_is_real_otherwise ... ok
+test cli::diagnostic_tests::records_are_single_line_and_have_stable_fields ... ok
+test panels::item_diff_scoreboard::tests::differences_use_raw_values_and_point_toward_the_richer_half ... ok
+test window::tests::changed_rect_visibility_or_interactivity_requires_full_apply ... ok
+test window::tests::external_resize_or_show_is_healed_without_reapplying_styles ... ok
+test window::tests::first_apply_is_full ... ok
+test window::tests::identical_hidden_apply_does_nothing ... ok
+test window::tests::identical_visible_apply_only_reasserts_topmost ... ok
+test window::tests::lost_hardening_or_layering_repairs_style_without_moving ... ok
+test window::tests::unexpected_focus_bits_are_cleared_in_move_mode ... ok
+test window::tests::unrelated_style_bits_are_preserved_without_reapplying ... ok
+test store::snapshot_tests::frame_snapshot_shares_raw_and_immutable_controllers ... ok
+test app::repaint_tests::hidden_bridge_expiry_keeps_its_host_publish_deadline ... ok
+test app::repaint_tests::hidden_visual_timers_do_not_schedule_repaints ... ok
+test app::repaint_tests::hidden_snapshot_retry_wakes_only_at_its_deadline ... ok
+test store::snapshot_tests::showing_the_window_requests_exactly_one_repaint ... ok
+test store::snapshot_tests::failed_snapshot_schedules_a_hidden_retry_wake ... ok
+test store::snapshot_tests::host_eof_wakes_a_hidden_window ... ok
+test preview::route_contract::one_route_preview_asks_once_for_the_local_player ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\gate.rs (target\debug\deps\gate-997e739c244905b0.exe)
+
+running 45 tests
+test a_hidden_window_hides_every_panel ... ok
+test a_both_panel_without_a_usable_observation_has_no_evidence ... ok
+test a_panel_with_both_halves_expires_with_the_nearer_one ... ok
+test a_panel_the_other_gates_hide_has_nothing_to_expire ... ok
+test a_hold_config_lets_a_panel_show_when_it_is_always_on_or_its_key_is_down ... ok
+test a_fresh_observation_does_not_rescue_a_stale_receipt ... ok
+test a_remaining_panel_is_visible_only_below_both_lifetimes_of_the_payload ... ok
+test a_visible_evidence_panel_expires_when_the_ttl_is_used_up ... ok
+test always_mode_shows_the_panel_with_no_key_held ... ok
+test a_remaining_panel_ignores_the_observation_and_the_live_stream ... ok
+test a_stale_or_future_observation_is_not_fresh_whatever_the_receipt_says ... ok
+test a_payload_with_an_unusable_age_has_no_lifetimes ... ok
+test a_panel_without_an_age_check_stays_visible_on_evidence_that_hides_the_others ... ok
+test default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off ... ok
+test a_receipt_time_in_the_future_is_not_fresh ... ok
+test both_halves_have_to_hold_on_the_panels_that_ask_for_both ... ok
+test an_inclusive_panel_is_visible_with_a_rest_of_zero_and_gone_one_millisecond_later ... ok
+test every_panel_stays_hidden_while_the_master_switch_is_off ... ok
+test every_panel_stays_hidden_while_its_own_switch_is_off ... ok
+test evidence_is_fresh_at_the_ttl_boundary_and_stale_one_millisecond_past_it ... ok
+test evidence_panels_hide_when_nothing_has_arrived ... ok
+test hold_mode_hides_a_panel_until_its_key_is_down ... ok
+test move_mode_does_not_reveal_a_panel_while_the_master_switch_is_off ... ok
+test move_mode_shows_a_movable_panel_past_hold_and_evidence_gates ... ok
+test move_mode_takes_the_evidence_out_of_the_movable_panels_only ... ok
+test hold_config_comes_from_the_overlay_hold_map ... ok
+test no_expiry_is_pending_once_the_evidence_is_stale_missing_or_from_the_future ... ok
+test only_the_heal_relics_read_the_live_stamps_next_to_their_own ... ok
+test only_the_inhibitor_group_of_the_timeline_ages_out ... ok
+test panels_the_js_paints_without_an_age_check_ignore_the_evidence_entirely ... ok
+test panels_without_an_evidence_ttl_never_expire ... ok
+test scoreboard_requires_the_key_even_in_always_mode_and_never_moves ... ok
+test switch_keys_match_the_storage_contract ... ok
+test the_augment_cards_are_gone_at_a_rest_of_zero_of_the_smaller_lifetime ... ok
+test the_exact_ttl_is_fresh_on_every_panel_that_compares_inclusively ... ok
+test the_heal_relics_expire_with_the_nearer_of_their_two_streams ... ok
+test the_heal_relics_follow_only_the_timers_hold ... ok
+test the_heal_relics_need_the_live_evidence_next_to_their_own ... ok
+test the_lifetimes_are_the_ttl_less_the_ages_the_payload_reports ... ok
+test the_minimap_frame_is_gone_at_a_rest_of_zero ... ok
+test the_minimap_marker_frame_is_stale_at_exactly_the_ttl ... ok
+test the_timers_panel_opens_when_either_row_group_is_allowed ... ok
+test the_payload_ttl_is_capped_at_the_shells_own ... ok
+test the_unix_half_keeps_the_fraction_of_a_millisecond ... ok
+test the_wall_clock_half_is_fresh_from_zero_up_to_the_ttl_inclusive ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\layout.rs (target\debug\deps\layout-74241e33b824533e.exe)
+
+running 9 tests
+test a_saved_position_is_clamped_on_all_four_edges ... ok
+test a_saved_position_wins_over_the_anchor ... ok
+test a_saved_position_does_not_advance_the_stack ... ok
+test anchored_panels_start_at_their_hud_anchor ... ok
+test the_anchor_fractions_match_overlay_js ... ok
+test the_clamp_never_produces_a_negative_position_on_a_tiny_viewport ... ok
+test the_stack_advances_by_panel_height_plus_gap ... ok
+test an_unanchored_panel_takes_the_old_stack ... ok
+test an_anchored_panel_does_not_advance_the_stack ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\move_mode.rs (target\debug\deps\move_mode-526f85a9d52154b1.exe)
+
+running 21 tests
+test a_measured_panel_grows_to_the_minimum_and_never_shrinks ... ok
+test a_node_is_emptied_unless_the_panel_is_allowed_and_has_something_to_draw ... ok
+test a_panel_stands_on_what_its_node_holds_not_on_its_gates ... ok
+test move_mode_shows_exactly_what_the_gate_forces_visible ... ok
+test nothing_shows_with_the_master_switch_off_or_the_window_hidden ... ok
+test a_renderer_builds_for_a_shown_window_and_an_open_switch_whatever_the_hold ... ok
+test a_run_with_nothing_to_build_from_leaves_nothing ... ok
+test a_panel_without_a_model_shows_its_name ... ok
+test only_a_fully_bought_build_empties_the_item_plate ... ok
+test the_item_plate_stands_on_what_it_kept_not_on_its_switch ... ok
+test the_layers_have_no_move_view ... ok
+test the_node_keeps_the_last_content_through_every_hiding_but_the_emptying ... ok
+test a_panel_with_content_is_shown_whatever_gates_it_outside_move_mode ... ok
+test the_route_gives_way_to_its_placeholder ... ok
+test the_timeline_model_has_passed_its_own_gates ... ok
+test the_golden_has_both_outcomes_for_the_panels_that_can_have_both ... ok
+test no_panel_is_smaller_than_its_minimum_in_move_mode ... ok
+test the_placeholder_has_the_box_the_page_measures ... ok
+test the_page_shows_every_movable_panel_in_move_mode ... ok
+test move_mode_ends_with_the_content_and_the_hold_back_in_charge ... ok
+test every_scene_of_the_page_is_decided_like_the_page ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\panel_item_diff.rs (target\debug\deps\panel_item_diff-a39524e55bebbe0a.exe)
+
+running 8 tests
+test fixture_anchors_match_the_free_bands_and_bottom_tab ... ok
+test client_scaling_and_monitor_origin_do_not_use_panel_scale ... ok
+test compact_numbers_round_before_selecting_the_range ... ok
+test moving_to_a_negative_monitor_uses_live_origin_at_scaled_dpi ... ok
+test stale_uneven_or_offscreen_geometry_is_not_usable ... ok
+test latest_geometry_message_and_live_hud_scale_control_drawing ... ok
+test missing_geometry_or_released_key_paints_no_item_values ... ok
+test renderer_exposes_unknown_equal_and_incomplete_totals ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

@@ -1,0 +1,3647 @@
+{
+    "affinities":  [
+                       {
+                           "Id":  16496,
+                           "ProcessName":  "League of Legends",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  15276,
+                           "ProcessName":  "lol-companion",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  18288,
+                           "ProcessName":  "lol-companion",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  1844,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  2656,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  3236,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  9892,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  11016,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  11596,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  11668,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  11696,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  16612,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  21540,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  21628,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  29020,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       },
+                       {
+                           "Id":  34460,
+                           "ProcessName":  "msedgewebview2",
+                           "affinity":  65535
+                       }
+                   ],
+    "utc":  "2026-12-08T20:25:50.1517488Z",
+    "threads":  [
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  1711000,
+                        "start":  "2026-12-08T19:48:43.9933675Z",
+                        "tid":  23176,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  1890.625,
+                        "start":  "2026-12-08T19:48:45.5268354Z",
+                        "tid":  25024,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  12968.75,
+                        "start":  "2026-12-08T19:48:45.6812674Z",
+                        "tid":  21464,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.0107929Z",
+                        "tid":  18576,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T19:48:46.0216032Z",
+                        "tid":  13316,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:46.0285968Z",
+                        "tid":  10784,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  54031.25,
+                        "start":  "2026-12-08T19:48:46.4994141Z",
+                        "tid":  2556,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  53390.625,
+                        "start":  "2026-12-08T19:48:46.4995683Z",
+                        "tid":  19984,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  53203.125,
+                        "start":  "2026-12-08T19:48:46.4997021Z",
+                        "tid":  24684,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  46562.5,
+                        "start":  "2026-12-08T19:48:46.4998239Z",
+                        "tid":  2172,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  46734.375,
+                        "start":  "2026-12-08T19:48:46.4998902Z",
+                        "tid":  15976,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  55578.125,
+                        "start":  "2026-12-08T19:48:46.4999912Z",
+                        "tid":  16772,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  56234.375,
+                        "start":  "2026-12-08T19:48:46.5000548Z",
+                        "tid":  3336,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  54828.125,
+                        "start":  "2026-12-08T19:48:46.5001177Z",
+                        "tid":  12932,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  343.75,
+                        "start":  "2026-12-08T19:48:46.5001818Z",
+                        "tid":  17236,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T19:48:46.5783495Z",
+                        "tid":  19268,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  2171.875,
+                        "start":  "2026-12-08T19:48:46.6082655Z",
+                        "tid":  27168,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.6083645Z",
+                        "tid":  4684,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.6088670Z",
+                        "tid":  34184,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T19:48:46.8472501Z",
+                        "tid":  25876,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T19:48:46.8473040Z",
+                        "tid":  32580,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T19:48:46.8474067Z",
+                        "tid":  3452,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.8474764Z",
+                        "tid":  11096,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T19:48:46.8475476Z",
+                        "tid":  11976,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T19:48:46.8476185Z",
+                        "tid":  2288,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:46.8476913Z",
+                        "tid":  27404,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:46.8477651Z",
+                        "tid":  24736,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T19:48:46.8478384Z",
+                        "tid":  34188,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T19:48:46.8479108Z",
+                        "tid":  34028,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.8480438Z",
+                        "tid":  33368,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T19:48:46.8481590Z",
+                        "tid":  11620,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  125,
+                        "start":  "2026-12-08T19:48:46.8482348Z",
+                        "tid":  21384,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:46.8482962Z",
+                        "tid":  33776,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  212640.625,
+                        "start":  "2026-12-08T19:48:46.8694666Z",
+                        "tid":  28644,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  338718.75,
+                        "start":  "2026-12-08T19:48:46.8788821Z",
+                        "tid":  22964,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  14609.375,
+                        "start":  "2026-12-08T19:48:46.9194632Z",
+                        "tid":  9020,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.0136784Z",
+                        "tid":  17004,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:47.0288572Z",
+                        "tid":  19152,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.0288980Z",
+                        "tid":  19864,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.0423090Z",
+                        "tid":  31248,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.0423447Z",
+                        "tid":  24828,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T19:48:47.0563324Z",
+                        "tid":  14996,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.0564484Z",
+                        "tid":  14472,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  250,
+                        "start":  "2026-12-08T19:48:47.1132670Z",
+                        "tid":  27704,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:47.1137626Z",
+                        "tid":  33804,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.1138765Z",
+                        "tid":  8620,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  74890.625,
+                        "start":  "2026-12-08T19:48:47.1139661Z",
+                        "tid":  32076,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  7031.25,
+                        "start":  "2026-12-08T19:48:47.2204198Z",
+                        "tid":  16092,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T19:48:47.2209590Z",
+                        "tid":  32232,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.2212693Z",
+                        "tid":  16488,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  609.375,
+                        "start":  "2026-12-08T19:48:47.2214057Z",
+                        "tid":  25264,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  421.875,
+                        "start":  "2026-12-08T19:48:47.2215143Z",
+                        "tid":  22580,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  3687.5,
+                        "start":  "2026-12-08T19:48:47.2217921Z",
+                        "tid":  34456,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  1609.375,
+                        "start":  "2026-12-08T19:48:47.2218778Z",
+                        "tid":  27324,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.4821233Z",
+                        "tid":  9268,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.4824289Z",
+                        "tid":  33488,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:47.4827748Z",
+                        "tid":  25648,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  500,
+                        "start":  "2026-12-08T19:48:47.4837887Z",
+                        "tid":  16096,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  750,
+                        "start":  "2026-12-08T19:48:47.4839514Z",
+                        "tid":  10172,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  9218.75,
+                        "start":  "2026-12-08T19:48:48.7373347Z",
+                        "tid":  15592,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T19:48:51.8530453Z",
+                        "tid":  9996,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16496,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:22:22.0767854Z",
+                        "tid":  19448,
+                        "process":  "League of Legends"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  7875,
+                        "start":  "2026-12-08T20:03:44.9897234Z",
+                        "tid":  7136,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.0100838Z",
+                        "tid":  27252,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  1078.125,
+                        "start":  "2026-12-08T20:03:45.0287965Z",
+                        "tid":  26000,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0290482Z",
+                        "tid":  21352,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0291450Z",
+                        "tid":  11628,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0295582Z",
+                        "tid":  20696,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0296946Z",
+                        "tid":  19792,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0298918Z",
+                        "tid":  17848,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0299927Z",
+                        "tid":  18536,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0301338Z",
+                        "tid":  27860,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  296.875,
+                        "start":  "2026-12-08T20:03:45.0302928Z",
+                        "tid":  12644,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0304021Z",
+                        "tid":  34040,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0305413Z",
+                        "tid":  32168,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0306251Z",
+                        "tid":  34856,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0308243Z",
+                        "tid":  6480,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0311126Z",
+                        "tid":  4248,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  187.5,
+                        "start":  "2026-12-08T20:03:45.0312173Z",
+                        "tid":  31120,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0312999Z",
+                        "tid":  19824,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0313831Z",
+                        "tid":  16684,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  2421.875,
+                        "start":  "2026-12-08T20:03:45.3282005Z",
+                        "tid":  32504,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  109.375,
+                        "start":  "2026-12-08T20:03:45.3337211Z",
+                        "tid":  4700,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  343.75,
+                        "start":  "2026-12-08T20:03:45.4193697Z",
+                        "tid":  20876,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  1515.625,
+                        "start":  "2026-12-08T20:03:45.4329039Z",
+                        "tid":  35772,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:50.3051205Z",
+                        "tid":  24324,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  15276,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:23:45.5245247Z",
+                        "tid":  31804,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  18609.375,
+                        "start":  "2026-12-08T20:03:44.9531467Z",
+                        "tid":  20404,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9751376Z",
+                        "tid":  2168,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9753866Z",
+                        "tid":  27104,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:44.9754690Z",
+                        "tid":  18684,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9755469Z",
+                        "tid":  30364,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1375,
+                        "start":  "2026-12-08T20:03:44.9756133Z",
+                        "tid":  35144,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  968.75,
+                        "start":  "2026-12-08T20:03:44.9756772Z",
+                        "tid":  24128,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9757377Z",
+                        "tid":  20304,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1234.375,
+                        "start":  "2026-12-08T20:03:44.9757981Z",
+                        "tid":  26544,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9758538Z",
+                        "tid":  21136,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9759146Z",
+                        "tid":  16720,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9759759Z",
+                        "tid":  35092,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9760279Z",
+                        "tid":  10836,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9761006Z",
+                        "tid":  6140,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1437.5,
+                        "start":  "2026-12-08T20:03:44.9761649Z",
+                        "tid":  25112,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  890.625,
+                        "start":  "2026-12-08T20:03:44.9762256Z",
+                        "tid":  25172,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:44.9762871Z",
+                        "tid":  12308,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9763545Z",
+                        "tid":  5400,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1078.125,
+                        "start":  "2026-12-08T20:03:44.9767521Z",
+                        "tid":  13784,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  15890.625,
+                        "start":  "2026-12-08T20:03:44.9850287Z",
+                        "tid":  28132,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1171.875,
+                        "start":  "2026-12-08T20:03:44.9887089Z",
+                        "tid":  35052,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T20:03:44.9888044Z",
+                        "tid":  16036,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9897645Z",
+                        "tid":  16916,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9898631Z",
+                        "tid":  34636,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9899364Z",
+                        "tid":  10220,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9900738Z",
+                        "tid":  32484,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9901714Z",
+                        "tid":  13860,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9902492Z",
+                        "tid":  33148,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9903384Z",
+                        "tid":  14468,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9904161Z",
+                        "tid":  32148,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9906109Z",
+                        "tid":  22184,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9907374Z",
+                        "tid":  34480,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9909150Z",
+                        "tid":  34008,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9910651Z",
+                        "tid":  16420,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9911662Z",
+                        "tid":  20608,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:44.9912765Z",
+                        "tid":  27200,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9913720Z",
+                        "tid":  25672,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9914765Z",
+                        "tid":  19744,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  921.875,
+                        "start":  "2026-12-08T20:03:44.9951713Z",
+                        "tid":  26744,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9953205Z",
+                        "tid":  29004,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  687.5,
+                        "start":  "2026-12-08T20:03:44.9955254Z",
+                        "tid":  2860,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9961968Z",
+                        "tid":  28520,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:44.9978218Z",
+                        "tid":  30300,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  625,
+                        "start":  "2026-12-08T20:03:45.0150298Z",
+                        "tid":  23280,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0298340Z",
+                        "tid":  4388,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  828.125,
+                        "start":  "2026-12-08T20:03:45.1275963Z",
+                        "tid":  17112,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  500,
+                        "start":  "2026-12-08T20:03:45.1276483Z",
+                        "tid":  32544,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1187.5,
+                        "start":  "2026-12-08T20:03:45.1277514Z",
+                        "tid":  24924,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  1015.625,
+                        "start":  "2026-12-08T20:03:45.1279779Z",
+                        "tid":  34700,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  796.875,
+                        "start":  "2026-12-08T20:03:45.1288607Z",
+                        "tid":  8340,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  343.75,
+                        "start":  "2026-12-08T20:03:45.6004159Z",
+                        "tid":  21964,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  234.375,
+                        "start":  "2026-12-08T20:03:45.6160386Z",
+                        "tid":  10040,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:12:03.0429810Z",
+                        "tid":  16296,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:23:09.2301416Z",
+                        "tid":  14324,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  18288,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:23:09.2358845Z",
+                        "tid":  24588,
+                        "process":  "lol-companion"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T20:03:45.3232822Z",
+                        "tid":  16860,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3696438Z",
+                        "tid":  23928,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3862739Z",
+                        "tid":  23444,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3886024Z",
+                        "tid":  22928,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3887509Z",
+                        "tid":  4972,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T20:03:45.3888644Z",
+                        "tid":  16408,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  2765.625,
+                        "start":  "2026-12-08T20:03:45.3891461Z",
+                        "tid":  35812,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3966819Z",
+                        "tid":  30832,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3973807Z",
+                        "tid":  34244,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T20:03:45.3976254Z",
+                        "tid":  33412,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3981017Z",
+                        "tid":  24680,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3982950Z",
+                        "tid":  10280,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4072211Z",
+                        "tid":  32784,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4319501Z",
+                        "tid":  25100,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4351263Z",
+                        "tid":  6888,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4424711Z",
+                        "tid":  12356,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4506724Z",
+                        "tid":  22828,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  1844,
+                        "cpuMs":  140.625,
+                        "start":  "2026-12-08T20:03:45.4568896Z",
+                        "tid":  25776,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  1796.875,
+                        "start":  "2026-12-08T09:16:59.2457150Z",
+                        "tid":  11712,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3232054Z",
+                        "tid":  13444,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3288084Z",
+                        "tid":  13452,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3800853Z",
+                        "tid":  13496,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  140.625,
+                        "start":  "2026-12-08T09:16:59.3809626Z",
+                        "tid":  13500,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3811099Z",
+                        "tid":  13508,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  171.875,
+                        "start":  "2026-12-08T09:16:59.3813186Z",
+                        "tid":  13516,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.4127846Z",
+                        "tid":  13548,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  171.875,
+                        "start":  "2026-12-08T09:16:59.4746657Z",
+                        "tid":  13580,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.4752789Z",
+                        "tid":  13584,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.4753559Z",
+                        "tid":  13588,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T09:16:59.5534109Z",
+                        "tid":  13604,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T09:16:59.5604005Z",
+                        "tid":  13612,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.5605431Z",
+                        "tid":  13616,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5607412Z",
+                        "tid":  13620,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5608087Z",
+                        "tid":  13624,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5608722Z",
+                        "tid":  13628,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.5609414Z",
+                        "tid":  13632,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5610988Z",
+                        "tid":  13636,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5611527Z",
+                        "tid":  13640,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5612322Z",
+                        "tid":  13644,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5613905Z",
+                        "tid":  13648,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5614946Z",
+                        "tid":  13652,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5615989Z",
+                        "tid":  13656,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5616088Z",
+                        "tid":  13660,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:18:02.5354399Z",
+                        "tid":  8140,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  2656,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:39.6615082Z",
+                        "tid":  17016,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T09:16:59.1614968Z",
+                        "tid":  1904,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2129558Z",
+                        "tid":  10876,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2158440Z",
+                        "tid":  10868,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2176125Z",
+                        "tid":  10988,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2177538Z",
+                        "tid":  10980,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2179517Z",
+                        "tid":  10972,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2183636Z",
+                        "tid":  10956,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2203591Z",
+                        "tid":  10944,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2340432Z",
+                        "tid":  12056,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  3236,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:51:03.7621399Z",
+                        "tid":  2340,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:58.7921408Z",
+                        "tid":  10820,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.8461195Z",
+                        "tid":  10908,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:58.8466707Z",
+                        "tid":  10892,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9859957Z",
+                        "tid":  11068,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9862131Z",
+                        "tid":  11076,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9863699Z",
+                        "tid":  9940,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9864971Z",
+                        "tid":  11092,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  9892,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:39.0884611Z",
+                        "tid":  11284,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.8937773Z",
+                        "tid":  11024,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:58.9057642Z",
+                        "tid":  11036,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9781069Z",
+                        "tid":  11048,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9846157Z",
+                        "tid":  11056,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9847589Z",
+                        "tid":  11064,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11016,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:09.0949661Z",
+                        "tid":  12536,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T09:16:59.1082629Z",
+                        "tid":  11664,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1472726Z",
+                        "tid":  4624,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1521662Z",
+                        "tid":  12348,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1534628Z",
+                        "tid":  13308,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T09:16:59.1535834Z",
+                        "tid":  4228,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:59.1536692Z",
+                        "tid":  4584,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T09:16:59.1538043Z",
+                        "tid":  11504,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T09:16:59.1721941Z",
+                        "tid":  992,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1725549Z",
+                        "tid":  11656,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1730356Z",
+                        "tid":  1992,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1736442Z",
+                        "tid":  2440,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.1737961Z",
+                        "tid":  12300,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2080278Z",
+                        "tid":  12080,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2108528Z",
+                        "tid":  12024,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2111881Z",
+                        "tid":  12156,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2113853Z",
+                        "tid":  10884,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T09:16:59.2535245Z",
+                        "tid":  13376,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:51:03.7623889Z",
+                        "tid":  2352,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11596,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:09.4258890Z",
+                        "tid":  26896,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  546.875,
+                        "start":  "2026-12-08T09:16:59.1087028Z",
+                        "tid":  12176,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1511323Z",
+                        "tid":  3096,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1555167Z",
+                        "tid":  4988,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T09:16:59.2004963Z",
+                        "tid":  10976,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.2483450Z",
+                        "tid":  13320,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2484495Z",
+                        "tid":  13324,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2485475Z",
+                        "tid":  13328,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2486325Z",
+                        "tid":  13332,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2487221Z",
+                        "tid":  13336,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2488159Z",
+                        "tid":  13340,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2489051Z",
+                        "tid":  13344,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2489861Z",
+                        "tid":  13348,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2490770Z",
+                        "tid":  13352,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.2491713Z",
+                        "tid":  13356,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2492656Z",
+                        "tid":  13360,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2493512Z",
+                        "tid":  13364,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2494266Z",
+                        "tid":  13368,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2495030Z",
+                        "tid":  13372,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2663101Z",
+                        "tid":  13388,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T09:16:59.2750758Z",
+                        "tid":  13404,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3567747Z",
+                        "tid":  13460,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:59.3569015Z",
+                        "tid":  13464,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3569848Z",
+                        "tid":  13468,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T09:16:59.3571034Z",
+                        "tid":  13472,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T09:16:59.3576178Z",
+                        "tid":  13476,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T09:16:59.3620532Z",
+                        "tid":  13484,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:59.3763206Z",
+                        "tid":  13492,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:59.3847360Z",
+                        "tid":  13520,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T09:16:59.3859359Z",
+                        "tid":  13524,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.3859504Z",
+                        "tid":  13528,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:17:04.2542593Z",
+                        "tid":  4884,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:51:03.7626846Z",
+                        "tid":  11464,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T14:44:18.0087392Z",
+                        "tid":  19784,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:23:52.0848620Z",
+                        "tid":  23440,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11668,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:24:39.4225452Z",
+                        "tid":  31572,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  2140.625,
+                        "start":  "2026-12-08T09:16:58.7340532Z",
+                        "tid":  11732,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9963345Z",
+                        "tid":  9904,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:58.9978106Z",
+                        "tid":  7512,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0390699Z",
+                        "tid":  10400,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T09:16:59.0395570Z",
+                        "tid":  7000,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0396794Z",
+                        "tid":  6932,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T09:16:59.0397729Z",
+                        "tid":  7108,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  859.375,
+                        "start":  "2026-12-08T09:16:59.0399571Z",
+                        "tid":  10404,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T09:16:59.0401153Z",
+                        "tid":  9848,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0404008Z",
+                        "tid":  9552,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0408185Z",
+                        "tid":  7112,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T09:16:59.0453118Z",
+                        "tid":  13216,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  187.5,
+                        "start":  "2026-12-08T09:16:59.0453812Z",
+                        "tid":  13220,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  109.375,
+                        "start":  "2026-12-08T09:16:59.0455255Z",
+                        "tid":  12384,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.0742137Z",
+                        "tid":  2232,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0749602Z",
+                        "tid":  2000,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.0899577Z",
+                        "tid":  2004,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T09:16:59.0899800Z",
+                        "tid":  1964,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.0900661Z",
+                        "tid":  9976,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0900821Z",
+                        "tid":  9308,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0902497Z",
+                        "tid":  2536,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0903168Z",
+                        "tid":  2008,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.0903515Z",
+                        "tid":  2524,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0912665Z",
+                        "tid":  1864,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0915933Z",
+                        "tid":  1872,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  156.25,
+                        "start":  "2026-12-08T09:16:59.0919843Z",
+                        "tid":  11528,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0921568Z",
+                        "tid":  11672,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0939822Z",
+                        "tid":  1868,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.0959571Z",
+                        "tid":  11576,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1546798Z",
+                        "tid":  4144,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1579734Z",
+                        "tid":  3312,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1581019Z",
+                        "tid":  5392,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1581088Z",
+                        "tid":  2892,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.1585237Z",
+                        "tid":  4496,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.1585579Z",
+                        "tid":  5208,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1586237Z",
+                        "tid":  12272,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1587697Z",
+                        "tid":  12276,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T09:16:59.1620993Z",
+                        "tid":  4620,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1739823Z",
+                        "tid":  12304,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1770507Z",
+                        "tid":  2416,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1772174Z",
+                        "tid":  11600,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.1773250Z",
+                        "tid":  11644,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.2431742Z",
+                        "tid":  12172,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:16:59.5551149Z",
+                        "tid":  13608,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:17:02.7008461Z",
+                        "tid":  13088,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T09:17:59.1034265Z",
+                        "tid":  23092,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T10:36:33.3316608Z",
+                        "tid":  300,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:24:19.1173036Z",
+                        "tid":  10308,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:24:19.1176676Z",
+                        "tid":  26704,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  11696,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:39.0882668Z",
+                        "tid":  33084,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  2343.75,
+                        "start":  "2026-12-08T20:03:45.3231465Z",
+                        "tid":  2380,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3742276Z",
+                        "tid":  20428,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3913088Z",
+                        "tid":  7496,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4306739Z",
+                        "tid":  34160,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4828448Z",
+                        "tid":  404,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4829083Z",
+                        "tid":  31436,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4829506Z",
+                        "tid":  19632,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.4830629Z",
+                        "tid":  20756,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.4831519Z",
+                        "tid":  16596,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4832601Z",
+                        "tid":  24344,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4833560Z",
+                        "tid":  1464,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.4834314Z",
+                        "tid":  25596,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4835015Z",
+                        "tid":  17688,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4835771Z",
+                        "tid":  26588,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4836579Z",
+                        "tid":  10920,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.4837691Z",
+                        "tid":  29644,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4838851Z",
+                        "tid":  28540,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4839991Z",
+                        "tid":  32316,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  296.875,
+                        "start":  "2026-12-08T20:03:45.4991174Z",
+                        "tid":  8680,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  421.875,
+                        "start":  "2026-12-08T20:03:45.5094810Z",
+                        "tid":  31024,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5378986Z",
+                        "tid":  16912,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5379652Z",
+                        "tid":  30560,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5379965Z",
+                        "tid":  24872,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  468.75,
+                        "start":  "2026-12-08T20:03:45.5381289Z",
+                        "tid":  18680,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5383164Z",
+                        "tid":  34664,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  593.75,
+                        "start":  "2026-12-08T20:03:45.5387846Z",
+                        "tid":  25748,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5476605Z",
+                        "tid":  33252,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  421.875,
+                        "start":  "2026-12-08T20:03:45.5593905Z",
+                        "tid":  2216,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5717424Z",
+                        "tid":  19896,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5734001Z",
+                        "tid":  18600,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5733926Z",
+                        "tid":  33296,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T20:03:46.3823791Z",
+                        "tid":  26852,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:50.4878242Z",
+                        "tid":  26208,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  16612,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:23:52.0846818Z",
+                        "tid":  11388,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T20:03:45.3445379Z",
+                        "tid":  30360,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4108688Z",
+                        "tid":  3332,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4150638Z",
+                        "tid":  2292,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4173280Z",
+                        "tid":  7836,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4175041Z",
+                        "tid":  18172,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4176435Z",
+                        "tid":  29312,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4178320Z",
+                        "tid":  22864,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21540,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4219976Z",
+                        "tid":  5816,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  15953.125,
+                        "start":  "2026-12-08T20:03:45.4344363Z",
+                        "tid":  7864,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4905704Z",
+                        "tid":  33944,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4935446Z",
+                        "tid":  9348,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4989425Z",
+                        "tid":  4832,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  1765.625,
+                        "start":  "2026-12-08T20:03:45.4990139Z",
+                        "tid":  22064,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4990530Z",
+                        "tid":  14420,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  2078.125,
+                        "start":  "2026-12-08T20:03:45.4991090Z",
+                        "tid":  25992,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4993774Z",
+                        "tid":  20840,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5074341Z",
+                        "tid":  12944,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  984.375,
+                        "start":  "2026-12-08T20:03:45.5116873Z",
+                        "tid":  28880,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5120094Z",
+                        "tid":  25836,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5121297Z",
+                        "tid":  10316,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  1062.5,
+                        "start":  "2026-12-08T20:03:45.5280954Z",
+                        "tid":  18252,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  781.25,
+                        "start":  "2026-12-08T20:03:45.6644566Z",
+                        "tid":  28920,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  625,
+                        "start":  "2026-12-08T20:03:45.6673640Z",
+                        "tid":  33832,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.6983270Z",
+                        "tid":  10492,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  1640.625,
+                        "start":  "2026-12-08T20:03:45.7800082Z",
+                        "tid":  4548,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  843.75,
+                        "start":  "2026-12-08T20:03:46.5553788Z",
+                        "tid":  2824,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  765.625,
+                        "start":  "2026-12-08T20:03:47.7803831Z",
+                        "tid":  26612,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  609.375,
+                        "start":  "2026-12-08T20:03:47.7804092Z",
+                        "tid":  20124,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  437.5,
+                        "start":  "2026-12-08T20:03:47.7804831Z",
+                        "tid":  4000,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  109.375,
+                        "start":  "2026-12-08T20:03:47.7805275Z",
+                        "tid":  17256,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  156.25,
+                        "start":  "2026-12-08T20:03:47.7805880Z",
+                        "tid":  26472,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  78.125,
+                        "start":  "2026-12-08T20:03:47.7806525Z",
+                        "tid":  5684,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  171.875,
+                        "start":  "2026-12-08T20:03:47.7807215Z",
+                        "tid":  21996,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  171.875,
+                        "start":  "2026-12-08T20:03:47.7808119Z",
+                        "tid":  30976,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  109.375,
+                        "start":  "2026-12-08T20:03:47.7808718Z",
+                        "tid":  28224,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T20:03:47.7809122Z",
+                        "tid":  26060,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:04:49.5212260Z",
+                        "tid":  20996,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  21628,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:24:46.7613136Z",
+                        "tid":  28620,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0391786Z",
+                        "tid":  17640,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0545696Z",
+                        "tid":  15604,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0547902Z",
+                        "tid":  18980,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0559271Z",
+                        "tid":  22172,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0561159Z",
+                        "tid":  19136,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0562436Z",
+                        "tid":  22244,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.0563497Z",
+                        "tid":  15596,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  29020,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:25:46.3367114Z",
+                        "tid":  35428,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  4703.125,
+                        "start":  "2026-12-08T20:03:45.0188781Z",
+                        "tid":  31092,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2281457Z",
+                        "tid":  20072,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2286539Z",
+                        "tid":  7608,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.2513223Z",
+                        "tid":  26396,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2596705Z",
+                        "tid":  13448,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2601355Z",
+                        "tid":  22772,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2602571Z",
+                        "tid":  25304,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2603539Z",
+                        "tid":  3564,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2604490Z",
+                        "tid":  17208,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  93.75,
+                        "start":  "2026-12-08T20:03:45.2605728Z",
+                        "tid":  16320,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  62.5,
+                        "start":  "2026-12-08T20:03:45.2606927Z",
+                        "tid":  33452,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T20:03:45.2609554Z",
+                        "tid":  2348,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.2645062Z",
+                        "tid":  24396,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  4093.75,
+                        "start":  "2026-12-08T20:03:45.2645821Z",
+                        "tid":  26968,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T20:03:45.2647216Z",
+                        "tid":  21388,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2859678Z",
+                        "tid":  21228,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.2884232Z",
+                        "tid":  16524,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T20:03:45.3059256Z",
+                        "tid":  7164,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  31.25,
+                        "start":  "2026-12-08T20:03:45.3059561Z",
+                        "tid":  19468,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.3060792Z",
+                        "tid":  15328,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  46.875,
+                        "start":  "2026-12-08T20:03:45.3060734Z",
+                        "tid":  9944,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3062474Z",
+                        "tid":  22352,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.3063730Z",
+                        "tid":  17908,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3066400Z",
+                        "tid":  4544,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3075232Z",
+                        "tid":  28692,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3079317Z",
+                        "tid":  18444,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3080781Z",
+                        "tid":  13668,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3095328Z",
+                        "tid":  34824,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3117669Z",
+                        "tid":  33636,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3397112Z",
+                        "tid":  18012,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.3429581Z",
+                        "tid":  23192,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3430143Z",
+                        "tid":  13760,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3498066Z",
+                        "tid":  19516,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  250,
+                        "start":  "2026-12-08T20:03:45.3621695Z",
+                        "tid":  16260,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3628534Z",
+                        "tid":  17932,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3629103Z",
+                        "tid":  34924,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3630831Z",
+                        "tid":  26984,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3632459Z",
+                        "tid":  18920,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3667559Z",
+                        "tid":  16548,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3767394Z",
+                        "tid":  35664,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.3769195Z",
+                        "tid":  2704,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.3770592Z",
+                        "tid":  21176,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4066770Z",
+                        "tid":  22804,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.4340527Z",
+                        "tid":  22820,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  15.625,
+                        "start":  "2026-12-08T20:03:45.5477140Z",
+                        "tid":  10320,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5480621Z",
+                        "tid":  1744,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:45.5486290Z",
+                        "tid":  20268,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:03:49.5420212Z",
+                        "tid":  18428,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:04:45.3190802Z",
+                        "tid":  10640,
+                        "process":  "msedgewebview2"
+                    },
+                    {
+                        "name":  null,
+                        "pid":  34460,
+                        "cpuMs":  0,
+                        "start":  "2026-12-08T20:24:46.3117375Z",
+                        "tid":  29156,
+                        "process":  "msedgewebview2"
+                    }
+                ]
+}

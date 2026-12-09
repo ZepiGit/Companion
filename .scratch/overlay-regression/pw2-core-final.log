@@ -1,0 +1,52 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
+     Running tests\overlay_a.rs (target\debug\deps\overlay_a-0beb0b644c2b4c5b.exe)
+
+running 7 tests
+test heal_labels_use_one_ceil ... ok
+test non_finite_clocks_fail_closed ... ok
+test inhibitors_reproduce_the_js_golden ... ok
+test timers_reproduce_the_js_golden ... ok
+test relics_reproduce_the_js_golden ... ok
+test wards_reproduce_the_js_golden ... ok
+test item_diff_reproduces_the_js_golden ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\overlay_item_diff_view.rs (target\debug\deps\overlay_item_diff_view-f5896da2e90c5dc8.exe)
+
+running 4 tests
+test whole_numbers_round_like_math_round ... ok
+test every_text_of_the_panel_exists_in_every_language ... ok
+test the_golden_file_keeps_the_named_cases ... ok
+test the_item_diff_view_reproduces_the_js_golden ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+     Running tests\overlay_skills.rs (target\debug\deps\overlay_skills-60a31794fbe02de0.exe)
+
+running 3 tests
+test a_deviation_names_a_case_where_the_js_really_differs ... ok
+test the_golden_file_keeps_the_named_cases ... ok
+test the_skills_model_reproduces_the_js_golden ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\overlay_wards_panel.rs (target\debug\deps\overlay_wards_panel-f321ffc66a81a514.exe)
+
+running 12 tests
+test every_control_ward_stack_counts_toward_the_inventory ... ok
+test the_support_exclusion_survives_a_sale_and_keeps_counting_deltas ... ok
+test an_unusable_tick_returns_the_state_it_was_given ... ok
+test a_duplicate_or_missing_key_discards_the_whole_tick ... ok
+test an_empty_roster_clears_the_order_and_keeps_the_players ... ok
+test exactly_the_eight_support_items_exclude_a_player ... ok
+test a_broken_inventory_counts_exactly_like_an_unknown_one ... ok
+test the_golden_file_keeps_the_named_cases ... ok
+test the_portraits_do_not_wait_for_the_item_table ... ok
+test a_champion_portrait_needs_the_slug_and_the_champion_patch ... ok
+test the_control_ward_icon_takes_the_first_patch_the_table_knows ... ok
+test the_ward_panel_model_reproduces_the_js_golden ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+

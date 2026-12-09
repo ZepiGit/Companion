@@ -1,0 +1,60 @@
+(node:18164) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/boundaries.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the web mock is compiled for wasm and the native build gets the stub (1.9532ms)
+✔ no desktop source file mentions the preview or the mocks (4.4876ms)
+✔ an include into tools/ is found with either path separator (0.1946ms)
+✔ no compiled file embeds a preview or mock file (258.9637ms)
+✔ the desktop shell keeps its one navigation origin (0.5128ms)
+(node:30860) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/live-suite-fixture.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime failure collector keeps every unconsumed failure (9.5576ms)
+✔ runtime failure expectations consume exactly one exact field match (0.4509ms)
+✔ runtime failure expectations reject missing and ambiguous matches (0.309ms)
+(node:10344) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/next-parity.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ selectNextRuns
+  ✔ maps every manifest entry to its file and keeps the entry kinds distinct (0.9566ms)
+  ✔ selects exactly the registered tests from a mixed manifest (0.9496ms)
+✔ selectNextRuns (2.5469ms)
+▶ titleRegExp
+  ✔ matches the full anchored grep title of a registered test (0.2883ms)
+  ✔ escapes every regex metacharacter of the registered titles (0.1136ms)
+  ✔ does not select a longer title that extends a registered one (0.1282ms)
+  ✔ does not select a longer title that a registered one is a suffix of (0.1058ms)
+  ✔ selects nothing for an empty title list (0.1003ms)
+  ✔ escapes pipes and brackets that titles may carry (0.0981ms)
+✔ titleRegExp (1.1235ms)
+▶ escapeRegExp
+  ✔ leaves plain titles untouched (0.0998ms)
+✔ escapeRegExp (0.1802ms)
+▶ interaction manifest hygiene
+  ✔ names only live coverage and never a deleted suite (2.2615ms)
+✔ interaction manifest hygiene (2.3326ms)
+▶ manifest registration
+  ✔ every test of a title-list file is registered or explicitly omitted (645.3363ms)
+✔ manifest registration (645.4297ms)
+(node:6984) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/tests/preview/runtime-contract.spec.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\miche\Desktop\Companion - Kopie\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the wire list has the size of the contract (1.1364ms)
+✔ tools/preview/mock-bootstrap.js answers every command (1.6374ms)
+✔ tools/standalone/backend.js answers every command (3.9676ms)
+✔ the default replay runs the classic game (607.5036ms)
+✔ ?mode=aram replays the aram game (604.4596ms)
+✔ ?mode=arena replays the arena game (603.053ms)
+✔ tools/standalone/backend.js subscribes to every event (1.9375ms)
+ℹ tests 26
+ℹ suites 5
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1924.9669

@@ -1,0 +1,35 @@
+118:2026-12-08T14:57:00.319681Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+120:2026-12-08T14:57:03.050782Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+121:2026-12-08T14:57:03.062264Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="XamlExplorerHostIslandWindow" pid=10596 owner=Other
+122:2026-12-08T14:57:03.110786Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+123:2026-12-08T14:57:03.178019Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+124:2026-12-08T14:57:03.211368Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+126:2026-12-08T14:57:05.248799Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+127:2026-12-08T14:57:05.259418Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="XamlExplorerHostIslandWindow" pid=10596 owner=Other
+128:2026-12-08T14:57:05.284041Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+129:2026-12-08T14:57:05.307083Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+130:2026-12-08T14:57:05.325801Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+132:2026-12-08T14:57:12.517767Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+133:2026-12-08T14:57:12.551175Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="XamlExplorerHostIslandWindow" pid=10596 owner=Other
+134:2026-12-08T14:57:12.618060Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+135:2026-12-08T14:57:12.629948Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+136:2026-12-08T14:57:12.630334Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+141:2026-12-08T14:57:17.770221Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+145:2026-12-08T14:57:19.020780Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+146:2026-12-08T14:57:19.548545Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+149:2026-12-08T14:57:23.422121Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="foreground_hook"
+153:2026-12-08T15:00:55.719392Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+154:2026-12-08T15:00:55.719419Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+156:2026-12-08T15:00:55.734028Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="XamlExplorerHostIslandWindow" pid=10596 owner=Other
+157:2026-12-08T15:00:55.774049Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+158:2026-12-08T15:00:55.789646Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+159:2026-12-08T15:00:55.828268Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+160:2026-12-08T15:00:57.127913Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=true reason="foreground_hook"
+163:2026-12-08T15:00:57.917281Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+164:2026-12-08T15:00:57.917308Z  INFO companion_backend::overlay_window: Overlay-Fensterentscheidung visible=false reason="not_foreground"
+166:2026-12-08T15:00:57.928516Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="XamlExplorerHostIslandWindow" pid=10596 owner=Other
+167:2026-12-08T15:00:58.000749Z  INFO companion_backend::jungle_tracker: Jungle-Aufnahmeentscheidung status="waiting_foreground"
+168:2026-12-08T15:00:58.014731Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="ForegroundStaging" pid=10596 owner=Other
+169:2026-12-08T15:00:58.025112Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Window Class" pid=6956 owner=Own
+170:2026-12-08T15:00:58.721272Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Shell_SecondaryTrayWnd" pid=10596 owner=Other
+171:2026-12-08T15:00:58.864195Z  INFO companion_backend::overlay_window: Overlay-Vordergrundbesitzer geändert class="Windows.UI.Core.CoreWindow" pid=21476 owner=Other

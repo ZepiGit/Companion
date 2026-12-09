@@ -1,0 +1,59 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.67s
+     Running tests\overlay_skills.rs (target\debug\deps\overlay_skills-60a31794fbe02de0.exe)
+
+running 3 tests
+test the_golden_file_keeps_the_named_cases ... ok
+test a_deviation_names_a_case_where_the_js_really_differs ... ok
+test the_skills_model_reproduces_the_js_golden ... FAILED
+
+failures:
+
+---- the_skills_model_reproduces_the_js_golden stdout ----
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(false)
+ right: Bool(true)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(true)
+ right: Bool(false)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(true)
+ right: Bool(false)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(true)
+ right: Bool(false)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(false)
+ right: Bool(true)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(true)
+ right: Bool(false)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\common\mod.rs:82:14:
+assertion `left == right` failed: JSON values differ
+  left: Bool(true)
+ right: Bool(false)
+
+thread 'the_skills_model_reproduces_the_js_golden' (23200) panicked at crates\companion-core\tests\overlay_skills.rs:114:5:
+cases diverge from the golden: ["q-maxed-mid-game", "w-and-e-maxed", "r-maxed-at-three", "all-points-spent-below-the-caps", "one-point-left", "short-order-is-maxed-at-its-length", "gap-trailing-empties-after-the-last-point"]
+
+
+failures:
+    the_skills_model_reproduces_the_js_golden
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `-p companion-core --test overlay_skills`

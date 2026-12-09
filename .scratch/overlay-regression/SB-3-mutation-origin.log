@@ -1,0 +1,22 @@
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.72s
+     Running tests\panel_item_diff.rs (target\debug\deps\panel_item_diff-a39524e55bebbe0a.exe)
+
+running 1 test
+test moving_to_a_negative_monitor_uses_live_origin_at_scaled_dpi ... FAILED
+
+failures:
+
+---- moving_to_a_negative_monitor_uses_live_origin_at_scaled_dpi stdout ----
+
+thread 'moving_to_a_negative_monitor_uses_live_origin_at_scaled_dpi' (33024) panicked at crates\companion-overlay\tests\panel_item_diff.rs:64:111:
+moved placement
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    moving_to_a_negative_monitor_uses_live_origin_at_scaled_dpi
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p companion-overlay --test panel_item_diff`

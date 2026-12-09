@@ -1,0 +1,1 @@
+frames_probe_control     frames=15406 avg=  4.22ms fps= 237.1 p99=  5.54 p999=  6.82 max=  19.70 spikes>2.5x=   3 modes={'Hardware Composed: Independent Flip': 14587, 'Hardware: Independent Flip': 819} display_p99=5.56 display_max=21.51
