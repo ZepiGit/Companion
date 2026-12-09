@@ -35,6 +35,7 @@ pub mod profile_pool;
 pub mod rec_model;
 pub mod relative_time;
 pub mod rune_trees;
+pub mod scoreboard;
 pub mod sequence;
 pub mod settings_model;
 pub mod shell;

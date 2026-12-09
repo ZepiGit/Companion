@@ -748,7 +748,11 @@ fn describe_tracker(tracker: &Tracker, now_ms: f64) -> Model {
     model.reason = held.value["reason"].as_str().map(str::to_owned);
     let status = held.status();
     let game_live = tracker.is_game_live(now_ms);
-    if matches!(status, "disabled" | "waiting_game" | "unavailable") || !game_live {
+    if matches!(
+        status,
+        "disabled" | "waiting_game" | "unavailable" | "time_limit"
+    ) || !game_live
+    {
         return model;
     }
     model.in_game = true;

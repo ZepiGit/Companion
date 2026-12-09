@@ -34,7 +34,6 @@ fn anchored_panels_start_at_their_hud_anchor() {
     let cases = [
         (Panel::Items, pos(1054.0, 766.0)),  // above the item slots
         (Panel::Skills, pos(640.0, 846.0)),  // above the skill bar
-        (Panel::ItemDiff, pos(62.0, 168.0)), // below the scoreboard
         (Panel::Wards, pos(220.0, 684.0)),   // next to the chat
         (Panel::Timers, pos(40.0, 240.0)),   // timeline, left edge
         (Panel::Jungler, pos(710.0, 216.0)), // enemy jungler, top center
@@ -56,10 +55,7 @@ fn the_anchor_fractions_match_overlay_js() {
         layout::anchor_of(Panel::Timers),
         Some((40.0 / 1920.0, 240.0 / 1080.0))
     );
-    assert_eq!(
-        layout::anchor_of(Panel::ItemDiff),
-        Some((62.0 / 1920.0, 168.0 / 1080.0))
-    );
+    assert_eq!(layout::anchor_of(Panel::ItemDiff), None);
     assert_eq!(
         layout::anchor_of(Panel::Wards),
         Some((220.0 / 1920.0, 684.0 / 1080.0))

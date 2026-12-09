@@ -22,10 +22,9 @@ use serde_json::{json, Value};
 /// layer follows `liveEvidenceAllowed`): the label of the inhibitor that
 /// [`live_tick`] reports, three minutes and 59 seconds from its return.
 const INHIBITORS: &str = "3:59";
-/// A panel the JS paints without any evidence age: the item value panel, named
-/// by its team label. It draws nothing without a roster, so a test that wants
-/// it sends [`duel`].
-const ITEM_DIFF: &str = "Your team";
+/// The scoreboard totals tab for [`duel`]: without a price catalog, each
+/// incomplete team has a known lower bound of zero.
+const ITEM_DIFF: &str = "≥0";
 /// The heal relic countdown of [`relic_snapshot`] against [`relic_live`]:
 /// 31.5 s left, shown as "32". The relics share the `timers` hold with the
 /// timeline and have no storage switch of their own.
@@ -197,6 +196,14 @@ impl Rig {
     fn painted(&mut self, label: &str) -> bool {
         self.harness.run_steps(2);
         self.harness.query_all_by_label(label).next().is_some()
+    }
+
+    fn painted_item_diff(&mut self) -> bool {
+        self.harness.run_steps(2);
+        self.harness.state().painted().contains("itemdiff")
+            && self.harness.output().shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == ITEM_DIFF)
+            })
     }
 }
 
@@ -390,17 +397,35 @@ fn a_payload_without_a_usable_observation_time_is_no_evidence() {
 
 #[test]
 fn panels_without_an_age_check_stay_while_the_gated_ones_leave() {
-    // `render` (next buy), `renderItemValue` and the others never consult
-    // evidenceRemainingMs: an old or missing observation does not hide them.
+    // Item values require scoreboard geometry and the held key, not fresh evidence.
     let mut rig = Rig::new();
+    rig.receive(EventName::GlobalKey, json!({ "key": "Tab", "down": true }));
+    rig.receive(
+        EventName::ScoreboardGeometry,
+        json!({
+            "clientWidth": 1280, "clientHeight": 720,
+            "panel": { "x": 254, "y": 158, "width": 770, "height": 307 },
+            "headerSeparatorY": 203, "seamX": 639,
+            "rows": (0..5).map(|i| json!({ "y": 207 + i * 50, "height": 50 }))
+                .collect::<Vec<_>>(),
+            "gameClientRectPx": { "x": 0, "y": 0, "width": 1280, "height": 720 },
+            "globalScaleMilli": 1000,
+        }),
+    );
     rig.receive(EventName::Live, duel(Some(rig.clock.unix_now() - 60_000)));
-    assert!(rig.painted(ITEM_DIFF), "old observation");
+    assert!(rig.painted_item_diff(), "old observation");
     assert!(!rig.painted(INHIBITORS), "the gated panel is gone");
 
     rig.receive(EventName::Live, duel(None));
     rig.clock.advance(Duration::from_secs(60));
-    assert!(rig.painted(ITEM_DIFF), "no observation, an old receipt");
+    assert!(rig.painted_item_diff(), "no observation, an old receipt");
     assert!(!rig.painted(INHIBITORS));
+
+    rig.receive(EventName::GlobalKey, json!({ "key": "Tab", "down": false }));
+    assert!(
+        !rig.painted_item_diff(),
+        "the released key hides the values"
+    );
 }
 
 /// An `augment-selection` snapshot with the timing fields the plates live on:

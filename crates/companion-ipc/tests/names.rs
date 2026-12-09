@@ -66,7 +66,7 @@ fn event_names_match_the_contract() {
     let contract = fs::read_to_string(repo_root().join(".scratch/rust-rewrite/contract.md"))
         .expect("contract.md readable");
     let listed = contract_names(contract_section(&contract, "## 2. Events", "## 3. "));
-    assert_eq!(listed.len(), 18, "contract.md documents 18 events");
+    assert_eq!(listed.len(), 19, "contract.md documents 19 events");
     let documented = as_string_set(&listed);
     let contract_enums: HashSet<&str> = EventName::ALL.iter().map(|event| event.as_str()).collect();
     assert_eq!(
@@ -77,7 +77,7 @@ fn event_names_match_the_contract() {
 
 #[test]
 fn name_counts_match_the_contract_headings() {
-    assert_eq!(EventName::ALL.len(), 18);
+    assert_eq!(EventName::ALL.len(), 19);
     assert_eq!(CommandName::ALL.len(), 63);
 }
 

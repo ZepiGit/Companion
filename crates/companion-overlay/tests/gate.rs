@@ -83,10 +83,9 @@ const REMAINING: [Panel; 1] = [Panel::Augments];
 /// No age check in the JS: `render` (overlay.js:356), `renderSkills`,
 /// `renderItemValue`, `renderWards`, the legacy rows of `renderTimers`, and the
 /// jungler panel, which has its own staleness window on the tracker snapshot.
-const NO_AGE: [Panel; 6] = [
+const NO_AGE: [Panel; 5] = [
     Panel::Items,
     Panel::Skills,
-    Panel::ItemDiff,
     Panel::Wards,
     Panel::Timers,
     Panel::Jungler,
@@ -530,6 +529,24 @@ fn always_mode_shows_the_panel_with_no_key_held() {
     let mut input = base();
     input.hold_mode = HoldMode::Always;
     assert!(decide(Panel::Items, input));
+}
+
+#[test]
+fn scoreboard_requires_the_key_even_in_always_mode_and_never_moves() {
+    let mut input = base();
+    input.hold_mode = HoldMode::Always;
+    assert!(!decide(Panel::ItemDiff, input.clone()));
+    input.down_keys.insert(input.hold_key.clone());
+    assert!(decide(Panel::ItemDiff, input.clone()));
+    input.moving = true;
+    assert!(!decide(Panel::ItemDiff, input.clone()));
+    assert_eq!(
+        PanelGate::new().move_view(Panel::ItemDiff, &input, true),
+        companion_overlay::gate::MoveView::Hidden
+    );
+    input.moving = false;
+    input.down_keys.clear();
+    assert!(!decide(Panel::ItemDiff, input));
 }
 
 #[test]

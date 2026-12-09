@@ -146,6 +146,7 @@ pub fn spawn_poll(app: Handle) {
         // lock is held either.
         let state = app.backend().state;
         for (key, down) in poll_once(state) {
+            crate::scoreboard_probe::on_key(&app, &key, down);
             let _ = app.backend().events.publish_sync(
                 EventName::GlobalKey,
                 serde_json::json!({ "key": key, "down": down }),

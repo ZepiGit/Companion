@@ -219,7 +219,7 @@ fn a_measured_panel_grows_to_the_minimum_and_never_shrinks() {
 #[test]
 fn a_panel_with_content_is_shown_whatever_gates_it_outside_move_mode() {
     let gate = PanelGate::new();
-    for panel in [Panel::Items, Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+    for panel in [Panel::Items, Panel::Skills, Panel::Wards] {
         let mut gated = input();
         gated.hold_mode = HoldMode::Hold;
         assert_eq!(
@@ -236,7 +236,7 @@ fn a_panel_stands_on_what_its_node_holds_not_on_its_gates() {
     // switch, an evidence age or a hold now changes nothing of what the node
     // holds.
     let gate = PanelGate::new();
-    for panel in [Panel::Items, Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+    for panel in [Panel::Items, Panel::Skills, Panel::Wards] {
         let mut gated = input();
         gated.switch_on = false;
         gated.hold_mode = HoldMode::Hold;
@@ -251,7 +251,7 @@ fn a_renderer_builds_for_a_shown_window_and_an_open_switch_whatever_the_hold() {
     // mode, not in a hidden window, not without master or switch; the hold
     // only hides.
     let gate = PanelGate::new();
-    for panel in [Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+    for panel in [Panel::Skills, Panel::Wards] {
         assert!(gate.renders(panel, &input()));
         let mut held = input();
         held.hold_mode = HoldMode::Hold;

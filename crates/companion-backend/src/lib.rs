@@ -78,6 +78,7 @@ pub mod recommendations;
 pub mod relic_tracker;
 pub mod relic_vision;
 pub mod riot_api;
+pub mod scoreboard_probe;
 pub mod season_archive;
 pub mod settings;
 pub mod shell_commands;

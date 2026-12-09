@@ -359,7 +359,9 @@ fn the_master_switch_takes_every_surface_and_gives_them_back_with_their_evidence
     // off empties the window at once; on gives back what needs no fresh
     // evidence at once and the rest with the next tick.
     let mut rig = Rig::new("overlay-w2-inhib-sr");
+    rig.feed(EventName::GlobalKey, json!({ "key": "Tab", "down": true }));
     let before = rig.painted();
+    assert!(!before.contains(&"itemdiff"), "no scoreboard geometry");
     assert!(
         before.contains(&"panel") && before.contains(&"inhibitor-timers"),
         "{before:?}"
@@ -378,7 +380,7 @@ fn the_master_switch_takes_every_surface_and_gives_them_back_with_their_evidence
     );
     let back = rig.painted();
     assert!(
-        back.contains(&"panel") && back.contains(&"itemdiff"),
+        back.contains(&"panel") && !back.contains(&"itemdiff"),
         "{back:?}"
     );
     assert!(

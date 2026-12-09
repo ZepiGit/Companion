@@ -358,39 +358,24 @@ fn skills(b: &mut Builder) {
 
 fn item_diff(b: &mut Builder) {
     b.skeleton(Kind::ItemDiff, true, "preview-outline");
-    b.rect(6.0, 22.0, 16.0, 8.0, "preview-accent-fill");
+    b.rect(16.0, 27.0, 48.0, 19.0, "preview-outline");
+    b.line(40.0, 27.0, 40.0, 46.0, "preview-muted");
+    b.rect(31.0, 46.0, 18.0, 4.0, "preview-accent-fill");
     b.magnifier();
-    b.rect(94.0, 22.0, 176.0, 90.0, "preview-frame");
-    b.note(100.0, 33.0, "overlay.panel.itemdiff");
-    b.label(100.0, 49.0, "12400", "preview-text", "start");
-    b.path("M160 46L166 42L166 50Z", "preview-accent-fill");
-    b.label(172.0, 49.0, "+2300", "preview-accent-text", "start");
-    b.label(264.0, 49.0, "10100", "preview-text", "end");
-    b.note(100.0, 61.0, "overlay.itemdiff.ally");
-    b.keyed(
-        264.0,
-        61.0,
-        "overlay.itemdiff.enemy",
-        "end",
-        "preview-label",
-    );
-    b.label(100.0, 74.0, "7", "preview-text", "start");
-    b.keyed(
-        182.0,
-        74.0,
-        "overlay.itemdiff.kills",
-        "middle",
-        "preview-label",
-    );
-    b.label(264.0, 74.0, "5", "preview-text", "end");
-    // Five pair rows: portrait and item slots per side, placeholders only.
+    b.rect(94.0, 22.0, 176.0, 74.0, "preview-frame");
+    b.line(182.0, 22.0, 182.0, 96.0, "preview-muted");
     for row in 0..5 {
-        let y = 80.0 + f64::from(row) * 6.0;
-        b.rect(100.0, y, 5.0, 5.0, "preview-outline");
-        b.rect(108.0, y + 1.0, 50.0, 3.0, "preview-muted-fill");
-        b.rect(206.0, y + 1.0, 50.0, 3.0, "preview-muted-fill");
-        b.rect(259.0, y, 5.0, 5.0, "preview-outline");
+        let y = 33.0 + f64::from(row) * 13.0;
+        b.label(100.0, y, "2.4k", "preview-accent-text", "start");
+        b.label(264.0, y, "2.0k", "preview-accent-text", "end");
+        b.label(182.0, y, "400", "preview-accent-text", "middle");
+        b.rect(100.0, y + 3.0, 50.0, 3.0, "preview-muted-fill");
+        b.rect(214.0, y + 3.0, 50.0, 3.0, "preview-muted-fill");
     }
+    b.rect(130.0, 96.0, 104.0, 14.0, "preview-outline");
+    b.label(136.0, 106.0, "12.4k", "preview-text", "start");
+    b.label(182.0, 106.0, "2.3k", "preview-accent-text", "middle");
+    b.label(228.0, 106.0, "10.1k", "preview-text", "end");
     b.legend(
         0,
         legend_key!("location"),

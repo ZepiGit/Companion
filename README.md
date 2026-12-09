@@ -314,6 +314,7 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `move-mode` | `{ on }` | Drag-Modus fürs Gold-Overlay |
 | `overlay-hint` | Overlay-Sichtbarkeits-/Ziel-Hinweis | Overlay-Steuerung im Backend |
 | `overlay-control` | `{ enabled, revision }`; monotone Revision innerhalb der App-Sitzung | Persistenter Hauptschalter; alle Fenster verwerfen ältere Antworten |
+| `scoreboard-geometry` | `{clientWidth?,clientHeight?,panel?,headerSeparatorY?,seamX?,rows?,gameClientRectPx:{x,y,width,height},globalScaleMilli:number|null,cacheKey:string|null}` | Aktuelle Scoreboard-Platzierung oder ohne Geometriefelder ein ausdrückliches Löschen. Erste Erkennung gilt nur im laufenden Spiel; zwei übereinstimmende Erkennungen auf getrennten Tastendrücken speichern sie je Clientgröße/HUD-Skalierung/Spielpatch (major.minor). Spielbeginn, HUD-Wechsel, Spielende und Runtime-Replay senden den aktuellen Stand. Sichtbarkeit bleibt ausschließlich tastengesteuert. |
 | `global-key` | Tastenflanken der registrierten Item-Hotkeys (rein lesend) | `hold_keys.rs` |
 | `mayhem-tiers` | `{ ready, cached, status:{aram,arena}, error }`; `status` trägt je Modus Quelle, HTML-Datenversion, Abfragezeit/TTL und bekannte bzw. unbekannte Tiers (die Pool-Listen liefert nur der Command `get_mayhem_tiers`) | `mayhem.rs`, beim Update; allgemeine Modusliste, keine Champion- oder situative Bewertung |
 | `augment-selection` | `SelectionState`-Snapshot (schemaVersion 1): Phase, Generation/Revision, Kartenrahmen in Capture-Pixeln, Geometrie, Identität und nullable Bewertung; Rating-Metadatenschema 3 mit Quelle, Population, Patch, Datenversion, Quellen-/Abrufalter sowie `tierId:1…5|null`, `pickRate:number|null` (Arena-Championanteil 0…1) | `augment_overlay.rs`, 4 Hz bei sichtbarer Auswahl; fehlende/abgelaufene Evidenz oder unbewertete Choice erzeugt kein Badge |
@@ -595,8 +596,10 @@ Konfiguration ist `0=Fullscreen`, `1=Windowed`, `2=Borderless`.
 
 ## Inventarwert, Kontrollaugen und statische Route
 
-Der Inventarvergleich zeigt fünf indexgepaarte Spielerzeilen (eigene Seite links,
-auch bei CHAOS), sechs Itemslots plus Trinket, Teamsummen, Differenz und Kills.
+Der Inventarvergleich ergänzt das Tab-Scoreboard: Itemwerte über den Inventaren,
+Differenzen der fünf indexgepaarten Spielerzeilen an der Mittelnaht und Teamsummen
+mit Gesamtdifferenz darunter. Er zeichnet keine eigenen Itemslots oder Kills.
+Die Position folgt dem League-Fenster; ohne passende Geometrie bleibt die Anzeige aus.
 **Getragener Itemwert ist nicht aktuelles Teamgold:** Rechnung ausschließlich
 `LolData.items[id].gold` (Data Dragon `gold.total`)×count; 2419/2421/2424 zählen 0,
 2423 zählt 650. Kein `price`-/Bargold-/`itemGold`-Fallback. Unbekannte IDs oder

@@ -14,7 +14,8 @@
 use serde_json::{json, Map, Value};
 
 const SCHEMA_VERSION: i64 = 1;
-const STATUSES: [&str; 7] = [
+const STATUSES: [&str; 8] = [
+    "time_limit",
     "disabled",
     "waiting_game",
     "unsupported",
@@ -45,6 +46,22 @@ const COLOR_HIGH: [f64; 3] = [255.0, 59.0, 71.0];
 
 const STRIP_EXPIRE_MS: f64 = 180_000.0;
 const STRIP_FRESH_MS: f64 = 5_000.0;
+
+pub const ACTIVE_UNTIL_RANGE: std::ops::RangeInclusive<u16> = 5..=60;
+pub const ACTIVE_UNTIL_OPTIONS: [u16; 9] = [5, 8, 10, 12, 14, 15, 20, 25, 30];
+
+/// Preset minutes plus an existing custom value, in display order.
+pub fn active_until_options(selected: Option<u16>) -> impl Iterator<Item = u16> {
+    let mut extra = selected.filter(|minute| !ACTIVE_UNTIL_OPTIONS.contains(minute));
+    let mut presets = ACTIVE_UNTIL_OPTIONS.into_iter().peekable();
+    std::iter::from_fn(move || {
+        if extra.is_some_and(|minute| presets.peek().is_none_or(|next| minute < *next)) {
+            extra.take()
+        } else {
+            presets.next()
+        }
+    })
+}
 
 const LOST_AFTER_MIN: f64 = 10.0;
 const LOST_AFTER_MAX: f64 = 300.0;
@@ -111,9 +128,14 @@ pub fn normalize_config(value: &Value) -> Option<Value> {
     let callouts = v.get("calloutsEnabled")?.as_bool()?;
     let lost = finite(v.get("lostAfterSeconds")?)?;
     let lost = js_round(lost).clamp(LOST_AFTER_MIN, LOST_AFTER_MAX);
-    Some(
-        json!({"enabled": enabled, "heatmapEnabled": heatmap, "calloutsEnabled": callouts, "lostAfterSeconds": lost}),
-    )
+    let mut config = json!({"enabled": enabled, "heatmapEnabled": heatmap, "calloutsEnabled": callouts, "lostAfterSeconds": lost});
+    if let Some(until) = v.get("activeUntilMinute").filter(|value| !value.is_null()) {
+        let minute = until.as_u64().filter(|minute| {
+            u16::try_from(*minute).is_ok_and(|minute| ACTIVE_UNTIL_RANGE.contains(&minute))
+        })?;
+        config["activeUntilMinute"] = json!(minute);
+    }
+    Some(config)
 }
 
 /// ui/jungle-tracker.js `buildConfig`. A patch over the base, validated strictly:
@@ -137,6 +159,14 @@ pub fn build_config(patch: &Value, base: Option<&Value>) -> Result<Value, String
     let lost = merged.get("lostAfterSeconds").and_then(finite);
     if lost.is_none_or(|n| !(LOST_AFTER_MIN..=LOST_AFTER_MAX).contains(&n)) {
         return Err("lostAfterSeconds must be between 10 and 300".to_string());
+    }
+    if merged.get("activeUntilMinute").is_some_and(|value| {
+        !value.is_null()
+            && value.as_u64().is_none_or(|minute| {
+                !u16::try_from(minute).is_ok_and(|minute| ACTIVE_UNTIL_RANGE.contains(&minute))
+            })
+    }) {
+        return Err("activeUntilMinute must be an integer between 5 and 60".to_owned());
     }
     normalize_config(&Value::Object(merged))
         .ok_or_else(|| "Invalid jungle tracker config".to_string())
@@ -231,7 +261,7 @@ fn normalize_sighting(value: &Value) -> Option<Value> {
 }
 
 /// ui/jungle-tracker.js `validateSnapshot`. A wrong schema, status, revision or
-/// config rejects the whole snapshot. After `disabled` or `waiting_game` nothing
+/// config rejects the whole snapshot. In `disabled`, `waiting_game` or `time_limit`, nothing
 /// from an earlier game is carried over.
 pub fn validate_snapshot(raw: &Value) -> Option<Value> {
     let raw = obj(raw)?;
@@ -262,7 +292,7 @@ pub fn validate_snapshot(raw: &Value) -> Option<Value> {
         let minimap = rect_of(g.get("minimapRectPx")?)?;
         Some(json!({"gameClientRectPx": client, "minimapRectPx": minimap}))
     });
-    let carry = status != "disabled" && status != "waiting_game";
+    let carry = !matches!(status, "disabled" | "waiting_game" | "time_limit");
     Some(json!({
         "schemaVersion": SCHEMA_VERSION,
         "revision": revision,

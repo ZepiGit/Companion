@@ -111,14 +111,15 @@ fn painted(name: &str, size: (f32, f32)) -> Harness<'static, OverlayApp> {
     harness
 }
 
-/// What the page shows after the round, plus the loadscreen's tracks when it
-/// paints any: the surfaces the shell has to have painted.
+/// The recorded page surfaces, without item values until scoreboard geometry
+/// arrives and the key is held, plus the loadscreen's tracks when it paints any.
 fn expected(name: &str) -> BTreeSet<String> {
     let runtime = runtime();
     let scenario = runtime
         .scenario(name)
         .expect("the runtime has the scenario");
     let mut surfaces: BTreeSet<String> = scenario.visible().iter().cloned().collect();
+    surfaces.remove("itemdiff");
     if scenario
         .loadscreen_tracks()
         .is_some_and(|tracks| tracks > 0)

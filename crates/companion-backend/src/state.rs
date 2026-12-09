@@ -308,6 +308,7 @@ pub struct AppState {
 
     /// Hold keys and item-target keys for the overlay: registered keys and their state.
     pub hold: Mutex<HoldState>,
+    pub scoreboard: Mutex<crate::scoreboard_probe::ProbeState>,
 
     /// The overlay move mode is active (the frontend sent `set_overlay_move_mode(true)`).
     /// Only the foreground enforcement reads it. While moving, no background transition
@@ -351,6 +352,7 @@ impl Default for AppState {
             fullscreen_hint: OnceLatch::default(),
             loadscreen_generation: AtomicU64::new(0),
             hold: Mutex::new(HoldState::default()),
+            scoreboard: Mutex::new(crate::scoreboard_probe::ProbeState::default()),
             overlay_move_mode: AtomicBool::new(false),
             overlay_preview: AtomicBool::new(false),
         }

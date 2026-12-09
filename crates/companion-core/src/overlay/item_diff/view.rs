@@ -72,6 +72,8 @@ pub enum Side {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeamView {
+    pub known_value: f64,
+    pub complete: bool,
     /// The known part of the team's value, whole.
     pub sum: String,
     pub sum_title: String,
@@ -110,6 +112,7 @@ pub struct KillsView {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ValueView {
+    pub raw: Option<f64>,
     /// The whole value, or `—` for an unknown one.
     pub text: String,
     /// The tooltip; for an unknown value also its accessible name.
@@ -160,6 +163,7 @@ pub struct RowView {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDiffView {
+    pub raw_delta: Option<f64>,
     pub title: String,
     pub left: TeamView,
     pub right: TeamView,
@@ -204,6 +208,7 @@ impl ItemDiffView {
     ) -> Self {
         let text = |key: &str| t(key, lang).into_owned();
         Self {
+            raw_delta: model.delta,
             title: text("overlay.panel.itemdiff"),
             left: team_view(&model.left, &text("overlay.itemdiff.ally"), lang),
             right: team_view(&model.right, &text("overlay.itemdiff.enemy"), lang),
@@ -250,6 +255,8 @@ pub fn whole(value: f64) -> String {
 
 fn team_view(totals: &TeamTotals, label: &str, lang: Lang) -> TeamView {
     TeamView {
+        known_value: totals.known_value,
+        complete: totals.complete,
         sum: whole(totals.known_value),
         sum_title: t("overlay.itemdiff.value", lang).into_owned(),
         label: label.to_owned(),
@@ -300,11 +307,13 @@ fn player_view(
 ) -> PlayerView {
     let value = match player.value {
         Some(value) => ValueView {
+            raw: Some(value),
             text: whole(value),
             title: t("overlay.itemdiff.value", lang).into_owned(),
             unknown: false,
         },
         None => ValueView {
+            raw: None,
             text: "\u{2014}".to_owned(),
             title: t("overlay.itemdiff.unknown", lang).into_owned(),
             unknown: true,

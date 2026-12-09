@@ -1026,6 +1026,23 @@ fn the_polled_keys_follow_the_storage_and_go_out_only_when_they_change() {
 }
 
 #[test]
+fn itemdiff_always_mode_still_polls_its_key_after_a_change() {
+    let (doc, _) = HoldDoc::read(Some(r#"{"itemdiff":{"mode":"always","key":"X"}}"#));
+    let mut sync = MonitorSync::default();
+    assert_eq!(
+        sync.update(&monitored_keys(&doc, &build_hotkeys(None))),
+        Some(vec!["Tab".to_owned(), "X".to_owned()])
+    );
+    let changed = doc.with_row("itemdiff", "always", "V").unwrap();
+    let (doc, _) = HoldDoc::read(Some(&changed));
+    assert_eq!(
+        sync.update(&monitored_keys(&doc, &build_hotkeys(None))),
+        Some(vec!["Tab".to_owned(), "V".to_owned()])
+    );
+    assert_eq!(doc.config("itemdiff").mode, "hold");
+}
+
+#[test]
 fn a_failed_push_goes_out_again_with_the_same_keys() {
     let mut sync = MonitorSync::default();
     let keys = vec!["Tab".to_owned()];
@@ -1538,6 +1555,47 @@ fn commit(
     }
 }
 
+#[test]
+fn jungle_minute_limit_is_optional_and_strictly_validated() {
+    use companion_core::overlay::jungler::{build_config, normalize_config};
+    assert_eq!(
+        companion_core::overlay::jungler::active_until_options(Some(60)).collect::<Vec<_>>(),
+        vec![5, 8, 10, 12, 14, 15, 20, 25, 30, 60]
+    );
+    assert_eq!(
+        companion_core::overlay::jungler::active_until_options(Some(6)).collect::<Vec<_>>(),
+        vec![5, 6, 8, 10, 12, 14, 15, 20, 25, 30]
+    );
+    let whole = build_config(&json!({}), None).unwrap();
+    assert!(whole.get("activeUntilMinute").is_none());
+    assert!(
+        build_config(&json!({"activeUntilMinute": null}), Some(&whole))
+            .unwrap()
+            .get("activeUntilMinute")
+            .is_none()
+    );
+    for minute in [5, 15, 60] {
+        let config = build_config(&json!({"activeUntilMinute": minute}), Some(&whole)).unwrap();
+        assert_eq!(config["activeUntilMinute"], minute);
+        let mut controller = Controller::default();
+        controller.hydrate(Ok(&save_reply(&config, 0)), 0.0);
+        assert_eq!(
+            controller.effective_config().unwrap().active_until_minute,
+            Some(minute as u16)
+        );
+        let cleared = controller
+            .begin_set(&json!({"activeUntilMinute": null}))
+            .unwrap();
+        assert_eq!(cleared.config.active_until_minute, None);
+    }
+    for invalid in [json!(4), json!(61), json!(5.5), json!("15"), json!(true)] {
+        assert!(build_config(&json!({"activeUntilMinute": invalid}), Some(&whole)).is_err());
+        let mut raw = whole.clone();
+        raw["activeUntilMinute"] = invalid;
+        assert!(normalize_config(&raw).is_none());
+    }
+}
+
 // ---- the model: preflight and the card texts ---------------------------------------------------------------------
 
 use companion_core::overlay_cards::model::{OverlayModel, ViewCtx};
@@ -1611,6 +1669,33 @@ fn quiet_ctx(lang: Lang) -> ViewCtx<'static> {
         live: None,
         speech: true,
         config_status: "",
+    }
+}
+
+#[test]
+fn jungle_settings_text_matches_the_extended_golden_in_every_language() {
+    for case in cases("texts/") {
+        let code = case.id.rsplit('/').next().unwrap();
+        let store = store_with(code, &json!({}));
+        let ctx = quiet_ctx(lang_of(code));
+        let mut model = if case.id.contains("/bound/") {
+            bound_model(&store, &ctx, true, None)
+        } else {
+            OverlayModel::new()
+        };
+        if case.id.contains("/bound/") {
+            model.loadscreen.begin_live_hydration();
+            model
+                .loadscreen
+                .finish_live_hydration(&mut model.records[6], Ok((&json!(true), &json!(true))));
+        }
+        let index = CARDS.iter().position(|card| card.id == "jungler").unwrap() + 1;
+        assert_eq!(
+            model.texts(&store, &ctx)[index],
+            case.result[index].as_str().unwrap(),
+            "{}: jungle text",
+            case.id
+        );
     }
 }
 

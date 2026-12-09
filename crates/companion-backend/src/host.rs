@@ -309,10 +309,12 @@ impl Handle {
 
     pub fn jungle_on_game_end(&self) {
         crate::jungle_tracker::on_game_end(self);
+        crate::scoreboard_probe::on_game_end(self);
     }
 
     pub fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value) {
         crate::jungle_tracker::on_live(self, raw, context);
+        crate::scoreboard_probe::on_live(self, context);
     }
 
     pub fn relic_generation(&self) -> u64 {
@@ -445,6 +447,7 @@ pub fn replay_runtime_snapshot(app: &Handle) -> Result<(), String> {
         }
     }
     crate::loadscreen_manager::replay_loading_screen(app);
+    crate::scoreboard_probe::replay(app);
     Ok(())
 }
 

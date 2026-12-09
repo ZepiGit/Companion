@@ -90,23 +90,74 @@ pub fn hardened_ex_style(current: u32, interactive: bool) -> u32 {
     focus_bits | WS_EX_TOOLWINDOW_BIT
 }
 
+#[cfg(any(windows, test))]
+const WS_EX_LAYERED_BIT: u32 = 0x0008_0000;
+
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy)]
+struct Applied {
+    command: WindowMessage,
+    ex_style: u32,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+struct ApplyPlan {
+    geometry_and_visibility: bool,
+    style_and_layered: bool,
+    ex_style: u32,
+    topmost: bool,
+}
+
+#[cfg(any(windows, test))]
+fn apply_plan(
+    last: Option<&Applied>,
+    command: &WindowMessage,
+    current_exstyle: u32,
+    actual: Option<(companion_ipc::protocol::message::WindowRect, bool)>,
+) -> ApplyPlan {
+    let changed = last.is_none_or(|last| {
+        last.command.rect != command.rect
+            || last.command.visible != command.visible
+            || last.command.interactive != command.interactive
+    });
+    // Preserve layering if an external style rewrite dropped it. Its applied
+    // attributes are always COLORREF(0), alpha 255 and LWA_ALPHA.
+    let layered = last.map_or(0, |last| last.ex_style & WS_EX_LAYERED_BIT);
+    let ex_style = hardened_ex_style(current_exstyle, command.interactive) | layered;
+    ApplyPlan {
+        geometry_and_visibility: changed
+            || actual
+                .is_none_or(|(rect, visible)| rect != command.rect || visible != command.visible),
+        style_and_layered: changed
+            || ex_style != current_exstyle
+            || last.is_some_and(|last| {
+                last.ex_style & WS_EX_LAYERED_BIT != current_exstyle & WS_EX_LAYERED_BIT
+            }),
+        ex_style,
+        topmost: command.visible,
+    }
+}
+
 /// The Win32 half. On other targets there is no named pipe and no window to
 /// apply to; the pure computation above still compiles for its oracle.
 #[cfg(windows)]
 mod native {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+
     use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::Foundation::{COLORREF, HWND};
+    use windows::Win32::Foundation::{COLORREF, HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, IsWindowVisible, SetLayeredWindowAttributes,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, GWL_EXSTYLE,
-        HWND_TOPMOST, LWA_ALPHA, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        FindWindowW, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible,
+        SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA, SPI_GETCLIENTAREAANIMATION,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT,
     };
 
-    use super::{
-        hardened_ex_style, WS_EX_NOACTIVATE_BIT, WS_EX_TOOLWINDOW_BIT, WS_EX_TRANSPARENT_BIT,
-    };
+    use super::{WS_EX_NOACTIVATE_BIT, WS_EX_TOOLWINDOW_BIT, WS_EX_TRANSPARENT_BIT};
     use companion_ipc::protocol::session::WindowMessage;
 
     // The raw values are pinned against the windows-crate flags, so a typo
@@ -115,6 +166,7 @@ mod native {
     const _: () = assert!(WS_EX_TRANSPARENT.0 == WS_EX_TRANSPARENT_BIT);
     const _: () = assert!(WS_EX_TOOLWINDOW.0 == WS_EX_TOOLWINDOW_BIT);
     const _: () = assert!(WS_EX_NOACTIVATE.0 == WS_EX_NOACTIVATE_BIT);
+    const _: () = assert!(WS_EX_LAYERED.0 == super::WS_EX_LAYERED_BIT);
 
     /// Applies one mirrored `Window` message to the window. Messages are full
     /// snapshots (rect, visibility, interactivity), so applying them in order
@@ -124,67 +176,91 @@ mod native {
     /// The rect is physical pixels, the same space the host reads its anchor
     /// windows in; multi-monitor setups may carry negative coordinates.
     pub fn apply(hwnd: HWND, command: &WindowMessage) {
-        let rect = &command.rect;
-        // Geometry first (win_overlay.rs mirrors position and size in one
-        // step). NOZORDER keeps the stacking alone — the topmost re-assert
-        // below owns it — and NOACTIVATE keeps the game's focus untouched.
-        unsafe {
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                rect.x,
-                rect.y,
-                rect.width as i32,
-                rect.height as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
+        static APPLIED: LazyLock<Mutex<HashMap<usize, super::Applied>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+        let mut applied = APPLIED.lock().unwrap_or_else(|error| error.into_inner());
+        let key = hwnd.0 as usize;
+        // A recreated viewport must get its first full apply, not its old HWND's state.
+        applied.retain(|handle, _| unsafe {
+            IsWindow(Some(HWND(*handle as *mut std::ffi::c_void))).as_bool()
+        });
+        if !(unsafe { IsWindow(Some(hwnd)).as_bool() }) {
+            return;
         }
-        // Show without stealing focus, or hide. Never SW_SHOW: the overlay
-        // must not take focus from the game (win_overlay.rs uses
-        // SW_SHOWNOACTIVATE for the same reason).
+        let current = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 };
+        let mut rect = RECT::default();
+        let actual = unsafe { GetWindowRect(hwnd, &mut rect) }.ok().map(|()| {
+            (
+                companion_ipc::protocol::message::WindowRect {
+                    x: rect.left,
+                    y: rect.top,
+                    width: (rect.right - rect.left) as u32,
+                    height: (rect.bottom - rect.top) as u32,
+                },
+                unsafe { IsWindowVisible(hwnd).as_bool() },
+            )
+        });
+        let plan = super::apply_plan(applied.get(&key), command, current, actual);
+        let rect = &command.rect;
+        let mut succeeded = true;
         unsafe {
-            let _ = ShowWindow(
-                hwnd,
-                if command.visible {
-                    SW_SHOWNOACTIVATE
-                } else {
-                    SW_HIDE
+            if plan.geometry_and_visibility {
+                succeeded &= SetWindowPos(
+                    hwnd,
+                    None,
+                    rect.x,
+                    rect.y,
+                    rect.width as i32,
+                    rect.height as i32,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+                .is_ok();
+                // Never activate the overlay while mirroring visibility.
+                let _ = ShowWindow(
+                    hwnd,
+                    if command.visible {
+                        SW_SHOWNOACTIVATE
+                    } else {
+                        SW_HIDE
+                    },
+                );
+            }
+            if plan.style_and_layered {
+                if plan.ex_style != current {
+                    let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, plan.ex_style as isize);
+                }
+                // Alpha 255 keeps DWM composing new OpenGL frames, retaining per-pixel alpha.
+                if plan.ex_style & WS_EX_LAYERED.0 != 0 {
+                    succeeded &=
+                        SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA).is_ok();
+                }
+                succeeded &= GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 == plan.ex_style;
+            }
+            // League can reassert its own topmost window even when nothing else changed.
+            if plan.topmost {
+                succeeded &= SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                )
+                .is_ok();
+            }
+        }
+        if succeeded {
+            applied.insert(
+                key,
+                super::Applied {
+                    command: *command,
+                    ex_style: plan.ex_style,
                 },
             );
-        }
-        // Click-through and focus follow `interactive` — the pure computation
-        // owns the two bits exactly like `set_focusable` +
-        // `set_ignore_cursor_events` do in the tauri flow — then the
-        // `WS_EX_TOOLWINDOW` rebuild of `harden_overlay_window`
-        // (win_overlay.rs:315-339).
-        unsafe {
-            let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            let wanted = hardened_ex_style(current, command.interactive);
-            if wanted != current {
-                let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted as isize);
-            }
-            // winit's click-through makes the window layered (WS_EX_LAYERED with
-            // WS_EX_TRANSPARENT). A layered window without attributes is composed
-            // only from the frame it holds when it is shown or moved; every later
-            // OpenGL frame stays off screen (measured in game: the screen kept an
-            // old move-mode frame while the window held the current one).
-            // Alpha 255 makes DWM compose each frame; per-pixel alpha is kept.
-            if wanted & WS_EX_LAYERED.0 != 0 {
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-            }
-            // Topmost re-assert: the game render window makes itself topmost
-            // and would otherwise cover the overlay (overlay_window.rs:
-            // assert_overlay_on_top). SWP_NOACTIVATE always, like the
-            // original.
-            let _ = SetWindowPos(
-                hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
+        } else {
+            // A failed native mutation must be retried on the next snapshot.
+            applied.remove(&key);
         }
     }
 
@@ -222,3 +298,178 @@ mod native {
 
 #[cfg(windows)]
 pub use native::{apply, hwnd_by_title, is_visible};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use companion_ipc::protocol::message::{WindowRect, WindowTarget};
+
+    fn command(visible: bool) -> WindowMessage {
+        WindowMessage {
+            target: WindowTarget::Overlay,
+            visible,
+            rect: WindowRect {
+                x: -100,
+                y: 20,
+                width: 800,
+                height: 600,
+            },
+            interactive: false,
+        }
+    }
+
+    fn applied(command: WindowMessage) -> Applied {
+        Applied {
+            command,
+            ex_style: hardened_ex_style(WS_EX_LAYERED_BIT, command.interactive),
+        }
+    }
+
+    #[test]
+    fn first_apply_is_full() {
+        let plan = apply_plan(
+            None,
+            &command(true),
+            WS_EX_LAYERED_BIT,
+            Some((command(true).rect, true)),
+        );
+        assert!(plan.geometry_and_visibility);
+        assert!(plan.style_and_layered);
+        assert!(plan.topmost);
+    }
+
+    #[test]
+    fn identical_visible_apply_only_reasserts_topmost() {
+        let last = applied(command(true));
+        assert_eq!(
+            apply_plan(
+                Some(&last),
+                &last.command,
+                last.ex_style,
+                Some((last.command.rect, last.command.visible))
+            ),
+            ApplyPlan {
+                geometry_and_visibility: false,
+                style_and_layered: false,
+                ex_style: last.ex_style,
+                topmost: true,
+            }
+        );
+    }
+
+    #[test]
+    fn identical_hidden_apply_does_nothing() {
+        let last = applied(command(false));
+        assert_eq!(
+            apply_plan(
+                Some(&last),
+                &last.command,
+                last.ex_style,
+                Some((last.command.rect, last.command.visible))
+            ),
+            ApplyPlan {
+                geometry_and_visibility: false,
+                style_and_layered: false,
+                ex_style: last.ex_style,
+                topmost: false,
+            }
+        );
+    }
+
+    #[test]
+    fn changed_rect_visibility_or_interactivity_requires_full_apply() {
+        let last = applied(command(true));
+        let mut moved = last.command;
+        moved.rect.x += 1;
+        let mut resized = last.command;
+        resized.rect.width += 1;
+        let hidden = WindowMessage {
+            visible: false,
+            ..last.command
+        };
+        let interactive = WindowMessage {
+            interactive: true,
+            ..last.command
+        };
+        for next in [moved, resized, hidden, interactive] {
+            let plan = apply_plan(
+                Some(&last),
+                &next,
+                last.ex_style,
+                Some((last.command.rect, last.command.visible)),
+            );
+            assert!(plan.geometry_and_visibility);
+            assert!(plan.style_and_layered);
+            assert_eq!(plan.topmost, next.visible);
+        }
+    }
+
+    #[test]
+    fn external_resize_or_show_is_healed_without_reapplying_styles() {
+        let last = applied(command(false));
+        let mut moved = last.command.rect;
+        moved.x -= 100;
+        for actual in [Some((moved, false)), Some((last.command.rect, true)), None] {
+            let plan = apply_plan(Some(&last), &last.command, last.ex_style, actual);
+            assert!(plan.geometry_and_visibility);
+            assert!(!plan.style_and_layered);
+            assert!(!plan.topmost);
+        }
+    }
+
+    #[test]
+    fn lost_hardening_or_layering_repairs_style_without_moving() {
+        let last = applied(command(true));
+        for bit in [
+            WS_EX_TOOLWINDOW_BIT,
+            WS_EX_NOACTIVATE_BIT,
+            WS_EX_TRANSPARENT_BIT,
+            WS_EX_LAYERED_BIT,
+        ] {
+            let plan = apply_plan(
+                Some(&last),
+                &last.command,
+                last.ex_style & !bit,
+                Some((last.command.rect, last.command.visible)),
+            );
+            assert!(!plan.geometry_and_visibility);
+            assert!(plan.style_and_layered);
+            assert!(plan.topmost);
+            assert_eq!(plan.ex_style, last.ex_style);
+        }
+    }
+
+    #[test]
+    fn unexpected_focus_bits_are_cleared_in_move_mode() {
+        let last = applied(WindowMessage {
+            interactive: true,
+            ..command(true)
+        });
+        let current = last.ex_style | WS_EX_NOACTIVATE_BIT | WS_EX_TRANSPARENT_BIT;
+        let plan = apply_plan(
+            Some(&last),
+            &last.command,
+            current,
+            Some((last.command.rect, last.command.visible)),
+        );
+        assert!(!plan.geometry_and_visibility);
+        assert!(plan.style_and_layered);
+        assert_eq!(plan.ex_style, last.ex_style);
+    }
+
+    #[test]
+    fn unrelated_style_bits_are_preserved_without_reapplying() {
+        let last = applied(command(true));
+        let current = last.ex_style | 0x0000_0008;
+        let plan = apply_plan(
+            Some(&last),
+            &last.command,
+            current,
+            Some((last.command.rect, last.command.visible)),
+        );
+        assert!(!plan.geometry_and_visibility);
+        assert!(!plan.style_and_layered);
+        assert_eq!(plan.ex_style, current);
+        assert!(plan.topmost);
+    }
+}

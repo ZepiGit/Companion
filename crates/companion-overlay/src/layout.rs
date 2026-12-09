@@ -57,7 +57,6 @@ impl Stack {
 pub fn anchor_of(panel: Panel) -> Option<(f64, f64)> {
     match panel.hold_id() {
         "timers" => Some((40.0 / 1920.0, 240.0 / 1080.0)), // Timeline, left edge
-        "itemdiff" => Some((62.0 / 1920.0, 168.0 / 1080.0)), // Below the scoreboard
         "wards" => Some((220.0 / 1920.0, 684.0 / 1080.0)), // Next to the chat
         "skills" => Some((640.0 / 1920.0, 846.0 / 1080.0)), // Above the skill bar
         "panel" => Some((1054.0 / 1920.0, 766.0 / 1080.0)), // Above the item slots

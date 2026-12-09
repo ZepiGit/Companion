@@ -501,15 +501,23 @@ impl OverlayModel {
     ) -> String {
         let lang = ctx.lang;
         let mut text = String::new();
-        let hold_row = |panel: &str| -> String {
+        let hold_row = |panel: &str, key_only: bool| -> String {
             let row = super::registry::HOLD_ROWS
                 .iter()
                 .find(|row| row.panel == panel)
                 .expect("a hold row");
-            let mut out = t("overlay.hold.desc", lang).into_owned();
+            // A key-only row has no mode to explain; its note says what the key does.
+            let note = if key_only {
+                "overlay.hold.heading"
+            } else {
+                "overlay.hold.desc"
+            };
+            let mut out = t(note, lang).into_owned();
             out.push_str(&t(row.title_key, lang));
-            for mode in HOLD_MODES {
-                out.push_str(&t(mode_label_key(mode).expect("a mode label"), lang));
+            if !key_only {
+                for mode in HOLD_MODES {
+                    out.push_str(&t(mode_label_key(mode).expect("a mode label"), lang));
+                }
             }
             for key in HOLD_KEYS {
                 out.push_str(&key_label(key, lang));
@@ -525,17 +533,17 @@ impl OverlayModel {
                 if self.is_bound() {
                     text.push_str(&self.preview.frame().paint(lang).text());
                 }
-                text.push_str(&hold_row("panel"));
+                text.push_str(&hold_row("panel", false));
             }
-            "skills" => text.push_str(&hold_row("skills")),
-            "itemdiff" => text.push_str(&hold_row("itemdiff")),
+            "skills" => text.push_str(&hold_row("skills", false)),
+            "itemdiff" => text.push_str(&hold_row("itemdiff", true)),
             "timers" => {
                 text.push_str(&t("minimap.open", lang));
-                text.push_str(&hold_row("timers"));
+                text.push_str(&hold_row("timers", false));
             }
             "inhibitors" => {
                 text.push_str(&t("overlay.inhibitors.limitations", lang));
-                text.push_str(&hold_row("inhibitors"));
+                text.push_str(&hold_row("inhibitors", false));
             }
             "augments" => {}
             "loadscreen" => {
@@ -574,6 +582,15 @@ impl OverlayModel {
                 );
                 text.push_str(" s");
                 text.push_str(&t("jungle.lostAfterHint", lang));
+                text.push_str(&t("jungle.activeUntil", lang));
+                text.push_str(&t("jungle.wholeGame", lang));
+                for minute in crate::overlay::jungler::active_until_options(
+                    self.jungle
+                        .effective_config()
+                        .and_then(|config| config.active_until_minute),
+                ) {
+                    text.push_str(&minute.to_string());
+                }
                 text.push_str(&t("jungle.calibration.title", lang));
                 text.push_str(&t("jungle.calibration.hint", lang));
                 text.push_str(&t("jungle.calibration.open", lang));
@@ -582,12 +599,12 @@ impl OverlayModel {
                 text.push_str(jungle_view.map_or("", |view| view.proposal_text.as_str()));
                 text.push_str(&t("jungle.detect.confirm", lang));
                 text.push_str(&t("jungle.detect.discard", lang));
-                text.push_str(&hold_row("jungler"));
+                text.push_str(&hold_row("jungler", false));
             }
             "wards" => {
                 text.push_str(&t("overlay.wards.hint", lang));
                 text.push_str(&t("overlay.wards.limitations", lang));
-                text.push_str(&hold_row("wards"));
+                text.push_str(&hold_row("wards", false));
             }
             "aram-heal" => {
                 text.push_str(&t("relic.assumption", lang));
@@ -597,7 +614,7 @@ impl OverlayModel {
                     text.push_str(&self.relic.status_text(lang, ctx.now_ms));
                 }
             }
-            "jungle-route" => text.push_str(&hold_row("jungle-route")),
+            "jungle-route" => text.push_str(&hold_row("jungle-route", false)),
             other => unreachable!("every card has details: {other}"),
         }
         text

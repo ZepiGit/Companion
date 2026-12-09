@@ -360,6 +360,7 @@ pub struct OverlayState {
     relic_hydration: Option<u64>,
     /// The snapshot calls the consumers want sent, oldest first.
     snapshot_requests: Vec<Snapshot>,
+    scoreboard_geometry: Option<crate::panels::item_diff_scoreboard::Geometry>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
     /// The latest snapshot the augment consumer accepted, with its receipt.
     /// One it dropped (an older revision, an ended generation) leaves both
@@ -467,6 +468,7 @@ impl OverlayState {
             relic_highwater: None,
             relic_hydration: None,
             snapshot_requests: Vec::new(),
+            scoreboard_geometry: None,
             jungle_tracker: None,
             augment_selection: None,
             augment_transport: Duration::ZERO,
@@ -609,6 +611,9 @@ impl OverlayState {
                 if self.window_visible {
                     self.render_jungler(now);
                 }
+            }
+            EventName::ScoreboardGeometry => {
+                self.scoreboard_geometry = serde_json::from_value(raw).ok();
             }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
@@ -1313,6 +1318,35 @@ impl OverlayState {
 
     pub fn relic_timers(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.relic_timers.as_ref()
+    }
+
+    pub fn scoreboard_client_rect(&self) -> Option<companion_core::scoreboard::RectPx> {
+        let live = self.live.as_ref().and_then(|live| {
+            serde_json::from_value(live.value.raw["hud"]["gameClientRectPx"].clone())
+                .ok()
+                .map(|rect| (live.received_at, rect))
+        });
+        let jungle = self.jungle_tracker.as_ref().and_then(|jungle| {
+            serde_json::from_value(jungle.value.raw["geometry"]["gameClientRectPx"].clone())
+                .ok()
+                .map(|rect| (jungle.received_at, rect))
+        });
+        match (live, jungle) {
+            (Some(live), Some(jungle)) => Some(if jungle.0 > live.0 { jungle.1 } else { live.1 }),
+            (Some((_, rect)), None) | (None, Some((_, rect))) => Some(rect),
+            (None, None) => None,
+        }
+    }
+
+    pub fn scoreboard_geometry(&self) -> Option<&crate::panels::item_diff_scoreboard::Geometry> {
+        let geometry = self.scoreboard_geometry.as_ref()?;
+        let scale = self
+            .live()
+            .and_then(|live| live.value.raw["hud"]["globalScaleMilli"].as_u64());
+        if scale.is_some() && geometry.global_scale_milli != scale {
+            return None;
+        }
+        Some(geometry)
     }
 
     pub fn jungle_tracker(&self) -> Option<&Received<Parsed<RawPayload>>> {

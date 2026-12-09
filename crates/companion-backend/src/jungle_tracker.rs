@@ -150,6 +150,8 @@ pub struct Config {
     pub heatmap_enabled: bool,
     pub callouts_enabled: bool,
     pub lost_after_seconds: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_until_minute: Option<u16>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -158,6 +160,7 @@ impl Default for Config {
             heatmap_enabled: true,
             callouts_enabled: true,
             lost_after_seconds: 15,
+            active_until_minute: None,
         }
     }
 }
@@ -166,8 +169,17 @@ impl Config {
         if !(10..=300).contains(&self.lost_after_seconds) {
             return Err("lostAfterSeconds muss zwischen 10 und 300 liegen".into());
         }
+        if self.active_until_minute.is_some_and(|minute| {
+            !companion_core::overlay::jungler::ACTIVE_UNTIL_RANGE.contains(&minute)
+        }) {
+            return Err("activeUntilMinute muss zwischen 5 und 60 liegen".into());
+        }
         Ok(())
     }
+}
+
+fn tracker_active(game_time_s: f64, until_min: Option<u16>) -> bool {
+    until_min.is_none_or(|minute| game_time_s < f64::from(minute) * 60.0)
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -318,6 +330,26 @@ impl Inner {
         };
         self.snapshot.clone()
     }
+    fn apply_time_limit(&mut self) -> bool {
+        if self
+            .snapshot
+            .game_time
+            .is_none_or(|time| tracker_active(time, self.snapshot.config.active_until_minute))
+        {
+            return false;
+        }
+        let changed = self.snapshot.status != "time_limit"
+            || self.snapshot.reason.is_some()
+            || self.snapshot.probability.is_some()
+            || self.snapshot.sighting.is_some()
+            || self.snapshot.jungler.is_some();
+        self.snapshot.status = "time_limit";
+        self.snapshot.reason = None;
+        self.snapshot.probability = None;
+        self.snapshot.sighting = None;
+        self.snapshot.jungler = None;
+        changed
+    }
     fn next(&mut self) -> Snapshot {
         self.snapshot.revision = self.snapshot.revision.wrapping_add(1);
         self.snapshot.observed_at_unix_ms = unix_ms();
@@ -455,6 +487,7 @@ fn calibration_current(app: &Handle, expected: &CalibrationContext) -> bool {
                 && current.master_revision == expected.master_revision
                 && current.received.elapsed() <= LIVE_TTL
                 && current.clock_changed.elapsed() <= CLOCK_TTL
+                && tracker_active(current.game_time, inner.snapshot.config.active_until_minute)
         })
 }
 /// Returns only a proposal. Saving it remains an explicit user confirmation
@@ -627,7 +660,9 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
             .filter(|(key, time, _)| key == clock_key && *time == clock_time)
             .map_or(now, |(_, _, changed)| *changed);
         inner.clock = Some((clock_key.to_string(), clock_time, clock_changed));
-        if clock_changed.elapsed() > CLOCK_TTL {
+        if clock_changed.elapsed() > CLOCK_TTL
+            && tracker_active(clock_time, inner.snapshot.config.active_until_minute)
+        {
             let snapshot = inner.clear(
                 "unavailable",
                 Some("Spieluhr seit 15 Sekunden unverändert".into()),
@@ -679,6 +714,8 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
                     inner.snapshot.session_key = Some(key);
                     inner.snapshot.game_time = Some(game_time);
                 }
+                inner.snapshot.game_time = Some(clock_time);
+                inner.apply_time_limit();
                 inner.next()
             }
             Ok(mut live) => {
@@ -695,7 +732,15 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
                 });
                 live.clock_changed = clock_changed;
                 if changed {
-                    inner.clear("loading_icons", None);
+                    let status = if tracker_active(
+                        live.game_time,
+                        inner.snapshot.config.active_until_minute,
+                    ) {
+                        "loading_icons"
+                    } else {
+                        "time_limit"
+                    };
+                    inner.clear(status, None);
                 }
                 live.epoch = inner.generation;
                 inner.calibration = calibration.map(|mut calibration| {
@@ -710,7 +755,8 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
                     minimap_rect_px: live.minimap,
                 });
                 inner.live = Some(Arc::new(live));
-                if !changed {
+                let limited = inner.apply_time_limit();
+                if !changed && !limited {
                     return;
                 }
                 inner.next()
@@ -1500,7 +1546,19 @@ fn current(app: &Handle, generation: u64) -> bool {
             live.master_revision == control.revision
                 && live.received.elapsed() <= LIVE_TTL
                 && live.clock_changed.elapsed() <= CLOCK_TTL
+                && tracker_active(live.game_time, inner.snapshot.config.active_until_minute)
         })
+}
+
+fn update_time_limit(app: &Handle) {
+    let snapshot = {
+        let tracker = app.backend().jungle_tracker;
+        let mut inner = tracker.inner.lock_recover();
+        inner.apply_time_limit().then(|| inner.next())
+    };
+    if let Some(snapshot) = snapshot {
+        let _ = app.backend().events.publish_sync(EVENT, snapshot);
+    }
 }
 
 #[cfg(windows)]
@@ -1550,6 +1608,7 @@ fn observe_loop(app: Handle) {
     let mut next_retry = Instant::now();
     loop {
         let started = Instant::now();
+        update_time_limit(&app);
         let active = {
             let tracker = app.backend().jungle_tracker;
             let inner = tracker.inner.lock_recover();
@@ -1583,7 +1642,12 @@ fn observe_loop(app: Handle) {
                 let tracker = app.backend().jungle_tracker;
                 let mut inner = tracker.inner.lock_recover();
                 if inner.live.as_ref().is_some_and(|live| {
-                    live.received.elapsed() > LIVE_TTL || live.clock_changed.elapsed() > CLOCK_TTL
+                    live.received.elapsed() > LIVE_TTL
+                        || (live.clock_changed.elapsed() > CLOCK_TTL
+                            && tracker_active(
+                                live.game_time,
+                                inner.snapshot.config.active_until_minute,
+                            ))
                 }) {
                     Some(inner.clear(
                         "waiting_game",
@@ -1892,12 +1956,93 @@ fn observe_loop(app: Handle) {
 }
 fn current_without_lock(inner: &Inner) -> bool {
     inner.live.as_ref().is_some_and(|live| {
-        live.received.elapsed() <= LIVE_TTL && live.clock_changed.elapsed() <= CLOCK_TTL
+        live.received.elapsed() <= LIVE_TTL
+            && live.clock_changed.elapsed() <= CLOCK_TTL
+            && tracker_active(live.game_time, inner.snapshot.config.active_until_minute)
     })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minute_limit_stops_capture_at_the_boundary_and_can_be_raised() {
+        assert!(tracker_active(899.999, Some(15)));
+        assert!(!tracker_active(900.0, Some(15)));
+        assert!(!tracker_active(1200.0, Some(15)));
+        assert!(tracker_active(900.0, Some(20)));
+        assert!(tracker_active(1.0, Some(15)));
+        assert!(tracker_active(7200.0, None));
+        let now = Instant::now();
+        let mut lifecycle = CaptureLifecycle::default();
+        assert_eq!(
+            lifecycle.step(
+                now,
+                tracker_active(899.0, Some(15)),
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+        assert_eq!(
+            lifecycle.step(
+                now,
+                tracker_active(900.0, Some(15)),
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Drop
+        );
+        assert_eq!(
+            lifecycle.step(
+                now,
+                tracker_active(901.0, Some(15)),
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Idle
+        );
+        assert_eq!(
+            lifecycle.step(
+                now,
+                tracker_active(901.0, Some(20)),
+                true,
+                CaptureOutcome::None
+            ),
+            CaptureAction::Start
+        );
+    }
+
+    #[test]
+    fn minute_config_accepts_legacy_and_rejects_invalid_values() {
+        let legacy = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(
+            serde_json::from_value::<Config>(legacy.clone())
+                .unwrap()
+                .active_until_minute,
+            None
+        );
+        for minute in [5, 60] {
+            let mut raw = legacy.clone();
+            raw["activeUntilMinute"] = serde_json::json!(minute);
+            assert!(serde_json::from_value::<Config>(raw)
+                .unwrap()
+                .validate()
+                .is_ok());
+        }
+        for value in [
+            serde_json::json!(4),
+            serde_json::json!(61),
+            serde_json::json!(5.5),
+        ] {
+            let mut raw = legacy.clone();
+            raw["activeUntilMinute"] = value;
+            assert!(serde_json::from_value::<Config>(raw)
+                .map_err(|error| error.to_string())
+                .and_then(|config| config.validate())
+                .is_err());
+        }
+    }
 
     #[test]
     fn capture_keeps_session_across_three_seconds_without_foreground() {
@@ -2485,6 +2630,103 @@ mod tests {
         inner.live = aged(LIVE_TTL + Duration::from_millis(1));
         assert!(!current_without_lock(&inner));
     }
+    #[tokio::test]
+    async fn minute_limit_gates_the_observer_publication_and_calibration() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let seen = crate::host::fake::wire_shell(&app);
+        let control = app.backend().state.set_overlay_control(true);
+        let tracker = app.backend().jungle_tracker;
+        let generation = {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.enabled = true;
+            inner.snapshot.config.active_until_minute = Some(5);
+            inner.snapshot.status = "tracking";
+            let mut reply = live();
+            reply.game_time = 300.0;
+            reply.master_revision = control.revision;
+            reply.epoch = inner.generation;
+            inner.snapshot.game_time = Some(reply.game_time);
+            inner.snapshot.session_key = Some(reply.key.clone());
+            inner.calibration = Some(CalibrationContext {
+                key: reply.key.clone(),
+                layout: reply.layout.clone(),
+                client: reply.client,
+                flip: false,
+                scale: 1.0,
+                game_time: reply.game_time,
+                received: reply.received,
+                clock_changed: reply.clock_changed,
+                generation: inner.generation,
+                master_revision: control.revision,
+            });
+            inner.live = Some(Arc::new(reply));
+            assert!(!current_without_lock(&inner));
+            inner.generation
+        };
+        assert!(!current(&app, generation));
+        let calibration = tracker.inner.lock_recover().calibration.clone().unwrap();
+        assert!(!calibration_current(&app, &calibration));
+        assert!(detect_jungle_tracker_calibration(app.clone())
+            .await
+            .is_err());
+        update_time_limit(&app);
+        update_time_limit(&app);
+        crate::host::fake::settle().await;
+        let snapshot = get_jungle_tracker_snapshot(tracker);
+        assert_eq!(snapshot.status, "time_limit");
+        assert!(
+            snapshot.jungler.is_none()
+                && snapshot.probability.is_none()
+                && snapshot.sighting.is_none()
+        );
+        let published: Vec<Value> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|delivery| delivery.name == EVENT)
+            .map(|delivery| serde_json::from_str(&delivery.payload).unwrap())
+            .collect();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0]["status"], "time_limit");
+        {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.active_until_minute = Some(6);
+            assert!(current_without_lock(&inner));
+        }
+        assert!(current(&app, generation));
+        assert!(calibration_current(&app, &calibration));
+        {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.active_until_minute = None;
+            Arc::make_mut(inner.live.as_mut().unwrap()).game_time = 7200.0;
+            assert!(current_without_lock(&inner));
+        }
+        assert!(current(&app, generation));
+    }
+
+    #[tokio::test]
+    async fn ingest_keeps_the_limit_status_even_when_the_clock_or_geometry_is_unavailable() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let control = app.backend().state.set_overlay_control(true);
+        let tracker = app.backend().jungle_tracker;
+        {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.enabled = true;
+            inner.snapshot.config.active_until_minute = Some(5);
+            inner.clock = Some((
+                "fixture-session".into(),
+                300.0,
+                Instant::now() - CLOCK_TTL - Duration::from_secs(1),
+            ));
+        }
+        let raw = Arc::new(serde_json::json!({"gameData": {"gameTime": 300.0}}));
+        for _ in 0..2 {
+            let context = serde_json::json!({"sessionKey": "fixture-session", "overlayRevision": control.revision, "jungleTicket": poll_ticket(&app)});
+            on_live(&app, &raw, &context);
+            assert_eq!(get_jungle_tracker_snapshot(tracker).status, "time_limit");
+        }
+    }
+
     #[test]
     fn fractional_user_calibration_is_preserved_in_physical_pixel_rounding() {
         let rect =

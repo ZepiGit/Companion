@@ -68,10 +68,9 @@ impl Panel {
 
     /// Panels `body.moving` forces visible (ui/overlay.html:74-80, and
     /// `#jungler` by ui/jungle-tracker.css:18).
-    pub const MOVABLE: [Panel; 7] = [
+    pub const MOVABLE: [Panel; 6] = [
         Self::Items,
         Self::Skills,
-        Self::ItemDiff,
         Self::Wards,
         Self::Timers,
         Self::Jungler,
@@ -352,6 +351,9 @@ impl PanelGate {
         }
         if !input.switch_on {
             return false;
+        }
+        if panel == Panel::ItemDiff {
+            return !input.moving && input.down_keys.contains(&input.hold_key);
         }
         if !self.hold_open(input) {
             return false;

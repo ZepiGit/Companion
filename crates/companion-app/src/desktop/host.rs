@@ -873,6 +873,7 @@ mod overlay {
             Live | Locale
                 | RelicTimers
                 | JungleTracker
+                | ScoreboardGeometry
                 | AugmentSelection
                 | MoveMode
                 | OverlayControl

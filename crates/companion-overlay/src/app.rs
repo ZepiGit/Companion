@@ -42,7 +42,7 @@ use crate::layout;
 use crate::move_mode;
 use crate::panels::augment_badges;
 use crate::panels::heatmap::{self, HeatTexture};
-use crate::panels::item_diff;
+use crate::panels::item_diff_scoreboard;
 use crate::panels::jungle_route as route_panel;
 use crate::panels::jungler as jungler_panel;
 use crate::panels::next_buy;
@@ -124,7 +124,6 @@ fn name_key(panel: Panel) -> Option<&'static str> {
     match panel {
         Panel::Items => Some("overlay.panel.items"),
         Panel::Skills => Some("overlay.panel.skills"),
-        Panel::ItemDiff => Some("overlay.panel.itemdiff"),
         Panel::Wards => Some("overlay.panel.wards"),
         Panel::Timers => Some("overlay.panel.timers"),
         Panel::Jungler => Some("jungle.panel.title"),
@@ -289,7 +288,6 @@ impl OverlayApp {
         let jungler = self.state.jungler().node().content.clone();
         let mut frozen = Frozen {
             next_buy: self.retained.next_buy.get().cloned(),
-            item_diff: self.retained.item_diff.get().cloned(),
             skills: self.retained.skills.get().cloned(),
             wards: self.retained.wards.get().cloned(),
             timeline: self.retained.timeline.get().cloned(),
@@ -334,7 +332,6 @@ impl OverlayApp {
                     self.retained.next_buy.update(render, Some(model));
                 }
             }
-            Panel::ItemDiff => self.retained.item_diff.update(render, models.item_diff),
             Panel::Skills => self.retained.skills.update(render, models.skills),
             Panel::Wards => self.retained.wards.update(render, models.wards),
             // The rows passed their own gates when the timeline was built.
@@ -1272,6 +1269,40 @@ impl eframe::App for OverlayApp {
         let animates = jungle_route::ring_animates(&self.state, !self.state.animates());
         self.route_ring.observe(route.as_ref(), animates, now);
 
+        if let (Some(model), Some(origin), Some(geometry)) = (
+            panel_models.item_diff.as_ref(),
+            crate::minimap::origin_of(ui.ctx()),
+            self.state.scoreboard_geometry(),
+        ) {
+            let client = self.state.scoreboard_client_rect();
+            let size = client.map_or(
+                (
+                    geometry.game_client_rect_px.width,
+                    geometry.game_client_rect_px.height,
+                ),
+                |client| (client.width, client.height),
+            );
+            let live_origin = client.map(|client| egui::pos2(client.x as f32, client.y as f32));
+            let painted = item_diff_scoreboard::paint(
+                ui,
+                model,
+                Some(geometry),
+                size,
+                live_origin,
+                egui::pos2(origin.x as f32, origin.y as f32),
+                self.gate
+                    .visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
+                &language,
+                self.state
+                    .prefs()
+                    .get("overlayBackground_v1")
+                    .unwrap_or("none"),
+            );
+            if painted {
+                self.painted.insert("itemdiff");
+            }
+        }
+
         // Movable panels: one positioned slot each, the shared `stackY` of
         // one `applyPanelPositions` pass (overlay.js:128-152).
         let saved = self.state.panel_positions();
@@ -1290,7 +1321,6 @@ impl eframe::App for OverlayApp {
             });
         let live_models = Models {
             next_buy: Some(&panel_models.next_buy),
-            item_diff: panel_models.item_diff.as_ref(),
             skills: Some(&panel_models.skills),
             wards: panel_models.wards.as_ref(),
             timeline: Some(&timeline),
@@ -1506,7 +1536,6 @@ impl eframe::App for OverlayApp {
 struct Models<'a> {
     /// `None` while the plate has nothing to show.
     next_buy: Option<&'a NextBuyModel>,
-    item_diff: Option<&'a ItemDiffView>,
     skills: Option<&'a SkillsModel>,
     /// `None` while the counter is hidden: outside a game or without a roster.
     wards: Option<&'a WardsModel>,
@@ -1561,9 +1590,6 @@ impl Models<'_> {
                     (width.ceil(), height.ceil())
                 }),
             Panel::Wards => self.wards.map(|model| whole(wards::plate_size(ui, model))),
-            Panel::ItemDiff => self
-                .item_diff
-                .map(|view| whole(item_diff::panel_size(ui, view))),
             Panel::Skills => self
                 .skills
                 .and_then(|model| skills::plate_size(ui, model))
@@ -1634,11 +1660,6 @@ impl Models<'_> {
             Panel::Items => {
                 if let Some(next_buy) = self.next_buy {
                     paint_next_buy_at(ui, rect, next_buy, ctx, icons, self.min_plate_width());
-                }
-            }
-            Panel::ItemDiff => {
-                if let Some(view) = self.item_diff {
-                    paint_item_diff_at(ui, rect, view, icons);
                 }
             }
             Panel::Skills => {
@@ -1757,7 +1778,6 @@ struct TimelineKey {
 #[derive(Default)]
 struct RetainedNodes {
     next_buy: move_mode::Retained<NextBuyModel>,
-    item_diff: move_mode::Retained<ItemDiffView>,
     skills: move_mode::Retained<SkillsModel>,
     wards: move_mode::Retained<WardsModel>,
     timeline: move_mode::Retained<Timeline>,
@@ -1767,7 +1787,6 @@ struct RetainedNodes {
 /// box, and the language of its texts.
 struct Frozen {
     next_buy: Option<NextBuyModel>,
-    item_diff: Option<ItemDiffView>,
     skills: Option<SkillsModel>,
     wards: Option<WardsModel>,
     timeline: Option<Timeline>,
@@ -1783,7 +1802,6 @@ impl Frozen {
     fn models(&self) -> Models<'_> {
         Models {
             next_buy: self.next_buy.as_ref(),
-            item_diff: self.item_diff.as_ref(),
             skills: self.skills.as_ref(),
             wards: self.wards.as_ref(),
             timeline: self.timeline.as_ref(),
@@ -1841,16 +1859,6 @@ fn paint_next_buy_at(
             .id_salt(("panel_at", Panel::Items.hold_id())),
     );
     next_buy::paint_with(&mut panel_ui, model, ctx, icons, min_content_width);
-}
-
-/// Paints the item value plate inside its positioned slot.
-fn paint_item_diff_at(ui: &mut egui::Ui, rect: egui::Rect, view: &ItemDiffView, icons: &IconCache) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::ItemDiff.hold_id())),
-    );
-    item_diff::paint(&mut panel_ui, view, icons);
 }
 
 /// Paints the skill order plate inside its positioned slot.

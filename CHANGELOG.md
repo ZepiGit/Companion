@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## [Build 47 — Item-Diff im Tab-Scoreboard, Jungle-Tracker „Aktiv bis Minute“] - 2026-12-09
+
+- **Item-Diff im Scoreboard:** Itemwerte stehen über den Inventaren im Tab-Scoreboard, Paar-Differenzen
+  an der Mittelnaht und Teamsummen darunter, nur solange die eingestellte Taste (Standard Tab)
+  gehalten wird. Das frei verschiebbare Item-Diff-Panel entfällt; die Karte zeigt nur noch die
+  Tastenauswahl, gespeicherte Modi bleiben lesbar und werden für Item-Diff als „Halten“ gelesen.
+- **Scoreboard-Lage (`scoreboard-geometry`, neues Event):** Beim ersten Tastendruck je Fenstergröße ×
+  HUD-Skalierung × Patch wird ein einzelnes Bild aufgenommen und die Tabelle erkannt; gespeichert
+  (`scoreboardGeometry_v1`) wird erst nach zwei übereinstimmenden Erkennungen. Danach keine Aufnahme
+  mehr; außerhalb eines Spiels wird nichts gesendet, das Spielende leert die Lage einmal.
+- **Jungle-Tracker „Aktiv bis Minute“:** Ab der gewählten Spielminute enden Aufnahme, Heatmap und
+  Ansagen; der Live-Tab nennt das Zeitlimit. „Ganzes Spiel“ bleibt Standard. Ältere Builds lehnen
+  eine gespeicherte `activeUntilMinute` ab (Downgrade-Hinweis).
+- **Overlay-Fenster:** Unveränderte Fenster bekommen nur noch das Topmost-Reassert; echte Abweichungen
+  bei Position, Größe, Sichtbarkeit oder Stil werden weiter repariert. Ungenutzte Schriftfamilie entfernt.
+- **Snapshots:** Die Overlay-Bilder, in denen das alte Panel stand, wurden unter Windows neu erzeugt
+  (League läuft nur dort); `kittest.toml` erlaubt dieselbe Toleranz 2.0 jetzt auf beiden Systemen.
+- **Prüfung (Windows-GNU):** fmt und Clippy `-D warnings` beider Workspaces; Core 620, Backend 746,
+  Overlay 914 (ein Thread), App 484 + Integrationstests, IPC inklusive Pipe-Tests; `npm test` 26,
+  `next:build`, Playwright `app` 408/417 — offen sind nur die Bildvergleiche, deren Baselines nur unter
+  Linux existieren (davon `settings-graphics-1080/1568` jetzt inhaltlich veraltet); `standalone`,
+  `test:standalone` 4/4; Release-Exe `--smoke`, `overlay --selftest` mit glow und wgpu grün.
+- **Offen:** Live-Abnahme im Spiel (Tab halten, einmal rote Seite: Hälfte und Zeilenreihenfolge).
+
 ## [Build 46 — Kein Ruckler mehr beim Ein- und Ausblenden des Overlays] - 2026-12-08
 
 - **Messung (PresentMon, 5v5-Spiel, Borderless, 240 Hz):** Laufendes Overlay und Jungle-Tracker

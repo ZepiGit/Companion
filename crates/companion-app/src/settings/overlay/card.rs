@@ -188,8 +188,8 @@ fn hand_focus_back(details_id: &str, button_id: &str) {
 fn CardDetails(index: usize, lang: Lang, bound: bool) -> Element {
     match CARDS[index].id {
         "items" => rsx! { ItemsDetails { lang, bound } },
-        "skills" => rsx! { HoldBlock { panel: "skills", lang, bound } },
-        "itemdiff" => rsx! { HoldBlock { panel: "itemdiff", lang, bound } },
+        "skills" => rsx! { HoldBlock { panel: "skills", lang, bound, key_only: false } },
+        "itemdiff" => rsx! { HoldBlock { panel: "itemdiff", lang, bound, key_only: true } },
         "timers" => rsx! { TimersDetails { lang, bound } },
         "inhibitors" => rsx! { InhibitorsDetails { lang, bound } },
         "augments" => rsx! {
@@ -199,7 +199,9 @@ fn CardDetails(index: usize, lang: Lang, bound: bool) -> Element {
         "jungler" => rsx! { JunglerDetails { lang, bound } },
         "wards" => rsx! { WardsDetails { lang, bound } },
         "aram-heal" => rsx! { AramHealDetails { lang, bound } },
-        "jungle-route" => rsx! { HoldBlock { panel: "jungle-route", lang, bound } },
+        "jungle-route" => {
+            rsx! { HoldBlock { panel: "jungle-route", lang, bound, key_only: false } }
+        }
         other => unreachable!("a card without details: {other}"),
     }
 }
@@ -239,7 +241,7 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
             }
         }
         InlinePreview { lang, bound }
-        HoldBlock { panel: "panel", lang, bound }
+        HoldBlock { panel: "panel", lang, bound, key_only: false }
     }
 }
 
@@ -268,7 +270,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
             },
             {text(lang, "minimap.open").into_owned()}
         }
-        HoldBlock { panel: "timers", lang, bound }
+        HoldBlock { panel: "timers", lang, bound, key_only: false }
     }
 }
 
@@ -276,7 +278,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
 fn InhibitorsDetails(lang: Lang, bound: bool) -> Element {
     rsx! {
         p { class: "settings-hint", "data-i18n": "overlay.inhibitors.limitations", {text(lang, "overlay.inhibitors.limitations").into_owned()} }
-        HoldBlock { panel: "inhibitors", lang, bound }
+        HoldBlock { panel: "inhibitors", lang, bound, key_only: false }
     }
 }
 
@@ -285,7 +287,7 @@ fn WardsDetails(lang: Lang, bound: bool) -> Element {
     rsx! {
         p { class: "settings-hint", "data-i18n": "overlay.wards.hint", {text(lang, "overlay.wards.hint").into_owned()} }
         p { class: "settings-hint", "data-i18n": "overlay.wards.limitations", {text(lang, "overlay.wards.limitations").into_owned()} }
-        HoldBlock { panel: "wards", lang, bound }
+        HoldBlock { panel: "wards", lang, bound, key_only: false }
     }
 }
 

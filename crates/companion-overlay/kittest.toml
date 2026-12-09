@@ -1,9 +1,13 @@
-# Windows rasterises the bundled test fonts through another stack: the callout
-# and jungler-card pictures differ from the Linux reference by at most ~1.5 of
-# the weighted YIQ distance in a handful of antialiasing pixels (run
-# 46026080488: 3 pixels above 1.0, none above 1.5). kittest's default of 0.6 is
-# right for a platform compared against itself; 2.0 keeps the comparison
-# meaningful when the reference was drawn on Linux. Layout differences stay
-# caught — they move whole glyph runs, far past 2.0.
+# The reference pictures come from both platforms: League runs only on Windows,
+# so pictures changed by product work are drawn there, the older ones on Linux.
+# The two stacks rasterise the bundled test fonts differently: the callout and
+# jungler-card pictures differ by at most ~1.5 of the weighted YIQ distance in
+# a handful of antialiasing pixels (run 46026080488: 3 pixels above 1.0, none
+# above 1.5). kittest's default of 0.6 is right for a platform compared against
+# itself; 2.0 keeps the comparison meaningful across the two. Layout
+# differences stay caught — they move whole glyph runs, far past 2.0.
 [windows]
+threshold = 2.0
+
+[linux]
 threshold = 2.0

@@ -28,13 +28,14 @@ const LIVE_STATUSES: [&str; 4] = [
     "tracking",
 ];
 
-/// `{ enabled, heatmapEnabled, calloutsEnabled, lostAfterSeconds }`.
+/// The tracker controls; no minute limit means the whole game.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
     pub enabled: bool,
     pub heatmap_enabled: bool,
     pub callouts_enabled: bool,
     pub lost_after_seconds: f64,
+    pub active_until_minute: Option<u16>,
 }
 
 impl Config {
@@ -44,17 +45,25 @@ impl Config {
             heatmap_enabled: value.get("heatmapEnabled")?.as_bool()?,
             callouts_enabled: value.get("calloutsEnabled")?.as_bool()?,
             lost_after_seconds: value.get("lostAfterSeconds")?.as_f64()?,
+            active_until_minute: value
+                .get("activeUntilMinute")
+                .and_then(Value::as_u64)
+                .map(|minute| minute as u16),
         })
     }
 
     /// The wire form. The backend reads the timeout as an integer, and the
     /// normalized value is always a whole number of seconds.
     pub fn to_value(&self) -> Value {
-        json!({
+        let mut value = json!({
             "enabled": self.enabled, "heatmapEnabled": self.heatmap_enabled,
             "calloutsEnabled": self.callouts_enabled,
             "lostAfterSeconds": self.lost_after_seconds as i64,
-        })
+        });
+        if let Some(minute) = self.active_until_minute {
+            value["activeUntilMinute"] = json!(minute);
+        }
+        value
     }
 }
 
@@ -622,6 +631,20 @@ impl JungleSettings {
         let Some(snapshot) = controller.get() else {
             return tr(lang, "jungle.status.loading", &[]);
         };
+        if snapshot.status == "time_limit" {
+            return tr(
+                lang,
+                "jungle.status.time_limit",
+                &[(
+                    "minute",
+                    snapshot
+                        .config
+                        .active_until_minute
+                        .map(|minute| minute.to_string())
+                        .unwrap_or_default(),
+                )],
+            );
+        }
         let base = tr(lang, &format!("jungle.status.{}", snapshot.status), &[]);
         match &snapshot.reason {
             Some(reason) if !reason.is_empty() => format!("{base} — {reason}"),

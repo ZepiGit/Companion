@@ -267,6 +267,36 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
             ),
             None => (true, false, false, "15".to_owned(), "15".to_owned(), true),
         };
+    let active_until = bound
+        .then(|| {
+            read_overlay(&state, |model, _, _| {
+                model
+                    .jungle
+                    .effective_config()
+                    .and_then(|config| config.active_until_minute)
+            })
+        })
+        .flatten();
+    let minute_options = companion_core::overlay::jungler::active_until_options(active_until);
+    let until_value = active_until
+        .map(|minute| minute.to_string())
+        .unwrap_or_default();
+    let until_host = host.clone();
+    let change_until = move |event: Event<FormData>| {
+        let value = event.value();
+        let minute = if value.is_empty() {
+            None
+        } else {
+            let Ok(minute) = value.parse::<u16>() else {
+                return;
+            };
+            Some(minute)
+        };
+        let host = until_host.clone();
+        spawn(async move {
+            runtime::change_jungle(&host, serde_json::json!({"activeUntilMinute": minute})).await
+        });
+    };
     let open_host = host.clone();
     let detect_host = host.clone();
     let confirm_host = host.clone();
@@ -323,6 +353,20 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
             onchange: commit,
         }
         p { class: "settings-hint", id: "jungle-lost-after-hint", "data-i18n": "jungle.lostAfterHint", {text(lang, "jungle.lostAfterHint").into_owned()} }
+        div { id: "jungle-active-until-control",
+            label { r#for: "jungle-active-until", "data-i18n": "jungle.activeUntil",
+                {text(lang, "jungle.activeUntil").into_owned()}
+            }
+            select { id: "jungle-active-until", value: "{until_value}",
+                disabled: switches_disabled, onchange: change_until,
+                option { value: "", "data-i18n": "jungle.wholeGame",
+                    {text(lang, "jungle.wholeGame").into_owned()}
+                }
+                for minute in minute_options {
+                    option { key: "{minute}", value: "{minute}", "{minute}" }
+                }
+            }
+        }
         h3 { "data-i18n": "jungle.calibration.title", {text(lang, "jungle.calibration.title").into_owned()} }
         p { class: "settings-hint", "data-i18n": "jungle.calibration.hint", {text(lang, "jungle.calibration.hint").into_owned()} }
         div { class: "settings-actions",
@@ -377,6 +421,6 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                 }
             }
         }
-        HoldBlock { panel: "jungler", lang, bound }
+        HoldBlock { panel: "jungler", lang, bound, key_only: false }
     }
 }

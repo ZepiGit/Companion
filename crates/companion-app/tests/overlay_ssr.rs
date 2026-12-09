@@ -642,6 +642,9 @@ fn stored_details_decide_the_rows_the_slider_and_the_radios() {
     assert_eq!(select_value_of(skills_row, "hold-mode"), "always");
     assert_eq!(select_value_of(skills_row, "hold-key"), "X");
     assert!(has(select_of(skills_row, "hold-key"), "disabled"));
+    let itemdiff_row = find_row(&page, "itemdiff");
+    assert_eq!(select_value_of(itemdiff_row, "hold-key"), "Tab");
+    assert!(!has_class(itemdiff_row, "hold-mode"));
     let timers_row = find_row(&page, "timers");
     assert_eq!(select_value_of(timers_row, "hold-key"), "V");
     assert!(!has(select_of(timers_row, "hold-key"), "disabled"));
@@ -700,6 +703,15 @@ fn select_of<'a>(row: &'a Node, class: &str) -> &'a Node {
             .find(|child| attr(child, "class") == Some(class))
             .unwrap_or_else(|| panic!("a {class} select")),
         Node::Text(_) => panic!("an element"),
+    }
+}
+
+fn has_class(row: &Node, class: &str) -> bool {
+    match row {
+        Node::Element { children, .. } => children
+            .iter()
+            .any(|child| attr(child, "class") == Some(class)),
+        Node::Text(_) => false,
     }
 }
 
@@ -949,6 +961,105 @@ fn the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker() {
     assert!(!has(page.node("jungle-heatmap"), "checked"));
     assert_eq!(attr(page.node("jungle-lost-after"), "value"), Some("20"));
     assert_eq!(text_of_node(page.node("jungle-lost-after-val")), "20");
+}
+
+#[test]
+fn the_jungle_settings_match_the_extended_golden_in_every_language() {
+    for lang in ["en", "de", "es", "ko", "fr"] {
+        for (state, setup) in [
+            ("unbound", unbound as fn(&AppState, &AppHost)),
+            ("bound", bound),
+        ] {
+            let html = panel(with_lang(lang), setup);
+            let actual = card_texts(&html);
+            let expected = golden(&format!("texts/{state}/{lang}"));
+            let index = CARDS.iter().position(|card| card.id == "jungler").unwrap() + 1;
+            assert_eq!(
+                actual[index],
+                expected[index].as_str().unwrap(),
+                "{state}/{lang}: jungle text"
+            );
+            if lang == "en" {
+                let tree = parse(&html);
+                let control = find_node(&tree, "jungle-active-until-control").unwrap();
+                let mut actual = Vec::new();
+                lines(control, 4, &mut actual);
+                let expected = lines_of(&golden(&format!("tree/{state}")));
+                let start = expected
+                    .iter()
+                    .position(|line| line.contains("<div id=\"jungle-active-until-control\">"))
+                    .unwrap();
+                compare(
+                    actual.clone(),
+                    expected[start..start + actual.len()].to_vec(),
+                    "minute control tree",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_jungle_minute_control_is_localized_and_follows_config_availability() {
+    for (lang, label, whole, status) in [
+        (
+            "en",
+            "Active until minute",
+            "Whole game",
+            "Tracker off from minute 15.",
+        ),
+        (
+            "de",
+            "Aktiv bis Minute",
+            "Ganzes Spiel",
+            "Tracker aus ab Minute 15.",
+        ),
+        (
+            "es",
+            "Activo hasta el minuto",
+            "Toda la partida",
+            "Rastreador desactivado desde el minuto 15.",
+        ),
+        (
+            "ko",
+            "활성 종료 시점 (분)",
+            "게임 내내",
+            "15분부터 추적기가 꺼집니다.",
+        ),
+    ] {
+        let page = Page::with(with_lang(lang), |state, host| {
+            bound(state, host);
+            state.overlay.modify(|model| {
+                let snapshot = json!({
+                    "schemaVersion": 1, "revision": 9, "sessionKey": "game", "gameTime": 900,
+                    "status": "time_limit", "reason": null,
+                    "config": {"enabled": true, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15, "activeUntilMinute": 15},
+                    "observedAtUnixMs": 0, "geometry": null, "jungler": null, "probability": null, "sighting": null
+                });
+                model.jungle.accept(&snapshot, 0.0);
+            });
+        });
+        assert!(text_of_node(page.node("jungle-active-until-control")).contains(label));
+        assert!(text_of_node(page.node("jungle-active-until")).contains(whole));
+        assert_eq!(attr(page.node("jungle-active-until"), "value"), Some("15"));
+        assert!(!has(page.node("jungle-active-until"), "disabled"));
+        let body = companion_app::live::jungle_card::card_body(
+            Some(&json!({"status": "time_limit", "config": {"activeUntilMinute": 15}})),
+            None,
+            match lang {
+                "de" => companion_core::i18n::Lang::De,
+                "es" => companion_core::i18n::Lang::Es,
+                "ko" => companion_core::i18n::Lang::Ko,
+                _ => companion_core::i18n::Lang::En,
+            },
+        );
+        assert_eq!(body.detail, status);
+        assert!(body.name.is_none());
+    }
+    let unknown = Page::with(Vec::new(), unbound);
+    assert!(has(unknown.node("jungle-active-until"), "disabled"));
+    let whole = Page::bound(Vec::new());
+    assert_eq!(attr(whole.node("jungle-active-until"), "value"), Some(""));
 }
 
 #[test]

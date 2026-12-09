@@ -22,6 +22,7 @@ pub enum EventName {
     LoadingScreen,
     RelicTimers,
     JungleTracker,
+    ScoreboardGeometry,
     AugmentSelection,
     MoveMode,
     OverlayControl,
@@ -32,8 +33,8 @@ pub enum EventName {
 }
 
 impl EventName {
-    /// All 18 events, in `contract.md` table order.
-    pub const ALL: [EventName; 18] = [
+    /// All 19 events, in `contract.md` table order.
+    pub const ALL: [EventName; 19] = [
         Self::Status,
         Self::Gameflow,
         Self::Locale,
@@ -45,6 +46,7 @@ impl EventName {
         Self::LoadingScreen,
         Self::RelicTimers,
         Self::JungleTracker,
+        Self::ScoreboardGeometry,
         Self::AugmentSelection,
         Self::MoveMode,
         Self::OverlayControl,
@@ -68,6 +70,7 @@ impl EventName {
             Self::LoadingScreen => "loading-screen",
             Self::RelicTimers => "relic-timers",
             Self::JungleTracker => "jungle-tracker",
+            Self::ScoreboardGeometry => "scoreboard-geometry",
             Self::AugmentSelection => "augment-selection",
             Self::MoveMode => "move-mode",
             Self::OverlayControl => "overlay-control",

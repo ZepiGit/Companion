@@ -1214,6 +1214,34 @@ fn a_tracker_save_shows_the_pending_config_and_a_late_failure_after_a_newer_save
 }
 
 #[test]
+fn changing_the_jungle_minute_limit_writes_and_clears_the_field() {
+    in_runtime(|| {
+        let host = bound_host(&[]);
+        host.overlay
+            .modify(|model| model.jungle.hydrate(Ok(&default_jungle()), 0.0));
+        let mut tasks = Tasks::new();
+        for (index, minute) in [json!(15), Value::Null].into_iter().enumerate() {
+            let mut reply = default_jungle();
+            reply["revision"] = json!(index + 1);
+            reply["config"]["activeUntilMinute"] = minute.clone();
+            host.backend
+                .answer("set_jungle_tracker_config", [Answer::Now(Ok(reply))]);
+            let started = host.clone();
+            tasks.spawn(async move {
+                runtime::change_jungle(&*started, json!({"activeUntilMinute": minute})).await
+            });
+            let sent = &host.backend.calls_of("set_jungle_tracker_config")[index];
+            if index == 0 {
+                assert_eq!(sent["config"]["activeUntilMinute"], 15);
+            } else {
+                assert!(sent["config"].get("activeUntilMinute").is_none());
+            }
+            assert!(!host.overlay.peek(|model| model.jungle.is_pending()));
+        }
+    });
+}
+
+#[test]
 fn a_tracker_patch_the_controller_refuses_sends_nothing() {
     in_runtime(|| {
         let host = bound_host(&[]);

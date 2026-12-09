@@ -61,13 +61,12 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-/// ui/shared.js `holdConfigFor`. Only the exact mode `"always"` is kept; every
-/// other entry, including a missing one, is hold-on-Tab. An empty or non-string
-/// key falls back to `"Tab"`.
+/// ui/shared.js `holdConfigFor`. Only the exact mode `"always"` is kept, except
+/// itemdiff is always key-held. A missing entry or empty key defaults to Tab.
 pub fn hold_config_for(all: Option<&Map<String, Value>>, panel_id: &str) -> HoldConfig {
     let entry = all.and_then(|m| m.get(panel_id)).and_then(Value::as_object);
     let mode = match entry.and_then(|e| e.get("mode")).and_then(Value::as_str) {
-        Some("always") => "always",
+        Some("always") if panel_id != "itemdiff" => "always",
         _ => "hold",
     };
     let key = entry

@@ -19,6 +19,9 @@ async function openOverlay(page, scenario = "dashboard") {
 }
 
 const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
+// The jungle config is written by the backend, so it is read from the backend's store, not the page's mirror.
+const backendStored = (page, key) =>
+  page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
 
 const callsOf = (page, command) =>
   page.evaluate(
@@ -304,6 +307,22 @@ test("a calibration is only proposed by the detection and written when the user 
   await page.locator("#jungle-confirm").click();
   await expect.poll(() => stored(page, "minimapCalibration_v1")).toContain('"rect":{"x":1520,"y":680,"width":380,"height":380}');
   await expect(page.locator("#jungle-calibration-status")).toContainText("saved");
+});
+
+test("the jungle minute limit is confirmed by the backend and can return to the whole game", async ({ page }) => {
+  await openOverlay(page, "ingame-jungler");
+  await page.locator("#overlay-card-jungler-customize").click();
+  const until = page.locator("#jungle-active-until");
+  await expect(until).toBeEnabled();
+  await expect(until).toHaveValue("");
+  await until.selectOption("15");
+  await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBe(15);
+  await expect.poll(() => backendStored(page, "jungleTracker_v1").then((value) => JSON.parse(value)?.activeUntilMinute)).toBe(15);
+  await expect(until).toHaveValue("15");
+  await until.selectOption("");
+  await expect.poll(() => callsOf(page, "set_jungle_tracker_config").then((calls) => calls.at(-1)?.config.activeUntilMinute)).toBeUndefined();
+  await expect.poll(() => backendStored(page, "jungleTracker_v1").then((value) => JSON.parse(value)?.activeUntilMinute)).toBeUndefined();
+  await expect(until).toHaveValue("");
 });
 
 test("the spoken callout slider follows what the webview can speak", async ({ page }) => {

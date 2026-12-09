@@ -509,6 +509,16 @@ pub fn install_overlay_fonts_from(
 /// generic monospace elsewhere.
 pub const CSS_MONO_FAMILY: &str = "CssMono";
 
+/// The sans-serif family used for values inside League's scoreboard.
+pub fn league_sans(ctx: &egui::Context) -> FontFamily {
+    let family = FontFamily::Name("LeagueSans".into());
+    if ctx.fonts(|fonts| fonts.families().contains(&family)) {
+        family
+    } else {
+        FontFamily::Monospace
+    }
+}
+
 /// The family a panel that follows `--font-mono` draws with: [`CSS_MONO_FAMILY`]
 /// once the fonts are installed, else the plain monospace family (a context
 /// that never ran [`install_fonts`], like a bare test harness).
@@ -525,7 +535,7 @@ pub fn css_mono(ctx: &egui::Context) -> FontFamily {
 /// and the face the webview ends up with there. `windir` is the Windows
 /// directory (`SystemRoot`); it falls back to `C:\Windows`.
 pub fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
-    std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new("C:\\Windows")))
+    std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new(r"C:\Windows")))
         .join("Fonts")
         .join("consola.ttf")
 }
@@ -646,6 +656,31 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
             vec!["JetBrainsMono-Bold".to_owned()],
         );
     }
+    let mut league = vec!["JetBrainsMono-Bold".to_owned()];
+    if !definitions.font_data.contains_key("JetBrainsMono-Bold") {
+        league = generic(&definitions, FontFamily::Monospace);
+    }
+    #[cfg(windows)]
+    {
+        let root = std::env::var_os("SystemRoot")
+            .or_else(|| std::env::var_os("WINDIR"))
+            .unwrap_or_else(|| r"C:\Windows".into());
+        for name in ["arialbd.ttf", "seguisb.ttf"] {
+            if let Some(bytes) = usable(
+                std::fs::read(std::path::PathBuf::from(&root).join("Fonts").join(name)).ok(),
+                Script::Latin,
+            ) {
+                definitions.font_data.insert(
+                    name.to_owned(),
+                    std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+                );
+                league.insert(0, name.to_owned());
+            }
+        }
+    }
+    definitions
+        .families
+        .insert(FontFamily::Name("LeagueSans".into()), league);
     append_hangul_fallback(&mut definitions, faces.hangul, faces.hangul_bold);
     ctx.set_fonts(definitions);
 }
@@ -698,6 +733,7 @@ fn append_hangul_fallback(
                 FontFamily::Name(BOLD_FAMILY.into()),
                 FontFamily::Name(CSS_MONO_BOLD_FAMILY.into()),
                 FontFamily::Name(CSS_SANS_BOLD_FAMILY.into()),
+                FontFamily::Name("LeagueSans".into()),
             ]
             .as_slice(),
             &bold_name,
@@ -788,7 +824,7 @@ pub fn system_face_paths(
     local_app_data: Option<&std::ffi::OsStr>,
 ) -> SystemFacePaths {
     let fonts =
-        std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new("C:\\Windows")))
+        std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new(r"C:\Windows")))
             .join("Fonts");
     let mut sans_bold = vec![fonts.join("Roboto-Bold.ttf")];
     if let Some(local) = local_app_data {

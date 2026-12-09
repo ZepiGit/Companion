@@ -262,7 +262,6 @@ fn an_empty_panel_shows_its_name_in_move_mode() {
     for key in [
         "overlay.panel.items",
         "overlay.panel.skills",
-        "overlay.panel.itemdiff",
         "overlay.panel.wards",
         "overlay.panel.timers",
         "jungle.panel.title",
@@ -284,7 +283,6 @@ fn the_placeholders_paint_their_names_in_korean() {
     for key in [
         "overlay.panel.items",
         "overlay.panel.skills",
-        "overlay.panel.itemdiff",
         "overlay.panel.wards",
         "overlay.panel.timers",
         "jungle.panel.title",
@@ -565,7 +563,6 @@ fn the_boxes_of_move_mode_are_the_ones_the_page_measures() {
     for (panel, id, lines) in [
         (companion_overlay::gate::Panel::Items, "panel", 3.0),
         (companion_overlay::gate::Panel::Skills, "skills", 3.0),
-        (companion_overlay::gate::Panel::ItemDiff, "itemdiff", 0.0),
     ] {
         let rect = boxes
             .iter()
@@ -662,9 +659,9 @@ fn the_opacity_slider_reaches_empty_plates_in_move_mode() {
 
 /// The panels a game fills, as labels the content has and a placeholder has
 /// not.
-const POPULATED: [&str; 3] = [TARGET_GOLD, "Next: Q", "Your team"];
+const POPULATED: [&str; 2] = [TARGET_GOLD, "Next: Q"];
 
-fn populated(rig: &Rig) -> [bool; 3] {
+fn populated(rig: &Rig) -> [bool; 2] {
     POPULATED.map(|label| has_label(rig, label))
 }
 
@@ -675,7 +672,7 @@ fn a_window_hidden_through_the_update_keeps_the_content_the_page_kept() {
     // on, whether or not the window is visible again.
     let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
     rig.harness.run_steps(3);
-    assert_eq!(populated(&rig), [true; 3]);
+    assert_eq!(populated(&rig), [true; 2]);
 
     rig.shared.lock().expect("state").set_window_visible(false);
     rig.harness.run_steps(2);
@@ -687,10 +684,10 @@ fn a_window_hidden_through_the_update_keeps_the_content_the_page_kept() {
     rig.move_mode(true);
     rig.shared.lock().expect("state").set_window_visible(true);
     rig.harness.run_steps(3);
-    assert_eq!(populated(&rig), [true; 3], "what the page kept stays");
+    assert_eq!(populated(&rig), [true; 2], "what the page kept stays");
 
     rig.move_mode(false);
-    assert_eq!(populated(&rig), [false; 3], "the game is over");
+    assert_eq!(populated(&rig), [false; 2], "the game is over");
 }
 
 #[test]

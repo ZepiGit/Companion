@@ -122,7 +122,7 @@ Die Overlay-Pipe (`dispatch_overlay` in `src-tauri/src/main.rs`) bindet `locale`
 28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).
 
-## 2. Events (18)
+## 2. Events (19)
 
 `app.emit(...)` sendet heute an alle Fenster. Die Spalte „Hört" nennt die Fenster mit Listener.
 
@@ -138,6 +138,7 @@ Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIO
 | `live` | live_client.rs:268,326 | `ActiveLiveSnapshot` oder `{inGame: false}` | main, overlay | 1 s im Spiel |
 | `loading-screen` | loadscreen_manager.rs:83,116,512,1603 | `LoadingScreenSnapshot` | main, loadscreen | Ladebildschirm-Zustand |
 | `relic-timers` | main.rs:54 (92,140,268,652) · live_client.rs:559 | `RelicTimersSnapshot` | main, overlay | bis 4 Hz im Spiel |
+| `scoreboard-geometry` | scoreboard_probe.rs | optionale flache `ScoreboardGeometry` plus `gameClientRectPx`, `globalScaleMilli:number|null`, `cacheKey:string|null`; fehlende Geometrie löscht die Platzierung | overlay | Cache je Clientgröße/HUD-Skalierung/Patch (major.minor), erst nach zwei passenden Tastendrücken; Spielbeginn, HUD-Wechsel, Spielende, Lernen, Replay |
 | `jungle-tracker` | jungle_tracker.rs:248,294,459,500,584,1350,1431,1639 · main.rs:265 | `JungleTrackerSnapshot` | main, overlay | bis 4 Hz im Spiel |
 | `augment-selection` | augment_overlay.rs:619,776,820,985,1278,1436 · main.rs:272 | `AugmentSelectionSnapshot` | main, overlay | 4 Hz in Arena/Mayhem |
 | `move-mode` | main.rs:175,178,275 | `{on}` | main, overlay | Move-Mode an/aus |

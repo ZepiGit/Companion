@@ -4,8 +4,7 @@
 //! every grabbable panel `min-width: 90px; min-height: 22px` on its content
 //! box and a dashed outline, and the move-mode listener of ui/overlay.js puts
 //! the `⠿ <name>` hint into the empty ones. The plate panels carry the plate's
-//! padding and border around that content box, the others (`#itemdiff`,
-//! `#wards`, `#timers`) are bare. The panels are positioned and clamped with
+//! padding and border around that content box, the others (`#wards`, `#timers`) are bare. The panels are positioned and clamped with
 //! this box, like the JS `offsetWidth`/`offsetHeight`.
 //!
 //! Pure: the shell measures the text and the content, this decides the box.
@@ -30,7 +29,7 @@ pub const HINT_SPACING: f32 = 0.04 * HINT_FONT;
 pub const HINT_PREFIX: f64 = 16.0;
 
 /// Whether the panel is a plate (background, border and padding) around its
-/// content. `#itemdiff` and `#wards` draw their own surface, and the
+/// content. `#wards` draw their own surface, and the
 /// timeline is a bare axis.
 pub fn plated(panel: Panel) -> bool {
     matches!(
@@ -104,7 +103,7 @@ pub fn next_buy_render(allowed: bool, switch_on: bool, model: &NextBuyModel) -> 
 }
 
 /// What the renderer of a panel that empties its node whenever it hides it
-/// (`#skills`, `#itemdiff`, `#wards`, ui/overlay.js:635-726) does: it builds
+/// (`#skills`, `#wards`, ui/overlay.js:635-726) does: it builds
 /// the content when the panel is allowed at all (master and switch) and has
 /// something to draw, and empties the node otherwise. The hold is not part of
 /// it: a panel a hold hides has built its content.

@@ -106,6 +106,26 @@ fn the_card_says_what_the_tracker_knows_and_the_layer_where_it_estimates() {
 }
 
 #[test]
+fn reaching_the_minute_limit_clears_the_card_heat_and_callouts_immediately() {
+    let mut page = Page::new();
+    page.accept(&snapshot(1, 1000.0, cells(A)), &env(), at(1000.0));
+    assert!(page.layer().is_some());
+    let mut stopped = snapshot(2, 1001.0, cells(B));
+    stopped["status"] = json!("time_limit");
+    stopped["gameTime"] = json!(900);
+    stopped["config"]["activeUntilMinute"] = json!(15);
+    assert!(page.accept(&stopped, &env(), at(1001.0)));
+    assert!(page.node().hidden);
+    assert!(page.node().content.is_none());
+    assert!(page.layer().is_none());
+    assert!(!page.animating());
+    assert!(page.canvas().is_none());
+    page.accept(&snapshot(3, 1002.0, cells(A)), &env(), at(1002.0));
+    assert!(!page.node().hidden);
+    assert!(page.layer().is_some());
+}
+
+#[test]
 fn a_timer_a_clock_tick_short_of_its_moment_has_fired() {
     // The shell reads its clock in nanoseconds: a timer due half a nanosecond
     // after the clock's moment has reached it.

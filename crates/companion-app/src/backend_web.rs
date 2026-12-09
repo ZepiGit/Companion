@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn the_web_event_stream_knows_every_contract_event() {
         // The registration script is built from EventName::ALL, so the mock
-        // bridge listens for exactly the 18 contract events.
-        assert_eq!(EventName::ALL.len(), 18);
+        // bridge listens for exactly the 19 contract events.
+        assert_eq!(EventName::ALL.len(), 19);
     }
 }

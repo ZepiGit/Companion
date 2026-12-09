@@ -4,7 +4,7 @@
 
 pub mod augment_badges;
 pub mod heatmap;
-pub mod item_diff;
+pub mod item_diff_scoreboard;
 pub mod jungle_route;
 pub mod jungler;
 pub mod loadscreen;

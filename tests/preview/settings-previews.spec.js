@@ -293,6 +293,11 @@ test("Settings offers a keyboard-operable hold control for every overlay panel a
     await card.locator(".overlay-card-customize").scrollIntoViewIfNeeded();
     if ((await card.locator(".overlay-card-customize").getAttribute("aria-expanded")) !== "true") await card.locator(".overlay-card-customize").click();
     const mode = row.locator(".hold-mode"), key = row.locator(".hold-key");
+    if (id === "itemdiff") {
+      await expect(mode).toHaveCount(0);
+      await key.selectOption("V");
+      continue;
+    }
     await expect(mode).toBeVisible();
     await mode.selectOption("always");
     await expect(key).toBeDisabled();

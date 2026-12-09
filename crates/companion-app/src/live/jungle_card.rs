@@ -57,7 +57,10 @@ pub fn JungleCardHost() -> Element {
         .and_then(|value| value.get("kind"))
         .and_then(Value::as_str)
         .unwrap_or("none");
-    let hidden = !live_tab || kind == "none" || kind == "unseen";
+    let time_limit = snapshot
+        .as_ref()
+        .is_some_and(|snapshot| snapshot["status"] == "time_limit");
+    let hidden = !live_tab || (!time_limit && (kind == "none" || kind == "unseen"));
     let lang = state.lang_peek();
     let fresh = card_body(snapshot.as_ref(), status.as_ref(), lang);
     // `bindStatusCard` returns before touching the body while the tab is
@@ -122,6 +125,19 @@ pub fn card_body(
     status: Option<&Value>,
     lang: companion_core::i18n::Lang,
 ) -> CardBody {
+    if snapshot.is_some_and(|snapshot| snapshot["status"] == "time_limit") {
+        return CardBody {
+            name: None,
+            chip: None,
+            detail: i18n_ctx::tr(lang, "jungle.status.time_limit").replace(
+                "{minute}",
+                &snapshot
+                    .and_then(|snapshot| snapshot["config"]["activeUntilMinute"].as_u64())
+                    .map(|minute| minute.to_string())
+                    .unwrap_or_default(),
+            ),
+        };
+    }
     let described =
         status.map(|status| companion_core::overlay::jungler_page::describe(status, lang));
     let name = snapshot

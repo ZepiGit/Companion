@@ -1559,6 +1559,24 @@
     "es": "Jungla enemigo",
     "ko": "적 정글러"
   },
+  "jungle.activeUntil": {
+    "en": "Active until minute",
+    "de": "Aktiv bis Minute",
+    "es": "Activo hasta el minuto",
+    "ko": "활성 종료 시점 (분)"
+  },
+  "jungle.wholeGame": {
+    "en": "Whole game",
+    "de": "Ganzes Spiel",
+    "es": "Toda la partida",
+    "ko": "게임 내내"
+  },
+  "jungle.status.time_limit": {
+    "en": "Tracker off from minute {minute}.",
+    "de": "Tracker aus ab Minute {minute}.",
+    "es": "Rastreador desactivado desde el minuto {minute}.",
+    "ko": "{minute}분부터 추적기가 꺼집니다."
+  },
   "jungle.lostAfter": {
     "en": "Lost after",
     "de": "Verloren nach",
@@ -5172,10 +5190,10 @@
     "ko": "파괴된 억제기 위치의 미니맵과 타임라인: 실시간 이벤트 기반 재생성 카운트다운. 예시 값입니다."
   },
   "settings.overlay.cards.itemdiffDescription": {
-    "en": "Compares the item gold of both teams.",
-    "de": "Vergleicht das Itemgold beider Teams.",
-    "es": "Compara el oro en objetos de ambos equipos.",
-    "ko": "양 팀의 아이템 골드를 비교합니다."
+    "en": "Shows item values and team differences inside the Tab scoreboard.",
+    "de": "Zeigt Itemwerte und Teamdifferenzen im Tab-Scoreboard.",
+    "es": "Muestra valores de objetos y diferencias entre equipos dentro del marcador de Tab.",
+    "ko": "Tab 점수판 안에 아이템 가치와 팀 간 차이를 표시합니다."
   },
   "settings.overlay.cards.itemsDescription": {
     "en": "Shows your next item target and the gold still needed.",
@@ -5442,10 +5460,10 @@
     "ko": "미니맵 위, 타임라인에도"
   },
   "settings.preview.anchor.itemdiff": {
-    "en": "Below scoreboard, top left",
-    "de": "Unter dem Scoreboard, oben links",
-    "es": "Bajo el marcador, arriba izq.",
-    "ko": "점수판 아래, 왼쪽 위"
+    "en": "Inside the Tab scoreboard",
+    "de": "Im Tab-Scoreboard",
+    "es": "Dentro del marcador de Tab",
+    "ko": "Tab 점수판 안"
   },
   "settings.preview.anchor.items": {
     "en": "Above item slots, bottom right",
@@ -5502,10 +5520,10 @@
     "ko": "설명용 미리보기"
   },
   "settings.preview.itemdiff": {
-    "en": "Top left, below the scoreboard: item gold of both teams, difference with arrow, kills and five player rows. Sample values.",
-    "de": "Oben links unter dem Scoreboard: Itemgold beider Teams, Differenz mit Pfeil, Kills und fünf Spielerzeilen. Beispielwerte.",
-    "es": "Arriba a la izquierda, bajo el marcador: oro en objetos de ambos equipos, diferencia con flecha, asesinatos y cinco filas. Valores de ejemplo.",
-    "ko": "왼쪽 위 점수판 아래: 양 팀 아이템 골드, 화살표가 있는 차이, 킬과 다섯 줄. 예시 값입니다."
+    "en": "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values.",
+    "de": "Im Tab-Scoreboard: Itemwerte über den Inventaren, Paar-Differenzen an der Mittelnaht und Teamsummen darunter. Beispielwerte.",
+    "es": "Dentro del marcador de Tab: valores sobre los inventarios, diferencias en el centro y totales de equipo debajo. Valores de ejemplo.",
+    "ko": "Tab 점수판 안: 인벤토리 위의 아이템 가치, 중앙의 플레이어 간 차이와 아래의 팀 합계. 예시 값입니다."
   },
   "settings.preview.items": {
     "en": "Bottom right, above your item slots: next item target, gold bar, missing gold and components. Uses your saved build.",
