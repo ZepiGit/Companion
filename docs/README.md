@@ -13,6 +13,7 @@ Current documents are at the top of `docs/`. Older material lives under `docs/ar
 - `docs/mapping/`: the per-source-file mapping rows behind `APP_TESTS.md`.
 - `docs/architecture/CRATES.md`: one page per crate — what it owns, what it must not own.
 - `docs/RESEARCH-SUMMARY.md`: consolidated product and competitor research from July and August 2026.
+- `docs/MEASURING.md`: measurement notes.
 
 ## Folders
 
@@ -20,7 +21,7 @@ Current documents are at the top of `docs/`. Older material lives under `docs/ar
 - `docs/architecture/`: `CRATES.md` (text overview), UI architecture and annotation map (HTML), runtime architecture dump, and visual-check images.
 - `docs/mockups/`: PNG mockups of the Builds, Live, and ProBuilds screens.
 - `docs/reference/`: `docs/reference/INGAME_OVERLAYS.md` (review of proposed in-game overlay features; current). `docs/reference/TESTING_STRATEGY.md` describes the pre-cutover Tauri/JS workflow and is kept as history only — the current gates are in `CLAUDE.md` and `docs/DEVELOPMENT.md`.
-- `docs/research/`: research notes. `docs/research/overlays/` holds the overlay investigation. Its `docs/research/overlays/2026-10-16/` subfolder is the active wave, with briefs, specs, implementation notes, tickets, and the verification log.
+- `docs/research/`: research notes. `docs/research/overlays/` holds the overlay investigation. Its `docs/research/overlays/2026-10-16/` subfolder was the active wave (completed), with briefs, specs, implementation notes, tickets, and the verification log; `docs/research/overlays/2026-10-19/` holds the preview-design note.
 - `docs/archive/`: superseded or historical material, kept for reference.
   - `docs/archive/audits/AUDIT.md`: performance and stability audit of 2026-09-24.
   - `docs/archive/handoffs/`: 27 agent handoff notes from August and September 2026.

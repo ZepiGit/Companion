@@ -1,7 +1,9 @@
 # Triage labels
 
 Für lokale Markdown-Tickets wird die Rolle als `Status: <Label>` nahe dem
-Dateianfang gespeichert. Die fünf Standardnamen bleiben unverändert.
+Dateianfang gespeichert. Die fünf Standardnamen bleiben unverändert. Im aktuellen
+Ticketbestand kommen diese Labels bislang nicht vor; sie bleiben als
+Standardvokabular reserviert.
 
 | Rolle in mattpocock/skills | Label in unserem Tracker | Bedeutung |
 |---|---|---|

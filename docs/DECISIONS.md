@@ -620,7 +620,6 @@ Preview-Mocks bleiben das Node-Orakel der Web-Fassung, die read-only-Grenze (D-0
 ### Aus TECHNICAL_DEBT_AUDIT (2026-08-05) und REVIEW (2026-08-01), soweit nicht erledigt
 
 - ~290 `unwrap()`-Aufrufe im Rust-Code (Audit zählte 149; heute mehr), keine zentrale Fehlerstrategie (A-1).
-- 19 Tauri-`listen()`-Aufrufe ohne `unlisten()` (TD-5); Single-Writer-per-Key über drei Fenster nicht erzwungen (A-2).
 - Netzwerkabhängige Provider-Tests statt Fixtures (TD-13); keine Frontend-Coverage-Messung (TD-12).
 - Gemischte Kommentarsprache Deutsch/Englisch (TD-15); README-Event-Doku periodisch veraltet (TD-14).
 - `rebuild_history.ps1`/`rerun_actions.ps1` (REVIEW CR-09/CR-10: destruktive Skripte ohne Guards), `db_dump.txt`, `agent_memory.json`, `extract.py`, `fix_imports.py` — beim Neuaufbau des Arbeitsordners am 2026-09-03 aus dem Repo entfernt (erledigt).

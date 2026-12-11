@@ -3,8 +3,8 @@
 Leichtgewichtige LoL-Desktop-App (Rust: Dioxus + egui). Die Datenerfassung verwendet lesende
 Zugriffe auf lokale Riot-APIs (LCU + Live Client Data), öffentliche Statistikquellen
 und optional die offizielle Riot-Web-API mit persönlichem Key.
-Der separat gestartete native DirectX-Renderer verändert die Grafikausgabe über
-einen ausdrücklich freigegebenen Hook. Sein Fullscreen-Nachweis stammt aus dem
+Der damals separat gestartete native DirectX-Renderer sollte die Grafikausgabe über
+einen ausdrücklich freigegebenen Hook verändern. Sein Fullscreen-Nachweis stammt aus dem
 eigenen Testprogramm. Der normale League-Versuch wurde bei der Modulaufzählung
 mit WinError 5 verweigert; **Fullscreen in League ist damit derzeit nicht
 nutzbar.** Eine pauschale Riot-/Vanguard-Freigabe wird daraus nicht abgeleitet.
@@ -100,57 +100,6 @@ Wiederherstellen-Buttons durch; Öffnen, Refresh und Sprachwechsel ändern keine
 Spielkonfiguration. Texte und Details sind in en/de/es/ko vorhanden; FR bleibt
 der bestehende EN-Baguette-Transform.
 
-Der **historische Build-27-Stand** bestand die vollständigen Frontend-Gates mit
-387 Node-Tests und 144 Browserfällen sowie die Rust-Gates mit 416 bestandenen
-Tests (52 Library-, 364 Binarytests; 19 explizit ignoriert).
-Build 26 zeigte in echten Mayhem-Customs die überarbeiteten Olaf-Badges B/C/A
-und einen manuellen Amumu-Minimaptimer mit sichtbarem Countdown.
-Die finale native DirectX-DLL zeigte im eigenen exklusiven Fullscreen-Harness
-drei Badges und einen Timer, auch nach Device-/Swapchain-Neuerstellung bei
-2560×1440. Der einzige normale League-APIversuch endete bei
-`module-enumeration` mit WinError 5. Das mehrfach verwendete Stage-Label
-bestimmt weder den genauen Teilaufruf noch sicher, ob die DLL zuvor geladen
-wurde. Hookstart und native Ausgabe in League wurden nicht bestätigt. Der native
-League-Renderer ist derzeit blockiert; das externe Overlay zeigte in derselben
-Zac-Custom-Partie weiterhin eigene B/C/S-Badges. Die lokalen Belege stehen
-im [Augment-Abnahmebericht](docs/research/overlays/augment-implementation-validation.md).
-Dieser Stand wurde nicht veröffentlicht.
-Der Build 27 der alten Shell liegt lokal unter `%OUT%\lol-companion.exe`; Release-Target,
-Live-Exe und Build-27-Archiv haben SHA-256
-`008EA6480A8C409C95CFF39BE8EDFFEC3E5A116E18D07D714A4BE7BFD1284F15`.
-
-## Frühere native Abnahmegrenzen (Build 16)
-
-Die folgenden Modus-, Quellen-, Item- und Profilkorrekturen beschreiben den
-damaligen Arbeitsbaum, **keinen veröffentlichten oder abschließend abgenommenen
-Build 16**. Die damaligen Rust-Gates (Check, Clippy, fmt und 357 ausgeführte Tests)
-waren bestanden; 18 ignorierte Tests zählten nicht als geprüft. Der lokale
-Build 16 war bytegleich zum Release-Target und zum Build-Archiv. Ein
-erfolgreicher Build belegt noch keinen nativen Ingame-Pfad.
-Das Frontend-Pflichtgate bestand nach Korrektur des Touchpoint-Contracts
-vollständig: `npm run verify` mit 336 Node-Tests, HMR, 127 Browserfällen und
-Standalone-Build. Die bewusst aktualisierten visuellen Baselines bestanden
-zweimal ohne weitere Änderung. Die kontinuierliche EOG-Regression bestand
-fokussiert fünf von fünf Fällen. Build 16 ist aus diesem Produktcode erzeugt;
-die native Ingame-Abnahme steht weiter aus.
-Einzelne bestandene Läufe sind im [Changelog](CHANGELOG.md) getrennt aufgeführt
-und ersetzen diese Abnahme nicht. Die beiden unabhängigen Opus-5.5-Reviews
-auf R2 und R5 verlangten Änderungen. Beim R4-Nachreview erreichten beide
-das Claude-Nutzungslimit vor dem Urteil; R5-Befunde sind in Build 16 korrigiert.
-R6 wurde wie gewünscht mit Opus-5.5 Effort `medium` gestartet, aber beide
-Agenten erreichten erneut das Claude-Sitzungslimit (Reset 14:40 Europe/Berlin)
-vor einem Urteil. Ein `REVIEW PASS` für den endgültigen Arbeitsbaum liegt
-noch nicht vor.
-Ein WGC-Probelauf lieferte zwei Frames bei aktivem Vordergrundfenster und
-DPI 96 (100 %), jedoch keine erkannte Drei-Karten-Auswahl; nur dieser Probelauf
-speicherte keine Bilder und lud keine hoch. Eine separate manuelle Desktop-
-Vollbildaufnahme wurde lokal temporär gespeichert, nicht hochgeladen oder als
-öffentliche Fixture verwendet. Sie zeigt eine aktive League-Partie ohne
-Drei-Karten-Auswahl zum Aufnahmezeitpunkt; die schwarze Einzel-Fensteraufnahme
-ist dagegen nicht aussagekräftig. Es gab keine Eingabe oder Fokusänderung.
-Eine vollständige native Ingame-/Mehr-DPI-Abnahme ist damit weiterhin nicht
-belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
-
 ## Features
 
 - **Scuttler kennenlernen:** Derselbe kleine Pixel-Begleiter bleibt auf freien
@@ -197,7 +146,7 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
   Versionsangaben ohne Herkunft werden neutral angezeigt, nicht mit Data Dragon
   als vermeintlichem Statistikpatch verglichen; neue ProBuild-Übernahmen nutzen
   nur den gelieferten Matchpatch statt einer Assetversion.
-- **Gegnerischer Jungle Tracker (Opt-in):** Unter Einstellungen → Overlay einschalten. Liest ausschließlich sichtbare Minimap-Pixel über Windows Graphics Capture und lokale Live-Client-Daten; keine Prozessspeicherzugriffe oder Spieleingaben. Erfasst den gegnerischen Jungler, zeigt letzte Sichtung, MIA und Respawn sowie ab 1:15 eine ausdrücklich als **Schätzung** markierte Wahrscheinlichkeits-Heatmap über 61 Kartenorte. Die Referenzbilder aller fünf Gegner (inklusive HUD-/Kayn-Varianten) konkurrieren bei der Erkennung. CS, Data-Dragon-Itemwerte und Objective-Zustände aktualisieren das Positionsmodell. Heatmap und lokale Sprachausgabe sind separat abschaltbar; gesprochen werden nur neue Erscheinungen, keine bloßen Regionswechsel. Der Minimaprahmen wird wie bei manuellen Timern je HUD-Kontext kalibriert. „Minimap erkennen“ erzeugt nur einen Vorschlag; erst „Übernehmen“ speichert ihn. Ohne passende Kalibrierung, frische Daten oder sichtbares Spielfenster werden keine Positionen erfunden. Nur klassisches Summoner’s Rift; keine verborgenen Fog-of-War-Daten. Der Jungle Tracker nutzt das externe WebView-Overlay und erweitert nicht den nativen DirectX-Hook. Eine echte Ingame-Abnahme dieser neuen Funktion steht noch aus; lokale Algorithmus-, Pixel-, UI- und native Command-Smokes sind davon getrennt.
+- **Gegnerischer Jungle Tracker (Opt-in):** Unter Einstellungen → Overlay einschalten. Liest ausschließlich sichtbare Minimap-Pixel über Windows Graphics Capture und lokale Live-Client-Daten; keine Prozessspeicherzugriffe oder Spieleingaben. Erfasst den gegnerischen Jungler, zeigt letzte Sichtung, MIA und Respawn sowie ab 1:15 eine ausdrücklich als **Schätzung** markierte Wahrscheinlichkeits-Heatmap über 61 Kartenorte. Die Referenzbilder aller fünf Gegner (inklusive HUD-/Kayn-Varianten) konkurrieren bei der Erkennung. CS, Data-Dragon-Itemwerte und Objective-Zustände aktualisieren das Positionsmodell. Heatmap und lokale Sprachausgabe sind separat abschaltbar; gesprochen werden nur neue Erscheinungen, keine bloßen Regionswechsel. Der Minimaprahmen wird wie bei manuellen Timern je HUD-Kontext kalibriert. „Minimap erkennen“ erzeugt nur einen Vorschlag; erst „Übernehmen“ speichert ihn. Ohne passende Kalibrierung, frische Daten oder sichtbares Spielfenster werden keine Positionen erfunden. Nur klassisches Summoner’s Rift; keine verborgenen Fog-of-War-Daten. Der Jungle Tracker nutzt das externe egui-Overlay (Overlay-Prozess) und erweitert nicht den nativen DirectX-Hook. Eine echte Ingame-Abnahme dieser neuen Funktion steht noch aus; lokale Algorithmus-, Pixel-, UI- und native Command-Smokes sind davon getrennt.
 - **In-Game-Overlay**: Gold bis zum nächsten Item (inkl. Komponenten-Rabatt
   und Backport-Planung), frei verschiebbar, Deckkraft einstellbar, Item als
   Name oder Icon. Manuelles Ziel per Klick wählbar.
@@ -406,8 +355,8 @@ Provider-Klartext-Beschreibung, bis zu fünf Top-Champion-Namen und den
 weiterhin ehrlichen Hinweis, wenn Win-/Pick-Raten fehlen — schließbar über
 Close-Knopf, Escape oder erneutes Klicken desselben Augments.
 
-**Statische Items sind keine Statistik.** `LolData.itemAvailability(id, context,
-purpose)` prüft Kartenflags, Championbeschränkungen, Variante, Assetversion und
+**Statische Items sind keine Statistik.** `availability(id, context, purpose)`
+aus `companion-core` prüft Kartenflags, Championbeschränkungen, Variante, Assetversion und
 Erwerbsart; unbekannte Metadaten lassen die Zulassung geschlossen. `shop` und
 `target` akzeptieren nur belegte direkte Käufe; `recommendation` kann zusätzlich
 belegte Transformationen und gekennzeichnete Arena-Angebote enthalten. Ein
@@ -479,10 +428,10 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
 | `get_item_db(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` (die optionale CommunityDragon-Evidenz nur, wenn sie brauchbar ist; fehlende, fehlgeschlagene oder unbrauchbare Evidenz wird nach 60 s erneut geholt). Ohne `withStatus` unverändert die Tabelle bzw. der Fehlertext. Mit `withStatus: true` ein Umschlag `{items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, evidenceRecheckAfterMs, fallbackError?, retryAfterMs?}` (geladener Patch, neuester Manifest-Patch, gescheiterte Manifest-Prüfung, nächste Manifest-Prüfung in ms, Evidenz vollständig, Ende der Evidenzprüfung des Patches in ms, Grund eines Vorgänger-Patches, Server-Wartezeit; einen Vorgänger-Patch übernimmt der Leser nur beim Kaltstart; mit `allowFallback: false`, das App und Overlay bei gehaltenem Katalog senden, versucht das Backend den Vorgänger gar nicht erst; `version` ist der Patch, den der vorangegangene `get_data_dragon_version` nannte: der Host lädt genau diesen, ohne das Manifest erneut zu fragen, auch wenn es inzwischen weiter ist oder scheitert; `fallbackVersion` ist der Vorgänger, den derselbe Aufruf nannte (`manifestPrevious`), und der einzige, den eine kalte Ladung mit `version` versucht), und ein Fehler ist ein JSON-Text `{error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs?}` (`error` = alter Fehlertext, `manifestVersion` `null`, wenn das Manifest selbst scheiterte) |
 | `get_static_meta(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; mit `withStatus: true` zusätzlich `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs`, `fallbackError?`, `retryAfterMs?` (Fehler wie bei `get_item_db`); additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
-| `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (`LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
+| `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (früher `LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
-Source of Truth für beide Tabellen: `crates/companion-ipc/src/commands.rs` und `src/events.rs` (geprüft von `tests/names.rs`)
+Source of Truth für beide Tabellen: `crates/companion-ipc/src/commands.rs` und `crates/companion-ipc/src/events.rs` (geprüft von `crates/companion-ipc/tests/names.rs`)
 (`CommandName`, `EventName`) — neue Commands dort anlegen, in den Handlern von
 `crates/companion-backend` bedienen UND hier pflegen.
 
@@ -496,7 +445,7 @@ npm run verify          # design + test + next:build + standalone + test:next + 
 cd crates/companion-app && cargo run            # die App lokal starten (desktop)
 cargo test                                      # App-Tests (eigenes Workspace)
 cargo test --workspace  # Core-, Backend-, IPC- und Overlay-Tests (Wurzel-Workspace)
-scripts/gates.sh rust|win|next|supply           # die gesammelten Stufen
+scripts/gates.sh rust|win|js|next|supply        # die gesammelten Stufen
 
 npm run live:build      # Release-Build von App und Overlay + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
                         # Installer: `dx bundle` aus crates/companion-app (NSIS, Dioxus.toml)
@@ -601,7 +550,7 @@ Differenzen der fünf indexgepaarten Spielerzeilen an der Mittelnaht und Teamsum
 mit Gesamtdifferenz darunter. Er zeichnet keine eigenen Itemslots oder Kills.
 Die Position folgt dem League-Fenster; ohne passende Geometrie bleibt die Anzeige aus.
 **Getragener Itemwert ist nicht aktuelles Teamgold:** Rechnung ausschließlich
-`LolData.items[id].gold` (Data Dragon `gold.total`)×count; 2419/2421/2424 zählen 0,
+das Item-`gold` aus Data Dragon (`gold.total`)×count; 2419/2421/2424 zählen 0,
 2423 zählt 650. Kein `price`-/Bargold-/`itemGold`-Fallback. Unbekannte IDs oder
 `items:null` machen die Summe unvollständig und unterdrücken das Delta; `[]` ist
 bekannt leer. Die Komposition folgt Blitz, Rechnung und Grenzen D-66.
@@ -723,32 +672,6 @@ Auftragseintrag des CHANGELOG getrennt von den Vorwellenbelegen protokolliert.
 Route, Loading/Live-Shapes, Idle-Selection). Das ersetzt keinen Smoke der
 **generierten** Standalone-HTMLs. Keine Snapshotregeneration durch T4.1.
 
-**Historisch — Build 34 der Tauri-Shell (2026-10-19):** `npm run verify` grün (Node 708/708,
-HMR-Smoke, Playwright 183/183, Standalone), cargo fmt/clippy `-D warnings`/test grün
-(133 + 494, 19 ignored). `%OUT%\lol-companion.exe` = `%OUT%\build-34\` (SHA-256
-`f56ff5e8e1195883…`), `WebView2Loader.dll` in beiden. Isolierter WebView2-CDP-Smoke
-ohne League: Produkt-URL, kein Preview-Runtime, 12 Gridkinder (Fullscreen-Information
-zuletzt), 11 Karten inkl. eigener Inhibitor-Karte, 8 Holdzeilen, 11 Disclosures,
-kein `#inhibitors`-DOM-Panel, Relikt `off`, Jungle-Route `unavailable`/Rejection,
-Augment-Snapshot in unveränderter Form. Nur Getter. Hinweis: Die WebView2-Isolation
-trennt die Tauri-SQLite nicht; Migration v11 lief beim Smoke auf dem echten Profil
-(identisch zum ersten regulären Start). Die Grenzen unten gelten unverändert.
-
-**Historisch — Native Release-/CDP-Abnahme (Build 32, 2026-10-17):** `npm run verify` grün
-(Node 696/696, HMR-Smoke, Playwright 183/183, Standalone), cargo fmt/check/clippy
-`-D warnings`/`test --all-targets --all-features` grün (133 + 473, 19 ignored).
-`npm run live:build` → `%OUT%\lol-companion.exe` und `%OUT%\build-32\` bytegleich
-(SHA-256 `c200411021472747…`), `WebView2Loader.dll` in beiden. Isolierter Smoke
-(eigenes `WEBVIEW2_USER_DATA_FOLDER`, `--remote-debugging-port`, ohne League): App
-lädt `http://tauri.localhost/` (nicht die Vite-devUrl), kein Preview-Runtime;
-Overlay-Grid 11 Kinder, Fullscreen-Information zuletzt, Registry 10 Karten;
-`get_relic_timers_snapshot` → `off`/Revision 0; `get_jungle_route` → `unavailable`
-für unbekannten Champion, Rejection für ungültige `side` und Nicht-String-
-`championKey`; `wards_v1`/`jungleRoute_v1` ungesetzt (Default aus). Nur read-only
-Getter, keine Präferenz- oder game.cfg-Schreibzugriffe. Grenzen: Das isolierte
-WebView2-Verzeichnis trennt nur Browserdaten, **nicht** Tauri-Known-Folder-
-Settings/SQLite; CDP-Target und DOM beweisen weder sichtbares HWND noch
-Loadscreen-Z-Order — das bleibt ohne reale Fenster-/Timingbelege PARTIAL.
 
 **Live weiterhin offen:** WGC-Aufnahme/-Klassifikation über HUD/Fog/Colorblind,
 Map12-Ankerpixel, 2.5-s-Annahme, parsebare InhibRespawned-Events, Anbieter-
@@ -776,7 +699,7 @@ ohne League; ein neuer nativer Auftragssmoke ist noch nicht erfolgt.
 - [x] Build-Empfehlungen (4 Provider) + ProBuilds + Synergien
 - [x] Loadingscreen-Overlay mit Beschwörer-Stats
 - [x] SQLite statt localStorage (inkl. einmaliger Altwert-Migration)
-- [ ] Phase 4: Auto-Update, Code-Signing, NSIS-Installer
+- [ ] Phase 4: Code-Signing (Auto-Update per Entscheidung D-05 nicht geplant; NSIS-Installer über `dx bundle` vorhanden)
 
 ## Mitmachen
 

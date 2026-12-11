@@ -142,7 +142,7 @@ Alpha auf Windows), `wgpu` ist der automatische Rückfall und der Renderer der C
 Das Backend pusht Zustand als `AppEvent`s (`companion-ipc::EventName`: `status`, `summoner`,
 `gameflow`, `champ-select`, `locale`, `live`, `loading-screen`, `move-mode`, `overlay-hint`,
 `overlay-control`, `global-key`, `mayhem-tiers`, `augment-selection`, `jungle-tracker`,
-`relic-timers`, `augment-picks`, `match-history`, `app-storage-changed`), die App hängt je Event
+`relic-timers`, `augment-picks`, `match-history`, `scoreboard-geometry`, `app-storage-changed`), die App hängt je Event
 einen Handler aus `companion-app/src/state.rs` daran. App-ausgelöste Arbeit läuft über
 `CommandName` (Storage, Daten-Dragon-Kataloge, Bilder, Update-Check, Settings-Export/-Import und die
 Overlay-Abrufe). Beide Enums stehen in `crates/companion-ipc/src/commands.rs` und `src/events.rs`; die Tabelle in

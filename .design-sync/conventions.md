@@ -40,7 +40,7 @@ Style your own layout glue exclusively with `var(--*)` custom properties:
 - Tabs: `.tabs` > `.tab` (+ `.tab.active`), panels `.tab-panel` (+ `.tab-panel.active`); sub-navigation `.subtab`, position filters `.pos-tab`
 - Verdicts: `.verdict-chip` with exactly one of `.verdict-favored` (green) / `.verdict-even` (gray) / `.verdict-unfavored` (red)
 - Tier badges: `.tier-badge` + `.t-S` / `.t-A` / `.t-B` / `.t-C` / `.t-D`
-- Small stats text: `.stat`; skeleton loading: `.skel-block`
+- Small stats text: `.stat`
 - Dropdown: `.icon-dd` > `.dd-btn` + `.dd-list` > `.dd-opt`
 - Tile grid: `.qp-grid` > `.qp-tile` (+ `.qp-tile-icon`, `.qp-tile-name`)
 

@@ -1,6 +1,6 @@
 # next-parity.test.mjs
 
-Alle 9 Fälle prüfen `scripts/next-parity.cjs` (Manifest-Auswahl der Dioxus-Suite). Der Helfer lebt in `scripts/` und wird von `playwright.config.js`, `scripts/next-test.mjs` und der Stufe `next` weiter benutzt; ein Ersatztest in `crates/` oder `tests/preview/` existiert nicht (grep nach `selectNextRuns`/`titleRegExp` findet dort nichts). Mit dem Cutover (Ticket 63 entfernt `ui/tests/`) verlöre der Helfer seinen einzigen Test.
+Alle 9 Fälle prüfen `scripts/next-parity.cjs` (Manifest-Auswahl der Dioxus-Suite). Der Helfer lebt in `scripts/` und wird von `playwright.config.js`, `scripts/next-test.mjs` und der Stufe `next` weiter benutzt; sein Test ist `tests/preview/next-parity.spec.js` (die neun Fälle unten, in `npm test` enthalten). Einen Rust-Ersatztest in `crates/` gibt es nicht, weil der Helfer als Node-Skript weiterlebt (grep nach `selectNextRuns`/`titleRegExp` findet in `crates/` nichts, in `tests/preview/next-parity.spec.js` die Fälle unten).
 
 | Alter Fall | Neuer Test oder Grund |
 |---|---|

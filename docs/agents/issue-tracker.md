@@ -13,6 +13,8 @@ Für diese Workflows werden keine GitHub- oder GitLab-Issues erstellt oder geän
 - Der Triage-Zustand steht als `Status:` nahe dem Dateianfang.
   Die Rollennamen stehen in `docs/agents/triage-labels.md`.
 - Kommentare und Gesprächsverlauf werden am Dateiende unter `## Comments` angehängt.
+- Resolved Tickets bleiben in ihrem `issues/`-Ordner liegen (`Status: resolved`
+  bzw. `## Answer`); es gibt kein gesondertes Archivieren oder Verschieben.
 
 ## „Im Issue-Tracker veröffentlichen“
 

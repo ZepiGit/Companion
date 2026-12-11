@@ -4,6 +4,8 @@
 > Leitprinzip von LoLCompanion: **read-only, Vanguard-safe, es wird nichts
 > erfunden.** Ein Overlay, das geschätzte/falsche Werte als „Timer" ausgibt,
 > verletzt dieses Prinzip — deshalb steht Machbarkeit vor Optik.
+>
+> **Status:** Diese Machbarkeits-Review stammt vom Beginn der Overlay-Arbeit; die Wellen unten sind umgesetzt bzw. erledigt, und der Architekturabschnitt beschreibt den heutigen Weg (Backend-Event → Pipe → egui-Overlay-Prozess). Spätere Entscheidungen gehen den Einzelverdicten unten vor: D-55 (Augment-Angebot per Fensteraufnahme), D-66 (Relikte/Inhibitoren über sichtbare Wechsel bzw. Live-Events), D-68 (statische Jungle-Route), D-71 (Rust-Cutover). Der #7-Ult-Timer bleibt nicht baubar (D-69 nur proposed).
 
 ## Datenquellen (faktisch verfügbar)
 
@@ -37,8 +39,8 @@ Memory-Read = verboten):
 | 3 | **Item-Wert-Differenz** | ✅ voll baubar | `items[].price` ist in der Payload — exakt, kein Schätzen |
 | 6 | **Inhibitor-Timer** | ✅ voll baubar | `InhibKilled`-Event + fixe 300 s Respawn |
 | 4 | **Objektiv-Timer** (Drache/Baron/Herald) | ✅ baubar (Teil) | `DragonKill`/`BaronKill`/`HeraldKill`-Events + fixe Respawns |
-| 4 | …Jungle-Camps + Minimap-Positionierung | ❌ **nicht baubar** | keine Camp-Events, keine Koordinaten |
-| 1 | **ARAM Health-Timer** | ⚠️ nur grobe Schätzung | keine Aufnahme-Events → driftet, unzuverlässig |
+| 4 | …Jungle-Camps + Minimap-Positionierung | ⚠️ **nur statische Route** | keine Camp-Events/Koordinaten für einen Fortschrittsnachweis; die statische Route wird über die kalibrierte Minimap gezeichnet (D-68) |
+| 1 | **ARAM Health-Timer** | ✅ über sichtbaren Wechsel baubar | Start nur nach sichtbarem present→absent mit ausgewiesener Annahme (D-66); kein Aufnahme-Event nötig |
 | 5 | **ARAM Augment-Tierliste** | 🟡 schon vorhanden | Mayhem-Overlay deckt das ab; „angebotene" Augmente werden per Fensteraufnahme/OCR gelesen (D-55), nicht aus der API |
 | 8 | **Arena Augments** | 🟡 schon vorhanden | wie #5; Auswahlbildschirm-Daten kommen aus der Fensteraufnahme (D-55), nicht aus der API |
 | 7 | **Teammate Ultimate-Timer** | ❌ **nicht baubar** | API liefert keine Cooldowns/Cast-Events → nur via Memory-Read (verboten) |
@@ -54,11 +56,11 @@ Nutzen × Machbarkeit:**
 2. **Welle 2 — Skill-Order** (#2): braucht persistierte Skillreihenfolge im
    Overlay-Scope.
 3. **Welle 3 — Item-Wert-Differenz** (#3): braucht erweiterte Spielerliste.
-4. **Welle 4 — Augment-Tierliste anreichern** (#5/#8): Winrate/Pickrate aus
-   ARAM.gg an das bestehende Mayhem-Overlay anbauen.
-5. **Nicht umsetzen:** #7 (Ult-Timer) und der Minimap-/Jungle-Teil von #4 —
-   technisch unmöglich ohne verbotene Methoden. #1 nur als klar gekennzeichnete
-   Schätzung, falls überhaupt.
+4. **Welle 4 — Augment-Tierliste anreichern** (#5/#8): Pickrate nur aus der
+   belegten Arena-Population der Blitz-API (D-67), keine erfundene Winrate.
+5. **Nicht umsetzen:** #7 (Ult-Timer) — technisch unmöglich ohne verbotene
+   Methoden (D-69 bleibt proposed). Der Minimap-/Jungle-Teil von #4 ist nur als
+   statische Route umgesetzt (D-68), #1 nur über den sichtbaren Wechsel (D-66).
 
 ## Architektur
 
@@ -83,7 +85,7 @@ allgamedata (1×/s)  ──poll──▶  Backend (live_client.rs)
 |-------|----------|---------|
 | Live-Spieldaten | `https://127.0.0.1:2999/liveclientdata/allgamedata` | nur im laufenden Spiel, self-signed Cert |
 | Statische Item-Gold/Icons | Data Dragon `item.json` / `img/item/` | pro Patch gecacht |
-| Augment-Tiers (ARAM/Arena) | blitz Mayhem (vorhanden) → optional ARAM.gg | best-effort, Cache + Fallback |
+| Augment-Tiers (ARAM/Arena) | öffentliche Blitz-JSON-API (`data.v2.iesdev.com`, D-63) | best-effort, Cache + Fallback |
 
 ## Vanguard-/Policy-Konformität
 

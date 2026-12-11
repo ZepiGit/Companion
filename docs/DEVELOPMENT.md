@@ -31,6 +31,15 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 | `/?preview=matchmaking` | Queue active, searching for match. |
 | `/?preview=ready-check` | Match found, ready prompt shown. |
 | `/?preview=end-of-game` | Game complete; "Ending" banner displayed. |
+| `/?preview=onboarding` | First run: language and region overlay. |
+| `/?preview=saved-profile` | No client: last own profile and favorites restored from storage. |
+| `/?preview=tier-top20` | Tier list · Top 20 (25-entry tier list collapsed to the top 20 with expand toggle). |
+| `/?preview=loading-live` | Loading-screen stats shown on the Live tab (complete stats wave). |
+| `/?preview=loading-roster` | Roster committed, stats wave still pending. |
+| `/?preview=loading-ended` | Terminal session: nothing re-activates. |
+| `/?preview=draft-active` | Live draft board with both teams, bans, timer and hover intents. |
+| `/?preview=draft-empty` | Ban phase, no picks yet. |
+| `/?preview=draft-ended` | Session closed; board hides. |
 
 ### Champion Select (Tabs: Live / Champions / Builds / Profile / Settings)
 
@@ -39,6 +48,9 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 | `/?preview=champ-select-ahri` | Mid-lane recommendation for Ahri vs Yasuo. |
 | `/?preview=champ-select-jinx` | ADC recommendation for Jinx vs Garen. |
 | `/?preview=degraded-backend` | Champion Select where recommendation/tier/mayhem commands fail. |
+| `/?preview=champ-select-prepick` | Pick advisor before the own pick. |
+| `/?preview=champ-select-nautilus` | Support recommendation with non-standard ability filenames. |
+| `/?preview=ingame-aram-mayhem` | Live-Mayhem card with champion-specific tiers. |
 | `/?preview=ingame-jinx` | Running Summoner's Rift game as Jinx (bot lane vs Caitlyn/Lulu) — design handoff reference 01. |
 
 ### Appearance overrides (main window only)
@@ -75,7 +87,7 @@ once and both clocks start there (`--preview` is the frozen mode, not the 1-s ti
 
 ## Test Commands
 
-All commands are run from the repo root (`C:\Users\miche\Desktop\Companion` on Windows).
+All commands are run from the repo root.
 
 ```bash
 # Node checks: the wire contract of both mocks and the desktop boundaries
@@ -127,36 +139,6 @@ NEXT_PORT=6255 npm run test:next
 - **Self-signed certificate warnings**: The preview server runs on HTTP (`http://127.0.0.1`), so HTTPS is not required locally.
 - **Tests hitting the wrong server**: The app suite starts its own server on the port of its base URL (`NEXT_BASE_URL`, else `NEXT_PORT`, else 5174); `versions.spec.js` asserts that the page is served from that port.
 - **Server already running locally**: Playwright always starts its own server (`reuseExistingServer: false`), both locally and in CI. Stop a dev server occupying the test port or pick another one with `NEXT_PORT`/`NEXT_BASE_URL`. `npm run dev` serves on 5173 and rebuilds the wasm in place, so a page reload picks up source edits; the test server on 5174 stages `dist-next/` and never watches.
-
-## Performance-Messung Jungle Tracker
-
-Alles läuft ohne laufendes League-Spiel und misst den jeweils aktuellen Repo-Code; die Werkzeuge liegen bewusst außerhalb des Repos. Vorher/Nachher mit derselben Methode vergleichen (Baselines unter `C:\Temp\perf-baseline-*.txt`).
-
-### Vision- und Schätzer-Microbench
-
-Crate `C:\Temp\perf-bench-live` bindet `jungle_vision.rs`, `jungle_estimator.rs`, `jungle_map.rs` und `augment_vision.rs` per `#[path]` aus dem Repo ein (keine eingefrorene Kopie). Referenzicons stehen in `C:\Temp\perf-audit-opus-bench\icons.txt` (19 lokale PNGs, Umgebungsvariable `ICONS` überschreibt). Aufruf (Git Bash):
-
-```bash
-cd C:/Temp/perf-bench-live && CARGO_TARGET_DIR='C:\Temp\perf-bench-live-target' cargo build --release \
-  && C:/Temp/perf-bench-live-target/release/jt-live-bench.exe
-```
-
-Ausgabe: `detect` Median/p95 für ROI 280/340/420 × Szenen (leer, 2 Ringe, 8 Ringe, 2 Ringe + 31 rote Punkte/Strukturen) gegen den produktiven `Detector`, `Estimator::update` über 10 800 Ticks und die Ergebnissignaturen (Champion, x/y/Confidence als Bits). Die Signaturen müssen vorher und nachher identisch sein; Median und p95 dürfen sich nicht verschlechtern.
-
-### Overlay-Frontend (Playwright gegen die Vite-Preview)
-
-Eigenen Vite-Port wählen (z. B. 5291) und die Probes aus `C:\Temp\perf-audit-opus-bench` ausführen:
-
-- `overlay-probe.cjs`: Zustände tracking/spotted/mia/waiting_game, je 10 s mit rAF-Zählern, Canvas-Aufrufen, RecalcStyle, Layout und TaskDuration.
-- `overlay-probe2.cjs`: realistischer 1-Hz-Snapshotstrom mit driftenden Zellen, DPR 1 und 1,5, zusätzlich hold-versteckt (rAF-getriebene Draws und `clearRect` pro 10 s).
-
-### Hauptfenster
-
-`main-probe.cjs` (`BASE=http://127.0.0.1:<port>`): Live-Tab aktiv gegen Einstellungstab aktiv gegen verborgenes Dokument; zählt Mutationen in `#jungle-live-body` und `#jungle-settings`, neu erzeugte `<img>` und Metriken pro 10 s. Bei aktivem Einstellungstab müssen die Mutationen in `#jungle-live-body` 0 sein.
-
-### Optional ingame (Custom Game)
-
-PowerShell-CPU-Zeitdelta von `lol-companion` und den `msedgewebview2`-Kindern über 60 s, Thread-Zeiten, `\GPU Engine(*)\Utilization Percentage` und PresentMon-Frametime p99; zusätzlich Event-Zähler für `waiting_game`/`loading_icons` (Live-TTL-Churn).
 
 ## CI Flow
 
