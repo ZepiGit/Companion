@@ -11,18 +11,16 @@
 //! ui/tests/minimap-timers.test.mjs, ui/tests/inhibitor-timers.test.mjs).
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, repo_root};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::overlay::timeline::{Axis, Timeline, Tone};
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::OverlayApp;
 use companion_overlay::panels::timers;
 use companion_overlay::preview::Scenario;
@@ -30,17 +28,6 @@ use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use companion_overlay::theme::Theme;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
-}
 
 /// The wall clock of every store in this file. It stands still: the Unix half
 /// of the inhibitor gate (`liveEvidenceAllowed`) then never runs out on the
@@ -607,13 +594,6 @@ fn the_gates_open_exactly_the_rows_the_js_shows() {
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"
     );
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The 8 px margin the plain Ui harness puts around its content.

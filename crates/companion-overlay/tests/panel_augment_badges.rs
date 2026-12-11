@@ -9,19 +9,16 @@
 //! `renderAugmentBadges` on the one monotonic clock, and that the panel draws
 //! what the model says.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
-use common::{overlay_element, overlay_token};
+use common::{event, install_test_fonts, overlay_element, overlay_token, repo_root};
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{receive_event, OverlayApp, Shell};
 use companion_overlay::panels::augment_badges;
 use companion_overlay::panels::PanelCtx;
@@ -30,19 +27,8 @@ use companion_overlay::theme::{css_color, Theme};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 /// The wall clock the preview fixtures were recorded on (`ORACLE_NOW_MS`).
 const WALL_MS: f64 = 1_700_000_000_000.0;
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
-}
 
 /// The `augment-selection` event of the preview scenario `ingame-augment-choice`:
 /// an Arena offer with three rated cards on a 1920 x 1080 client.
@@ -88,13 +74,6 @@ fn with_cards(mut snapshot: Value, count: usize) -> Value {
         .collect();
     snapshot["choices"] = Value::Array(cards);
     snapshot
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
 }
 
 struct NoShell;

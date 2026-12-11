@@ -263,15 +263,10 @@ impl Claim<'_> {
         installed
     }
 
-    /// Ends the item side of the load as failed at `now`: no event or tick asks
-    /// for the same locale again before the backoff has passed. The tables in
-    /// use stay.
-    pub fn fail(self, now: Duration) {
-        self.fail_reported(&FailureReport::default(), now);
-    }
-
-    /// [`fail`](Self::fail) with what the host said about the failure: a
-    /// server's longer wait blocks the key for that long.
+    /// Ends the item side of the load as failed at `now`, with what the host
+    /// said about the failure: a server's longer wait blocks the key for
+    /// that long. No event or tick asks for the same locale again before
+    /// the backoff has passed. The tables in use stay.
     pub fn fail_reported(mut self, report: &FailureReport, now: Duration) {
         let inner = &mut *self.inner;
         let manifest = inner.loads.manifest().clone();
@@ -563,15 +558,6 @@ impl ItemCatalog {
         match self.claim(ticket) {
             Some(claim) => claim.install(db, now),
             None => false,
-        }
-    }
-
-    /// An item load failed at `now`: no event or tick asks for the same locale
-    /// again before the backoff has passed, unless a newer request has replaced
-    /// the failed one meanwhile.
-    pub fn fail_load(&self, ticket: &LoadTicket, now: Duration) {
-        if let Some(claim) = self.claim(ticket) {
-            claim.fail(now);
         }
     }
 

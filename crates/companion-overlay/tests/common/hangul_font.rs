@@ -10,8 +10,11 @@
 //! face of the fallback chain and paints, not how Malgun Gothic looks.
 
 // Every test file that includes this module uses a part of it.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
+use std::path::PathBuf;
+
+use companion_overlay::system_fonts::FaceLocation;
 use companion_overlay::theme::{install_fonts_and_faces, FontFiles, SystemFaces};
 
 /// `install_fonts` of the panel tests: the JetBrains Mono faces and the Hangul
@@ -424,4 +427,39 @@ fn cmap(ranges: &[(u16, u16)]) -> Vec<u8> {
     out.extend(12u32.to_be_bytes());
     out.extend(subtable);
     out
+}
+
+/// A folder of font files with a tag behind the tables, so that every file is
+/// a font and no two are alike. Removed when dropped.
+pub struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("overlay-hangul-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("temp folder");
+        Self(path)
+    }
+
+    pub fn put(&self, file: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(file);
+        std::fs::write(&path, bytes).expect("write");
+        path
+    }
+
+    pub fn font(&self, file: &str, tag: &str) -> FaceLocation {
+        let tagged = [hangul_test_font(), tag.as_bytes().to_vec()].concat();
+        FaceLocation::new(self.put(file, &tagged), 0)
+    }
+
+    pub fn path(&self, file: &str) -> PathBuf {
+        self.0.join(file)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }

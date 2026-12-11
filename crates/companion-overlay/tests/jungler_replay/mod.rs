@@ -6,7 +6,7 @@
 //! `OverlayState::run_jungler` at the moment it is due. Shared by the card's
 //! and the layer's tests.
 
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,13 +14,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use companion_core::overlay::jungler_page::{
-    Body, Canvas, Content, Detail, Draw, HydrationId, IconLookup, Level, PanelNode,
+    Body, Content, Detail, Draw, HydrationId, IconLookup, Level, PanelNode,
 };
 use companion_core::overlay::minimap_layer::Origin;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{receive_event, Shell};
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use serde_json::{json, Value};
+
+pub use crate::common::hangul_font;
+use crate::common::helpers;
+pub use crate::common::helpers::{assert_close, event, install_test_fonts, seeded_storage, Case};
 
 /// A display's refresh interval, the page oracle's `FRAME_MS`.
 pub const FRAME_MS: f64 = 1000.0 / 60.0;
@@ -105,47 +109,16 @@ impl Host {
     }
 }
 
-pub struct Case {
-    pub id: String,
-    pub setup: Value,
-    pub ops: Vec<Value>,
-    pub snapshots: Vec<Value>,
-}
-
 pub fn cases() -> Vec<Case> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../companion-core/tests/golden/overlay_jungler_panel.json");
-    let golden: Value =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("golden file")).expect("JSON");
-    assert_eq!(golden["module"], "overlay_jungler_panel");
-    golden["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .map(|case| {
-            let args = case["args"].as_array().expect("args");
-            Case {
-                id: case["id"].as_str().expect("id").to_owned(),
-                setup: args[1].clone(),
-                ops: args[2].as_array().expect("ops").clone(),
-                snapshots: case["result"].as_array().expect("result").clone(),
-            }
-        })
-        .collect()
+    helpers::golden_cases(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-core/tests/golden/overlay_jungler_panel.json"),
+        "overlay_jungler_panel",
+    )
 }
 
 pub fn case(id: &str) -> Case {
-    cases()
-        .into_iter()
-        .find(|case| case.id == id)
-        .unwrap_or_else(|| panic!("no golden case {id}"))
-}
-
-pub fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
+    helpers::golden_case(cases(), id)
 }
 
 /// The window's place on the desktop: at the corner unless the case says
@@ -170,20 +143,7 @@ pub fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
         .with_page_clock(clock.page_clock())
         .with_wall_clock(clock.wall_clock());
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 0 }));
-    let mut storage = vec![
-        ("itemProgress_v1".to_owned(), "0".to_owned()),
-        ("skills_v1".to_owned(), "0".to_owned()),
-    ];
-    if let Some(stored) = setup["storage"].as_object() {
-        for (key, value) in stored {
-            storage.retain(|(existing, _)| existing != key);
-            storage.push((
-                key.clone(),
-                value.as_str().expect("string value").to_owned(),
-            ));
-        }
-    }
-    state.apply_storage_snapshot(storage);
+    state.apply_storage_snapshot(seeded_storage(setup));
     state.set_system_reduced_motion(setup["reducedMotion"].as_bool().unwrap_or(false));
     if setup["speech"].as_str() == Some("missing") {
         state.set_speaker(None);
@@ -235,7 +195,6 @@ pub struct Run {
     pub state: OverlayState,
     pub clock: Clock,
     pub origin: Origin,
-    pub icons: bool,
     pub host: Host,
     /// How often the card's children were replaced when the last snapshot
     /// was taken.
@@ -271,7 +230,6 @@ impl Run {
             state,
             clock,
             origin,
-            icons: setup["icons"].as_bool().unwrap_or(false),
             host,
             rebuilds,
         }
@@ -558,12 +516,6 @@ pub fn draws_json(draws: &[Draw]) -> Value {
     Value::Array(out)
 }
 
-/// The canvas content as a list of blobs, for the tests that look at what is
-/// on it.
-pub fn canvas_blobs(canvas: Option<&Canvas>) -> usize {
-    canvas.map_or(0, |canvas| canvas.blobs.len())
-}
-
 /// Golden equality for the commands: the moment a command ran at is a time
 /// the shell reads in nanoseconds, so it matches to a tenth of a microsecond;
 /// everything else is exact up to float noise.
@@ -610,47 +562,6 @@ fn summary(draws: &[Value]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// Golden equality: numbers within 1e-9, everything else exact; `path` names
-/// the place of the first difference.
-pub fn assert_close(actual: &Value, expected: &Value, path: &str) {
-    match (actual, expected) {
-        (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (a.as_f64().expect("number"), b.as_f64().expect("number"));
-            assert!((a - b).abs() <= 1e-9, "{path}: {a} vs {b}");
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            assert_eq!(a.len(), b.len(), "{path}: {actual} vs {expected}");
-            for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                assert_close(x, y, &format!("{path}[{i}]"));
-            }
-        }
-        (Value::Object(a), Value::Object(b)) => {
-            let mut left: Vec<&String> = a.keys().collect();
-            let mut right: Vec<&String> = b.keys().collect();
-            left.sort();
-            right.sort();
-            assert_eq!(left, right, "{path}: key sets differ");
-            for (key, x) in a {
-                assert_close(x, &b[key], &format!("{path}.{key}"));
-            }
-        }
-        _ => assert_eq!(actual, expected, "{path}"),
-    }
-}
-
-#[path = "../common/hangul_font.rs"]
-pub mod hangul_font;
-
-/// The fonts the overlay process installs, for a bare harness, with the
-/// Hangul face behind them as on Windows.
-pub fn install_test_fonts(ctx: &egui::Context) {
-    let dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The whole shell (`OverlayApp::ui` through eframe) on a golden case's

@@ -4,17 +4,11 @@
 //! The machine is pure. The shell feeds it the egui pointer events; the case
 //! numbers are the JS sequence `pointerdown` → `pointermove`… → `pointerup`.
 
-use companion_core::overlay::panels::PanelPos;
+mod common;
+
+use common::helpers::{pos, SIZE, VIEW};
 use companion_overlay::drag::PanelDrag;
 use companion_overlay::gate::Panel;
-
-/// The JS fallback panel size (overlay.js:174-175).
-const SIZE: (f64, f64) = (160.0, 60.0);
-const VIEW: (f64, f64) = (1920.0, 1080.0);
-
-fn pos(x: f64, y: f64) -> PanelPos {
-    PanelPos { x, y }
-}
 
 #[test]
 fn start_records_the_panel_the_grab_offset_and_the_position() {

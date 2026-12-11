@@ -1,15 +1,21 @@
-# Snapshot configuration for every kittest crate. egui_kittest finds this file
-# by walking up from the working directory, so a binary run from the repo root
-# reads this one; the overlay crate's own file must carry the same values or a
-# run from a different cwd silently loses the Windows tolerance.
-output_path = "tests/snapshots"
+# Snapshot configuration for runs whose working directory is the repo root.
+# egui_kittest finds the first kittest.toml walking up from the cwd, so a
+# binary run from the repo root reads this file, while a run from
+# crates/companion-overlay reads the crate's own file first. Both files must
+# carry the same thresholds or a run from the other cwd silently loses the
+# cross-platform tolerance. output_path is relative to the cwd (not to this
+# file), so this copy names the crate's snapshot folder from the root.
+output_path = "crates/companion-overlay/tests/snapshots"
 
-# Windows rasterises the bundled test fonts through another stack: the callout
-# and jungler-card pictures differ from the Linux reference by at most ~1.5 of
-# the weighted YIQ distance in a handful of antialiasing pixels (run
-# 46026080488: 3 pixels above 1.0, none above 1.5). kittest's default of 0.6 is
-# right for a platform compared against itself; 2.0 keeps the comparison
-# meaningful when the reference was drawn on Linux. Layout differences stay
+# Windows and Linux rasterise the bundled test fonts through different stacks:
+# the callout and jungler-card pictures differ from the reference drawn on the
+# other platform by at most ~1.5 of the weighted YIQ distance in a handful of
+# antialiasing pixels (run 46026080488: 3 pixels above 1.0, none above 1.5).
+# kittest's default of 0.6 is right for a platform compared against itself;
+# 2.0 keeps the comparison meaningful across the two. Layout differences stay
 # caught — they move whole glyph runs, far past 2.0.
 [windows]
+threshold = 2.0
+
+[linux]
 threshold = 2.0

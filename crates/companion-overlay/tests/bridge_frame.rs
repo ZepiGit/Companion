@@ -6,6 +6,7 @@
 //! the sender the overlay process carries them with, over a real session:
 //! each frame leaves at once, in order, whatever the host still owes.
 
+mod common;
 mod minimap_replay;
 
 use std::collections::VecDeque;

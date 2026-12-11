@@ -6,9 +6,10 @@
 //! The host is a fake that records its calls and answers from a table, with a
 //! gate per locale to hold an answer back.
 
+mod common;
+
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -27,22 +28,11 @@ use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 fn preview_fixture() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
-        .expect("preview catalog is JSON")
+    common::preview_fixture()
 }
 
 fn preview_items() -> Value {
-    let fixture = preview_fixture();
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("the preview catalog normalizes");
-    serde_json::to_value(db.items()).expect("items serialize")
+    common::preview_items()
 }
 
 /// The table in German: one name differs, which is all the tests read.

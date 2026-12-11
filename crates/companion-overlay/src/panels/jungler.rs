@@ -19,8 +19,9 @@ use egui::{
     StrokeKind, TextureHandle, TextureOptions, Vec2, WidgetInfo,
 };
 
+use super::text::lay_out;
 use super::PanelCtx;
-use crate::theme::{has_bold, JunglerLevelPalette, Theme, BOLD_FAMILY};
+use crate::theme::{mono_bold, JunglerLevelPalette, Theme};
 
 /// `#jungler { min-width: 190px; max-width: 320px }`, the content box.
 pub const MIN_WIDTH: f32 = 190.0;
@@ -147,39 +148,6 @@ fn regular() -> FontFamily {
     FontFamily::Monospace
 }
 
-fn bold(ctx: &egui::Context) -> FontFamily {
-    if has_bold(ctx) {
-        FontFamily::Name(BOLD_FAMILY.into())
-    } else {
-        FontFamily::Monospace
-    }
-}
-
-/// A text laid out in `width`; wrapping at word breaks, or anywhere for
-/// `overflow-wrap: anywhere`.
-fn lay_out(
-    ui: &egui::Ui,
-    text: &str,
-    font: FontId,
-    color: Color32,
-    width: f32,
-    anywhere: bool,
-    spacing: f32,
-) -> Arc<Galley> {
-    let mut job = LayoutJob::single_section(
-        text.to_owned(),
-        TextFormat {
-            font_id: font,
-            color,
-            extra_letter_spacing: spacing,
-            ..TextFormat::default()
-        },
-    );
-    job.wrap.max_width = width;
-    job.wrap.break_anywhere = anywhere;
-    ui.painter().layout_job(job)
-}
-
 fn level_palette(level: Level, theme: &Theme) -> Option<JunglerLevelPalette> {
     let palette = &theme.jungler;
     match level {
@@ -217,7 +185,7 @@ impl Layout<'_> {
             let text = lay_out(
                 self.ui,
                 &chip.to_uppercase(),
-                FontId::new(CHIP_FONT, bold(ctx)),
+                FontId::new(CHIP_FONT, mono_bold(ctx)),
                 color,
                 f32::INFINITY,
                 false,
@@ -246,7 +214,7 @@ impl Layout<'_> {
             galley: lay_out(
                 self.ui,
                 &head.name.to_uppercase(),
-                FontId::new(NAME_FONT, bold(ctx)),
+                FontId::new(NAME_FONT, mono_bold(ctx)),
                 palette.name,
                 name_width,
                 true,

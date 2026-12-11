@@ -487,7 +487,7 @@ where
         }
         None => (
             PendingKind::File(Scenario::load(dir, name)?),
-            Box::new(system_wall_ms) as Box<dyn Fn() -> f64 + Send + Sync>,
+            Box::new(crate::store::unix_now_ms) as Box<dyn Fn() -> f64 + Send + Sync>,
         ),
     };
     // Clocks already on `state` are replaced at the first frame. Installing
@@ -542,14 +542,6 @@ pub(crate) fn begin_preview_round(
         }
     }
     Ok(())
-}
-
-/// Milliseconds since the Unix epoch. The preview binary uses this when a
-/// scenario has no recorded runtime wall time.
-pub fn system_wall_ms() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_millis() as f64)
 }
 
 #[cfg(test)]

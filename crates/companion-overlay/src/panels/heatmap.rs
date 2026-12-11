@@ -12,9 +12,9 @@
 //! point.
 
 use companion_core::overlay::jungler_page::{Canvas, Layer, LayerBody};
-use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 
+use super::text::lay_out;
 use super::PanelCtx;
 use crate::theme::css_mono;
 
@@ -134,17 +134,15 @@ fn text(
     color: Color32,
     spacing: f32,
 ) -> std::sync::Arc<egui::Galley> {
-    let mut job = LayoutJob::single_section(
-        text.to_owned(),
-        TextFormat {
-            font_id: FontId::new(font, css_mono(ui.ctx())),
-            color,
-            extra_letter_spacing: spacing,
-            ..TextFormat::default()
-        },
-    );
-    job.wrap.max_width = f32::INFINITY;
-    ui.painter().layout_job(job)
+    lay_out(
+        ui,
+        text,
+        FontId::new(font, css_mono(ui.ctx())),
+        color,
+        f32::INFINITY,
+        false,
+        spacing,
+    )
 }
 
 /// Paints the layer in the window's coordinates: the canvas over the minimap

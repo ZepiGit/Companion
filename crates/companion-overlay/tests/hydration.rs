@@ -15,46 +15,32 @@
 //! `live`, `move-mode` and `global-key` have no snapshot: the page only
 //! listens to them, and so does the process.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 #[path = "common/wire_host.rs"]
 mod wire_host;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_runtime};
 use companion_core::overlay::jungler_page::HydrationId;
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_ipc::protocol::session::{ClientSession, EventStream};
 use companion_overlay::app::{commit_call, connect_consumers, receive_event, OverlayApp, Shell};
 use companion_overlay::backend_pipe::PipeBackend;
 use companion_overlay::hydration::{send, Call, OpenCalls, Snapshot};
-use companion_overlay::preview::{FixturesDir, PreviewRuntime};
-use companion_overlay::store::{millis, OverlayState, PageClock, WallClock};
+use companion_overlay::store::{millis, OverlayState};
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 use tokio::io::DuplexStream;
 use wire_host::{host, play_queue, Met, Reply};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn runtime() -> PreviewRuntime {
-    PreviewRuntime::load(&FixturesDir::new(
-        repo_root().join("crates/companion-core/tests/fixtures/scenarios"),
-    ))
-    .expect("the preview runtime is recorded")
-}
-
 /// The payload of the first `name` event of the scenario's recorded round.
 fn payload_of(scenario: &str, name: EventName) -> Value {
-    let runtime = runtime();
+    let runtime = preview_runtime();
     let event = runtime
         .scenario(scenario)
         .expect("recorded")
@@ -66,46 +52,9 @@ fn payload_of(scenario: &str, name: EventName) -> Value {
     serde_json::from_str(event.payload.get()).expect("JSON")
 }
 
-fn event(name: EventName, payload: &Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(payload).expect("raw"),
-    }
-}
-
 /// The page clock, moved by hand; the wall clock runs along with it from the
 /// moment the browser preview recorded its round.
-#[derive(Clone)]
-struct Clock {
-    micros: Arc<AtomicU64>,
-    wall_base: f64,
-}
-
-impl Clock {
-    fn new() -> Self {
-        Self {
-            micros: Arc::new(AtomicU64::new(1_000_000)),
-            wall_base: runtime().wall_clock_ms(),
-        }
-    }
-
-    fn advance(&self, ms: u64) {
-        self.micros.fetch_add(ms * 1000, Ordering::SeqCst);
-    }
-
-    fn state(&self) -> OverlayState {
-        let page = Arc::clone(&self.micros);
-        let wall = Arc::clone(&self.micros);
-        let base = self.wall_base;
-        OverlayState::new()
-            .with_page_clock(PageClock::from_fn(move || {
-                page.load(Ordering::SeqCst) as f64 / 1e6
-            }))
-            .with_wall_clock(WallClock::from_fn(move || {
-                base + (wall.load(Ordering::SeqCst) as f64 / 1e3 - 1000.0)
-            }))
-    }
-}
+type Clock = common::helpers::MicrosClock;
 
 /// Records the calls the store hands to its host.
 #[derive(Default)]
@@ -143,7 +92,7 @@ fn started_after(
     clock: &Clock,
     shell: &Calls,
 ) -> OverlayState {
-    let runtime = runtime();
+    let runtime = preview_runtime();
     let recorded = runtime.scenario(scenario).expect("recorded");
     let mut state = clock.state();
     state.apply_storage_snapshot(recorded.storage().iter().cloned());
@@ -193,17 +142,13 @@ async fn hydrate(
 /// What the whole shell paints of `state` in a full-HD window at the
 /// desktop's origin.
 fn painted(state: OverlayState) -> Vec<&'static str> {
-    let app = OverlayApp::new(state, true).with_catalog(runtime().catalog().expect("catalog"));
+    let app =
+        OverlayApp::new(state, true).with_catalog(preview_runtime().catalog().expect("catalog"));
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(0.05)
         .build_eframe(move |cc| {
-            let dir = repo_root().join("crates/companion-app/assets/fonts");
-            hangul_font::install_fonts(
-                &cc.egui_ctx,
-                std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font"),
-                std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font"),
-            );
+            install_test_fonts(&cc.egui_ctx);
             app
         });
     harness
@@ -584,7 +529,7 @@ fn a_relic_switch_change_asks_again_and_only_the_newest_answer_counts() {
     let mut state = clock.state();
     let switch = event(
         EventName::AppStorageChanged,
-        &json!({ "key": "relicTracker_v1", "value": "{\"enabled\":true}", "sourceId": "main" }),
+        json!({ "key": "relicTracker_v1", "value": "{\"enabled\":true}", "sourceId": "main" }),
     );
     // Before the consumer listens a change asks nothing.
     receive_event(&mut state, &switch, None, &shell);
@@ -595,7 +540,7 @@ fn a_relic_switch_change_asks_again_and_only_the_newest_answer_counts() {
     assert_eq!(first, [Snapshot::Relics(1)]);
     let off = event(
         EventName::AppStorageChanged,
-        &json!({ "key": "relicTracker_v1", "value": "{\"enabled\":false}", "sourceId": "main" }),
+        json!({ "key": "relicTracker_v1", "value": "{\"enabled\":false}", "sourceId": "main" }),
     );
     receive_event(&mut state, &off, None, &shell);
     assert_eq!(shell.snapshots(), [Snapshot::Relics(2)]);

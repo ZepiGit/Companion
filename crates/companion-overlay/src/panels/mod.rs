@@ -16,6 +16,7 @@ use crate::theme::Theme;
 
 pub mod next_buy;
 pub mod skills;
+pub mod text;
 pub mod timers;
 pub mod wards;
 
@@ -31,6 +32,12 @@ pub struct PanelCtx<'a> {
     pub theme: &'a Theme,
     pub language: &'a str,
     pub scale: f32,
+}
+
+/// A child Ui on the fixed rect `rect`, laid out with `layout`: the box a
+/// panel draws one of its parts into.
+pub(crate) fn child_at(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout) -> egui::Ui {
+    ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
 }
 
 /// Paints one panel. Empty for now: a labelled region and nothing else, so

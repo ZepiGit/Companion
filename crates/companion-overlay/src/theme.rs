@@ -11,6 +11,19 @@ use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, 
 pub use crate::system_fonts::FaceFile;
 use crate::system_fonts::{usable, usable_face, Script};
 
+/// The frozen colours of the legacy overlay page (`tests/fixtures/
+/// legacy-overlay.css`) that the panels' `Colors::css()` tables share: the
+/// values stay pinned by the panel tests, only the spelling is written once.
+pub(crate) const CSS_PLATE_BORDER: &str = "#262626";
+/// Muted text and rules of the legacy plates.
+pub(crate) const CSS_MUTED_TEXT: &str = "#8c8c8c";
+/// Icon, key and row borders of the legacy plates.
+pub(crate) const CSS_ICON_BORDER: &str = "#2A2A2A";
+/// The brightest legacy text (and the borders drawn in it).
+pub(crate) const CSS_BRIGHT_TEXT: &str = "#ffffff";
+/// The softer legacy text of ready rows and bars.
+pub(crate) const CSS_SOFT_TEXT: &str = "#e6e6e6";
+
 /// Parses a `#rgb`, `#rrggbb` or `#rrggbbaa` colour the way the CSS files
 /// spell it. Anything else is black: the theme test fails on that loudly.
 pub fn css_color(hex: &str) -> Color32 {
@@ -511,24 +524,14 @@ pub const CSS_MONO_FAMILY: &str = "CssMono";
 
 /// The sans-serif family used for values inside League's scoreboard.
 pub fn league_sans(ctx: &egui::Context) -> FontFamily {
-    let family = FontFamily::Name("LeagueSans".into());
-    if ctx.fonts(|fonts| fonts.families().contains(&family)) {
-        family
-    } else {
-        FontFamily::Monospace
-    }
+    installed_or(ctx, "LeagueSans", FontFamily::Monospace)
 }
 
 /// The family a panel that follows `--font-mono` draws with: [`CSS_MONO_FAMILY`]
 /// once the fonts are installed, else the plain monospace family (a context
 /// that never ran [`install_fonts`], like a bare test harness).
 pub fn css_mono(ctx: &egui::Context) -> FontFamily {
-    let family = FontFamily::Name(CSS_MONO_FAMILY.into());
-    if ctx.fonts(|fonts| fonts.families().contains(&family)) {
-        family
-    } else {
-        FontFamily::Monospace
-    }
+    installed_or(ctx, CSS_MONO_FAMILY, FontFamily::Monospace)
 }
 
 /// Where Windows keeps Consolas, the third name of the `--font-mono` stack
@@ -563,7 +566,7 @@ pub fn read_system_mono() -> Option<Vec<u8>> {
 /// `--font-mono` (see [`read_system_mono`]) among them. [`CSS_MONO_FAMILY`]
 /// exists in every case: without the system face it is egui's own monospace,
 /// the stand-in for the generic `monospace` of the stack.
-pub fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
+pub(crate) fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
     install_fonts_and_faces(ctx, files, SystemFaces::default());
 }
 
@@ -901,4 +904,11 @@ pub fn has_bold(ctx: &egui::Context) -> bool {
             .families()
             .contains(&FontFamily::Name(BOLD_FAMILY.into()))
     })
+}
+
+/// [`BOLD_FAMILY`] once the fonts are installed, else the plain monospace
+/// family: the fallback a context without the bundled fonts (a bare test
+/// harness) draws bold lines with.
+pub fn mono_bold(ctx: &egui::Context) -> FontFamily {
+    installed_or(ctx, BOLD_FAMILY, FontFamily::Monospace)
 }

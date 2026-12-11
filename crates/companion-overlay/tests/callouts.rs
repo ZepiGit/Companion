@@ -5,6 +5,7 @@
 //! and the rules the shell adds around it: which speaker it has, the
 //! settings it reads at each callout, the engine's late errors.
 
+mod common;
 mod jungler_replay;
 
 use std::sync::{Arc, Mutex};

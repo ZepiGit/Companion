@@ -22,9 +22,9 @@ pub const DEFAULT_PANEL_SIZE: (f64, f64) = (160.0, 60.0);
 
 /// Old stack geometry (overlay.js:97, 132-133): start at 62% of the viewport
 /// width, 8px from the top, with the 4px gap of the old vertical stack.
-pub const STACK_START_FX: f64 = 0.62;
-pub const STACK_TOP: f64 = 8.0;
-pub const PANEL_GAP: f64 = 4.0;
+const STACK_START_FX: f64 = 0.62;
+const STACK_TOP: f64 = 8.0;
+const PANEL_GAP: f64 = 4.0;
 
 /// The running stack position for panels without an anchor. The JS keeps one
 /// `stackY` per `applyPanelPositions` call; the shell keeps one per frame.

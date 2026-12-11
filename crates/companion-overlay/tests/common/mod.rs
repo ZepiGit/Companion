@@ -3,7 +3,8 @@
 //! renderers drawing the preview scenarios (`tools/oracle/export-overlay-theme.mjs`). Tests compare the Rust colours
 //! with these instead of rebuilding the CSS cascade by hand.
 
-#![allow(dead_code)]
+// Every test binary that includes this module uses a different subset of it.
+#![allow(dead_code, unused_imports)]
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -11,6 +12,14 @@ use std::sync::OnceLock;
 use companion_overlay::theme::css_color;
 use egui::Color32;
 use serde_json::Value;
+
+pub mod hangul_font;
+pub mod helpers;
+
+pub use helpers::{
+    event, install_test_fonts, install_test_fonts_plain, preview_fixture, preview_item_db,
+    preview_items, preview_runtime, repo_root,
+};
 
 fn golden() -> &'static Value {
     static GOLDEN: OnceLock<Value> = OnceLock::new();

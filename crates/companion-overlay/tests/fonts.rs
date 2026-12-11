@@ -4,11 +4,14 @@
 //! from the source tree sneaking back in fails the source guard below even
 //! when the folder is present.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 
 use std::path::PathBuf;
 
+use common::hangul_font::{
+    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
+    latin_test_font, ALL_DAMAGE,
+};
 use companion_overlay::theme::{
     bundled_font_files, has_bold, install_overlay_fonts, install_overlay_fonts_from,
     read_system_faces, FaceFile, SystemFaces, BOLD_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY,
@@ -16,10 +19,6 @@ use companion_overlay::theme::{
 };
 use egui::FontFamily;
 use egui_kittest::Harness;
-use hangul_font::{
-    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
-    latin_test_font, ALL_DAMAGE,
-};
 
 /// TrueType outlines start with the sfnt version 1.0.
 const TRUETYPE_MAGIC: [u8; 4] = [0x00, 0x01, 0x00, 0x00];

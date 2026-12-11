@@ -16,7 +16,9 @@ use egui::{
 };
 
 use super::PanelCtx;
-use crate::theme::{css_color, has_bold, BOLD_FAMILY};
+use crate::theme::{
+    css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER,
+};
 
 /// `padding: 7px 9px` of the plate (ui/overlay.html:64), as x/y.
 pub const PLATE_PADDING: Vec2 = Vec2::new(9.0, 7.0);
@@ -60,15 +62,15 @@ pub struct Colors {
 impl Colors {
     pub fn css() -> Self {
         Self {
-            border: css_color("#262626"),
-            title: css_color("#8c8c8c"),
+            border: css_color(CSS_PLATE_BORDER),
+            title: css_color(CSS_MUTED_TEXT),
             title_rule: css_color("#1c1c1c"),
             key_border: css_color("#181818"),
-            key: css_color("#8c8c8c"),
-            next_border: css_color("#2A2A2A"),
-            next: css_color("#ffffff"),
-            line: css_color("#8c8c8c"),
-            line_key: css_color("#ffffff"),
+            key: css_color(CSS_MUTED_TEXT),
+            next_border: css_color(CSS_ICON_BORDER),
+            next: css_color(CSS_BRIGHT_TEXT),
+            line: css_color(CSS_MUTED_TEXT),
+            line_key: css_color(CSS_BRIGHT_TEXT),
         }
     }
 }
@@ -84,9 +86,9 @@ struct Plan {
     plate_size: Vec2,
 }
 
-fn format(size: f32, color: Color32, bold: bool, bold_family: bool) -> TextFormat {
-    let family = if bold && bold_family {
-        FontFamily::Name(BOLD_FAMILY.into())
+fn format(size: f32, color: Color32, bold: bool, bold_family: &FontFamily) -> TextFormat {
+    let family = if bold {
+        bold_family.clone()
     } else {
         FontFamily::Monospace
     };
@@ -98,10 +100,10 @@ fn layout(ui: &egui::Ui, job: LayoutJob) -> Arc<Galley> {
 }
 
 fn plan(ui: &egui::Ui, skills: &Skills, colors: &Colors) -> Plan {
-    let bold_family = has_bold(ui.ctx());
+    let bold_family = mono_bold(ui.ctx());
     // `text-transform: uppercase` and the letter spacing are part of the look;
     // the accessible name keeps the text the JS puts in the DOM.
-    let mut title_format = format(TITLE_FONT, colors.title, false, bold_family);
+    let mut title_format = format(TITLE_FONT, colors.title, false, &bold_family);
     title_format.extra_letter_spacing = TITLE_LETTER_SPACING * TITLE_FONT;
     let title = layout(
         ui,
@@ -116,7 +118,7 @@ fn plan(ui: &egui::Ui, skills: &Skills, colors: &Colors) -> Plan {
                 ui,
                 LayoutJob::single_section(
                     key.key.to_string(),
-                    format(KEY_FONT, color, true, bold_family),
+                    format(KEY_FONT, color, true, &bold_family),
                 ),
             )
         })
@@ -126,18 +128,18 @@ fn plan(ui: &egui::Ui, skills: &Skills, colors: &Colors) -> Plan {
         Line::Maxed(text) => job.append(
             text,
             0.0,
-            format(LINE_FONT, colors.line, false, bold_family),
+            format(LINE_FONT, colors.line, false, &bold_family),
         ),
         Line::Next { label, key } => {
             job.append(
                 label,
                 0.0,
-                format(LINE_FONT, colors.line, false, bold_family),
+                format(LINE_FONT, colors.line, false, &bold_family),
             );
             job.append(
                 &key.to_string(),
                 0.0,
-                format(LINE_FONT, colors.line_key, true, bold_family),
+                format(LINE_FONT, colors.line_key, true, &bold_family),
             );
         }
     }

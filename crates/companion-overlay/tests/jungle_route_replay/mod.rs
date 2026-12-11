@@ -6,10 +6,7 @@
 //! paints. Shared by the replay and by the tests that look at the painted
 //! window.
 
-#![allow(dead_code)]
-
-#[path = "../minimap_replay/mod.rs"]
-mod minimap_replay;
+#![allow(dead_code, unused_imports)]
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -25,7 +22,10 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 
-pub use minimap_replay::{assert_close, event, install_test_fonts, HandClock};
+use crate::common::helpers;
+pub use crate::common::helpers::{
+    assert_close, event, install_test_fonts, seeded_storage, Case, HandClock,
+};
 
 /// The host side: records the route requests.
 #[derive(Default)]
@@ -54,40 +54,16 @@ impl Host {
     }
 }
 
-pub struct Case {
-    pub id: String,
-    pub setup: Value,
-    pub ops: Vec<Value>,
-    pub snapshots: Vec<Value>,
-}
-
 pub fn cases() -> Vec<Case> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../companion-core/tests/golden/overlay_jungle_route_panel.json");
-    let golden: Value =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("golden file")).expect("JSON");
-    assert_eq!(golden["module"], "overlay_jungle_route_panel");
-    golden["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .map(|case| {
-            let args = case["args"].as_array().expect("args");
-            Case {
-                id: case["id"].as_str().expect("id").to_owned(),
-                setup: args[1].clone(),
-                ops: args[2].as_array().expect("ops").clone(),
-                snapshots: case["result"].as_array().expect("result").clone(),
-            }
-        })
-        .collect()
+    helpers::golden_cases(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-core/tests/golden/overlay_jungle_route_panel.json"),
+        "overlay_jungle_route_panel",
+    )
 }
 
 pub fn case(id: &str) -> Case {
-    cases()
-        .into_iter()
-        .find(|case| case.id == id)
-        .unwrap_or_else(|| panic!("no golden case {id}"))
+    helpers::golden_case(cases(), id)
 }
 
 /// The store of a case's setup: both clocks by hand, the master switch on,
@@ -97,20 +73,7 @@ pub fn state_of(setup: &Value, clock: &HandClock) -> OverlayState {
         .with_page_clock(clock.page_clock())
         .with_wall_clock(clock.wall_clock());
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 0 }));
-    let mut storage = vec![
-        ("itemProgress_v1".to_owned(), "0".to_owned()),
-        ("skills_v1".to_owned(), "0".to_owned()),
-    ];
-    if let Some(stored) = setup["storage"].as_object() {
-        for (key, value) in stored {
-            storage.retain(|(existing, _)| existing != key);
-            storage.push((
-                key.clone(),
-                value.as_str().expect("string value").to_owned(),
-            ));
-        }
-    }
-    state.apply_storage_snapshot(storage);
+    state.apply_storage_snapshot(seeded_storage(setup));
     state
 }
 

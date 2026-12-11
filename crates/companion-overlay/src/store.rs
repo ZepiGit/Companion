@@ -109,10 +109,6 @@ impl<T> Parsed<T> {
             typed,
         }
     }
-
-    pub fn typed(&self) -> Option<&T> {
-        self.typed.as_ref()
-    }
 }
 
 impl Parsed<LocalePayload> {
@@ -286,7 +282,7 @@ impl fmt::Debug for WallClock {
     }
 }
 
-fn unix_now_ms() -> f64 {
+pub(crate) fn unix_now_ms() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |since| since.as_millis() as f64)

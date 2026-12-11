@@ -1,3 +1,9 @@
+# egui_kittest finds the first kittest.toml walking up from the cwd, so a run
+# from this crate reads this file. output_path is relative to the cwd; the
+# repo-root twin (kittest.toml) carries the same thresholds with the
+# root-relative output_path. Keep the two in step.
+output_path = "tests/snapshots"
+
 # The reference pictures come from both platforms: League runs only on Windows,
 # so pictures changed by product work are drawn there, the older ones on Linux.
 # The two stacks rasterise the bundled test fonts differently: the callout and

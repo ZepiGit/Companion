@@ -49,9 +49,9 @@ use crate::panels::next_buy;
 use crate::panels::skills;
 use crate::panels::timers;
 use crate::panels::wards;
-use crate::panels::{self, PanelCtx, PanelModel};
+use crate::panels::{self, PanelCtx};
 use crate::store::{OverlayState, Parsed, RawPayload, Received};
-use crate::theme::{css_color, has_bold, Theme, BOLD_FAMILY};
+use crate::theme::{css_color, mono_bold, Theme};
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
 pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
@@ -404,11 +404,6 @@ impl OverlayApp {
     pub(crate) fn state_mut(&mut self) -> &mut OverlayState {
         self.copied = None;
         &mut self.state
-    }
-
-    pub fn replace_state(&mut self, state: OverlayState) {
-        self.copied = None;
-        self.state = state;
     }
 
     /// Opacity percent from `overlayOpacity_v1`, falling back to 55.
@@ -1067,11 +1062,7 @@ fn paint_placeholder_plate(ui: &mut egui::Ui, rect: egui::Rect, panel: Panel, pl
 /// The name of a placeholder in the hint's face: `.op-move-hint` is 11px, bold
 /// and spaced by 0.04em (ui/overlay.html:81-87).
 fn hint_job(ctx: &egui::Context, theme: &Theme, text: &str) -> egui::text::LayoutJob {
-    let family = if has_bold(ctx) {
-        egui::FontFamily::Name(BOLD_FAMILY.into())
-    } else {
-        egui::FontFamily::Monospace
-    };
+    let family = mono_bold(ctx);
     let mut format = egui::text::TextFormat::simple(
         egui::FontId::new(move_mode::HINT_FONT, family),
         theme.accent2,
@@ -1232,7 +1223,6 @@ impl eframe::App for OverlayApp {
         // receipts were stamped on the store's clock.
         let now = self.state.evidence_now();
         let language = self.state.language();
-        let model = PanelModel;
         // The models depend on the store and the catalogue only: a frame that
         // sees both unchanged keeps the ones it has.
         let inputs = ModelInputs {
@@ -1414,7 +1404,7 @@ impl eframe::App for OverlayApp {
                 Some(MoveView::Content) => {
                     // What the panel showed outside move mode, then the
                     // outline over it.
-                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    models.paint(ui, rect, panel, &ctx, &self.icons);
                     paint_move_outline(ui, rect, &self.theme);
                     slots.push((panel, rect));
                     self.painted.insert(panel.hold_id());
@@ -1428,13 +1418,13 @@ impl eframe::App for OverlayApp {
                 Some(MoveView::Hidden) => {}
                 None if panel == Panel::Timers => {
                     // Each row group already passed its own gate in the model.
-                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    models.paint(ui, rect, panel, &ctx, &self.icons);
                     if has_content {
                         self.painted.insert(panel.hold_id());
                     }
                 }
                 None if self.gate.visible(panel, &self.gate_input(panel, now)) => {
-                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    models.paint(ui, rect, panel, &ctx, &self.icons);
                     if has_content {
                         self.painted.insert(panel.hold_id());
                     }
@@ -1652,7 +1642,6 @@ impl Models<'_> {
         ui: &mut egui::Ui,
         rect: egui::Rect,
         panel: Panel,
-        model: &PanelModel,
         ctx: &PanelCtx<'_>,
         icons: &IconCache,
     ) {
@@ -1698,7 +1687,10 @@ impl Models<'_> {
                     paint_jungler_at(ui, rect, content, &icon, ctx, look);
                 }
             }
-            _ => paint_panel_at(ui, rect, panel, model, ctx),
+            // Only the movable panels reach this match (the caller iterates
+            // `Panel::MOVABLE`, exactly the panels handled above), so there
+            // is no panel left for a placeholder.
+            _ => {}
         }
     }
 }
@@ -1826,23 +1818,6 @@ impl Frozen {
     }
 }
 
-/// Paints one panel inside its positioned slot. A child Ui on the fixed rect
-/// is the `el.style.left/top` of the JS panel.
-fn paint_panel_at(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    panel: Panel,
-    model: &PanelModel,
-    ctx: &PanelCtx<'_>,
-) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", panel.hold_id())),
-    );
-    panels::paint(&mut panel_ui, panel, model, ctx);
-}
-
 /// Paints the next-buy plate inside its positioned slot, the same child Ui on
 /// the fixed rect as every other panel.
 fn paint_next_buy_at(
@@ -1948,12 +1923,6 @@ fn paint_wards_at(
             .id_salt(("panel_at", Panel::Wards.hold_id())),
     );
     wards::paint(&mut panel_ui, model, ctx, icons);
-}
-
-/// Plate colour at the default opacity, for the snapshot test. Kept here so
-/// the test and the app cannot drift apart.
-pub fn default_plate(theme: &Theme) -> Color32 {
-    theme.plate(DEFAULT_OPACITY_PERCENT)
 }
 
 #[cfg(test)]

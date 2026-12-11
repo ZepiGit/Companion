@@ -10,13 +10,13 @@
 mod common;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use companion_ipc::events::{AppEvent, EventName};
+use common::{event, install_test_fonts_plain, repo_root};
+use companion_ipc::events::EventName;
 use companion_ipc::protocol::message::{WindowRect, WindowTarget};
 use companion_ipc::protocol::session::WindowMessage;
 use companion_overlay::panels::loadscreen::{
@@ -25,27 +25,16 @@ use companion_overlay::panels::loadscreen::{
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::{FixturesDir, Scenario};
 use companion_overlay::store::{OverlayState, PageClock};
-use companion_overlay::theme::{install_fonts, Theme};
+use companion_overlay::theme::Theme;
 use companion_overlay::window::{loadscreen_message, LOADSCREEN_TITLE};
 use egui::Color32;
 use egui_kittest::{kittest::Queryable, Harness};
-use serde_json::{json, value::RawValue, Value};
+use serde_json::{json, Value};
 
 const SIZE_1080: (f32, f32) = (1920.0, 1080.0);
 
-fn event(name: EventName, payload: &Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: RawValue::from_string(payload.to_string()).expect("payload is valid JSON"),
-    }
-}
-
 fn at(ms: u64) -> Duration {
     Duration::from_millis(ms)
-}
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn scenario(name: &str) -> Scenario {
@@ -59,7 +48,7 @@ fn state_of(name: &str) -> OverlayState {
     state.apply(
         &event(
             EventName::OverlayControl,
-            &json!({ "enabled": true, "revision": 1 }),
+            json!({ "enabled": true, "revision": 1 }),
         ),
         at(0),
     );
@@ -71,20 +60,13 @@ fn set_prefs(state: &mut OverlayState, entries: &[(&str, &str)]) {
     state.apply_storage_snapshot(entries.iter().map(|(key, value)| (*key, *value)));
 }
 
-fn install_bundled_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
-}
-
 /// One frame of the viewport's content, the way `LoadscreenWindow::show`
 /// draws it, at rest, in a window of `size` points.
 fn harness(state: OverlayState, size: (f32, f32), language: &'static str) -> Harness<'static> {
     let theme = Theme::overlay();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(size.0, size.1))
-        .with_context_setup(install_bundled_fonts)
+        .with_context_setup(install_test_fonts_plain)
         .build_ui(move |ui| {
             theme.apply(ui.ctx());
             let view = ui.ctx().content_rect();
@@ -215,7 +197,7 @@ fn an_inactive_loading_screen_paints_nothing() {
     empty.apply(
         &event(
             EventName::OverlayControl,
-            &json!({ "enabled": true, "revision": 1 }),
+            json!({ "enabled": true, "revision": 1 }),
         ),
         at(0),
     );
@@ -229,12 +211,12 @@ fn a_suppressed_presentation_paints_nothing_until_it_is_visible_again() {
     suppressed["revision"] = json!(3);
     suppressed["presentation"] = json!("loadingSuppressed");
     suppressed["reason"] = json!("notForeground");
-    state.apply(&event(EventName::LoadingScreen, &suppressed), at(1));
+    state.apply(&event(EventName::LoadingScreen, suppressed.clone()), at(1));
     assert_eq!(tracks(&harness(state.clone(), SIZE_1080, "en")), 0);
 
     let mut visible = load_payload("loading-live");
     visible["revision"] = json!(4);
-    state.apply(&event(EventName::LoadingScreen, &visible), at(2));
+    state.apply(&event(EventName::LoadingScreen, visible.clone()), at(2));
     assert_eq!(tracks(&harness(state, SIZE_1080, "en")), 10);
 }
 
@@ -305,7 +287,7 @@ fn the_master_switch_hides_the_tracks_and_brings_them_back() {
     state.apply(
         &event(
             EventName::OverlayControl,
-            &json!({ "enabled": false, "revision": 2 }),
+            json!({ "enabled": false, "revision": 2 }),
         ),
         at(5),
     );
@@ -313,7 +295,7 @@ fn the_master_switch_hides_the_tracks_and_brings_them_back() {
     state.apply(
         &event(
             EventName::OverlayControl,
-            &json!({ "enabled": true, "revision": 3 }),
+            json!({ "enabled": true, "revision": 3 }),
         ),
         at(6),
     );
@@ -339,7 +321,7 @@ fn a_late_older_snapshot_does_not_replace_a_newer_one() {
     // The roster-only snapshot of the same generation is older (revision 1).
     let older = load_payload("loading-roster");
     assert_eq!(older["revision"], json!(1));
-    state.apply(&event(EventName::LoadingScreen, &older), at(9));
+    state.apply(&event(EventName::LoadingScreen, older.clone()), at(9));
 
     let harness = harness(state, SIZE_1080, "en");
     harness.get_by_label("P1");
@@ -354,19 +336,19 @@ fn a_late_older_snapshot_does_not_replace_a_newer_one() {
 fn an_ended_generation_stays_dead_through_the_store() {
     let mut state = state_of("loading-live");
     state.apply(
-        &event(EventName::LoadingScreen, &load_payload("loading-ended")),
+        &event(EventName::LoadingScreen, load_payload("loading-ended")),
         at(3),
     );
     assert_eq!(tracks(&harness(state.clone(), SIZE_1080, "en")), 0);
     // A late active snapshot of the ended generation must not reactivate it.
     let mut late = load_payload("loading-live");
     late["revision"] = json!(9);
-    state.apply(&event(EventName::LoadingScreen, &late), at(4));
+    state.apply(&event(EventName::LoadingScreen, late.clone()), at(4));
     assert_eq!(tracks(&harness(state.clone(), SIZE_1080, "en")), 0);
     // Only the next generation shows again.
     late["generation"] = json!(2);
     late["revision"] = json!(1);
-    state.apply(&event(EventName::LoadingScreen, &late), at(5));
+    state.apply(&event(EventName::LoadingScreen, late.clone()), at(5));
     assert_eq!(tracks(&harness(state, SIZE_1080, "en")), 10);
 }
 
@@ -452,7 +434,7 @@ impl Frames {
         state.borrow_mut().apply(
             &event(
                 EventName::OverlayControl,
-                &json!({ "enabled": true, "revision": 1 }),
+                json!({ "enabled": true, "revision": 1 }),
             ),
             at(0),
         );
@@ -464,7 +446,7 @@ impl Frames {
         let harness = Harness::builder()
             .with_size(egui::vec2(SIZE_1080.0, SIZE_1080.1))
             .with_step_dt(0.1)
-            .with_context_setup(install_bundled_fonts)
+            .with_context_setup(install_test_fonts_plain)
             .build_ui(move |ui| {
                 theme.apply(ui.ctx());
                 window.show(ui.ctx(), &mut shared.borrow_mut(), &theme, "en");
@@ -505,7 +487,9 @@ impl Frames {
     }
 
     fn receive(&self, name: EventName, payload: &Value) {
-        self.state.borrow_mut().apply(&event(name, payload), at(1));
+        self.state
+            .borrow_mut()
+            .apply(&event(name, payload.clone()), at(1));
     }
 
     /// A change of `key` made by the main window, like `app-storage-changed`.

@@ -7,21 +7,19 @@
 //! assertion or `render` branch it replaces (ui/overlay.js:356-439).
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_item_db, repo_root};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::{
     item_db_from_replies, locale_int, NextBuyModel, Row, View,
 };
 use companion_core::prefs::{Mutation, WriteCommand};
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{apply_event, OverlayApp, Shell};
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::icons::IconCache;
@@ -38,33 +36,10 @@ use egui_kittest::{
 };
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 /// The preview catalog behind the Playwright overlay specs, pushed through the
 /// same reply shape `get_item_db` answers with.
 fn item_db() -> ItemDb {
-    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
-    let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
-            .expect("preview catalog is JSON");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("catalog normalizes");
-    let reply = serde_json::to_value(db.items()).expect("items serialize");
-    item_db_from_replies(&reply, None).expect("the reply is an item table")
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
+    preview_item_db(None)
 }
 
 /// `seedStorage` of tools/preview/mock-bootstrap.js:222: the champion's
@@ -669,13 +644,6 @@ fn the_item_table_reply_becomes_a_priceable_database() {
     assert_eq!(db.item(6653).map(|item| item.gold), Some(3000));
     assert!(item_db_from_replies(&json!("not a table"), None).is_none());
     assert!(item_db_from_replies(&json!({}), None).is_none());
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 fn panel_harness(

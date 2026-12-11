@@ -11,11 +11,11 @@
 use std::sync::Arc;
 
 use companion_core::overlay::jungle_route::{Path, RouteView, Tone, RING_BORDER_PX};
-use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Color32, FontId, Galley, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, WidgetInfo,
 };
 
+use super::text::lay_out;
 use super::PanelCtx;
 use crate::jungle_route::RingPose;
 use crate::theme::{css_mono, css_mono_bold, Theme};
@@ -76,31 +76,6 @@ struct Plan {
     fetched: Arc<Galley>,
     note: Option<Arc<Galley>>,
     size: Vec2,
-}
-
-/// A text laid out in `width`; wrapping at word breaks, or anywhere for
-/// `overflow-wrap: anywhere`.
-fn lay_out(
-    ui: &egui::Ui,
-    text: &str,
-    font: FontId,
-    color: Color32,
-    width: f32,
-    anywhere: bool,
-    spacing: f32,
-) -> Arc<Galley> {
-    let mut job = LayoutJob::single_section(
-        text.to_owned(),
-        TextFormat {
-            font_id: font,
-            color,
-            extra_letter_spacing: spacing,
-            ..TextFormat::default()
-        },
-    );
-    job.wrap.max_width = width;
-    job.wrap.break_anywhere = anywhere;
-    ui.painter().layout_job(job)
 }
 
 fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {

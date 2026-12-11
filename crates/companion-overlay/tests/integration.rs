@@ -4,49 +4,28 @@
 //! host in at the start, panels that read the same evidence, and the master
 //! switch over every surface at once.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 #[path = "common/wire_host.rs"]
 mod wire_host;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_runtime};
 use companion_core::overlay::jungler_page::HydrationId;
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_ipc::protocol::session::{ClientSession, Ordered};
 use companion_overlay::app::{connect_consumers, receive_event, OverlayApp, Shell};
 use companion_overlay::backend_pipe::PipeBackend;
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::hydration::{self, Snapshot};
-use companion_overlay::preview::{FixturesDir, PreviewRuntime};
-use companion_overlay::store::{OverlayState, PageClock, WallClock};
+use companion_overlay::store::OverlayState;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 use tokio::io::DuplexStream;
 use wire_host::host;
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn runtime() -> PreviewRuntime {
-    PreviewRuntime::load(&FixturesDir::new(
-        repo_root().join("crates/companion-core/tests/fixtures/scenarios"),
-    ))
-    .expect("the preview runtime is recorded")
-}
-
-fn event(name: EventName, payload: &Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(payload).expect("raw"),
-    }
-}
 
 /// A shell that sends the snapshot calls over the session, the way the pipe
 /// shell of the binary does, and drops the answers.
@@ -139,41 +118,7 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
 
 /// The page clock, moved by hand; the wall clock runs along with it from the
 /// moment the browser preview recorded its round.
-#[derive(Clone)]
-struct Clock {
-    micros: Arc<AtomicU64>,
-    wall_base: f64,
-}
-
-impl Clock {
-    fn new(runtime: &PreviewRuntime) -> Self {
-        Self {
-            micros: Arc::new(AtomicU64::new(1_000_000)),
-            wall_base: runtime.wall_clock_ms(),
-        }
-    }
-
-    fn advance(&self, ms: u64) {
-        self.micros.fetch_add(ms * 1000, Ordering::SeqCst);
-    }
-
-    fn state(&self) -> OverlayState {
-        let page = Arc::clone(&self.micros);
-        let wall = Arc::clone(&self.micros);
-        let base = self.wall_base;
-        OverlayState::new()
-            .with_page_clock(PageClock::from_fn(move || {
-                page.load(Ordering::SeqCst) as f64 / 1e6
-            }))
-            .with_wall_clock(WallClock::from_fn(move || {
-                base + (wall.load(Ordering::SeqCst) as f64 / 1e3 - 1000.0)
-            }))
-    }
-
-    fn wall_ms(&self) -> f64 {
-        self.wall_base + (self.micros.load(Ordering::SeqCst) as f64 / 1e3 - 1000.0)
-    }
-}
+type Clock = common::helpers::MicrosClock;
 
 /// The host of the frame: nothing leaves.
 struct Quiet;
@@ -195,8 +140,8 @@ struct Rig {
 
 impl Rig {
     fn new(scenario: &str) -> Self {
-        let runtime = runtime();
-        let clock = Clock::new(&runtime);
+        let runtime = preview_runtime();
+        let clock = Clock::starting_at(runtime.wall_clock_ms());
         let catalog = runtime.catalog().expect("catalog");
         let mut state = clock.state();
         runtime
@@ -211,12 +156,7 @@ impl Rig {
             .with_size(egui::vec2(1920.0, 1080.0))
             .with_step_dt(0.05)
             .build_eframe(move |cc| {
-                let dir = repo_root().join("crates/companion-app/assets/fonts");
-                hangul_font::install_fonts(
-                    &cc.egui_ctx,
-                    std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font"),
-                    std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font"),
-                );
+                install_test_fonts(&cc.egui_ctx);
                 app
             });
         harness
@@ -242,7 +182,12 @@ impl Rig {
         {
             let mut state = self.shared.lock().expect("state");
             let items = self.catalog.get();
-            receive_event(&mut state, &event(name, &payload), items.as_deref(), &Quiet);
+            receive_event(
+                &mut state,
+                &event(name, payload.clone()),
+                items.as_deref(),
+                &Quiet,
+            );
         }
         self.harness.run_steps(2);
     }
@@ -290,7 +235,7 @@ impl Rig {
     }
 
     fn live_of(&self, scenario: &str) -> Value {
-        let runtime = runtime();
+        let runtime = preview_runtime();
         let live = runtime
             .scenario(scenario)
             .expect("recorded")
@@ -399,7 +344,7 @@ fn after_the_master_switch_the_plates_wait_for_a_new_generation() {
     // generation that was on screen does not bring them back, a new one does.
     let mut rig = Rig::new("ingame-augment-choice");
     assert!(rig.painted().contains(&"augment-badges"));
-    let runtime = runtime();
+    let runtime = preview_runtime();
     let offer = runtime
         .scenario("ingame-augment-choice")
         .expect("recorded")

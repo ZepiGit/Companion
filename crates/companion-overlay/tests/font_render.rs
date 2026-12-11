@@ -4,13 +4,15 @@
 //! invisible, so these render and count the pixels that differ from the
 //! background.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Mutex;
 
+use common::hangul_font::{
+    damaged_hangul_font, damaged_latin_font, hangul_test_font, latin_test_font,
+    variable_hangul_font, Folder, ALL_DAMAGE,
+};
 use companion_overlay::system_fonts::{read_hangul, FaceLocation, FamilyFiles};
 use companion_overlay::theme::{
     install_overlay_fonts_from, FaceFile, SystemFaces, BOLD_FAMILY, CSS_MONO_BOLD_FAMILY,
@@ -18,10 +20,6 @@ use companion_overlay::theme::{
 };
 use egui::{Color32, FontFamily, FontId};
 use egui_kittest::Harness;
-use hangul_font::{
-    damaged_hangul_font, damaged_latin_font, hangul_test_font, latin_test_font,
-    variable_hangul_font, ALL_DAMAGE,
-};
 
 const SIZE: f32 = 48.0;
 
@@ -84,30 +82,6 @@ fn hangul_ink(faces: SystemFaces, family: FontFamily) -> usize {
         "\u{ac00}",
         family,
     )
-}
-
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("overlay-render-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("temp folder");
-        Self(path)
-    }
-
-    fn put(&self, file: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.0.join(file);
-        std::fs::write(&path, bytes).expect("write");
-        path
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 #[test]

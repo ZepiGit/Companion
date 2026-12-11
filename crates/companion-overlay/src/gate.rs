@@ -18,7 +18,7 @@ use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 /// lies depends on the panel, see [`Bound`]: `evidenceRemainingMs`
 /// (overlay.js:955, `monotonic <= EVIDENCE_TTL_MS`) keeps an age of exactly
 /// 1200 ms fresh.
-pub const EVIDENCE_TTL: Duration = Duration::from_millis(1_200);
+const EVIDENCE_TTL: Duration = Duration::from_millis(1_200);
 
 /// One panel the shell asks about. The ids match the DOM ids in
 /// `ui/overlay.html` and the hold registry in `ui/shared.js`.

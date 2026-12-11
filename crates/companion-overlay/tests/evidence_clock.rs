@@ -4,17 +4,20 @@
 //! stamp and the frame shared a clock, no gated panel was ever fresh in the
 //! real process, and no test saw it, because each injected both times itself.
 
+mod common;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::helpers::HandClock;
+use common::{event, install_test_fonts_plain};
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{receive_event, OverlayApp, Shell};
 use companion_overlay::preview::Scenario;
-use companion_overlay::store::{OverlayState, PageClock, WallClock};
-use companion_overlay::theme::install_fonts;
+use companion_overlay::store::OverlayState;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
@@ -34,65 +37,12 @@ const RELICS: &str = "32";
 const AUGMENTS: &str = "General";
 const TTL: Duration = Duration::from_millis(1_200);
 
-/// Both clocks of a test, moved by hand and independently of each other. The
-/// monotonic one starts at a few seconds so an age never hides behind a zero.
-#[derive(Clone)]
-struct HandClock {
-    monotonic_ms: Arc<AtomicU64>,
-    unix_ms: Arc<AtomicU64>,
-}
-
-impl HandClock {
-    fn new() -> Self {
-        Self {
-            monotonic_ms: Arc::new(AtomicU64::new(5_000)),
-            unix_ms: Arc::new(AtomicU64::new(1_800_000_000_000)),
-        }
-    }
-
-    fn advance(&self, by: Duration) {
-        self.advance_monotonic(by);
-        self.advance_unix(by);
-    }
-
-    fn advance_monotonic(&self, by: Duration) {
-        self.monotonic_ms
-            .fetch_add(by.as_millis() as u64, Ordering::SeqCst);
-    }
-
-    fn advance_unix(&self, by: Duration) {
-        self.unix_ms
-            .fetch_add(by.as_millis() as u64, Ordering::SeqCst);
-    }
-
-    fn unix_now(&self) -> u64 {
-        self.unix_ms.load(Ordering::SeqCst)
-    }
-
-    fn page_clock(&self) -> PageClock {
-        let ms = Arc::clone(&self.monotonic_ms);
-        PageClock::from_fn(move || ms.load(Ordering::SeqCst) as f64 / 1000.0)
-    }
-
-    fn wall_clock(&self) -> WallClock {
-        let ms = Arc::clone(&self.unix_ms);
-        WallClock::from_fn(move || ms.load(Ordering::SeqCst) as f64)
-    }
-}
-
 struct NoShell;
 
 impl Shell for NoShell {
     fn save_panel_pos(&self, _mutation: Mutation) {}
 
     fn finish_move_mode(&self) {}
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
 }
 
 /// A rig whose panels are switched on, held open and allowed by the master
@@ -105,7 +55,9 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
-        let clock = HandClock::new();
+        // The monotonic clock starts at a few seconds so an age never hides
+        // behind a zero.
+        let clock = HandClock::at_mono(5_000);
         let state = Self::state(&clock);
         Self::with_state(state, clock)
     }
@@ -151,7 +103,7 @@ impl Rig {
         let mut harness = Harness::builder()
             .with_size(egui::vec2(1280.0, 720.0))
             .build_eframe(move |cc| {
-                install_test_fonts(&cc.egui_ctx);
+                install_test_fonts_plain(&cc.egui_ctx);
                 app
             });
         // The window sits at the desktop origin, where the game client is: the
@@ -205,14 +157,6 @@ impl Rig {
                 matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == ITEM_DIFF)
             })
     }
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    install_fonts(ctx, regular, bold);
 }
 
 /// The HUD of a game client that fills the test window.
@@ -307,13 +251,13 @@ fn the_panel_leaves_the_screen_when_the_ttl_has_run_out() {
     let mut rig = Rig::new();
     rig.receive_live();
 
-    rig.clock.advance(TTL);
+    rig.clock.advance_duration(TTL);
     assert!(
         rig.painted(INHIBITORS),
         "an age of exactly the TTL is still fresh"
     );
 
-    rig.clock.advance(Duration::from_millis(1));
+    rig.clock.advance_duration(Duration::from_millis(1));
     assert!(
         !rig.painted(INHIBITORS),
         "one millisecond later it is stale"
@@ -334,14 +278,14 @@ fn a_payload_observed_too_long_ago_is_stale_although_it_just_arrived() {
     rig.receive_live_observed_at(observed);
     assert!(rig.painted(INHIBITORS), "observed just now");
 
-    rig.clock.advance(TTL);
+    rig.clock.advance_duration(TTL);
     rig.receive_live_observed_at(observed);
     assert!(
         rig.painted(INHIBITORS),
         "observed exactly the TTL ago is still fresh on the Unix half"
     );
 
-    rig.clock.advance(Duration::from_millis(1));
+    rig.clock.advance_duration(Duration::from_millis(1));
     rig.receive_live_observed_at(observed);
     assert!(
         !rig.painted(INHIBITORS),
@@ -417,7 +361,7 @@ fn panels_without_an_age_check_stay_while_the_gated_ones_leave() {
     assert!(!rig.painted(INHIBITORS), "the gated panel is gone");
 
     rig.receive(EventName::Live, duel(None));
-    rig.clock.advance(Duration::from_secs(60));
+    rig.clock.advance_duration(Duration::from_secs(60));
     assert!(rig.painted_item_diff(), "no observation, an old receipt");
     assert!(!rig.painted(INHIBITORS));
 
@@ -480,10 +424,10 @@ fn the_augment_cards_live_on_the_full_ttl_from_their_arrival() {
     rig.receive(EventName::AugmentSelection, augment_payload(1_200, 0, 0, 0));
     assert!(rig.painted(AUGMENTS), "just arrived");
 
-    rig.clock.advance(Duration::from_millis(1_199));
+    rig.clock.advance_duration(Duration::from_millis(1_199));
     assert!(rig.painted(AUGMENTS), "one millisecond before the TTL");
 
-    rig.clock.advance(Duration::from_millis(1));
+    rig.clock.advance_duration(Duration::from_millis(1));
     assert!(!rig.painted(AUGMENTS), "at the TTL");
 }
 
@@ -493,17 +437,17 @@ fn the_augment_cards_leave_when_the_age_the_payload_reports_is_used_up() {
     // left, not a fresh 1200 ms from its arrival.
     let mut rig = Rig::new();
     rig.receive(EventName::AugmentSelection, augment_payload(1_200, 0, 0, 0));
-    rig.clock.advance(Duration::from_millis(1_000));
+    rig.clock.advance_duration(Duration::from_millis(1_000));
     rig.receive(
         EventName::AugmentSelection,
         augment_payload(1_200, 1_000, 1_000, 1_000),
     );
     assert!(rig.painted(AUGMENTS), "just arrived");
 
-    rig.clock.advance(Duration::from_millis(199));
+    rig.clock.advance_duration(Duration::from_millis(199));
     assert!(rig.painted(AUGMENTS), "199 ms of the remaining 200");
 
-    rig.clock.advance(Duration::from_millis(2));
+    rig.clock.advance_duration(Duration::from_millis(2));
     assert!(
         !rig.painted(AUGMENTS),
         "201 ms after the arrival, though 1201 ms would not have passed on a fresh TTL"
@@ -520,10 +464,10 @@ fn the_older_of_the_visibility_and_identity_ages_sets_a_second_deadline() {
             EventName::AugmentSelection,
             augment_payload(1_200, 0, visibility, identity),
         );
-        rig.clock.advance(Duration::from_millis(199));
+        rig.clock.advance_duration(Duration::from_millis(199));
         assert!(rig.painted(AUGMENTS), "{visibility}/{identity}: 199 ms");
 
-        rig.clock.advance(Duration::from_millis(1));
+        rig.clock.advance_duration(Duration::from_millis(1));
         assert!(
             !rig.painted(AUGMENTS),
             "{visibility}/{identity}: the visibility deadline passed"
@@ -537,13 +481,14 @@ fn the_payload_ttl_counts_up_to_the_shells_own() {
     for (ttl, lives_ms) in [(5_000, 1_200), (500, 500)] {
         let mut rig = Rig::new();
         rig.receive(EventName::AugmentSelection, augment_payload(ttl, 0, 0, 0));
-        rig.clock.advance(Duration::from_millis(lives_ms - 1));
+        rig.clock
+            .advance_duration(Duration::from_millis(lives_ms - 1));
         assert!(
             rig.painted(AUGMENTS),
             "ttl {ttl}: just before {lives_ms} ms"
         );
 
-        rig.clock.advance(Duration::from_millis(1));
+        rig.clock.advance_duration(Duration::from_millis(1));
         assert!(!rig.painted(AUGMENTS), "ttl {ttl}: at {lives_ms} ms");
     }
 }
@@ -598,7 +543,8 @@ fn a_duplicate_relic_snapshot_renews_nothing() {
     rig.receive(EventName::RelicTimers, snapshot.clone());
     assert!(rig.painted(RELICS), "a new revision is evidence");
 
-    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.clock
+        .advance_mono_duration(TTL + Duration::from_millis(1));
     rig.receive_relic_live();
     assert!(!rig.painted(RELICS), "the receipt ran out");
 
@@ -625,7 +571,8 @@ fn an_older_relic_revision_is_dropped() {
     );
     assert!(rig.painted(RELICS));
 
-    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.clock
+        .advance_mono_duration(TTL + Duration::from_millis(1));
     rig.receive_relic_live();
     rig.receive(
         EventName::RelicTimers,
@@ -655,12 +602,12 @@ fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
     assert!(rig.painted(RELICS), "both streams are fresh");
 
     // The relic stream renews, the live stream runs out.
-    rig.clock.advance(Duration::from_millis(1_000));
+    rig.clock.advance_duration(Duration::from_millis(1_000));
     rig.receive(
         EventName::RelicTimers,
         relic_snapshot(2, rig.clock.unix_now()),
     );
-    rig.clock.advance(Duration::from_millis(201));
+    rig.clock.advance_duration(Duration::from_millis(201));
     assert!(
         !rig.painted(RELICS),
         "stale live removes the relics although the relic snapshot is fresh"
@@ -670,7 +617,7 @@ fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
     assert!(rig.painted(RELICS), "live evidence is back");
 
     // The live stream renews, the relic stream runs out.
-    rig.clock.advance(Duration::from_millis(1_201));
+    rig.clock.advance_duration(Duration::from_millis(1_201));
     rig.receive_relic_live();
     assert!(
         !rig.painted(RELICS),
@@ -686,7 +633,8 @@ fn a_relic_snapshot_of_the_wrong_shape_neither_renews_nor_raises_the_highwater()
         EventName::RelicTimers,
         relic_snapshot(5, rig.clock.unix_now()),
     );
-    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.clock
+        .advance_mono_duration(TTL + Duration::from_millis(1));
     rig.receive_relic_live();
     assert!(!rig.painted(RELICS));
 

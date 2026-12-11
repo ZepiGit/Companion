@@ -9,17 +9,12 @@
 //! overlay.js:136-137) because the placeholder panels have no measured size
 //! yet.
 
+mod common;
+
+use common::helpers::{pos, SIZE, VIEW};
 use companion_core::overlay::panels::PanelPos;
 use companion_overlay::gate::Panel;
 use companion_overlay::layout::{self, Stack};
-
-/// The JS fallback panel size (overlay.js:136-137).
-const SIZE: (f64, f64) = (160.0, 60.0);
-const VIEW: (f64, f64) = (1920.0, 1080.0);
-
-fn pos(x: f64, y: f64) -> PanelPos {
-    PanelPos { x, y }
-}
 
 /// `applyPanelPositions` for one panel with no saved position: a fresh stack
 /// is created the way the JS creates one per call.

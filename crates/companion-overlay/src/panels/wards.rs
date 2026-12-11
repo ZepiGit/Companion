@@ -14,12 +14,12 @@ use companion_core::overlay::wards::{Cell, PlayerRow, WardsModel};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Color32, Direction, FontFamily, FontId, Galley, Label, Layout, Rect, RichText, Sense,
-    StrokeKind, UiBuilder, Vec2,
+    StrokeKind, Vec2,
 };
 
-use super::PanelCtx;
+use super::{child_at, PanelCtx};
 use crate::icons::{Icon, IconCache};
-use crate::theme::{has_bold, Theme, BOLD_FAMILY};
+use crate::theme::{mono_bold, Theme};
 
 /// `.ward-counter { width: 140px; box-sizing: border-box }`.
 pub const WIDTH: f32 = 140.0;
@@ -92,11 +92,7 @@ fn mono(size: f32) -> FontId {
 /// The title is `font-weight: 700`; a context without the bold face (a test
 /// that skipped the fonts) falls back to the regular one.
 fn title_font(ctx: &egui::Context) -> FontId {
-    if has_bold(ctx) {
-        FontId::new(TITLE_FONT, FontFamily::Name(BOLD_FAMILY.into()))
-    } else {
-        mono(TITLE_FONT)
-    }
+    FontId::new(TITLE_FONT, mono_bold(ctx))
 }
 
 /// A text that wraps in the plate's content width on lines of a fixed height.
@@ -182,14 +178,14 @@ pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &
         egui::pos2(left, top),
         Vec2::new(CONTENT_WIDTH, title_height),
     );
-    child_ui(ui, title_rect, Layout::top_down(Align::Min)).add(Label::new(title));
+    child_at(ui, title_rect, Layout::top_down(Align::Min)).add(Label::new(title));
     top += title_height + HINT_GAP;
 
     let hint_rect =
         Rect::from_min_size(egui::pos2(left, top), Vec2::new(CONTENT_WIDTH, hint_height));
     // The limitations are the `title` of the hint and, through it, its
     // accessible description.
-    child_ui(ui, hint_rect, Layout::top_down(Align::Min))
+    child_at(ui, hint_rect, Layout::top_down(Align::Min))
         .add(Label::new(hint))
         .on_hover_text(&model.limitations);
     top += hint_height + LIST_TOP;
@@ -206,10 +202,6 @@ pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &
         paint_field(ui, field, index, row, icons, &colors);
     }
     plate
-}
-
-fn child_ui(ui: &mut egui::Ui, rect: Rect, layout: Layout) -> egui::Ui {
-    ui.new_child(UiBuilder::new().max_rect(rect).layout(layout))
 }
 
 fn paint_image(ui: &egui::Ui, rect: Rect, icons: &IconCache, url: &str) {
@@ -245,7 +237,7 @@ fn paint_field(
     ui.painter().rect_filled(rect, 0.0, colors.field);
     match &row.cell {
         Cell::Untrackable | Cell::Unknown => {
-            let mut dash = child_ui(ui, rect, Layout::centered_and_justified(Direction::TopDown));
+            let mut dash = child_at(ui, rect, Layout::centered_and_justified(Direction::TopDown));
             dash.add(
                 Label::new(
                     RichText::new("\u{2014}")
@@ -285,7 +277,7 @@ fn paint_badge(ui: &mut egui::Ui, field: Rect, text: &str, colors: &Colors) {
         field.right_bottom(),
     );
     ui.painter().rect_filled(badge, 0.0, colors.badge);
-    let mut label = child_ui(
+    let mut label = child_at(
         ui,
         badge.shrink2(Vec2::new(BADGE_PADDING, 0.0)),
         Layout::left_to_right(Align::Center),

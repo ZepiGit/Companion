@@ -15,29 +15,20 @@
 //! (recorded from `ui/overlay.html` in jsdom), and the picture is the reviewed
 //! snapshot.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::{install_test_fonts, preview_runtime, repo_root};
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, FixturesDir, PreviewRuntime};
 use companion_overlay::store::OverlayState;
 use egui_kittest::{kittest::Queryable, Harness};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 fn fixtures() -> FixturesDir {
     FixturesDir::new(repo_root().join("crates/companion-core/tests/fixtures/scenarios"))
-}
-
-fn runtime() -> PreviewRuntime {
-    PreviewRuntime::load(&fixtures()).expect("the preview runtime is recorded")
 }
 
 /// The production build clock, moved by hand. `now()` is an origin plus the
@@ -66,17 +57,10 @@ impl ManualClock {
     }
 }
 
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
-}
-
 /// The preview of `name`, built, then advanced two seconds before the harness
 /// reads the production clock.
 fn built(name: &str, size: (f32, f32)) -> (Harness<'static, OverlayApp>, ManualClock) {
-    built_from(Some(&runtime()), name, size)
+    built_from(Some(&preview_runtime()), name, size)
 }
 
 /// Same construction as [`built`], with an optional recorded runtime.
@@ -114,7 +98,7 @@ fn painted(name: &str, size: (f32, f32)) -> Harness<'static, OverlayApp> {
 /// The recorded page surfaces, without item values until scoreboard geometry
 /// arrives and the key is held, plus the loadscreen's tracks when it paints any.
 fn expected(name: &str) -> BTreeSet<String> {
-    let runtime = runtime();
+    let runtime = preview_runtime();
     let scenario = runtime
         .scenario(name)
         .expect("the runtime has the scenario");
@@ -144,7 +128,7 @@ fn check(name: &str, size: (f32, f32)) {
         size.0,
         size.1
     );
-    let runtime = runtime();
+    let runtime = preview_runtime();
     if let Some(tracks) = runtime
         .scenario(name)
         .and_then(|scenario| scenario.loadscreen_tracks())
@@ -295,7 +279,10 @@ fn every_overlay_scenario_is_painted_and_recorded() {
     let mut covered: BTreeSet<String> = COVERED.iter().map(|name| (*name).to_owned()).collect();
     covered.insert("loadscreen".to_owned());
     assert_eq!(covered, on_disk, "a test per overlay scenario");
-    let recorded: BTreeSet<String> = runtime().scenario_names().map(str::to_owned).collect();
+    let recorded: BTreeSet<String> = preview_runtime()
+        .scenario_names()
+        .map(str::to_owned)
+        .collect();
     assert_eq!(
         recorded, on_disk,
         "the runtime records every overlay scenario"
@@ -317,7 +304,7 @@ fn every_overlay_scenario_is_painted_and_recorded() {
             "{name}: the surfaces on the first frame"
         );
         if name.starts_with("loading-") || name == "loadscreen" {
-            let tracks = runtime()
+            let tracks = preview_runtime()
                 .scenario(name)
                 .and_then(|scenario| scenario.loadscreen_tracks());
             assert_eq!(
@@ -335,7 +322,7 @@ fn the_preview_answers_routes_like_the_mock() {
     // camps, every other champion `unavailable`, and each answer its own copy.
     use companion_core::overlay::jungle_route::Side;
     use companion_ipc::commands::{GetJungleRouteArgs, JungleRouteSide};
-    let runtime = runtime();
+    let runtime = preview_runtime();
     let unavailable = serde_json::json!({
         "status": "unavailable", "source": "blitz-junglePaths",
         "fetchedAtUnixMs": null, "steps": []
@@ -432,7 +419,7 @@ fn the_preview_answers_routes_like_the_mock() {
 fn only_the_route_scenarios_seed_the_route_opt_in() {
     // overlay-w3-integration.test.mjs:527 — and no scenario opts the
     // tracker in through the storage.
-    let runtime = runtime();
+    let runtime = preview_runtime();
     for name in overlay_scenarios_on_disk() {
         let storage = runtime.scenario(&name).expect("recorded").storage();
         let route = storage.iter().find(|(key, _)| key == "jungleRoute_v1");
@@ -448,7 +435,7 @@ fn only_the_route_scenarios_seed_the_route_opt_in() {
 fn the_w2_rounds_carry_a_numeric_map_and_an_observation_of_their_moment() {
     // overlay-w2-contracts.test.mjs:257 — raw numeric map numbers equal to
     // the map id, a live session, and payloads observed when they were sent.
-    let runtime = runtime();
+    let runtime = preview_runtime();
     for name in overlay_scenarios_on_disk()
         .into_iter()
         .filter(|name| name.starts_with("overlay-w2-"))
@@ -481,7 +468,7 @@ fn the_w2_rounds_carry_a_numeric_map_and_an_observation_of_their_moment() {
 fn the_round_of_the_runtime_is_the_round_of_the_scenario_file() {
     // The runtime's events are the scenario's entries in their order, the
     // payloads the browser preview builds when it sends them filled in.
-    let runtime = runtime();
+    let runtime = preview_runtime();
     for name in overlay_scenarios_on_disk() {
         let file = preview::Scenario::load(&fixtures(), &name).expect("the scenario loads");
         let recorded = runtime.scenario(&name).expect("recorded").events();

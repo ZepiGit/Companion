@@ -5,20 +5,17 @@
 //! `tests/move_mode.rs`; these cases drive the whole frame.
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_item_db, repo_root};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
-use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{OverlayApp, Shell};
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::preview::Scenario;
@@ -26,24 +23,8 @@ use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 fn item_db() -> ItemDb {
-    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
-    let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
-            .expect("preview catalog is JSON");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("catalog normalizes");
-    let reply = serde_json::to_value(db.items()).expect("items serialize");
-    item_db_from_replies(&reply, None).expect("the reply is an item table")
+    preview_item_db(None)
 }
 
 fn champion_table() -> ChampionTable {
@@ -53,13 +34,6 @@ fn champion_table() -> ChampionTable {
         "222": { "slug": "Jinx", "name": "Jinx" },
     } }))
     .expect("the reply has a champion object")
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
 }
 
 const AHRI_ORDER: [&str; 18] = [
@@ -145,13 +119,6 @@ impl Shell for RecordingShell {
     }
 
     fn finish_move_mode(&self) {}
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 struct Rig {

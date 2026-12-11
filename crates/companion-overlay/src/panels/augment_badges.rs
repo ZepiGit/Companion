@@ -15,10 +15,10 @@ use companion_core::prefs::keys;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Color32, Direction, FontFamily, FontId, Label, Layout, Rect, RichText, TextWrapMode,
-    UiBuilder, Vec2,
+    Vec2,
 };
 
-use super::PanelCtx;
+use super::{child_at, PanelCtx};
 use crate::app::lang_of;
 use crate::store::{millis, OverlayState, RedrawStamp};
 use crate::theme::{css_mono, has_bold, Theme, BOLD_FAMILY};
@@ -272,10 +272,6 @@ pub fn plates(
     badges(state.augments(), &env)
 }
 
-fn child(ui: &mut egui::Ui, rect: Rect, layout: Layout) -> egui::Ui {
-    ui.new_child(UiBuilder::new().max_rect(rect).layout(layout))
-}
-
 /// Paints the plates, in slot order. The plates are positioned by the
 /// coordinates in the badges, in the points of the overlay window. They are
 /// decorative and take no input (`pointer-events: none`): no text can be
@@ -331,7 +327,7 @@ fn paint_plate(ui: &mut egui::Ui, badge: &Badge, ctx: &PanelCtx<'_>) {
         egui::pos2(tier_left, inner.center().y - icon / 2.0),
         Vec2::splat(icon),
     );
-    child(ui, tier, Layout::centered_and_justified(Direction::TopDown)).add(
+    child_at(ui, tier, Layout::centered_and_justified(Direction::TopDown)).add(
         Label::new(
             RichText::new(badge.tier)
                 .family(faces.bold.clone())
@@ -362,7 +358,7 @@ fn paint_plate(ui: &mut egui::Ui, badge: &Badge, ctx: &PanelCtx<'_>) {
     .intersect(ui.clip_rect());
     let mut line_at = |y: f32, height: f32, label: Label| {
         let row = Rect::from_min_size(egui::pos2(left, y), Vec2::new(available, height));
-        let mut row_ui = child(ui, row, Layout::left_to_right(Align::Min));
+        let mut row_ui = child_at(ui, row, Layout::left_to_right(Align::Min));
         row_ui.spacing_mut().item_spacing = Vec2::ZERO;
         row_ui.set_clip_rect(clip);
         row_ui.add(label.selectable(false));

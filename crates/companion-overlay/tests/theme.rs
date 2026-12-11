@@ -7,15 +7,9 @@
 
 mod common;
 
-use std::path::PathBuf;
-
-use common::{overlay_data_theme, overlay_element, overlay_token};
+use common::{overlay_data_theme, overlay_element, overlay_token, repo_root};
 use companion_overlay::theme::{css_color, Theme};
 use egui::Color32;
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
 
 /// The text the overlay page's rules lived in: the shared tokens moved to the
 /// app's assets, the page's own inline block is frozen under the test

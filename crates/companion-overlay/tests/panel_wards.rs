@@ -8,24 +8,21 @@
 //! says, and that the shell shows it under the same switches as the JS.
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
 use std::cell::Cell as StdCell;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_item_db, repo_root};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::AssetVersions;
-use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
 use companion_core::overlay::wards::{Cell, WardsModel};
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{apply_event, OverlayApp, Shell};
 use companion_overlay::catalog::{asset_versions_of, ItemCatalog};
 use companion_overlay::icons::IconCache;
@@ -40,10 +37,6 @@ use egui_kittest::{
 };
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 /// The `get_static_meta` reply of the roster below.
 fn meta_reply() -> Value {
     json!({ "champions": {
@@ -55,19 +48,7 @@ fn meta_reply() -> Value {
 /// The preview catalog behind the Playwright overlay specs, pushed through the
 /// reply shape the host answers with.
 fn item_db() -> ItemDb {
-    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
-    let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
-            .expect("preview catalog is JSON");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("catalog normalizes");
-    let items = serde_json::to_value(db.items()).expect("items serialize");
-    item_db_from_replies(&items, Some(&meta_reply())).expect("the reply is an item table")
+    preview_item_db(Some(&meta_reply()))
 }
 
 /// The champion table of the roster, which loads apart from the item table.
@@ -111,13 +92,6 @@ impl Tables {
             champions: catalog.champions().map(|table| (*table).clone()),
             versions: catalog.asset_versions(),
         }
-    }
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
     }
 }
 
@@ -450,13 +424,6 @@ fn a_tick_outside_a_game_before_any_roster_leaves_the_state_empty() {
     feed(&mut state, json!({ "inGame": false }));
     assert_eq!(state.wards(), &Default::default());
     assert_eq!(model_in(&state, Lang::En, &Tables::none()), None);
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// What one frame of the panel alone reported: the plate it painted and the

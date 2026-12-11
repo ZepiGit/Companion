@@ -7,73 +7,30 @@
 //! paints. Three test binaries share it, each comparing its own slice of the
 //! snapshots, so each uses a part of the helpers.
 
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use companion_core::i18n::{t, Lang};
 use companion_core::prefs::Mutation;
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{receive_event, OverlayApp, Shell};
 use companion_overlay::bridge_frame;
 use companion_overlay::minimap::{self, Field, LayerView, Origin, ToolAction, ToolView};
-use companion_overlay::store::{OverlayState, PageClock, WallClock};
+use companion_overlay::store::OverlayState;
 use companion_overlay::theme::Theme;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 
-#[path = "../common/hangul_font.rs"]
-pub mod hangul_font;
-
-/// Both clocks, moved by hand and apart from each other; they start where
-/// the oracle's clocks start.
-#[derive(Clone)]
-pub struct HandClock {
-    monotonic_ms: Arc<AtomicU64>,
-    unix_ms: Arc<AtomicU64>,
-}
-
-impl HandClock {
-    pub fn new() -> Self {
-        Self {
-            monotonic_ms: Arc::new(AtomicU64::new(1_000)),
-            unix_ms: Arc::new(AtomicU64::new(1_800_000_000_000)),
-        }
-    }
-
-    pub fn advance(&self, ms: u64) {
-        self.monotonic_ms.fetch_add(ms, Ordering::SeqCst);
-        self.unix_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    pub fn advance_unix(&self, ms: u64) {
-        self.unix_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    /// Only the monotonic clock moves: evidence arrives later than its
-    /// source time says.
-    pub fn advance_mono(&self, ms: u64) {
-        self.monotonic_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    pub fn unix_now(&self) -> u64 {
-        self.unix_ms.load(Ordering::SeqCst)
-    }
-
-    pub fn page_clock(&self) -> PageClock {
-        let ms = Arc::clone(&self.monotonic_ms);
-        PageClock::from_fn(move || ms.load(Ordering::SeqCst) as f64 / 1000.0)
-    }
-
-    pub fn wall_clock(&self) -> WallClock {
-        let ms = Arc::clone(&self.unix_ms);
-        WallClock::from_fn(move || ms.load(Ordering::SeqCst) as f64)
-    }
-}
+pub use crate::common::hangul_font;
+use crate::common::helpers;
+pub use crate::common::helpers::{
+    assert_close, event, install_test_fonts, seeded_storage, Case, HandClock,
+};
 
 /// The host side: records every publish, finish and write, and refuses
 /// publishes while told to (the bridge's `evidence_obsolete`).
@@ -103,52 +60,20 @@ impl Shell for Recorder {
     }
 }
 
-/// One golden case.
-pub struct Case {
-    pub id: String,
-    pub setup: Value,
-    pub ops: Vec<Value>,
-    pub snapshots: Vec<Value>,
-}
-
 pub fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    helpers::repo_root()
 }
 
 pub fn cases() -> Vec<Case> {
-    let path = repo_root().join("crates/companion-core/tests/golden/overlay_minimap.json");
-    let golden: Value =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("golden file")).expect("JSON");
-    assert_eq!(golden["module"], "overlay_minimap");
-    golden["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .map(|case| {
-            let args = case["args"].as_array().expect("args");
-            Case {
-                id: case["id"].as_str().expect("id").to_owned(),
-                setup: args[1].clone(),
-                ops: args[2].as_array().expect("ops").clone(),
-                snapshots: case["result"].as_array().expect("result").clone(),
-            }
-        })
-        .collect()
+    helpers::golden_cases(
+        repo_root().join("crates/companion-core/tests/golden/overlay_minimap.json"),
+        "overlay_minimap",
+    )
 }
 
 /// One case by its id.
 pub fn case(id: &str) -> Case {
-    cases()
-        .into_iter()
-        .find(|case| case.id == id)
-        .unwrap_or_else(|| panic!("no golden case {id}"))
-}
-
-pub fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
+    helpers::golden_case(cases(), id)
 }
 
 /// One case being replayed.
@@ -168,20 +93,7 @@ impl Replay {
         state.apply_control_snapshot(
             &json!({ "enabled": setup["master"].as_bool().unwrap_or(true), "revision": 0 }),
         );
-        let mut storage = vec![
-            ("itemProgress_v1".to_owned(), "0".to_owned()),
-            ("skills_v1".to_owned(), "0".to_owned()),
-        ];
-        if let Some(stored) = setup["storage"].as_object() {
-            for (key, value) in stored {
-                storage.retain(|(existing, _)| existing != key);
-                storage.push((
-                    key.clone(),
-                    value.as_str().expect("string value").to_owned(),
-                ));
-            }
-        }
-        state.apply_storage_snapshot(storage);
+        state.apply_storage_snapshot(seeded_storage(setup));
         let origin = Origin {
             x: setup["origin"]["x"].as_f64().unwrap_or(0.0),
             y: setup["origin"]["y"].as_f64().unwrap_or(0.0),
@@ -393,34 +305,6 @@ pub fn tool_json(view: Option<&ToolView>, lang: Lang) -> Value {
     })
 }
 
-/// Golden equality: numbers within 1e-9, everything else exact; `path`
-/// names the place of the first difference.
-pub fn assert_close(actual: &Value, expected: &Value, path: &str) {
-    match (actual, expected) {
-        (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (a.as_f64().expect("number"), b.as_f64().expect("number"));
-            assert!((a - b).abs() <= 1e-9, "{path}: {a} vs {b}");
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            assert_eq!(a.len(), b.len(), "{path}: {actual} vs {expected}");
-            for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                assert_close(x, y, &format!("{path}[{i}]"));
-            }
-        }
-        (Value::Object(a), Value::Object(b)) => {
-            let mut left: Vec<&String> = a.keys().collect();
-            let mut right: Vec<&String> = b.keys().collect();
-            left.sort();
-            right.sort();
-            assert_eq!(left, right, "{path}: key sets differ");
-            for (key, x) in a {
-                assert_close(x, &b[key], &format!("{path}.{key}"));
-            }
-        }
-        _ => assert_eq!(actual, expected, "{path}"),
-    }
-}
-
 /// Plays every case and hands each checked snapshot with the replay's state
 /// to `check`. Ops marked `check: false` move the clock to a moment the page
 /// does not render at; the comparison waits for the next op.
@@ -459,15 +343,6 @@ pub fn finished_until(case: &Case, index: usize) -> usize {
         .iter()
         .map(|snapshot| snapshot["finished"].as_array().map_or(0, Vec::len))
         .sum()
-}
-
-/// The fonts of the panel tests, with the Hangul face behind them as on
-/// Windows.
-pub fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 /// The whole shell (`OverlayApp::ui` through eframe) on a golden case's

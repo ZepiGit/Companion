@@ -9,22 +9,20 @@
 //! (`ui/tests/overlay-skills.test.mjs`).
 
 mod common;
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
 
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{event, install_test_fonts, preview_items, repo_root};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::{CatalogStatus, NextBuyModel, View as NextBuyView};
 use companion_core::overlay::skills::{ChampionTable, Line, Skills, SkillsModel, View};
 use companion_core::prefs::{Mutation, PrefStore};
-use companion_ipc::events::{AppEvent, EventName};
+use companion_ipc::events::EventName;
 use companion_overlay::app::{OverlayApp, Shell};
 use companion_overlay::catalog::{CatalogSync, Clock, Followed, ItemCatalog, REVALIDATE_BACKOFF};
 use companion_overlay::panels::skills;
@@ -40,26 +38,6 @@ use egui_kittest::{
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// The item table the host serves (`get_item_db`): the preview catalog.
-fn preview_items() -> Value {
-    let path = repo_root().join("crates/companion-core/tests/fixtures/items-preview-16.18.1.json");
-    let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
-            .expect("preview catalog is JSON");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("catalog normalizes");
-    serde_json::to_value(db.items()).expect("items serialize")
-}
-
 /// The champion table of a `get_static_meta` reply, built the way the overlay
 /// builds it.
 fn table_of(champions: Value) -> ChampionTable {
@@ -73,13 +51,6 @@ fn champion_table() -> ChampionTable {
         "145": { "slug": "Kaisa", "name": "Kai'Sa" },
         "222": { "slug": "Jinx", "name": "Jinx" },
     }))
-}
-
-fn event(name: EventName, payload: Value) -> AppEvent {
-    AppEvent {
-        name,
-        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
-    }
 }
 
 /// `LolData.normalizeContext` of a Summoner's Rift game, as it is saved next to
@@ -662,13 +633,6 @@ fn the_plate_follows_the_opacity_slider() {
     );
     let state = with_pref(scenario("ingame-early"), "overlayOpacity_v1", "80");
     assert_eq!(model_in(&state).opacity_percent, 80.0);
-}
-
-fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    hangul_font::install_fonts(ctx, regular, bold);
 }
 
 fn panel_harness(model: SkillsModel) -> Harness<'static> {

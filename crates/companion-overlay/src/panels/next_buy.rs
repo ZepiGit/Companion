@@ -9,11 +9,13 @@
 //! the key event arrives (`OverlayState::apply_with`), so a frame only draws.
 
 use companion_core::overlay::next_buy::{NextBuyModel, Row, View};
-use egui::{Align, Color32, Layout, Rect, RichText, Sense, StrokeKind, UiBuilder, Vec2};
+use egui::{Align, Color32, Layout, Rect, RichText, Sense, StrokeKind, Vec2};
 
-use super::PanelCtx;
+use super::{child_at, PanelCtx};
 use crate::icons::{Icon, IconCache};
-use crate::theme::css_color;
+use crate::theme::{
+    css_color, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER, CSS_SOFT_TEXT,
+};
 
 /// `padding: 7px 9px` of the panel plate (ui/overlay.html:64), as x/y.
 pub const PLATE_PADDING: Vec2 = Vec2::new(9.0, 7.0);
@@ -65,15 +67,15 @@ pub struct Colors {
 impl Colors {
     pub fn css() -> Self {
         Self {
-            border: css_color("#262626"),
-            name: css_color("#ffffff"),
-            component_name: css_color("#8c8c8c"),
-            icon_border: css_color("#2A2A2A"),
-            ready_icon_border: css_color("#ffffff"),
+            border: css_color(CSS_PLATE_BORDER),
+            name: css_color(CSS_BRIGHT_TEXT),
+            component_name: css_color(CSS_MUTED_TEXT),
+            icon_border: css_color(CSS_ICON_BORDER),
+            ready_icon_border: css_color(CSS_BRIGHT_TEXT),
             bar_background: css_color("#1a1a1a"),
-            bar_fill: css_color("#e6e6e6"),
-            gold: css_color("#ffffff"),
-            ready_gold: css_color("#e6e6e6"),
+            bar_fill: css_color(CSS_SOFT_TEXT),
+            gold: css_color(CSS_BRIGHT_TEXT),
+            ready_gold: css_color(CSS_SOFT_TEXT),
         }
     }
 }
@@ -128,14 +130,10 @@ fn plan(
     }
 }
 
-/// The size of the plate `paint` draws, `None` while the panel is hidden. The
-/// shell asks before it places the panel, so the position and the clamp use
-/// the real size, the `offsetWidth`/`offsetHeight` the JS positions with.
-pub fn plate_size(ui: &egui::Ui, model: &NextBuyModel, icons: &IconCache) -> Option<Vec2> {
-    plate_size_with(ui, model, icons, MIN_CONTENT_WIDTH)
-}
-
-/// [`plate_size`] under another `min-width` of the content box: move mode
+/// The size of the plate `paint` draws under `min-width` of the content box,
+/// `None` while the panel is hidden. The shell asks before it places the
+/// panel, so the position and the clamp use the real size, the
+/// `offsetWidth`/`offsetHeight` the JS positions with. Move mode
 /// replaces the plate's 320 px by 90 (`body.moving #panel`,
 /// ui/overlay.html:74-80), so a filled plate is as wide as its rows.
 pub fn plate_size_with(
@@ -295,7 +293,7 @@ fn paint_row(
 ) {
     let (item, component) = match kind {
         RowKind::Note(text) => {
-            let mut text_ui = row_ui(ui, rect, Layout::left_to_right(Align::Center));
+            let mut text_ui = child_at(ui, rect, Layout::left_to_right(Align::Center));
             text_ui.add(
                 egui::Label::new(
                     RichText::new(*text)
@@ -345,7 +343,7 @@ fn paint_row(
             } else {
                 colors.name
             };
-            let mut name_ui = row_ui(ui, name, Layout::left_to_right(Align::Center));
+            let mut name_ui = child_at(ui, name, Layout::left_to_right(Align::Center));
             name_ui.add(
                 egui::Label::new(RichText::new(&item.name).size(size).color(color)).truncate(),
             );
@@ -387,7 +385,7 @@ fn paint_row(
         paint_tick(ui, index, gold, item, gold_color);
         return;
     }
-    let mut gold_ui = row_ui(ui, gold, Layout::right_to_left(Align::Center));
+    let mut gold_ui = child_at(ui, gold, Layout::right_to_left(Align::Center));
     gold_ui.add(
         egui::Label::new(
             RichText::new(&item.gold_text)
@@ -421,10 +419,6 @@ fn paint_tick(ui: &mut egui::Ui, index: usize, cell: Rect, item: &Row, color: Co
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, item.gold_text.as_str())
     });
-}
-
-fn row_ui(ui: &mut egui::Ui, rect: Rect, layout: Layout) -> egui::Ui {
-    ui.new_child(UiBuilder::new().max_rect(rect).layout(layout))
 }
 
 /// The icon cell: a 1 px border around the image, and the same box while the

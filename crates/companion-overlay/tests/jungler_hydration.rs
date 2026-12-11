@@ -4,6 +4,7 @@
 //! as the page does: the host publishes revision R and answers the tracker's
 //! request with R (or the other way round), all in one write.
 
+mod common;
 mod jungler_replay;
 #[path = "common/wire_host.rs"]
 mod wire_host;

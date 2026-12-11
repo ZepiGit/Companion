@@ -3,20 +3,19 @@
 //! it); what it feeds is plain functions, tested here with the lookup played
 //! by a table.
 
-#[path = "common/hangul_font.rs"]
-mod hangul_font;
+mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use common::hangul_font::{
+    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
+    latin_test_font, variable_hangul_font, Damage, Folder, ALL_DAMAGE,
+};
 use companion_overlay::system_fonts::{
     coords_from_axis_values, first_available, is_usable, read_hangul, FaceFile, FaceLocation,
     FamilyFiles, Script, HANGUL_FAMILIES,
-};
-use hangul_font::{
-    damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
-    latin_test_font, variable_hangul_font, Damage, ALL_DAMAGE,
 };
 
 #[test]
@@ -69,40 +68,6 @@ fn the_search_stops_at_the_first_family_it_can_use() {
     });
     assert_eq!(found, Some(("Noto Sans CJK KR", 7)));
     assert_eq!(asked, ["Noto Sans KR", "Noto Sans CJK KR"]);
-}
-
-/// A folder of font files with a tag behind the tables, so that every file is a
-/// font and no two are alike.
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("overlay-hangul-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("temp folder");
-        Self(path)
-    }
-
-    fn put(&self, file: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.0.join(file);
-        std::fs::write(&path, bytes).expect("write");
-        path
-    }
-
-    fn font(&self, file: &str, tag: &str) -> FaceLocation {
-        FaceLocation::new(self.put(file, &tagged(tag)), 0)
-    }
-
-    fn path(&self, file: &str) -> PathBuf {
-        self.0.join(file)
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 fn tagged(tag: &str) -> Vec<u8> {

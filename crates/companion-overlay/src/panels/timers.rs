@@ -13,7 +13,9 @@ use companion_core::overlay::timeline::{Axis, EventRow, Quiet, Tone};
 use egui::text::LayoutJob;
 use egui::{Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
-use crate::theme::{css_color, has_bold, BOLD_FAMILY};
+use crate::theme::{
+    css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_SOFT_TEXT,
+};
 
 /// `.tmx-line { width: 1px }`.
 const LINE_WIDTH: f32 = 1.0;
@@ -65,17 +67,17 @@ impl Colors {
         Self {
             line: css_color("#4a4a4a"),
             grid: css_color("#5a5a5a"),
-            now: css_color("#8c8c8c"),
-            now_label: css_color("#8c8c8c"),
+            now: css_color(CSS_MUTED_TEXT),
+            now_label: css_color(CSS_MUTED_TEXT),
             mark: css_color("#6a6a6a"),
             mark_ally: css_color("#b4b4b4"),
             urgent: css_color("#FF4444"),
-            quiet: css_color("#8c8c8c"),
+            quiet: css_color(CSS_MUTED_TEXT),
             // rgba(2, 3, 5, 0.88)
             row_fill: Color32::from_rgba_unmultiplied(2, 3, 5, 224),
-            row_border: css_color("#2A2A2A"),
-            label: css_color("#e6e6e6"),
-            value: css_color("#ffffff"),
+            row_border: css_color(CSS_ICON_BORDER),
+            label: css_color(CSS_SOFT_TEXT),
+            value: css_color(CSS_BRIGHT_TEXT),
         }
     }
 
@@ -249,8 +251,8 @@ fn text(
 ) -> Arc<Galley> {
     // Without the bundled bold face (a context that never installed the
     // fonts) the regular one stands in.
-    let family = if bold && has_bold(ui.ctx()) {
-        FontFamily::Name(BOLD_FAMILY.into())
+    let family = if bold {
+        mono_bold(ui.ctx())
     } else {
         FontFamily::Monospace
     };
