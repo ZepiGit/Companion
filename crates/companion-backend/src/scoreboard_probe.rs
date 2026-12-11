@@ -5,14 +5,27 @@ use companion_core::scoreboard::{RectPx, ScoreboardGeometry};
 use companion_ipc::EventName;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use std::time::{Duration, Instant};
 
 const CACHE_KEY: &str = "scoreboardGeometry_v1";
+/// Same bound as the augment startup patch read: an unresponsive client must
+/// not stall the fallback for long.
+const LCU_PATCH_TIMEOUT: Duration = Duration::from_millis(800);
+/// A failed or empty patch answer is retried no sooner than this later, so a
+/// missing patch does not turn every live poll into an LCU request.
+const PATCH_FALLBACK_RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct ProbeState {
     session: Option<String>,
     cache_key: Option<String>,
     patch: Option<String>,
+    /// Patch reported by the LCU, used only while the live patch yields no
+    /// cache key. Cleared together with the session, like every other field
+    /// that a fresh `ProbeState` replaces.
+    fallback_patch: Option<String>,
+    patch_request_in_flight: bool,
+    patch_last_attempt: Option<Instant>,
     scale: Option<u64>,
     geometry: Option<ScoreboardGeometry>,
     confirmed: bool,
@@ -22,7 +35,46 @@ pub struct ProbeState {
     key_down: bool,
     busy: bool,
     failure_logged: bool,
+    /// One slot per blocked reason, so a held or repeatedly pressed key
+    /// reports each reason once per session instead of on every edge.
+    blocked_logged: [bool; 4],
     generation: u64,
+}
+
+/// Outcome of a probe-key press. `Ignore` is everything that must stay
+/// silent: key release, a held key, another key (filtered before `press`),
+/// the panel disabled by the user, already confirmed, or busy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gate {
+    Start,
+    Blocked(BlockedReason),
+    Ignore,
+}
+
+/// Why a press cannot start a capture although the panel is enabled, not yet
+/// confirmed and not busy. Each variant is logged at most once per session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlockedReason {
+    /// Which part of the cache key is missing; a part is `true` when missing.
+    NoCacheKey {
+        patch: bool,
+        scale: bool,
+        client: bool,
+    },
+    NoSession,
+    NotInGame,
+    OverlaysDisabled,
+}
+
+impl BlockedReason {
+    fn slot(self) -> usize {
+        match self {
+            BlockedReason::NoCacheKey { .. } => 0,
+            BlockedReason::NoSession => 1,
+            BlockedReason::NotInGame => 2,
+            BlockedReason::OverlaysDisabled => 3,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -35,14 +87,41 @@ struct Payload<'a> {
     cache_key: Option<&'a str>,
 }
 
-fn cache_key(client: RectPx, scale: u64, patch: &str) -> Option<String> {
+/// The `major.minor` series of a patch string, or `None` when it carries no
+/// numeric major and minor. Anything past the minor is build detail.
+fn normalized_patch(patch: &str) -> Option<String> {
     let mut parts = patch.split('.');
     let major = parts.next()?.parse::<u32>().ok()?;
     let minor = parts.next()?.parse::<u32>().ok()?;
+    Some(format!("{major}.{minor}"))
+}
+
+/// The live patch wins whenever it yields a series; the LCU fallback is used
+/// only when the live patch is missing or has no `major.minor` series. Never
+/// guess a patch from another source.
+fn effective_patch(live: Option<&str>, fallback: Option<&str>) -> Option<String> {
+    live.and_then(normalized_patch)
+        .or_else(|| fallback.and_then(normalized_patch))
+}
+
+fn cache_key(client: RectPx, scale: u64, patch: &str) -> Option<String> {
     Some(format!(
-        "{}x{}@{}@{}.{}",
-        client.width, client.height, scale, major, minor
+        "{}x{}@{}@{}",
+        client.width,
+        client.height,
+        scale,
+        normalized_patch(patch)?
     ))
+}
+
+fn geometry_key(
+    client: RectPx,
+    scale: u64,
+    live_patch: Option<&str>,
+    fallback_patch: Option<&str>,
+) -> Option<String> {
+    let patch = effective_patch(live_patch, fallback_patch)?;
+    cache_key(client, scale, &patch)
 }
 
 fn agrees(a: &ScoreboardGeometry, b: &ScoreboardGeometry) -> bool {
@@ -64,14 +143,93 @@ fn agrees(a: &ScoreboardGeometry, b: &ScoreboardGeometry) -> bool {
 }
 
 impl ProbeState {
-    fn press(&mut self, down: bool) -> bool {
+    /// Gate for one probe-key edge. The edge semantics are unchanged: the raw
+    /// key state is recorded on every call, so a held key and a release never
+    /// start a capture. Blocked reasons are checked outermost-first (game,
+    /// session, master switch, cache key) so each reason stays reachable in
+    /// the state where it is the actual cause instead of being masked by a
+    /// downstream one.
+    fn press(&mut self, down: bool, in_game: bool, overlays_enabled: bool) -> Gate {
         let was_down = std::mem::replace(&mut self.key_down, down);
-        down && !was_down
-            && self.enabled
-            && !self.confirmed
-            && !self.busy
-            && self.cache_key.is_some()
-            && self.session.is_some()
+        if !down || was_down || !self.enabled || self.confirmed || self.busy {
+            return Gate::Ignore;
+        }
+        if !in_game {
+            return Gate::Blocked(BlockedReason::NotInGame);
+        }
+        if self.session.is_none() {
+            return Gate::Blocked(BlockedReason::NoSession);
+        }
+        if !overlays_enabled {
+            return Gate::Blocked(BlockedReason::OverlaysDisabled);
+        }
+        if self.cache_key.is_none() {
+            return Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: effective_patch(self.patch.as_deref(), self.fallback_patch.as_deref())
+                    .is_none(),
+                scale: self.scale.is_none(),
+                client: self.client.width == 0 || self.client.height == 0,
+            });
+        }
+        Gate::Start
+    }
+
+    /// Claims the one log line for a blocked reason in this session. Returns
+    /// `false` when the reason was already reported, so repeated presses stay
+    /// silent.
+    fn take_blocked_log(&mut self, reason: BlockedReason) -> bool {
+        let slot = &mut self.blocked_logged[reason.slot()];
+        let already = *slot;
+        *slot = true;
+        !already
+    }
+
+    /// Clears every "already logged" memory. Called wherever the capture
+    /// failure flag resets today (new geometry key), so a later press in the
+    /// new context can be reported again; a new session resets both by
+    /// replacing the whole state.
+    fn reset_failure_logs(&mut self) {
+        self.failure_logged = false;
+        self.blocked_logged = [false; 4];
+    }
+
+    /// Claims the single in-flight fallback request and returns the session
+    /// it belongs to. No claim while a request runs, while an effective patch
+    /// already exists, or within the retry interval after the last attempt.
+    fn claim_patch_fallback(&mut self, now: Instant) -> Option<String> {
+        if self.patch_request_in_flight {
+            return None;
+        }
+        if effective_patch(self.patch.as_deref(), self.fallback_patch.as_deref()).is_some() {
+            return None;
+        }
+        if let Some(attempted_at) = self.patch_last_attempt {
+            if now.saturating_duration_since(attempted_at) < PATCH_FALLBACK_RETRY {
+                return None;
+            }
+        }
+        let session = self.session.clone()?;
+        self.patch_request_in_flight = true;
+        self.patch_last_attempt = Some(now);
+        Some(session)
+    }
+
+    /// Applies a fallback answer only to the session that asked for it. A
+    /// result for a superseded session is dropped without touching the
+    /// current state, whose in-flight flag may belong to a newer request.
+    /// Returns `true` when a usable patch was stored.
+    fn apply_fallback_result(&mut self, session: &str, patch: Option<String>) -> bool {
+        if self.session.as_deref() != Some(session) {
+            return false;
+        }
+        self.patch_request_in_flight = false;
+        match patch.as_deref().and_then(normalized_patch) {
+            Some(patch) => {
+                self.fallback_patch = Some(patch);
+                true
+            }
+            None => false,
+        }
     }
 
     fn learn(&mut self, geometry: ScoreboardGeometry) -> bool {
@@ -135,6 +293,61 @@ pub fn on_live(app: &Handle, context: &serde_json::Value) {
     if refresh_geometry(app, &context["hud"]) || changed {
         publish(app);
     }
+    maybe_request_patch_fallback(app);
+}
+
+/// Asks the LCU for the game patch when the live context brought none that
+/// yields a cache key. Runs on the runtime instead of blocking this poll,
+/// at most one request at a time and only while a session and an LCU
+/// connection exist. The session captured at claim time drops a late answer
+/// that arrives for a superseded session.
+fn maybe_request_patch_fallback(app: &Handle) {
+    let session = {
+        let mut state = app.backend().state.scoreboard.lock_recover();
+        state.claim_patch_fallback(Instant::now())
+    };
+    let Some(session) = session else {
+        return;
+    };
+    let lcu = app.backend().state.current_lcu.lock_recover().clone();
+    let Some(lcu) = lcu else {
+        // No client to ask yet: release the claim without starting the retry
+        // interval, so the next live poll can ask as soon as one connects.
+        let mut state = app.backend().state.scoreboard.lock_recover();
+        if state.session.as_deref() == Some(session.as_str()) {
+            state.patch_request_in_flight = false;
+            state.patch_last_attempt = None;
+        }
+        return;
+    };
+    let worker = app.clone();
+    app.runtime().spawn(async move {
+        // The read-only endpoint and the fixed timeout mirror the augment
+        // startup patch read; an unresponsive client ends in `None` here
+        // instead of blocking the live poll.
+        let patch = tokio::time::timeout(
+            LCU_PATCH_TIMEOUT,
+            crate::lcu_client::lcu_get(&lcu, "/lol-patch/v1/game-version"),
+        )
+        .await
+        .ok()
+        .flatten()
+        .as_ref()
+        .and_then(crate::augment_overlay::reported_game_patch);
+        let applied = {
+            let mut state = worker.backend().state.scoreboard.lock_recover();
+            state.apply_fallback_result(&session, patch)
+        };
+        if applied {
+            // Refresh and publish exactly like a changed live context: the
+            // next geometry lookup then sees the completed cache key.
+            refresh_geometry(
+                &worker,
+                &worker.minimap_hud().unwrap_or(serde_json::Value::Null),
+            );
+            publish(&worker);
+        }
+    });
 }
 
 fn refresh_preferences(app: &Handle) {
@@ -155,10 +368,14 @@ fn refresh_geometry(app: &Handle, hud: &serde_json::Value) -> bool {
     let scale = hud["globalScaleMilli"].as_u64();
     let client = serde_json::from_value::<RectPx>(hud["gameClientRectPx"].clone()).ok();
     let mut state = app.backend().state.scoreboard.lock_recover();
-    let key = client
-        .zip(scale)
-        .zip(state.patch.as_deref())
-        .and_then(|((client, scale), patch)| cache_key(client, scale, patch));
+    let key = client.zip(scale).and_then(|(client, scale)| {
+        geometry_key(
+            client,
+            scale,
+            state.patch.as_deref(),
+            state.fallback_patch.as_deref(),
+        )
+    });
     let changed = state.cache_key != key || state.scale != scale || client != Some(state.client);
     if state.cache_key != key || state.scale != scale || client.is_none() {
         state.generation = state.generation.wrapping_add(1);
@@ -184,7 +401,7 @@ fn refresh_geometry(app: &Handle, hud: &serde_json::Value) -> bool {
         state.confirmed = state.geometry.is_some();
         state.cache_key = key;
         state.busy = false;
-        state.failure_logged = false;
+        state.reset_failure_logs();
     }
     state.client = client.unwrap_or_default();
     state.scale = scale;
@@ -232,19 +449,73 @@ pub fn replay(app: &Handle) {
 #[cfg(windows)]
 pub fn on_key(app: &Handle, key: &str, down: bool) {
     refresh_preferences(app);
-    let generation = {
+    // `(generation, log_line)`: a start carries its generation, a blocked
+    // press that still owes its one log line carries the finished line, and
+    // `(None, None)` is a blocked press that stays silent. The line is built
+    // under the lock but emitted after it is dropped.
+    let (generation, log_line) = {
         let mut state = app.backend().state.scoreboard.lock_recover();
         if crate::hold_keys::key_name_to_vk(&state.key) != crate::hold_keys::key_name_to_vk(key) {
             return;
         }
-        if !state.press(down)
-            || !crate::game_watcher::in_game(app.backend().state)
-            || !app.backend().state.overlays_enabled()
-        {
-            return;
+        let in_game = crate::game_watcher::in_game(app.backend().state);
+        let overlays_enabled = app.backend().state.overlays_enabled();
+        match state.press(down, in_game, overlays_enabled) {
+            Gate::Ignore => return,
+            Gate::Start => {
+                state.busy = true;
+                (Some(state.generation), None)
+            }
+            Gate::Blocked(reason) => {
+                let line = state.take_blocked_log(reason).then(|| {
+                    let (grund, fehlt) = match reason {
+                        BlockedReason::NoCacheKey {
+                            patch,
+                            scale,
+                            client,
+                        } => {
+                            let mut missing = Vec::new();
+                            if patch {
+                                missing.push("Patch");
+                            }
+                            if scale {
+                                missing.push("HUD-Skalierung");
+                            }
+                            if client {
+                                missing.push("Client-Rechteck");
+                            }
+                            ("kein-cache-key", format!(" fehlt={}", missing.join(",")))
+                        }
+                        BlockedReason::NoSession => ("keine-sitzung", String::new()),
+                        BlockedReason::NotInGame => ("nicht-im-spiel", String::new()),
+                        BlockedReason::OverlaysDisabled => ("overlays-deaktiviert", String::new()),
+                    };
+                    let patch =
+                        effective_patch(state.patch.as_deref(), state.fallback_patch.as_deref())
+                            .or_else(|| state.patch.clone())
+                            .or_else(|| state.fallback_patch.clone())
+                            .unwrap_or_else(|| "-".to_string());
+                    let scale = state
+                        .scale
+                        .map(|value| value.to_string())
+                        .unwrap_or_else(|| "-".to_string());
+                    let session = state.session.clone().unwrap_or_else(|| "-".to_string());
+                    format!(
+                        "Scoreboard-Erkennung übersprungen grund={grund}{fehlt} \
+                         patch={patch} massstab={scale} \
+                         client={}x{} sitzung={session}",
+                        state.client.width, state.client.height
+                    )
+                });
+                (None, line)
+            }
         }
-        state.busy = true;
-        state.generation
+    };
+    let Some(generation) = generation else {
+        if let Some(line) = log_line {
+            tracing::warn!("{line}");
+        }
+        return;
     };
     let worker = app.clone();
     if let Err(error) = std::thread::Builder::new()
@@ -346,30 +617,70 @@ fn finish(app: &Handle, generation: u64, result: Result<ScoreboardGeometry, Stri
     };
     if let Some(confirmed) = learned {
         if let Some((key, geometry)) = confirmed {
-            let mut entries = stored(app, CACHE_KEY)
-                .ok()
-                .flatten()
-                .and_then(|text| {
-                    serde_json::from_str::<std::collections::BTreeMap<String, ScoreboardGeometry>>(
-                        &text,
-                    )
-                    .ok()
-                })
-                .unwrap_or_default();
-            entries.insert(key, geometry);
-            let result = serde_json::to_string(&entries)
-                .map_err(|e| e.to_string())
-                .and_then(|text| {
-                    app.backend()
+            match merge_geometry(stored(app, CACHE_KEY), &key, &geometry) {
+                Ok((text, replaced_unreadable)) => {
+                    if replaced_unreadable {
+                        tracing::warn!(
+                            "Scoreboard-Geometrie ersetzt schluessel={key} \
+                             grund=gespeicherter-text-nicht-lesbar"
+                        );
+                    }
+                    match app
+                        .backend()
                         .storage
                         .set_owned(app.backend().events, CACHE_KEY, &text)
-                });
-            if let Err(error) = result {
-                tracing::warn!("Scoreboard-Geometrie nicht gespeichert grund={error}");
+                    {
+                        Ok(()) => {
+                            tracing::info!("Scoreboard-Geometrie gespeichert schluessel={key}")
+                        }
+                        Err(error) => {
+                            tracing::warn!("Scoreboard-Geometrie nicht gespeichert grund={error}")
+                        }
+                    }
+                }
+                Err(error) => {
+                    // The unread map must not be overwritten with only the new
+                    // entry: that would delete every other stored placement.
+                    // The confirmed geometry stays in memory and is published
+                    // below, so the panel still works for this session.
+                    tracing::warn!(
+                        "Scoreboard-Geometrie nicht gespeichert schluessel={key} grund={error}"
+                    );
+                }
             }
         }
         publish(app);
     }
+}
+
+/// Merges one confirmed geometry into the stored placements. A storage read
+/// error is returned as-is so the caller writes nothing; a missing row starts
+/// an empty map; stored text that does not parse is unreadable here and for
+/// `refresh_geometry`, so it is replaced by the single new entry and reported
+/// through the second return value.
+fn merge_geometry(
+    stored_result: Result<Option<String>, String>,
+    key: &str,
+    geometry: &ScoreboardGeometry,
+) -> Result<(String, bool), String> {
+    let mut replaced_unreadable = false;
+    let mut entries = match stored_result? {
+        None => std::collections::BTreeMap::new(),
+        Some(text) => {
+            match serde_json::from_str::<std::collections::BTreeMap<String, ScoreboardGeometry>>(
+                &text,
+            ) {
+                Ok(entries) => entries,
+                Err(_) => {
+                    replaced_unreadable = true;
+                    std::collections::BTreeMap::new()
+                }
+            }
+        }
+    };
+    entries.insert(key.to_owned(), geometry.clone());
+    let text = serde_json::to_string(&entries).map_err(|error| error.to_string())?;
+    Ok((text, replaced_unreadable))
 }
 
 #[cfg(test)]
@@ -455,19 +766,19 @@ mod tests {
             session: Some("game".into()),
             ..Default::default()
         };
-        assert!(state.press(true));
+        assert_eq!(state.press(true, true, true), Gate::Start);
         assert!(!state.learn(board()));
-        assert!(!state.press(true));
-        assert!(!state.press(false));
+        assert_eq!(state.press(true, true, true), Gate::Ignore);
+        assert_eq!(state.press(false, true, true), Gate::Ignore);
         state.busy = true;
-        assert!(!state.press(true));
+        assert_eq!(state.press(true, true, true), Gate::Ignore);
         state.busy = false;
-        assert!(!state.press(true));
-        assert!(!state.press(false));
-        assert!(state.press(true));
+        assert_eq!(state.press(true, true, true), Gate::Ignore);
+        assert_eq!(state.press(false, true, true), Gate::Ignore);
+        assert_eq!(state.press(true, true, true), Gate::Start);
         assert!(state.learn(board()));
-        assert!(!state.press(false));
-        assert!(!state.press(true));
+        assert_eq!(state.press(false, true, true), Gate::Ignore);
+        assert_eq!(state.press(true, true, true), Gate::Ignore);
     }
 
     #[tokio::test]
@@ -508,5 +819,337 @@ mod tests {
         assert!(payload.get("clientWidth").is_none());
         assert!(payload["globalScaleMilli"].is_null());
         assert!(payload["cacheKey"].is_null());
+    }
+
+    fn ready_probe() -> ProbeState {
+        ProbeState {
+            enabled: true,
+            cache_key: Some("2560x1440@550@15.24".into()),
+            session: Some("game".into()),
+            patch: Some("15.24.1".into()),
+            scale: Some(550),
+            client: RectPx {
+                width: 2560,
+                height: 1440,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn gate_blocks_each_missing_precondition_with_its_reason() {
+        let mut state = ready_probe();
+        state.session = None;
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoSession)
+        );
+
+        let mut state = ready_probe();
+        assert_eq!(
+            state.press(true, false, true),
+            Gate::Blocked(BlockedReason::NotInGame)
+        );
+
+        let mut state = ready_probe();
+        assert_eq!(
+            state.press(true, true, false),
+            Gate::Blocked(BlockedReason::OverlaysDisabled)
+        );
+
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.patch = None;
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: true,
+                scale: false,
+                client: false
+            })
+        );
+
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.scale = None;
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: false,
+                scale: true,
+                client: false
+            })
+        );
+
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.client = RectPx::default();
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: false,
+                scale: false,
+                client: true
+            })
+        );
+
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.patch = None;
+        state.scale = None;
+        state.client = RectPx::default();
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: true,
+                scale: true,
+                client: true
+            })
+        );
+    }
+
+    #[test]
+    fn gate_counts_invalid_live_patch_as_missing_but_accepts_the_fallback() {
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.patch = Some("unknown".into());
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: true,
+                scale: false,
+                client: false
+            })
+        );
+
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.patch = Some("15".into());
+        state.fallback_patch = Some("16.1.0".into());
+        state.scale = None;
+        assert_eq!(
+            state.press(true, true, true),
+            Gate::Blocked(BlockedReason::NoCacheKey {
+                patch: false,
+                scale: true,
+                client: false
+            })
+        );
+    }
+
+    #[test]
+    fn gate_ignores_presses_that_must_stay_silent() {
+        let mut state = ready_probe();
+        assert_eq!(state.press(false, true, true), Gate::Ignore);
+        assert_eq!(state.press(true, true, true), Gate::Start);
+        assert_eq!(state.press(true, true, true), Gate::Ignore);
+
+        let mut state = ready_probe();
+        state.enabled = false;
+        state.cache_key = None;
+        assert_eq!(state.press(true, false, false), Gate::Ignore);
+
+        let mut state = ready_probe();
+        state.confirmed = true;
+        state.cache_key = None;
+        assert_eq!(state.press(true, false, false), Gate::Ignore);
+
+        let mut state = ready_probe();
+        state.busy = true;
+        state.cache_key = None;
+        assert_eq!(state.press(true, false, false), Gate::Ignore);
+    }
+
+    #[test]
+    fn blocked_reason_is_reported_once_per_session_until_the_logs_reset() {
+        let mut state = ready_probe();
+        state.cache_key = None;
+        state.patch = None;
+        let reason = BlockedReason::NoCacheKey {
+            patch: true,
+            scale: false,
+            client: false,
+        };
+        assert_eq!(state.press(true, true, true), Gate::Blocked(reason));
+        assert!(state.take_blocked_log(reason));
+        assert!(!state.take_blocked_log(reason));
+        assert!(state.take_blocked_log(BlockedReason::NoSession));
+
+        state.failure_logged = true;
+        state.reset_failure_logs();
+        assert!(!state.failure_logged);
+        assert!(state.take_blocked_log(reason));
+        assert!(state.take_blocked_log(BlockedReason::NoSession));
+    }
+
+    #[test]
+    fn live_patch_wins_over_the_fallback_for_the_geometry_key() {
+        let client = RectPx {
+            width: 2560,
+            height: 1440,
+            ..Default::default()
+        };
+        assert_eq!(
+            geometry_key(client, 550, Some("15.24.123"), Some("16.1.0")),
+            Some("2560x1440@550@15.24".into())
+        );
+    }
+
+    #[test]
+    fn fallback_patch_is_used_when_the_live_patch_is_missing_or_not_major_minor() {
+        let client = RectPx {
+            width: 2560,
+            height: 1440,
+            ..Default::default()
+        };
+        assert_eq!(
+            geometry_key(client, 550, None, Some("16.1.0")),
+            Some("2560x1440@550@16.1".into())
+        );
+        assert_eq!(
+            geometry_key(client, 550, Some("unknown"), Some("16.1")),
+            Some("2560x1440@550@16.1".into())
+        );
+        assert_eq!(
+            geometry_key(client, 550, Some("15"), Some("16.1.9")),
+            Some("2560x1440@550@16.1".into())
+        );
+    }
+
+    #[test]
+    fn no_geometry_key_without_a_patch_with_major_and_minor() {
+        let client = RectPx {
+            width: 2560,
+            height: 1440,
+            ..Default::default()
+        };
+        assert_eq!(geometry_key(client, 550, None, None), None);
+        assert_eq!(geometry_key(client, 550, Some("15"), None), None);
+        assert_eq!(
+            geometry_key(client, 550, Some("unknown"), Some("also-bad")),
+            None
+        );
+    }
+
+    #[test]
+    fn patch_fallback_claim_is_single_flight_and_cools_down_for_thirty_seconds() {
+        let mut state = ProbeState {
+            session: Some("game".into()),
+            ..Default::default()
+        };
+        let now = Instant::now();
+        assert_eq!(state.claim_patch_fallback(now), Some("game".into()));
+        assert!(state.patch_request_in_flight);
+        assert_eq!(state.claim_patch_fallback(now), None);
+
+        assert!(!state.apply_fallback_result("game", None));
+        assert!(!state.patch_request_in_flight);
+        assert_eq!(
+            state.claim_patch_fallback(now + Duration::from_secs(29)),
+            None
+        );
+        assert_eq!(
+            state.claim_patch_fallback(now + Duration::from_secs(30)),
+            Some("game".into())
+        );
+    }
+
+    #[test]
+    fn patch_fallback_is_not_claimed_when_a_patch_already_yields_a_key() {
+        let now = Instant::now();
+        let mut state = ProbeState {
+            session: Some("game".into()),
+            patch: Some("15.24.1".into()),
+            ..Default::default()
+        };
+        assert_eq!(state.claim_patch_fallback(now), None);
+
+        let mut state = ProbeState {
+            session: Some("game".into()),
+            patch: Some("unknown".into()),
+            fallback_patch: Some("16.1".into()),
+            ..Default::default()
+        };
+        assert_eq!(state.claim_patch_fallback(now), None);
+    }
+
+    #[test]
+    fn stale_patch_fallback_result_is_dropped_without_touching_the_current_session() {
+        let mut state = ProbeState {
+            session: Some("new-game".into()),
+            patch_request_in_flight: true,
+            ..Default::default()
+        };
+        assert!(!state.apply_fallback_result("old-game", Some("15.24".into())));
+        assert_eq!(state.fallback_patch, None);
+        assert!(state.patch_request_in_flight);
+    }
+
+    #[test]
+    fn patch_fallback_result_applies_to_the_matching_session() {
+        let mut state = ProbeState {
+            session: Some("game".into()),
+            patch_request_in_flight: true,
+            ..Default::default()
+        };
+        assert!(state.apply_fallback_result("game", Some("15.24.713".into())));
+        assert_eq!(state.fallback_patch, Some("15.24".into()));
+        assert!(!state.patch_request_in_flight);
+    }
+
+    fn stored_text(entries: &[(&str, ScoreboardGeometry)]) -> String {
+        let map: std::collections::BTreeMap<String, ScoreboardGeometry> = entries
+            .iter()
+            .map(|(key, geometry)| ((*key).to_string(), geometry.clone()))
+            .collect();
+        serde_json::to_string(&map).expect("stored fixture")
+    }
+
+    fn merged_entries(text: &str) -> std::collections::BTreeMap<String, ScoreboardGeometry> {
+        serde_json::from_str(text).expect("merged text parses")
+    }
+
+    #[test]
+    fn merge_geometry_starts_from_an_empty_map_without_a_stored_row() {
+        let (text, replaced) =
+            merge_geometry(Ok(None), "2560x1440@550@15.24", &board()).expect("merged");
+        assert!(!replaced);
+        let entries = merged_entries(&text);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries.get("2560x1440@550@15.24"), Some(&board()));
+    }
+
+    #[test]
+    fn merge_geometry_keeps_existing_other_entries() {
+        let mut other = board();
+        other.panel.x += 40;
+        let stored = stored_text(&[("1920x1080@550@15.24", other.clone())]);
+        let (text, replaced) =
+            merge_geometry(Ok(Some(stored)), "2560x1440@550@15.24", &board()).expect("merged");
+        assert!(!replaced);
+        let entries = merged_entries(&text);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries.get("1920x1080@550@15.24"), Some(&other));
+        assert_eq!(entries.get("2560x1440@550@15.24"), Some(&board()));
+    }
+
+    #[test]
+    fn merge_geometry_fails_on_a_storage_read_error() {
+        assert_eq!(
+            merge_geometry(Err("db down".into()), "2560x1440@550@15.24", &board()),
+            Err("db down".to_string())
+        );
+    }
+
+    #[test]
+    fn merge_geometry_replaces_unreadable_stored_text_with_only_the_new_entry() {
+        let (text, replaced) =
+            merge_geometry(Ok(Some("not json".into())), "2560x1440@550@15.24", &board())
+                .expect("merged");
+        assert!(replaced);
+        let entries = merged_entries(&text);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries.get("2560x1440@550@15.24"), Some(&board()));
     }
 }
