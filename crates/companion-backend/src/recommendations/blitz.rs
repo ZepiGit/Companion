@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::backend::Backend;
+use crate::mobalytics_direct::BOOTS_IDS;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -192,10 +193,21 @@ fn blitz_ids(x: &Value, key: &str) -> Vec<i64> {
     }
 }
 
-/// Known boot item IDs, including tier 1. Blitz has no separate boots breakdown,
-/// so boots are detected from the item paths. New boots must be added here.
-/// Unknown IDs are not treated as boots.
-const BOOTS_IDS: &[i64] = &[1001, 3006, 3009, 3010, 3020, 3047, 3111, 3117, 3158];
+/// Shared boots ids Blitz does not treat as boots yet. They are in the shared
+/// list (`crate::mobalytics_direct::BOOTS_IDS`, the single place new boots are
+/// added), but the Data Dragon item data in this repo (the 16.18.1 preview
+/// catalogs) carries no "Boots" tag and no recipe out of a Boots-tagged item
+/// for them, so Blitz must not guess. Remove an id here only with such proof.
+const BLITZ_UNPROVEN_BOOTS_IDS: &[i64] = &[2422, 3013, 3168, 3170, 3171, 3173, 3174, 3176];
+
+/// Whether Blitz treats an item id as boots. Blitz has no separate boots
+/// breakdown, so boots are detected from the item paths. This is the shared
+/// list minus the unproven ids above: Blitz's former nine ids plus the ids
+/// proven as boots from the Data Dragon data in this repo (3005 and 3008 via
+/// 1001 "into", 3175 via 3020 "into"). Unknown ids are not treated as boots.
+fn blitz_is_boots(id: i64) -> bool {
+    BOOTS_IDS.contains(&id) && !BLITZ_UNPROVEN_BOOTS_IDS.contains(&id)
+}
 
 pub(super) async fn blitz(
     champion_id: i64,
@@ -430,7 +442,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             for x in rows {
                 let games = x["games"].as_i64().unwrap_or(0);
                 for id in blitz_ids(x, "itemIds") {
-                    if BOOTS_IDS.contains(&id) {
+                    if blitz_is_boots(id) {
                         let e = boots_by_id.entry(id).or_insert((
                             games,
                             f(&x["win_rate"]),
@@ -504,6 +516,35 @@ mod tests {
         let boots = out["boots"].as_array().expect("boots fehlt");
         assert!(!boots.is_empty(), "blitz: Stiefel nicht abgeleitet");
         assert_eq!(boots[0]["ids"][0], 3006);
+    }
+
+    /// The shared boots list also covers ids Blitz did not know before: 3005 and
+    /// 3008 build out of the Boots-tagged 1001, and the tier-3 boot 3175 builds
+    /// out of the Boots-tagged 3020 (Data Dragon "into" lists in the preview
+    /// catalog). Such an id inside a core item path must land in the boots bucket.
+    #[test]
+    fn blitz_recognizes_newly_proven_boots_ids() {
+        for id in [3005, 3008, 3175] {
+            let mut v: Value = serde_json::from_str(BLITZ_FIXTURE).unwrap();
+            v["data"][0]["coreItems"][0]["itemIds"] = json!(format!("3153,{id},3031"));
+            let out = blitz_normalize(&v, "BOT").expect("blitz normalize");
+            let boots = out["boots"].as_array().expect("boots fehlt");
+            assert_eq!(boots.len(), 1, "id {id}");
+            assert_eq!(boots[0]["ids"][0].as_i64(), Some(id), "id {id}");
+        }
+    }
+
+    /// An unknown id, and a shared-list id Blitz cannot prove as boots from the
+    /// Data Dragon data in this repo, must not land in the boots bucket either.
+    #[test]
+    fn blitz_rejects_unknown_and_unproven_boots_ids() {
+        for id in [9999, 2422, 3013, 3168, 3170, 3171, 3173, 3174, 3176] {
+            let mut v: Value = serde_json::from_str(BLITZ_FIXTURE).unwrap();
+            v["data"][0]["coreItems"][0]["itemIds"] = json!(format!("3153,{id},3031"));
+            let out = blitz_normalize(&v, "BOT").expect("blitz normalize");
+            let boots = out["boots"].as_array().expect("boots fehlt");
+            assert!(boots.is_empty(), "id {id} must not be treated as boots");
+        }
     }
 
     /// The blitz role vocabulary: the API answers with MIDDLE, BOTTOM and UTILITY.

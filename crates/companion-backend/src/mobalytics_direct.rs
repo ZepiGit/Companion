@@ -62,7 +62,12 @@ const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
 /// ordinal or demo items (1111, 550001). Mobalytics has no boots bucket of its own,
 /// so boots are detected in Starter, Early, Core, and Situational (for example
 /// 1001 "Boots" sits in Early, 3020 in Core).
-const BOOTS_IDS: &[i64] = &[
+///
+/// This is the single shared boots list: Blitz imports it and filters out the
+/// ids it cannot prove as boots from Data Dragon data in this repo (see
+/// `recommendations/blitz.rs`). Add new boots here only, not in a provider-local
+/// copy, so both providers stay in step.
+pub(crate) const BOOTS_IDS: &[i64] = &[
     1001, 2422, 3005, 3006, 3008, 3009, 3010, 3013, 3020, 3047, 3111, 3117, 3158, 3168, 3170, 3171,
     3173, 3174, 3175, 3176,
 ];
