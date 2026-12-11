@@ -88,10 +88,14 @@ use companion_core::items::ItemDb;
 use companion_core::meta_chain::{Applied, MetaChain, MetaResult};
 use companion_core::overlay::item_diff::view::{champion_icon_url, AssetVersions};
 use companion_core::overlay::jungler_page::IconLookup;
-use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
+use companion_core::overlay::next_buy::item_db_from_replies;
+#[cfg(any(test, feature = "test-support"))]
+use companion_core::overlay::next_buy::CatalogStatus;
 use companion_core::overlay::skills::ChampionTable;
+#[cfg(any(test, feature = "test-support"))]
+use companion_ipc::payloads::catalog::status_args;
 use companion_ipc::payloads::catalog::{
-    load_args, manifest_answer_of, status_args, ItemDbPayload, MetaStatus, StaticLoadFailure,
+    load_args, manifest_answer_of, ItemDbPayload, MetaStatus, StaticLoadFailure,
 };
 use serde_json::Value;
 
@@ -202,6 +206,7 @@ impl LoadTicket {
 
     /// Whether the ticket waits for the manifest before its parts are
     /// decided.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn waits_for_the_manifest(&self) -> bool {
         self.manifest.is_some()
     }
@@ -218,6 +223,7 @@ pub struct Claim<'a> {
 impl Claim<'_> {
     /// Installs the table, loaded at `now`, of a host that says nothing about
     /// the load: its own evidence decides whether it is complete.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn install(self, db: ItemDb, now: Duration) -> bool {
         let report = ItemReport {
             version: None,
@@ -481,6 +487,7 @@ impl ItemCatalog {
     }
 
     /// The status of the table in use, as `LolData.itemStatus.state` has it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn status(&self) -> CatalogStatus {
         self.lock().loads.items().status()
     }
@@ -559,6 +566,7 @@ impl ItemCatalog {
 
     /// Installs the item answer of `ticket`'s load, which arrived at `now`,
     /// unless it is outdated. Returns whether the table was installed.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn finish_load(&self, ticket: &LoadTicket, db: ItemDb, now: Duration) -> bool {
         match self.claim(ticket) {
             Some(claim) => claim.install(db, now),
@@ -569,6 +577,7 @@ impl ItemCatalog {
     /// The manifest named `news` at `now` without a ticket that waits for it
     /// (the shell's own knowledge, tests): the call on its way, or a call of
     /// its own, is answered with it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn manifest_told(&self, news: ManifestNews, now: Duration) {
         let mut inner = self.lock();
         let call = match inner.loads.manifest_call() {
@@ -729,6 +738,7 @@ impl ItemCatalog {
 
     /// Tells the catalog a patch it has not learned from a load. A named patch
     /// replaces the known one, an absent or empty one leaves it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn note_asset_versions(&self, told: AssetVersions) {
         self.lock().note_patches(&told);
     }
@@ -787,6 +797,7 @@ pub(crate) fn item_db_of_reply(
 /// What a finished load brought: the table, and why the champion table is
 /// missing when it is. Items bound to a champion are never legal without it,
 /// the rest of the table works.
+#[cfg(any(test, feature = "test-support"))]
 pub struct Loaded {
     pub db: ItemDb,
     pub meta_error: Option<String>,
@@ -795,6 +806,7 @@ pub struct Loaded {
 /// Asks the host for the item table and the champion slugs of `locale` (the
 /// host reads its stored locale when none is given). The host call is the
 /// shell's generic command seam, which is why a `WriteHost` is enough.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<Loaded, String> {
     let (items, meta) = tokio::join!(
         host.invoke("get_item_db", status_args(locale)),
@@ -1012,6 +1024,7 @@ impl CatalogSync {
 
     /// [`request`](Self::request) and [`load`](Self::load) in one call, for a
     /// caller that has no event order to keep.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn follow(&self, locale: Option<String>) -> Result<Followed, String> {
         match self.request(locale) {
             Some(ticket) => self.load(&ticket).await,

@@ -60,10 +60,6 @@ fn a_fresh_store_has_received_nothing() {
     assert!(state.jungle_tracker().is_none());
     assert!(state.augment_selection().is_none());
     assert!(state.move_mode().is_none());
-    assert!(state.overlay_control().is_none());
-    assert!(state.global_key().is_none());
-    assert!(state.loading_screen().is_none());
-    assert!(state.app_storage_changed().is_none());
     assert!(state.prefs().get("overlayOpacity_v1").is_none());
 }
 
@@ -121,22 +117,6 @@ fn apply_records_each_overlay_event_with_its_receipt_time() {
         state.move_mode().map(Received::received_at),
         Some(at(1_500))
     );
-    assert_eq!(
-        state.overlay_control().map(Received::received_at),
-        Some(at(1_600))
-    );
-    assert_eq!(
-        state.global_key().map(Received::received_at),
-        Some(at(1_700))
-    );
-    assert_eq!(
-        state.loading_screen().map(Received::received_at),
-        Some(at(1_800))
-    );
-    assert_eq!(
-        state.app_storage_changed().map(Received::received_at),
-        Some(at(1_900))
-    );
 
     // The payload is kept as the event delivered it, not rebuilt.
     assert_eq!(
@@ -144,13 +124,8 @@ fn apply_records_each_overlay_event_with_its_receipt_time() {
         Some("de_DE")
     );
     assert_eq!(state.move_mode().unwrap().value.on, Some(true));
-    assert_eq!(
-        state.global_key().unwrap().value.key.as_deref(),
-        Some("Tab")
-    );
-    assert_eq!(state.global_key().unwrap().value.down, Some(true));
-    assert_eq!(state.overlay_control().unwrap().value.enabled, Some(true));
-    assert_eq!(state.overlay_control().unwrap().value.revision, Some(2));
+    // The control event of the round was accepted over the snapshot.
+    assert!(state.overlays_allowed());
 }
 
 fn offer(revision: u64) -> AppEvent {
@@ -434,10 +409,6 @@ fn app_storage_changed_feeds_the_pref_store() {
 
     assert_eq!(state.prefs().get("overlayOpacity_v1"), Some("70"));
     assert_eq!(state.prefs().get("uiLang_v1"), Some("de"));
-    assert_eq!(
-        state.app_storage_changed().unwrap().value.key.as_deref(),
-        Some("uiLang_v1")
-    );
 }
 
 /// The UI language is `I18N.getLang()` (ui/i18n.js:22): the stored
@@ -537,7 +508,6 @@ fn the_master_switch_follows_the_revision_rule() {
         at(100),
     );
     assert!(state.overlays_allowed());
-    assert_eq!(state.overlay_control().unwrap().value.revision, Some(1));
 
     // An older reply must not override the newer event.
     state.apply(

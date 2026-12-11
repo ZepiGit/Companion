@@ -34,10 +34,6 @@ pub struct Host {
 }
 
 impl Shell for Host {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
-
     fn fetch_jungle_route(&self, request: RouteRequest) {
         self.requests.lock().expect("requests").push(request);
     }
@@ -199,7 +195,7 @@ impl Run {
     pub fn view(&mut self) -> (Option<RouteView>, bool) {
         let now = self.state.evidence_now();
         let view = jungle_route::view(&self.state, now, Some(self.origin));
-        let animates = jungle_route::ring_animates(&self.state, false);
+        let animates = self.state.animates();
         let restarted = self.ring.observe(view.as_ref(), animates, now);
         (view, restarted)
     }

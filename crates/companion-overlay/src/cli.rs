@@ -337,6 +337,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> eframe::Result<()> {
         viewport: if opaque {
             preview_builder(OVERLAY_TITLE).with_inner_size(preview_window_size(
                 args.preview.as_deref().unwrap_or_default(),
+                &preview::fixtures_dir(args.fixtures.as_deref()),
             ))
         } else {
             overlay_builder(OVERLAY_TITLE)
@@ -444,12 +445,7 @@ fn selftest_speech() -> i32 {
 /// folder only exists in the source tree. A package that wants `--preview`
 /// passes `--fixtures <dir>`; the packaged start path is `--pipe`.
 fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
-    let dir = preview::fixtures_dir(
-        args.fixtures.as_deref(),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../companion-core/tests/fixtures/scenarios")
-            .as_path(),
-    );
+    let dir = preview::fixtures_dir(args.fixtures.as_deref());
     // The browser preview's round of the scenario, when it was recorded; the
     // scenario file alone otherwise.
     let runtime = match preview::PreviewRuntime::load(&dir) {
@@ -555,11 +551,21 @@ impl Shell for PipeShell {
                 .expect("storage_remove args serialize"),
             ),
         };
-        self.writes.push(crate::writes::QueuedWrite {
+        if let Err(write) = self.writes.push(crate::writes::QueuedWrite {
             command: cmd,
             args,
             ticket: mutation.ticket,
-        });
+        }) {
+            eprintln!(
+                "storage write chain ended; rolling back the {} write",
+                write.command
+            );
+            let mut state = self
+                .shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.prefs_mut().write_failed(&write.ticket);
+        }
     }
 
     fn finish_move_mode(&self) {
@@ -677,21 +683,6 @@ impl Shell for LateShell {
             shell.fetch_snapshot(request);
         }
     }
-}
-
-/// Applies a pending `Window` command once its window exists; the ticker
-/// retries until then, because the connect runs before eframe creates the
-/// windows (the loadscreen viewport only appears with the first frame).
-#[cfg(windows)]
-pub(crate) fn apply_pending_window(
-    pending: &mut Option<WindowMessage>,
-    title: &str,
-) -> Option<WindowMessage> {
-    let command = (*pending)?;
-    let hwnd = crate::window::hwnd_by_title(title)?;
-    crate::window::apply(hwnd, &command);
-    *pending = None;
-    Some(command)
 }
 
 #[cfg(windows)]
@@ -1104,15 +1095,9 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
 
 /// The largest recorded `hud.gameClientRectPx` of `scenario`, else 1920×1080.
 /// The window stays resizable; a smaller screen maximises it.
-fn preview_window_size(scenario: &str) -> egui::Vec2 {
-    let dir = preview::fixtures_dir(
-        None,
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../companion-core/tests/fixtures/scenarios")
-            .as_path(),
-    );
+fn preview_window_size(scenario: &str, dir: &preview::FixturesDir) -> egui::Vec2 {
     let fallback = egui::vec2(1920.0, 1080.0);
-    let Ok(runtime) = preview::PreviewRuntime::load(&dir) else {
+    let Ok(runtime) = preview::PreviewRuntime::load(dir) else {
         return fallback;
     };
     let Some(events) = runtime.scenario(scenario).map(|scenario| scenario.events()) else {
@@ -1223,5 +1208,45 @@ mod diagnostic_tests {
             renderer_fallback_record("driver\nfailed"),
             r#"overlay: renderer_fallback reason="driver\nfailed""#
         );
+    }
+
+    #[test]
+    fn preview_window_size_reads_the_given_fixtures_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "companion-overlay-preview-size-{}",
+            std::process::id()
+        ));
+        let dir = root.join("scenarios");
+        let cleanup = |root: &std::path::Path| {
+            let _ = std::fs::remove_dir_all(root);
+        };
+        cleanup(&root);
+        std::fs::create_dir_all(&dir).expect("the fixtures directory");
+        std::fs::write(
+            root.join("preview-runtime.json"),
+            serde_json::json!({
+                "wallClockMs": 0,
+                "staticMeta": {},
+                "jungleRoutes": {},
+                "scenarios": {
+                    "big": {
+                        "storage": {},
+                        "overlayControl": {},
+                        "visible": [],
+                        "events": [[
+                            "live",
+                            { "hud": { "gameClientRectPx": { "width": 2560.0, "height": 1440.0 } } }
+                        ]]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .expect("the runtime fixture");
+        std::fs::write(root.join("item-db-preview-16.18.1.json"), "{}")
+            .expect("the item table fixture");
+        let size = preview_window_size("big", &preview::FixturesDir::new(&dir));
+        cleanup(&root);
+        assert_eq!(size, egui::vec2(2560.0, 1440.0));
     }
 }

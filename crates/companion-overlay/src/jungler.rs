@@ -54,6 +54,7 @@ impl PulseClock {
     }
 
     /// The moment the animations of the card's elements began.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn started_ms(&self) -> f64 {
         self.started_ms
     }

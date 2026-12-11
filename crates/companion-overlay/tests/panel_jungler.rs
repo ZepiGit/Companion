@@ -968,7 +968,6 @@ fn card_snapshot(name: &str, content: &Content, icon: CardIcon, pulse: Pulse) {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             card_panel::paint(&mut inner, &content, &icon, &ctx, 55.0, pulse);
         });

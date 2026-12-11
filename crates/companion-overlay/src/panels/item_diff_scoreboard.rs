@@ -22,7 +22,7 @@ pub struct Placement {
     pub unit: f32,
 }
 
-pub fn placement(
+fn placement_of(
     geometry: &Geometry,
     client_size: (u32, u32),
     live_origin: Option<Pos2>,
@@ -86,7 +86,7 @@ pub fn placement(
     })
 }
 
-pub fn number(value: f64, language: &str) -> String {
+fn number_of(value: f64, language: &str) -> String {
     let n = value.round();
     if n < 1000.0 {
         return format!("{n:.0}");
@@ -102,6 +102,30 @@ pub fn number(value: f64, language: &str) -> String {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub fn placement(
+    geometry: &Geometry,
+    client_size: (u32, u32),
+    live_origin: Option<Pos2>,
+    origin: Pos2,
+    pixels_per_point: f32,
+    window: Rect,
+) -> Option<Placement> {
+    placement_of(
+        geometry,
+        client_size,
+        live_origin,
+        origin,
+        pixels_per_point,
+        window,
+    )
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn number(value: f64, language: &str) -> String {
+    number_of(value, language)
+}
+
 // League's red-side half ordering still needs a live check; keep the mapping isolated.
 fn half(side: Side) -> f32 {
     match side {
@@ -110,7 +134,6 @@ fn half(side: Side) -> f32 {
     }
 }
 
-const GOLD: Color32 = Color32::from_rgb(0xC8, 0xAA, 0x6E);
 /// The halo behind outlined text and its arrow, and the offset shadow of the
 /// plain ones.
 fn halo() -> Color32 {
@@ -187,7 +210,7 @@ fn delta(value: Option<f64>, language: &str) -> (String, Option<Side>, Color32) 
         None => ("?".into(), None, UNKNOWN),
         Some(0.0) => ("=".into(), None, EQUAL),
         Some(d) => (
-            number(d.abs(), language),
+            number_of(d.abs(), language),
             Some(if d > 0.0 { Side::Left } else { Side::Right }),
             if d > 0.0 { ALLY } else { ENEMY },
         ),
@@ -279,7 +302,7 @@ pub fn paint(
     origin: Pos2,
     visible: bool,
     language: &str,
-    background: &str,
+    gold: Color32,
 ) -> bool {
     if !visible {
         return false;
@@ -287,7 +310,7 @@ pub fn paint(
     let Some(geometry) = geometry else {
         return false;
     };
-    let Some(place) = placement(
+    let Some(place) = placement_of(
         geometry,
         client_size,
         live_origin,
@@ -305,7 +328,7 @@ pub fn paint(
                 let label = player
                     .value
                     .raw
-                    .map_or_else(|| "?".into(), |v| number(v, language));
+                    .map_or_else(|| "?".into(), |v| number_of(v, language));
                 text(
                     painter,
                     anchor,
@@ -313,7 +336,7 @@ pub fn paint(
                     &label,
                     15.0 * place.unit,
                     if player.value.raw.is_some() {
-                        GOLD
+                        gold
                     } else {
                         UNKNOWN
                     },
@@ -333,54 +356,7 @@ pub fn paint(
             );
         }
     }
-    let tab = place.tab;
-    let c = 6.0 * place.unit;
-    let points = vec![
-        tab.left_top(),
-        tab.right_top(),
-        Pos2::new(tab.right(), tab.bottom() - c),
-        Pos2::new(tab.right() - c, tab.bottom()),
-        Pos2::new(tab.left() + c, tab.bottom()),
-        Pos2::new(tab.left(), tab.bottom() - c),
-    ];
-    let full = background == "full";
-    if full || background == "subtle" {
-        painter.add(Shape::convex_polygon(
-            points.clone(),
-            if full {
-                Color32::from_rgba_unmultiplied(11, 20, 26, 242)
-            } else {
-                Color32::from_rgba_unmultiplied(1, 10, 19, 140)
-            },
-            Stroke::NONE,
-        ));
-    }
-    if full {
-        let stroke = |width: f32, color| {
-            Stroke::new(
-                (width * place.unit).max(1.0 / ui.ctx().pixels_per_point()),
-                color,
-            )
-        };
-        painter.add(Shape::line(
-            points[1..].iter().copied().chain([points[0]]).collect(),
-            stroke(2.0, Color32::from_rgb(70, 55, 20)),
-        ));
-        let inset = 3.0 * place.unit;
-        let inner = tab.shrink(inset);
-        painter.add(Shape::line(
-            vec![
-                inner.right_top(),
-                Pos2::new(inner.right(), inner.bottom() - c),
-                Pos2::new(inner.right() - c, inner.bottom()),
-                Pos2::new(inner.left() + c, inner.bottom()),
-                Pos2::new(inner.left(), inner.bottom() - c),
-                inner.left_top(),
-            ],
-            stroke(1.0, Color32::from_rgb(6, 64, 77)),
-        ));
-    }
-    let center = tab.center();
+    let center = place.tab.center();
     difference(
         painter,
         center,
@@ -388,7 +364,7 @@ pub fn paint(
         view.raw_delta,
         language,
         place.unit,
-        !full,
+        true,
     );
     for (team, x, align, color) in [
         (
@@ -407,7 +383,7 @@ pub fn paint(
         let label = format!(
             "{}{}",
             if team.complete { "" } else { "≥" },
-            number(team.known_value, language)
+            number_of(team.known_value, language)
         );
         text(
             painter,
@@ -416,7 +392,7 @@ pub fn paint(
             &label,
             17.0 * place.unit,
             color,
-            !full,
+            true,
         );
     }
     true

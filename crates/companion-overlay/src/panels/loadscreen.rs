@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use companion_core::i18n::t as tr;
 use companion_core::overlay::loadscreen::{
-    run_label, Env, Field, FieldKind, FlyIn, Render, Track, ENTRY_SECS,
+    run_label, Field, FieldKind, FlyIn, Render, Track, ENTRY_SECS,
 };
 use egui::epaint::{Mesh, TextShape};
 use egui::{
@@ -124,13 +124,6 @@ pub fn entry_of(fly_in: Option<&FlyIn>, track: &Track, now: f64) -> Entry {
         alpha: eased as f32,
         shift: -ENTRY_SHIFT * (1.0 - eased as f32),
     }
-}
-
-/// The `Env` the page reads at render time, from the pref store and the master
-/// switch: the `lsField_*` switches, `loadingCalibration_v1` and
-/// `overlayControl.isEnabled()`. `width`/`height` are the viewport in CSS px.
-pub fn env(state: &OverlayState, width: f64, height: f64) -> Env {
-    state.loadscreen_env(width, height)
 }
 
 /// The second viewport of the overlay process: a transparent, topmost window
@@ -247,11 +240,7 @@ impl LoadscreenWindow {
                 let render = controller.render(&state.loadscreen_env(size.0, size.1));
                 let now = state.page_now();
                 let fly_in = controller.fly_in().filter(|_| !reduced_motion);
-                let panel_ctx = PanelCtx {
-                    theme,
-                    language,
-                    scale: ui.ctx().pixels_per_point(),
-                };
+                let panel_ctx = PanelCtx { theme, language };
                 paint_with(ui, &render, &panel_ctx, |track| {
                     entry_of(fly_in, track, now)
                 });

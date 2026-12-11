@@ -77,7 +77,7 @@ fn harness(state: OverlayState, size: (f32, f32), language: &'static str) -> Har
         .build_ui(move |ui| {
             theme.apply(ui.ctx());
             let view = ui.ctx().content_rect();
-            let env = loadscreen::env(&state, f64::from(view.width()), f64::from(view.height()));
+            let env = state.loadscreen_env(f64::from(view.width()), f64::from(view.height()));
             let render = state.loadscreen().render(&env);
             // League's loading screen behind the tracks: the page's bar fades
             // out into whatever the client draws there.
@@ -86,7 +86,6 @@ fn harness(state: OverlayState, size: (f32, f32), language: &'static str) -> Har
             let ctx = PanelCtx {
                 theme: &theme,
                 language,
-                scale: 1.0,
             };
             loadscreen::paint(ui, &render, &ctx);
         });
@@ -154,7 +153,7 @@ fn the_loadscreen_scenario_paints_both_teams_with_one_lane_opponent() {
     let state = state_of("loadscreen");
     let render = state
         .loadscreen()
-        .render(&loadscreen::env(&state, 1920.0, 1080.0));
+        .render(&state.loadscreen_env(1920.0, 1080.0));
     assert_eq!(render.tracks.iter().filter(|t| t.lane).count(), 1);
 
     let harness = harness(state, SIZE_1080, "en");
@@ -173,7 +172,7 @@ fn every_track_fits_inside_a_game_sized_window() {
         let state = state_of("loadscreen");
         let render = state
             .loadscreen()
-            .render(&loadscreen::env(&state, width, height));
+            .render(&state.loadscreen_env(width, height));
         assert_eq!(render.tracks.len(), 10);
         for track in &render.tracks {
             let scale = render.scale.expect("placed tracks carry their scale");
@@ -370,7 +369,7 @@ fn the_fly_in_follows_the_card_stagger_and_settles() {
     let state = state_of("loading-live");
     let render = state
         .loadscreen()
-        .render(&loadscreen::env(&state, 1920.0, 1080.0));
+        .render(&state.loadscreen_env(1920.0, 1080.0));
     let fly_in = state
         .loadscreen()
         .fly_in()

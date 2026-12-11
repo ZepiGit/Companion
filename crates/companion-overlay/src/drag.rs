@@ -33,15 +33,12 @@ impl PanelDrag {
     /// current position; the grab offset keeps the panel anchored under the
     /// pointer. A new start replaces an active drag, matching the JS where
     /// every panel owns its own `drag` variable.
-    ///
-    /// Returns whether a drag is active afterwards.
-    pub fn start(&mut self, panel: Panel, panel_pos: PanelPos, pointer: (f64, f64)) -> bool {
+    pub fn start(&mut self, panel: Panel, panel_pos: PanelPos, pointer: (f64, f64)) {
         self.active = Some(Active {
             panel,
             grab: (pointer.0 - panel_pos.x, pointer.1 - panel_pos.y),
             pos: panel_pos,
         });
-        self.active.is_some()
     }
 
     /// The dragged panel, if any.

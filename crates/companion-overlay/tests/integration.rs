@@ -35,10 +35,6 @@ struct SessionShell {
 }
 
 impl Shell for SessionShell {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
-
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
         hydration::send(
             &self.session,

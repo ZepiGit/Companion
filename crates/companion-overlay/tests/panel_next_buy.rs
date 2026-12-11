@@ -667,9 +667,8 @@ fn panel_harness(
             let ctx = PanelCtx {
                 theme: &theme,
                 language,
-                scale: 1.0,
             };
-            next_buy::paint(ui, &model, &ctx, &icons);
+            next_buy::paint_with(ui, &model, &ctx, &icons, next_buy::MIN_CONTENT_WIDTH);
         });
     harness.run();
     harness
@@ -1594,13 +1593,17 @@ fn the_hotkey_writes_ride_the_fifo_chain_in_issue_order() {
     impl Shell for ChainShell {
         fn save_panel_pos(&self, mutation: Mutation) {
             let (key, value) = written(std::slice::from_ref(&mutation)).remove(0);
-            self.chain.push(QueuedWrite {
-                command: mutation.write.command(),
-                args: json!({ "key": key, "value": value }),
-                ticket: mutation.ticket,
-            });
+            assert!(
+                self.chain
+                    .push(QueuedWrite {
+                        command: mutation.write.command(),
+                        args: json!({ "key": key, "value": value }),
+                        ticket: mutation.ticket,
+                    })
+                    .is_ok(),
+                "the chain is live"
+            );
         }
-        fn finish_move_mode(&self) {}
     }
     let (chain, mut receiver) = WriteChain::new();
     let shell: Arc<dyn Shell> = Arc::new(ChainShell { chain });

@@ -19,7 +19,6 @@ use egui::{
 };
 
 use super::{child_at, PanelCtx};
-use crate::app::lang_of;
 use crate::store::{millis, OverlayState, RedrawStamp};
 use crate::theme::{css_mono, has_bold, Theme, BOLD_FAMILY};
 
@@ -257,7 +256,7 @@ pub fn plates(
             .last_redraw(state)
             .map_or_else(|| state.wall_now_ms(), |draw| draw.wall_ms)
             / 1000.0,
-        lang: lang_of(&state.language()),
+        lang: state.language_lang(),
     };
     badges(state.augments(), &env)
 }

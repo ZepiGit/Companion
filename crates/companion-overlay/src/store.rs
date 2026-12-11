@@ -38,9 +38,7 @@ use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
 use companion_core::prefs::{keys, Mutation, OverlayHold, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
-use companion_ipc::payloads::{
-    GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
-};
+use companion_ipc::payloads::{GlobalKeyPayload, LocalePayload, MoveModePayload};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -137,17 +135,6 @@ impl Parsed<GlobalKeyPayload> {
         if let Ok(payload) = GlobalKeyPayload::deserialize(parsed.raw.as_ref()) {
             parsed.key = Some(payload.key);
             parsed.down = Some(payload.down);
-        }
-        parsed
-    }
-}
-
-impl Parsed<OverlayControlPayload> {
-    fn parse(raw: Value) -> Self {
-        let mut parsed = Self::blank(raw);
-        if let Ok(payload) = OverlayControlPayload::deserialize(parsed.raw.as_ref()) {
-            parsed.enabled = Some(payload.enabled);
-            parsed.revision = Some(payload.revision);
         }
         parsed
     }
@@ -380,10 +367,6 @@ pub struct OverlayState {
     /// The host pipe reached EOF. The frame closes the window.
     host_eof: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
-    overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
-    global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
-    loading_screen: Option<Received<Parsed<RawPayload>>>,
-    app_storage_changed: Option<Received<Parsed<RawPayload>>>,
     /// Whether the latest `live` payload carried a game clock that ran
     /// backwards against the one before it. The page decides this when the
     /// event arrives, so it is kept with the payload and not recomputed from
@@ -392,8 +375,7 @@ pub struct OverlayState {
     prefs: PrefStore,
     control: OverlayControl,
     /// The loadscreen page: generation/revision rule, last accepted snapshot
-    /// and the renders its events cause; `loading_screen` above only records
-    /// the raw receipt.
+    /// and the renders its events cause.
     loadscreen: Arc<LoadscreenController>,
     /// The window's size as a frame last saw it; none until the first frame.
     loadscreen_view: Option<(f64, f64)>,
@@ -478,10 +460,6 @@ impl OverlayState {
             repaint_context: None,
             host_eof: false,
             move_mode: None,
-            overlay_control: None,
-            global_key: None,
-            loading_screen: None,
-            app_storage_changed: None,
             live_clock_backwards: false,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
@@ -654,14 +632,12 @@ impl OverlayState {
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
             EventName::LoadingScreen => {
-                // The revision rule decides what the window paints; a dropped
-                // snapshot still counts as received. An accepted one is
-                // rendered now, as `receive` does in the page, and not when
-                // the window next paints.
+                // The revision rule decides what the window paints. An
+                // accepted snapshot is rendered now, as `receive` does in
+                // the page, and not when the window next paints.
                 if Arc::make_mut(&mut self.loadscreen).receive(&raw) {
                     self.render_loadscreen();
                 }
-                self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AppStorageChanged => self.apply_storage(raw, now),
             // status, gameflow, summoner and the rest go to the main window.
@@ -1199,12 +1175,10 @@ impl OverlayState {
         self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
     }
 
-    fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
-        // The revision rule lives in companion_core. A stale reply is dropped
-        // there and must not refresh the receipt time either.
-        if self.accept_control(&raw) {
-            self.overlay_control = Some(received(Parsed::<OverlayControlPayload>::parse(raw), now));
-        }
+    fn apply_overlay_control(&mut self, raw: Value, _now: Duration) {
+        // The revision rule lives in companion_core; a stale reply is
+        // dropped there.
+        self.accept_control(&raw);
     }
 
     fn apply_global_key(
@@ -1241,7 +1215,6 @@ impl OverlayState {
                 self.render_jungler_panel(now);
             }
         }
-        self.global_key = Some(received(parsed, now));
         writes
     }
 
@@ -1294,7 +1267,6 @@ impl OverlayState {
                 }
             }
         }
-        self.app_storage_changed = Some(received(Parsed::<RawPayload>::parse(raw), now));
     }
 
     pub fn live(&self) -> Option<&Received<Parsed<RawPayload>>> {
@@ -1418,29 +1390,9 @@ impl OverlayState {
         self.move_mode.as_ref()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn overlay_control(&self) -> Option<&Received<Parsed<OverlayControlPayload>>> {
-        self.overlay_control.as_ref()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn global_key(&self) -> Option<&Received<Parsed<GlobalKeyPayload>>> {
-        self.global_key.as_ref()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
-        self.loading_screen.as_ref()
-    }
-
     /// The control ward counter the panel draws from.
     pub fn wards(&self) -> &WardState {
         &self.wards
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
-        self.app_storage_changed.as_ref()
     }
 
     /// The loadscreen state the window renders from.
@@ -1560,6 +1512,12 @@ impl OverlayState {
     pub fn language(&self) -> String {
         companion_core::i18n::ui_lang(&self.prefs).code().to_owned()
     }
+
+    /// The validated language itself, for readers that need the `Lang`
+    /// instead of the code string [`language`](Self::language) carries.
+    pub fn language_lang(&self) -> companion_core::i18n::Lang {
+        companion_core::i18n::ui_lang(&self.prefs)
+    }
 }
 
 /// The keys the page's storage listener answers with a render.
@@ -1571,13 +1529,10 @@ fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
 }
 
-/// Added to the moment the jungler asks the shell to wake for.
-const WAKE_MARGIN: Duration = Duration::from_millis(1);
-
 /// The wake a deadline at `due_ms` asks the shell for: the moment itself,
-/// at least now, plus the margin above.
+/// at least now, plus the expiry margin.
 fn wake_after(due_ms: f64, now: Duration) -> Duration {
-    Duration::from_secs_f64((due_ms - millis(now)).max(0.0) / 1000.0) + WAKE_MARGIN
+    Duration::from_secs_f64((due_ms - millis(now)).max(0.0) / 1000.0) + crate::app::EXPIRY_MARGIN
 }
 
 fn visibility_repaint(was_visible: bool, visible: bool) -> bool {

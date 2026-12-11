@@ -17,9 +17,8 @@ use std::time::Duration;
 
 use companion_core::overlay::jungle_route::{self, RouteView, ViewInput};
 use companion_core::overlay::minimap_layer::Origin;
-use companion_core::prefs::keys;
 
-use crate::app::{gate_input_for, lang_of};
+use crate::app::gate_input_for;
 use crate::gate::{Panel, PanelGate};
 use crate::store::OverlayState;
 
@@ -51,15 +50,8 @@ pub fn view(state: &OverlayState, now: Duration, origin: Option<Origin>) -> Opti
         visible,
         moving: state.moving(),
         clock_backwards: state.live_clock_backwards(),
-        lang: lang_of(&state.language()),
+        lang: state.language_lang(),
     })
-}
-
-/// Whether the ring moves: `html.no-anim` (`uiAnim_v1` is `"0"`) and the
-/// system's reduced-motion preference both switch the animation off
-/// (ui/jungle-route.css).
-pub fn ring_animates(state: &OverlayState, reduced_motion: bool) -> bool {
-    state.prefs().get(keys::UI_ANIM_V1) != Some("0") && !reduced_motion
 }
 
 /// When the animation of the ring began. The page builds the ring's element

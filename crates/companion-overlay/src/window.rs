@@ -186,19 +186,9 @@ mod native {
         if !(unsafe { IsWindow(Some(hwnd)).as_bool() }) {
             return;
         }
-        let current = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 };
-        let mut rect = RECT::default();
-        let actual = unsafe { GetWindowRect(hwnd, &mut rect) }.ok().map(|()| {
-            (
-                companion_ipc::protocol::message::WindowRect {
-                    x: rect.left,
-                    y: rect.top,
-                    width: (rect.right - rect.left) as u32,
-                    height: (rect.bottom - rect.top) as u32,
-                },
-                unsafe { IsWindowVisible(hwnd).as_bool() },
-            )
-        });
+        let current = ex_style(hwnd);
+        let actual =
+            window_rect(hwnd).map(|rect| (rect, unsafe { IsWindowVisible(hwnd).as_bool() }));
         // The cache cannot vouch for the layered attributes: a recreated viewport
         // may reuse the old HWND value, and other code can reset the attributes.
         // A layered window without them shows only stale frames, so read the
@@ -275,6 +265,24 @@ mod native {
         }
     }
 
+    /// The window's current extended style bits.
+    pub fn ex_style(hwnd: HWND) -> u32 {
+        unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 }
+    }
+
+    /// The window's rect in physical pixels, as [`apply`] reads it.
+    pub fn window_rect(hwnd: HWND) -> Option<companion_ipc::protocol::message::WindowRect> {
+        let mut rect = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut rect) }.ok().map(|()| {
+            companion_ipc::protocol::message::WindowRect {
+                x: rect.left,
+                y: rect.top,
+                width: (rect.right - rect.left) as u32,
+                height: (rect.bottom - rect.top) as u32,
+            }
+        })
+    }
+
     /// `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`: `true` when the
     /// user switched animations off. A failed query reads as "animations on".
     pub fn client_area_animation_off() -> bool {
@@ -308,7 +316,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub use native::{apply, hwnd_by_title, is_visible};
+pub use native::{apply, ex_style, hwnd_by_title, is_visible, window_rect};
 
 #[cfg(test)]
 mod tests {

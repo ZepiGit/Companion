@@ -17,9 +17,7 @@ use std::time::Duration;
 
 use common::{overlay_element, ring_golden};
 use companion_core::overlay::jungle_route::{At, RouteView, RING_BORDER_PX};
-use companion_overlay::jungle_route::{
-    ring_animates, ring_pose, RingClock, RingPose, RING_FRAME, RING_PERIOD,
-};
+use companion_overlay::jungle_route::{ring_pose, RingClock, RingPose, RING_FRAME, RING_PERIOD};
 use companion_overlay::panels::jungle_route as route_panel;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::store::OverlayState;
@@ -254,18 +252,14 @@ fn the_ring_stands_still_when_the_animation_is_off() {
         );
     }
     let mut state = OverlayState::new();
-    assert!(ring_animates(&state, false), "animations are on by default");
-    assert!(
-        !ring_animates(&state, true),
-        "reduced motion stops the ring"
-    );
+    assert!(state.animates(), "animations are on by default");
+    state.set_system_reduced_motion(true);
+    assert!(!state.animates(), "reduced motion stops the ring");
+    state.set_system_reduced_motion(false);
     state.apply_storage_snapshot([("uiAnim_v1", "0")]);
-    assert!(
-        !ring_animates(&state, false),
-        "uiAnim_v1 = 0 stops the ring"
-    );
+    assert!(!state.animates(), "uiAnim_v1 = 0 stops the ring");
     state.apply_storage_snapshot([("uiAnim_v1", "1")]);
-    assert!(ring_animates(&state, false));
+    assert!(state.animates());
     let clock = RingClock::default();
     assert_eq!(
         clock.pose(Duration::from_millis(300), 0.7, false),
@@ -516,7 +510,6 @@ fn plate_snapshot(name: &str, view: &RouteView, size: egui::Vec2) {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             route_panel::paint(ui, &view, &ctx, 55.0);
         });

@@ -20,14 +20,13 @@ use egui::{
 };
 
 use super::text::lay_out;
-use super::{paint_labelled_text, PanelCtx};
+use super::{
+    paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH, PLATE_PADDING as PADDING,
+};
 use crate::theme::{mono_bold, JunglerLevelPalette, Theme};
 
 /// `#jungler { min-width: 190px; max-width: 320px }`, the content box.
-pub(crate) const MIN_WIDTH: f32 = 190.0;
-const MAX_WIDTH: f32 = 320.0;
-/// `padding: 7px 9px` and `border: 1px solid` of the plate.
-const PADDING: Vec2 = Vec2::new(9.0, 7.0);
+pub(crate) use super::PLATE_MIN_WIDTH as MIN_WIDTH;
 const BORDER: f32 = 1.0;
 /// The title, `.op-title` of ui/overlay.html: 10 px, uppercase, spaced by
 /// `0.08em`, a rule 5 px below it and 6 px of margin under that.
@@ -454,6 +453,7 @@ fn plan(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme, min_wi
 /// The size of the plate `paint` draws. The shell asks before it places the
 /// panel, so the position and the clamp use the real size, the
 /// `offsetWidth`/`offsetHeight` the JS positions with.
+#[cfg(any(test, feature = "test-support"))]
 pub fn plate_size(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Vec2 {
     plate_size_with(ui, content, icon, theme, MIN_WIDTH)
 }
@@ -685,6 +685,7 @@ fn place(plan: &Plan) -> Boxes {
 }
 
 /// Where the elements of the card sit when it shows `content`.
+#[cfg(any(test, feature = "test-support"))]
 pub fn boxes(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Boxes {
     place(&plan(ui, content, icon, theme, MIN_WIDTH))
 }
@@ -692,6 +693,7 @@ pub fn boxes(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -
 /// Paints the card at the top left of `ui`'s cursor: the plate at the slider
 /// opacity, the title, then the card with its strip and notes, or the note of
 /// a state that is not tracking. `pulse` is how far the two animations are.
+#[cfg(any(test, feature = "test-support"))]
 pub fn paint(
     ui: &mut egui::Ui,
     content: &Content,

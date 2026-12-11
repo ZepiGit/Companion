@@ -15,7 +15,6 @@ fn an_empty_panel_renders_on_lavapipe() {
         let ctx = PanelCtx {
             theme: &theme,
             language: "de",
-            scale: 1.0,
         };
         panels::paint(ui, Panel::Items, &PanelModel, &ctx);
     });

@@ -17,10 +17,7 @@ fn start_records_the_panel_the_grab_offset_and_the_position() {
     let mut drag = PanelDrag::new();
     assert!(drag.active().is_none(), "nothing is dragged before start");
 
-    assert!(
-        drag.start(Panel::Items, pos(100.0, 50.0), (130.0, 80.0)),
-        "a drag on an idle machine starts"
-    );
+    drag.start(Panel::Items, pos(100.0, 50.0), (130.0, 80.0));
     assert_eq!(drag.active(), Some(Panel::Items));
     assert_eq!(drag.pos(), Some(pos(100.0, 50.0)));
 }
@@ -89,10 +86,7 @@ fn starting_a_second_drag_replaces_the_first() {
     // a time, and a pointerdown on another panel starts that panel's drag.
     let mut drag = PanelDrag::new();
     drag.start(Panel::Items, pos(100.0, 50.0), (130.0, 80.0));
-    assert!(
-        drag.start(Panel::Wards, pos(500.0, 400.0), (500.0, 400.0)),
-        "the new drag wins"
-    );
+    drag.start(Panel::Wards, pos(500.0, 400.0), (500.0, 400.0));
     assert_eq!(drag.active(), Some(Panel::Wards));
     assert_eq!(drag.pos(), Some(pos(500.0, 400.0)));
 }

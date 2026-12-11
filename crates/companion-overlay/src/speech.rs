@@ -241,6 +241,54 @@ pub mod tokens {
             error: None,
         }
     }
+
+    /// The listing as the engine keeps it: a total failure (neither token
+    /// category opened) becomes an empty list. The returned note is what
+    /// the caller reports — the total failure, a list cut short, or
+    /// nothing for a clean listing — so no failure is swallowed silently.
+    pub fn or_empty<T>(result: Result<Read<T>, String>) -> (Read<T>, Option<String>) {
+        match result {
+            Ok(read) => {
+                let note = read
+                    .error
+                    .as_ref()
+                    .map(|error| format!("speech voices listed in part: {error}"));
+                (read, note)
+            }
+            Err(error) => (
+                Read {
+                    tokens: Vec::new(),
+                    error: None,
+                },
+                Some(format!("speech voices could not be listed: {error}")),
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod voice_failure_tests {
+    use super::tokens::{or_empty, Read};
+
+    #[test]
+    fn a_total_voice_listing_failure_is_reported_not_swallowed() {
+        let (read, note) = or_empty::<u32>(Err("boom".to_owned()));
+        assert!(read.tokens.is_empty());
+        assert_eq!(
+            note.as_deref(),
+            Some("speech voices could not be listed: boom")
+        );
+    }
+
+    #[test]
+    fn a_partial_voice_listing_keeps_its_tokens_and_reports_the_cut() {
+        let (read, note) = or_empty(Ok(Read {
+            tokens: vec![3],
+            error: Some("cut".to_owned()),
+        }));
+        assert_eq!(read.tokens, vec![3]);
+        assert_eq!(note.as_deref(), Some("speech voices listed in part: cut"));
+    }
 }
 
 /// What the WebView's SAPI engine made of an utterance, as pure functions
@@ -679,12 +727,9 @@ mod win {
             };
             // Chromium's GetVoices keeps the voices read before a failing
             // `Next`; so does the speaker (the self-test does not).
-            let read = voice_tokens().unwrap_or(Read {
-                tokens: Vec::new(),
-                error: None,
-            });
-            if let Some(error) = &read.error {
-                eprintln!("speech voices listed in part: {error}");
+            let (read, note) = tokens::or_empty(voice_tokens());
+            if let Some(note) = note {
+                eprintln!("{note}");
             }
             let VoiceSet {
                 tokens,

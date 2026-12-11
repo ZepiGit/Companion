@@ -161,8 +161,8 @@ async fn two_pending_writes_settle_in_issue_order() {
     let second_invoke = Step::Invoke("storage_set", Value::String(second.to_string()));
     // Both writes are queued before any answer arrives — the race the review
     // flagged: two spawned invokes could persist in either order.
-    chain.push(write_one);
-    chain.push(write_two);
+    assert!(chain.push(write_one).is_ok(), "the chain is live");
+    assert!(chain.push(write_two).is_ok(), "the chain is live");
     tokio::spawn(WriteChain::run(receiver, host, confirm));
 
     // While the first answer is pending, only the FIRST position is out; the
@@ -237,18 +237,20 @@ async fn a_failed_write_rolls_back_when_no_newer_write_is_pending() {
         Arc::clone(&log),
         vec![(mutation.ticket.clone(), "only")],
     );
-    chain.push(QueuedWrite {
-        command: mutation.write.command(),
-        args: match &mutation.write {
-            companion_core::prefs::WriteCommand::Set { key, value } => {
-                json!({ "key": key, "value": value, "sourceId": "overlay" })
-            }
-            companion_core::prefs::WriteCommand::Remove { key } => {
-                json!({ "key": key, "sourceId": "overlay" })
-            }
-        },
-        ticket: mutation.ticket,
-    });
+    assert!(chain
+        .push(QueuedWrite {
+            command: mutation.write.command(),
+            args: match &mutation.write {
+                companion_core::prefs::WriteCommand::Set { key, value } => {
+                    json!({ "key": key, "value": value, "sourceId": "overlay" })
+                }
+                companion_core::prefs::WriteCommand::Remove { key } => {
+                    json!({ "key": key, "sourceId": "overlay" })
+                }
+            },
+            ticket: mutation.ticket,
+        })
+        .is_ok());
     tokio::spawn(WriteChain::run(receiver, host, confirm));
 
     // The host rejects the write: the optimistic value rolls back and the
@@ -272,6 +274,40 @@ async fn a_failed_write_rolls_back_when_no_newer_write_is_pending() {
         prefs.get("overlayPanelPos_v1"),
         None,
         "the failed write rolls back to the issue-time value"
+    );
+    assert_eq!(prefs.take_write_errors(), vec!["overlayPanelPos_v1"]);
+}
+
+#[test]
+fn a_push_to_a_dropped_chain_returns_the_write_for_settlement() {
+    let store = Arc::new(Mutex::new(PrefStore::new("overlay")));
+    let (chain, receiver) = WriteChain::new();
+    drop(receiver);
+    let mutation = store
+        .lock()
+        .expect("store mutex poisoned")
+        .set_item("overlayPanelPos_v1", r#"{"panel":{"x":1.0,"y":2.0}}"#)
+        .expect("the write queues");
+    let ticket = mutation.ticket.clone();
+    let returned = chain
+        .push(QueuedWrite {
+            command: mutation.write.command(),
+            args: json!({}),
+            ticket: mutation.ticket,
+        })
+        .expect_err("a dropped chain cannot take the write");
+    assert_eq!(returned.ticket, ticket);
+    // The caller settles the returned ticket, as the shell does: the
+    // optimistic value rolls back instead of standing unconfirmed.
+    store
+        .lock()
+        .expect("store mutex poisoned")
+        .write_failed(&returned.ticket);
+    let mut prefs = store.lock().expect("store mutex poisoned");
+    assert_eq!(
+        prefs.get("overlayPanelPos_v1"),
+        None,
+        "the unsettled write rolls back"
     );
     assert_eq!(prefs.take_write_errors(), vec!["overlayPanelPos_v1"]);
 }

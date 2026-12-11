@@ -8,8 +8,8 @@
 //! mirrors drive `window::apply` and the check then pins rect, visibility and
 //! ex-styles on real Win32, with and without interactivity. The loadscreen
 //! phases follow: the real `LoadscreenWindow` viewport is opened late, the
-//! host's message waits for it through the production retry
-//! (`apply_pending_window`), and the checks pin the hidden start, the rect,
+//! host's message waits for it through the pending-apply retry, and the
+//! checks pin the hidden start, the rect,
 //! show and hide without activation, and click-through that survives
 //! `interactive: true`. Prints a JSON
 //! report and exits 0 on success, 1 on failure. The Linux build machine only
@@ -101,7 +101,7 @@ mod imp {
 
     use eframe::egui;
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DeleteDC,
         DeleteObject, GetDC, GetDIBits, GetPixel, ReleaseDC, SelectObject, BITMAPINFO,
@@ -109,17 +109,17 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow,
-        GetLayeredWindowAttributes, GetWindowLongPtrW, GetWindowRect, RegisterClassW,
-        SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR,
-        HICON, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE,
-        WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetLayeredWindowAttributes, GetWindowLongPtrW, RegisterClassW, SetForegroundWindow,
+        SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON,
+        LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW,
+        WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     use crate::panels::loadscreen::LoadscreenWindow;
     use crate::store::OverlayState;
     use crate::theme::Theme;
-    use crate::window::{self, LOADSCREEN_TITLE};
+    use crate::window::{self, ex_style, LOADSCREEN_TITLE};
     use companion_ipc::protocol::session::WindowMessage;
     use companion_ipc::protocol::{WindowRect, WindowTarget};
 
@@ -430,17 +430,15 @@ mod imp {
             // (winit-0.30.13 window.rs:1283, `on_create` →
             // `set_outer_position`), so a cover built from that rect is
             // guaranteed to sit under the sampled pixel.
-            let overlay_rect = Self::window_rect(hwnd);
-            if let (Some((x, y, width, height)), Ok(hinstance)) =
-                (overlay_rect, unsafe { helper_hinstance(hwnd) })
-            {
+            let overlay_rect = window::window_rect(hwnd);
+            if let (Some(rect), Ok(hinstance)) = (overlay_rect, unsafe { helper_hinstance(hwnd) }) {
                 self.helper_hwnd = unsafe {
                     create_helper_window(
                         hinstance,
-                        x - HELPER_MARGIN,
-                        y - HELPER_MARGIN,
-                        width + 2 * HELPER_MARGIN as u32,
-                        height + 2 * HELPER_MARGIN as u32,
+                        rect.x - HELPER_MARGIN,
+                        rect.y - HELPER_MARGIN,
+                        rect.width + 2 * HELPER_MARGIN as u32,
+                        rect.height + 2 * HELPER_MARGIN as u32,
                     )
                 }
                 .ok();
@@ -500,8 +498,12 @@ mod imp {
                 *self.lock_evidence() = Evidence {
                     edge_rgb: captured.edge_rgb,
                     beside_rgb: captured.beside_rgb,
-                    overlay_rect: Self::window_rect(hwnd),
-                    helper_rect: self.helper_hwnd.and_then(Self::window_rect),
+                    overlay_rect: window::window_rect(hwnd)
+                        .map(|rect| (rect.x, rect.y, rect.width, rect.height)),
+                    helper_rect: self
+                        .helper_hwnd
+                        .and_then(window::window_rect)
+                        .map(|rect| (rect.x, rect.y, rect.width, rect.height)),
                 };
 
                 // 3f: second viewport (loadscreen placeholder). It is not
@@ -562,15 +564,9 @@ mod imp {
                 checks.focus_skip_reason = Some("no_window");
                 return;
             };
-            let Some((x, y, width, height)) = Self::window_rect(overlay) else {
+            let Some(rect) = window::window_rect(overlay) else {
                 checks.focus_kept_on_show = Some(false);
                 return;
-            };
-            let rect = WindowRect {
-                x,
-                y,
-                width,
-                height,
             };
             self.apply_window_message(false, rect, false);
             unsafe {
@@ -603,17 +599,6 @@ mod imp {
             }
         }
 
-        fn window_rect(hwnd: HWND) -> Option<(i32, i32, u32, u32)> {
-            let mut rect = RECT::default();
-            unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
-            Some((
-                rect.left,
-                rect.top,
-                (rect.right - rect.left) as u32,
-                (rect.bottom - rect.top) as u32,
-            ))
-        }
-
         fn step_window_hide(&mut self) {
             // Hide while parked elsewhere: the rect must still move, so a
             // hidden overlay comes back at the mirrored position. Like the
@@ -628,9 +613,7 @@ mod imp {
             };
             self.apply_window_message(false, hide_rect, false);
             self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
-                let rect = Self::window_rect(hwnd);
-                checks.window_rect_while_hidden =
-                    rect == Some((hide_rect.x, hide_rect.y, hide_rect.width, hide_rect.height));
+                checks.window_rect_while_hidden = window::window_rect(hwnd) == Some(hide_rect);
                 checks.window_hidden = !window::is_visible(hwnd);
             }));
             self.set_phase(Phase::WindowShow, 2);
@@ -640,8 +623,7 @@ mod imp {
             self.apply_window_message(true, SHOW_RECT, false);
             self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
                 let style = ex_style(hwnd);
-                checks.window_rect = Self::window_rect(hwnd)
-                    == Some((SHOW_RECT.x, SHOW_RECT.y, SHOW_RECT.width, SHOW_RECT.height));
+                checks.window_rect = window::window_rect(hwnd) == Some(SHOW_RECT);
                 checks.window_shown = window::is_visible(hwnd);
                 checks.window_hardened = Self::hardened_click_through(hwnd);
                 let (mut alpha, mut flags) = (0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
@@ -718,15 +700,27 @@ mod imp {
         }
 
         fn loadscreen_at(hwnd: HWND, rect: WindowRect) -> bool {
-            Self::window_rect(hwnd) == Some((rect.x, rect.y, rect.width, rect.height))
+            window::window_rect(hwnd) == Some(rect)
+        }
+
+        /// Applies the deferred loadscreen message once its viewport
+        /// exists; until then the message stays pending for the retry.
+        fn apply_pending_loadscreen(&mut self) {
+            let Some(command) = self.loadscreen_pending else {
+                return;
+            };
+            let Some(hwnd) = window::hwnd_by_title(LOADSCREEN_TITLE) else {
+                return;
+            };
+            window::apply(hwnd, &command);
+            self.loadscreen_pending = None;
         }
 
         fn step_loadscreen_pending(&mut self) {
             // The viewport does not exist yet: the production retry must keep
             // the message instead of dropping it.
             self.loadscreen_pending = Some(Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
-            let _ =
-                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            self.apply_pending_loadscreen();
             self.lock_checks().loadscreen_deferred = self.loadscreen_pending.is_some()
                 && window::hwnd_by_title(LOADSCREEN_TITLE).is_none();
             self.loadscreen = Some(LoadscreenWindow::new());
@@ -737,10 +731,7 @@ mod imp {
         fn step_loadscreen_open(&mut self) {
             let Some(hwnd) = window::hwnd_by_title(LOADSCREEN_TITLE) else {
                 // Not created yet: the retry tick of the pipe reader.
-                let _ = crate::cli::apply_pending_window(
-                    &mut self.loadscreen_pending,
-                    LOADSCREEN_TITLE,
-                );
+                self.apply_pending_loadscreen();
                 self.retries += 1;
                 if self.retries >= LOADSCREEN_OPEN_FRAMES {
                     self.set_phase(Phase::Done, 0);
@@ -751,8 +742,7 @@ mod imp {
             // Seen before the host's message touched it: the viewport starts
             // hidden.
             let hidden_start = !window::is_visible(hwnd);
-            let _ =
-                crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            self.apply_pending_loadscreen();
             let mut checks = self.lock_checks();
             checks.loadscreen_hidden_start = hidden_start;
             checks.loadscreen_applied = self.loadscreen_pending.is_none();
@@ -1018,10 +1008,6 @@ mod imp {
         }
     }
 
-    fn ex_style(hwnd: HWND) -> u32 {
-        unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 }
-    }
-
     /// The overlay's own module handle, read from its HWND. Saves the
     /// LibraryLoader feature that `GetModuleHandleW` would need.
     unsafe fn helper_hinstance(overlay: HWND) -> windows::core::Result<HINSTANCE> {
@@ -1131,12 +1117,10 @@ mod imp {
     /// the top edge must be the magenta helper (nothing painted there, so the
     /// overlay is transparent at that spot).
     unsafe fn capture_pixel_checks(hwnd: HWND) -> Capture {
-        let mut rect = RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_err() {
+        let Some(rect) = window::window_rect(hwnd) else {
             return Capture::FAILED;
-        }
-        let width = rect.right - rect.left;
-        let height = rect.bottom - rect.top;
+        };
+        let (width, height) = (rect.width as i32, rect.height as i32);
         if width <= 0 || height <= 0 {
             return Capture::FAILED;
         }
@@ -1152,8 +1136,8 @@ mod imp {
             width,
             height,
             Some(hdc_screen),
-            rect.left,
-            rect.top,
+            rect.x,
+            rect.y,
             SRCCOPY | CAPTUREBLT,
         );
 
@@ -1194,7 +1178,7 @@ mod imp {
         // helper can be there, so this pixel works whether or not the overlay
         // is transparent. Magenta here and not at the edge means the overlay
         // composited opaquely.
-        let beside_rgb = desktop_pixel(rect.left - HELPER_MARGIN / 2, rect.top + height / 2);
+        let beside_rgb = desktop_pixel(rect.x - HELPER_MARGIN / 2, rect.y + height / 2);
 
         let captured = blit.is_ok() && copied != 0;
         Capture {

@@ -1207,7 +1207,6 @@ fn every_target_click_of_a_batch_is_reported_in_its_order() {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             out.borrow_mut()
                 .extend(tool::paint_frame(ui, &view, false, &ctx));
@@ -1299,7 +1298,6 @@ fn snapshot_tool_panel() {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             tool::paint_panel(ui, &view, &texts, &ctx);
         });
@@ -1327,7 +1325,6 @@ fn snapshot_tool_frame() {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             tool::paint_frame(ui, &view, false, &ctx);
         });

@@ -400,7 +400,6 @@ fn layer_snapshot(name: &str, id: &str, ops: usize, steps: usize) {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             let handle = texture.get(ui.ctx(), canvas.as_ref(), generation).cloned();
             heatmap::paint(ui, &moved, handle.as_ref(), &ctx);

@@ -161,11 +161,16 @@ fn decode_reply(text: &str) -> Result<egui::ColorImage, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(text.trim())
         .map_err(|error| format!("get_image: base64: {error}"))?;
-    decode_png(&bytes)
+    decode_png_bytes(&bytes)
 }
 
 /// Decodes a PNG of any colour type and depth to straight RGBA.
+#[cfg(any(test, feature = "test-support"))]
 pub fn decode_png(bytes: &[u8]) -> Result<egui::ColorImage, String> {
+    decode_png_bytes(bytes)
+}
+
+fn decode_png_bytes(bytes: &[u8]) -> Result<egui::ColorImage, String> {
     let mut decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),
         png::Limits {

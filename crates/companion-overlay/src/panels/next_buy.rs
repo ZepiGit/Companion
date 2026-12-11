@@ -17,8 +17,9 @@ use crate::theme::{
     css_color, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER, CSS_SOFT_TEXT,
 };
 
-/// `padding: 7px 9px` of the panel plate (ui/overlay.html:64), as x/y.
-pub const PLATE_PADDING: Vec2 = Vec2::new(9.0, 7.0);
+/// `padding: 7px 9px` of the panel plate (ui/overlay.html:64), as x/y: the
+/// shared plate padding of [`super::PLATE_PADDING`].
+pub use super::PLATE_PADDING;
 /// `min-width: calc(var(--s-6) * 10)` (ui/overlay.html:47), `--s-6` = 32px.
 pub const MIN_CONTENT_WIDTH: f32 = 320.0;
 
@@ -149,12 +150,8 @@ pub fn plate_size_with(
     Some(plan(ui, &rows, model.icon_mode, icons, min_content_width).plate_size)
 }
 
-/// Paints the plate and its rows at the top left of `ui`'s cursor.
-pub fn paint(ui: &mut egui::Ui, model: &NextBuyModel, ctx: &PanelCtx<'_>, icons: &IconCache) {
-    paint_with(ui, model, ctx, icons, MIN_CONTENT_WIDTH);
-}
-
-/// [`paint`] under the `min-width` of [`plate_size_with`].
+/// Paints the plate and its rows at the top left of `ui`'s cursor, under
+/// the `min-width` of [`plate_size_with`].
 pub fn paint_with(
     ui: &mut egui::Ui,
     model: &NextBuyModel,

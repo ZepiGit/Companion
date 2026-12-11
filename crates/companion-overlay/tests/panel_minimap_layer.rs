@@ -76,7 +76,6 @@ fn snapshot(name: &str, view: LayerView, size: f32) {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             layer::paint(ui, &view, &ctx);
         });
@@ -404,7 +403,6 @@ fn painted_shapes(theme: &Theme, view: &LayerView) -> Vec<egui::Shape> {
                 let panel = PanelCtx {
                     theme,
                     language: "en",
-                    scale: 1.0,
                 };
                 layer::paint(ui, view, &panel);
             },

@@ -458,7 +458,6 @@ fn panel_harness(
             let ctx = PanelCtx {
                 theme: &theme,
                 language,
-                scale: 1.0,
             };
             let planned = wards::plate_size(ui, &model);
             let plate = wards::paint(ui, &model, &ctx, &icons);
@@ -791,7 +790,6 @@ fn painted_shapes(theme: &Theme, model: &WardsModel) -> Vec<egui::Shape> {
                 let panel = PanelCtx {
                     theme,
                     language: "en",
-                    scale: 1.0,
                 };
                 wards::paint(ui, model, &panel, &icons);
             },

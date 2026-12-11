@@ -78,8 +78,9 @@ pub(crate) fn whole_ms(duration: Duration) -> Duration {
 pub trait Shell: Send + Sync {
     /// `AppStorage.setItem(POS_KEY, …)` (overlay.js:185-189): the queue's
     /// write goes out as `storage_set`, and the pref-store ticket is
-    /// confirmed or rolled back once the host answered.
-    fn save_panel_pos(&self, mutation: Mutation);
+    /// confirmed or rolled back once the host answered. Preview and the
+    /// tests that record nothing save nowhere.
+    fn save_panel_pos(&self, _mutation: Mutation) {}
     /// Any other `AppStorage.setItem` the shell makes (the build target a
     /// hotkey sets, see [`apply_event`]). It leaves through the same FIFO write
     /// chain as the position, so hosts only know the one chain and the default
@@ -87,8 +88,9 @@ pub trait Shell: Send + Sync {
     fn save_pref(&self, mutation: Mutation) {
         self.save_panel_pos(mutation);
     }
-    /// The "Fertig" button of move mode (ui/overlay.js:1127).
-    fn finish_move_mode(&self);
+    /// The "Fertig" button of move mode (ui/overlay.js:1127). Preview and
+    /// the tests that record nothing relay it nowhere.
+    fn finish_move_mode(&self) {}
     /// `invoke("publish_native_overlay_minimap", { frame })`
     /// (ui/overlay.js:1138). A host that refuses it clears the store's
     /// bridge memory, so the same frame goes out again at the next render.
@@ -267,6 +269,7 @@ impl OverlayApp {
     /// host in `ui/overlay.html`, and `loadscreen` for the loadscreen's
     /// tracks. A surface whose gate is closed, or whose model has nothing to
     /// show, is not among them.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn painted(&self) -> &std::collections::BTreeSet<&'static str> {
         &self.painted
     }
@@ -286,6 +289,7 @@ impl OverlayApp {
             jungler,
             pulse: jungler_panel::Pulse::STILL,
             language: language.to_owned(),
+            opacity_percent: self.opacity_percent(),
             panels: HashMap::new(),
         };
         let models = frozen.models();
@@ -338,12 +342,14 @@ impl OverlayApp {
     /// The panels shown in move mode at the last frame and the box each
     /// occupies (the `getBoundingClientRect` the page positions and clamps
     /// with); empty outside move mode.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn panel_boxes(&self) -> &[(Panel, egui::Rect)] {
         &self.boxes
     }
 
     /// Decides the reduced-motion preference instead of asking the window
     /// system, which a test harness has none to ask.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_reduced_motion(mut self, reduced: bool) -> Self {
         self.reduced_motion = Some(reduced);
         self
@@ -431,6 +437,7 @@ impl OverlayApp {
     /// the timer rows by `timers_v1` and the timers hold, the inhibitor rows
     /// by `inhibitors_v1`, the inhibitors hold and the age of the evidence.
     /// Move mode opens neither; the shell draws the placeholder frame then.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn timeline(&self, now: Duration, view_height: f64) -> Timeline {
         self.build_timeline(self.timeline_key(now, view_height))
     }
@@ -453,13 +460,12 @@ impl OverlayApp {
     }
 
     fn build_timeline(&self, key: TimelineKey) -> Timeline {
-        let language = self.state.language();
         timeline::build(&TimelineInput {
             live: self.state.live().map(|live| live.value.raw.as_ref()),
             timers_open: key.timers_open,
             inhibitors_open: key.inhibitors_open,
             clock_backwards: self.state.live_clock_backwards(),
-            lang: lang_of(&language),
+            lang: self.state.language_lang(),
             view_height: f64::from_bits(key.view_height),
         })
     }
@@ -508,9 +514,10 @@ impl OverlayApp {
     /// already knows changes nothing there.
     pub fn report_loadscreen_view(&mut self, width: f64, height: f64) {
         if let Some(shared) = &self.shared {
-            if let Ok(mut state) = shared.lock() {
-                state.set_loadscreen_view(width, height);
-            }
+            let mut state = shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.set_loadscreen_view(width, height);
         }
     }
 
@@ -523,9 +530,9 @@ impl OverlayApp {
         let Some(shared) = &self.shared else {
             return;
         };
-        let Ok(mut state) = shared.lock() else {
-            return;
-        };
+        let mut state = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut saved = state.panel_positions().as_ref().clone();
         saved.insert(
             panel.hold_id().to_owned(),
@@ -582,14 +589,10 @@ impl OverlayApp {
         }
     }
 
-    /// The context one panel of this frame is painted with: the theme, the
-    /// frame's language and egui's scale, the same for every panel.
-    fn panel_ctx<'a>(theme: &'a Theme, ui: &egui::Ui, language: &'a str) -> PanelCtx<'a> {
-        PanelCtx {
-            theme,
-            language,
-            scale: ui.ctx().pixels_per_point(),
-        }
+    /// The context one panel of this frame is painted with: the theme and
+    /// the frame's language, the same for every panel.
+    fn panel_ctx<'a>(theme: &'a Theme, language: &'a str) -> PanelCtx<'a> {
+        PanelCtx { theme, language }
     }
 
     /// The minimap layer of this frame and, in move mode, its calibration
@@ -605,17 +608,18 @@ impl OverlayApp {
         origin: Option<crate::minimap::Origin>,
     ) {
         if let Some(shared) = &self.shared {
-            if let Ok(mut state) = shared.lock() {
-                let shell = self.shell.as_deref().unwrap_or(&NoShell);
-                if crate::bridge_frame::on_frame(&mut state, now, shell) {
-                    self.state = state.clone();
-                    self.copied = Some(state.revision());
-                }
+            let mut state = shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let shell = self.shell.as_deref().unwrap_or(&NoShell);
+            if crate::bridge_frame::on_frame(&mut state, now, shell) {
+                self.state = state.clone();
+                self.copied = Some(state.revision());
             }
         }
         let view = crate::minimap::layer_view(&self.state, now, origin);
         let tool = crate::minimap::tool_view(&self.state, origin);
-        let ctx = Self::panel_ctx(&self.theme, ui, language);
+        let ctx = Self::panel_ctx(&self.theme, language);
         panels::minimap_layer::paint(ui, &view, &ctx);
         if !view.markers.is_empty() {
             self.painted.insert("minimap-timers");
@@ -680,11 +684,12 @@ impl OverlayApp {
         };
         match &self.shared {
             Some(shared) => {
-                if let Ok(mut state) = shared.lock() {
-                    apply(&mut state);
-                    self.state = state.clone();
-                    self.copied = Some(state.revision());
-                }
+                let mut state = shared
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                apply(&mut state);
+                self.state = state.clone();
+                self.copied = Some(state.revision());
             }
             None => apply(&mut self.state),
         }
@@ -810,11 +815,7 @@ impl gesture::Gesture for PanelGesture<'_> {
 /// like the page's invokes before a backend exists.
 struct NoShell;
 
-impl Shell for NoShell {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
-}
+impl Shell for NoShell {}
 
 /// What `panel`'s gate reads from the store at `now`. One function for the
 /// frame and for the minimap layer, which combines the gates of several
@@ -1182,16 +1183,17 @@ impl eframe::App for OverlayApp {
         };
         match &self.shared {
             Some(shared) => {
-                if let Ok(mut state) = shared.lock() {
-                    frame(&mut state);
-                    self.host_eof = state.host_eof();
-                    // The copy is taken while the pipe thread waits for the
-                    // lock, and only when the store changed since the last one:
-                    // most frames of an animation see the same store.
-                    if self.copied != Some(state.revision()) {
-                        self.state = state.clone();
-                        self.copied = Some(state.revision());
-                    }
+                let mut state = shared
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                frame(&mut state);
+                self.host_eof = state.host_eof();
+                // The copy is taken while the pipe thread waits for the
+                // lock, and only when the store changed since the last one:
+                // most frames of an animation see the same store.
+                if self.copied != Some(state.revision()) {
+                    self.state = state.clone();
+                    self.copied = Some(state.revision());
                 }
                 // The host pipe closed. The pipe thread only set the flag;
                 // this frame ends the window. A thread that returns leaves it.
@@ -1223,7 +1225,7 @@ impl eframe::App for OverlayApp {
         };
         let panel_models = match self.panel_models.take() {
             Some(models) if models.inputs.same(&inputs) => models,
-            _ => PanelModels::build(&self.state, inputs, lang_of(&language)),
+            _ => PanelModels::build(&self.state, inputs, self.state.language_lang()),
         };
 
         // The viewport in CSS px is the window's logical size; the host
@@ -1273,10 +1275,7 @@ impl eframe::App for OverlayApp {
                 egui::pos2(origin.x as f32, origin.y as f32),
                 PanelGate::new().visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
                 &language,
-                self.state
-                    .prefs()
-                    .get("overlayBackground_v1")
-                    .unwrap_or("none"),
+                self.theme.gold,
             );
             if painted {
                 self.painted.insert("itemdiff");
@@ -1385,7 +1384,7 @@ impl eframe::App for OverlayApp {
                 egui::pos2(pos.x as f32, pos.y as f32),
                 egui::vec2(size.0 as f32, size.1 as f32),
             );
-            let ctx = Self::panel_ctx(&self.theme, ui, language);
+            let ctx = Self::panel_ctx(&self.theme, language);
             match in_move_mode {
                 Some(MoveView::Content) => {
                     // What the panel showed outside move mode, then the
@@ -1435,7 +1434,7 @@ impl eframe::App for OverlayApp {
         // The live stream itself has no host of its own: what it carries is
         // drawn by the panels and layers that read it, so nothing paints for
         // `Panel::Live` here.
-        let ctx = Self::panel_ctx(&self.theme, ui, &language);
+        let ctx = Self::panel_ctx(&self.theme, &language);
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
         if PanelGate::new().visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
@@ -1778,6 +1777,9 @@ struct Frozen {
     jungler: Option<JunglerContent>,
     pulse: jungler_panel::Pulse,
     language: String,
+    /// The slider's current percent, carried for the cards whose own model
+    /// has no opacity field (the jungler card reads it from `Models`).
+    opacity_percent: f64,
     panels: HashMap<Panel, (MoveView, (f64, f64))>,
 }
 
@@ -1791,7 +1793,7 @@ impl Frozen {
             route: None,
             jungler: self.jungler.as_ref(),
             pulse: self.pulse,
-            opacity_percent: DEFAULT_OPACITY_PERCENT,
+            opacity_percent: self.opacity_percent,
             in_move_mode: true,
         }
     }
@@ -1800,6 +1802,7 @@ impl Frozen {
     /// state they stand frozen in (`--ov-plate` is set on every storage
     /// change, ui/overlay.js:78-87).
     fn set_opacity(&mut self, percent: f64) {
+        self.opacity_percent = percent;
         if let Some(model) = &mut self.next_buy {
             model.opacity_percent = percent;
         }
@@ -1919,5 +1922,39 @@ mod repaint_tests {
         );
         app.state.set_window_visible(true);
         assert_eq!(app.repaint_after(wake), IDLE_REPAINT);
+    }
+
+    #[test]
+    fn frozen_models_carry_the_slider_opacity_to_the_jungler_card() {
+        let mut frozen = Frozen {
+            next_buy: None,
+            skills: None,
+            wards: None,
+            timeline: None,
+            jungler: None,
+            pulse: jungler_panel::Pulse::STILL,
+            language: String::new(),
+            opacity_percent: DEFAULT_OPACITY_PERCENT,
+            panels: HashMap::new(),
+        };
+        frozen.set_opacity(80.0);
+        assert_eq!(frozen.models().opacity_percent, 80.0);
+    }
+
+    #[test]
+    fn a_poisoned_shared_store_still_adopts_frame_reports() {
+        let shared = Arc::new(Mutex::new(OverlayState::new()));
+        let poisoner = Arc::clone(&shared);
+        let handle = std::thread::spawn(move || {
+            let _guard = poisoner.lock().expect("the poisoner locks");
+            panic!("poison the shared store");
+        });
+        assert!(handle.join().is_err(), "the poisoner panicked");
+        let mut app = OverlayApp::new(OverlayState::new(), false).with_shared(Arc::clone(&shared));
+        app.report_loadscreen_view(800.0, 600.0);
+        let state = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        assert_eq!(state.loadscreen_view(), Some((800.0, 600.0)));
     }
 }

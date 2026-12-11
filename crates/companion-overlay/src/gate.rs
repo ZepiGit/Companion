@@ -400,12 +400,6 @@ impl PanelGate {
         }
     }
 
-    /// `#timers` opens when either row group may paint (overlay.js:201-204
-    /// and the combined switch check at overlay.js:533).
-    pub fn timers_visible(self, timers: &GateInput, inhibitors: &GateInput) -> bool {
-        self.visible(Panel::Timers, timers) || self.visible(Panel::Inhibitors, inhibitors)
-    }
-
     /// The panel switch as `ui/shared.js` reads it.
     ///
     /// Default-on panels are off only at the literal `"0"`. Opt-in panels are

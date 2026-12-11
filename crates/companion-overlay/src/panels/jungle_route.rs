@@ -16,15 +16,14 @@ use egui::{
 };
 
 use super::text::lay_out;
-use super::{paint_labelled_text, PanelCtx};
+use super::{
+    paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH, PLATE_MIN_WIDTH as MIN_WIDTH,
+    PLATE_PADDING as PADDING,
+};
 use crate::jungle_route::RingPose;
 use crate::theme::{css_mono, css_mono_bold, Theme};
 
-/// `#jungle-route { min-width: 190px; max-width: 320px }`, the content box.
-const MIN_WIDTH: f32 = 190.0;
-const MAX_WIDTH: f32 = 320.0;
-/// `padding: 7px 9px` and `border: 1px solid` of the plate.
-const PADDING: Vec2 = Vec2::new(9.0, 7.0);
+/// `border: 1px solid` of the plate.
 const BORDER: f32 = 1.0;
 /// `font-size: 12px` of the plate; the title and the numbers are bold.
 const FONT: f32 = 12.0;

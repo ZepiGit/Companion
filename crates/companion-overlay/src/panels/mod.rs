@@ -20,18 +20,24 @@ pub mod text;
 pub mod timers;
 pub mod wards;
 
+/// The plate geometry the movable panels share: `padding: 7px 9px` of the
+/// plate (ui/overlay.html:64), as x/y.
+pub const PLATE_PADDING: egui::Vec2 = egui::Vec2::new(9.0, 7.0);
+/// The shared content-box width limits of the route and jungler plates.
+pub(crate) const PLATE_MIN_WIDTH: f32 = 190.0;
+pub(crate) const PLATE_MAX_WIDTH: f32 = 320.0;
+
 /// The empty model of the render smoke below. The shipped panels paint from
 /// their own models in `companion_core::overlay`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PanelModel;
 
-/// Theme, language and scale for one frame. The shell fills it; a panel only
+/// Theme and language for one frame. The shell fills it; a panel only
 /// reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct PanelCtx<'a> {
     pub theme: &'a Theme,
     pub language: &'a str,
-    pub scale: f32,
 }
 
 /// A child Ui on the fixed rect `rect`, laid out with `layout`: the box a

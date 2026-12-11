@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use companion_core::overlay::jungle_route::{RouteRequest, Side};
 use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
+#[cfg(any(test, feature = "test-support"))]
 use companion_ipc::commands::{GetJungleRouteArgs, JungleRouteSide};
 use companion_ipc::events::{AppEvent, EventName};
 use serde_json::Value;
@@ -146,8 +147,10 @@ fn parse_pair(name: &str, index: usize, pair: &Value) -> Result<AppEvent, String
 ///
 /// `--fixtures <dir>` wins. Without it the preview looks next to the
 /// executable's crate, which is where the core tests keep the files.
-pub(crate) fn fixtures_dir(flag: Option<&Path>, manifest_relative: &Path) -> FixturesDir {
-    FixturesDir::new(flag.unwrap_or(manifest_relative))
+pub(crate) fn fixtures_dir(flag: Option<&Path>) -> FixturesDir {
+    FixturesDir::new(flag.map(Path::to_owned).unwrap_or_else(|| {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../companion-core/tests/fixtures/scenarios")
+    }))
 }
 
 /// The file the browser preview's runtime is recorded in, next to the
@@ -187,11 +190,13 @@ impl PreviewScenario {
     }
 
     /// The `storage_initialize` answer the page boots with.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn storage(&self) -> &[(String, String)] {
         &self.storage
     }
 
     /// The `get_overlay_control` answer the page boots with.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn overlay_control(&self) -> &Value {
         &self.overlay_control
     }
@@ -290,6 +295,7 @@ impl PreviewRuntime {
         self.scenarios.get(name)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn scenario_names(&self) -> impl Iterator<Item = &str> {
         self.scenarios.keys().map(String::as_str)
     }
@@ -329,6 +335,7 @@ impl PreviewRuntime {
     /// The typed command the preview answers. A champion key or a side the
     /// wire type rejects never reaches the fixture; every string that does,
     /// known or not, gets its own copy of an answer.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn answer_jungle_route(&self, args: &GetJungleRouteArgs) -> Value {
         let side = match args.side {
             JungleRouteSide::Blue => Side::Blue,
@@ -406,10 +413,6 @@ impl Asks {
 }
 
 impl Shell for Asks {
-    fn save_panel_pos(&self, _mutation: companion_core::prefs::Mutation) {}
-
-    fn finish_move_mode(&self) {}
-
     fn fetch_jungle_route(&self, request: RouteRequest) {
         self.routes
             .lock()

@@ -608,34 +608,6 @@ fn a_hidden_window_hides_every_panel() {
 }
 
 #[test]
-fn the_timers_panel_opens_when_either_row_group_is_allowed() {
-    // overlay.js:201-204 — #timers shows when the timer hold OR the inhibitor
-    // hold is open. overlay.js:533 hides it only when both switches are off.
-    let gate = PanelGate::new();
-    let timers = base();
-    let mut inhibitors = base();
-    inhibitors.switch_on = false;
-    inhibitors.hold_mode = HoldMode::Hold;
-    assert!(
-        gate.timers_visible(&timers, &inhibitors),
-        "the timer group alone opens the panel"
-    );
-
-    let mut timers_off = base();
-    timers_off.switch_on = false;
-    let inhibitors_on = base();
-    assert!(
-        gate.timers_visible(&timers_off, &inhibitors_on),
-        "the inhibitor group alone opens the panel"
-    );
-
-    assert!(
-        !gate.timers_visible(&timers_off, &inhibitors),
-        "both groups off hides the panel"
-    );
-}
-
-#[test]
 fn only_the_inhibitor_group_of_the_timeline_ages_out() {
     // overlay.js:459-479 — the dragon, baron and death rows come from the last
     // payload with no age check; `liveEvidenceAllowed` (overlay.js:995) is

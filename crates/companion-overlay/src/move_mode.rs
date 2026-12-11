@@ -130,6 +130,7 @@ impl<T> Default for Retained<T> {
 
 impl<T: Clone + PartialEq> Retained<T> {
     /// One run of the renderer with `model`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn apply(&mut self, render: Render, model: &T) {
         self.update(render, Some(model));
     }

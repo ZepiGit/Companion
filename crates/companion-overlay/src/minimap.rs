@@ -18,7 +18,7 @@ use companion_core::overlay::minimap_layer::{
 };
 use companion_core::overlay::minimap_tool::DURATION_KEY;
 
-use crate::app::{gate_input_for, lang_of, Shell};
+use crate::app::{gate_input_for, Shell};
 use crate::gate::{Panel, PanelGate};
 use crate::store::OverlayState;
 
@@ -120,7 +120,7 @@ pub fn layer_view(state: &OverlayState, now: Duration, origin: Option<Origin>) -
         frame: &frame,
         inhibitors_open: gates.inhibitors_open,
         heals_open: gates.heals_open,
-        lang: lang_of(&state.language()),
+        lang: state.language_lang(),
     })
 }
 
@@ -131,7 +131,7 @@ pub fn tool_view(state: &OverlayState, origin: Option<Origin>) -> Option<ToolVie
         state.minimap_tool().view(
             state.live().map(|live| live.value.raw.as_ref()),
             origin,
-            lang_of(&state.language()),
+            state.language_lang(),
         )
     })
 }

@@ -649,7 +649,6 @@ fn panel_harness(model: SkillsModel) -> Harness<'static> {
             let ctx = PanelCtx {
                 theme: &theme,
                 language: "en",
-                scale: 1.0,
             };
             skills::paint(ui, &model, &ctx);
         });

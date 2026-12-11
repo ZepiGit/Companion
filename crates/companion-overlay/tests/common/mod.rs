@@ -21,6 +21,12 @@ pub use helpers::{
     preview_items, preview_runtime, repo_root,
 };
 
+/// A shell that sends nothing: the trait's defaults already save and
+/// relay nowhere, so the shared double needs no methods of its own.
+pub struct NoShell;
+
+impl companion_overlay::app::Shell for NoShell {}
+
 fn golden() -> &'static Value {
     static GOLDEN: OnceLock<Value> = OnceLock::new();
     GOLDEN.get_or_init(|| {

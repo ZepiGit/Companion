@@ -25,8 +25,6 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use common::{event, install_test_fonts, preview_runtime};
-use companion_core::overlay::jungler_page::HydrationId;
-use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
 use companion_ipc::protocol::session::{ClientSession, EventStream};
 use companion_overlay::app::{commit_call, connect_consumers, receive_event, OverlayApp, Shell};
@@ -69,12 +67,6 @@ impl Calls {
 }
 
 impl Shell for Calls {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
-
-    fn fetch_jungler_snapshot(&self, _id: HydrationId) {}
-
     fn fetch_snapshot(&self, request: Snapshot) {
         self.snapshots.lock().expect("calls").push(request);
     }

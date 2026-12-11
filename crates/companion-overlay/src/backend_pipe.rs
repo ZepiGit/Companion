@@ -66,6 +66,7 @@ where
 
     /// Like [`startup_snapshots`](Self::startup_snapshots), and writes both
     /// replies into `state`.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn startup_into(&self, state: &mut OverlayState) -> Result<(), SessionError> {
         let snapshots = self.startup_snapshots().await?;
         snapshots.apply(state);

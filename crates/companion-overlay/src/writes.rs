@@ -51,11 +51,13 @@ impl WriteChain {
         (Self { sender }, receiver)
     }
 
-    /// Queues one write. Issue order is chain order.
-    pub fn push(&self, write: QueuedWrite) {
+    /// Queues one write. Issue order is chain order. A chain whose drain
+    /// task has ended takes no write: the write comes back in the error so
+    /// the caller settles its ticket (rollback) instead of losing it.
+    pub fn push(&self, write: QueuedWrite) -> Result<(), Box<QueuedWrite>> {
         // An unbounded queue mirrors the JS write chain, which grows freely
         // and is fed by drags at pointer rate.
-        let _ = self.sender.send(write);
+        self.sender.send(write).map_err(|error| Box::new(error.0))
     }
 
     /// Drains the queue forever: one write out at a time, in issue order.

@@ -18,9 +18,8 @@ mod common;
 use common::{event, install_test_fonts, overlay_element, overlay_token, repo_root};
 use companion_core::js_round;
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
-use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
-use companion_overlay::app::{receive_event, OverlayApp, Shell};
+use companion_overlay::app::{receive_event, OverlayApp};
 use companion_overlay::panels::augment_badges;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
@@ -75,14 +74,6 @@ fn with_cards(mut snapshot: Value, count: usize) -> Value {
         .collect();
     snapshot["choices"] = Value::Array(cards);
     snapshot
-}
-
-struct NoShell;
-
-impl Shell for NoShell {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -289,7 +280,6 @@ fn painted_in(
             let panel = PanelCtx {
                 theme,
                 language: "en",
-                scale: 1.0,
             };
             augment_badges::paint(ui, plates, &panel);
         });
@@ -968,7 +958,7 @@ impl Rig {
     /// An event as the pipe loop receives it, stamped on the store's clock.
     fn receive(&self, name: EventName, payload: Value) {
         let mut state = self.shared.lock().expect("state");
-        receive_event(&mut state, &event(name, payload), None, &NoShell);
+        receive_event(&mut state, &event(name, payload), None, &common::NoShell);
     }
 
     fn offer(&self, payload: Value) {
@@ -1600,7 +1590,7 @@ fn watch_after_an_offer(
         &mut state,
         &event(EventName::AugmentSelection, short_lived_ratings(3, 1)),
         None,
-        &NoShell,
+        &common::NoShell,
     );
     assert!(
         state.augment_redraw().is_some(),

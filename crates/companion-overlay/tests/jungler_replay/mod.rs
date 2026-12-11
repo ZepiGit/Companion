@@ -85,10 +85,6 @@ pub struct Host {
 }
 
 impl Shell for Host {
-    fn save_panel_pos(&self, _mutation: companion_core::prefs::Mutation) {}
-
-    fn finish_move_mode(&self) {}
-
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
         self.requests.lock().expect("requests").push(id);
     }

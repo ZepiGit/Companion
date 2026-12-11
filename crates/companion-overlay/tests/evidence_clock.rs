@@ -13,9 +13,8 @@ use std::time::Duration;
 
 use common::helpers::HandClock;
 use common::{event, install_test_fonts_plain};
-use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
-use companion_overlay::app::{receive_event, OverlayApp, Shell};
+use companion_overlay::app::{receive_event, OverlayApp};
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::OverlayState;
 use egui_kittest::{kittest::Queryable, Harness};
@@ -36,14 +35,6 @@ const RELICS: &str = "32";
 /// scope line of the one plate that is not a champion rating of the offer.
 const AUGMENTS: &str = "General";
 const TTL: Duration = Duration::from_millis(1_200);
-
-struct NoShell;
-
-impl Shell for NoShell {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
-}
 
 /// A rig whose panels are switched on, held open and allowed by the master
 /// switch: only the age of their evidence decides whether they paint.
@@ -102,7 +93,7 @@ impl Rig {
     /// An event of the pipe loop, through the entry the loop uses.
     fn receive(&self, name: EventName, payload: Value) {
         let mut state = self.shared.lock().expect("state");
-        receive_event(&mut state, &event(name, payload), None, &NoShell);
+        receive_event(&mut state, &event(name, payload), None, &common::NoShell);
     }
 
     /// A `live` tick observed at `observed_at` Unix milliseconds.

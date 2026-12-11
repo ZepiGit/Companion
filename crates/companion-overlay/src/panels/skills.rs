@@ -20,8 +20,9 @@ use crate::theme::{
     css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER,
 };
 
-/// `padding: 7px 9px` of the plate (ui/overlay.html:64), as x/y.
-pub const PLATE_PADDING: Vec2 = Vec2::new(9.0, 7.0);
+/// `padding: 7px 9px` of the plate (ui/overlay.html:64), as x/y: the shared
+/// plate padding of [`super::PLATE_PADDING`].
+pub use super::PLATE_PADDING;
 /// `border: 1px solid` of the plate, the keys and the title rule.
 const BORDER: f32 = 1.0;
 /// `.sk-key` is 22 x 20 content-box, so the 1 px border adds to both sides.
