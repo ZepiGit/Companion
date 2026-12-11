@@ -54,10 +54,10 @@ pub enum Subtab {
 }
 
 impl Subtab {
-    pub const ALL: [Subtab; 3] = [Subtab::Overview, Subtab::Pool, Subtab::Collection];
+    pub(crate) const ALL: [Subtab; 3] = [Subtab::Overview, Subtab::Pool, Subtab::Collection];
 
     /// The id suffix of `#profile-subtab-btn-<id>`.
-    pub fn id(self) -> &'static str {
+    pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Overview => "overview",
             Self::Pool => "pool",
@@ -66,7 +66,7 @@ impl Subtab {
     }
 
     /// The translation key of the tab label.
-    pub fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Overview => "profile.tabs.overview",
             Self::Pool => "profile.tabs.pool",
@@ -167,7 +167,12 @@ pub struct ProfileState {
 impl ProfileState {
     /// `renderProfile`: shows a profile and opens a new render. Returns the
     /// numbers the detail chains of this render must carry.
-    pub fn show_profile(&mut self, data: ProfilePayload, foreign: bool, cached: bool) -> Shown {
+    pub(crate) fn show_profile(
+        &mut self,
+        data: ProfilePayload,
+        foreign: bool,
+        cached: bool,
+    ) -> Shown {
         self.update_chip(&data.identity());
         let puuid = data.puuid.as_deref().and_then(valid_puuid);
         self.displayed = Some(Displayed {
@@ -196,35 +201,35 @@ impl ProfileState {
     }
 
     /// A click on a sub-tab button (`switchTo`).
-    pub fn select_subtab(&mut self, tab: Subtab) {
+    pub(crate) fn select_subtab(&mut self, tab: Subtab) {
         self.subtab = tab;
         self.render_subview();
     }
 
     /// The sidebar aggregates arrived, or failed (`statsLoaded = true;
     /// renderSubview()` after the `try` and the `catch` alike).
-    pub fn set_aggregates(&mut self, aggregates: Aggregates) {
+    pub(crate) fn set_aggregates(&mut self, aggregates: Aggregates) {
         self.aggregates = aggregates;
         self.render_subview();
     }
 
-    pub fn show_skeleton(&mut self) {
+    pub(crate) fn show_skeleton(&mut self) {
         self.body = Body::Skeleton;
     }
 
     /// `renderProfileWelcome`: no profile, favorites and the search.
-    pub fn show_welcome(&mut self) {
+    pub(crate) fn show_welcome(&mut self) {
         self.view = ProfileView::None;
         self.displayed = None;
         self.body = Body::Welcome;
     }
 
-    pub fn show_note(&mut self, key: &'static str) {
+    pub(crate) fn show_note(&mut self, key: &'static str) {
         self.body = Body::Note(key);
     }
 
     /// `updateProfileChip`.
-    pub fn update_chip(&mut self, identity: &AccountIdentity) {
+    pub(crate) fn update_chip(&mut self, identity: &AccountIdentity) {
         self.chip = Some(ProfileChip {
             icon_id: identity.profile_icon_id,
             title: profile_display_name(
@@ -276,6 +281,23 @@ fn own_identity(account: &OwnAccount) -> AccountIdentity {
     }
 }
 
+/// The stored snapshot of a profile, read back; an unreadable copy reads as
+/// absent.
+fn cached_payload(host: &impl ProfileHost, puuid: &str) -> Option<ProfilePayload> {
+    host.with_store(|store| accounts::cached_profile(&*store, puuid))
+        .and_then(|value| serde_json::from_value::<ProfilePayload>(value).ok())
+}
+
+/// Stores a profile as the snapshot its account falls back to, stamped with
+/// the host's clock.
+fn cache_snapshot(host: &impl ProfileHost, data: &ProfilePayload) {
+    let snapshot = serde_json::to_value(data).expect("a profile serializes");
+    let now = host.now_ms();
+    host.with_store(|store| {
+        accounts::cache_profile(store, &snapshot, now);
+    });
+}
+
 /// A profile command's answer: `null` is "client disconnected"
 /// (DECISIONS D-27), an unreadable payload is a failed load.
 async fn fetch_profile(
@@ -317,9 +339,7 @@ fn restore_own_profile(host: &impl ProfileHost) -> bool {
     };
     let data = match memory {
         Some(own) if own.puuid.as_deref() == Some(puuid.as_str()) => Some(own),
-        _ => host
-            .with_store(|store| accounts::cached_profile(&*store, &puuid))
-            .and_then(|value| serde_json::from_value::<ProfilePayload>(value).ok()),
+        _ => cached_payload(host, &puuid),
     };
     let Some(data) = data else {
         return false;
@@ -356,12 +376,10 @@ pub async fn load_own(host: &impl ProfileHost, backend: &impl Backend) {
         return;
     };
     let identity = data.identity();
-    let snapshot = serde_json::to_value(&data).expect("a profile serializes");
-    let now = host.now_ms();
     host.with_store(|store| {
         accounts::remember_own_profile(store, &identity);
-        accounts::cache_profile(store, &snapshot, now);
     });
+    cache_snapshot(host, &data);
     let shown = host.with_state(|state| {
         state.summoner = Some(identity);
         state.own_data = Some(data.clone());
@@ -394,16 +412,12 @@ pub async fn open_foreign(host: &impl ProfileHost, backend: &impl Backend, puuid
         return;
     }
     if let Ok(Some(profile)) = answer {
-        let snapshot = serde_json::to_value(&profile).expect("a profile serializes");
-        let now = host.now_ms();
-        host.with_store(|store| accounts::cache_profile(store, &snapshot, now));
+        cache_snapshot(host, &profile);
         let shown = host.with_state(|state| state.show_profile(profile, true, false));
         host.start_details(shown);
         return;
     }
-    let cached = host
-        .with_store(|store| accounts::cached_profile(&*store, &puuid))
-        .and_then(|value| serde_json::from_value::<ProfilePayload>(value).ok());
+    let cached = cached_payload(host, &puuid);
     match cached {
         Some(profile) => {
             let shown = host.with_state(|state| state.show_profile(profile, true, true));
@@ -616,15 +630,20 @@ async fn load_season_ranks(host: &impl ProfileHost, backend: &impl Backend, show
     if !host.with_state(|state| state.is_current(shown)) {
         return;
     }
-    let Ok(Value::Array(rows)) = answer else {
+    let Ok(answer) = answer else {
         return;
     };
-    if !SeasonRank::parse_rows(&Value::Array(rows.clone()))
+    // Parse the answer as it is: cloning the rows first only to read them
+    // back a second time below would copy every season value for nothing.
+    if !SeasonRank::parse_rows(&answer)
         .iter()
         .any(SeasonRank::names_a_season)
     {
         return;
     }
+    let Value::Array(rows) = answer else {
+        return;
+    };
     let snapshot = host.with_state(|state| {
         let own_puuid = state.own_data.as_ref().and_then(|own| own.puuid.clone());
         let displayed = state.displayed.as_mut()?;

@@ -198,8 +198,9 @@ const SECTIONS: [(&str, &str); 11] = [
 /// requests, handed out of the component.
 type Seeded = Rc<RefCell<Option<(AppState, u64, String, String)>>>;
 
-#[test]
-fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
+/// A settled page over one seeded load of Ahri: the component hands its
+/// state, the load and the pro and synergies keys out through the slot.
+pub(super) fn seeded_page() -> (Page, Seeded) {
     let slot: Seeded = Rc::default();
     let mut page = Page::new({
         let slot = slot.clone();
@@ -215,6 +216,12 @@ fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
         }
     });
     page.settle();
+    (page, slot)
+}
+
+#[test]
+fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
+    let (mut page, slot) = seeded_page();
 
     // Every image fails: the https sources wait, retry once, then give up.
     let images = page.listener_count("error");

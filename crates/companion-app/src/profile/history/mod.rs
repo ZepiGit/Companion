@@ -11,18 +11,20 @@
 //! `companion_core::profile_history`; the load chains with their sequence
 //! guards are [`state`]; the components paint.
 
-pub mod backfill;
-pub mod detail;
-pub mod gold_curve;
-pub mod perf;
-pub mod row;
-pub mod state;
-pub mod timeline;
+pub(crate) mod backfill;
+pub(crate) mod detail;
+pub(crate) mod gold_curve;
+pub(crate) mod perf;
+pub(crate) mod row;
+pub(crate) mod state;
+pub(crate) mod timeline;
 
 #[cfg(test)]
 mod chain_tests;
 #[cfg(test)]
 mod ssr_tests;
+
+use std::future::Future;
 
 use companion_core::i18n::Lang;
 use companion_core::profile_history::data::HistoryRow;
@@ -40,24 +42,31 @@ use self::state::{
 use crate::i18n_ctx;
 use crate::profile::recap::Recap;
 use crate::profile::state::ProfileHost;
-use crate::profile::{host_of, use_snapshot_assets};
+use crate::profile::{host_of, use_snapshot_assets, LiveHost};
 use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
-/// Starts one fill of the list as a task of its own: the chain outlives the
-/// component that started it, and only the newest fill renders.
-pub fn spawn_fill(app: &AppState, build: u64) {
+/// Runs one chain as a task of its own over a fresh host: the chain outlives
+/// the component that started it, and only the newest fill renders.
+fn spawn_with<Fut>(app: &AppState, chain: impl FnOnce(LiveHost) -> Fut)
+where
+    Fut: Future<Output = ()> + 'static,
+{
     let host = host_of(app);
-    spawn_forever(async move {
+    spawn_forever(chain(host));
+}
+
+/// Starts one fill of the list as a task of its own.
+pub(crate) fn spawn_fill(app: &AppState, build: u64) {
+    spawn_with(app, move |host| async move {
         fill_history(&host, host.app.profile.backend.as_ref(), build).await;
     });
 }
 
 /// The manual sync of the bar, for the build on the page when it was clicked.
-pub fn spawn_sync(app: &AppState) {
-    let host = host_of(app);
-    spawn_forever(async move {
+pub(crate) fn spawn_sync(app: &AppState) {
+    spawn_with(app, |host| async move {
         let build = host.with_history(|history| history.current_build());
         run_sync(&host, host.app.profile.backend.as_ref(), build).await;
     });
@@ -65,42 +74,38 @@ pub fn spawn_sync(app: &AppState) {
 
 /// The Riot backfill of the bar, for the build on the page when it was
 /// clicked.
-pub fn spawn_backfill(app: &AppState) {
-    let host = host_of(app);
-    spawn_forever(async move {
+pub(crate) fn spawn_backfill(app: &AppState) {
+    spawn_with(app, |host| async move {
         let build = host.with_history(|history| history.current_build());
         run_backfill(&host, host.app.profile.backend.as_ref(), build).await;
     });
 }
 
 /// The detail request of a row that was just opened.
-pub fn spawn_detail(app: &AppState, game_id: i64, request: u64) {
-    let host = host_of(app);
-    spawn_forever(async move {
+pub(crate) fn spawn_detail(app: &AppState, game_id: i64, request: u64) {
+    spawn_with(app, move |host| async move {
         load_detail(&host, host.app.profile.backend.as_ref(), game_id, request).await;
     });
 }
 
 /// The skill timeline of a game, for a panel that just mounted.
-pub fn spawn_timeline(app: &AppState, game_id: i64) {
-    let host = host_of(app);
-    spawn_forever(async move {
+pub(crate) fn spawn_timeline(app: &AppState, game_id: i64) {
+    spawn_with(app, move |host| async move {
         ensure_timeline(&host, host.app.profile.backend.as_ref(), game_id).await;
     });
 }
 
 /// The Riot timeline of a game (the gold curve), for a panel that just
 /// mounted.
-pub fn spawn_timeline_v5(app: &AppState, game_id: i64) {
-    let host = host_of(app);
-    spawn_forever(async move {
+pub(crate) fn spawn_timeline_v5(app: &AppState, game_id: i64) {
+    spawn_with(app, move |host| async move {
         ensure_timeline_v5(&host, host.app.profile.backend.as_ref(), game_id).await;
     });
 }
 
 /// The `match-history` event: rebuilds the bar and the list of the own
 /// overview.
-pub fn handle_match_history(app: &AppState) {
+pub(crate) fn handle_match_history(app: &AppState) {
     let host = host_of(app);
     if let Some(build) = on_match_history(&host) {
         spawn_fill(app, build);
@@ -109,7 +114,7 @@ pub fn handle_match_history(app: &AppState) {
 
 /// One element of an inline SVG with the attribute list of the model.
 #[component]
-pub fn ShapeNode(shape: SvgShape) -> Element {
+pub(crate) fn ShapeNode(shape: SvgShape) -> Element {
     let attributes: Vec<Attribute> = shape
         .attrs
         .iter()
@@ -127,7 +132,7 @@ pub fn ShapeNode(shape: SvgShape) -> Element {
 /// host is built once per mount (`renderHistory`); `live` is the client's
 /// window it falls back to.
 #[component]
-pub fn HistorySection(live: Vec<HistoryRow>, lang: Lang) -> Element {
+pub(crate) fn HistorySection(live: Vec<HistoryRow>, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     // The host number belongs to this component; the builds of its bar and
     // body come and go with every `match-history` event.
@@ -157,7 +162,7 @@ pub fn HistorySection(live: Vec<HistoryRow>, lang: Lang) -> Element {
 /// The page of the history: the filter bar and the body, as the state holds
 /// them.
 #[component]
-pub fn HistoryView(lang: Lang) -> Element {
+pub(crate) fn HistoryView(lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let (body, generation, build) = {
         let history = app.profile.history.read();
@@ -199,7 +204,7 @@ pub fn HistoryView(lang: Lang) -> Element {
 /// match selection. The list is a focusable region that scrolls on its own, so
 /// the wheel and the keyboard stay inside it.
 #[component]
-pub fn MatchesSection(rows: Vec<HistoryRow>, lang: Lang) -> Element {
+pub(crate) fn MatchesSection(rows: Vec<HistoryRow>, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let chart = perf_chart(&rows, &assets, lang.code(), &t);

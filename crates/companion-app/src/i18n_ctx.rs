@@ -6,17 +6,13 @@
 
 use std::borrow::Cow;
 
-use companion_core::i18n::{t, Lang};
-use companion_core::prefs::keys as PrefKeys;
+use companion_core::i18n::{t, ui_lang, Lang};
 use companion_core::prefs::PrefStore;
 
 /// The window's language: `uiLang_v1` when it holds a known code, English
 /// otherwise (the selector rule of ui/i18n.js).
 pub fn lang_of(prefs: &PrefStore) -> Lang {
-    prefs
-        .get(PrefKeys::UI_LANG_V1)
-        .and_then(Lang::from_code)
-        .unwrap_or(Lang::En)
+    ui_lang(prefs)
 }
 
 /// `I18N.t(key)`: a missing key renders the key itself; the lang → en → key

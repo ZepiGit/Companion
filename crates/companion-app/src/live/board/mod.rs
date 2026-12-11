@@ -26,7 +26,9 @@ use companion_core::prefs::{keys as PrefKeys, PrefStore};
 use companion_core::shell::{normalize_mode, TabId};
 #[cfg(not(test))]
 use companion_ipc::backend::Backend;
-use companion_ipc::{AugmentPicksPayload, CommandName};
+use companion_ipc::AugmentPicksPayload;
+#[cfg(not(test))]
+use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::Value;
 
@@ -37,7 +39,7 @@ use crate::i18n_ctx;
 use crate::settings::log::DiagLog;
 use crate::state::{AppBackend, AppState};
 
-pub mod bridges;
+mod bridges;
 mod cards;
 #[cfg(test)]
 mod lifecycle_tests;
@@ -53,7 +55,7 @@ pub use cards::{BoardView, CardAction, LiveEmpty};
 
 /// What the page does to the document after a board call, in order.
 #[derive(Debug, Clone, PartialEq)]
-pub enum DomOp {
+pub(crate) enum DomOp {
     /// `mountLiveOrder(order)`: the cards are re-appended to their columns.
     Order(Vec<String>),
     Focus(Focus),
@@ -145,23 +147,24 @@ impl Inputs {
 pub struct LiveBoardHandle {
     #[cfg_attr(test, allow(dead_code))]
     backend: Rc<AppBackend>,
-    pub board: Signal<LiveBoard>,
+    pub(crate) board: Signal<LiveBoard>,
     /// The item table of the loaded catalog (`LolData.items`).
     db: Rc<RefCell<Option<Rc<ItemDb>>>>,
     /// The document moves and focus changes waiting for the next render.
-    pub ops: Signal<Vec<DomOp>>,
+    pub(crate) ops: Signal<Vec<DomOp>>,
     log: Rc<Cell<Option<DiagLog>>>,
     /// The order and the edit mode the document has.
     applied: Rc<RefCell<(u64, bool)>>,
     /// Counts the selection timers: only the newest one fires.
     selection_timer: Rc<Cell<u64>>,
     /// `liveAugmentSeq`: a late champion-tier answer of an older context is
-    /// dropped. The same counter the selection timer uses.
+    /// dropped.
     augment_seq: Rc<Cell<u64>>,
     /// The last context key the champion-tier fetch was asked for.
     augment_key: Rc<RefCell<String>>,
     /// `liveAugmentRetryAt`: a failed or expired source may be asked again
-    /// once this clock is reached. `0` means ask now.
+    /// once this clock is reached. It starts at `f64::INFINITY`, so nothing
+    /// asks again until a first ask or a matching source sets a deadline.
     augment_retry_at: Rc<Cell<f64>>,
     /// The champion-tier fetches the component tests record instead of sending.
     #[cfg(test)]
@@ -169,6 +172,18 @@ pub struct LiveBoardHandle {
     /// A clock the component tests set.
     #[cfg(test)]
     pub now_override: Rc<Cell<Option<f64>>>,
+}
+
+/// The key the champion-tier fetch is asked for and checked against.
+fn champion_context_key(context: &companion_core::draft_board::context::MatchContext) -> String {
+    format!("{}|{}", context.key(), context.game_patch)
+}
+
+/// Whether a champion-tier source proves the current context.
+fn champion_tier_matches(data: &Value, context: &Value, now: f64) -> bool {
+    augment_source::source_matches(data, context, now)
+        && data["sourcePopulation"] == "champion-mode"
+        && data.get("augments").is_some_and(Value::is_array)
 }
 
 /// `renderLiveAugmentList`: the champion-mode rows, or the hidden list when
@@ -196,9 +211,7 @@ fn settle_champion_tiers(panel: &mut PanelView, data: &Value, context: &Value, n
             },
         })
         .collect();
-    let matches = augment_source::source_matches(data, context, now)
-        && data["sourcePopulation"] == "champion-mode"
-        && data.get("augments").is_some_and(Value::is_array);
+    let matches = champion_tier_matches(data, context, now);
     panel.augments = rows;
     if !matches {
         panel.augment_state = Some("unavailable");
@@ -250,13 +263,18 @@ impl LiveBoardHandle {
         }
     }
 
+    /// The callback a card control calls with its action.
+    pub(crate) fn act_callback(state: AppState) -> Callback<CardAction> {
+        Callback::new(move |action: CardAction| state.board.act(&state, action))
+    }
+
     /// The diagnostic log the board writes its `log(...)` lines to.
-    pub fn set_log(&self, log: DiagLog) {
+    pub(crate) fn set_log(&self, log: DiagLog) {
         self.log.set(Some(log));
     }
 
     /// The item table the board reads from now on.
-    pub fn set_item_db(&self, db: Option<Rc<ItemDb>>) {
+    pub(crate) fn set_item_db(&self, db: Option<Rc<ItemDb>>) {
         *self.db.borrow_mut() = db;
     }
 
@@ -368,7 +386,7 @@ impl LiveBoardHandle {
     }
 
     /// The board as the column components mounted it: no move is pending.
-    pub fn mounted_order(&self) {
+    pub(crate) fn mounted_order(&self) {
         let epoch = self.board.peek().dashboard.order_epoch;
         self.applied.borrow_mut().0 = epoch;
     }
@@ -377,12 +395,12 @@ impl LiveBoardHandle {
 
     /// The start of the page once the storage snapshot is in: the Mayhem card
     /// subscribes, the stored layout applies.
-    pub fn setup(&self, state: &AppState) {
+    pub(crate) fn setup(&self, state: &AppState) {
         self.call(state, |board, store, _, env| board.setup(store, env));
     }
 
     /// `updateGoldTarget(lastGold)` after a build was stored.
-    pub fn refresh_gold(&self, state: &AppState) {
+    pub(crate) fn refresh_gold(&self, state: &AppState) {
         self.call(state, |board, store, session, env| {
             board.refresh_gold(store, session, env);
             Outcome::default()
@@ -393,7 +411,7 @@ impl LiveBoardHandle {
     /// An identical snapshot writes the board and the store without waking
     /// their readers; a snapshot that moves what the board paints, or a
     /// storage write, publishes after those silent guards are gone.
-    pub fn live(&self, state: &AppState, payload: &Value) {
+    pub(crate) fn live(&self, state: &AppState, payload: &Value) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
         // `write_silent` is the only guard that mutates without subscribing
@@ -454,7 +472,7 @@ impl LiveBoardHandle {
 
     /// What the session asked the board for inside one of its calls, and the
     /// draft board's visibility after it.
-    pub fn after_draft(&self, state: &AppState, signals: &[LiveSignal]) {
+    pub(crate) fn after_draft(&self, state: &AppState, signals: &[LiveSignal]) {
         if !signals.is_empty() {
             let signals = signals.to_vec();
             self.call(state, move |board, store, session, env| {
@@ -474,7 +492,7 @@ impl LiveBoardHandle {
     }
 
     /// `augment-selection`: a snapshot of the backend's selection state.
-    pub fn selection(&self, state: &AppState, payload: &Value, transport_age_ms: f64) {
+    pub(crate) fn selection(&self, state: &AppState, payload: &Value, transport_age_ms: f64) {
         let payload = payload.clone();
         self.call(state, move |board, store, session, env| {
             board.selection_snapshot(store, session, env, &payload, transport_age_ms)
@@ -512,7 +530,7 @@ impl LiveBoardHandle {
 
     /// The answer of one `fetch_champion_augment_tiers`. A newer context has
     /// already moved `liveAugmentSeq`, so the late answer is dropped.
-    pub fn champion_tiers_arrived(&self, state: &AppState, seq: u64, data: &Value) {
+    pub(crate) fn champion_tiers_arrived(&self, state: &AppState, seq: u64, data: &Value) {
         if seq != self.augment_seq.get() {
             return;
         }
@@ -520,15 +538,13 @@ impl LiveBoardHandle {
             Some(context) => context,
             None => return,
         };
-        let key = format!("{}|{}", context.key(), context.game_patch);
+        let key = champion_context_key(&context);
         if key != *self.augment_key.borrow() {
             return;
         }
         let now = self.now_ms() / 1000.0;
         let context_json = context.to_json();
-        let matches = augment_source::source_matches(data, &context_json, now)
-            && data["sourcePopulation"] == "champion-mode"
-            && data.get("augments").is_some_and(Value::is_array);
+        let matches = champion_tier_matches(data, &context_json, now);
         // A matching source refreshes at the earlier of its retrieval TTL
         // and its source age. A miss keeps the 60 s set when the ask went out.
         if matches {
@@ -548,7 +564,7 @@ impl LiveBoardHandle {
 
     /// The request failed. The 60 s set at ask time stays. The list shows the
     /// error card instead of hiding.
-    pub fn champion_tiers_failed(&self, state: &AppState, seq: u64) {
+    pub(crate) fn champion_tiers_failed(&self, state: &AppState, seq: u64) {
         if seq != self.augment_seq.get() {
             return;
         }
@@ -578,7 +594,7 @@ impl LiveBoardHandle {
             });
             return;
         }
-        let key = format!("{}|{}", context.key(), context.game_patch);
+        let key = champion_context_key(&context);
         // The same context waits out its deadline. A failure clears it, so
         // the next tick of this match asks again.
         if key == *self.augment_key.borrow() && self.now_ms() < self.augment_retry_at.get() {
@@ -619,7 +635,7 @@ impl LiveBoardHandle {
     }
 
     /// The snapshot the selection asks for when it subscribes.
-    pub fn load_selection(&self, state: &AppState) {
+    pub(crate) fn load_selection(&self, state: &AppState) {
         #[cfg(not(test))]
         {
             let this = self.clone();
@@ -642,12 +658,11 @@ impl LiveBoardHandle {
         #[cfg(test)]
         {
             let _ = state;
-            let _ = CommandName::GetAugmentSelectionSnapshot;
         }
     }
 
     /// `augment-picks`, checked against the typed payload.
-    pub fn picks(&self, state: &AppState, payload: &str) {
+    pub(crate) fn picks(&self, state: &AppState, payload: &str) {
         let Ok(value) = serde_json::from_str::<Value>(payload) else {
             return;
         };
@@ -664,7 +679,7 @@ impl LiveBoardHandle {
 
     /// The Champions tab finished a recommendation (`renderRecommendations`,
     /// `renderLivePanel(rec, champ)`).
-    pub fn browse_rendered(&self, state: &AppState) {
+    pub(crate) fn browse_rendered(&self, state: &AppState) {
         self.call(state, |board, store, session, env| {
             board.browse_rendered(store, session, env)
         });
@@ -672,39 +687,37 @@ impl LiveBoardHandle {
 
     /// The Champions tab drew its synergies, or one of its element switches
     /// or the mode changed (`applyElementVisibility`).
-    pub fn matchups_input_changed(&self, state: &AppState) {
+    pub(crate) fn matchups_input_changed(&self, state: &AppState) {
         self.call(state, |board, store, session, env| {
             board.matchups_input_changed(store, session, env)
         });
     }
 
     /// The game's language changed (`locale`).
-    pub fn locale_changed(&self) {
+    pub(crate) fn locale_changed(&self) {
         let mut board = self.board;
         board.write().locale_changed();
     }
 
     /// A tab switch (`switchTab`): the live tab catches up, another tab ends
     /// the edit mode.
-    pub fn tab_switched(&self, state: &AppState, tab: TabId) {
+    pub(crate) fn tab_switched(&self, state: &AppState, tab: TabId) {
         if tab == TabId::Live {
-            self.call(state, |board, store, session, env| {
-                board.live_tab_shown(store, session, env)
-            });
+            self.document_shown(state);
         } else {
             self.call(state, |board, store, _, _| board.live_tab_left(store));
         }
     }
 
     /// The document shows again with the live tab active.
-    pub fn document_shown(&self, state: &AppState) {
+    pub(crate) fn document_shown(&self, state: &AppState) {
         self.call(state, |board, store, session, env| {
             board.live_tab_shown(store, session, env)
         });
     }
 
     /// `onI18nApply`.
-    pub fn language_changed(&self, state: &AppState) {
+    pub(crate) fn language_changed(&self, state: &AppState) {
         self.call(state, |board, store, session, env| {
             board.language_changed(store, session, env)
         });
@@ -713,7 +726,7 @@ impl LiveBoardHandle {
     // ---- the user's actions -------------------------------------------------------------
 
     /// A control of a card or of the board.
-    pub fn act(&self, state: &AppState, action: CardAction) {
+    pub(crate) fn act(&self, state: &AppState, action: CardAction) {
         match action {
             CardAction::Hide(id) => self.call(state, move |board, store, _, env| {
                 board.hide_card(store, env, id)
@@ -745,42 +758,46 @@ impl LiveBoardHandle {
     }
 
     /// The customize button of the topbar.
-    pub fn toggle_customize(&self, state: &AppState) {
+    pub(crate) fn toggle_customize(&self, state: &AppState) {
         self.call(state, |board, store, _, env| {
             board.toggle_customize(store, env)
         });
     }
 
     /// The drawer's close button.
-    pub fn close_drawer(&self, state: &AppState) {
+    pub(crate) fn close_drawer(&self, state: &AppState) {
         self.call(state, |board, store, _, _| board.close_drawer(store));
     }
 
     /// Escape inside the drawer or anywhere else in the document.
-    pub fn escape(&self, state: &AppState, inside_drawer: bool) {
+    pub(crate) fn escape(&self, state: &AppState, inside_drawer: bool) {
         self.call(state, move |board, store, _, _| {
             board.escape(store, inside_drawer)
         });
     }
 
     /// The toast's undo button.
-    pub fn undo(&self, state: &AppState) {
+    pub(crate) fn undo(&self, state: &AppState) {
         self.call(state, |board, store, _, env| board.undo(store, env));
     }
 
     /// The reset button of the settings (`resetLayout`).
-    pub fn reset_layout(&self, state: &AppState) {
+    pub(crate) fn reset_layout(&self, state: &AppState) {
         self.call(state, |board, store, _, env| board.reset_layout(store, env));
     }
 
     /// The drag of a card's handle.
-    pub fn drag_start(&self, id: &str, x: f64, y: f64) -> bool {
+    pub(crate) fn drag_start(&self, id: &str, x: f64, y: f64) {
         let mut board = self.board;
-        let started = board.write().drag_start(id, x, y);
-        started
+        board.write().drag_start(id, x, y);
     }
 
-    pub fn drag_move(&self, x: f64, y: f64, rects: &std::collections::BTreeMap<String, Rect>) {
+    pub(crate) fn drag_move(
+        &self,
+        x: f64,
+        y: f64,
+        rects: &std::collections::BTreeMap<String, Rect>,
+    ) {
         {
             let mut board = self.board;
             board.write().drag_move(x, y, rects);
@@ -788,13 +805,13 @@ impl LiveBoardHandle {
         self.queue_document(Vec::new());
     }
 
-    pub fn drag_end(&self, state: &AppState) {
+    pub(crate) fn drag_end(&self, state: &AppState) {
         self.call(state, |board, store, _, _| board.drag_end(store));
     }
 }
 
 /// The document script of a batch of document work.
-pub fn ops_script(ops: &[DomOp]) -> String {
+fn ops_script(ops: &[DomOp]) -> String {
     let mut script = String::new();
     for op in ops {
         match op {
@@ -889,14 +906,24 @@ pub fn LiveBoardHost() -> Element {
     bridges::use_customize_bridge(&state);
     crate::live::use_language_changed(&state, |state| state.board.language_changed(state));
     let lang = state.lang();
-    let board = handle.board.read().clone();
+    let (dashboard, panel, matchups, next, mayhem, hosts) = {
+        let board = handle.board.read();
+        (
+            board.dashboard.clone(),
+            board.panel.clone(),
+            board.matchups.clone(),
+            board.next.clone(),
+            board.mayhem.clone(),
+            board.hosts.clone(),
+        )
+    };
     // The columns keep the order of the moment they mounted; later orders
     // move the card nodes themselves.
     let mounted = use_hook({
         let handle = handle.clone();
-        let board = board.clone();
         move || {
             handle.mounted_order();
+            let board = handle.board.peek();
             (
                 board.dashboard.left.clone(),
                 board.dashboard.right.clone(),
@@ -904,18 +931,15 @@ pub fn LiveBoardHost() -> Element {
             )
         }
     });
-    let act = {
-        let state = state.clone();
-        Callback::new(move |action: CardAction| state.board.act(&state, action))
-    };
+    let act = LiveBoardHandle::act_callback(state.clone());
     rsx! {
         BoardView {
-            dashboard: board.dashboard.clone(),
-            panel: board.panel.clone(),
-            matchups: board.matchups.clone(),
-            next: board.next.clone(),
-            mayhem: board.mayhem.clone(),
-            hosts: board.hosts.clone(),
+            dashboard,
+            panel,
+            matchups,
+            next,
+            mayhem,
+            hosts,
             lang,
             left: mounted.0.clone(),
             right: mounted.1.clone(),

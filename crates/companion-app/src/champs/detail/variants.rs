@@ -12,7 +12,7 @@ use crate::i18n_ctx;
 use crate::state::AppState;
 
 #[component]
-pub fn VariantsSection(lang: Lang) -> Element {
+pub(crate) fn VariantsSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let page = detail.page.read();
@@ -20,8 +20,6 @@ pub fn VariantsSection(lang: Lang) -> Element {
     let content = page.view.as_ref().map(|view| view.variants.clone());
     let selected = page.view.as_ref().map_or(0, |view| view.selected);
     let adopt_hidden = page.view.as_ref().is_none_or(|view| view.adopt_hidden);
-    let data_state = page.sticky.data_state[0].clone();
-    let selected_core = page.sticky.selected_core.clone();
     let generation = page.render_gen;
     drop(page);
     let adopt_state = state.clone();
@@ -42,8 +40,6 @@ pub fn VariantsSection(lang: Lang) -> Element {
             div {
                 id: "rec-variants-list",
                 class: "build-variant-list",
-                "data-data-state": data_state,
-                "data-selected-core": selected_core,
                 match content {
                     Some(HostView::Content(variants)) => rsx! {
                         for (index , card) in variants.cards.into_iter().enumerate() {

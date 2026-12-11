@@ -20,7 +20,9 @@ use companion_core::settings_model::{
 use companion_ipc::backend::Backend;
 use companion_ipc::CommandName;
 
-use super::{browser_confirm, join_card_text, text, Card, CardCtx, SettingsSignals};
+use super::{
+    browser_confirm, join_card_text, js_string_literal, text, Card, CardCtx, SettingsSignals,
+};
 use crate::state::AppState;
 
 /// The searchable text of the card.
@@ -53,8 +55,8 @@ anchor.click();
 anchor.remove();
 URL.revokeObjectURL(url);
 return true;"#,
-        content = serde_json::to_string(content).expect("a string serializes"),
-        name = serde_json::to_string(&export_filename(&stamp)).expect("a string serializes"),
+        content = js_string_literal(content),
+        name = js_string_literal(&export_filename(&stamp)),
     );
     dioxus::document::eval(&script)
         .await

@@ -6,13 +6,14 @@
 use companion_core::i18n::Lang;
 use companion_core::overlay_cards::card::status_text;
 use companion_core::overlay_cards::control::ActionKind;
+use companion_core::overlay_cards::illustration::Kind;
 use companion_core::overlay_cards::model::{label, OverlayModel};
 use companion_core::overlay_cards::registry::{CardDef, CARDS, PREFIX};
 use companion_core::prefs::keys as K;
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
-use crate::settings::{focus_element, text};
+use crate::settings::{focus_element, js_string_literal, text};
 use crate::state::AppState;
 
 use super::calibration::{JunglerDetails, LoadingDetails};
@@ -68,7 +69,6 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
     };
 
     let close_target = customize_id.clone();
-    let close_details = details_id.clone();
     let customize_target = customize_id.clone();
     let customize_details = details_id.clone();
 
@@ -83,14 +83,7 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
             aria_busy: if def.external { busy_attr } else { None },
             hidden,
             "data-search-hidden": hidden_mark,
-            figure { class: "settings-preview", aria_labelledby: def.caption_id,
-                Illustration { kind: def.kind, lang }
-                figcaption { id: def.caption_id,
-                    span { "data-i18n": "settings.preview.illustrative", {text(lang, "settings.preview.illustrative").into_owned()} }
-                    " — "
-                    span { "data-i18n": def.caption_key, {text(lang, def.caption_key).into_owned()} }
-                }
-            }
+            PreviewFigure { kind: def.kind, caption_id: def.caption_id, caption_key: def.caption_key, lang }
             h2 { id: "{title_id}", "data-i18n": def.title_key, {text(lang, def.title_key).into_owned()} }
             p { class: "overlay-card-description", id: "{description_id}", "data-i18n": def.description_key,
                 {text(lang, def.description_key).into_owned()}
@@ -162,10 +155,30 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
                             *flag = false;
                         }
                         focus_element(&close_target);
-                        let _ = &close_details;
                     }
                 },
                 CardDetails { index, lang, bound }
+            }
+        }
+    }
+}
+
+/// The preview figure of a card: its illustration and the caption that names
+/// it illustrative. The overlay cards and the fullscreen card share it.
+#[component]
+pub(crate) fn PreviewFigure(
+    kind: Kind,
+    caption_id: &'static str,
+    caption_key: &'static str,
+    lang: Lang,
+) -> Element {
+    rsx! {
+        figure { class: "settings-preview", aria_labelledby: caption_id,
+            Illustration { kind, lang }
+            figcaption { id: caption_id,
+                span { "data-i18n": "settings.preview.illustrative", {text(lang, "settings.preview.illustrative").into_owned()} }
+                " — "
+                span { "data-i18n": caption_key, {text(lang, caption_key).into_owned()} }
             }
         }
     }
@@ -177,8 +190,8 @@ fn hand_focus_back(details_id: &str, button_id: &str) {
     let script = format!(
         "const details = document.getElementById({}); \
          if (details && details.contains(document.activeElement)) document.getElementById({})?.focus();",
-        serde_json::to_string(details_id).expect("a string serializes"),
-        serde_json::to_string(button_id).expect("a string serializes"),
+        js_string_literal(details_id),
+        js_string_literal(button_id),
     );
     let _ = dioxus::document::eval(&script);
 }
@@ -298,7 +311,6 @@ fn WardsDetails(lang: Lang, bound: bool) -> Element {
 fn AramHealDetails(lang: Lang, bound: bool) -> Element {
     let state = use_context::<AppState>();
     let host = use_host();
-    let facts = state.overlay.facts();
     let (open_disabled, relic_status) = if bound {
         read_overlay(&state, |model, _, ctx| {
             (
@@ -309,7 +321,6 @@ fn AramHealDetails(lang: Lang, bound: bool) -> Element {
     } else {
         (true, String::new())
     };
-    let _ = facts;
     rsx! {
         p { class: "settings-hint", "data-i18n": "relic.assumption", {text(lang, "relic.assumption").into_owned()} }
         p { class: "settings-hint", "data-i18n": "relic.holdHint", {text(lang, "relic.holdHint").into_owned()} }

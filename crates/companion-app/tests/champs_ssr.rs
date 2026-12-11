@@ -4,6 +4,9 @@
 //! carry the same ones. The presentational components render from props; the
 //! seeded app renders the whole tab from a prepared state.
 
+#[path = "common/dom_lines.rs"]
+mod dom_lines;
+
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
@@ -26,11 +29,14 @@ use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_ipc::TierListPayload;
 use dioxus::prelude::*;
+use dom_lines::{attr_of, count, html_escaped};
 use ssr_render::render_without_style as render;
 
-/// The occurrences of `needle`, to count repeated elements.
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
+const VERSION: &str = "16.18.1";
+
+/// The Data Dragon champion icon URL of the seeded patch.
+fn icon_url(name: &str) -> String {
+    format!("https://ddragon.leagueoflegends.com/cdn/{VERSION}/img/champion/{name}.png")
 }
 
 #[test]
@@ -187,9 +193,7 @@ fn row(id: i64, tier: &str, name: &str) -> RowProps {
         champion_id: id,
         tier: tier.to_owned(),
         name: name.to_owned(),
-        icon: Some(format!(
-            "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/{name}.png"
-        )),
+        icon: Some(icon_url(name)),
         win_rate: "53.4%".to_owned(),
         pick_rate: "12.1%".to_owned(),
         title: format!("Open recommendations for {name}"),
@@ -384,9 +388,7 @@ fn tile(id: i64, name: &str, fav: bool) -> QpTile {
     QpTile {
         id,
         name: name.to_owned(),
-        icon: Some(format!(
-            "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/{name}.png"
-        )),
+        icon: Some(icon_url(name)),
         fav,
     }
 }
@@ -678,7 +680,7 @@ fn seed_meta(state: &AppState) {
     .collect();
     let mut data = state.data.static_data.state;
     data.write().meta = CatalogState::Ready(StaticMeta {
-        version: "16.18.1".to_owned(),
+        version: VERSION.to_owned(),
         champions,
         runes: BTreeMap::new(),
         spells: BTreeMap::new(),
@@ -686,20 +688,27 @@ fn seed_meta(state: &AppState) {
     });
 }
 
-/// The value of `name="..."` inside one tag, if the tag has it.
-fn attr_of<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let marker = format!(" {name}=\"");
-    let start = tag.find(&marker)? + marker.len();
-    let len = tag[start..].find('"')?;
-    Some(&tag[start..start + len])
+/// Seeds the meta and applies the ranked tier fixture for `query`.
+fn load_tier_fixture(state: &AppState, query: &str) {
+    seed_meta(state);
+    let payload: TierListPayload = serde_json::from_str(include_str!(
+        "../../companion-ipc/tests/fixtures/tier_list_sr.json"
+    ))
+    .expect("the fixture parses");
+    let mut tier = state.data.champs.tier;
+    let mut tier = tier.write();
+    let TierRequest::Fetch { seq } = tier.request(query, false, MetaStart::Loaded) else {
+        panic!("a fresh state fetches");
+    };
+    tier.apply(seq, Ok(payload));
 }
 
-fn html_escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
+/// The tier-list container without the hub that follows it.
+fn tier_container(html: &str) -> &str {
+    let container = &html[html
+        .find(r#"id="tier-list-container""#)
+        .expect("the container")..];
+    &container[..container.find(r#"id="ov-mayhem-host""#).expect("the hub")]
 }
 
 /// Every element the stylesheet-independent i18n pass of the old UI would
@@ -770,19 +779,10 @@ fn ssr_a_search_during_a_refetch_draws_the_held_list_not_the_loading_card() {
             use_hook({
                 let state = state.clone();
                 move || {
-                    seed_meta(&state);
-                    let payload: TierListPayload = serde_json::from_str(include_str!(
-                        "../../companion-ipc/tests/fixtures/tier_list_sr.json"
-                    ))
-                    .expect("the fixture parses");
+                    load_tier_fixture(&state, "SR");
+                    // ARAM is requested and its answer is held back.
                     let mut tier = state.data.champs.tier;
                     let mut tier = tier.write();
-                    let TierRequest::Fetch { seq } = tier.request("SR", false, MetaStart::Loaded)
-                    else {
-                        panic!("a fresh state fetches");
-                    };
-                    tier.apply(seq, Ok(payload));
-                    // ARAM is requested and its answer is held back.
                     assert!(matches!(
                         tier.request("ARAM", false, MetaStart::Loaded),
                         TierRequest::Fetch { .. }
@@ -853,10 +853,7 @@ fn ssr_a_failed_meta_shows_the_error_card_while_the_fetch_is_still_out() {
             }
         });
         // The container, without the hub that follows it.
-        let container = &html[html
-            .find(r#"id="tier-list-container""#)
-            .expect("the container")..];
-        let container = &container[..container.find(r#"id="ov-mayhem-host""#).expect("the hub")];
+        let container = tier_container(&html);
         let error = container.contains("state-card--error") && container.contains("tiers.failed");
         let loading = container.contains("state-card--loading");
         assert_eq!(error, want_error, "{case}: {html}");
@@ -877,23 +874,12 @@ fn ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_faile
             use_hook({
                 let state = state.clone();
                 move || {
-                    seed_meta(&state);
-                    let payload: TierListPayload = serde_json::from_str(include_str!(
-                        "../../companion-ipc/tests/fixtures/tier_list_sr.json"
-                    ))
-                    .expect("the fixture parses");
-                    let mut tier = state.data.champs.tier;
-                    let mut tier = tier.write();
-                    let TierRequest::Fetch { seq } = tier.request("SR", false, MetaStart::Loaded)
-                    else {
-                        panic!("a fresh state fetches");
-                    };
-                    tier.apply(seq, Ok(payload));
+                    load_tier_fixture(&state, "SR");
                     // The language switch reloads the meta, and that load fails.
                     let mut data = state.data.static_data.state;
                     data.write().manifest_told(
                         companion_core::item_status::ManifestNews {
-                            version: Some("16.18.1".to_owned()),
+                            version: Some(VERSION.to_owned()),
                             stale: false,
                             recheck_after_ms: Some(21_600_000),
                             previous: None,
@@ -914,10 +900,7 @@ fn ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_faile
             });
             rsx! { ChampsTab {} }
         });
-        let container = &html[html
-            .find(r#"id="tier-list-container""#)
-            .expect("the container")..];
-        let container = &container[..container.find(r#"id="ov-mayhem-host""#).expect("the hub")];
+        let container = tier_container(&html);
         assert!(
             !container.contains("state-card"),
             "failed = {failed}: no loading or error card over a finished list: {container}"
@@ -937,20 +920,8 @@ fn ssr_renders_the_whole_tab_from_a_seeded_state() {
         use_hook({
             let state = state.clone();
             move || {
-                seed_meta(&state);
                 // The tier list of the ranked fixture, loaded and applied.
-                let payload: TierListPayload = serde_json::from_str(include_str!(
-                    "../../companion-ipc/tests/fixtures/tier_list_sr.json"
-                ))
-                .expect("the fixture parses");
-                let mut tier = state.data.champs.tier;
-                let mut tier = tier.write();
-                let companion_core::champs_model::TierRequest::Fetch { seq } =
-                    tier.request("SR:ALL:emerald:GLOBAL", false, MetaStart::Loaded)
-                else {
-                    panic!("a fresh state fetches");
-                };
-                tier.apply(seq, Ok(payload));
+                load_tier_fixture(&state, "SR:ALL:emerald:GLOBAL");
                 // Favorites and the last pick feed the quick pick.
                 let mut prefs = state.prefs();
                 let mut prefs = prefs.write();

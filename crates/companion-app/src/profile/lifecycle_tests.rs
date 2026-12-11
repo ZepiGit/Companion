@@ -20,7 +20,7 @@ use companion_ipc::{ProfilePayload, ProfileStatsPayload};
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::local_time::PinnedYear;
+use super::local_time::Pinned;
 use super::state::{Aggregates, ProfileHost, ProfileView, Subtab};
 use super::test_support::{err, ok, position, wait_immediate, FakeHost, Script};
 use super::{state, ProfilePanel};
@@ -91,7 +91,7 @@ fn panel(subtab: Subtab, aggregates: Aggregates) -> (Page, Rc<RefCell<Option<App
         move || {
             let state = use_hook(AppState::new);
             use_context_provider(|| state.clone());
-            use_context_provider(|| PinnedYear(2026));
+            use_context_provider(|| Pinned::Year(2026));
             use_hook({
                 let (state, aggregates) = (state.clone(), aggregates.clone());
                 move || {
@@ -154,13 +154,11 @@ fn switch_language(page: &mut Page, handle: &Rc<RefCell<Option<AppState>>>, code
 
 /// The card of the first skin.
 fn card_of(html: &str) -> String {
-    let from = position(html, r#"<article class="col-card"#);
-    html[from..from + html[from..].find("</article>").expect("a card")].to_owned()
+    between(html, r#"<article class="col-card"#, "</article>")
 }
 
 fn picker_of(html: &str) -> String {
-    let from = position(html, "col-champ-grid");
-    html[from..from + html[from..].find("</aside>").expect("a rail")].to_owned()
+    between(html, "col-champ-grid", "</aside>")
 }
 
 fn selected_subtab(html: &str) -> &'static str {

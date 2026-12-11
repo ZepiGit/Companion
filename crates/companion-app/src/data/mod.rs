@@ -46,6 +46,17 @@ pub trait JsonRead {
     fn read_json(&mut self, key: &str) -> Option<Value>;
 }
 
+/// Parses a stored text for [`JsonRead`]: `Ok(None)` for a stored `null`,
+/// `Err` for an unparsable value (the repair the write path owes, which a
+/// render-time read must not do).
+fn parse_json(raw: &str) -> Result<Option<Value>, ()> {
+    match serde_json::from_str::<Value>(raw) {
+        Ok(Value::Null) => Ok(None),
+        Ok(value) => Ok(Some(value)),
+        Err(_) => Err(()),
+    }
+}
+
 /// A read-only look at the store for reactive reads. The JS `readJSON`
 /// removes an unparsable value from the storage; a render-time read must not
 /// write, so this reader leaves the repair to the next write path.
@@ -53,10 +64,7 @@ pub struct Peek<'a>(pub &'a PrefStore);
 
 impl JsonRead for Peek<'_> {
     fn read_json(&mut self, key: &str) -> Option<Value> {
-        match serde_json::from_str::<Value>(self.0.get(key)?) {
-            Ok(Value::Null) | Err(_) => None,
-            Ok(value) => Some(value),
-        }
+        parse_json(self.0.get(key)?).ok().flatten()
     }
 }
 
@@ -100,9 +108,7 @@ impl<'a> StoreAccess<'a> {
     /// `AppStorage.setItem(key, JSON.stringify(value))`.
     pub fn write_json(&mut self, key: &str, value: &Value) {
         let raw = serde_json::to_string(value).expect("a JSON value serializes");
-        if let Some(mutation) = self.store.set_item(key, &raw) {
-            self.mutations.push(mutation);
-        }
+        self.set_item(key, &raw);
     }
 
     /// `AppStorage.removeItem`.
@@ -117,11 +123,9 @@ impl JsonRead for StoreAccess<'_> {
     /// The unparsable value is removed from the storage like the JS does, so
     /// the next read is clean.
     fn read_json(&mut self, key: &str) -> Option<Value> {
-        let raw = self.store.get(key)?;
-        match serde_json::from_str::<Value>(raw) {
-            Ok(Value::Null) => None,
-            Ok(value) => Some(value),
-            Err(_) => {
+        match parse_json(self.store.get(key)?) {
+            Ok(value) => value,
+            Err(()) => {
                 self.remove_item(key);
                 None
             }

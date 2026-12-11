@@ -56,13 +56,15 @@ pub enum Answer {
     Data(Rc<Collection>),
     /// An answer that is no object (`d && typeof d === "object"` fails).
     NoData,
-    Failed(String),
+    /// The request failed. The error text is not kept: the page only ever
+    /// shows the unavailable card for it.
+    Failed,
 }
 
 impl Answer {
     fn of(outcome: Result<Value, String>) -> Self {
         match outcome {
-            Err(error) => Self::Failed(error),
+            Err(_) => Self::Failed,
             Ok(value @ Value::Object(_)) => serde_json::from_value(value)
                 .map_or(Self::NoData, |collection| Self::Data(Rc::new(collection))),
             Ok(_) => Self::NoData,
@@ -365,7 +367,7 @@ pub enum Finished {
 
 fn apply_open(page: &mut Page, answer: &Answer, assets: Rc<Assets>) {
     page.phase = match answer {
-        Answer::Failed(_) => Phase::Unavailable,
+        Answer::Failed => Phase::Unavailable,
         Answer::NoData => Phase::Empty,
         Answer::Data(collection) if collection.is_empty() => Phase::Empty,
         Answer::Data(collection) => Phase::Ready(collection.clone()),

@@ -11,7 +11,7 @@ use companion_core::champs_model::{
     tier_table, TierQueue, TierRole, TierShown,
 };
 use companion_core::i18n::Lang;
-use companion_core::shell::{Mode, TabId};
+use companion_core::shell::{roving_next, Mode, RovingKey, TabId};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
@@ -64,6 +64,7 @@ pub enum TierScreen {
 /// empty search result, or the table with its source line.
 fn screen_of(
     state: &companion_core::champs_model::TierListState<companion_ipc::TierListPayload>,
+    names: &BTreeMap<i64, String>,
     ctx: &ChampsCtx,
     query: &str,
     lang: Lang,
@@ -80,12 +81,6 @@ fn screen_of(
     // A finished list draws its names from the catalog in use, which a later
     // meta load leaves in place while it runs and after it failed
     // (`LolData.champs`, renderTierList).
-    let names: BTreeMap<i64, String> = ctx
-        .champs
-        .read()
-        .iter()
-        .map(|champ| (champ.id, champ.name.clone()))
-        .collect();
     let name_of = |id: i64| names.get(&id).cloned();
     let table = tier_table(&payload.to_rows(), query, &name_of, state.expanded());
     if table.total == 0 {
@@ -127,7 +122,7 @@ fn screen_of(
             "tiers.expand"
         };
         ToggleProps {
-            label: i18n_ctx::tr(lang, key).replacen("{n}", &table.total.to_string(), 1),
+            label: replace_tokens(&i18n_ctx::tr(lang, key), &[("n", &table.total.to_string())]),
             expanded: state.expanded(),
         }
     });
@@ -141,19 +136,28 @@ fn screen_of(
 }
 
 #[component]
-pub fn TierLists() -> Element {
+pub(crate) fn TierLists() -> Element {
     let state = use_context::<AppState>();
     let ctx = use_context::<ChampsCtx>();
     let champs = state.data.champs.clone();
     let lang = state.lang();
     let mode = state.mode();
 
+    // The champion names by id, rebuilt only with the catalog they come from.
+    let names = use_memo(move || {
+        ctx.champs
+            .read()
+            .iter()
+            .map(|champ| (champ.id, champ.name.clone()))
+            .collect::<BTreeMap<i64, String>>()
+    });
+
     let queue = *champs.tier_queue.read();
     let role = *champs.tier_role.read();
     let search = champs.tier_search.read().clone();
     let screen = {
         let tier = champs.tier.read();
-        screen_of(&tier, &ctx, &search, lang)
+        screen_of(&tier, &names.read(), &ctx, &search, lang)
     };
 
     let queue_options: Vec<SegOption> = TierQueue::ALL
@@ -354,7 +358,7 @@ fn TierTableView(
         table { class: "tier-table",
             thead {
                 tr {
-                    th { class: "tier-table-col-tier", {i18n_ctx::tr(lang, "tiers.col.tier").as_ref()} }
+                    th { {i18n_ctx::tr(lang, "tiers.col.tier").as_ref()} }
                     th { {i18n_ctx::tr(lang, "tiers.col.champion").as_ref()} }
                     th { class: "tier-table-num", {i18n_ctx::tr(lang, "tiers.col.wr").as_ref()} }
                     th { class: "tier-table-num", {i18n_ctx::tr(lang, "tiers.col.pick").as_ref()} }
@@ -381,7 +385,7 @@ fn TierTableView(
                                     }
                                 },
                                 td { class: "tier-label tier-{row.tier}", "{row.tier}" }
-                                td { class: "tier-table-champ",
+                                td {
                                     GameImg { url: row.icon.clone(), class: "tier-table-icon".to_owned(), title: Some(row.name.clone()) }
                                     span { class: "tier-table-name", "{row.name}" }
                                 }
@@ -451,15 +455,18 @@ pub fn SegRow(
                 let at = values.iter().position(|candidate| *candidate == current).unwrap_or(0);
                 let count = values.len();
                 let key = event.key();
-                let next = if key == Key::ArrowRight || key == Key::ArrowDown {
-                    (at + 1) % count
+                let roving = if key == Key::ArrowRight || key == Key::ArrowDown {
+                    RovingKey::ArrowRight
                 } else if key == Key::ArrowLeft || key == Key::ArrowUp {
-                    (at + count - 1) % count
+                    RovingKey::ArrowLeft
                 } else if key == Key::Home {
-                    0
+                    RovingKey::Home
                 } else if key == Key::End {
-                    count - 1
+                    RovingKey::End
                 } else {
+                    return;
+                };
+                let Some(next) = roving_next(roving, at, count) else {
                     return;
                 };
                 event.prevent_default();
@@ -509,13 +516,13 @@ pub fn SegRow(
 fn QueueIcon(queue: TierQueue) -> Element {
     match queue {
         TierQueue::Sr => rsx! {
-            svg { view_box: "0 0 24 24", width: "22", height: "22", class: "seg-icon-svg", "aria-hidden": "true",
+            svg { view_box: "0 0 24 24", width: "22", height: "22", "aria-hidden": "true",
                 path { d: "M4 18 L10 10 L14 14 L20 5", stroke: "currentColor", stroke_width: "2", fill: "none", stroke_linecap: "round", stroke_linejoin: "round" }
                 path { d: "M2 21 L22 21", stroke: "currentColor", stroke_width: "1.4", stroke_linecap: "round" }
             }
         },
         TierQueue::Aram => rsx! {
-            svg { view_box: "0 0 24 24", width: "22", height: "22", class: "seg-icon-svg", "aria-hidden": "true",
+            svg { view_box: "0 0 24 24", width: "22", height: "22", "aria-hidden": "true",
                 circle { cx: "7", cy: "9", r: "2.1", fill: "currentColor" }
                 circle { cx: "12", cy: "9", r: "2.1", fill: "currentColor" }
                 circle { cx: "17", cy: "9", r: "2.1", fill: "currentColor" }
@@ -523,7 +530,7 @@ fn QueueIcon(queue: TierQueue) -> Element {
             }
         },
         TierQueue::Arena => rsx! {
-            svg { view_box: "0 0 24 24", width: "22", height: "22", class: "seg-icon-svg", "aria-hidden": "true",
+            svg { view_box: "0 0 24 24", width: "22", height: "22", "aria-hidden": "true",
                 circle { cx: "12", cy: "12", r: "7.5", stroke: "currentColor", stroke_width: "2", fill: "none" }
                 circle { cx: "12", cy: "12", r: "2.4", fill: "currentColor" }
             }

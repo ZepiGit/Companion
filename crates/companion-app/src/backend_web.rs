@@ -5,10 +5,11 @@
 //! resolves with the awaited value); the event stream registers one `listen`
 //! per event name whose payloads cross back through the eval channel.
 //!
-//! The non-wasm targets compile a stub instead, so the shell stays buildable
-//! until the desktop shell wires `InProcBackend`. The trait is not
-//! object-safe (its methods return `impl Future`/`impl Stream`), which is why
-//! the seam is a type alias and not `Rc<dyn Backend>`.
+//! The non-wasm targets compile a stub instead for headless runs and tests
+//! without a desktop host; the desktop shell uses its own `DesktopBackend`
+//! wrapper around the in-process backend. The trait is not object-safe (its
+//! methods return `impl Future`/`impl Stream`), which is why the seam is a
+//! type alias and not `Rc<dyn Backend>`.
 
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
@@ -68,12 +69,6 @@ return names.includes("loading-screen");"#,
                     crate::state::log_info(&format!("replay_runtime_snapshot: {error}"));
                 }
             }
-        }
-    }
-
-    impl Default for WebMockBackend {
-        fn default() -> Self {
-            Self::new()
         }
     }
 
@@ -188,8 +183,8 @@ return "subscribed";"#
 mod imp_native {
     use super::*;
 
-    /// Placeholder until the desktop shell wires `InProcBackend`:
-    /// the shell renders with default state, commands fail and no events arrive.
+    /// The headless stub for runs without a desktop host: commands fail
+    /// and no events arrive, which is what the shell's boot degrades on.
     pub struct StubBackend;
 
     impl StubBackend {
@@ -236,7 +231,7 @@ mod tests {
     /// every command reports the missing backend, which is what the shell's
     /// boot degrades on.
     #[test]
-    fn stub_backend_ends_the_event_stream_and_fails_commands() {
+    fn stub_backend_ends_the_event_stream() {
         let backend = StubBackend;
         let mut stream = std::pin::pin!(backend.subscribe());
         let mut cx = Context::from_waker(Waker::noop());
@@ -247,9 +242,9 @@ mod tests {
     }
 
     #[test]
-    fn the_web_event_stream_knows_every_contract_event() {
-        // The registration script is built from EventName::ALL, so the mock
-        // bridge listens for exactly the 19 contract events.
+    fn the_contract_event_list_has_19_entries() {
+        // The registration script is built from EventName::ALL; this pins
+        // the contract count it mirrors (also pinned in companion-ipc).
         assert_eq!(EventName::ALL.len(), 19);
     }
 }

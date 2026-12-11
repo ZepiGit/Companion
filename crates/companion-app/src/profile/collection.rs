@@ -72,7 +72,7 @@ fn fresh_assets(live: AssetsMemo) -> Rc<Assets> {
 /// `.col-page`: the sub-tab. A new component per opening of the sub-tab
 /// (`collectionView(puuid)` builds a new page each time).
 #[component]
-pub fn CollectionTab(puuid: Option<String>, lang: Lang) -> Element {
+pub(crate) fn CollectionTab(puuid: Option<String>, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let live = use_context::<AssetsMemo>();
     // The page number belongs to this component: its leaving ends the page.
@@ -156,12 +156,11 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
             let ranks = app.profile.name_ranks.read();
             let names = names();
             let collator = Collator::for_names(Some(&ranks), names.iter().map(String::as_str));
-            let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
             let env = Env {
                 assets: &open.assets,
                 picker_assets: &open.picker_assets,
                 collator: &collator,
-                t: &tr,
+                t: &t,
             };
             let inputs = Inputs {
                 data,
@@ -203,34 +202,32 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
                 div { class: "col-content",
                     match (&open.phase, content) {
                         (Phase::Loading, _) => rsx! {
-                            StateCard {
-                                kind: "loading".to_owned(),
-                                title_key: "profile.tabs.collection".to_owned(),
-                                body_key: Some("profile.collection.loading".to_owned()),
-                                lang,
-                            }
+                            PhaseStateCard { kind: "loading", body_key: "profile.collection.loading", lang }
                         },
                         (Phase::Unavailable, _) => rsx! {
-                            StateCard {
-                                kind: "unavailable".to_owned(),
-                                title_key: "profile.tabs.collection".to_owned(),
-                                body_key: Some("profile.collection.unavailable".to_owned()),
-                                lang,
-                            }
+                            PhaseStateCard { kind: "unavailable", body_key: "profile.collection.unavailable", lang }
                         },
                         (Phase::Empty, _) => rsx! {
-                            StateCard {
-                                kind: "nodata".to_owned(),
-                                title_key: "profile.tabs.collection".to_owned(),
-                                body_key: Some("profile.collection.empty".to_owned()),
-                                lang,
-                            }
+                            PhaseStateCard { kind: "nodata", body_key: "profile.collection.empty", lang }
                         },
                         (Phase::Ready(_), Some(content)) => rsx! { Content { page, epoch, content, lang } },
                         (Phase::Ready(_), None) => rsx! {},
                     }
                 }
             }
+        }
+    }
+}
+
+/// The state card of a page phase: the tab's title over the phase's body.
+#[component]
+fn PhaseStateCard(kind: &'static str, body_key: &'static str, lang: Lang) -> Element {
+    rsx! {
+        StateCard {
+            kind: kind.to_owned(),
+            title_key: "profile.tabs.collection".to_owned(),
+            body_key: Some(body_key.to_owned()),
+            lang,
         }
     }
 }

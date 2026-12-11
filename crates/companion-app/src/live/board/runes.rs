@@ -13,7 +13,11 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub fn RunesCard(panel: PanelView, lang: Lang, on_action: EventHandler<CardAction>) -> Element {
+pub(crate) fn RunesCard(
+    panel: PanelView,
+    lang: Lang,
+    on_action: EventHandler<CardAction>,
+) -> Element {
     let runes = panel.runes.clone();
     let epoch = panel.runes_renders;
     rsx! {

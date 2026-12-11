@@ -18,10 +18,9 @@ use crate::settings::log::DiagLog;
 use crate::state::AppState;
 
 #[wasm_bindgen(inline_js = r#"
-export function install_hooks(translate, setLang, getLang, log, refreshJungle) {
-  window.I18N = { t: translate, setLang, getLang };
+export function install_hooks(translate, setLang, log) {
+  window.I18N = { t: translate, setLang };
   window.log = log;
-  window.jungleUi = { refresh: refreshJungle };
 }
 export function time_label() { return new Date().toLocaleTimeString(); }
 "#)]
@@ -29,9 +28,7 @@ extern "C" {
     fn install_hooks(
         translate: &Closure<dyn Fn(String) -> String>,
         set_lang: &Closure<dyn Fn(String)>,
-        get_lang: &Closure<dyn Fn() -> String>,
         log: &Closure<dyn Fn(String)>,
-        refresh_jungle: &Closure<dyn Fn()>,
     );
     fn time_label() -> String;
 }
@@ -48,29 +45,12 @@ pub fn install(state: &AppState, log: DiagLog) {
             for_set.store_set(K::UI_LANG_V1, &code);
         }
     });
-    let for_get = state.clone();
-    let get_lang: Closure<dyn Fn() -> String> =
-        Closure::new(move || for_get.lang_peek().code().to_owned());
     let write_log: Closure<dyn Fn(String)> =
         Closure::new(move |line: String| log.push_with_time(&line, &time_label()));
-    let refresh_state = state.clone();
-    let refresh_log = log;
-    let refresh_jungle: Closure<dyn Fn()> = Closure::new(move || {
-        let host = super::host::AppHost::new(refresh_state.clone(), refresh_log);
-        crate::settings::overlay::runtime::refresh_ui(&host, refresh_state.jungle);
-    });
-    install_hooks(
-        &translate,
-        &set_lang,
-        &get_lang,
-        &write_log,
-        &refresh_jungle,
-    );
+    install_hooks(&translate, &set_lang, &write_log);
     translate.forget();
     set_lang.forget();
-    get_lang.forget();
     write_log.forget();
-    refresh_jungle.forget();
     let _ = dioxus::document::eval(&static_hooks());
 }
 

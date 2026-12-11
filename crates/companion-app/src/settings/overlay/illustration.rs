@@ -10,7 +10,7 @@ use companion_core::overlay_cards::illustration::{
 };
 use dioxus::prelude::*;
 
-use crate::i18n_ctx;
+use crate::settings::text;
 
 fn node(index: usize, shape: Shape, lang: Lang) -> Element {
     match shape {
@@ -50,7 +50,7 @@ fn node(index: usize, shape: Shape, lang: Lang) -> Element {
             },
             Content::Key(key) => rsx! {
                 text { key: "{index}", x: "{x}", y: "{y}", class, "text-anchor": anchor, "data-i18n": key,
-                    {i18n_ctx::tr(lang, key).into_owned()}
+                    {text(lang, key).into_owned()}
                 }
             },
         },

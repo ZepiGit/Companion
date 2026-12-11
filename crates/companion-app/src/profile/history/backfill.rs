@@ -12,8 +12,8 @@
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::profile_history::source::{
-    backfill_outcome, backfill_region, stored_region, sync_outcome, HistoryNote, SyncAnswer,
-    HISTORY_FILTERS,
+    backfill_outcome, backfill_region, stored_region, sync_outcome, HistoryNote, RunOutcome,
+    SyncAnswer, HISTORY_FILTERS,
 };
 use companion_ipc::backend::Backend;
 use companion_ipc::{CommandName, RiotBackfillArgs};
@@ -51,47 +51,71 @@ async fn finish_run(
     host.with_history(|history| history.end_run());
 }
 
-/// `runSync`: pulls the games of the client into the local store, then
-/// reloads the list. The flag keeps a second click — on either button — from
-/// pulling the same pages twice.
-pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
-    if !host.with_history(|history| history.begin_run(SyncKind::Lcu, build)) {
+/// One run of either button: take the flag, ask the backend with the
+/// arguments of the run, and finish with the outcome of its answer. The
+/// flag keeps a second click — on either button — from pulling the same
+/// pages twice; the arguments are built only once the flag is taken.
+async fn execute_run(
+    host: &impl ProfileHost,
+    backend: &impl Backend,
+    build: u64,
+    kind: SyncKind,
+    command: CommandName,
+    args: impl FnOnce() -> Value,
+    outcome_of: fn(Result<SyncAnswer, String>) -> RunOutcome,
+) {
+    if !host.with_history(|history| history.begin_run(kind, build)) {
         return;
     }
-    let answer = backend
-        .invoke(CommandName::SyncMatchHistory, json!({}))
-        .await
-        .map(read_answer);
-    let outcome = sync_outcome(answer);
+    let answer = backend.invoke(command, args()).await.map(read_answer);
+    let outcome = outcome_of(answer);
     finish_run(host, backend, build, outcome.note, outcome.reload).await;
+}
+
+/// `runSync`: pulls the games of the client into the local store, then
+/// reloads the list.
+pub(crate) async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
+    execute_run(
+        host,
+        backend,
+        build,
+        SyncKind::Lcu,
+        CommandName::SyncMatchHistory,
+        || json!({}),
+        sync_outcome,
+    )
+    .await;
 }
 
 /// `runRiotBackfill`: pulls the full history through the Riot web API. It takes
 /// longer than the client sync (rate limits). Progress stays when a run
 /// stops on an error, because the writes are idempotent, so the list reloads
 /// after every answer.
-pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
-    if !host.with_history(|history| history.begin_run(SyncKind::Riot, build)) {
-        return;
-    }
-    let region =
-        host.with_store(|store| stored_region(store.get_item(PrefKeys::REC_REGION_V1)).to_owned());
-    let args = serde_json::to_value(RiotBackfillArgs {
-        region,
-        count: BACKFILL_COUNT,
-    })
-    .expect("args serialize");
-    let answer = backend
-        .invoke(CommandName::RiotBackfill, args)
-        .await
-        .map(read_answer);
-    let outcome = backfill_outcome(answer);
-    finish_run(host, backend, build, outcome.note, outcome.reload).await;
+pub(crate) async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
+    execute_run(
+        host,
+        backend,
+        build,
+        SyncKind::Riot,
+        CommandName::RiotBackfill,
+        || {
+            let region = host.with_store(|store| {
+                stored_region(store.get_item(PrefKeys::REC_REGION_V1)).to_owned()
+            });
+            serde_json::to_value(RiotBackfillArgs {
+                region,
+                count: BACKFILL_COUNT,
+            })
+            .expect("args serialize")
+        },
+        backfill_outcome,
+    )
+    .await;
 }
 
 /// `.history-bar`: queue choice, the sync buttons and the status line.
 #[component]
-pub fn HistoryBar(build_id: u64, lang: Lang) -> Element {
+pub(crate) fn HistoryBar(build_id: u64, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let (queue_id, busy_lcu, busy_riot, note) = {
@@ -119,12 +143,9 @@ pub fn HistoryBar(build_id: u64, lang: Lang) -> Element {
         move |event: Event<FormData>| {
             let value = event.value();
             // The empty string is the sentinel for all queues: a select value
-            // cannot hold null.
-            let queue = if value.is_empty() {
-                None
-            } else {
-                value.parse::<i64>().ok()
-            };
+            // cannot hold null, and it does not parse, so it reads as `None`
+            // like any non-numeric value.
+            let queue = value.parse::<i64>().ok();
             // The list is read for the build the bar belongs to now: the
             // `match-history` event may have rebuilt it since the bar rendered.
             let mut history = app.profile.history;

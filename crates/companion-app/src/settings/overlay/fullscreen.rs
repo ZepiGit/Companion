@@ -5,7 +5,7 @@
 
 use companion_core::i18n::Lang;
 use companion_core::overlay_cards::illustration::Kind;
-use companion_core::overlay_cards::registry::{Proxy, FULLSCREEN};
+use companion_core::overlay_cards::registry::FULLSCREEN;
 use dioxus::prelude::*;
 
 use crate::settings::app::{start_config_action, use_config_gate};
@@ -13,7 +13,7 @@ use crate::settings::game_config::ConfigAction;
 use crate::settings::{text, SettingsSignals};
 use crate::state::AppState;
 
-use super::illustration::Illustration;
+use super::card::PreviewFigure;
 
 /// The info card `#overlay-card-fullscreen`.
 #[component]
@@ -25,11 +25,6 @@ pub fn FullscreenCard(hidden: bool, lang: Lang, bound: bool) -> Element {
     let status = signals.config_status.read().render(lang);
     let busy_attr = busy.then_some("true");
     let hidden_mark = hidden.then_some("1");
-    let actions = [
-        ConfigAction::Check,
-        ConfigAction::Apply,
-        ConfigAction::Restore,
-    ];
 
     rsx! {
         section {
@@ -40,21 +35,38 @@ pub fn FullscreenCard(hidden: bool, lang: Lang, bound: bool) -> Element {
             aria_labelledby: FULLSCREEN.title_id,
             hidden,
             "data-search-hidden": hidden_mark,
-            figure { class: "settings-preview", aria_labelledby: FULLSCREEN.caption_id,
-                Illustration { kind: Kind::Fullscreen, lang }
-                figcaption { id: FULLSCREEN.caption_id,
-                    span { "data-i18n": "settings.preview.illustrative", {text(lang, "settings.preview.illustrative").into_owned()} }
-                    " — "
-                    span { "data-i18n": "fullscreen.preview", {text(lang, "fullscreen.preview").into_owned()} }
-                }
-            }
+            PreviewFigure { kind: Kind::Fullscreen, caption_id: FULLSCREEN.caption_id, caption_key: "fullscreen.preview", lang }
             h3 { id: FULLSCREEN.title_id, "data-i18n": FULLSCREEN.title_key, {text(lang, FULLSCREEN.title_key).into_owned()} }
             p { class: "overlay-card-description", "data-i18n": "fullscreen.description", {text(lang, "fullscreen.description").into_owned()} }
             p { class: "settings-hint", id: "fullscreen-limit", "data-i18n": "fullscreen.limit", {text(lang, "fullscreen.limit").into_owned()} }
             p { class: "settings-hint", id: "fullscreen-restart", "data-i18n": "fullscreen.restart", {text(lang, "fullscreen.restart").into_owned()} }
             div { class: "settings-actions settings-control-block",
-                for (proxy, action) in FULLSCREEN.proxies.into_iter().zip(actions) {
-                    {proxy_button(proxy, action, lang, bound && !busy, busy_attr, state.clone(), signals, gate.clone())}
+                // Each proxy stands for the game-config button of its action, in
+                // registry order; the pairing is written out so a registry edit
+                // cannot silently reassign an action.
+                for (proxy, action) in [
+                    (FULLSCREEN.proxies[0], ConfigAction::Check),
+                    (FULLSCREEN.proxies[1], ConfigAction::Apply),
+                    (FULLSCREEN.proxies[2], ConfigAction::Restore),
+                ] {
+                    {
+                        let state = state.clone();
+                        let gate = gate.clone();
+                        rsx! {
+                            button {
+                                key: "{proxy.id}",
+                                r#type: "button",
+                                class: proxy.class,
+                                id: proxy.id,
+                                "data-i18n": proxy.key,
+                                aria_describedby: proxy.described_by,
+                                aria_busy: busy_attr,
+                                disabled: !(bound && !busy),
+                                onclick: move |_| start_config_action(state.clone(), signals, gate.clone(), action),
+                                {text(lang, proxy.key).into_owned()}
+                            }
+                        }
+                    }
                 }
             }
             p {
@@ -65,35 +77,6 @@ pub fn FullscreenCard(hidden: bool, lang: Lang, bound: bool) -> Element {
                 aria_busy: busy_attr,
                 {status}
             }
-        }
-    }
-}
-
-/// One proxy button. It is off until the cards are bound and while the real
-/// button is busy; its click is the click of the real button.
-#[allow(clippy::too_many_arguments)]
-fn proxy_button(
-    proxy: Proxy,
-    action: ConfigAction,
-    lang: Lang,
-    enabled: bool,
-    busy: Option<&'static str>,
-    state: AppState,
-    signals: SettingsSignals,
-    gate: std::rc::Rc<companion_core::settings_model::BusyGate>,
-) -> Element {
-    rsx! {
-        button {
-            key: "{proxy.id}",
-            r#type: "button",
-            class: proxy.class,
-            id: proxy.id,
-            "data-i18n": proxy.key,
-            aria_describedby: proxy.described_by,
-            aria_busy: busy,
-            disabled: !enabled,
-            onclick: move |_| start_config_action(state.clone(), signals, gate.clone(), action),
-            {text(lang, proxy.key).into_owned()}
         }
     }
 }

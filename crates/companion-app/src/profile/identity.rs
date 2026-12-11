@@ -15,13 +15,14 @@ use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::accounts::FavoriteToggle;
 use crate::profile::local_time::use_local_year;
+use crate::profile::profile_icon_pair;
 use crate::profile::ranks::SeasonStripe;
 use crate::profile::search::SearchRow;
 use crate::profile::use_snapshot_assets;
 
 /// `.profile-hero`: background, head and season stripe of the shown profile.
 #[component]
-pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
+pub(crate) fn Hero(mut data: ProfilePayload, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let mut search_open = use_signal(|| false);
@@ -31,13 +32,7 @@ pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
     let background = data
         .background_skin_id
         .and_then(|id| assets.profile_background_url(id));
-    let (icon, icon_fallback) = match data.profile_icon_id {
-        Some(id) => (
-            assets.profile_icon_url(id),
-            assets.profile_icon_fallback_url(id),
-        ),
-        None => (None, None),
-    };
+    let (icon, icon_fallback) = profile_icon_pair(&assets, data.profile_icon_id);
     let game_name = data.game_name.clone().filter(|name| !name.is_empty());
     let name = game_name.clone().unwrap_or_else(|| "?".to_owned());
     let tag = format!(
@@ -53,10 +48,13 @@ pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
         Some(_) => "profile-hero",
     };
     let expanded = *search_open.read();
+    // `data` is this component's own copy; taking the rows spares the deep
+    // clone of every season value just to parse them.
     let season_rows =
-        SeasonRank::parse_rows(&Value::Array(data.season_ranks.clone().unwrap_or_default()));
+        SeasonRank::parse_rows(&Value::Array(data.season_ranks.take().unwrap_or_default()));
     let current_year = use_local_year();
-    let has_stripe = current_year.is_some_and(|year| !season_stripe(&season_rows, year).is_empty());
+    let badges = current_year.map_or_else(Vec::new, |year| season_stripe(&season_rows, year));
+    let has_stripe = !badges.is_empty();
     let toggle_search = move || {
         let next = !*search_open.peek();
         search_open.set(next);
@@ -123,9 +121,7 @@ pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
                 }
                 SearchRow { open: expanded, lang, on_escape: close_search }
                 div { class: "profile-season-content", hidden: !has_stripe,
-                    if let Some(current_year) = current_year {
-                        SeasonStripe { rows: season_rows, current_year, lang }
-                    }
+                    SeasonStripe { badges, lang }
                 }
             }
         }
@@ -138,26 +134,18 @@ mod tests {
     use std::collections::BTreeMap;
     use std::rc::Rc;
 
-    use companion_core::assets_url::{Assets, ChampionAsset};
+    use companion_core::assets_url::Assets;
     use serde_json::json;
 
     use super::*;
     use crate::builds::Shared;
     use crate::dom_tests::Page;
-    use crate::profile::local_time::{LocalZone, PinnedClock, PinnedYear};
+    use crate::profile::local_time::{LocalZone, Pinned};
+    use crate::profile::test_support::{champion, NEW_YEAR_UTC_MS};
     use crate::profile::AssetsMemo;
     use crate::state::AppState;
 
     type Skin = Rc<Cell<Option<Signal<i64>>>>;
-
-    fn champion(slug: &str) -> ChampionAsset {
-        ChampionAsset {
-            slug: slug.to_owned(),
-            name: slug.to_owned(),
-            title: String::new(),
-            abilities: BTreeMap::new(),
-        }
-    }
 
     /// The hero of a profile whose background skin the test can change.
     fn hero_page(first_skin: i64) -> (Page, Skin) {
@@ -167,7 +155,7 @@ mod tests {
             move || {
                 let state = use_hook(AppState::new);
                 use_context_provider(|| state.clone());
-                use_context_provider(|| PinnedYear(2026));
+                use_context_provider(|| Pinned::Year(2026));
                 let assets: AssetsMemo = use_memo(|| {
                     Shared(Rc::new(Assets {
                         champs: Some(BTreeMap::from([
@@ -245,8 +233,6 @@ mod tests {
         assert!(has_background(&page.html()));
     }
 
-    /// 2026-01-01 00:30 UTC: still 31 December 2025 in Los Angeles.
-    const NEW_YEAR_UTC_MS: i64 = 1_767_227_400_000;
     const LOS_ANGELES: i32 = -8 * 60;
 
     type Zone = Rc<Cell<Option<Signal<Option<i32>>>>>;
@@ -260,7 +246,7 @@ mod tests {
             move || {
                 let state = use_hook(AppState::new);
                 use_context_provider(|| state.clone());
-                use_context_provider(|| PinnedClock(NEW_YEAR_UTC_MS));
+                use_context_provider(|| Pinned::Clock(NEW_YEAR_UTC_MS));
                 let zone = use_signal(|| zone);
                 handle.set(Some(zone));
                 use_context_provider(|| LocalZone(zone));

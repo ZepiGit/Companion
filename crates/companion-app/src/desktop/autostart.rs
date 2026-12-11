@@ -38,7 +38,7 @@ pub fn registry_value(enabled: bool, executable: &Path) -> Option<String> {
 /// The value `autoStart_v1` holds once the registry write succeeded. It is
 /// this key's own literal: `minimizeTray_v1` has its own, and sharing one
 /// would let a change in one key move the other.
-pub const AUTOSTART_ON: &str = "1";
+const AUTOSTART_ON: &str = "1";
 
 /// What the switch shows after the user flipped it and the registry call
 /// returned. A failed write leaves the previous value: the checkbox must not
@@ -57,7 +57,7 @@ pub fn stored_after_click(
     } else {
         match previous {
             Some("0") => "0",
-            Some(other) if !other.is_empty() => "1",
+            Some(other) if !other.is_empty() => AUTOSTART_ON,
             _ => "0",
         }
     }

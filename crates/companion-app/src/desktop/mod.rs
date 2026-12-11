@@ -1,4 +1,4 @@
-//! Desktop shell of the Windows exe (ticket 62).
+//! Desktop shell of the Windows exe.
 //!
 //! The pieces that decide anything — which URL the webview may open, where
 //! the WebView2 profile and the persisted data live, whether a second start

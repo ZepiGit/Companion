@@ -56,12 +56,7 @@
 :root[data-theme="terminal"][data-tight="1"] .badge.on,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active {
   background: transparent;
-  border-color: var(--accent);
   color: var(--text);
-}
-:root[data-theme="terminal"][data-tight="1"] .tab.active {
-  background: transparent;
-  border-color: var(--accent);
 }
 :root[data-theme="terminal"][data-tight="1"] .badge.on:not(.update)::before { box-shadow: none; background: var(--accent); }
 
@@ -123,22 +118,7 @@
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board.primary,
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board.secondary { background: transparent; }
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board { --tree-tint: var(--accent) !important; }
-:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on,
-:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on.keystone { box-shadow: 0 0 0 1px var(--accent); border-color: var(--accent); }
-:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .shard-icon.on,
-:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shard-option.is-selected .shard-icon { box-shadow: 0 0 0 1px var(--accent); }
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shards { background: transparent; }
-/* Rank colors outside .rank-tier too (season chips) */
-:root[data-theme="terminal"][data-tight="1"] .t-IRON,
-:root[data-theme="terminal"][data-tight="1"] .t-BRONZE,
-:root[data-theme="terminal"][data-tight="1"] .t-SILVER { color: var(--muted); }
-:root[data-theme="terminal"][data-tight="1"] .t-GOLD,
-:root[data-theme="terminal"][data-tight="1"] .t-PLATINUM,
-:root[data-theme="terminal"][data-tight="1"] .t-EMERALD,
-:root[data-theme="terminal"][data-tight="1"] .t-DIAMOND { color: var(--text); }
-:root[data-theme="terminal"][data-tight="1"] .t-MASTER,
-:root[data-theme="terminal"][data-tight="1"] .t-GRANDMASTER,
-:root[data-theme="terminal"][data-tight="1"] .t-CHALLENGER { color: var(--accent); }
 :root[data-theme="terminal"][data-tight="1"] .rune-board,
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board { background: transparent; border: 1px solid var(--line); border-radius: 0; }
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shards { --tree-tint: var(--accent); }
@@ -207,12 +187,9 @@
 :root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::before,
 :root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::after,
 :root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::before,
-:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  z-index: 1;
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::after,
+:root[data-theme="terminal"][data-tight="1"] .live-buy-target:has(> .live-buy-icon)::before,
+:root[data-theme="terminal"][data-tight="1"] .topbar-champ::before {
   /* Four red corners (6px) as mask gradients on all sides. */
   --c: var(--accent);
   background:
@@ -224,6 +201,18 @@
     linear-gradient(var(--c), var(--c)) bottom left / 1px 6px no-repeat,
     linear-gradient(var(--c), var(--c)) bottom right / 6px 1px no-repeat,
     linear-gradient(var(--c), var(--c)) bottom right / 1px 6px no-repeat;
+}
+:root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 1;
 }
 /* Do not draw ::after twice. One pseudo-element covers all four corners. */
 :root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::after,
@@ -640,16 +629,6 @@
   height: calc(var(--live-target-item) + 2px);
   pointer-events: none;
   z-index: 1;
-  --c: var(--accent);
-  background:
-    linear-gradient(var(--c), var(--c)) top left / 6px 1px no-repeat,
-    linear-gradient(var(--c), var(--c)) top left / 1px 6px no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / 6px 1px no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / 1px 6px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / 6px 1px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / 1px 6px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / 6px 1px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / 1px 6px no-repeat;
 }
 /* Context portrait: square, hairline, corner markers, no double red ring. */
 :root[data-theme="terminal"][data-tight="1"] .topbar-champ { position: relative; }

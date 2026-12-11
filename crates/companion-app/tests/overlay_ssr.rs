@@ -7,6 +7,9 @@
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
+#[path = "common/dom_lines.rs"]
+mod dom_lines;
+
 use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
 use companion_app::settings::overlay::card::{OverlayCard, TIMER_ENTRY};
 use companion_app::settings::overlay::host::AppHost;
@@ -21,7 +24,7 @@ use dioxus::prelude::*;
 use serde_json::{json, Value};
 use ssr_render::render;
 
-fn golden(id: &str) -> Value {
+fn golden_case(id: &str) -> Value {
     let text = include_str!("../../companion-core/tests/golden/overlay_cards.json");
     let file: Value = serde_json::from_str(text).expect("the golden parses");
     file["cases"]
@@ -29,17 +32,12 @@ fn golden(id: &str) -> Value {
         .expect("cases")
         .iter()
         .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("golden case {id}"))["result"]
+        .unwrap_or_else(|| panic!("golden case {id}"))
         .clone()
 }
 
-fn lines_of(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .expect("lines")
-        .iter()
-        .map(|line| line.as_str().expect("a line").to_owned())
-        .collect()
+fn golden(id: &str) -> Value {
+    golden_case(id)["result"].clone()
 }
 
 // ---- canonical lines of a rendered tree -----------------------------------------------------
@@ -289,24 +287,8 @@ fn lines(node: &Node, depth: usize, out: &mut Vec<String>) {
 /// The canonical lines of the first element named by `id` and everything
 /// below it.
 fn host_lines(html: &str) -> Vec<String> {
-    fn find<'a>(nodes: &'a [Node], id: &str) -> Option<&'a Node> {
-        for node in nodes {
-            if let Node::Element {
-                attrs, children, ..
-            } = node
-            {
-                if attrs.iter().any(|(key, value)| key == "id" && value == id) {
-                    return Some(node);
-                }
-                if let Some(found) = find(children, id) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
     let tree = parse(html);
-    let host = find(&tree, "overlay-cards-host").expect("the card host renders");
+    let host = find_node(&tree, "overlay-cards-host").expect("the card host renders");
     let mut out = Vec::new();
     lines(host, 0, &mut out);
     out
@@ -344,6 +326,17 @@ fn bound(state: &AppState, host: &AppHost) {
     state.overlay.set_facts(|facts| facts.speech = true);
 }
 
+/// A relic snapshot with every heal relic in the unknown state.
+fn relic_fixture(status: &str, revision: i64, reason: Value) -> Value {
+    let relics: Vec<Value> = (1..=4)
+        .map(|i| json!({ "id": format!("heal:{i}"), "state": "unknown", "pickupGameTime": null, "nextSpawnGameTime": null, "assumption": null }))
+        .collect();
+    json!({
+        "schemaVersion": 1, "revision": revision, "sessionKey": null, "status": status,
+        "reason": reason, "observedAtUnixMs": null, "relics": relics,
+    })
+}
+
 /// The page after the binding with every default: the master on, the
 /// loading-screen switches on, the heal relic off, the tracker disabled. The
 /// speech probe has not answered.
@@ -361,13 +354,7 @@ fn bound_without_speech(state: &AppState, host: &AppHost) {
         );
     });
     runtime::bind(host);
-    let relics: Vec<Value> = (1..=4)
-        .map(|i| json!({ "id": format!("heal:{i}"), "state": "unknown", "pickupGameTime": null, "nextSpawnGameTime": null, "assumption": null }))
-        .collect();
-    let off = json!({
-        "schemaVersion": 1, "revision": 0, "sessionKey": null, "status": "off", "reason": null,
-        "observedAtUnixMs": null, "relics": relics,
-    });
+    let off = relic_fixture("off", 0, Value::Null);
     let prefs = state.prefs();
     state.overlay.modify(|model| {
         model.relic_snapshot(&off, &prefs.peek());
@@ -417,7 +404,11 @@ fn the_unbound_panel_renders_the_tree_of_the_old_page() {
         "the whole tree renders: {} lines",
         actual.len()
     );
-    compare(actual, lines_of(&golden("tree/unbound")), "unbound tree");
+    compare(
+        actual,
+        dom_lines::strings(&golden("tree/unbound")),
+        "unbound tree",
+    );
 }
 
 #[test]
@@ -429,7 +420,11 @@ fn the_bound_panel_renders_the_tree_of_the_old_page() {
         "the whole tree renders: {} lines",
         actual.len()
     );
-    compare(actual, lines_of(&golden("tree/bound")), "bound tree");
+    compare(
+        actual,
+        dom_lines::strings(&golden("tree/bound")),
+        "bound tree",
+    );
 }
 
 // ---- texts ---------------------------------------------------------------------------------------
@@ -490,12 +485,7 @@ fn every_card_says_what_the_old_page_says_in_every_language() {
         ] {
             let html = panel(with_lang(lang), setup);
             let actual = card_texts(&html);
-            let expected: Vec<String> = golden(&format!("texts/{state}/{lang}"))
-                .as_array()
-                .expect("texts")
-                .iter()
-                .map(|text| text.as_str().expect("a text").to_owned())
-                .collect();
+            let expected = dom_lines::strings(&golden(&format!("texts/{state}/{lang}")));
             assert_eq!(
                 actual.len(),
                 expected.len(),
@@ -510,21 +500,32 @@ fn every_card_says_what_the_old_page_says_in_every_language() {
 
 // ---- states ---------------------------------------------------------------------------------------
 
-fn find_node<'a>(nodes: &'a [Node], id: &str) -> Option<&'a Node> {
+/// The first element, depth-first in document order, that matches.
+fn find_first(nodes: &[Node], pred: impl Fn(&Node) -> bool) -> Option<&Node> {
+    find_first_in(nodes, &pred)
+}
+
+// The recursion goes through a trait object: a generic predicate would be
+// wrapped in one more reference per level and never stop instantiating.
+fn find_first_in<'a>(nodes: &'a [Node], pred: &dyn Fn(&Node) -> bool) -> Option<&'a Node> {
     for node in nodes {
-        if let Node::Element {
-            attrs, children, ..
-        } = node
-        {
-            if attrs.iter().any(|(key, value)| key == "id" && value == id) {
+        if let Node::Element { children, .. } = node {
+            if pred(node) {
                 return Some(node);
             }
-            if let Some(found) = find_node(children, id) {
+            if let Some(found) = find_first_in(children, pred) {
                 return Some(found);
             }
         }
     }
     None
+}
+
+fn find_node<'a>(nodes: &'a [Node], id: &str) -> Option<&'a Node> {
+    find_first(
+        nodes,
+        |node| matches!(node, Node::Element { attrs, .. } if attrs.iter().any(|(key, value)| key == "id" && value == id)),
+    )
 }
 
 fn attr<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
@@ -676,22 +677,10 @@ fn stored_details_decide_the_rows_the_slider_and_the_radios() {
 
 /// The nodes of a hold row by panel id.
 fn find_row<'a>(page: &'a Page, panel: &str) -> &'a Node {
-    fn walk<'a>(nodes: &'a [Node], panel: &str) -> Option<&'a Node> {
-        for node in nodes {
-            if let Node::Element { children, .. } = node {
-                if attr(node, "class") == Some("hold-row")
-                    && attr(node, "data-panel") == Some(panel)
-                {
-                    return Some(node);
-                }
-                if let Some(found) = walk(children, panel) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-    walk(&page.tree, panel).unwrap_or_else(|| panic!("the {panel} hold row renders"))
+    find_first(&page.tree, |node| {
+        attr(node, "class") == Some("hold-row") && attr(node, "data-panel") == Some(panel)
+    })
+    .unwrap_or_else(|| panic!("the {panel} hold row renders"))
 }
 
 fn select_of<'a>(row: &'a Node, class: &str) -> &'a Node {
@@ -739,20 +728,8 @@ fn radios(page: &Page) -> Vec<(String, bool)> {
 }
 
 fn field_input<'a>(page: &'a Page, field: &str) -> &'a Node {
-    fn walk<'a>(nodes: &'a [Node], field: &str) -> Option<&'a Node> {
-        for node in nodes {
-            if let Node::Element { children, .. } = node {
-                if attr(node, "data-field") == Some(field) {
-                    return Some(node);
-                }
-                if let Some(found) = walk(children, field) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-    walk(&page.tree, field).expect("a loading field switch")
+    find_first(&page.tree, |node| attr(node, "data-field") == Some(field))
+        .expect("a loading field switch")
 }
 
 #[test]
@@ -927,23 +904,16 @@ fn the_timers_entry_opens_and_closes_only_the_companion_move_mode() {
 fn the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker() {
     let page = Page::with(Vec::new(), |state, host| {
         bound(state, host);
-        let relics: Vec<Value> = (1..=4)
-            .map(|i| json!({ "id": format!("heal:{i}"), "state": "unknown", "pickupGameTime": null, "nextSpawnGameTime": null, "assumption": null }))
-            .collect();
-        let waiting = json!({
-            "schemaVersion": 1, "revision": 3, "sessionKey": null, "status": "waiting", "reason": "not_foreground",
-            "observedAtUnixMs": null, "relics": relics,
-        });
+        let waiting = relic_fixture("waiting", 3, json!("not_foreground"));
         let prefs = state.prefs();
         state.overlay.modify(|model| {
             model.relic_snapshot(&waiting, &prefs.peek());
-            let mut tracker = json!({
+            let tracker = json!({
                 "schemaVersion": 1, "revision": 5, "sessionKey": null, "gameTime": null, "status": "waiting_game",
                 "reason": null,
                 "config": { "enabled": true, "heatmapEnabled": false, "calloutsEnabled": true, "lostAfterSeconds": 20 },
                 "observedAtUnixMs": 0, "geometry": null, "jungler": null, "probability": null, "sighting": null,
             });
-            tracker["revision"] = json!(5);
             model.jungle.accept(&tracker, 0.0);
             model.confirmed_update(9, &prefs.peek());
             model.confirmed_update(7, &prefs.peek());
@@ -982,7 +952,7 @@ fn the_jungle_settings_match_the_extended_golden_in_every_language() {
                 let control = find_node(&tree, "jungle-active-until-control").unwrap();
                 let mut actual = Vec::new();
                 lines(control, 4, &mut actual);
-                let expected = lines_of(&golden(&format!("tree/{state}")));
+                let expected = dom_lines::strings(&golden(&format!("tree/{state}")));
                 let start = expected
                     .iter()
                     .position(|line| line.contains("<div id=\"jungle-active-until-control\">"))
@@ -1044,12 +1014,7 @@ fn the_jungle_minute_control_is_localized_and_follows_config_availability() {
         let body = companion_app::live::jungle_card::card_body(
             Some(&json!({"status": "time_limit", "config": {"activeUntilMinute": 15}})),
             None,
-            match lang {
-                "de" => companion_core::i18n::Lang::De,
-                "es" => companion_core::i18n::Lang::Es,
-                "ko" => companion_core::i18n::Lang::Ko,
-                _ => companion_core::i18n::Lang::En,
-            },
+            companion_core::i18n::Lang::from_code(lang).unwrap_or(companion_core::i18n::Lang::En),
         );
         assert_eq!(body.detail, status);
         assert!(body.name.is_none());
@@ -1207,23 +1172,10 @@ fn every_illustration_node_has_one_preview_class_and_no_colour_attribute() {
 // ---- the populated preview ------------------------------------------------------------------------
 
 fn find_class<'a>(nodes: &'a [Node], class: &str) -> Option<&'a Node> {
-    for node in nodes {
-        if let Node::Element {
-            attrs, children, ..
-        } = node
-        {
-            if attrs
-                .iter()
-                .any(|(key, value)| key == "class" && value.split(' ').any(|part| part == class))
-            {
-                return Some(node);
-            }
-            if let Some(found) = find_class(children, class) {
-                return Some(found);
-            }
-        }
-    }
-    None
+    find_first(
+        nodes,
+        |node| matches!(node, Node::Element { attrs, .. } if attrs.iter().any(|(key, value)| key == "class" && value.split(' ').any(|part| part == class))),
+    )
 }
 
 fn node_lines(node: &Node) -> Vec<String> {
@@ -1251,21 +1203,14 @@ fn preview_lines(html: &str) -> Vec<String> {
 }
 
 /// The oracle's preview case replayed into the model, then rendered.
-fn preview_page(id: &str) -> Vec<String> {
+fn preview_page(id: &str) {
     use companion_core::items::{ItemContext, ItemDb};
     use companion_core::overlay_cards::preview::Page;
     use std::rc::Rc;
 
-    let text = include_str!("../../companion-core/tests/golden/overlay_cards.json");
-    let file: Value = serde_json::from_str(text).expect("the golden parses");
-    let case = file["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("golden case {id}"));
+    let case = golden_case(id);
     let wire = case["args"][1].clone();
-    let expected = lines_of(
+    let expected = dom_lines::strings(
         &case["result"]
             .as_array()
             .expect("steps")
@@ -1357,7 +1302,6 @@ fn preview_page(id: &str) -> Vec<String> {
     });
     let actual = preview_lines(&html);
     compare(actual, expected, id);
-    Vec::new()
 }
 
 #[test]
@@ -1397,6 +1341,16 @@ fn translated(catalog: &Value, key: &str, lang: &str) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
+}
+
+/// Asserts the key carries a text of its own in each of the four languages.
+fn assert_translated(catalog: &Value, key: &str) {
+    for lang in ["en", "de", "es", "ko"] {
+        assert!(
+            !translated(catalog, key, lang).is_empty(),
+            "{key}:{lang} has no text of its own"
+        );
+    }
 }
 
 /// `overlay-w2-contracts.test.mjs` "every W2 i18n key exists in en/de/es/ko and
@@ -1476,12 +1430,7 @@ fn every_w2_key_exists_in_the_four_languages() {
         "overlay.timer.lane.bot",
         "minimap.help",
     ] {
-        for lang in ["en", "de", "es", "ko"] {
-            assert!(
-                !translated(&catalog, key, lang).is_empty(),
-                "{key}:{lang} has no text of its own"
-            );
-        }
+        assert_translated(&catalog, key);
         for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
             assert_ne!(t(key, lang), key, "{key} is missing for {lang:?}");
             if let Some(code) = key.strip_prefix("relic.reason.") {
@@ -1575,12 +1524,7 @@ fn every_preview_grammar_key_exists_in_the_four_languages() {
         "settings.previewHide",
         "settings.previewSample",
     ] {
-        for lang in ["en", "de", "es", "ko"] {
-            assert!(
-                !translated(&catalog, key, lang).is_empty(),
-                "{key}:{lang} has no text of its own"
-            );
-        }
+        assert_translated(&catalog, key);
         for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
             assert_ne!(t(key, lang), key, "{key} is missing for {lang:?}");
         }
@@ -1666,12 +1610,7 @@ fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
     );
     for name in &card_keys {
         let key = format!("settings.overlay.cards.{name}");
-        for lang in ["en", "de", "es", "ko"] {
-            assert!(
-                !translated(&catalog, &key, lang).is_empty(),
-                "{key}:{lang} has no text of its own"
-            );
-        }
+        assert_translated(&catalog, &key);
     }
 
     // The dynamic error, status and tooltip texts the mount does not show at
@@ -1707,12 +1646,7 @@ fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
         feature_keys.len()
     );
     for key in feature_keys {
-        for lang in ["en", "de", "es", "ko"] {
-            assert!(
-                !translated(&catalog, key, lang).is_empty(),
-                "{key}:{lang} has no text of its own"
-            );
-        }
+        assert_translated(&catalog, key);
     }
 
     // The route and fullscreen texts are exactly these nineteen keys, and the
@@ -1823,12 +1757,7 @@ fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
 
     let english_html = page.html();
     let english = card_texts(&english_html);
-    let expected: Vec<String> = golden("texts/bound/en")
-        .as_array()
-        .expect("texts")
-        .iter()
-        .map(|text| text.as_str().expect("a text").to_owned())
-        .collect();
+    let expected = dom_lines::strings(&golden("texts/bound/en"));
     assert_eq!(english, expected, "the page starts in English");
     assert!(
         page.created.iter().any(|name| name.as_str() == "click"),

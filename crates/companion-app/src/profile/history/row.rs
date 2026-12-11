@@ -23,9 +23,15 @@ use crate::image::FallbackImg;
 use crate::profile::{now_ms, use_snapshot_assets};
 use crate::state::AppState;
 
+/// The DOM id of the detail panel of a game: the row names it in
+/// `aria-controls`, the panel carries it as its `id`.
+pub(crate) fn detail_panel_id(game_id: i64) -> String {
+    format!("match-detail-{game_id}")
+}
+
 /// An image of the row: the catalog URL, with the retry of every image.
 #[component]
-pub fn IconImg(class: String, icon: Icon) -> Element {
+pub(crate) fn IconImg(class: String, icon: Icon) -> Element {
     rsx! { FallbackImg { class, title: icon.title, primary: icon.url } }
 }
 
@@ -64,7 +70,7 @@ fn RunesBox(preview: RunesPreview) -> Element {
 
 /// `.match-entry`: the row and its lazily built detail panel.
 #[component]
-pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
+pub(crate) fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
@@ -117,7 +123,7 @@ pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
         if expandable { " expandable" } else { "" },
         if is_open { " open" } else { "" }
     );
-    let panel_id = game_id.map(|id| format!("match-detail-{id}"));
+    let panel_id = game_id.map(detail_panel_id);
     let has_build = view.runes.is_some() || !view.spells.is_empty() || !view.items.is_empty();
     let chip = t("profile.detail.chip");
     rsx! {
@@ -156,7 +162,7 @@ pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
                     if !view.badges.is_empty() {
                         div { class: "match-badges",
                             for badge in view.badges.iter() {
-                                span { key: "{badge.key}", class: "match-badge", "data-i18n": "{badge.key}", "{badge.text}" }
+                                span { key: "{badge.key}", class: "match-badge", "{badge.text}" }
                             }
                         }
                     }

@@ -63,7 +63,7 @@ pub enum PanelLoad {
 /// A cached timeline: still on its way, or the answer (`None` for "not
 /// available", which stays cached).
 #[derive(Clone, Debug, PartialEq)]
-pub enum Slot<T> {
+enum Slot<T> {
     Loading,
     Ready(Option<T>),
 }
@@ -192,6 +192,7 @@ impl<T> TimelineBook<T> {
     /// `Fetch` when no request for the game is cached or in flight; a new game
     /// makes room in the cache first, so a pending request holds its place.
     fn begin(&mut self, game_id: i64, requests: &mut u64) -> TimelineBegin {
+        let mut fetching = false;
         let (request, view) = match self.cache.get(&game_id) {
             Some(Cached {
                 request,
@@ -211,18 +212,16 @@ impl<T> TimelineBook<T> {
                         slot: Slot::Loading,
                     },
                 );
-                self.shown.insert(
-                    game_id,
-                    Shown {
-                        request,
-                        view: TimelineView::Loading,
-                    },
-                );
-                return TimelineBegin::Fetch(request);
+                fetching = true;
+                (request, TimelineView::Loading)
             }
         };
         self.shown.insert(game_id, Shown { request, view });
-        TimelineBegin::Wait
+        if fetching {
+            TimelineBegin::Fetch(request)
+        } else {
+            TimelineBegin::Wait
+        }
     }
 
     /// The end of `request`: the reuse cache keeps the answer — unless it was
@@ -337,7 +336,7 @@ impl HistoryState {
     }
 
     /// The newest host is on the page.
-    pub fn is_mounted(&self) -> bool {
+    pub(crate) fn is_mounted(&self) -> bool {
         self.mounted
     }
 
@@ -559,6 +558,7 @@ fn read_timeline(value: Value) -> Option<Timeline> {
     serde_json::from_value(value).ok()
 }
 
+/// The same for the Riot timeline.
 fn read_timeline_v5(value: Value) -> Option<V5Timeline> {
     serde_json::from_value(value).ok()
 }

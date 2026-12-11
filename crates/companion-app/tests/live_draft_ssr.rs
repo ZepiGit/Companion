@@ -20,15 +20,10 @@ use companion_core::draft_board::script::{oracle_assets, run, ScriptStep};
 use companion_core::i18n::Lang;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
-use dom_lines::{compare, lines_of, strings};
-use serde_json::Value;
+use dom_lines::{compare, golden_cases, lines_of, strings};
 use ssr_render::render;
 
-fn golden() -> Vec<Value> {
-    let text = include_str!("../../companion-core/tests/golden/draft_board.json");
-    let file: Value = serde_json::from_str(text).expect("the golden parses");
-    file["cases"].as_array().expect("cases").clone()
-}
+const GOLDEN: &str = include_str!("../../companion-core/tests/golden/draft_board.json");
 
 // ---- rendering ------------------------------------------------------------------------------
 
@@ -80,7 +75,7 @@ fn topbar_html(step: &ScriptStep) -> String {
 #[test]
 fn the_board_renders_the_dom_of_the_old_page_after_every_step() {
     let assets = oracle_assets();
-    let cases = golden();
+    let cases = golden_cases(GOLDEN);
     assert!(cases.len() >= 45);
     for case in &cases {
         let id = case["id"].as_str().expect("an id");
@@ -97,7 +92,7 @@ fn the_board_renders_the_dom_of_the_old_page_after_every_step() {
 #[test]
 fn the_topbar_renders_the_banner_of_the_old_page_after_every_step() {
     let assets = oracle_assets();
-    for case in &golden() {
+    for case in &golden_cases(GOLDEN) {
         let id = case["id"].as_str().expect("an id");
         let steps = run(&case["args"][0], &assets);
         let recorded = case["result"].as_array().expect("steps");
@@ -117,7 +112,7 @@ fn the_topbar_renders_the_banner_of_the_old_page_after_every_step() {
 fn every_label_of_the_board_is_translated_in_every_language() {
     let assets = oracle_assets();
     for (id, at_least) in [("draft-active-full-analysis", 14), ("prepick-advisor", 5)] {
-        let case = golden()
+        let case = golden_cases(GOLDEN)
             .into_iter()
             .find(|case| case["id"] == id)
             .expect("the case");

@@ -17,10 +17,10 @@ use dioxus::html::{
 };
 use dioxus::prelude::*;
 
-/// What the page fires: an image that loaded or failed.
-struct ImageOutcome {
-    load_error: bool,
-}
+/// What the page fires: an image event. Load and error travel as the event
+/// name; no component reads `load_error`, so it stays `false`, as it always
+/// was when the page fired these events.
+struct ImageOutcome;
 
 impl HasImageData for ImageOutcome {
     fn as_any(&self) -> &dyn Any {
@@ -28,7 +28,7 @@ impl HasImageData for ImageOutcome {
     }
 
     fn load_error(&self) -> bool {
-        self.load_error
+        false
     }
 }
 
@@ -97,9 +97,8 @@ impl HtmlEventConverter for ImageEvents {
         let outcome = event
             .downcast::<ImageOutcome>()
             .expect("the page fires `ImageOutcome`");
-        ImageData::new(ImageOutcome {
-            load_error: outcome.load_error,
-        })
+        let _ = outcome;
+        ImageData::new(ImageOutcome)
     }
 
     fn convert_mouse_data(&self, _: &PlatformEventData) -> MouseData {
@@ -211,22 +210,30 @@ impl Page {
         result
     }
 
-    /// The `nth` image event of that name, in the order the elements were
-    /// created. `error` is a failed load, `load` a finished one.
-    pub fn fire_image(&mut self, name: &str, nth: usize) {
-        let id = self
-            .listeners
+    /// The `nth` listener of `name`, in the order the elements were created.
+    fn listener_id(&self, name: &str, nth: usize) -> ElementId {
+        self.listeners
             .iter()
             .filter(|(listener, _)| listener == name)
             .map(|(_, id)| *id)
             .nth(nth)
-            .unwrap_or_else(|| panic!("no `{name}` listener number {nth}"));
-        let outcome = ImageOutcome { load_error: false };
-        let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(outcome)));
+            .unwrap_or_else(|| panic!("no `{name}` listener number {nth}"))
+    }
+
+    /// Fires one image event on `id` and settles, as the browser would.
+    fn fire_image_at(&mut self, name: &str, id: ElementId) {
+        let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(ImageOutcome)));
         self.dom
             .runtime()
             .handle_event(name, Event::new(event, false), id);
         self.settle();
+    }
+
+    /// The `nth` image event of that name, in the order the elements were
+    /// created. `error` is a failed load, `load` a finished one.
+    pub fn fire_image(&mut self, name: &str, nth: usize) {
+        let id = self.listener_id(name, nth);
+        self.fire_image_at(name, id);
     }
 
     /// Fires every listener of that name among the newest batch that created
@@ -248,24 +255,13 @@ impl Page {
         }
         assert!(!found.is_empty(), "no `{name}` listener in a batch");
         for id in found {
-            let outcome = ImageOutcome { load_error: false };
-            let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(outcome)));
-            self.dom
-                .runtime()
-                .handle_event(name, Event::new(event, false), id);
-            self.settle();
+            self.fire_image_at(name, id);
         }
     }
 
     /// The `nth` `click` listener, in the order the elements were created.
     pub fn click(&mut self, nth: usize) {
-        let id = self
-            .listeners
-            .iter()
-            .filter(|(listener, _)| listener == "click")
-            .map(|(_, id)| *id)
-            .nth(nth)
-            .unwrap_or_else(|| panic!("no `click` listener number {nth}"));
+        let id = self.listener_id("click", nth);
         let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(Click)));
         self.dom
             .runtime()

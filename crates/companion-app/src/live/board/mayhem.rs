@@ -9,7 +9,7 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub fn MayhemCard(hidden: bool, view: MayhemView, lang: Lang) -> Element {
+pub(crate) fn MayhemCard(hidden: bool, view: MayhemView, lang: Lang) -> Element {
     rsx! {
         section { class: "card", id: "live-mayhem", hidden,
             h2 {
@@ -20,7 +20,7 @@ pub fn MayhemCard(hidden: bool, view: MayhemView, lang: Lang) -> Element {
             p { class: "settings-hint", "data-i18n": "live.augments.offer", {i18n_ctx::tr(lang, "live.augments.offer").as_ref()} }
             div { id: "live-mayhem-list", class: "mayhem-list",
                 Remount { epoch: view.rows_epoch,
-                    for row in view.rows.clone() {
+                    for row in view.rows.iter() {
                         match row {
                             MayhemRow::Hint(text) => rsx! { p { class: "settings-hint", "{text}" } },
                             MayhemRow::Head(text) => rsx! { div { class: "mayhem-champ-tiers-head", "{text}" } },

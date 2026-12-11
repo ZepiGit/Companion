@@ -4,6 +4,9 @@
 //! reads the HTML structure, preview.spec.js drives the elements by id), and
 //! the Playwright suite of the Dioxus build keys on them too.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -21,6 +24,7 @@ use companion_ipc::payloads::{ProBuildsResponse, ProMatch};
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
+use ssr_render::render;
 
 const VERSION: &str = "16.18.1";
 
@@ -53,11 +57,7 @@ fn meta() -> StaticMeta {
     };
     StaticMeta {
         version: VERSION.to_owned(),
-        champions: BTreeMap::from([
-            (131, champ("Diana", "Diana")),
-            (222, champ("Jinx", "Jinx")),
-            (103, champ("Ahri", "Ahri")),
-        ]),
+        champions: BTreeMap::from([(131, champ("Diana", "Diana")), (222, champ("Jinx", "Jinx"))]),
         runes: BTreeMap::new(),
         spells: BTreeMap::new(),
         rune_trees: None,
@@ -81,21 +81,16 @@ struct Setup {
 /// like the app shell does, then the catalogs, the stored builds and the
 /// selection are put in place.
 fn render_tab(setup: Setup) -> String {
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            let setup = setup.clone();
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            use_hook({
-                let state = state.clone();
-                move || prepare(&state, &setup)
-            });
-            rsx! { BuildsTab {} }
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
+    render(move || {
+        let setup = setup.clone();
+        let state = use_hook(AppState::new);
+        use_context_provider(|| state.clone());
+        use_hook({
+            let state = state.clone();
+            move || prepare(&state, &setup)
+        });
+        rsx! { BuildsTab {} }
+    })
 }
 
 fn prepare(state: &AppState, setup: &Setup) {
@@ -156,6 +151,11 @@ fn diana_document() -> String {
     .to_string()
 }
 
+/// The same document with the favorite build active.
+fn active_diana_document() -> String {
+    diana_document().replace(r#""active":0}}"#, r#""active":1}}"#)
+}
+
 fn loaded() -> Setup {
     Setup {
         builds: Some(diana_document()),
@@ -183,6 +183,11 @@ fn tag_with<'a>(html: &'a str, needle: &str) -> &'a str {
     let open = html[..at].rfind('<').expect("an opening tag");
     let close = at + html[at..].find('>').expect("a closing bracket");
     &html[open..=close]
+}
+
+/// The opening tag at the start of an `element_of` slice, without its `>`.
+fn opening_tag(html: &str) -> &str {
+    &html[..html.find('>').expect("a tag")]
 }
 
 #[test]
@@ -243,27 +248,27 @@ fn without_a_champion_only_the_hint_shows() {
         ..Setup::default()
     });
     let empty = element_of(&html, "build-empty");
-    let tag = &empty[..empty.find('>').expect("a tag")];
+    let tag = opening_tag(empty);
     assert!(!tag.contains("hidden"), "the hint is visible: {tag}");
     assert!(tag.contains(r#"class="state-card state-card--needs-context""#));
     assert!(tag.contains(r#"role="status""#));
     assert!(html.contains("Choose a champion above"));
     let manager = element_of(&html, "build-manager");
     assert!(
-        manager[..manager.find('>').expect("a tag")].contains("hidden"),
+        opening_tag(manager).contains("hidden"),
         "the two-column manager stays hidden"
     );
     let live = element_of(&html, "build-set-live");
-    assert!(live[..live.find('>').expect("a tag")].contains("hidden"));
+    assert!(opening_tag(live).contains("hidden"));
 }
 
 #[test]
 fn with_a_champion_the_manager_shows_and_the_hint_hides() {
     let html = render_tab(loaded());
     let empty = element_of(&html, "build-empty");
-    assert!(empty[..empty.find('>').expect("a tag")].contains("hidden"));
+    assert!(opening_tag(empty).contains("hidden"));
     let manager = element_of(&html, "build-manager");
-    assert!(!manager[..manager.find('>').expect("a tag")].contains("hidden"));
+    assert!(!opening_tag(manager).contains("hidden"));
 }
 
 #[test]
@@ -302,14 +307,14 @@ fn the_set_live_button_marks_when_the_active_build_is_the_favorite() {
     let html = render_tab(setup.clone());
     let live = element_of(&html, "build-set-live");
     assert!(
-        live[..live.find('>').expect("a tag")].contains(r#"class="build-live-btn""#),
+        opening_tag(live).contains(r#"class="build-live-btn""#),
         "build 0 is active and not the favorite"
     );
     // Make the favorite the active build.
-    setup.builds = Some(diana_document().replace(r#""active":0}}"#, r#""active":1}}"#));
+    setup.builds = Some(active_diana_document());
     let html = render_tab(setup);
     let live = element_of(&html, "build-set-live");
-    assert!(live[..live.find('>').expect("a tag")].contains(r#"class="build-live-btn is-active""#));
+    assert!(opening_tag(live).contains(r#"class="build-live-btn is-active""#));
 }
 
 #[test]
@@ -343,11 +348,11 @@ fn the_build_order_renders_rows_with_state_gold_and_controls() {
 fn the_total_counts_only_active_legal_rows() {
     let html = render_tab(loaded());
     // 3074 (3300) + 3077 (1200) + 3133 (1050); 1053 is off.
+    let total = element_of(&html, "build-gold-total");
     assert!(
-        element_of(&html, "build-gold-total")
-            .starts_with(r#"<strong id="build-gold-total">5,550 g</strong>"#),
+        total.starts_with(r#"<strong id="build-gold-total">5,550 g</strong>"#),
         "{}",
-        &element_of(&html, "build-gold-total")[..80]
+        &total[..80]
     );
 }
 
@@ -437,6 +442,7 @@ fn the_search_lists_finished_items_for_an_empty_query() {
     // Finished items of at least 2200 gold: Archangel's Staff (2900),
     // Seraph's (2900) and Ravenous Hydra (3300); components stay out.
     assert!(
+        // The raw string carries the escape as text; the replace makes it the dash.
         grid.contains(
             r#"title="Ravenous Hydra \u{2014} 3300 G""#.replace(r"\u{2014}", "\u{2014}").as_str()
         ),
@@ -467,10 +473,10 @@ fn the_quick_pick_hides_until_a_recommendation_is_there() {
     let html = render_tab(loaded());
     let panel = element_of(&html, "build-item-qp");
     // The panel shows with an active build and the item table...
-    assert!(!panel[..panel.find('>').expect("a tag")].contains("hidden"));
+    assert!(!opening_tag(panel).contains("hidden"));
     // ...says why it has no tile, with the default label.
     let empty = element_of(&html, "build-item-qp-empty");
-    assert!(!empty[..empty.find('>').expect("a tag")].contains("hidden"));
+    assert!(!opening_tag(empty).contains("hidden"));
     assert!(
         empty.contains(&*t("builds.popularityUnavailable", Lang::En)),
         "{}",
@@ -486,7 +492,7 @@ fn before_the_catalogs_load_the_panels_wait() {
     setup.catalogs = false;
     let html = render_tab(setup);
     let panel = element_of(&html, "build-item-qp");
-    assert!(panel[..panel.find('>').expect("a tag")].contains("hidden"));
+    assert!(opening_tag(panel).contains("hidden"));
     assert!(element_of(&html, "build-gold-total")
         .starts_with("<strong id=\"build-gold-total\">\u{2013}</strong>"));
     assert!(!element_of(&html, "build-list").starts_with("<ol id=\"build-list\"><li"));
@@ -515,7 +521,7 @@ fn the_language_switches_the_visible_texts() {
 #[test]
 fn the_tag_row_lists_presets_custom_tags_and_the_add_chip() {
     let mut setup = loaded();
-    setup.builds = Some(diana_document().replace(r#""active":0}}"#, r#""active":1}}"#));
+    setup.builds = Some(active_diana_document());
     let html = render_tab(setup);
     let row = element_of(&html, "build-tags");
     let row = &row[..row.find("</div>").expect("the row closes")];
@@ -535,15 +541,15 @@ fn the_tag_row_lists_presets_custom_tags_and_the_add_chip() {
 fn the_pro_card_has_the_old_markup_and_stays_hidden_until_loaded() {
     let html = render_tab(loaded());
     let card = element_of(&html, "builds-probuilds-card");
-    assert!(card[..card.find('>').expect("a tag")].contains("hidden"));
+    assert!(opening_tag(card).contains("hidden"));
     assert!(html.contains(r#"data-i18n="builds.probuildsTitle""#));
     let actions = element_of(&html, "builds-pro-actions");
-    assert!(actions[..actions.find('>').expect("a tag")].contains("hidden"));
+    assert!(opening_tag(actions).contains("hidden"));
     assert!(html.contains(r#"id="builds-pro-import""#));
     // feature-regressions.test.mjs: the toggle controls the list and starts
     // collapsed, and holds the expand and collapse labels.
     let toggle = element_of(&html, "builds-probuilds-toggle");
-    let tag = &toggle[..toggle.find('>').expect("a tag")];
+    let tag = opening_tag(toggle);
     assert!(tag.contains(r#"aria-controls="builds-probuilds""#));
     assert!(tag.contains(r#"aria-expanded="false""#));
     assert!(tag.contains(r#"class="mini pb-list-toggle""#));
@@ -593,56 +599,48 @@ fn render_list_in(
     expanded: bool,
     open: Option<usize>,
 ) -> String {
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            let assets = Assets::from_catalogs(None, Some(meta()));
-            rsx! {
-                ProList {
-                    matches: matches.clone(),
-                    now_ms: 1_700_000_000_000u64,
-                    lang,
-                    assets: Shared(Rc::new(assets)),
-                    detail_assets: move |_| Shared(Rc::new(Assets::from_catalogs(None, Some(meta())))),
-                    generation: 0,
-                    expanded,
-                    open,
-                    on_toggle: move |_: usize| {},
-                    on_favorite: move |_: usize| {},
-                }
-            }
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
+    render_list_with(
+        lang,
+        Assets::from_catalogs(None, Some(meta())),
+        matches,
+        expanded,
+        open,
+    )
 }
 
 /// Renders the list over a given catalog state, with the first row open.
 fn render_list_over(assets: Assets, matches: Vec<ProMatch>) -> String {
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            rsx! {
-                ProList {
-                    matches: matches.clone(),
-                    now_ms: 1_700_000_000_000u64,
-                    lang: Lang::En,
-                    assets: Shared(Rc::new(assets.clone())),
-                    detail_assets: {
-                        let assets = assets.clone();
-                        move |_| Shared(Rc::new(assets.clone()))
-                    },
-                    generation: 0,
-                    expanded: false,
-                    open: Some(0),
-                    on_toggle: move |_: usize| {},
-                    on_favorite: move |_: usize| {},
-                }
+    render_list_with(Lang::En, assets, matches, false, Some(0))
+}
+
+fn render_list_with(
+    lang: Lang,
+    assets: Assets,
+    matches: Vec<ProMatch>,
+    expanded: bool,
+    open: Option<usize>,
+) -> String {
+    render(move || {
+        let assets = assets.clone();
+        let matches = matches.clone();
+        rsx! {
+            ProList {
+                matches,
+                now_ms: 1_700_000_000_000u64,
+                lang,
+                assets: Shared(Rc::new(assets.clone())),
+                detail_assets: {
+                    let assets = assets.clone();
+                    move |_| Shared(Rc::new(assets.clone()))
+                },
+                generation: 0,
+                expanded,
+                open,
+                on_toggle: move |_: usize| {},
+                on_favorite: move |_: usize| {},
             }
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
+        }
+    })
 }
 
 /// The value of one attribute inside a tag, if the tag has it.
@@ -837,12 +835,7 @@ fn a_row_shows_result_player_kda_opponent_items_and_the_favorite_button() {
 #[test]
 fn the_age_of_a_match_follows_the_language_of_the_ui() {
     // dom.js `timeAgo` asks the UI language: the rows are about 11.6 days old.
-    let age = |lang| {
-        let html = render_list_in(lang, pro_matches(1), false, None);
-        let open_tag = r#"<span class="pb-time">"#;
-        let from = html.find(open_tag).expect("the time") + open_tag.len();
-        html[from..html[from..].find("</span>").expect("closed") + from].to_owned()
-    };
+    let age = |lang| first_age(&render_list_in(lang, pro_matches(1), false, None));
     assert_eq!(age(Lang::En), "11 days ago");
     assert_eq!(age(Lang::De), "vor 11 Tagen");
     assert_eq!(age(Lang::Es), "hace 11 d\u{ed}as");
@@ -1035,10 +1028,10 @@ fn the_skill_matrix_has_four_rows_of_eighteen_levels() {
         .iter()
         .map(|key| (*key).to_owned())
         .collect();
-    let mut dom =
-        VirtualDom::new_with_props(move |_| rsx! { SkillMatrix { order: order.clone() } }, ());
-    dom.rebuild_in_place();
-    let html = dioxus_ssr::render(&dom);
+    let html = render(move || {
+        let order = order.clone();
+        rsx! { SkillMatrix { order } }
+    });
     assert_eq!(html.matches(r#"class="sm-row""#).count(), 4);
     assert_eq!(html.matches("sm-cell").count(), 72);
     assert_eq!(html.matches(r#"class="sm-cell on sk-Q""#).count(), 3);

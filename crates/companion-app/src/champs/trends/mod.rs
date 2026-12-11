@@ -35,6 +35,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::TabId;
@@ -56,7 +57,7 @@ use crate::state::{AppBackend, AppState};
 
 /// `fetch_champion_trends`: the answer must have the shape of the wire type;
 /// the page then reads the JSON the backend sent.
-pub async fn fetch_trends(backend: &impl Backend, args: Value) -> Result<Value, String> {
+pub(crate) async fn fetch_trends(backend: &impl Backend, args: Value) -> Result<Value, String> {
     let value = backend
         .invoke(CommandName::FetchChampionTrends, args)
         .await?;
@@ -67,7 +68,7 @@ pub async fn fetch_trends(backend: &impl Backend, args: Value) -> Result<Value, 
 
 /// One answer of the load `request` stands for, applied to the page as it is
 /// when the answer arrives.
-pub async fn run_fetch(
+pub(crate) async fn run_fetch(
     cell: &impl StateCell<TrendsPage>,
     backend: &impl Backend,
     request: Request,
@@ -254,7 +255,9 @@ impl TrendsHandle {
         }
     }
 
-    /// `history.replaceState(null, "", route)`.
+    /// `history.replaceState(null, "", route)`. A failed eval is dropped: the
+    /// hash signal set above is the page's own record, so only the address
+    /// bar lags until the next write.
     fn write_route(&self, route: String) {
         let mut hash = self.hash;
         hash.set(route.clone());
@@ -315,16 +318,8 @@ impl TrendsHandle {
             let prefs = state.prefs();
             let prefs = prefs.peek();
             (
-                prefs
-                    .get(PrefKeys::REC_TIER_V1)
-                    .filter(|tier| !tier.is_empty())
-                    .unwrap_or("emerald")
-                    .to_owned(),
-                prefs
-                    .get(PrefKeys::REC_REGION_V1)
-                    .filter(|region| !region.is_empty())
-                    .unwrap_or("GLOBAL")
-                    .to_owned(),
+                rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
+                rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
             )
         };
         let next = TrendsNext {
@@ -415,7 +410,7 @@ impl TrendsHandle {
 /// The content of the trends panel: it restores a trends link and paints what
 /// the page holds, in the language of the render that built it.
 #[component]
-pub fn TrendsContent() -> Element {
+pub(crate) fn TrendsContent() -> Element {
     let state = use_context::<AppState>();
     let trends = state.data.champs.trends.clone();
 
@@ -496,7 +491,7 @@ pub fn TrendsContent() -> Element {
 }
 
 /// The label of the panel's busy state for the section attribute.
-pub fn busy_attribute(busy: bool) -> &'static str {
+pub(crate) fn busy_attribute(busy: bool) -> &'static str {
     if busy {
         "true"
     } else {

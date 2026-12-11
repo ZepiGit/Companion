@@ -44,14 +44,15 @@ struct Script {
     held: RefCell<HashMap<String, VecDeque<Slot>>>,
 }
 
-struct Wait(Slot);
+/// A held answer: pending until the test fills the slot in.
+struct Held<T>(Rc<RefCell<Option<T>>>);
 
-impl Future for Wait {
-    type Output = Reply;
+impl<T> Future for Held<T> {
+    type Output = T;
 
-    fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Reply> {
+    fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<T> {
         match self.0.borrow_mut().take() {
-            Some(reply) => Poll::Ready(reply),
+            Some(value) => Poll::Ready(value),
             None => Poll::Pending,
         }
     }
@@ -93,6 +94,18 @@ impl Script {
             .unwrap_or_else(|| panic!("no held answer for {command}"));
         *slot.borrow_mut() = Some(reply);
     }
+
+    /// Fills in the oldest held answer of `command`, when one is held.
+    fn settle_held(&self, command: &str, reply: Reply) {
+        let held = self
+            .held
+            .borrow()
+            .get(command)
+            .is_some_and(|slots| !slots.is_empty());
+        if held {
+            self.settle(command, reply);
+        }
+    }
 }
 
 impl Backend for Script {
@@ -113,7 +126,7 @@ impl Backend for Script {
                     .entry(name)
                     .or_default()
                     .push_back(slot.clone());
-                Wait(slot).await
+                Held(slot).await
             }
             None => Ok(Value::Null),
         }
@@ -133,19 +146,6 @@ struct FlushScript {
 }
 
 type Slot2 = Rc<RefCell<Option<Result<(), String>>>>;
-
-struct WaitFlush(Slot2);
-
-impl Future for WaitFlush {
-    type Output = Result<(), String>;
-
-    fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.0.borrow_mut().take() {
-            Some(result) => Poll::Ready(result),
-            None => Poll::Pending,
-        }
-    }
-}
 
 struct FakeHost {
     overlay: OverlayHandle,
@@ -252,7 +252,7 @@ impl OverlayHost for FakeHost {
                     .borrow_mut()
                     .pop_front()
                     .expect("a held flush");
-                WaitFlush(slot).await
+                Held(slot).await
             }
         }
     }
@@ -329,15 +329,20 @@ fn in_runtime(check: impl Fn() + Clone + 'static) {
     }
 }
 
-/// A host with the cards bound, the master on and every owner answered.
-fn bound_host(entries: &[(&str, &str)]) -> Rc<FakeHost> {
-    let host = Rc::new(FakeHost::new(entries));
+/// The confirmed master snapshot every bound host starts from.
+fn accept_default_master(host: &FakeHost) {
     host.overlay.modify(|model| {
         model
             .control
             .control
             .accept(&json!({ "enabled": true, "revision": 0 }));
     });
+}
+
+/// A host with the cards bound, the master on and every owner answered.
+fn bound_host(entries: &[(&str, &str)]) -> Rc<FakeHost> {
+    let host = Rc::new(FakeHost::new(entries));
+    accept_default_master(&host);
     runtime::bind(&*host);
     host
 }
@@ -384,8 +389,13 @@ fn golden_cases(prefix: &str) -> Vec<Value> {
         .collect()
 }
 
-fn lang_of(code: &str) -> Lang {
-    Lang::from_code(code).expect("a language")
+/// The reply an op settles with: its error, or the value it carries
+/// (`fallback` where the op carries none).
+fn op_reply(op: &Value, fallback: Value) -> Reply {
+    match op["error"].as_str() {
+        Some(error) => Err(error.to_owned()),
+        None => Ok(fallback),
+    }
 }
 
 #[test]
@@ -397,7 +407,7 @@ fn the_master_and_action_chains_reproduce_the_js_golden() {
             let spec = &case.pointer("/args/1").expect("a spec").clone();
             let host = Rc::new(FakeHost::new(&[]));
             host.lang
-                .set(lang_of(spec["lang"].as_str().unwrap_or("en")));
+                .set(Lang::from_code(spec["lang"].as_str().unwrap_or("en")).expect("a language"));
             host.backend
                 .answer("set_overlay_control", (0..8).map(|_| Answer::Hold));
             host.backend
@@ -407,21 +417,13 @@ fn the_master_and_action_chains_reproduce_the_js_golden() {
             match spec.get("control") {
                 Some(Value::Null) => {}
                 Some(snapshot) => {
+                    accept_default_master(&host);
                     host.overlay.modify(|model| {
-                        model
-                            .control
-                            .control
-                            .accept(&json!({ "enabled": true, "revision": 0 }));
                         model.control.control.accept(snapshot);
                     });
                 }
                 None => {
-                    host.overlay.modify(|model| {
-                        model
-                            .control
-                            .control
-                            .accept(&json!({ "enabled": true, "revision": 0 }));
-                    });
+                    accept_default_master(&host);
                 }
             }
             runtime::bind(&*host);
@@ -479,20 +481,9 @@ fn the_master_and_action_chains_reproduce_the_js_golden() {
                         tasks.spawn(async move { runtime::change_master(&*host, desired).await });
                     }
                     "settle-master" => {
-                        let reply = match op["error"].as_str() {
-                            Some(error) => Err(error.to_owned()),
-                            None => Ok(op["value"].clone()),
-                        };
+                        let reply = op_reply(op, op["value"].clone());
                         // Only a started save has an answer to settle.
-                        if host
-                            .backend
-                            .held
-                            .borrow()
-                            .get("set_overlay_control")
-                            .is_some_and(|slots| !slots.is_empty())
-                        {
-                            host.backend.settle("set_overlay_control", reply);
-                        }
+                        host.backend.settle_held("set_overlay_control", reply);
                         tasks.run();
                     }
                     "action" | "preview" | "move" | "minimap" => {
@@ -517,10 +508,7 @@ fn the_master_and_action_chains_reproduce_the_js_golden() {
                         }
                     }
                     "settle-action" => {
-                        let reply = match op["error"].as_str() {
-                            Some(error) => Err(error.to_owned()),
-                            None => Ok(Value::Null),
-                        };
+                        let reply = op_reply(op, Value::Null);
                         if let Some(command) = last_action.take() {
                             host.backend.settle(command, reply);
                         }
@@ -534,9 +522,10 @@ fn the_master_and_action_chains_reproduce_the_js_golden() {
                         views.push(views.last().cloned().expect("a first view"));
                         continue;
                     }
-                    "lang" => host
-                        .lang
-                        .set(lang_of(op["lang"].as_str().expect("a language"))),
+                    "lang" => host.lang.set(
+                        Lang::from_code(op["lang"].as_str().expect("a language"))
+                            .expect("a language"),
+                    ),
                     _ => {}
                 }
                 views.push(observe(&host));
@@ -559,7 +548,7 @@ fn the_loading_screen_chains_reproduce_the_js_golden() {
             let spec = case.pointer("/args/1").expect("a spec").clone();
             let host = Rc::new(FakeHost::new(&[]));
             host.lang
-                .set(lang_of(spec["lang"].as_str().unwrap_or("en")));
+                .set(Lang::from_code(spec["lang"].as_str().unwrap_or("en")).expect("a language"));
             let answer = |value: &Value| match value.get("error").and_then(Value::as_str) {
                 Some(error) => Answer::Now(Err(error.to_owned())),
                 None => Answer::Now(Ok(value.clone())),
@@ -603,12 +592,7 @@ fn the_loading_screen_chains_reproduce_the_js_golden() {
             ] {
                 host.backend.answer(command, (0..8).map(|_| Answer::Hold));
             }
-            host.overlay.modify(|model| {
-                model
-                    .control
-                    .control
-                    .accept(&json!({ "enabled": true, "revision": 0 }));
-            });
+            accept_default_master(&host);
             let mut tasks = Tasks::new();
             runtime::bind(&*host);
             {
@@ -665,19 +649,8 @@ fn the_loading_screen_chains_reproduce_the_js_golden() {
                         });
                     }
                     "settle-ls" => {
-                        let reply = match op["error"].as_str() {
-                            Some(error) => Err(error.to_owned()),
-                            None => Ok(Value::Null),
-                        };
-                        if host
-                            .backend
-                            .held
-                            .borrow()
-                            .get("set_loadscreen_enabled")
-                            .is_some_and(|slots| !slots.is_empty())
-                        {
-                            host.backend.settle("set_loadscreen_enabled", reply);
-                        }
+                        let reply = op_reply(op, Value::Null);
+                        host.backend.settle_held("set_loadscreen_enabled", reply);
                         tasks.run();
                     }
                     "change-live" => {
@@ -697,18 +670,16 @@ fn the_loading_screen_chains_reproduce_the_js_golden() {
                         }
                     }
                     "settle-live" => {
-                        let reply = match op["error"].as_str() {
-                            Some(error) => Err(error.to_owned()),
-                            None => Ok(Value::Null),
-                        };
+                        let reply = op_reply(op, Value::Null);
                         if let Some(command) = live_command.take() {
                             host.backend.settle(command, reply);
                         }
                         tasks.run();
                     }
-                    "lang" => host
-                        .lang
-                        .set(lang_of(op["lang"].as_str().expect("a language"))),
+                    "lang" => host.lang.set(
+                        Lang::from_code(op["lang"].as_str().expect("a language"))
+                            .expect("a language"),
+                    ),
                     _ => {}
                 }
                 views.push(observe(&host));
@@ -964,15 +935,13 @@ fn the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with() {
             ],
         );
         let mut tasks = Tasks::new();
-        for expected in [Some(true), Some(true), Some(true)] {
+        let started = host.clone();
+        tasks.spawn(async move { runtime::change_card(&*started, ARAM_HEAL, true).await });
+        let view = view_of(&host, ARAM_HEAL);
+        assert!(view.checked && !view.error, "a valid reply confirms");
+        for _ in 0..2 {
             let started = host.clone();
             tasks.spawn(async move { runtime::change_card(&*started, ARAM_HEAL, true).await });
-            let view = view_of(&host, ARAM_HEAL);
-            if expected == Some(true)
-                && host.backend.calls_of("set_relic_tracker_enabled").len() == 1
-            {
-                assert!(view.checked && !view.error, "a valid reply confirms");
-            }
         }
         assert_eq!(host.backend.calls_of("set_relic_tracker_enabled").len(), 3);
         // The last two replies were an invalid snapshot and a refusal: the card

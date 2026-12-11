@@ -2,9 +2,9 @@
 //! phases of the page after every step of a recorded session, the calls it
 //! makes, and what becomes of an answer that is overtaken, that arrives for a
 //! page that left, or for a ward card that is gone. The sessions are the page
-//! cases of the running JS (`tools/oracle/cases/profile_collection.mjs`), read
-//! from its golden file; the rest is the behavior the identities add on top
-//! (a stale answer is dropped, `Ok` and `Err` alike).
+//! cases of the running JS, read from its golden file; the rest is the
+//! behavior the identities add on top (a stale answer is dropped, `Ok` and
+//! `Err` alike).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -197,6 +197,13 @@ impl Session {
         });
     }
 
+    fn run_ward(&self, card: u64, ward_id: i64) {
+        let (host, backend) = (self.host.clone(), self.backend.clone());
+        self.chains.spawn(async move {
+            run_ward(&*host, &*backend, card, ward_id).await;
+        });
+    }
+
     fn leave(&self, page: u64) {
         self.host.with_collection(|state| state.end_page(page));
     }
@@ -248,22 +255,17 @@ fn replay(case: &Value) {
     let id = case["id"].as_str().expect("an id");
     let spec = &case["args"][1];
     let session = Session::new();
-    let owned = match spec.get("owned") {
+    // The answer a case names under `owned`/`catalog`: the preview fixture
+    // unless it names one, a rejection when it carries `reject`.
+    let named = |key: &str| match spec.get(key) {
         None => Ok(preview_fixture()),
         Some(Value::Object(object)) if object.contains_key("reject") => {
             Err(object["reject"].as_str().expect("a reason").to_owned())
         }
         Some(value) => Ok(value.clone()),
     };
-    // The answer to the catalog request: the preview fixture unless the case
-    // names one.
-    let catalog = match spec.get("catalog") {
-        None => Ok(preview_fixture()),
-        Some(Value::Object(object)) if object.contains_key("reject") => {
-            Err(object["reject"].as_str().expect("a reason").to_owned())
-        }
-        Some(value) => Ok(value.clone()),
-    };
+    let owned = named("owned");
+    let catalog = named("catalog");
     session.backend.answer("get_collection", owned);
     session.backend.answer("get_collection#catalog", catalog);
     for command in spec["hold"].as_array().into_iter().flatten() {
@@ -330,6 +332,19 @@ fn ahri_page() -> Value {
     json!({ "skins": [{ "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }] })
 }
 
+/// Two pages of one key in a row: the first left, the second is open. Both
+/// requests are the caller's to finish, the older first.
+fn overtaken_pair() -> (CollectionState, u64, Fetch, u64, Fetch, Rc<Assets>) {
+    let mut state = CollectionState::default();
+    let assets = Rc::new(Assets::default());
+    let (first, a) = state.begin_page(None, assets.clone());
+    let a = a.expect("a request");
+    state.end_page(first);
+    let (second, b) = state.begin_page(None, assets.clone());
+    let b = b.expect("a request");
+    (state, first, a, second, b, assets)
+}
+
 #[test]
 fn an_older_answer_never_replaces_a_newer_one_ok_or_err() {
     // Two requests of one key; the newer answers first, the older one late.
@@ -337,13 +352,7 @@ fn an_older_answer_never_replaces_a_newer_one_ok_or_err() {
         (Ok(json!({ "icons": [1, 2, 3] })), "a late Ok"),
         (Err("late failure".to_owned()), "a late Err"),
     ] {
-        let mut state = CollectionState::default();
-        let assets = Rc::new(Assets::default());
-        let (first, a) = state.begin_page(None, assets.clone());
-        let a = a.expect("a request");
-        state.end_page(first);
-        let (second, b) = state.begin_page(None, assets.clone());
-        let b = b.expect("a request");
+        let (mut state, first, a, second, b, assets) = overtaken_pair();
         assert_eq!(
             state.finish(second, &b, Ok(ahri_page()), assets.clone()),
             Finished::Delivered
@@ -366,13 +375,7 @@ fn an_older_answer_never_replaces_a_newer_one_ok_or_err() {
 
 #[test]
 fn a_late_success_never_replaces_a_newer_failure() {
-    let mut state = CollectionState::default();
-    let assets = Rc::new(Assets::default());
-    let (first, a) = state.begin_page(None, assets.clone());
-    let a = a.expect("a request");
-    state.end_page(first);
-    let (second, b) = state.begin_page(None, assets.clone());
-    let b = b.expect("a request");
+    let (mut state, first, a, second, b, assets) = overtaken_pair();
     state.finish(second, &b, Err("down".to_owned()), assets.clone());
     assert_eq!(
         state.finish(first, &a, Ok(ahri_page()), assets),
@@ -384,7 +387,7 @@ fn a_late_success_never_replaces_a_newer_failure() {
     );
     assert!(matches!(
         state.cached(&FetchKey::new(None, false)),
-        Some(Answer::Failed(_))
+        Some(Answer::Failed)
     ));
 }
 
@@ -584,22 +587,7 @@ fn every_render_takes_the_catalog_of_that_moment_and_nothing_else_does() {
     let fetch = fetch.expect("a request");
     assert!(Rc::ptr_eq(&state.page().expect("a page").assets, &before));
     // The data arrives: that is a render.
-    let with_champs = Rc::new(Assets {
-        champs: Some(
-            [(
-                103,
-                ChampionAsset {
-                    slug: "Ahri".to_owned(),
-                    name: "Ahri".to_owned(),
-                    title: String::new(),
-                    abilities: Default::default(),
-                },
-            )]
-            .into_iter()
-            .collect(),
-        ),
-        ..Assets::default()
-    });
+    let with_champs = catalog_of("Ahri");
     state.finish(page, &fetch, Ok(ahri_page()), with_champs.clone());
     let open = state.page().expect("a page");
     assert!(Rc::ptr_eq(&open.assets, &with_champs));
@@ -697,10 +685,7 @@ fn the_ward_chain_asks_for_the_cdn_path_of_the_ward_and_delivers_to_its_card() {
         .backend
         .answer("get_collection_asset", Ok(json!(DATA_URI)));
     let card = session.host.with_wards(|wards| wards.begin());
-    let (host, backend) = (session.host.clone(), session.backend.clone());
-    session.chains.spawn(async move {
-        run_ward(&*host, &*backend, card, 20).await;
-    });
+    session.run_ward(card, 20);
     assert_eq!(
         session.backend.calls_of("get_collection_asset"),
         [json!({"url": "https://cdn.communitydragon.org/latest/ward/20"})]
@@ -720,10 +705,7 @@ fn a_ward_answer_that_arrives_after_its_card_left_is_dropped() {
         session.backend.answer("get_collection_asset", answer);
         session.backend.hold("get_collection_asset");
         let card = session.host.with_wards(|wards| wards.begin());
-        let (host, backend) = (session.host.clone(), session.backend.clone());
-        session.chains.spawn(async move {
-            run_ward(&*host, &*backend, card, 20).await;
-        });
+        session.run_ward(card, 20);
         session.host.with_wards(|wards| wards.end(card));
         session.backend.release();
         session.chains.poll();

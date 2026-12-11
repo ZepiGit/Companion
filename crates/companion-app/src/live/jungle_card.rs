@@ -15,13 +15,13 @@ const MIA_DANGER_SECONDS: f64 = 45.0;
 
 /// Whether the status is the danger status. Animation and reduced motion do
 /// not change it; they only stop the pulse (`pulse_animates`).
-pub fn danger_class(mia_seconds: f64) -> bool {
+fn danger_class(mia_seconds: f64) -> bool {
     mia_seconds >= MIA_DANGER_SECONDS
 }
 
 /// `#jungle-live-card`. Hidden until a tracker snapshot names a danger card.
 #[component]
-pub fn JungleCardHost() -> Element {
+pub(crate) fn JungleCardHost() -> Element {
     let state = use_context::<crate::state::AppState>();
     let live_tab = *state.active_tab.read() == TabId::Live;
     let snapshot = state.jungle.read().clone();
@@ -57,9 +57,7 @@ pub fn JungleCardHost() -> Element {
         .and_then(|value| value.get("kind"))
         .and_then(Value::as_str)
         .unwrap_or("none");
-    let time_limit = snapshot
-        .as_ref()
-        .is_some_and(|snapshot| snapshot["status"] == "time_limit");
+    let time_limit = is_time_limit(snapshot.as_ref());
     let hidden = !live_tab || (!time_limit && (kind == "none" || kind == "unseen"));
     let lang = state.lang_peek();
     let fresh = card_body(snapshot.as_ref(), status.as_ref(), lang);
@@ -125,7 +123,7 @@ pub fn card_body(
     status: Option<&Value>,
     lang: companion_core::i18n::Lang,
 ) -> CardBody {
-    if snapshot.is_some_and(|snapshot| snapshot["status"] == "time_limit") {
+    if is_time_limit(snapshot) {
         return CardBody {
             name: None,
             chip: None,
@@ -141,7 +139,7 @@ pub fn card_body(
     let described =
         status.map(|status| companion_core::overlay::jungler_page::describe(status, lang));
     let name = snapshot
-        .and_then(|snapshot| snapshot.get("jungler").or(Some(snapshot)))
+        .map(jungler_of)
         .and_then(|jungler| jungler.get("champion"))
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())
@@ -158,19 +156,30 @@ pub fn card_body(
 }
 
 /// The pulse the main-window spec reads: opacity only, unless animation is off.
-pub fn pulse_animates(animation_on: bool, reduced_motion: bool) -> bool {
+fn pulse_animates(animation_on: bool, reduced_motion: bool) -> bool {
     animation_on && !reduced_motion
+}
+
+/// The jungler object of a snapshot: the wrapped one, or the snapshot itself
+/// when it already is the bare jungler object.
+fn jungler_of(snapshot: &Value) -> &Value {
+    snapshot.get("jungler").unwrap_or(snapshot)
+}
+
+/// Whether the snapshot is the time-limit pause.
+fn is_time_limit(snapshot: Option<&Value>) -> bool {
+    snapshot.is_some_and(|snapshot| snapshot["status"] == "time_limit")
 }
 
 /// The status the card paints. A snapshot that already carries a jungler
 /// object uses that; a bare jungler object is itself.
-pub fn card_status(snapshot: &Value) -> Value {
-    let jungler = snapshot.get("jungler").unwrap_or(snapshot);
+fn card_status(snapshot: &Value) -> Value {
+    let jungler = jungler_of(snapshot);
     companion_core::overlay::jungler::derive_jungler_status(jungler)
 }
 
 /// A tracker snapshot the card may draw. Missing `miaDuration` is not danger.
-pub fn mia_seconds(snapshot: &Value) -> f64 {
+fn mia_seconds(snapshot: &Value) -> f64 {
     snapshot
         .get("jungler")
         .and_then(|jungler| jungler.get("miaDuration"))

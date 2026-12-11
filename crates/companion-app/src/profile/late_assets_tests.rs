@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use companion_core::assets_url::{Assets, ChampionAsset, RuneAsset, SpellAsset};
+use companion_core::assets_url::{Assets, RuneAsset, SpellAsset};
 use companion_core::i18n::Lang;
 use companion_core::profile_history::data::{HistoryRow, MatchDetail};
 use companion_core::rune_trees::parse_rune_trees;
@@ -24,7 +24,7 @@ use super::history::row::MatchEntry;
 use super::history::state::PanelLoad;
 use super::identity::Hero;
 use super::teammates::TeammatesCard;
-use super::test_support::count;
+use super::test_support::{champion, count};
 use super::AssetsMemo;
 use crate::builds::Shared;
 use crate::data::static_data::CatalogState;
@@ -81,12 +81,6 @@ fn versioned(version: &str) -> Assets {
 }
 
 fn with_catalog(version: &str) -> Assets {
-    let champion = |slug: &str| ChampionAsset {
-        slug: slug.to_owned(),
-        name: slug.to_owned(),
-        title: String::new(),
-        abilities: BTreeMap::new(),
-    };
     Assets {
         champs: Some(BTreeMap::from([(222, champion("Jinx"))])),
         runes: Some(BTreeMap::from([
@@ -562,23 +556,33 @@ fn a_rune_strip_is_built_from_the_catalog_of_its_first_expansion() {
 
 // ---- the rail chip -------------------------------------------------------------
 
-fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {
+/// Publishes the catalog state the rail chip test drives: ready with the
+/// given patch, or failed.
+fn set_meta(
+    page: &mut Page,
+    handle: &Catalog,
+    meta: CatalogState<companion_core::assets_url::StaticMeta>,
+) {
     let app = handle_app(handle);
-    page.update(|| {
+    page.update(move || {
         let mut data = app.data.static_data.state;
-        data.write().meta = CatalogState::Ready(companion_core::assets_url::StaticMeta {
-            version: version.to_owned(),
-            ..Default::default()
-        });
+        data.write().meta = meta;
     });
 }
 
+fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {
+    set_meta(
+        page,
+        handle,
+        CatalogState::Ready(companion_core::assets_url::StaticMeta {
+            version: version.to_owned(),
+            ..Default::default()
+        }),
+    );
+}
+
 fn fail_meta(page: &mut Page, handle: &Catalog) {
-    let app = handle_app(handle);
-    page.update(|| {
-        let mut data = app.data.static_data.state;
-        data.write().meta = CatalogState::Error("CDN HTTP 503".to_owned());
-    });
+    set_meta(page, handle, CatalogState::Error("CDN HTTP 503".to_owned()));
 }
 
 #[test]
@@ -611,11 +615,7 @@ fn the_rail_chip_builds_its_source_once_per_icon() {
     assert_eq!(count(&html, ICON_V1), 1, "{html}");
     assert_eq!(count(&html, "/cdn/16.2.1/"), 0, "{html}");
     // Another icon builds again, from the patch of that moment.
-    let app = handle
-        .state
-        .borrow()
-        .clone()
-        .expect("the page rendered once");
+    let app = handle_app(&handle);
     page.update(|| {
         let mut profile = app.profile.state;
         profile.write().chip = Some(super::state::ProfileChip {
@@ -643,11 +643,7 @@ fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload
         || rsx! { crate::router::ProfileChipAvatar {} },
     );
     publish_patch(&mut page, &handle, "16.1.1");
-    let app = handle
-        .state
-        .borrow()
-        .clone()
-        .expect("the page rendered once");
+    let app = handle_app(&handle);
     let set_icon = |page: &mut Page, icon: i64| {
         let app = app.clone();
         page.update(move || {

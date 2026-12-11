@@ -67,17 +67,17 @@ const LEGACY_BUILD: &str = "build";
 /// parsed the document keeps it while the store still holds this text, so a
 /// write of another key costs a string comparison instead of a parse.
 #[derive(Debug, Clone, PartialEq)]
-pub struct BuildsSource([Option<String>; 3]);
+pub(crate) struct BuildsSource([Option<String>; 3]);
 
 impl BuildsSource {
     const KEYS: [&'static str; 3] = [PrefKeys::BUILDS_V2, BUILDS_V1, LEGACY_BUILD];
 
-    pub fn of(store: &PrefStore) -> Self {
+    pub(crate) fn of(store: &PrefStore) -> Self {
         Self(Self::KEYS.map(|key| store.get(key).map(str::to_owned)))
     }
 
     /// Whether `store` still holds the text this source was taken from.
-    pub fn holds(&self, store: &PrefStore) -> bool {
+    pub(crate) fn holds(&self, store: &PrefStore) -> bool {
         Self::KEYS
             .iter()
             .zip(&self.0)
@@ -110,7 +110,7 @@ fn migrate_builds(store: &mut impl JsonRead) -> Value {
 }
 
 /// `getBuilds`: the v2 document when stored, else the migrated older form.
-pub fn get_builds(store: &mut impl JsonRead) -> Value {
+pub(crate) fn get_builds(store: &mut impl JsonRead) -> Value {
     match store.read_json(PrefKeys::BUILDS_V2).filter(truthy) {
         Some(builds) => builds,
         None => migrate_builds(store),
@@ -118,7 +118,7 @@ pub fn get_builds(store: &mut impl JsonRead) -> Value {
 }
 
 /// `saveBuilds`.
-pub fn save_builds(store: &mut StoreAccess<'_>, builds: &Value) {
+pub(crate) fn save_builds(store: &mut StoreAccess<'_>, builds: &Value) {
     store.write_json(PrefKeys::BUILDS_V2, builds);
 }
 
@@ -192,7 +192,7 @@ pub fn toggle_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: usi
 }
 
 /// `getSkips`: the build steps marked as done for the running match.
-pub fn skips(store: &mut impl JsonRead) -> Vec<Value> {
+pub(crate) fn skips(store: &mut impl JsonRead) -> Vec<Value> {
     match store.read_json(PrefKeys::SKIPS_V1) {
         Some(Value::Array(skips)) => skips,
         _ => Vec::new(),
@@ -249,7 +249,7 @@ pub fn skill_order(
 }
 
 /// `setSkillOrder`: stores the entry for one champion, keeping the others.
-pub fn set_skill_order(
+pub(crate) fn set_skill_order(
     store: &mut StoreAccess<'_>,
     champion_id: Option<i64>,
     data: Option<&Value>,
@@ -266,12 +266,12 @@ pub fn set_skill_order(
 }
 
 /// `getFlexTarget`: the manual gold target item id, when set.
-pub fn flex_target(store: &mut impl JsonRead) -> Option<Value> {
+pub(crate) fn flex_target(store: &mut impl JsonRead) -> Option<Value> {
     store.read_json(PrefKeys::FLEX_TARGET_V1)
 }
 
 /// `setFlexTarget`: `None` clears the target.
-pub fn set_flex_target(store: &mut StoreAccess<'_>, id: Option<i64>) {
+pub(crate) fn set_flex_target(store: &mut StoreAccess<'_>, id: Option<i64>) {
     match id {
         Some(id) => store.write_json(PrefKeys::FLEX_TARGET_V1, &json!(id)),
         None => store.remove_item(PrefKeys::FLEX_TARGET_V1),
@@ -280,21 +280,21 @@ pub fn set_flex_target(store: &mut StoreAccess<'_>, id: Option<i64>) {
 
 /// The builds document as reactive state: reads the store signal, so a save
 /// here or a foreign `builds_v2` change re-renders every reader.
-pub fn current(state: &AppState) -> Value {
+pub(crate) fn current(state: &AppState) -> Value {
     let prefs = state.prefs();
     let prefs = prefs.read();
     get_builds(&mut Peek(&prefs))
 }
 
 /// The skipped build steps as reactive state.
-pub fn current_skips(state: &AppState) -> Vec<Value> {
+pub(crate) fn current_skips(state: &AppState) -> Vec<Value> {
     let prefs = state.prefs();
     let prefs = prefs.read();
     skips(&mut Peek(&prefs))
 }
 
 /// The manual gold target as reactive state.
-pub fn current_flex_target(state: &AppState) -> Option<Value> {
+pub(crate) fn current_flex_target(state: &AppState) -> Option<Value> {
     let prefs = state.prefs();
     let prefs = prefs.read();
     flex_target(&mut Peek(&prefs))
@@ -302,7 +302,7 @@ pub fn current_flex_target(state: &AppState) -> Option<Value> {
 
 /// Applies one action to the stored document and saves it when it changed. A
 /// refused action saves nothing.
-pub fn dispatch(state: &AppState, action: companion_core::builds_model::BuildAction) {
+pub(crate) fn dispatch(state: &AppState, action: companion_core::builds_model::BuildAction) {
     use companion_core::build::BuildData;
     // The old handlers call `renderManager()` after a build-level action
     // whether or not it changed the document.

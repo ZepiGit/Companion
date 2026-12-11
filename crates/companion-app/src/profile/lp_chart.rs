@@ -13,7 +13,7 @@ use crate::profile::history::ShapeNode;
 
 /// `.lp-spark-wrap.rank-card-spark`: label and delta chip above the curve.
 #[component]
-pub fn LpSpark(spark: LpSparkline, queue_label: String, lang: Lang) -> Element {
+pub(crate) fn LpSpark(spark: LpSparkline, queue_label: String, lang: Lang) -> Element {
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let label = spark.label(&t);
     let aria = spark.aria_label(&queue_label, &t);

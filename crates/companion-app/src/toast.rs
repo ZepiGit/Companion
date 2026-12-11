@@ -18,7 +18,7 @@ const TOAST_MS: u64 = 5000;
 
 /// The toast of the shell, from the app state.
 #[component]
-pub fn Toast() -> Element {
+pub(crate) fn Toast() -> Element {
     let state = use_context::<AppState>();
     let lang = state.lang();
     let toast = state.toast.read().clone();
@@ -60,7 +60,7 @@ pub fn ToastView(toast: ToastModel, lang: Lang, on_undo: Callback<()>) -> Elemen
 
 /// `showDashboardToast(key, withUndo)`: the message shows for five seconds.
 /// `on_expired` runs when this toast's own timer ran out.
-pub fn show(
+pub(crate) fn show(
     state: &AppState,
     key: &'static str,
     undo: bool,

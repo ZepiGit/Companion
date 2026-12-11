@@ -5,6 +5,7 @@ use companion_core::i18n::Lang;
 use companion_core::rec_model::{HostView, PrioItem, SkillsView};
 use dioxus::prelude::*;
 
+use super::items::WrGames;
 use super::{CardPaint, HideButton};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -12,12 +13,11 @@ use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
-pub fn SkillsSection(lang: Lang) -> Element {
+pub(crate) fn SkillsSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let page = state.data.champs.detail.page.read();
     let hidden = page.applied.is_hidden("skills");
     let content = page.view.as_ref().map(|view| view.skills.clone());
-    let data_state = page.sticky.data_state[4].clone();
     let generation = page.render_gen;
     drop(page);
     let head = match &content {
@@ -33,23 +33,18 @@ pub fn SkillsSection(lang: Lang) -> Element {
                     if let Some(head) = head {
                         if let Some((wr, games)) = head.chip.clone() {
                             div { class: "loadout-chip",
-                                if let Some(wr) = wr {
-                                    span { class: "wr", "{wr}" }
-                                }
-                                if let Some(games) = games {
-                                    span { class: "games", "{games}" }
-                                }
+                                WrGames { wr, games }
                             }
                         }
                         div { class: "skill-expl", "{head.expl}" }
                     }
                 }
             }
-            div { id: "rec-skills", "data-data-state": data_state,
+            div { id: "rec-skills",
                 match content {
                     Some(HostView::Content(skills)) => rsx! {
                         Remount { epoch: generation,
-                            SkillGrid { skills: skills.clone() }
+                            SkillGrid { skills }
                         }
                     },
                     Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
@@ -61,7 +56,7 @@ pub fn SkillsSection(lang: Lang) -> Element {
 }
 
 #[component]
-pub fn SkillGrid(skills: SkillsView) -> Element {
+pub(crate) fn SkillGrid(skills: SkillsView) -> Element {
     rsx! {
         div { class: "loadout-skill",
             div { class: "loadout-skill-prio", "aria-label": "{skills.prio_aria}",

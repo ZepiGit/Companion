@@ -336,17 +336,21 @@ fn a_failed_show_pipe_open_keeps_its_win32_code() {
     assert!(!pipe_missing_or_busy(&std::io::Error::other("no code")));
 }
 
+/// The Content-Security-Policy value of the desktop index.
+fn shipped_csp(html: &str) -> &str {
+    html.split_once("Content-Security-Policy\" content=\"")
+        .and_then(|(_, rest)| rest.split_once("\""))
+        .expect("the desktop index ships a Content-Security-Policy")
+        .0
+}
+
 /// D-35 promised a Content Security Policy; the Tauri config carried it and
 /// the cutover lost it silently. The desktop index is the only document the
 /// shipped app loads, so its policy is the shipped policy.
 #[test]
 fn the_desktop_index_carries_the_shipped_csp() {
     let html = companion_app::desktop::index::index_html();
-    let csp = html
-        .split_once("Content-Security-Policy\" content=\"")
-        .and_then(|(_, rest)| rest.split_once("\""))
-        .expect("the desktop index ships a Content-Security-Policy")
-        .0;
+    let csp = shipped_csp(&html);
     for required in [
         "default-src 'self'",
         "script-src 'self'",
@@ -388,11 +392,7 @@ fn the_desktop_index_carries_the_shipped_csp() {
 #[test]
 fn the_shipped_csp_admits_the_dioxus_desktop_loader() {
     let html = companion_app::desktop::index::index_html();
-    let csp = html
-        .split_once("Content-Security-Policy\" content=\"")
-        .and_then(|(_, rest)| rest.split_once("\""))
-        .expect("the desktop index ships a Content-Security-Policy")
-        .0;
+    let csp = shipped_csp(&html);
 
     let script_src = csp
         .split(';')
@@ -450,10 +450,5 @@ fn the_window_fits_a_1080p_desktop() {
     );
     assert_eq!((width, height), (1080.0, 720.0));
     // 1080p minus the taskbar leaves ~1040 px of height; 1080 minus chrome
-    // ~1080 px of width.
-    assert!(
-        height <= 1040.0,
-        "height {height} leaves no room for the taskbar"
-    );
-    assert!(width <= 1080.0, "width {width} overflows a 1080p desktop");
+    // ~1080 px of width, so 1080x720 fits both.
 }

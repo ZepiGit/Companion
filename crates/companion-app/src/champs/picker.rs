@@ -9,6 +9,8 @@ use companion_core::champs_model::{
     RANK_OPTIONS,
 };
 use companion_core::i18n::Lang;
+use companion_core::rec_model::{element_key, element_on};
+use companion_core::shell::{roving_next, RovingKey};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
@@ -22,8 +24,27 @@ const AUTOCOMPLETE_HITS: usize = 8;
 /// against the blur of the input.
 const BLUR_CLOSE_MS: u32 = 120;
 
+/// The magnifier of the champion search; the builds search draws the same icon.
 #[component]
-pub fn RecControls() -> Element {
+pub(crate) fn ChampSearchIcon() -> Element {
+    rsx! {
+        svg {
+            class: "champ-search-icon",
+            view_box: "0 0 24 24",
+            "aria-hidden": "true",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "2",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            circle { cx: "11", cy: "11", r: "8" }
+            path { d: "m21 21-4.3-4.3" }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn RecControls() -> Element {
     let state = use_context::<AppState>();
     let champs = state.data.champs.clone();
     let ctx = use_context::<ChampsCtx>();
@@ -36,18 +57,7 @@ pub fn RecControls() -> Element {
         div { class: "rec-controls",
             // Champion search: the magnifier icon and the custom autocomplete.
             div { class: "champ-search",
-                svg {
-                    class: "champ-search-icon",
-                    view_box: "0 0 24 24",
-                    "aria-hidden": "true",
-                    fill: "none",
-                    stroke: "currentColor",
-                    stroke_width: "2",
-                    stroke_linecap: "round",
-                    stroke_linejoin: "round",
-                    circle { cx: "11", cy: "11", r: "8" }
-                    path { d: "m21 21-4.3-4.3" }
-                }
+                ChampSearchIcon {}
                 ChampAutocomplete {
                     input_id: "rec-champ".to_owned(),
                     listbox_id: "rec-champ-ac".to_owned(),
@@ -80,7 +90,7 @@ pub fn RecControls() -> Element {
 /// suggestions are `filter_champs`; keyboard (arrows, Enter, Escape) and
 /// mouse (mousedown, so the pick lands before the blur) both pick.
 #[component]
-pub fn ChampAutocomplete(
+pub(crate) fn ChampAutocomplete(
     input_id: String,
     listbox_id: String,
     value: Signal<String>,
@@ -376,12 +386,16 @@ fn RankDropdown() -> Element {
                         if !is_open {
                             active.set(selected_index);
                             open.set(true);
-                        } else if key == Key::ArrowDown {
-                            let next = (*active.peek() + 1) % count;
-                            active.set(next);
                         } else {
-                            let next = (*active.peek() + count - 1) % count;
-                            active.set(next);
+                            let roving = if key == Key::ArrowDown {
+                                RovingKey::ArrowDown
+                            } else {
+                                RovingKey::ArrowUp
+                            };
+                            let current = *active.peek();
+                            if let Some(next) = roving_next(roving, current, count) {
+                                active.set(next);
+                            }
                         }
                     } else if key == Key::Home && is_open {
                         event.prevent_default();
@@ -504,8 +518,8 @@ fn CustomizeToggles() -> Element {
         div { class: "toggle-grid", id: "rec-toggles", hidden: !is_editing,
             for (elem , label_key) in TOGGLES {
                 {
-                    let storage_key = format!("recElem_{elem}_v1");
-                    let checked = prefs.read().get(&storage_key) != Some("0");
+                    let storage_key = element_key(elem);
+                    let checked = element_on(prefs.read().get(&storage_key));
                     let write_state = state.clone();
                     rsx! {
                         label { key: "{elem}", class: "switch-row",

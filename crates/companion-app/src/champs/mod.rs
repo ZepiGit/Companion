@@ -94,7 +94,7 @@ impl DrawerState {
 
     /// The state half of `closeDeepDive`: slide out and retire every delayed
     /// phase change still on its way. `None` while the drawer is hidden.
-    pub fn begin_close(&mut self) -> Option<CloseStep> {
+    pub(crate) fn begin_close(&mut self) -> Option<CloseStep> {
         if self.hidden {
             return None;
         }
@@ -108,7 +108,7 @@ impl DrawerState {
 
     /// The hide after the closing transition. A close that a newer open or
     /// close overtook (`phase` moved on) leaves the drawer alone.
-    pub fn finish_close(&mut self, phase: u64) -> bool {
+    pub(crate) fn finish_close(&mut self, phase: u64) -> bool {
         let current = self.phase == phase;
         if current {
             *self = Self::closed();
@@ -119,7 +119,7 @@ impl DrawerState {
 
 /// What the view side of a close needs from [`DrawerState::begin_close`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CloseStep {
+pub(crate) struct CloseStep {
     /// The number the delayed hide must still carry.
     pub phase: u64,
     /// The card that opened the drawer; the focus goes back to it.
@@ -404,7 +404,7 @@ fn meta_half(
 /// One tier list fetch: invoke, parse, apply under the sequence number the
 /// request carried. The state decides whether the answer shows: it waits for
 /// the meta half of its own attempt.
-pub async fn run_tier_fetch(
+pub(crate) async fn run_tier_fetch(
     cell: &impl StateCell<TierListState<TierListPayload>>,
     backend: &impl Backend,
     selection: &TierSelection,
@@ -437,7 +437,7 @@ pub async fn run_tier_fetch(
 /// the attempt waits, whatever newer loads do. The result of any other load
 /// never reaches the attempt, and an attempt without a pending meta half has
 /// nothing to hear. `false` when nothing changed.
-pub fn settle_meta_half(
+pub(crate) fn settle_meta_half(
     cell: &impl StateCell<TierListState<TierListPayload>>,
     meta: &StaticDataState,
 ) -> bool {
@@ -454,7 +454,11 @@ pub fn settle_meta_half(
 }
 
 /// One pool refresh of the Mayhem hub.
-pub async fn run_pool_refresh(cell: &impl StateCell<MayhemHub>, backend: &impl Backend, seq: u64) {
+pub(crate) async fn run_pool_refresh(
+    cell: &impl StateCell<MayhemHub>,
+    backend: &impl Backend,
+    seq: u64,
+) {
     let result = backend
         .invoke(CommandName::GetMayhemTiers, json!({}))
         .await
@@ -469,7 +473,7 @@ pub async fn run_pool_refresh(cell: &impl StateCell<MayhemHub>, backend: &impl B
 }
 
 /// One champion augment fetch of the Mayhem hub.
-pub async fn run_champion_fetch(
+pub(crate) async fn run_champion_fetch(
     cell: &impl StateCell<MayhemHub>,
     backend: &impl Backend,
     slug: &str,
@@ -542,7 +546,7 @@ fn retry_url(url: &str) -> String {
 /// load, then the image hides instead of showing a broken glyph. A missing URL
 /// renders a hidden image — never an empty `src`, which would reload the page.
 #[component]
-pub fn GameImg(url: Option<String>, class: String, title: Option<String>) -> Element {
+pub(crate) fn GameImg(url: Option<String>, class: String, title: Option<String>) -> Element {
     let mut phase = use_signal(|| (String::new(), ImgPhase::Primary));
     let alt = title.clone().unwrap_or_default();
     let Some(url) = url.filter(|url| !url.trim().is_empty()) else {
@@ -613,12 +617,12 @@ pub struct ChampsCtx {
 
 impl ChampsCtx {
     /// The icon URL of a champion, `None` until the meta is loaded.
-    pub fn icon_of(&self, id: i64) -> Option<String> {
+    pub(crate) fn icon_of(&self, id: i64) -> Option<String> {
         self.assets.read().0.champ_icon_url(id)
     }
 
     /// The Data Dragon slug of a champion, falling back to the name.
-    pub fn slug_of(&self, champion: &ChampRef) -> String {
+    pub(crate) fn slug_of(&self, champion: &ChampRef) -> String {
         self.assets
             .read()
             .0
@@ -838,7 +842,7 @@ pub fn ChampsTab() -> Element {
 
 /// The selection `ChampionSelection::select` makes for a champion picked from
 /// the search, a quick pick tile or a tier row.
-pub fn select_champion(state: &AppState, champion: &ChampRef) {
+pub(crate) fn select_champion(state: &AppState, champion: &ChampRef) {
     use crate::data::champion::SelectOptions;
     state
         .data
@@ -847,7 +851,7 @@ pub fn select_champion(state: &AppState, champion: &ChampRef) {
 }
 
 /// The stored rank filter as the dropdown shows it.
-pub fn current_rank(state: &AppState) -> String {
+pub(crate) fn current_rank(state: &AppState) -> String {
     let prefs = state.prefs();
     let prefs = prefs.read();
     rec_tier(prefs.get(PrefKeys::REC_TIER_V1))
@@ -1703,7 +1707,7 @@ mod tests {
     }
 
     #[test]
-    fn a_champion_answer_after_clear_or_another_pick_is_dropped_ok_and_err() {
+    fn a_champion_answer_after_another_pick_is_dropped_ok_and_err() {
         for late in [Ok(champion_json("Ghost")), Err("late failure".to_owned())] {
             let late_answer = late.clone();
             let backend = Scripted::new(true, move |_, args| {

@@ -19,7 +19,7 @@ use crate::image::FallbackImg;
 use crate::remount::Remount;
 
 #[component]
-pub fn NextBuyCard(
+pub(crate) fn NextBuyCard(
     view: NextBuyView,
     hosts: Hosts,
     lang: Lang,
@@ -109,34 +109,62 @@ pub fn NextBuyCard(
     }
 }
 
+/// What the target icon remembers between passes: whether its image failed
+/// since the last set, the set count it saw and the element's epoch.
+#[derive(Clone, Copy)]
+struct IconState {
+    failed: bool,
+    sets: u64,
+    epoch: u64,
+}
+
 /// `#next-icon`: every pass sets its source again. A loaded image stays; one
 /// that failed starts over.
 #[component]
 fn TargetIcon(src: Option<String>, alt: String, sets: u64) -> Element {
-    // (failed since the last set, the sets seen, the epoch of the element)
-    let seen = use_hook(|| Rc::new(Cell::new((false, 0u64, 0u64))));
+    let seen = use_hook(|| {
+        Rc::new(Cell::new(IconState {
+            failed: false,
+            sets: 0,
+            epoch: 0,
+        }))
+    });
     let epoch = {
-        let (failed, last, epoch) = seen.get();
-        if sets != last {
-            let epoch = if failed { epoch + 1 } else { epoch };
-            seen.set((false, sets, epoch));
+        let state = seen.get();
+        if sets != state.sets {
+            let epoch = if state.failed {
+                state.epoch + 1
+            } else {
+                state.epoch
+            };
+            seen.set(IconState {
+                failed: false,
+                sets,
+                epoch,
+            });
             epoch
         } else {
-            epoch
+            state.epoch
         }
     };
     let failed = {
         let seen = seen.clone();
         move |_| {
-            let (_, last, epoch) = seen.get();
-            seen.set((true, last, epoch));
+            let state = seen.get();
+            seen.set(IconState {
+                failed: true,
+                ..state
+            });
         }
     };
     let loaded = {
         let seen = seen.clone();
         move |_| {
-            let (_, last, epoch) = seen.get();
-            seen.set((false, last, epoch));
+            let state = seen.get();
+            seen.set(IconState {
+                failed: false,
+                ..state
+            });
         }
     };
     if sets == 0 {

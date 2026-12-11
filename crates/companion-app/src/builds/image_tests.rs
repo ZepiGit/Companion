@@ -6,15 +6,13 @@
 
 use std::rc::Rc;
 
-use companion_core::assets_url::{parse_item_db, Assets};
+use companion_core::assets_url::Assets;
 use companion_ipc::payloads::{ProBuildsResponse, ProMatch};
 use dioxus::prelude::*;
 use serde_json::json;
 
 use super::probuilds_card::ProList;
-use super::{test_item_rows, test_meta, BuildsTab, Shared};
-use crate::data::champion::SelectOptions;
-use crate::data::static_data::{CatalogState, StaticDataState};
+use super::{seed_test_catalogs, test_meta, BuildsTab, Shared};
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
@@ -32,7 +30,7 @@ fn image_index(html: &str, needle: &str) -> usize {
 }
 
 /// The `<img ...>` tag that carries `needle`.
-fn img_tag<'a>(html: &'a str, needle: &str) -> &'a str {
+pub(crate) fn img_tag<'a>(html: &'a str, needle: &str) -> &'a str {
     let at = html
         .find(needle)
         .unwrap_or_else(|| panic!("{needle} is missing in the output: {html}"));
@@ -257,19 +255,7 @@ fn tab_page() -> Page {
         use_context_provider(|| state.clone());
         use_hook({
             let state = state.clone();
-            move || {
-                let mut catalogs = state.data.static_data.state;
-                let mut loaded = StaticDataState::default();
-                let rows = test_item_rows(VERSION);
-                loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
-                loaded.item_rows = Some(rows);
-                loaded.meta = CatalogState::Ready(test_meta(VERSION));
-                catalogs.set(loaded);
-                state
-                    .data
-                    .champion
-                    .select(&state, 131, "Diana", SelectOptions::default());
-            }
+            move || seed_test_catalogs(&state, VERSION)
         });
         rsx! { BuildsTab {} }
     })
@@ -325,6 +311,7 @@ fn no_builds_component_renders_a_plain_img() {
         ("search.rs", include_str!("search.rs")),
         ("probuilds_card.rs", include_str!("probuilds_card.rs")),
         ("import_export.rs", include_str!("import_export.rs")),
+        ("escape.rs", include_str!("escape.rs")),
     ] {
         assert!(
             !source.contains("img {"),

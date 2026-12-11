@@ -64,7 +64,7 @@ fn id_of(value: &Value) -> Option<i64> {
 /// `selectChampion`'s storage side: `currentChamp` unless a match is active,
 /// then `lastChamp_v1` when `persist` is set — in this order. Returns the new
 /// selection for the reactive state.
-pub fn select_champion(
+pub(crate) fn select_champion(
     store: &mut StoreAccess<'_>,
     id: i64,
     name: &str,
@@ -96,24 +96,24 @@ fn pick_of(value: &Value) -> Option<ChampionPick> {
 }
 
 /// `getLastChamp`.
-pub fn last_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn last_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
     pick_of(&store.read_json(PrefKeys::LAST_CHAMP_V1)?)
 }
 
 /// `LolData.getCurrentChamp`.
-pub fn current_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn current_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
     pick_of(&store.read_json(PrefKeys::CURRENT_CHAMP)?)
 }
 
 /// The champion the start restores: `getLastChamp() || getCurrentChamp()`
 /// (the latter covers users with only a champ-select pick so far).
-pub fn restore_pick(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn restore_pick(store: &mut impl JsonRead) -> Option<ChampionPick> {
     last_champ(store).or_else(|| current_champ(store))
 }
 
 /// `getFavChamps`: `a.map(Number).filter(Boolean)` over a stored array, the
 /// empty list for anything else.
-pub fn fav_champs(store: &mut impl JsonRead) -> Vec<i64> {
+pub(crate) fn fav_champs(store: &mut impl JsonRead) -> Vec<i64> {
     match store.read_json(PrefKeys::FAV_CHAMPS_V1) {
         Some(Value::Array(entries)) => entries.iter().filter_map(id_of).collect(),
         _ => Vec::new(),
@@ -121,7 +121,7 @@ pub fn fav_champs(store: &mut impl JsonRead) -> Vec<i64> {
 }
 
 /// `toggleFavChamp`: removes the first occurrence or appends.
-pub fn toggle_fav_champ(store: &mut StoreAccess<'_>, id: i64) {
+pub(crate) fn toggle_fav_champ(store: &mut StoreAccess<'_>, id: i64) {
     let mut favs = fav_champs(store);
     match favs.iter().position(|fav| *fav == id) {
         Some(index) => {
@@ -181,6 +181,14 @@ impl ChampionSelection {
         self.pick(state, id, name, SelectOptions::default(), false);
     }
 
+    fn publish(&self, state: &AppState, pick: ChampionPick, show_build: bool) {
+        // `updateBanner(id, name)`: the topbar names the pick.
+        state.live.select_banner(state, pick.id, &pick.name);
+        let mut current = self.current;
+        current.set(Some(pick));
+        self.count_pick(show_build);
+    }
+
     fn pick(
         &self,
         state: &AppState,
@@ -194,11 +202,7 @@ impl ChampionSelection {
             ..options
         };
         let pick = state.with_store(|store| select_champion(store, id, name, options));
-        // `updateBanner(id, name)`: the topbar names the pick.
-        state.live.select_banner(state, pick.id, &pick.name);
-        let mut current = self.current;
-        current.set(Some(pick));
-        self.count_pick(show_build);
+        self.publish(state, pick, show_build);
     }
 
     /// The start restore: reads `lastChamp_v1`/`currentChamp` from the
@@ -212,10 +216,7 @@ impl ChampionSelection {
             restore_pick(store).map(|pick| select_champion(store, pick.id, &pick.name, options))
         });
         if let Some(pick) = pick {
-            state.live.select_banner(state, pick.id, &pick.name);
-            let mut current = self.current;
-            current.set(Some(pick));
-            self.count_pick(false);
+            self.publish(state, pick, false);
         }
     }
 }

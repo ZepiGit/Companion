@@ -53,7 +53,7 @@ use companion_core::i18n::Lang;
 use companion_core::profile::fmt_compact;
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::sidebar::{teammate_window_label, window_label};
-use companion_core::shell::TabId;
+use companion_core::shell::{roving_next, RovingKey, TabId};
 use companion_ipc::SummonerPayload;
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
@@ -71,7 +71,7 @@ use crate::profile::identity::Hero;
 use crate::profile::lightbox::OpenLightbox;
 use crate::profile::pool::PoolSubtab;
 use crate::profile::ranks::RankCard;
-use crate::profile::recap::MostPlayedCard;
+use crate::profile::recap::{champion_name, MostPlayedCard};
 use crate::profile::state::{
     load_details, load_own, on_language_change, on_lcu_disconnected, on_summoner, open_foreign,
     submit_search, Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView,
@@ -87,7 +87,7 @@ use crate::state_card::StateCard;
 /// a component takes a clone of its `Rc` instead of copying the catalog.
 /// Components do not read it while they render — they take
 /// [`use_snapshot_assets`].
-pub type AssetsMemo = Memo<Shared<Assets>>;
+pub(crate) type AssetsMemo = Memo<Shared<Assets>>;
 
 /// The catalog as it was when the calling component was built. The old UI
 /// builds the source of an image once per render (`profileIconImage`,
@@ -99,10 +99,35 @@ pub type AssetsMemo = Memo<Shared<Assets>>;
 /// an image that is already retrying or on its fallback, and adding rune and
 /// spell blocks to rows built without them. A genuinely new identity (another
 /// icon id, another account) starts a new render, which takes a new snapshot.
-pub fn use_snapshot_assets() -> Rc<Assets> {
+pub(crate) fn use_snapshot_assets() -> Rc<Assets> {
     let live = use_context::<AssetsMemo>();
     // `peek`: the component must not subscribe to the catalog.
     use_hook(move || Rc::clone(&live.peek().0))
+}
+
+/// The primary and fallback source of a profile icon: the Data Dragon URL
+/// of the known patch, then the local CDragon copy. No icon id, no source.
+pub(crate) fn profile_icon_pair(
+    assets: &Assets,
+    icon_id: Option<i64>,
+) -> (Option<String>, Option<String>) {
+    match icon_id {
+        Some(id) => (
+            assets.profile_icon_url(id),
+            assets.profile_icon_fallback_url(id),
+        ),
+        None => (None, None),
+    }
+}
+
+/// The win-rate cell's class: the base class alone for an unknown record,
+/// the base and the direction (`wr-up`/`wr-down`) otherwise.
+pub(crate) fn wr_class_with(base: &str, direction: &str) -> String {
+    if direction.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base} {direction}")
+    }
 }
 
 /// The profile tab's handle on the app state: the tab state, the activation
@@ -131,7 +156,7 @@ pub struct ProfileHandle {
 }
 
 impl ProfileHandle {
-    pub fn new(backend: Rc<AppBackend>) -> Self {
+    pub(crate) fn new(backend: Rc<AppBackend>) -> Self {
         Self {
             state: Signal::new(ProfileState::default()),
             history: Signal::new(HistoryState::default()),
@@ -145,23 +170,22 @@ impl ProfileHandle {
     }
 
     /// `switchTab("profile")`: the tab was opened.
-    pub fn note_activation(&self) {
+    pub(crate) fn note_activation(&self) {
         let mut activation = self.activation;
         let next = *activation.peek() + 1;
         activation.set(next);
     }
 
     /// The summoner icon and name of the rail profile entry.
-    pub fn chip(&self) -> Option<state::ProfileChip> {
+    pub(crate) fn chip(&self) -> Option<state::ProfileChip> {
         self.state.read().chip.clone()
     }
 }
 
-/// `Date.now()`.
-pub fn now_ms() -> i64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+/// `Date.now()` in epoch milliseconds, on the wall clock the builds tab
+/// already reads.
+pub(crate) fn now_ms() -> i64 {
+    crate::builds::wall_clock_ms() as i64
 }
 
 /// The shell's implementation of the chains' host: the tab state lives in a
@@ -171,7 +195,7 @@ pub struct LiveHost {
     app: AppState,
 }
 
-pub fn host_of(app: &AppState) -> LiveHost {
+pub(crate) fn host_of(app: &AppState) -> LiveHost {
     LiveHost { app: app.clone() }
 }
 
@@ -228,7 +252,7 @@ impl ProfileHost for LiveHost {
 }
 
 /// Starts the own-profile load (`loadOwnProfile`) as a task.
-pub fn spawn_load_own(app: &AppState) {
+pub(crate) fn spawn_load_own(app: &AppState) {
     let host = host_of(app);
     spawn_forever(async move {
         load_own(&host, host.app.profile.backend.as_ref()).await;
@@ -236,7 +260,7 @@ pub fn spawn_load_own(app: &AppState) {
 }
 
 /// Starts opening a foreign profile (`openForeignProfile`) as a task.
-pub fn spawn_open_foreign(app: &AppState, puuid: String) {
+pub(crate) fn spawn_open_foreign(app: &AppState, puuid: String) {
     let host = host_of(app);
     spawn_forever(async move {
         open_foreign(&host, host.app.profile.backend.as_ref(), &puuid).await;
@@ -246,7 +270,11 @@ pub fn spawn_open_foreign(app: &AppState, puuid: String) {
 /// One submitted search as a task of its own (an opened profile replaces the
 /// search row, which must not cancel the chain that opens it); `done` gets
 /// the outcome and runs only while the caller may still show it.
-pub fn spawn_search(app: &AppState, query: String, done: impl FnOnce(SearchOutcome) + 'static) {
+pub(crate) fn spawn_search(
+    app: &AppState,
+    query: String,
+    done: impl FnOnce(SearchOutcome) + 'static,
+) {
     let host = host_of(app);
     spawn_forever(async move {
         let outcome = submit_search(&host, host.app.profile.backend.as_ref(), &query).await;
@@ -255,20 +283,20 @@ pub fn spawn_search(app: &AppState, query: String, done: impl FnOnce(SearchOutco
 }
 
 /// The `summoner` event.
-pub fn handle_summoner(app: &AppState, payload: &SummonerPayload) {
+pub(crate) fn handle_summoner(app: &AppState, payload: &SummonerPayload) {
     if on_summoner(&host_of(app), payload) {
         spawn_load_own(app);
     }
 }
 
 /// `status` of the client went away.
-pub fn handle_disconnect(app: &AppState) {
+pub(crate) fn handle_disconnect(app: &AppState) {
     on_lcu_disconnected(&host_of(app));
 }
 
 /// `#tab-profile`'s content: `section.profile-panel` around `#profile-body`.
 #[component]
-pub fn ProfilePanel() -> Element {
+pub(crate) fn ProfilePanel() -> Element {
     let state = use_context::<AppState>();
     let lang = state.lang();
     let assets: AssetsMemo = use_memo({
@@ -314,11 +342,24 @@ pub fn ProfilePanel() -> Element {
         }
     });
 
-    let profile = state.profile.state.read().clone();
+    // Only the fields the panel draws: cloning the whole tab state would
+    // copy the own profile and the chip along, although the body below
+    // never reads them.
+    let (body, displayed, subtab, aggregates, render_seq, subview_epoch) = {
+        let profile = state.profile.state.read();
+        (
+            profile.body.clone(),
+            profile.displayed.clone(),
+            profile.subtab,
+            profile.aggregates.clone(),
+            profile.render_seq.current(),
+            profile.subview_epoch,
+        )
+    };
     rsx! {
         section { class: "card profile-panel",
             div { id: "profile-body",
-                match profile.body.clone() {
+                match body {
                     Body::Empty => rsx! {},
                     Body::Skeleton => rsx! {
                         div { class: "profile-state",
@@ -332,16 +373,16 @@ pub fn ProfilePanel() -> Element {
                     },
                     Body::Welcome => rsx! { Welcome { lang } },
                     Body::Note(key) => rsx! { div { class: "profile-note", {i18n_ctx::tr(lang, key).as_ref()} } },
-                    Body::Profile => match profile.displayed.clone() {
+                    Body::Profile => match displayed {
                         // A new render of the profile starts a fresh component
                         // (`renderProfile` clears the body).
                         Some(displayed) => rsx! {
-                            Remount { epoch: profile.render_seq.current(),
+                            Remount { epoch: render_seq,
                                 ProfileContent {
-                                    displayed: displayed.clone(),
-                                    subtab: profile.subtab,
-                                    aggregates: profile.aggregates.clone(),
-                                    subview_epoch: profile.subview_epoch,
+                                    displayed,
+                                    subtab,
+                                    aggregates,
+                                    subview_epoch,
                                     lang,
                                 }
                             }
@@ -432,14 +473,17 @@ fn SubTabs(active: Subtab, lang: Lang) -> Element {
                     onkeydown: {
                         let state = state.clone();
                         move |event| {
-                            let next = match event.key() {
-                                dioxus::html::Key::ArrowRight => (index + 1) % count,
-                                dioxus::html::Key::ArrowLeft => (index + count - 1) % count,
-                                dioxus::html::Key::Home => 0,
-                                dioxus::html::Key::End => count - 1,
+                            let key = match event.key() {
+                                dioxus::html::Key::ArrowRight => RovingKey::ArrowRight,
+                                dioxus::html::Key::ArrowLeft => RovingKey::ArrowLeft,
+                                dioxus::html::Key::Home => RovingKey::Home,
+                                dioxus::html::Key::End => RovingKey::End,
                                 _ => return,
                             };
                             event.prevent_default();
+                            let Some(next) = roving_next(key, index, count) else {
+                                return;
+                            };
                             let target = Subtab::ALL[next];
                             set_subtab(&state, target);
                             spawn(async move {
@@ -457,6 +501,10 @@ fn SubTabs(active: Subtab, lang: Lang) -> Element {
         }
     }
 }
+
+/// The client's match window both columns draw from: at most the last 100
+/// matches of the profile payload.
+const MATCH_WINDOW: usize = 100;
 
 fn set_subtab(app: &AppState, tab: Subtab) {
     let mut signal = app.profile.state;
@@ -477,8 +525,12 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
         Aggregates::Loading => (None, None),
     };
     let window = window_label(displayed.cached, data.match_values().len(), &t);
-    let live_matches: Vec<serde_json::Value> =
-        data.match_values().iter().take(100).cloned().collect();
+    let live_matches: Vec<serde_json::Value> = data
+        .match_values()
+        .iter()
+        .take(MATCH_WINDOW)
+        .cloned()
+        .collect();
     rsx! {
         div { class: "profile-overview-grid profile-layout",
             div { class: "profile-sidebar",
@@ -521,13 +573,14 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
     let ranked = data.ranked.clone().unwrap_or_default();
     let mastery: Vec<_> = data
         .mastery
-        .clone()
+        .as_deref()
         .unwrap_or_default()
-        .into_iter()
+        .iter()
         .take(5)
         .collect();
-    let matches =
-        HistoryRow::from_values(&data.match_values()[..data.match_values().len().min(100)]);
+    let matches = HistoryRow::from_values(
+        &data.match_values()[..data.match_values().len().min(MATCH_WINDOW)],
+    );
     rsx! {
         Favorites { lang }
         div { class: "profile-ranks",
@@ -540,7 +593,7 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
                 div { class: "profile-mastery",
                     for entry in mastery {
                         {
-                            let champion = assets.champ_by_id(entry.champion_id).map(|champ| champ.name.clone());
+                            let champion = champion_name(&assets, entry.champion_id);
                             let icon = assets.champ_icon_url(entry.champion_id);
                             rsx! {
                                 div { key: "{entry.champion_id}", class: "mastery-cell",

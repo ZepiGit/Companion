@@ -3,9 +3,7 @@
 //! of a replaced request — success or failure — leaves the board alone, and an
 //! answer whose shape the contract does not allow fails like a failed command.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
@@ -15,38 +13,14 @@ use companion_core::assets_url::ItemEntry;
 use companion_core::draft_board::view::{AdvisorView, ScoutRowView};
 use companion_core::draft_board::Request;
 use companion_core::i18n::Lang;
-use companion_ipc::backend::Backend;
-use companion_ipc::{AppEvent, CommandName};
+use companion_ipc::CommandName;
 use dioxus::prelude::*;
-use futures_util::stream::Stream;
 use serde_json::{json, Value};
 
 use super::{fetch, DraftHandle, ItemWait};
+use crate::builds::in_runtime;
+use crate::champs::test_support::{wait_immediate as wait, Scripted};
 use crate::state::AppState;
-
-/// Signals need a runtime; the check runs inside a rebuilt virtual DOM and
-/// its panic is carried out.
-fn in_runtime(check: impl Fn() + Clone + 'static) {
-    type Outcome = std::thread::Result<()>;
-    let outcome: Rc<RefCell<Option<Outcome>>> = Rc::new(RefCell::new(None));
-    let slot = outcome.clone();
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                &check,
-            )));
-            rsx! {}
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    let outcome = outcome.borrow_mut().take();
-    match outcome {
-        Some(Ok(())) => {}
-        Some(Err(panic)) => std::panic::resume_unwind(panic),
-        None => panic!("the check never ran"),
-    }
-}
 
 fn jinx(allies: Value) -> Value {
     json!({
@@ -60,6 +34,18 @@ fn jinx(allies: Value) -> Value {
 
 fn issued(draft: &DraftHandle) -> Vec<Request> {
     draft.issued.borrow().clone()
+}
+
+/// The phase timer's clock face of the board.
+fn timer_clock(state: &AppState) -> String {
+    state
+        .live
+        .session
+        .peek()
+        .view(Lang::En)
+        .timer
+        .expect("the timer shows")
+        .clock
 }
 
 /// One poll of the parked item future. `None` while `load_items` is still
@@ -339,51 +325,18 @@ fn the_first_asset_version_reaches_the_shared_match_and_the_chain_runs_on() {
     });
 }
 
-type Answer = Box<dyn Fn(CommandName, &Value) -> Result<Value, String>>;
-
-/// Answers every command with the value its function gives.
-struct Answers(Answer);
-
-impl Backend for Answers {
-    async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        (self.0)(cmd, &args)
-    }
-
-    fn subscribe(&self) -> impl Stream<Item = AppEvent> {
-        futures_util::stream::empty()
-    }
-}
-
-fn wait<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
-    }
-}
-
 #[test]
 fn the_commands_carry_the_session_arguments_and_their_answers_are_checked() {
-    let seen: Rc<RefCell<Vec<(String, Value)>>> = Rc::default();
-    let backend = {
-        let seen = seen.clone();
-        Answers(Box::new(move |cmd, args| {
-            seen.borrow_mut()
-                .push((cmd.as_str().to_owned(), args.clone()));
-            match cmd {
-                CommandName::GetPickSuggestions => {
-                    Ok(json!({ "suggestions": [{ "championId": 103, "score": "0.6" }] }))
-                }
-                CommandName::GetDraftIntel => Ok(
-                    json!({ "heuristic": true, "ally": null, "enemy": { "known": 1 }, "matchups": [], "warnings": [] }),
-                ),
-                CommandName::GetProfileFor => Ok(Value::Null),
-                _ => Err("no".to_owned()),
-            }
-        }))
-    };
+    let backend = Scripted::new(false, |cmd, _args| match cmd {
+        CommandName::GetPickSuggestions => {
+            Ok(json!({ "suggestions": [{ "championId": 103, "score": "0.6" }] }))
+        }
+        CommandName::GetDraftIntel => Ok(
+            json!({ "heuristic": true, "ally": null, "enemy": { "known": 1 }, "matchups": [], "warnings": [] }),
+        ),
+        CommandName::GetProfileFor => Ok(Value::Null),
+        _ => Err("no".to_owned()),
+    });
     let suggestions = Request::PickSuggestions {
         seq: 1,
         args: json!({ "enemyIds": [157], "position": "MID", "tier": "emerald", "region": "GLOBAL" }),
@@ -412,7 +365,7 @@ fn the_commands_carry_the_session_arguments_and_their_answers_are_checked() {
         "null is no data, not an error"
     );
     assert_eq!(
-        *seen.borrow(),
+        *backend.calls.borrow(),
         [
             (
                 "get_pick_suggestions".to_owned(),
@@ -432,16 +385,6 @@ fn a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once() {
     in_runtime(|| {
         let state = AppState::new();
         let draft = state.live.clone();
-        let clock = |state: &AppState| {
-            state
-                .live
-                .session
-                .peek()
-                .view(Lang::En)
-                .timer
-                .expect("the timer shows")
-                .clock
-        };
         draft.now_override.set(Some(0.0));
         draft.gameflow(&state, "ChampSelect");
         draft.champ_select(
@@ -451,26 +394,26 @@ fn a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once() {
                 "timer": { "phase": "BAN_PICK", "isFinished": false, "adjustedTimeLeftInPhase": 22000 },
             }),
         );
-        assert_eq!(clock(&state), "22");
+        assert_eq!(timer_clock(&state), "22");
         // Hidden: the seconds pass, the clock stands.
         draft.set_document_hidden(&state, true);
         draft.now_override.set(Some(5000.0));
         draft.tick(&state);
-        assert_eq!(clock(&state), "22");
+        assert_eq!(timer_clock(&state), "22");
         // Visible again with the live tab active: it catches up at once.
         draft.set_document_hidden(&state, false);
-        assert_eq!(clock(&state), "17");
+        assert_eq!(timer_clock(&state), "17");
         // On another tab, showing the document catches nothing up.
         state.switch_tab(companion_core::shell::TabId::Profile);
         draft.set_document_hidden(&state, true);
         draft.now_override.set(Some(9000.0));
         draft.set_document_hidden(&state, false);
-        assert_eq!(clock(&state), "17");
+        assert_eq!(timer_clock(&state), "17");
         draft.tick(&state);
-        assert_eq!(clock(&state), "17", "the tab is not the live tab");
+        assert_eq!(timer_clock(&state), "17", "the tab is not the live tab");
         // Back on the live tab, it catches up at once, before the next tick.
         state.switch_tab(companion_core::shell::TabId::Live);
-        assert_eq!(clock(&state), "13");
+        assert_eq!(timer_clock(&state), "13");
     });
 }
 
@@ -480,16 +423,6 @@ fn switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden(
     in_runtime(|| {
         let state = AppState::new();
         let draft = state.live.clone();
-        let clock = |state: &AppState| {
-            state
-                .live
-                .session
-                .peek()
-                .view(Lang::En)
-                .timer
-                .expect("the timer shows")
-                .clock
-        };
         draft.now_override.set(Some(0.0));
         draft.gameflow(&state, "ChampSelect");
         draft.champ_select(
@@ -499,25 +432,29 @@ fn switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden(
                 "timer": { "phase": "BAN_PICK", "isFinished": false, "adjustedTimeLeftInPhase": 30000 },
             }),
         );
-        assert_eq!(clock(&state), "30");
+        assert_eq!(timer_clock(&state), "30");
         state.switch_tab(TabId::Profile);
         draft.now_override.set(Some(4000.0));
         draft.tick(&state);
-        assert_eq!(clock(&state), "30", "an inactive tab does not tick");
+        assert_eq!(timer_clock(&state), "30", "an inactive tab does not tick");
         state.switch_tab(TabId::Live);
-        assert_eq!(clock(&state), "26", "the switch itself ticks");
+        assert_eq!(timer_clock(&state), "26", "the switch itself ticks");
         // A switch to the live tab while the document is hidden stays still.
         state.switch_tab(TabId::Profile);
         draft.set_document_hidden(&state, true);
         draft.now_override.set(Some(9000.0));
         state.switch_tab(TabId::Live);
-        assert_eq!(clock(&state), "26", "the hidden document keeps the clock");
+        assert_eq!(
+            timer_clock(&state),
+            "26",
+            "the hidden document keeps the clock"
+        );
         draft.set_document_hidden(&state, false);
-        assert_eq!(clock(&state), "21");
+        assert_eq!(timer_clock(&state), "21");
         // A switch to another tab does not tick.
         draft.now_override.set(Some(12000.0));
         state.switch_tab(TabId::Recs);
-        assert_eq!(clock(&state), "21");
+        assert_eq!(timer_clock(&state), "21");
     });
 }
 
@@ -560,35 +497,48 @@ fn complete_joined_meta(state: &AppState) {
     );
 }
 
+/// A champ select whose recommendation parked its item wait on the held
+/// catalog generation, with nothing queued yet.
+fn live_rec_parked() -> (
+    AppState,
+    DraftHandle,
+    u64,
+    u64,
+    Rc<crate::data::static_data::Gates>,
+    ItemWait,
+) {
+    let state = AppState::new();
+    let draft = state.live.clone();
+    draft.gameflow(&state, "ChampSelect");
+    draft.champ_select(&state, &jinx(json!([])));
+    complete_joined_meta(&state);
+    draft.check_waits(&state);
+    // `complete_joined_meta` replaces the catalog and `start("")` begins
+    // the item load. `load_items` joins that generation.
+    let generation = held_item_generation(&state);
+    let gates = state.data.static_data.gates();
+    let seq = answer_recommendation(&draft, &state);
+    let mut item_wait = draft
+        .take_item_wait()
+        .expect("the recommendation parked the item wait");
+    assert!(
+        poll_item_once(&mut item_wait).is_none(),
+        "the joined item load is still held"
+    );
+    assert!(
+        draft.waits.peek().items.is_empty(),
+        "nothing is queued while load_items is still waiting"
+    );
+    (state, draft, seq, generation, gates, item_wait)
+}
+
 /// `await LolData.load()` of the live recommendation (ui/main.js:1469): the
 /// item table is asked before the recommendation is kept, and a chain that
 /// was replaced meanwhile never joins the wait.
 #[test]
 fn the_live_recommendation_waits_for_the_item_table_and_a_replaced_chain_never_joins() {
     in_runtime(|| {
-        let state = AppState::new();
-        let draft = state.live.clone();
-        draft.gameflow(&state, "ChampSelect");
-        draft.champ_select(&state, &jinx(json!([])));
-        complete_joined_meta(&state);
-        draft.check_waits(&state);
-        // `complete_joined_meta` replaces the catalog and `start("")` begins
-        // the item load. `load_items` joins that generation.
-        let generation = held_item_generation(&state);
-        let gates = state.data.static_data.gates();
-
-        let seq = answer_recommendation(&draft, &state);
-        let mut item_wait = draft
-            .take_item_wait()
-            .expect("the recommendation parked the item wait");
-        assert!(
-            poll_item_once(&mut item_wait).is_none(),
-            "the joined item load is still held"
-        );
-        assert!(
-            draft.waits.peek().items.is_empty(),
-            "nothing is queued while load_items is still waiting"
-        );
+        let (state, draft, seq, generation, gates, mut item_wait) = live_rec_parked();
         assert_eq!(
             state.board.board.peek().panel_calls,
             0,
@@ -625,26 +575,7 @@ fn the_live_recommendation_waits_for_the_item_table_and_a_replaced_chain_never_j
 #[test]
 fn the_live_recommendation_paints_once_the_item_table_is_ready() {
     in_runtime(|| {
-        let state = AppState::new();
-        let draft = state.live.clone();
-        draft.gameflow(&state, "ChampSelect");
-        draft.champ_select(&state, &jinx(json!([])));
-        complete_joined_meta(&state);
-        draft.check_waits(&state);
-        let generation = held_item_generation(&state);
-        let gates = state.data.static_data.gates();
-        answer_recommendation(&draft, &state);
-        let mut item_wait = draft
-            .take_item_wait()
-            .expect("the recommendation parked the item wait");
-        assert!(
-            poll_item_once(&mut item_wait).is_none(),
-            "the joined item load is still held"
-        );
-        assert!(
-            draft.waits.peek().items.is_empty(),
-            "nothing is queued while load_items is still waiting"
-        );
+        let (state, draft, _seq, generation, gates, mut item_wait) = live_rec_parked();
         state.data.static_data.state.with_state(|catalog| {
             catalog.apply_items(generation, Ok(ready_boots()), SystemClock.now_ms());
         });

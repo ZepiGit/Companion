@@ -15,6 +15,10 @@ use crate::image::FallbackImg;
 use crate::profile::use_snapshot_assets;
 use crate::state::AppState;
 
+/// Levels in the game, and the length of the skill order the core model
+/// builds (`full_skill_order` pads to exactly this many entries).
+const LEVEL_COUNT: usize = 18;
+
 /// One ability tile: the real ability image (from championFull.json, with the
 /// retry of every image) and the letter as a permanent fallback and key hint.
 #[component]
@@ -87,12 +91,12 @@ pub fn SkillPanel(
             }
             div { class: "md-skill-grid", role: "img", "aria-label": "{panel.aria}",
                 span {}
-                for level in 1..=18 {
+                for level in 1..=LEVEL_COUNT {
                     span { key: "lv{level}", class: "lv", "{level}" }
                 }
                 for ability in ["Q", "W", "E", "R"] {
                     AbilityTile { key: "k{ability}", champion_id, ability, small: true }
-                    for level in 0..18 {
+                    for level in 0..LEVEL_COUNT {
                         {
                             let taken = panel.order[level] == ability;
                             rsx! {

@@ -31,10 +31,11 @@ use companion_core::i18n::Lang;
 
 const GOLDEN: &str = include_str!("../../../../companion-core/tests/golden/profile_history.json");
 
-/// One recorded fixture or catalog of the golden file.
+/// One recorded fixture or catalog of the golden file, parsed once.
 fn golden(id: &str) -> Value {
-    let file: Value = serde_json::from_str(GOLDEN).expect("the golden file parses");
-    file["cases"]
+    static FILE: std::sync::LazyLock<Value> =
+        std::sync::LazyLock::new(|| serde_json::from_str(GOLDEN).expect("the golden file parses"));
+    FILE["cases"]
         .as_array()
         .expect("cases")
         .iter()
@@ -43,46 +44,39 @@ fn golden(id: &str) -> Value {
         .clone()
 }
 
-/// The icon catalog the recorded JS used.
-fn assets() -> Assets {
-    let catalog = golden("catalog");
-    let version = catalog["version"].as_str().expect("a version").to_owned();
-    let table = |key: &str| -> Vec<(i64, Value)> {
+/// One table of the recorded catalog as typed entries.
+fn catalog_entries<T>(
+    catalog: &Value,
+    key: &str,
+    read: fn(Value) -> serde_json::Result<T>,
+) -> Option<std::collections::BTreeMap<i64, T>> {
+    Some(
         catalog[key]
             .as_object()
             .expect("a table")
             .iter()
-            .map(|(id, row)| (id.parse().expect("an id"), row.clone()))
-            .collect()
-    };
+            .map(|(id, row)| {
+                (
+                    id.parse().expect("an id"),
+                    read(row.clone()).expect("a catalog entry"),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// The icon catalog the recorded JS used.
+fn assets() -> Assets {
+    let catalog = golden("catalog");
+    let version = catalog["version"].as_str().expect("a version").to_owned();
     Assets {
         version: Some(version.clone()),
         item_version: Some(version.clone()),
         meta_version: Some(version),
-        items: Some(
-            table("items")
-                .into_iter()
-                .map(|(id, row)| (id, serde_json::from_value(row).expect("an item")))
-                .collect(),
-        ),
-        champs: Some(
-            table("champs")
-                .into_iter()
-                .map(|(id, row)| (id, serde_json::from_value(row).expect("a champion")))
-                .collect(),
-        ),
-        runes: Some(
-            table("runes")
-                .into_iter()
-                .map(|(id, row)| (id, serde_json::from_value(row).expect("a rune")))
-                .collect(),
-        ),
-        spells: Some(
-            table("spells")
-                .into_iter()
-                .map(|(id, row)| (id, serde_json::from_value(row).expect("a spell")))
-                .collect(),
-        ),
+        items: catalog_entries(&catalog, "items", serde_json::from_value),
+        champs: catalog_entries(&catalog, "champs", serde_json::from_value),
+        runes: catalog_entries(&catalog, "runes", serde_json::from_value),
+        spells: catalog_entries(&catalog, "spells", serde_json::from_value),
         rune_trees: parse_rune_trees(catalog.get("runeTrees")),
     }
 }
@@ -367,7 +361,14 @@ fn a_row_lays_out_its_columns_in_the_order_of_the_grid() {
         "match-ratio",
         "match-chevron",
     ] {
-        assert!(html.contains(hook), "missing {hook}: {html}");
+        // A whole class token, not a substring: `match-champ` must not pass
+        // on the `match-champbox` container alone.
+        assert!(
+            html.contains(&format!(r#"class="{hook}""#))
+                || html.contains(&format!(r#"class="{hook} "#))
+                || html.contains(&format!(r#" {hook}""#)),
+            "missing {hook}: {html}"
+        );
     }
     assert!(
         html.contains(">Ranked Solo/Duo<")
@@ -449,6 +450,14 @@ fn the_recap_describes_the_selection_the_list_shows() {
     );
 }
 
+/// The own profile the detail panels are seeded over.
+fn preview_own() -> ProfilePayload {
+    serde_json::from_value(json!({
+        "puuid": "preview-own-puuid", "gameName": "Zeptarus", "tagLine": "EUW",
+    }))
+    .expect("a profile")
+}
+
 /// A detail panel in the state `load` puts it in.
 fn panel(load: PanelLoad) -> String {
     panel_over(assets(), load)
@@ -458,10 +467,7 @@ fn panel(load: PanelLoad) -> String {
 fn panel_over(catalog: Assets, load: PanelLoad) -> String {
     let rows = rows_of(&golden("fixture-matches"));
     let row = rows[1].clone();
-    let own: ProfilePayload = serde_json::from_value(json!({
-        "puuid": "preview-own-puuid", "gameName": "Zeptarus", "tagLine": "EUW",
-    }))
-    .expect("a profile");
+    let own = preview_own();
     let seed: Seed = Rc::new(move |history, profile, _| {
         history.panels.insert(
             9_000_001,
@@ -805,11 +811,7 @@ fn a_missing_board_in_a_rune_mode_says_so() {
             },
         );
         profile.view = ProfileView::Own;
-        profile.show_profile(
-            serde_json::from_value(json!({ "puuid": "preview-own-puuid" })).expect("a profile"),
-            false,
-            false,
-        );
+        profile.show_profile(preview_own(), false, false);
     });
     let row = rows_of(&golden("fixture-matches"))[1].clone();
     let html = render_in_app(seed, move || {
@@ -877,7 +879,7 @@ fn a_foreign_profile_without_games_has_no_list() {
 }
 
 #[test]
-fn the_list_section_is_a_plain_component_for_both_profiles() {
+fn the_list_section_is_a_plain_component() {
     let rows = rows_of(&golden("fixture-matches"));
     let html = render_in_app(Rc::new(|_, _, _| {}), move || {
         let rows = rows.clone();

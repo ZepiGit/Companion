@@ -3,46 +3,61 @@
 //! that a superseded fill never renders (`Ok` and `Err` alike), what the two
 //! sync buttons do, how a detail panel ends, and how often the session asks
 //! for a timeline. The expectations of the sync notes, the detail outcomes
-//! and the timeline requests are the recorded answers of the running JS
-//! (`tools/oracle/cases/profile_history.mjs`), read from its golden file.
+//! and the timeline requests are the recorded answers of the running JS,
+//! read from its golden file.
+
+use std::future::Future;
 
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_history::source::{HistoryNote, HistorySource};
+use companion_ipc::ProfilePayload;
 use futures_util::future::join_all;
 use serde_json::{json, Value};
 
 use super::backfill::{run_backfill, run_sync};
 use super::state::{
     ensure_timeline, ensure_timeline_v5, fill_history, load_detail, on_match_history, HistoryBody,
-    PanelLoad, TimelineView,
+    PanelLoad, SyncKind, TimelineView,
 };
 use crate::profile::state::{ProfileHost, ProfileView};
 use crate::profile::test_support::{err, ok, wait_immediate, Answer, FakeHost, Script};
 
 const GOLDEN: &str = include_str!("../../../../companion-core/tests/golden/profile_history.json");
 
-/// The recorded result of one golden case.
-fn golden(id: &str) -> Value {
-    let file: Value = serde_json::from_str(GOLDEN).expect("the golden file parses");
-    file["cases"]
+/// The golden file, parsed once.
+fn golden_file() -> &'static Value {
+    static FILE: std::sync::LazyLock<Value> =
+        std::sync::LazyLock::new(|| serde_json::from_str(GOLDEN).expect("the golden file parses"));
+    &FILE
+}
+
+/// The recorded case `id`.
+fn golden_case(id: &str) -> &'static Value {
+    golden_file()["cases"]
         .as_array()
         .expect("cases")
         .iter()
         .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))["result"]
-        .clone()
+        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
+}
+
+/// The recorded result of one golden case.
+fn golden(id: &str) -> Value {
+    golden_case(id)["result"].clone()
 }
 
 /// The arguments the recorded JS passed to its n-th backend call.
 fn golden_args(id: &str) -> Value {
-    let case: Value = serde_json::from_str(GOLDEN).expect("the golden file parses");
-    case["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))["args"][1]
-        .clone()
+    golden_case(id)["args"][1].clone()
+}
+
+/// Polls `future` once and asserts it waits for its answer.
+fn assert_parked<F: Future + ?Sized>(future: &mut std::pin::Pin<Box<F>>) {
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(
+        future.as_mut().poll(&mut cx).is_pending(),
+        "the chain waits for its answer"
+    );
 }
 
 fn rows(ids: &[i64], queue_id: i64) -> Value {
@@ -166,11 +181,7 @@ fn overtaken(first: Answer, expect_first_rows: bool) {
         vec![first, Answer::Now(Ok(rows(&[7], 440)))],
     );
     let mut old = Box::pin(fill_history(&host, &backend, mount));
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    assert!(
-        std::future::Future::poll(old.as_mut(), &mut cx).is_pending(),
-        "the old fill waits for its answer"
-    );
+    assert_parked(&mut old);
     wait_immediate(fill_history(&host, &backend, mount));
     assert_eq!(shown_ids(&host), [Some(7)]);
     // The old answer arrives late.
@@ -205,14 +216,14 @@ fn a_fill_for_a_host_that_left_the_page_renders_nothing() {
     assert_eq!(host.history.borrow().body, HistoryBody::Pending);
 }
 
+/// The own profile with the client window `matches`.
+fn own_data(matches: Value) -> ProfilePayload {
+    serde_json::from_value(json!({ "puuid": "own", "matches": matches })).expect("a profile")
+}
+
 #[test]
 fn the_match_history_event_rebuilds_the_list_of_the_own_overview_only() {
-    let own = || {
-        serde_json::from_value(json!({
-            "puuid": "own", "matches": [{ "gameId": 11, "queueId": 420 }],
-        }))
-        .expect("a profile")
-    };
+    let own = || own_data(json!([{ "gameId": 11, "queueId": 420 }]));
     let (host, number, mount) = mounted_host(live(&[(1, 420)]));
     host.history.borrow_mut().note = HistoryNote::Live;
     // A foreign profile on show: the event must not make it jump.
@@ -256,6 +267,15 @@ fn recorded_translator(key: &str) -> String {
     }
 }
 
+/// Runs the sync (`riot` false) or the Riot backfill of `build` to its end.
+fn run_kind(riot: bool, host: &FakeHost, backend: &Script, build: u64) {
+    if riot {
+        wait_immediate(run_backfill(host, backend, build));
+    } else {
+        wait_immediate(run_sync(host, backend, build));
+    }
+}
+
 /// Replays one recorded sync or backfill case: the commands and arguments the
 /// JS sent, the note it ended with, and that the busy flag is released.
 fn replay_run(id: &str, riot: bool) {
@@ -275,11 +295,7 @@ fn replay_run(id: &str, riot: bool) {
     if let Some(region) = region {
         host.with_store(|store| store.set_item("recRegion_v1", region));
     }
-    if riot {
-        wait_immediate(run_backfill(&host, &backend, mount));
-    } else {
-        wait_immediate(run_sync(&host, &backend, mount));
-    }
+    run_kind(riot, &host, &backend, mount);
     let calls: Vec<Value> = backend
         .calls
         .borrow()
@@ -325,25 +341,16 @@ fn every_recorded_sync_run_ends_the_same_way() {
 fn a_second_run_is_ignored_while_one_holds_the_flag() {
     let (host, mount) = mounted(Vec::new());
     let backend = Script::default().answer("sync_match_history", vec![ok(json!({ "synced": 1 }))]);
-    assert!(host
-        .history
-        .borrow_mut()
-        .begin_run(super::state::SyncKind::Lcu, mount));
+    assert!(host.history.borrow_mut().begin_run(SyncKind::Lcu, mount));
     wait_immediate(run_sync(&host, &backend, mount));
     wait_immediate(run_backfill(&host, &backend, mount));
     assert!(
         backend.calls.borrow().is_empty(),
         "neither button runs while one is busy"
     );
-    assert!(host
-        .history
-        .borrow()
-        .busy(super::state::SyncKind::Lcu, mount));
+    assert!(host.history.borrow().busy(SyncKind::Lcu, mount));
     assert!(
-        !host
-            .history
-            .borrow()
-            .busy(super::state::SyncKind::Riot, mount),
+        !host.history.borrow().busy(SyncKind::Riot, mount),
         "only the clicked button shows busy"
     );
     host.history.borrow_mut().end_run();
@@ -352,15 +359,10 @@ fn a_second_run_is_ignored_while_one_holds_the_flag() {
 #[test]
 fn a_rebuilt_bar_has_fresh_buttons_while_the_run_goes_on() {
     let (host, old) = mounted(Vec::new());
-    host.history
-        .borrow_mut()
-        .begin_run(super::state::SyncKind::Lcu, old);
+    host.history.borrow_mut().begin_run(SyncKind::Lcu, old);
     let newer = host.history.borrow_mut().rebuild(Vec::new());
     assert!(
-        !host
-            .history
-            .borrow()
-            .busy(super::state::SyncKind::Lcu, newer),
+        !host.history.borrow().busy(SyncKind::Lcu, newer),
         "the new bar's button is not the one that was clicked"
     );
 }
@@ -625,20 +627,7 @@ fn the_timeline_caches_keep_fifty_games_in_insertion_order() {
         (true, "timeline-v5-cache-evicts-oldest"),
     ] {
         let host = FakeHost::new();
-        for game_id in 1..=52_i64 {
-            let command = if riot {
-                "get_match_v5_timeline"
-            } else {
-                "get_match_timeline"
-            };
-            let backend =
-                Script::default().answer(command, vec![ok(json!({ "participants": {} }))]);
-            if riot {
-                wait_immediate(ensure_timeline_v5(&host, &backend, game_id));
-            } else {
-                wait_immediate(ensure_timeline(&host, &backend, game_id));
-            }
-        }
+        fill_timelines(&host, riot, 1..=52);
         let kept = if riot {
             host.history.borrow().cached_timeline_v5_ids()
         } else {
@@ -671,12 +660,10 @@ fn after_the_event(live_rows: Vec<HistoryRow>) -> (FakeHost, u64, u64, u64) {
     let (host, number, first) = mounted_host(live_rows);
     host.with_state(|state| {
         state.view = ProfileView::Own;
-        state.own_data = Some(
-            serde_json::from_value(json!({
-                "puuid": "own", "matches": [{ "gameId": 11, "queueId": 420 }, { "gameId": 12, "queueId": 450 }],
-            }))
-            .expect("a profile"),
-        );
+        state.own_data = Some(own_data(json!([
+            { "gameId": 11, "queueId": 420 },
+            { "gameId": 12, "queueId": 450 }
+        ])));
     });
     let rebuilt = on_match_history(&host).expect("the own overview is rebuilt");
     assert_ne!(rebuilt, first, "the event starts a new build");
@@ -721,11 +708,7 @@ fn after_the_event_sync_and_backfill_still_reload_list_note_and_source() {
         let backend = Script::default()
             .answer(command, vec![ok(json!({ "synced": 2 }))])
             .answer("get_match_history", vec![ok(rows(&[21, 22], 420))]);
-        if riot {
-            wait_immediate(run_backfill(&host, &backend, build));
-        } else {
-            wait_immediate(run_sync(&host, &backend, build));
-        }
+        run_kind(riot, &host, &backend, build);
         assert_eq!(shown_ids(&host), [Some(21), Some(22)], "riot={riot}");
         let history = host.history.borrow();
         assert!(matches!(
@@ -799,8 +782,7 @@ fn stale_detail(first: Answer, expect: &str) {
     // The first panel asks…
     let request = host.history.borrow_mut().open_panel(7).expect("a request");
     let mut old = Box::pin(load_detail(&host, &backend, 7, request));
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    assert!(std::future::Future::poll(old.as_mut(), &mut cx).is_pending());
+    assert_parked(&mut old);
     // …the list is rebuilt and the same game is opened again: a panel of its own.
     host.history.borrow_mut().rebuild(Vec::new());
     let second = host
@@ -842,8 +824,7 @@ fn a_stale_success_still_fills_the_cache_but_not_a_panel_that_is_still_loading()
     );
     let first = host.history.borrow_mut().open_panel(7).expect("a request");
     let mut old = Box::pin(load_detail(&host, &backend, 7, first));
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    assert!(std::future::Future::poll(old.as_mut(), &mut cx).is_pending());
+    assert_parked(&mut old);
     host.history.borrow_mut().rebuild(Vec::new());
     let second = host
         .history
@@ -851,7 +832,7 @@ fn a_stale_success_still_fills_the_cache_but_not_a_panel_that_is_still_loading()
         .open_panel(7)
         .expect("a new request");
     let mut newer = Box::pin(load_detail(&host, &backend, 7, second));
-    assert!(std::future::Future::poll(newer.as_mut(), &mut cx).is_pending());
+    assert_parked(&mut newer);
     // The old success lands while the new panel still waits for its own.
     wait_immediate(old);
     assert_eq!(
@@ -885,13 +866,7 @@ fn evicting_a_game_from_the_cache_never_empties_a_finished_panel() {
         host.history.borrow().timeline(1),
         TimelineView::Ready(Some(_))
     ));
-    for game_id in 2..=52_i64 {
-        let backend = Script::default().answer(
-            "get_match_timeline",
-            vec![ok(json!({ "participants": {} }))],
-        );
-        wait_immediate(ensure_timeline(&host, &backend, game_id));
-    }
+    fill_timelines(&host, false, 2..=52);
     assert!(
         !host.history.borrow().cached_timeline_ids().contains(&1),
         "game 1 left the reuse cache"
@@ -916,22 +891,10 @@ fn evicting_a_pending_game_still_delivers_to_its_panel() {
         };
         let backend =
             Script::default().answer(command, vec![Answer::Parked(Ok(timeline_with_skill(1)))]);
-        let mut pending: std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> = if riot {
-            Box::pin(ensure_timeline_v5(&host, &backend, 1))
-        } else {
-            Box::pin(ensure_timeline(&host, &backend, 1))
-        };
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        assert!(pending.as_mut().poll(&mut cx).is_pending());
+        let mut pending = ask(riot, &host, &backend, 1);
+        assert_parked(&mut pending);
         // Fifty other games fill the cache while game 1 is on its way.
-        for game_id in 2..=51_i64 {
-            let other = Script::default().answer(command, vec![ok(json!({ "participants": {} }))]);
-            if riot {
-                wait_immediate(ensure_timeline_v5(&host, &other, game_id));
-            } else {
-                wait_immediate(ensure_timeline(&host, &other, game_id));
-            }
-        }
+        fill_timelines(&host, riot, 2..=51);
         let cached = if riot {
             host.history.borrow().cached_timeline_v5_ids()
         } else {
@@ -973,6 +936,20 @@ enum Late {
     Failure,
 }
 
+/// Asks every game of `games` for its timeline of the given kind, each
+/// answered at once with an empty one.
+fn fill_timelines(host: &FakeHost, riot: bool, games: std::ops::RangeInclusive<i64>) {
+    let command = if riot {
+        "get_match_v5_timeline"
+    } else {
+        "get_match_timeline"
+    };
+    for game_id in games {
+        let backend = Script::default().answer(command, vec![ok(json!({ "participants": {} }))]);
+        wait_immediate(ask(riot, host, &backend, game_id));
+    }
+}
+
 /// One timeline request of the skill (`riot` false) or the Riot kind.
 fn ask<'a>(
     riot: bool,
@@ -1006,12 +983,8 @@ fn late_first_timeline(riot: bool, late: Late) -> (Value, Value, bool) {
     let host = FakeHost::new();
     let backend = Script::default().answer(command, vec![first, ok(tagged("second"))]);
     let mut a = ask(riot, &host, &backend, 1);
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    assert!(a.as_mut().poll(&mut cx).is_pending());
-    for game_id in 2..=51_i64 {
-        let other = Script::default().answer(command, vec![ok(json!({ "participants": {} }))]);
-        wait_immediate(ask(riot, &host, &other, game_id));
-    }
+    assert_parked(&mut a);
+    fill_timelines(&host, riot, 2..=51);
     host.history.borrow_mut().rebuild(Vec::new());
     // Panel B: the cache lost game 1, so it asks again.
     wait_immediate(ask(riot, &host, &backend, 1));

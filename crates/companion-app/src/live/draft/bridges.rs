@@ -50,7 +50,7 @@ if (window.__SLOT__?.id === __BRIDGE_ID__) {
 
 /// The advisor rows' keys. A row is the activation target; its index among
 /// the rows of the list goes to Rust.
-pub const ADVISOR_KEYS: &str = r##"
+const ADVISOR_KEYS: &str = r##"
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   const row = event.target instanceof Element ? event.target.closest("#pick-advisor-list .pick-advisor-row") : null;
@@ -62,7 +62,7 @@ document.addEventListener("keydown", (event) => {
 "##;
 
 /// `document.hidden` now and at every change.
-pub const VISIBILITY: &str = r#"
+const VISIBILITY: &str = r#"
 const report = () => dioxus.send(document.hidden);
 document.addEventListener("visibilitychange", report, { signal });
 report();
@@ -74,7 +74,7 @@ const VISIBILITY_SLOT: &str = "__companionDocumentVisibility";
 static NEXT_BRIDGE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The install script of one bridge.
-pub fn install_script(slot: &str, body: &str, id: u64) -> String {
+pub(crate) fn install_script(slot: &str, body: &str, id: u64) -> String {
     FRAME
         .replace("__BODY__", body)
         .replace("__SLOT__", slot)
@@ -82,19 +82,19 @@ pub fn install_script(slot: &str, body: &str, id: u64) -> String {
 }
 
 /// The script that releases the install with this id.
-pub fn teardown_script(slot: &str, id: u64) -> String {
+pub(crate) fn teardown_script(slot: &str, id: u64) -> String {
     TEARDOWN
         .replace("__SLOT__", slot)
         .replace("__BRIDGE_ID__", &id.to_string())
 }
 
 /// The advisor row a key message names.
-pub fn advisor_row(message: &Value) -> Option<usize> {
+fn advisor_row(message: &Value) -> Option<usize> {
     message.as_u64().map(|row| row as usize)
 }
 
 /// The `document.hidden` a visibility message carries.
-pub fn document_hidden(message: &Value) -> Option<bool> {
+fn document_hidden(message: &Value) -> Option<bool> {
     message.as_bool()
 }
 
@@ -121,7 +121,7 @@ pub(crate) fn use_bridge(
 }
 
 /// Enter and Space on an advisor row select its champion.
-pub fn use_advisor_keys(state: &AppState) {
+pub(crate) fn use_advisor_keys(state: &AppState) {
     let state = state.clone();
     use_bridge(ADVISOR_SLOT, ADVISOR_KEYS, move |message| {
         if let Some(row) = advisor_row(message) {
@@ -131,7 +131,7 @@ pub fn use_advisor_keys(state: &AppState) {
 }
 
 /// The document's visibility drives the clock.
-pub fn use_document_visibility(state: &AppState) {
+pub(crate) fn use_document_visibility(state: &AppState) {
     let state = state.clone();
     use_bridge(VISIBILITY_SLOT, VISIBILITY, move |message| {
         if let Some(hidden) = document_hidden(message) {

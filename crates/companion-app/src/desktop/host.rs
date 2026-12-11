@@ -19,7 +19,7 @@ use companion_backend::paths;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-pub use super::index::{index_html, WINDOW_HEIGHT, WINDOW_WIDTH};
+use super::index::{index_html, WINDOW_HEIGHT, WINDOW_WIDTH};
 
 pub struct Launch {
     pub smoke: bool,
@@ -166,6 +166,11 @@ impl Host for DesktopHost {
     fn league_monitor_rect(&self) -> Option<RectPx> {
         companion_win::win_overlay::league_monitor_rect().map(host_rect)
     }
+}
+
+/// A NUL-terminated UTF-16 copy of `text`, the form the wide Win32 calls take.
+fn wide_nul_terminated(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn host_rect(rect: companion_win::win_overlay::RectPx) -> RectPx {
@@ -345,8 +350,8 @@ mod logging {
 
 mod instance {
     use super::{
-        is_show_request, pipe_missing_or_busy, second_start, win32_io_error, InstanceRole,
-        SHOW_MESSAGE,
+        is_show_request, pipe_missing_or_busy, second_start, wide_nul_terminated, win32_io_error,
+        InstanceRole, SHOW_MESSAGE,
     };
     use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
     use std::sync::Mutex;
@@ -393,10 +398,7 @@ mod instance {
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
         use windows::Win32::System::Threading::CreateMutexW;
-        let wide: Vec<u16> = MUTEX_NAME
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        let wide = wide_nul_terminated(MUTEX_NAME);
         let created = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) };
         created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
     }
@@ -433,16 +435,12 @@ mod instance {
     }
 
     fn write_show() -> std::io::Result<()> {
-        use std::os::windows::ffi::OsStrExt;
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
         use windows::Win32::Storage::FileSystem::{
             CreateFileW, WriteFile, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, OPEN_EXISTING,
         };
-        let wide: Vec<u16> = std::ffi::OsStr::new(PIPE_NAME)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
+        let wide = wide_nul_terminated(PIPE_NAME);
         let handle = unsafe {
             CreateFileW(
                 PCWSTR(wide.as_ptr()),
@@ -471,7 +469,7 @@ mod instance {
             ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
             PIPE_TYPE_BYTE, PIPE_WAIT,
         };
-        let wide: Vec<u16> = PIPE_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+        let wide = wide_nul_terminated(PIPE_NAME);
         let handle = unsafe {
             CreateNamedPipeW(
                 PCWSTR(wide.as_ptr()),
@@ -506,7 +504,7 @@ mod instance {
 }
 
 mod autostart {
-    use super::{registry_value, AutostartChange, RUN_KEY_NAME};
+    use super::{registry_value, wide_nul_terminated, AutostartChange, RUN_KEY_NAME};
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -547,7 +545,7 @@ mod autostart {
                     .as_deref()
                     .expect("Set has read the executable path");
                 let value = registry_value(true, exe).unwrap_or_default();
-                let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
+                let wide = wide_nul_terminated(&value);
                 unsafe {
                     RegSetValueExW(
                         key,
@@ -792,41 +790,38 @@ mod overlay {
         use windows::Win32::System::Threading::{
             OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
         };
-        let job = unsafe { CreateJobObjectW(None, None) }
-            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        // The guard owns the job from here on: every early return below
+        // drops it and closes the handle, exactly as the manual closes did.
+        let job = KillOnCloseJob(
+            unsafe { CreateJobObjectW(None, None) }
+                .map_err(|error| std::io::Error::other(error.to_string()))?
+                .0 as usize,
+        );
+        let job_handle = windows::Win32::Foundation::HANDLE(job.0 as *mut std::ffi::c_void);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         let set = unsafe {
             SetInformationJobObject(
-                job,
+                job_handle,
                 JobObjectExtendedLimitInformation,
                 std::ptr::from_ref(&limits).cast(),
                 u32::try_from(std::mem::size_of_val(&limits)).unwrap_or(u32::MAX),
             )
         };
         if let Err(error) = set {
-            let _ = unsafe { CloseHandle(job) };
             return Err(std::io::Error::other(error.to_string()));
         }
-        let process =
-            match unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) } {
-                Ok(process) => process,
-                Err(error) => {
-                    // The job is already created. `?` here would leak the handle.
-                    let _ = unsafe { CloseHandle(job) };
-                    return Err(std::io::Error::other(error.to_string()));
-                }
-            };
-        let assigned = unsafe { AssignProcessToJobObject(job, process) };
+        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let assigned = unsafe { AssignProcessToJobObject(job_handle, process) };
         let _ = unsafe { CloseHandle(process) };
         if let Err(error) = assigned {
-            let _ = unsafe { CloseHandle(job) };
             return Err(std::io::Error::other(error.to_string()));
         }
         // Bound before accept. A child that dies in that window ends the
         // select below on `child.wait`, so the next start is not waiting on
         // that pid.
-        Ok(KillOnCloseJob(job.0 as usize))
+        Ok(job)
     }
 
     fn forget_job() {
@@ -882,30 +877,32 @@ mod overlay {
     }
 
     async fn dispatch(cmd: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
-        const ALLOWED: [&str; 16] = [
-            "get_overlay_control",
-            "set_overlay_move_mode",
-            "publish_native_overlay_minimap",
-            "get_jungle_route",
-            "get_relic_timers_snapshot",
-            "get_jungle_tracker_snapshot",
-            "set_jungle_tracker_config",
-            "get_augment_selection_snapshot",
-            "storage_initialize",
-            "storage_set",
-            "storage_remove",
-            "replay_runtime_snapshot",
-            "get_item_db",
-            "get_static_meta",
-            "get_image",
-            "get_data_dragon_version",
+        const ALLOWED: [CommandName; 16] = [
+            CommandName::GetOverlayControl,
+            CommandName::SetOverlayMoveMode,
+            CommandName::PublishNativeOverlayMinimap,
+            CommandName::GetJungleRoute,
+            CommandName::GetRelicTimersSnapshot,
+            CommandName::GetJungleTrackerSnapshot,
+            CommandName::SetJungleTrackerConfig,
+            CommandName::GetAugmentSelectionSnapshot,
+            CommandName::StorageInitialize,
+            CommandName::StorageSet,
+            CommandName::StorageRemove,
+            CommandName::ReplayRuntimeSnapshot,
+            CommandName::GetItemDb,
+            CommandName::GetStaticMeta,
+            CommandName::GetImage,
+            CommandName::GetDataDragonVersion,
         ];
-        if !ALLOWED.contains(&cmd.as_str()) {
-            return Err("command not available to the overlay".to_owned());
-        }
+        // Unknown names and known-but-not-allowed names get the same refusal
+        // the string allowlist gave both.
         let name = cmd
             .parse::<CommandName>()
-            .map_err(|_| format!("unknown command: {cmd}"))?;
+            .map_err(|_| "command not available to the overlay".to_owned())?;
+        if !ALLOWED.contains(&name) {
+            return Err("command not available to the overlay".to_owned());
+        }
         let Some(backend) = BACKEND.get() else {
             return Err("overlay dispatch before the backend exists".to_owned());
         };

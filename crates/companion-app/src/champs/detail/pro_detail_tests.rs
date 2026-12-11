@@ -3,16 +3,10 @@
 //! opening, with the catalog of that later moment (`buildProDetail` in
 //! ui/probuilds.js reads `LolData` when the row opens first).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use dioxus::prelude::*;
 
-use super::remount_tests::{answer_everything, seed, static_meta};
-use super::DetailColumn;
+use super::remount_tests::{seeded_page, static_meta};
 use crate::data::static_data::CatalogState;
-use crate::dom_tests::Page;
-use crate::state::AppState;
 
 /// The `<img ...>` tag that carries `needle`.
 fn img_tag<'a>(html: &'a str, needle: &str) -> &'a str {
@@ -36,22 +30,8 @@ fn pro_list(html: &str) -> &str {
 
 #[test]
 fn a_pro_detail_on_the_champion_page_takes_the_catalog_of_its_first_opening() {
-    let slot: Rc<RefCell<Option<AppState>>> = Rc::default();
-    let mut page = Page::new({
-        let slot = slot.clone();
-        move || {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            use_hook(|| {
-                let (seq, pro, syn) = seed(&state);
-                answer_everything(&state, seq, &pro, &syn);
-                slot.replace(Some(state.clone()));
-            });
-            rsx! { DetailColumn {} }
-        }
-    });
-    page.settle();
-    let state = slot.borrow().clone().expect("the page seeded");
+    let (mut page, slot) = seeded_page();
+    let state = slot.borrow().as_ref().expect("the page seeded").0.clone();
 
     // The names change after the rows were built and before a row opens.
     page.update(|| {

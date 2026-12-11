@@ -40,7 +40,8 @@ use companion_core::items::ItemDb;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::rec_model::{
     browse_context, element_key, element_on, AfterItems, AfterMeta, AfterRec, BodyText,
-    BrowseContext, CardView, DetailPage, EmptyBox, PageInputs, ProRequest, RecRequest, SynRequest,
+    BrowseContext, CardView, DetailPage, Diagnostic, EmptyBox, PageInputs, ProRequest, RecRequest,
+    SynRequest,
 };
 use companion_ipc::backend::Backend;
 use companion_ipc::payloads::recommendations::{RecommendationsPayload, SynergiesPayload};
@@ -73,11 +74,11 @@ pub enum DetailTab {
 /// joined (`await LolData.loadMeta()`) and the item table (`await
 /// LolData.load()`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Waits {
+pub(crate) struct Waits {
     /// `(seq, chain)`: the load `seq` waits for the meta load `chain`.
-    pub meta: Option<(u64, u64)>,
+    pub(crate) meta: Option<(u64, u64)>,
     /// The load that waits for the item table.
-    pub items: Option<u64>,
+    pub(crate) items: Option<u64>,
 }
 
 /// The right column's state and its load chain.
@@ -85,7 +86,7 @@ pub struct Waits {
 pub struct DetailHandle {
     backend: Rc<AppBackend>,
     pub page: Signal<Page>,
-    pub waits: Signal<Waits>,
+    pub(crate) waits: Signal<Waits>,
     pub tab: Signal<DetailTab>,
     /// The open ProBuilds row (an accordion: at most one).
     pub pro_open: Signal<Option<usize>>,
@@ -110,12 +111,12 @@ pub fn context_of(state: &AppState, champion: Option<i64>) -> BrowseContext {
 
 /// `LolData.itemVersion || LolData.version` (ui/main.js:1406-1411): the
 /// patch of the item table in use, else the newest patch known.
-pub fn asset_version(state: &AppState) -> Option<String> {
+pub(crate) fn asset_version(state: &AppState) -> Option<String> {
     asset_version_of(&state.data.static_data.state.peek())
 }
 
 /// [`asset_version`] over the catalogs in use.
-pub fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
+pub(crate) fn asset_version_of(loaded: &StaticDataState) -> Option<String> {
     loaded
         .item_version()
         .map(str::to_owned)
@@ -159,19 +160,33 @@ pub fn with_inputs<R>(
     apply(&inputs)
 }
 
-/// `fetch_recommendations`: the answer must have the shape of the wire type;
-/// the page then reads the JSON the backend sent.
-pub async fn fetch_recommendations(backend: &impl Backend, args: Value) -> Result<Value, String> {
-    let value = backend
-        .invoke(CommandName::FetchRecommendations, args)
-        .await?;
-    serde_json::from_value::<RecommendationsPayload>(value.clone())
-        .map_err(|error| error.to_string())?;
+/// One provider answer, checked against its wire type; the page then reads
+/// the JSON the backend sent, so the checked value travels on unchanged.
+async fn fetch_checked(
+    backend: &impl Backend,
+    command: CommandName,
+    args: Value,
+    check: fn(Value) -> Result<(), serde_json::Error>,
+) -> Result<Value, String> {
+    let value = backend.invoke(command, args).await?;
+    check(value.clone()).map_err(|error| error.to_string())?;
     Ok(value)
 }
 
+/// `fetch_recommendations`: the answer must have the shape of the wire type;
+/// the page then reads the JSON the backend sent.
+pub(crate) async fn fetch_recommendations(
+    backend: &impl Backend,
+    args: Value,
+) -> Result<Value, String> {
+    fetch_checked(backend, CommandName::FetchRecommendations, args, |value| {
+        serde_json::from_value::<RecommendationsPayload>(value).map(drop)
+    })
+    .await
+}
+
 /// `fetch_probuilds`.
-pub async fn fetch_probuilds(
+pub(crate) async fn fetch_probuilds(
     backend: &impl Backend,
     args: Value,
 ) -> Result<ProBuildsResponse, String> {
@@ -180,15 +195,16 @@ pub async fn fetch_probuilds(
 }
 
 /// `fetch_synergies`, checked against the wire type like the recommendation.
-pub async fn fetch_synergies(backend: &impl Backend, args: Value) -> Result<Value, String> {
-    let value = backend.invoke(CommandName::FetchSynergies, args).await?;
-    serde_json::from_value::<SynergiesPayload>(value.clone()).map_err(|error| error.to_string())?;
-    Ok(value)
+pub(crate) async fn fetch_synergies(backend: &impl Backend, args: Value) -> Result<Value, String> {
+    fetch_checked(backend, CommandName::FetchSynergies, args, |value| {
+        serde_json::from_value::<SynergiesPayload>(value).map(drop)
+    })
+    .await
 }
 
 /// One provider answer of load `req.seq`, applied with the context of the
 /// moment it arrived.
-pub async fn run_rec(
+pub(crate) async fn run_rec(
     cell: &impl StateCell<Page>,
     backend: &impl Backend,
     req: RecRequest,
@@ -202,7 +218,7 @@ pub async fn run_rec(
 }
 
 /// One ProBuilds answer of load `req.seq`; `true` when it rendered.
-pub async fn run_pro(
+pub(crate) async fn run_pro(
     cell: &impl StateCell<Page>,
     backend: &impl Backend,
     req: ProRequest,
@@ -231,7 +247,7 @@ fn failure_text(page: &Page) -> Option<String> {
 }
 
 impl DetailHandle {
-    pub fn new(backend: Rc<AppBackend>) -> Self {
+    pub(crate) fn new(backend: Rc<AppBackend>) -> Self {
         Self {
             backend,
             page: Signal::new(Page::default()),
@@ -242,7 +258,7 @@ impl DetailHandle {
     }
 
     /// `loadRecommendations(championId)`.
-    pub fn load(&self, state: &AppState, champion: i64) {
+    pub(crate) fn load(&self, state: &AppState, champion: i64) {
         let now = context_of(state, Some(champion));
         let seq = self.page.with_state(|page| page.begin(champion, now));
         self.ask_meta(state, seq);
@@ -250,7 +266,7 @@ impl DetailHandle {
 
     /// A control of the page asks for a new load of the shown champion (the
     /// lane tabs, the rank, the region, the mode chip).
-    pub fn reload(&self, state: &AppState) {
+    pub(crate) fn reload(&self, state: &AppState) {
         let champion = self.page.peek().champion;
         if let Some(champion) = champion {
             self.load(state, champion);
@@ -261,7 +277,7 @@ impl DetailHandle {
     /// load emptied the recommendation, so AUTO is AUTO again), the head
     /// without a recommendation and, on a pick (not the start restore), the
     /// build view.
-    pub fn select(&self, state: &AppState, champion: i64, show_build: bool) {
+    pub(crate) fn select(&self, state: &AppState, champion: i64, show_build: bool) {
         self.load(state, champion);
         state.data.champs.trends.sync(state);
         self.with_page_inputs(state, |page, inputs| page.update_head(None, inputs));
@@ -274,7 +290,7 @@ impl DetailHandle {
 
     /// A detail tab was chosen: Trends swaps the panel and loads; the others
     /// bring the build panel back and scroll to their section.
-    pub fn show_tab(&self, state: &AppState, view: DetailTab, target: &'static str) {
+    pub(crate) fn show_tab(&self, state: &AppState, view: DetailTab, target: &'static str) {
         let mut current = self.tab;
         current.set(view);
         if view == DetailTab::Trends {
@@ -314,7 +330,7 @@ impl DetailHandle {
 
     /// The meta load the running load waits for completed: its outcome goes
     /// to the load.
-    pub fn check_meta(&self, state: &AppState) {
+    pub(crate) fn check_meta(&self, state: &AppState) {
         let Some((seq, chain)) = self.waits.peek().meta else {
             return;
         };
@@ -366,16 +382,17 @@ impl DetailHandle {
         spawn(async move {
             let backend = this.backend.clone();
             let champion = this.page.peek().champion;
+            let seq = req.seq;
             let after = run_rec(
                 &this.page,
                 backend.as_ref(),
-                req.clone(),
+                req,
                 || context_of(&state, champion),
                 || state.lang_peek(),
             )
             .await;
             match after {
-                AfterRec::WaitItems => this.ask_items(&state, req.seq),
+                AfterRec::WaitItems => this.ask_items(&state, seq),
                 AfterRec::Restarted(next) => this.ask_meta(&state, next),
                 AfterRec::Failed => this.log_failure(),
                 AfterRec::Stale | AfterRec::Unavailable => {}
@@ -431,7 +448,7 @@ impl DetailHandle {
     }
 
     /// The item table the running load waits for settled.
-    pub fn check_items(&self, state: &AppState) {
+    pub(crate) fn check_items(&self, state: &AppState) {
         let Some(seq) = self.waits.peek().items else {
             return;
         };
@@ -455,6 +472,8 @@ impl DetailHandle {
             (Ok(()), None) => Err("get_item_db lieferte keine Items".to_owned()),
             (result, _) => result,
         };
+        // The default table is only a placeholder: a missing table was
+        // turned into an error above, and the error path never reads it.
         let db = db.unwrap_or_default();
         let assets = state.data.static_data.assets();
         let mut page = self.page;
@@ -482,17 +501,17 @@ impl DetailHandle {
         let this = self.clone();
         let state = state.clone();
         spawn(async move {
-            let result = fetch_synergies(this.backend.as_ref(), req.args.clone()).await;
+            let (seq, key, args) = (req.seq, req.key, req.args);
+            let result = fetch_synergies(this.backend.as_ref(), args).await;
             let champion = this.page.peek().champion;
             let now = context_of(&state, champion);
             let failure = result.as_ref().err().cloned();
-            let current = this.page.peek().is_current(req.seq) && req.key == now.key(true);
+            let current = this.page.peek().is_current(seq) && key == now.key(true);
             let assets = state.data.static_data.assets();
             let db = item_db(&state).unwrap_or_default();
             let mut page = this.page;
             let rendered = with_inputs(&state, &db, &assets, |inputs| {
-                page.write()
-                    .syn_settled(req.seq, &req.key, result, &now, inputs)
+                page.write().syn_settled(seq, &key, result, &now, inputs)
             });
             if let (Some(error), true) = (failure, current) {
                 log_info(&format!("Synergien: {error}"));
@@ -507,7 +526,7 @@ impl DetailHandle {
     }
 
     /// `applyElementVisibility()`.
-    pub fn apply_visibility(&self, state: &AppState) {
+    pub(crate) fn apply_visibility(&self, state: &AppState) {
         self.with_page_inputs(state, |page, inputs| {
             page.apply_visibility(inputs.mode, inputs.rec_pos, inputs.on);
         });
@@ -517,18 +536,18 @@ impl DetailHandle {
 
     /// `onAppModeChange`: the visibility follows the mode at once and the
     /// shown champion loads in the new mode.
-    pub fn mode_changed(&self, state: &AppState) {
+    pub(crate) fn mode_changed(&self, state: &AppState) {
         self.reload(state);
         self.apply_visibility(state);
     }
 
     /// The statements of `onI18nApply` for the column.
-    pub fn language_changed(&self, state: &AppState) {
+    pub(crate) fn language_changed(&self, state: &AppState) {
         self.with_page_inputs(state, |page, inputs| page.language_changed(inputs));
     }
 
     /// The retry of the error and unavailable cards.
-    pub fn retry(&self, state: &AppState) {
+    pub(crate) fn retry(&self, state: &AppState) {
         self.reload(state);
     }
 }
@@ -709,19 +728,14 @@ fn DetailTabs(
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let label = i18n_ctx::tr(lang, "champions.detailNav").into_owned();
-    let show = {
-        let state = state.clone();
-        Rc::new(move |view: DetailTab, target: &'static str| {
-            detail.show_tab(&state, view, target);
-        })
-    };
     let button = |view: DetailTab,
                   id: &'static str,
                   controls: &'static str,
                   key: &'static str,
                   hidden: bool| {
         let active = tab == view;
-        let show = show.clone();
+        let state = state.clone();
+        let detail = detail.clone();
         rsx! {
             button {
                 class: if active { "inner-tab active" } else { "inner-tab" },
@@ -733,7 +747,7 @@ fn DetailTabs(
                 "data-champion-view": match view { DetailTab::Build => "build", DetailTab::Runes => "runes", DetailTab::Matchups => "matchups", DetailTab::Trends => "trends" },
                 "data-i18n": "{key}",
                 hidden,
-                onclick: move |_| show(view, controls),
+                onclick: move |_| detail.show_tab(&state, view, controls),
                 {i18n_ctx::tr(lang, key).as_ref()}
             }
         }
@@ -782,10 +796,7 @@ fn EmptyBoxView(empty: EmptyBox, hidden: bool, lang: Lang) -> Element {
                         on_action: move |_| retry_state.data.champs.detail.retry(&retry_state),
                     }
                     for diagnostic in diagnostics {
-                        details { class: "data-provenance",
-                            summary { "{diagnostic.summary}" }
-                            pre { class: "provider-diagnostic", "{diagnostic.text}" }
-                        }
+                        DiagnosticDetails { diagnostic }
                     }
                 }
             }
@@ -793,10 +804,25 @@ fn EmptyBoxView(empty: EmptyBox, hidden: bool, lang: Lang) -> Element {
     }
 }
 
+/// The diagnostics disclosure of a state card or the empty box.
+#[component]
+fn DiagnosticDetails(diagnostic: Diagnostic) -> Element {
+    rsx! {
+        details { class: "data-provenance",
+            summary { "{diagnostic.summary}" }
+            pre { class: "provider-diagnostic", "{diagnostic.text}" }
+        }
+    }
+}
+
 /// A state card of the page (`stateCard`), with a body written once, the
 /// action button and the diagnostics disclosure where the old UI adds them.
 #[component]
-pub fn CardPaint(card: CardView, lang: Lang, on_action: Option<EventHandler<()>>) -> Element {
+pub(crate) fn CardPaint(
+    card: CardView,
+    lang: Lang,
+    on_action: Option<EventHandler<()>>,
+) -> Element {
     let title = i18n_ctx::tr(lang, card.title_key).into_owned();
     rsx! {
         div { class: "state-card state-card--{card.kind}", role: card.role(),
@@ -822,10 +848,7 @@ pub fn CardPaint(card: CardView, lang: Lang, on_action: Option<EventHandler<()>>
                 }
             }
             if let Some(diagnostic) = card.diagnostic.clone() {
-                details { class: "data-provenance",
-                    summary { "{diagnostic.summary}" }
-                    pre { class: "provider-diagnostic", "{diagnostic.text}" }
-                }
+                DiagnosticDetails { diagnostic }
             }
         }
     }
@@ -833,7 +856,7 @@ pub fn CardPaint(card: CardView, lang: Lang, on_action: Option<EventHandler<()>>
 
 /// The hide button of a section in the edit mode (`card-hide-btn`).
 #[component]
-pub fn HideButton(elem: &'static str, lang: Lang) -> Element {
+pub(crate) fn HideButton(elem: &'static str, lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let label = i18n_ctx::tr(lang, "customize.hideWidget").into_owned();
     rsx! {

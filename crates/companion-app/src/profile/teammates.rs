@@ -9,13 +9,13 @@ use dioxus::prelude::*;
 
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::use_snapshot_assets;
+use crate::profile::{profile_icon_pair, use_snapshot_assets, wr_class_with};
 use crate::state_card::StateCard;
 
 /// `.teammates-card`; `window_label` names the local window (empty while it
 /// is unknown).
 #[component]
-pub fn TeammatesCard(rows: Vec<Teammate>, window_label: String, lang: Lang) -> Element {
+pub(crate) fn TeammatesCard(rows: Vec<Teammate>, window_label: String, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let list = teammate_card_rows(&rows);
@@ -36,19 +36,11 @@ pub fn TeammatesCard(rows: Vec<Teammate>, window_label: String, lang: Lang) -> E
                 div { class: "teammate-list", role: "list", aria_label: t("profile.mates.aria"),
                     for row in list {
                         {
-                            let (primary, fallback) = match row.icon_id {
-                                Some(id) => {
-                                    (assets.profile_icon_url(id), assets.profile_icon_fallback_url(id))
-                                }
-                                None => (None, None),
-                            };
+                            let (primary, fallback) = profile_icon_pair(&assets, row.icon_id);
                             // A known icon id always has the CDragon fallback, so the
                             // monogram shows only for players without any icon id.
                             let has_icon = primary.is_some() || fallback.is_some();
-                            let wr_class = match row.wr_class() {
-                                "" => "teammate-wr".to_owned(),
-                                direction => format!("teammate-wr {direction}"),
-                            };
+                            let wr_class = wr_class_with("teammate-wr", row.wr_class());
                             rsx! {
                                 div { key: "{row.key}", class: "teammate-row", role: "listitem",
                                     span { class: "teammate-avatar", aria_hidden: "true",

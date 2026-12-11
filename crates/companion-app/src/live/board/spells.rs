@@ -9,7 +9,7 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub fn SpellsCard(panel: PanelView, lang: Lang) -> Element {
+pub(crate) fn SpellsCard(panel: PanelView, lang: Lang) -> Element {
     rsx! {
         h2 {
             span { "data-i18n": "live.spells", {i18n_ctx::tr(lang, "live.spells").as_ref()} }

@@ -83,10 +83,7 @@ pub(crate) fn SearchRow(open: bool, lang: Lang, on_escape: Option<EventHandler<(
             }
             if js_trim(&text).is_empty() {
                 spawn(async move {
-                    let _ = dioxus::document::eval(
-                        "document.querySelector('.profile-search-input')?.focus();",
-                    )
-                    .await;
+                    let _ = dioxus::document::eval(FOCUS_INPUT_SCRIPT).await;
                 });
                 return;
             }

@@ -15,7 +15,7 @@
 //! does. A click anywhere on the lightbox closes it too, and the focus goes
 //! back to the button that opened it.
 
-use companion_core::profile_collection::{key_action, key_table, KeyAction, LightboxView};
+use companion_core::profile_collection::{key_table, LightboxView};
 use dioxus::prelude::*;
 
 use crate::image::FallbackImg;
@@ -30,8 +30,14 @@ pub struct OpenLightbox {
 }
 
 /// The message the document listener sends for a press that closes the
-/// lightbox.
+/// lightbox. Spliced into the trap script at `CLOSE_JSON`, so the script
+/// and the Rust check below cannot drift apart.
 const CLOSE_MESSAGE: &str = "close";
+
+/// The selector of the close button: the Tab stop of the trap script and
+/// the element the dialog focuses on open. Spliced into the script at
+/// `CLOSE_SEL_JSON`.
+const CLOSE_BUTTON_SELECTOR: &str = ".col-lb-close";
 
 /// The document listener, with the key table spliced in at `KEYS_JSON`. A second
 /// install (a remount) replaces the first listener instead of stacking, and the
@@ -54,10 +60,10 @@ document.addEventListener("keydown", (event) => {
   const action = keys[event.key];
   if (action === "close") {
     event.stopPropagation();
-    dioxus.send("close");
+    dioxus.send(CLOSE_JSON);
   } else if (action === "focus") {
     event.preventDefault();
-    document.querySelector(".col-lb-close")?.focus();
+    document.querySelector(CLOSE_SEL_JSON)?.focus();
   }
 }, { signal: controller.signal, capture: true });
 await finished;
@@ -66,15 +72,34 @@ await finished;
 /// Removes the document listener and ends the eval of [`TRAP_SCRIPT`].
 const TRAP_RELEASE_SCRIPT: &str = "window.__companionLightboxTrap?.();";
 
-/// [`TRAP_SCRIPT`] with the key table of the model.
+/// [`TRAP_SCRIPT`] with the key table of the model and the close message
+/// and selector spliced in.
 fn trap_script() -> String {
-    TRAP_SCRIPT.replace("KEYS_JSON", &key_table().to_string())
+    TRAP_SCRIPT
+        .replace("KEYS_JSON", &key_table().to_string())
+        .replace(
+            "CLOSE_SEL_JSON",
+            &serde_json::to_string(CLOSE_BUTTON_SELECTOR).expect("a string serializes"),
+        )
+        .replace(
+            "CLOSE_JSON",
+            &serde_json::to_string(CLOSE_MESSAGE).expect("a string serializes"),
+        )
 }
 
-/// Whether a message of the document listener asks to close the lightbox. Only
-/// Escape travels, and the key table rules on it.
+/// Whether a message of the document listener asks to close the lightbox.
+/// Only the close branch of the listener sends, and only for Escape (the
+/// key table rules on the key, in the script).
 fn asks_to_close(message: &str) -> bool {
-    message == CLOSE_MESSAGE && key_action("Escape") == KeyAction::Close
+    message == CLOSE_MESSAGE
+}
+
+/// The script that focuses the close button when the dialog opens.
+fn focus_close_script() -> String {
+    format!(
+        "document.querySelector({})?.focus();",
+        serde_json::to_string(CLOSE_BUTTON_SELECTOR).expect("a string serializes")
+    )
 }
 
 /// The script that gives the focus back to the preview button that opened the
@@ -101,7 +126,7 @@ fn close_lightbox(app: &AppState) {
 
 /// The lightbox of the shell: nothing while closed.
 #[component]
-pub fn Lightbox() -> Element {
+pub(crate) fn Lightbox() -> Element {
     let state = use_context::<AppState>();
     let open = state.profile.lightbox.read().clone();
     match open {
@@ -129,7 +154,7 @@ async fn run_trap_bridge(app: AppState) {
 fn LightboxDialog(open: OpenLightbox) -> Element {
     let state = use_context::<AppState>();
     use_effect(|| {
-        let _ = dioxus::document::eval("document.querySelector('.col-lb-close')?.focus();");
+        let _ = dioxus::document::eval(&focus_close_script());
     });
     // The trap lives as long as the dialog: the task ends with the component
     // and the release script takes the document listener away.

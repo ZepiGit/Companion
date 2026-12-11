@@ -22,14 +22,14 @@ fn script(names: &[String]) -> String {
 
 /// The names in the WebView's order; `None` when it cannot answer (no
 /// document, a failing script, an answer of another shape).
-pub async fn sorted_by_webview(names: &[String]) -> Option<Vec<String>> {
+pub(crate) async fn sorted_by_webview(names: &[String]) -> Option<Vec<String>> {
     let answer = dioxus::document::eval(&script(names)).await.ok()?;
     serde_json::from_value(answer).ok()
 }
 
 /// One sort of a catalog: waits for the answer and applies it under the number
 /// the request carried. An answer of an older catalog is dropped by the table.
-pub async fn run_name_order(
+pub(crate) async fn run_name_order(
     cell: &impl StateCell<NameRanks>,
     seq: u64,
     answer: impl Future<Output = Option<Vec<String>>>,
@@ -42,6 +42,7 @@ pub async fn run_name_order(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::champs::test_support::wait_immediate;
     use std::cell::RefCell;
     use std::task::{Context, Poll, Waker};
 
@@ -105,16 +106,6 @@ mod tests {
         )
     }
 
-    fn poll_to_end<F: Future>(future: F) -> F::Output {
-        let mut cx = Context::from_waker(Waker::noop());
-        let mut future = std::pin::pin!(future);
-        loop {
-            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-                return output;
-            }
-        }
-    }
-
     #[test]
     fn the_answer_of_an_older_catalog_is_dropped_after_the_newer_one() {
         let cell = RefCell::new(NameRanks::default());
@@ -132,7 +123,7 @@ mod tests {
         // The language switches: catalog two asks and is answered at once.
         let second_names = strings(&["Ahri", "Zoë"]);
         let second = cell.with_state(|ranks| ranks.request(&second_names));
-        poll_to_end(run_name_order(
+        wait_immediate(run_name_order(
             &cell,
             second,
             std::future::ready(Some(strings(&["Zoë", "Ahri"]))),
@@ -140,7 +131,7 @@ mod tests {
 
         // Now the old answer arrives.
         release_first.set(true);
-        poll_to_end(older);
+        wait_immediate(older);
         let ranks = cell.borrow();
         assert_eq!(ranks.rank("Zoë"), Some(0), "the newer table stands");
         assert_eq!(ranks.rank("Ahri"), Some(1));
@@ -152,7 +143,7 @@ mod tests {
         let cell = RefCell::new(NameRanks::default());
         let names = strings(&["Ahri"]);
         let seq = cell.with_state(|ranks| ranks.request(&names));
-        poll_to_end(run_name_order(&cell, seq, std::future::ready(None)));
+        wait_immediate(run_name_order(&cell, seq, std::future::ready(None)));
         assert_eq!(cell.borrow().rank("Ahri"), None);
     }
 }

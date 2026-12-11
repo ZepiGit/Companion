@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 
 /// A heading with its badge (`.draft-block-head`).
 #[component]
-pub fn BlockHead(
+pub(crate) fn BlockHead(
     title_key: &'static str,
     title: String,
     badge_key: &'static str,
@@ -23,7 +23,7 @@ pub fn BlockHead(
 
 /// `#draft-comp`.
 #[component]
-pub fn Comp(comp: Option<CompView>, labels: BoardLabels) -> Element {
+pub(crate) fn Comp(comp: Option<CompView>, labels: BoardLabels) -> Element {
     let Some(comp) = comp else {
         return rsx! {
             div { id: "draft-comp", class: "draft-block", hidden: true }

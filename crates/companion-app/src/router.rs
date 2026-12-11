@@ -43,7 +43,7 @@ const TAB_META: [(TabId, &str, &str); 5] = [
 ];
 
 #[component]
-pub fn TabRail() -> Element {
+pub(crate) fn TabRail() -> Element {
     let state = use_context::<AppState>();
     let active: TabId = *state.active_tab.read();
     let lang = state.lang();
@@ -81,12 +81,7 @@ pub fn TabRail() -> Element {
                     // tabs[nextIndex].focus() in the old handler. The selector
                     // needs the tab NAME — data-tab carries names, not indexes.
                     let name = next_tab.as_str();
-                    spawn(async move {
-                        let _ = dioxus::document::eval(&format!(
-                            "document.querySelector('.tab[data-tab=\"{name}\"]')?.focus();"
-                        ))
-                        .await;
-                    });
+                    crate::champs::focus_selector(&format!(".tab[data-tab=\"{name}\"]"));
                 },
 
                 for (tab, label_key, title) in TAB_META {
@@ -142,17 +137,28 @@ fn TabButton(
     }
 }
 
+/// The shared shell of the rail icons (byte-equal to the inline SVGs of
+/// ui/index.html); each tab supplies only its shapes.
+#[component]
+fn RailSvg(children: Element) -> Element {
+    rsx! {
+        svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
+            {children}
+        }
+    }
+}
+
 /// The rail icons, byte-equal to the inline SVGs of ui/index.html.
 #[component]
 fn TabIcon(tab: TabId) -> Element {
     match tab {
         TabId::Live => rsx! {
-            svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
+            RailSvg {
                 path { d: "M3 12h4l2.5-7 4 14L16 12h5" }
             }
         },
         TabId::Recs => rsx! {
-            svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
+            RailSvg {
                 rect { x: "3", y: "3", width: "7.5", height: "7.5", rx: "1.6" }
                 rect { x: "13.5", y: "3", width: "7.5", height: "7.5", rx: "1.6" }
                 rect { x: "3", y: "13.5", width: "7.5", height: "7.5", rx: "1.6" }
@@ -160,7 +166,7 @@ fn TabIcon(tab: TabId) -> Element {
             }
         },
         TabId::Builds => rsx! {
-            svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
+            RailSvg {
                 path { d: "M12 2.8l8.5 4.8L12 12.4 3.5 7.6 12 2.8z" }
                 path { d: "M3.5 12.2 12 17l8.5-4.8" }
                 path { d: "M3.5 16.6 12 21.4l8.5-4.8" }
@@ -170,9 +176,9 @@ fn TabIcon(tab: TabId) -> Element {
             ProfileChipAvatar {}
         },
         TabId::Settings => rsx! {
-            svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
+            RailSvg {
                 circle { cx: "12", cy: "12", r: "3" }
-                path { d: "M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.11a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.11a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 .34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.11a1.7 1.7 0 0 0-1.49 1.03z" }
+                path { d: "M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.11a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56 1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.11a1.7 1.7 0 0 0-1.49 1.03z" }
             }
         },
     }
@@ -245,11 +251,10 @@ pub(crate) fn ProfileChipAvatar() -> Element {
 }
 
 /// The five tab panels in `main#main`, with the classes and ARIA wiring of
-/// ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
-/// widget grid lands there with the tab surfaces; a panel holds its tab's
-/// surface once that exists.
+/// ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class; every
+/// panel holds its tab's surface.
 #[component]
-pub fn TabPanels() -> Element {
+pub(crate) fn TabPanels() -> Element {
     let state = use_context::<AppState>();
     let active: TabId = *state.active_tab.read();
     rsx! {
@@ -286,8 +291,7 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // does not exist as an element id there either — reproduced
             // byte-equal, since the specs key on the current attributes.
             aria_labelledby: "tab-{name}-btn",
-            // The Champs tab hosts its surface; the other hulls stay empty
-            // until their surfaces land.
+            // Every panel hosts its tab's surface below.
             if tab == TabId::Live {
                 crate::live::LiveTab {}
             }
@@ -314,7 +318,7 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
 /// whenever nothing inside the shell tree holds the focus — a component-level
 /// handler only sees events bubbling through its own subtree.
 #[cfg(target_arch = "wasm32")]
-pub fn install_document_shortcuts(state: AppState) {
+pub(crate) fn install_document_shortcuts(state: AppState) {
     use companion_core::shell::digit_target;
     use wasm_bindgen::{closure::Closure, JsCast};
 
@@ -370,8 +374,3 @@ pub fn install_document_shortcuts(state: AppState) {
         handler.forget();
     }
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-/// The desktop shell routes its own input layer through the renderer; the
-/// document-level listener is a web-renderer construct.
-pub fn install_document_shortcuts(_state: AppState) {}

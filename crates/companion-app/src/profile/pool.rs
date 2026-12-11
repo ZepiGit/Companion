@@ -35,7 +35,7 @@ use crate::state_card::StateCard;
 /// `#profile-pool-slot`'s content: the window hint, then the pool — or the
 /// loading card while the aggregates are on their way.
 #[component]
-pub fn PoolSubtab(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element {
+pub(crate) fn PoolSubtab(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element {
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     rsx! {
         p { class: "settings-hint", {t("profile.window.pool")} }
@@ -54,7 +54,7 @@ pub fn PoolSubtab(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> E
                     mastery: displayed
                         .data
                         .mastery
-                        .clone()
+                        .as_deref()
                         .unwrap_or_default()
                         .iter()
                         .map(|entry| Mastery {

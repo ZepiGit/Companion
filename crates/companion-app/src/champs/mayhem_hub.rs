@@ -4,6 +4,8 @@
 //! list scrolls (the CSS cap), a search, and the detail drawer a card opens.
 //! The loads and their sequence numbers are `MayhemHub` of the model.
 
+use std::borrow::Cow;
+
 use companion_core::champs_model::{
     deep_dive_content, AugmentCard, ChampRef, ChampSel, DeepDiveContent, HubView, ScopeNote,
 };
@@ -25,7 +27,7 @@ const CHAMP_BOX_STYLE: &str = "flex: 1; min-width: 200px; margin: 0; position: r
 const CHAMP_INPUT_STYLE: &str = "width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 8px; background: var(--bg-3); color: var(--text);";
 
 #[component]
-pub fn MayhemHubHost() -> Element {
+pub(crate) fn MayhemHubHost() -> Element {
     let state = use_context::<AppState>();
     let ctx = use_context::<ChampsCtx>();
     let champs = state.data.champs.clone();
@@ -33,7 +35,7 @@ pub fn MayhemHubHost() -> Element {
     let mode = state.mode();
 
     let search = champs.hub_search.read().clone();
-    let fallback = i18n_ctx::tr(lang, "mayhem.augment").into_owned();
+    let fallback = i18n_ctx::tr(lang, "mayhem.augment");
     let (view, champion) = {
         let hub = champs.hub.read();
         (hub.view(&search, &fallback), hub.champion().cloned())
@@ -128,7 +130,9 @@ pub fn HubBody(
     on_card: EventHandler<AugmentCard>,
 ) -> Element {
     let note = match &view {
-        HubView::NoData { note } | HubView::Cards { note, .. } => Some(note_text(note, lang)),
+        HubView::NoData { note } | HubView::Cards { note, .. } => {
+            Some(note_text(note, lang).into_owned())
+        }
         _ => None,
     };
     rsx! {
@@ -184,13 +188,37 @@ pub fn HubBody(
     }
 }
 
-fn note_text(note: &ScopeNote, lang: Lang) -> String {
+fn note_text(note: &ScopeNote, lang: Lang) -> Cow<'_, str> {
     match note {
-        ScopeNote::Mode => i18n_ctx::tr(lang, "mayhem.scope.general").into_owned(),
-        ScopeNote::Champion(name) => companion_core::champs_model::replace_tokens(
+        ScopeNote::Mode => i18n_ctx::tr(lang, "mayhem.scope.general"),
+        ScopeNote::Champion(name) => Cow::Owned(companion_core::champs_model::replace_tokens(
             &i18n_ctx::tr(lang, "mayhem.scope.champion"),
             &[("champion", name.as_str())],
-        ),
+        )),
+    }
+}
+
+/// The icon box of an augment card or of the detail drawer: the icon when
+/// the source serves one, the sparkle symbol when it does not.
+#[component]
+fn AugmentIcon(
+    icon: Option<String>,
+    name: String,
+    box_class: &'static str,
+    icon_class: &'static str,
+    symbol_class: &'static str,
+) -> Element {
+    rsx! {
+        div { class: "{box_class}",
+            match icon {
+                Some(icon) => rsx! {
+                    GameImg { url: Some(icon), class: icon_class.to_owned(), title: Some(name) }
+                },
+                None => rsx! {
+                    span { class: symbol_class, "✦" }
+                },
+            }
+        }
     }
 }
 
@@ -203,7 +231,7 @@ fn AugmentCardView(
     lang: Lang,
     on_card: EventHandler<AugmentCard>,
 ) -> Element {
-    let kind = i18n_ctx::tr(lang, "mayhem.augment").into_owned();
+    let kind = i18n_ctx::tr(lang, "mayhem.augment");
     let tier_text = card.tier.clone().unwrap_or_else(|| "–".to_owned());
     let badge_class = match &card.tier {
         Some(tier) => format!("tier-badge t-{tier}"),
@@ -224,15 +252,12 @@ fn AugmentCardView(
             onclick: move |_| on_card.call(for_click.clone()),
             div { class: "aug-card-head",
                 div { class: "aug-card-identity",
-                    span { class: "aug-card-iconbox",
-                        match card.icon.clone() {
-                            Some(icon) => rsx! {
-                                GameImg { url: Some(icon), class: "aug-card-icon".to_owned(), title: Some(card.name.clone()) }
-                            },
-                            None => rsx! {
-                                span { class: "aug-card-symbol", "✦" }
-                            },
-                        }
+                    AugmentIcon {
+                        icon: card.icon.clone(),
+                        name: card.name.clone(),
+                        box_class: "aug-card-iconbox",
+                        icon_class: "aug-card-icon",
+                        symbol_class: "aug-card-symbol",
                     }
                     span { class: "aug-card-labels",
                         span { class: "aug-card-name", "{card.name}" }
@@ -261,7 +286,7 @@ pub fn DeepDiveDrawer() -> Element {
     let drawer = champs.drawer.read().clone();
     let close_champs = champs.clone();
     let key_champs = champs.clone();
-    let fallback = i18n_ctx::tr(lang, "mayhem.augment").into_owned();
+    let fallback = i18n_ctx::tr(lang, "mayhem.augment");
     let content = drawer
         .entry
         .as_ref()
@@ -309,7 +334,7 @@ pub fn DeepDiveDrawer() -> Element {
 /// statistics or the honest note that the source serves none.
 #[component]
 pub fn DeepDiveBody(content: DeepDiveContent, lang: Lang) -> Element {
-    let kind = i18n_ctx::tr(lang, "mayhem.augment").into_owned();
+    let kind = i18n_ctx::tr(lang, "mayhem.augment");
     let tier_line = format!(
         "{kind} · {}",
         companion_core::champs_model::replace_tokens(
@@ -319,15 +344,12 @@ pub fn DeepDiveBody(content: DeepDiveContent, lang: Lang) -> Element {
     );
     rsx! {
         div { class: "deep-dive-hero",
-            div { class: "deep-dive-iconbox",
-                match content.icon.clone() {
-                    Some(icon) => rsx! {
-                        GameImg { url: Some(icon), class: "deep-dive-icon".to_owned(), title: Some(content.name.clone()) }
-                    },
-                    None => rsx! {
-                        span { class: "deep-dive-symbol", "✦" }
-                    },
-                }
+            AugmentIcon {
+                icon: content.icon.clone(),
+                name: content.name.clone(),
+                box_class: "deep-dive-iconbox",
+                icon_class: "deep-dive-icon",
+                symbol_class: "deep-dive-symbol",
             }
             div { class: "deep-dive-labels",
                 div { class: "deep-dive-name", "{content.name}" }

@@ -23,14 +23,42 @@ fn on_titlebar_drag() {
     dioxus::desktop::window().drag();
 }
 
+/// One window control of the titlebar: the three buttons share this shell
+/// and differ only in id, class, labels and glyph. Each keeps its own
+/// mousedown guard, so a drag that starts on it never moves the window.
+#[component]
+fn WindowControl(
+    id: &'static str,
+    class: &'static str,
+    label: String,
+    label_key: &'static str,
+    tray_on: bool,
+    children: Element,
+) -> Element {
+    rsx! {
+        button {
+            id,
+            class,
+            "type": "button",
+            aria_label: "{label}",
+            onmousedown: |event| event.stop_propagation(),
+            onclick: move |_| on_window_control(id, tray_on),
+            title: "{label}",
+            "data-i18n-aria": "{label_key}",
+            "data-i18n-title": "{label_key}",
+            {children}
+        }
+    }
+}
+
 #[component]
 pub fn Titlebar() -> Element {
     let state = use_context::<crate::state::AppState>();
     let tray_on = state
         .prefs()
         .read()
-        .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
-        == Some("1");
+        .get_bool(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
+        .unwrap_or(false);
     // The labels are rendered, not applied by a script: the old `applyI18n`
     // pass that evaluated the `data-i18n-*` markers died with the JS UI, so
     // the literals here were the only thing a screen reader ever got.
@@ -72,16 +100,12 @@ pub fn Titlebar() -> Element {
 
             div {
                 class: "window-controls",
-                button {
+                WindowControl {
                     id: "window-minimize",
                     class: "window-control",
-                    "type": "button",
-                    aria_label: "{minimize}",
-                    onmousedown: |event| event.stop_propagation(),
-                    onclick: move |_| on_window_control("window-minimize", tray_on),
-                    title: "{minimize}",
-                    "data-i18n-aria": "window.minimize",
-                    "data-i18n-title": "window.minimize",
+                    label: minimize,
+                    label_key: "window.minimize",
+                    tray_on,
                     svg {
                         view_box: "0 0 12 12",
                         fill: "none",
@@ -93,16 +117,12 @@ pub fn Titlebar() -> Element {
                         path { d: "M2 6.5h8" }
                     }
                 }
-                button {
+                WindowControl {
                     id: "window-maximize",
                     class: "window-control",
-                    "type": "button",
-                    aria_label: "{maximize}",
-                    onmousedown: |event| event.stop_propagation(),
-                    onclick: move |_| on_window_control("window-maximize", tray_on),
-                    title: "{maximize}",
-                    "data-i18n-aria": "window.maximize",
-                    "data-i18n-title": "window.maximize",
+                    label: maximize,
+                    label_key: "window.maximize",
+                    tray_on,
                     svg {
                         view_box: "0 0 12 12",
                         fill: "none",
@@ -113,16 +133,12 @@ pub fn Titlebar() -> Element {
                         rect { x: "2.25", y: "2.25", width: "7.5", height: "7.5", rx: "0.5" }
                     }
                 }
-                button {
+                WindowControl {
                     id: "window-close",
                     class: "window-control window-close",
-                    "type": "button",
-                    aria_label: "{close}",
-                    onmousedown: |event| event.stop_propagation(),
-                    onclick: move |_| on_window_control("window-close", tray_on),
-                    title: "{close}",
-                    "data-i18n-aria": "window.close",
-                    "data-i18n-title": "window.close",
+                    label: close,
+                    label_key: "window.close",
+                    tray_on,
                     svg {
                         view_box: "0 0 12 12",
                         fill: "none",

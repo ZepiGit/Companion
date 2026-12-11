@@ -37,15 +37,15 @@ const STOPS: [&str; 4] = [
 /// dialog read the same flag, so a closed dialog stops trapping keys at once,
 /// even if the write of `onboarded_v1` is rolled back.
 #[derive(Clone, Copy)]
-pub struct OnboardingGate {
+pub(crate) struct OnboardingGate {
     dismissed: Signal<bool>,
 }
 
 /// Registers the gate for the whole app. Called once by the shell.
-pub fn provide_gate() -> OnboardingGate {
-    use_context_provider(|| OnboardingGate {
+pub(crate) fn provide_gate() {
+    let _ = use_context_provider(|| OnboardingGate {
         dismissed: Signal::new(false),
-    })
+    });
 }
 
 impl OnboardingGate {

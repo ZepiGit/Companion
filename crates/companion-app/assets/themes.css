@@ -19,8 +19,7 @@
   --sh-pop: 0 0 0 1px var(--line-strong);
   --sh-glow: 0 0 0 1px var(--accent);
 }
-/* Cards and chrome take --bg, so the terminal grid shows through instead of grey steps. No button fill. */
-:root[data-theme="terminal"] .card,
+/* Chrome takes --bg, so the terminal grid shows through instead of grey steps. No button fill. */
 :root[data-theme="terminal"] .nav-rail,
 :root[data-theme="terminal"] .app-topbar,
 :root[data-theme="terminal"] .window-titlebar {

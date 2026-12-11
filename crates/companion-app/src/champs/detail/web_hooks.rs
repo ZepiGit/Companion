@@ -137,13 +137,13 @@ fn runes_tree(view: &RunesView) -> Value {
 }
 
 /// `renderRunesInto(container, rec)` over the catalog of the call.
-pub fn render_runes_json(assets: &Assets, rec: &Value, lang: Lang) -> Value {
+fn render_runes_json(assets: &Assets, rec: &Value, lang: Lang) -> Value {
     runes_tree(&runes_view(assets, rec, lang))
 }
 
 /// Installs the hooks once and keeps the published data in step with the
 /// page and the catalogs.
-pub fn use_web_hooks(state: &AppState) {
+pub(crate) fn use_web_hooks(state: &AppState) {
     #[cfg(target_arch = "wasm32")]
     imp::use_hooks(state);
     #[cfg(not(target_arch = "wasm32"))]
@@ -155,7 +155,7 @@ pub fn use_web_hooks(state: &AppState) {
 /// and a spec may add champions to `LolData.champs`: the object and its tables
 /// are merged into, never replaced, and a catalog that is not loaded leaves
 /// its table as it is.
-pub fn publish_script(detail: &Value, champs: &Value, items: &Value) -> String {
+fn publish_script(detail: &Value, champs: &Value, items: &Value) -> String {
     format!(
         "window.__companionDetail = {detail};\n\
          const data = window.LolData = window.LolData || {{}};\n\
@@ -355,7 +355,6 @@ mod tests {
             );
         }
     }
-    use serde_json::json;
 
     fn count(tree: &Value, class_name: &str) -> usize {
         let own = usize::from(

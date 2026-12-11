@@ -12,7 +12,7 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub fn SkillsCard(panel: PanelView, lang: Lang) -> Element {
+pub(crate) fn SkillsCard(panel: PanelView, lang: Lang) -> Element {
     let epoch = panel.renders;
     rsx! {
         div { class: "live-card-title-row",

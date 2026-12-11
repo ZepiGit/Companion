@@ -10,7 +10,7 @@ use companion_core::live_board::Dashboard;
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
-use crate::live::board::CardAction;
+use crate::live::board::{CardAction, LiveBoardHandle};
 use crate::remount::Remount;
 use crate::state::AppState;
 
@@ -24,10 +24,7 @@ pub fn CustomizeDrawer() -> Element {
         let state = state.clone();
         Callback::new(move |_: ()| state.board.close_drawer(&state))
     };
-    let act = {
-        let state = state.clone();
-        Callback::new(move |action: CardAction| state.board.act(&state, action))
-    };
+    let act = LiveBoardHandle::act_callback(state.clone());
     rsx! {
         DrawerView { dashboard, lang, on_close: close, on_action: act }
     }

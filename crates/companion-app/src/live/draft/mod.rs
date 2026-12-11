@@ -88,7 +88,7 @@ macro_rules! checked {
 }
 
 /// Runs the command of `request` and checks its answer.
-pub async fn fetch(backend: &impl Backend, request: &Request) -> Result<Value, String> {
+pub(crate) async fn fetch(backend: &impl Backend, request: &Request) -> Result<Value, String> {
     let Some((command, args)) = command_of(request) else {
         return Err("no command".to_owned());
     };
@@ -104,7 +104,7 @@ pub async fn fetch(backend: &impl Backend, request: &Request) -> Result<Value, S
 
 /// Hands the answer of `request` to the session, with the counter (and the
 /// scout row) the request was made with.
-pub fn settle(
+pub(crate) fn settle(
     session: &mut DraftSession,
     request: &Request,
     result: Result<Value, String>,
@@ -203,9 +203,7 @@ impl Inputs {
             region: rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
             tier: rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
             now_ms,
-            // `liveTabVisible()`: the document shows and the live tab is active.
-            live_tab_visible: !state.live.document_hidden.get()
-                && *state.active_tab.peek() == TabId::Live,
+            live_tab_visible: live_tab_shown(state),
             mode: companion_core::shell::normalize_mode(prefs.get(PrefKeys::MODE_V1)),
             rec_pos: state.data.champs.rec_pos.peek().clone(),
             browse_synergies,
@@ -236,6 +234,11 @@ impl Inputs {
     }
 }
 
+/// `liveTabVisible()`: the document shows and the live tab is active.
+pub(crate) fn live_tab_shown(state: &AppState) -> bool {
+    !state.live.document_hidden() && *state.active_tab.peek() == TabId::Live
+}
+
 /// The parked item-wait future the component tests poll by hand.
 #[cfg(test)]
 type ItemWait = Pin<Box<dyn Future<Output = ()> + 'static>>;
@@ -256,14 +259,14 @@ pub struct DraftHandle {
     document_hidden: Rc<Cell<bool>>,
     /// A clock the component tests set (`Date.now()`).
     #[cfg(test)]
-    pub now_override: Rc<Cell<Option<f64>>>,
+    now_override: Rc<Cell<Option<f64>>>,
     /// The requests issued while no runtime runs them (the component tests).
     #[cfg(test)]
-    pub issued: Rc<RefCell<Vec<Request>>>,
+    issued: Rc<RefCell<Vec<Request>>>,
     /// The item-wait future for the component tests (so the chain can be polled
     /// by hand after `load_items` is ready).
     #[cfg(test)]
-    pub item_wait: Rc<RefCell<Option<ItemWait>>>,
+    item_wait: Rc<RefCell<Option<ItemWait>>>,
 }
 
 impl DraftHandle {
@@ -286,17 +289,17 @@ impl DraftHandle {
 
     /// Takes the parked item-wait future so a test can poll it to completion.
     #[cfg(test)]
-    pub fn take_item_wait(&self) -> Option<ItemWait> {
+    fn take_item_wait(&self) -> Option<ItemWait> {
         self.item_wait.borrow_mut().take()
     }
 
     /// The diagnostic log the board writes its `log(...)` lines to.
-    pub fn set_log(&self, log: DiagLog) {
+    pub(crate) fn set_log(&self, log: DiagLog) {
         self.log.set(Some(log));
     }
 
     /// `document.hidden`, as the visibility bridge reported it last.
-    pub fn document_hidden(&self) -> bool {
+    pub(crate) fn document_hidden(&self) -> bool {
         self.document_hidden.get()
     }
 
@@ -315,6 +318,14 @@ impl DraftHandle {
         self.carry_out(state, outcome);
     }
 
+    /// A session call that asks for nothing beyond its own run.
+    fn call_unit(&self, state: &AppState, apply: impl FnOnce(&mut DraftSession, &Env)) {
+        self.call(state, |session, env| {
+            apply(session, env);
+            Outcome::default()
+        });
+    }
+
     /// The `gameflow` event.
     pub fn gameflow(&self, state: &AppState, phase: &str) {
         self.call(state, |session, env| session.gameflow(phase, env));
@@ -322,35 +333,26 @@ impl DraftHandle {
 
     /// `refreshBannerChampion()` of a page event outside the champ select:
     /// the boot, a mode switch.
-    pub fn refresh_banner(&self, state: &AppState) {
-        self.call(state, |session, env| {
-            session.refresh_banner(env);
-            Outcome::default()
-        });
+    pub(crate) fn refresh_banner(&self, state: &AppState) {
+        self.call_unit(state, |session, env| session.refresh_banner(env));
     }
 
     /// `refreshBannerMatchup()` after the Champs page drew its synergies.
-    pub fn refresh_banner_matchup(&self, state: &AppState) {
-        self.call(state, |session, env| {
-            session.refresh_banner_matchup(env);
-            Outcome::default()
-        });
+    pub(crate) fn refresh_banner_matchup(&self, state: &AppState) {
+        self.call_unit(state, |session, env| session.refresh_banner_matchup(env));
     }
 
     /// `updateBanner(id, name)` of a champion selection.
-    pub fn select_banner(&self, state: &AppState, id: i64, name: &str) {
-        self.call(state, |session, env| {
-            session.select_banner(id, name, env);
-            Outcome::default()
-        });
+    pub(crate) fn select_banner(&self, state: &AppState, id: i64, name: &str) {
+        self.call_unit(state, |session, env| session.select_banner(id, name, env));
     }
 
     /// The document became hidden or visible. Back to visible with the live
     /// tab active, the clock catches up at once (the `visibilitychange`
     /// listener of ui/tab-router.js).
-    pub fn set_document_hidden(&self, state: &AppState, hidden: bool) {
+    pub(crate) fn set_document_hidden(&self, state: &AppState, hidden: bool) {
         self.document_hidden.set(hidden);
-        if !hidden && *state.active_tab.peek() == TabId::Live {
+        if live_tab_shown(state) {
             // The live board's skipped ticks catch up first, then the clock.
             state.board.document_shown(state);
             self.tick(state);
@@ -369,24 +371,18 @@ impl DraftHandle {
     }
 
     /// A language switch (`onI18nApply`).
-    pub fn language_changed(&self, state: &AppState) {
-        self.call(state, |session, env| {
-            session.apply_lang(env);
-            Outcome::default()
-        });
+    fn language_changed(&self, state: &AppState) {
+        self.call_unit(state, |session, env| session.apply_lang(env));
     }
 
     /// The champion catalog arrived or changed.
-    pub fn catalog_changed(&self, state: &AppState) {
-        self.call(state, |session, env| {
-            session.catalog_arrived(env);
-            Outcome::default()
-        });
+    fn catalog_changed(&self, state: &AppState) {
+        self.call_unit(state, |session, env| session.catalog_arrived(env));
     }
 
     /// The pick advisor's row `row` was activated: the champion is selected
     /// and the Champions tab opens.
-    pub fn pick_suggestion(&self, state: &AppState, row: usize) {
+    pub(crate) fn pick_suggestion(&self, state: &AppState, row: usize) {
         let pick = self.session.peek().advisor_pick(row);
         if let Some((id, name)) = pick {
             state.data.champion.select(
@@ -481,7 +477,6 @@ impl DraftHandle {
             Request::Items { seq, key, rec } => {
                 let this = self.clone();
                 let state = state.clone();
-                let rec = rec.clone();
                 let task = async move {
                     state.data.static_data.load_items().await;
                     // A newer champ select has already moved `liveRecSeq`.
@@ -519,7 +514,7 @@ impl DraftHandle {
     }
 
     /// The answer of one request reaches the session.
-    pub fn answer(&self, state: &AppState, request: &Request, result: Result<Value, String>) {
+    fn answer(&self, state: &AppState, request: &Request, result: Result<Value, String>) {
         self.call(state, |session, env| settle(session, request, result, env));
     }
 
@@ -543,7 +538,7 @@ impl DraftHandle {
 
     /// A catalog load the chain waits for completed: the waits that are
     /// served go to the session.
-    pub fn check_waits(&self, state: &AppState) {
+    fn check_waits(&self, state: &AppState) {
         let metas: Vec<(u64, Result<(), String>)> = {
             let catalog = state.data.static_data.state.peek();
             self.waits
@@ -602,10 +597,7 @@ impl DraftHandle {
                     if !this.session.peek().timer_running() {
                         break;
                     }
-                    this.call(&state, |session, env| {
-                        session.tick(env);
-                        Outcome::default()
-                    });
+                    this.call_unit(&state, |session, env| session.tick(env));
                 }
                 this.ticking.set(false);
             });
@@ -619,14 +611,11 @@ impl DraftHandle {
 
     /// Advances the clock once (`draftTimerTick`): a switch to the live tab,
     /// the document showing again.
-    pub fn tick(&self, state: &AppState) {
+    pub(crate) fn tick(&self, state: &AppState) {
         if !self.session.peek().timer_running() {
             return;
         }
-        self.call(state, |session, env| {
-            session.tick(env);
-            Outcome::default()
-        });
+        self.call_unit(state, |session, env| session.tick(env));
     }
 }
 

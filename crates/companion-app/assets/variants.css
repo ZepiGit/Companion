@@ -80,7 +80,6 @@
   position: static;
   flex: none;
   border-radius: 0;
-  image-rendering: pixelated;
 }
 :root[data-variant="terminal"] .badge:not(.update)::before {
   border-radius: 0;

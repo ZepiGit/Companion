@@ -34,7 +34,7 @@ use crate::state::AppState;
 /// What the page knows about the running game besides the model: the
 /// exclusive-fullscreen hint, the calibration facts of the HUD and a counter
 /// the status texts that age with the clock follow.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     pub fullscreen_hint: bool,
     pub live: Option<LiveContext>,
@@ -52,21 +52,6 @@ pub struct Facts {
     pub match_context: Option<companion_core::items::ItemContext>,
     /// The champion of the running game; `None` outside a game.
     pub live_champion: Option<String>,
-}
-
-impl Default for Facts {
-    fn default() -> Self {
-        Self {
-            fullscreen_hint: false,
-            live: None,
-            ticks: 0,
-            speech: false,
-            live_renders: 0,
-            gold: 0.0,
-            match_context: None,
-            live_champion: None,
-        }
-    }
 }
 
 /// The overlay cards' share of the app state. The model lives in a cell, not
@@ -107,7 +92,7 @@ impl OverlayHandle {
 
     /// Resolves once no startup hand-over of the augment switch is running
     /// (`if (ctx && augmentSync) await augmentSync`).
-    pub fn augment_sync_idle(&self) -> impl Future<Output = ()> + '_ {
+    fn augment_sync_idle(&self) -> impl Future<Output = ()> + '_ {
         AugmentIdle(self)
     }
 
@@ -276,7 +261,7 @@ pub(crate) fn view_ctx<'a>(
 /// Runs `apply` on the model with the store and the facts of the app state,
 /// without telling the readers: the callers of the event pump decide whether
 /// anything visible changed.
-pub fn with_ctx<R>(
+pub(crate) fn with_ctx<R>(
     state: &AppState,
     apply: impl FnOnce(&mut OverlayModel, &PrefStore, &ViewCtx) -> R,
 ) -> R {
@@ -297,7 +282,7 @@ pub fn with_ctx<R>(
 
 /// Runs `apply` on the model with the store and the facts of the page, then
 /// tells the readers.
-pub fn with_model<H: OverlayHost, R>(
+fn with_model<H: OverlayHost, R>(
     host: &H,
     apply: impl FnOnce(&mut OverlayModel, &PrefStore, &ViewCtx) -> R,
 ) -> R {
@@ -319,15 +304,15 @@ pub fn cycle_preview<H: OverlayHost>(host: &H, direction: i64) {
     });
 }
 
-/// `window.jungleUi.refresh()`, the control-state callback of the cards: the
-/// settings binder expires a calibration proposal whose context is gone.
-pub fn refresh_settings<H: OverlayHost>(host: &H) {
+/// The control-state callback of the cards: the settings binder expires a
+/// calibration proposal whose context is gone.
+fn refresh_settings<H: OverlayHost>(host: &H) {
     with_model(host, |model, _, ctx| {
         model.render_settings(ctx);
     });
 }
 
-/// Refresh both binders published as `window.jungleUi.refresh`.
+/// Refresh both binders (the settings render and the live jungle signal).
 pub fn refresh_ui<H: OverlayHost>(host: &H, mut live: Signal<Option<Value>>) {
     refresh_settings(host);
     let snapshot = live.peek().clone();
@@ -335,7 +320,7 @@ pub fn refresh_ui<H: OverlayHost>(host: &H, mut live: Signal<Option<Value>>) {
 }
 
 /// `report(error)`: the failure goes to the diagnostic log.
-pub fn report<H: OverlayHost>(host: &H, error: &str) {
+fn report<H: OverlayHost>(host: &H, error: &str) {
     let key = format!("{PREFIX}failed");
     let failed = t(&key, host.lang());
     host.log(&format!("{failed} {error}"));

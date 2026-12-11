@@ -22,7 +22,7 @@ use crate::state::AppState;
 
 /// The listeners. Pointer capture and the prevented defaults belong to the
 /// page; the decisions go to Rust.
-pub const CUSTOMIZE: &str = r##"
+const CUSTOMIZE: &str = r##"
 const openDrawer = () => {
   const drawer = document.getElementById("customize-drawer");
   return drawer && !drawer.hidden ? drawer : null;
@@ -95,7 +95,7 @@ const SLOT: &str = "__companionCustomize";
 
 /// One message of the customize bridge.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Message {
+enum Message {
     Escape {
         inside: bool,
     },
@@ -113,7 +113,7 @@ pub enum Message {
 }
 
 /// Reads a message; anything else is no message of this bridge.
-pub fn message(value: &Value) -> Option<Message> {
+fn message(value: &Value) -> Option<Message> {
     let number = |key: &str| value.get(key).and_then(Value::as_f64);
     match value.get("kind")?.as_str()? {
         "escape" => Some(Message::Escape {
@@ -154,7 +154,7 @@ pub fn message(value: &Value) -> Option<Message> {
 }
 
 /// The customize keys and the drag for the lifetime of the board.
-pub fn use_customize_bridge(state: &AppState) {
+pub(crate) fn use_customize_bridge(state: &AppState) {
     let state = state.clone();
     use_bridge(SLOT, CUSTOMIZE, move |value| {
         let board = &state.board;

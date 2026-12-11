@@ -18,7 +18,7 @@ use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
-pub fn ProBuildsSection(lang: Lang) -> Element {
+pub(crate) fn ProBuildsSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let page = detail.page.read();
@@ -40,7 +40,7 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
                     ProArea::Card(card) => rsx! { CardPaint { card, lang } },
                     ProArea::Ready { response, rendered_at_ms, lang: drawn } => rsx! {
                         Remount { epoch: generation,
-                            ProRows { response: response.clone(), now_ms: rendered_at_ms, lang: drawn, expanded }
+                            ProRows { response, now_ms: rendered_at_ms, lang: drawn, expanded, generation }
                         }
                     },
                 }
@@ -70,13 +70,19 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
 /// The rows of one answer. The headers take the catalog when the rows are
 /// built and keep it; a row's detail takes the catalog of its first opening.
 #[component]
-fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool) -> Element {
+fn ProRows(
+    response: ProBuildsResponse,
+    now_ms: u64,
+    lang: Lang,
+    expanded: bool,
+    generation: u64,
+) -> Element {
     let state = use_context::<AppState>();
     let assets = use_hook(|| Shared(state.data.static_data.assets()));
     let snapshot: Shared<Assets> = assets.clone();
     let detail = state.data.champs.detail.clone();
     let open = *detail.pro_open.read();
-    let matches = response.matches.clone();
+    let matches = response.matches;
     let favorite_state = state.clone();
     // A row's detail is built on its first opening with the catalog of then.
     let detail_state = state.clone();
@@ -88,7 +94,7 @@ fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool)
             lang,
             assets: snapshot,
             detail_assets: move |_| Shared(detail_state.data.static_data.assets()),
-            generation: 0,
+            generation,
             expanded,
             open,
             on_toggle: move |index: usize| {

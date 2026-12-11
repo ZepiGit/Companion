@@ -14,7 +14,7 @@ use dioxus::prelude::*;
 
 /// Pause before the one retry of a failed https source
 /// (`IMG_RETRY_DELAY_MS` of ui/dom.js).
-pub const RETRY_DELAY_MS: u64 = 700;
+pub(crate) const RETRY_DELAY_MS: u64 = 700;
 
 /// Query parameter that makes the retry a different cache entry.
 const RETRY_PARAM: &str = "_lolc_retry";
@@ -35,7 +35,7 @@ fn image_sources(primary: Option<&str>, fallback: Option<&str>) -> Vec<String> {
 /// `URL.searchParams.set` does — an existing parameter is replaced in place
 /// and its repeats are dropped, everything else stays as written. A bare host
 /// gets the root path that `new URL().href` adds.
-pub fn retry_url(source: &str) -> String {
+pub(crate) fn retry_url(source: &str) -> String {
     let (without_fragment, fragment) = match source.split_once('#') {
         Some((rest, fragment)) => (rest, Some(fragment)),
         None => (source, None),
@@ -74,7 +74,7 @@ pub fn retry_url(source: &str) -> String {
 
 /// What the `img` shows for the current attempt.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Shown {
+pub(crate) enum Shown {
     /// Load this URL.
     Source(String),
     /// The failed source waits for its retry: no `src` and not hidden, as the
@@ -98,7 +98,7 @@ enum Stage {
 /// every start over counts a generation (`__lolcImageGeneration`): a timer of
 /// an earlier generation is a stale one, even when the same source is back.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Attempt {
+pub(crate) struct Attempt {
     sources: Vec<String>,
     index: usize,
     stage: Stage,
@@ -363,8 +363,6 @@ mod tests {
             "the src is removed while waiting"
         );
         assert!(timer_fires(&mut attempt, 0));
-        assert_eq!(attempt.shown(), src("https://a/1.png?_lolc_retry=1"));
-        // The retry loads: nothing else happens, the retry URL stays.
         assert_eq!(attempt.shown(), src("https://a/1.png?_lolc_retry=1"));
     }
 

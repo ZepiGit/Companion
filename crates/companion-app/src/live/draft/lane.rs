@@ -10,7 +10,7 @@ use crate::remount::Remount;
 
 /// `draftWrCell`: the win rate and games, or a dash.
 #[component]
-pub fn WrCellView(cell: WrCell) -> Element {
+fn WrCellView(cell: WrCell) -> Element {
     rsx! {
         span { class: "{cell.class}",
             strong { class: "draft-wr-pct", "{cell.pct}" }
@@ -49,7 +49,7 @@ fn Side(side: LaneSide) -> Element {
 
 /// `#draft-lane`.
 #[component]
-pub fn Lane(lane: Option<LaneView>, epoch: u64) -> Element {
+pub(crate) fn Lane(lane: Option<LaneView>, epoch: u64) -> Element {
     let Some(lane) = lane else {
         return rsx! {
             div { id: "draft-lane", class: "draft-lane", hidden: true }
@@ -70,7 +70,7 @@ pub fn Lane(lane: Option<LaneView>, epoch: u64) -> Element {
 
 /// `#draft-enemies-wrap`: shown only with an enemy beyond the lane row.
 #[component]
-pub fn Enemies(chips: Option<Vec<EnemyChip>>, label: String, epoch: u64) -> Element {
+pub(crate) fn Enemies(chips: Option<Vec<EnemyChip>>, label: String, epoch: u64) -> Element {
     let Some(chips) = chips else {
         return rsx! {
             div { id: "draft-enemies-wrap", class: "draft-block", hidden: true }

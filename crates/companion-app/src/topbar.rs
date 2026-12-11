@@ -15,9 +15,6 @@ use companion_core::i18n::Lang;
 use companion_core::rec_model::is_alt_game_mode;
 use companion_core::shell::{Mode, TabId};
 
-use companion_core::assets_url::Assets;
-
-use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::remount::Remount;
@@ -42,7 +39,7 @@ pub fn Topbar() -> Element {
         )
     };
     // `applyBannerSecondLine` asks for the portrait once the catalog is in.
-    let icon = icon_id.and_then(|id| champion_assets(&state).champ_icon_url(id));
+    let icon = icon_id.and_then(|id| state.data.static_data.read_assets().champ_icon_url(id));
     // Every refresh sets the portrait's source again (`setImgSrc`): an image
     // that did not load starts a fresh attempt, a loaded one stays.
     let icon_state = use_hook(|| Rc::new(Cell::new((false, 0u64, 0u64))));
@@ -56,20 +53,15 @@ pub fn Topbar() -> Element {
             epoch
         }
     };
-    let icon_failed = {
+    let icon_mark = |failed: bool| {
         let icon_state = icon_state.clone();
         move |_| {
             let (_, seen, epoch) = icon_state.get();
-            icon_state.set((true, seen, epoch));
+            icon_state.set((failed, seen, epoch));
         }
     };
-    let icon_loaded = {
-        let icon_state = icon_state.clone();
-        move |_| {
-            let (_, seen, epoch) = icon_state.get();
-            icon_state.set((false, seen, epoch));
-        }
-    };
+    let icon_failed = icon_mark(true);
+    let icon_loaded = icon_mark(false);
     // The customize button as the edit mode's last sync left it.
     let customize = {
         let board = state.board.board.read();
@@ -208,9 +200,10 @@ pub fn Topbar() -> Element {
                 {
                     let opener = state.clone();
                     let notice = state.update.read().clone();
-                    let hidden = notice.as_ref().and_then(|value| value.get("latest")).is_none();
+                    let latest = notice.as_ref().and_then(|value| value.get("latest"));
+                    let hidden = latest.is_none();
                     let url = notice.as_ref().and_then(|value| value.get("url")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
-                    let label = notice.as_ref().and_then(|value| value.get("latest")).and_then(|value| value.as_str()).unwrap_or("").to_owned();
+                    let label = latest.and_then(|value| value.as_str()).unwrap_or("").to_owned();
                     rsx! {
                         button {
                             id: "update-badge",
@@ -277,20 +270,6 @@ fn ModeButton(mode: Mode, label_key: &'static str, lang: Lang) -> Element {
     }
 }
 
-/// The champion catalog the portrait reads; the item table stays where it
-/// is.
-fn champion_assets(state: &AppState) -> Assets {
-    match &state.data.static_data.state.read().meta {
-        CatalogState::Ready(meta) => Assets {
-            version: Some(meta.version.clone()),
-            meta_version: Some(meta.version.clone()),
-            champs: Some(meta.champions.clone()),
-            ..Assets::default()
-        },
-        _ => Assets::default(),
-    }
-}
-
 /// `LiveMatchup.renderBanner`: own pick [+ partner] VS the opponents.
 #[component]
 fn BannerMatchup(matchup: MatchupView) -> Element {
@@ -339,6 +318,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::data::static_data::CatalogState;
     use crate::dom_tests::Page;
 
     type Slot = Rc<RefCell<Option<AppState>>>;
@@ -413,11 +393,25 @@ mod tests {
         }
     }
 
-    fn badge_hidden(html: &str) -> bool {
-        let at = html.find(r#"id="overlay-hint-badge""#).expect("the badge");
+    /// The opening tag carrying `marker`, from its `<` to its `>`.
+    fn opening_tag<'a>(html: &'a str, marker: &str) -> &'a str {
+        let at = html.find(marker).expect("the element");
         let from = html[..at].rfind('<').expect("the tag");
         let to = at + html[at..].find('>').expect("the end of the tag");
-        html[from..to].contains("hidden=true")
+        &html[from..to]
+    }
+
+    fn badge_hidden(html: &str) -> bool {
+        opening_tag(html, r#"id="overlay-hint-badge""#).contains("hidden=true")
+    }
+
+    /// The hint raised again: the badge is back, the warning stays closed.
+    fn hint_again_shows_badge_without_warning(page: &mut Page, state: &AppState) {
+        page.update(|| state.apply_event(fullscreen_hint()));
+        page.run_effects();
+        let html = page.html();
+        assert!(!badge_hidden(&html), "{html}");
+        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
     }
 
     #[test]
@@ -439,11 +433,7 @@ mod tests {
         let html = page.html();
         assert!(badge_hidden(&html), "{html}");
         assert!(!html.contains("fullscreen-warning-modal"), "{html}");
-        page.update(|| state.apply_event(fullscreen_hint()));
-        page.run_effects();
-        let html = page.html();
-        assert!(!badge_hidden(&html), "{html}");
-        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
+        hint_again_shows_badge_without_warning(&mut page, &state);
     }
 
     #[test]
@@ -482,11 +472,7 @@ mod tests {
         });
         page.run_effects();
         assert!(badge_hidden(&page.html()), "{}", page.html());
-        page.update(|| state.apply_event(fullscreen_hint()));
-        page.run_effects();
-        let html = page.html();
-        assert!(!badge_hidden(&html), "{html}");
-        assert!(!html.contains("fullscreen-warning-modal"), "{html}");
+        hint_again_shows_badge_without_warning(&mut page, &state);
     }
 
     #[test]
@@ -513,13 +499,7 @@ mod tests {
     #[test]
     fn a_refresh_retries_a_failed_portrait_and_leaves_a_loaded_one() {
         let (mut page, state) = page();
-        let portrait = |html: &str| {
-            let from = html
-                .find(r#"id="banner-icon""#)
-                .map_or(0, |at| html[..at].rfind('<').unwrap_or(0));
-            let to = from + html[from..].find('>').unwrap_or(0);
-            html[from..to].to_owned()
-        };
+        let portrait = |html: &str| opening_tag(html, r#"id="banner-icon""#).to_owned();
         assert!(portrait(&page.html()).contains("Ahri.png"));
         let chip_images = page.html().matches("mu-icon").count();
         assert_eq!(chip_images, 2);

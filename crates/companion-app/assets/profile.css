@@ -100,7 +100,7 @@
 .profile-subtabs { display: flex; gap: 4px; margin: 8px 0 12px; border-bottom: 1px solid var(--line); }
 .profile-subtab {
   background: none; border: none; color: var(--muted);
-  padding: 6px 10px; font-size: 13px; cursor: pointer;
+  font-size: 13px; cursor: pointer;
   border-bottom: 2px solid transparent;
 }
 .profile-subtab:hover { color: var(--text); }
@@ -138,7 +138,7 @@
 .most-played-icon { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
 /* Teammates use the last known LCU profile icon ID. Older data without an ID
    keeps the initials circle as the fallback. */
-.teammate-avatar { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi); display: grid; place-items: center; overflow: hidden; font: 700 13px/1 var(--font-sans); color: var(--muted); }
+.teammate-avatar { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; font: 700 13px/1 var(--font-sans); }
 .teammate-avatar-image { width: 100%; height: 100%; display: block; object-fit: cover; }
 .teammate-avatar-fallback { display: grid; width: 100%; height: 100%; place-items: center; }
 .teammate-copy, .most-played-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -155,7 +155,7 @@
 
 /* SVG performance block */
 .perf-block { width: 100%; position: relative; padding: 0 8px; }
-.perf-legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 4px; font-size: 10px; color: var(--muted); }
+.perf-legend { display: flex; gap: 16px; justify-content: center; font-size: 10px; color: var(--muted); }
 .perf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .perf-swatch.dmg { width: 16px; height: 8px; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .perf-swatch.kda { width: 16px; height: 2px; border-radius: 99px; background: var(--accent2); }
@@ -225,7 +225,6 @@
 .profile-matches .match-items { justify-content: flex-start; flex-wrap: wrap; max-width: 216px; }
 .profile-matches .match-items .detail-item { width: 30px; height: 30px; }
 .match-entry .match-caret { display: inline-block; margin-top: 2px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
-.match-entry.open .match-caret { color: var(--accent2); }
 
 /* Rune preview in the row: keystone with accent ring, name and mini icons. */
 .match-runes { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 7px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; }
@@ -395,7 +394,6 @@
 .md-player-detail[hidden] { display: none; }
 .md-player-detail .pd-key { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 1px solid var(--gold); }
 .md-player-detail .pd-rune { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line-strong); }
-.md-player-detail .pd-rune.sq { border-radius: 4px; }
 .md-player-detail .pd-shard { width: 13px; height: 13px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); }
 .md-player-detail .pd-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
 .pd-missing { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
@@ -558,17 +556,12 @@
 
 /* Narrow windows: the detail stacks, and stats and rune text give way to width. */
 @media (max-width: 760px) {
-  .profile-matches .match-stats { display: flex; }
   .match-detail { grid-template-columns: 1fr; }
   .md-rune-board { grid-template-columns: max-content; justify-content: center; row-gap: calc(var(--rune) * 0.3); }
   /* In one column there is no left or right anymore, so both paths are centered. */
   .md-rune-board > .md-rune-col { align-items: center; }
 }
 
-
-/* The performance chart canvas must not widen the document. At 477 px windows a
-   canvas of width 590 pushed scrollWidth to 652 px. */
-.profile-chart-wrap canvas { max-width: 100%; height: auto; }
 
 /* Profile v2 finishing: micro states, shadows and focus rings for the new
    elements. This block loads last and wins the cascade. */

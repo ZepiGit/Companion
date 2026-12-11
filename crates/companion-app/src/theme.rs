@@ -15,7 +15,7 @@ use crate::state::AppState;
 /// Mirrors the selected mode onto `<body data-mode>` (tab-router.js sets
 /// `document.body.dataset.mode` at start and on every mode switch); the
 /// stylesheet keys the mode specific visibility on it.
-pub fn use_body_mode(state: &AppState) {
+pub(crate) fn use_body_mode(state: &AppState) {
     let state = state.clone();
     use_effect(move || {
         let mode = state.mode();
@@ -55,13 +55,13 @@ impl ScaleOverride {
     }
 
     /// The flag once the page answered; reactive, so a reader re-runs on it.
-    pub fn resolved(&self) -> Option<Option<bool>> {
+    pub(crate) fn resolved(&self) -> Option<Option<bool>> {
         *self.flag.read()
     }
 
     /// The override as far as it is known: until the page answered there is
     /// none.
-    pub fn flag(&self) -> Option<bool> {
+    pub(crate) fn flag(&self) -> Option<bool> {
         self.resolved().flatten()
     }
 }
@@ -74,7 +74,7 @@ impl ScaleOverride {
 /// application task as owned values. Nothing is applied before the page
 /// reported its `?scale` flag, so the first application already carries the
 /// effective value.
-pub fn use_theme(state: &AppState) {
+pub(crate) fn use_theme(state: &AppState) {
     let scale = use_context_provider(ScaleOverride::pending);
     use_hook(|| {
         let mut slot = scale.flag;
@@ -162,7 +162,7 @@ pub fn use_theme(state: &AppState) {
 /// `I18N.apply()` wrote it on every switch (ui/i18n.js:60); the static
 /// `lang="en"` in both indexes made `:lang()` selectors wrong and gave screen
 /// readers an English voice for German text.
-pub fn use_html_lang(state: &crate::state::AppState) {
+pub(crate) fn use_html_lang(state: &crate::state::AppState) {
     let state = state.clone();
     use_effect(move || {
         let code = state.lang().code();

@@ -42,7 +42,7 @@ pub mod probuilds_card;
 pub mod search;
 
 #[cfg(test)]
-mod image_tests;
+pub(crate) mod image_tests;
 #[cfg(test)]
 mod lane_tests;
 #[cfg(test)]
@@ -83,6 +83,28 @@ pub(crate) fn test_item_rows(version: &str) -> Value {
     )
     .expect("the fixture normalizes");
     serde_json::to_value(db.items()).expect("rows serialize")
+}
+
+/// Loads the test catalogs into `state` and picks Diana, the way the shell
+/// mounts the builds tab (the seeding of the builds test pages).
+#[cfg(test)]
+pub(crate) fn seed_test_catalogs(state: &AppState, version: &str) {
+    use companion_core::assets_url::parse_item_db;
+
+    use crate::data::champion::SelectOptions;
+    use crate::data::static_data::StaticDataState;
+
+    let mut catalogs = state.data.static_data.state;
+    let mut loaded = StaticDataState::default();
+    let rows = test_item_rows(version);
+    loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
+    loaded.item_rows = Some(rows);
+    loaded.meta = CatalogState::Ready(test_meta(version));
+    catalogs.set(loaded);
+    state
+        .data
+        .champion
+        .select(state, 131, "Diana", SelectOptions::default());
 }
 
 /// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
@@ -212,7 +234,7 @@ impl BuildsCtx {
 
 /// The rule context of a mode and champion, pinned to the item snapshot
 /// (`buildsDataContext` of ui/main.js).
-pub fn item_context_of(
+pub(crate) fn item_context_of(
     mode: Mode,
     asset_version: Option<String>,
     champion_id: Option<i64>,
@@ -234,7 +256,7 @@ pub fn item_context_of(
 /// The patch the item rules judge with, which pins the asset version of the
 /// item context: `LolData.itemVersion || LolData.version` (ui/main.js:
 /// 1406-1411), see [`ItemDb::rules_patch`].
-pub fn item_version(db: Option<&ItemDb>) -> Option<String> {
+pub(crate) fn item_version(db: Option<&ItemDb>) -> Option<String> {
     db?.rules_patch().map(str::to_owned)
 }
 
@@ -244,7 +266,7 @@ const EMPTY_DOCUMENT: &str =
 /// The item table with the shop rules, once both catalogs are loaded
 /// (`LolData.items`): the window's shared table, so the memo changes only
 /// when a write changed the catalogs or the rows behind them.
-pub fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
+pub(crate) fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
     let catalogs = state.data.static_data.clone();
     use_memo(move || catalogs.read_item_db().map(Shared))
 }
@@ -307,14 +329,7 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
     let request_state = state.clone();
     let quick_request = use_memo(move || {
         let champion = scope.read().as_ref().map(|pick| pick.id)?;
-        let slug = assets
-            .read()
-            .0
-            .champs
-            .as_ref()?
-            .get(&champion)?
-            .slug
-            .clone();
+        let slug = probuilds_card::slug_in(assets.read().0.champs.as_ref()?, champion)?;
         let version = item_version(db.read().as_ref().map(|db| &*db.0))?;
         let prefs = request_state.prefs();
         let prefs = prefs.read();
@@ -365,12 +380,12 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
 /// (see `escape::close_open_row_on_escape`) and the Escape bridge reach it
 /// from anywhere.
 #[derive(Clone, Copy)]
-pub struct ProRowOpen(pub Signal<Option<usize>>);
+pub(crate) struct ProRowOpen(pub(crate) Signal<Option<usize>>);
 
 /// Creates the shared open-row signal and provides it to the tree. The shell
 /// calls this once; a tab rendered without a shell (the SSR tests) falls back
 /// to a signal of its own.
-pub fn provide_pro_row_open() -> Signal<Option<usize>> {
+pub(crate) fn provide_pro_row_open() -> Signal<Option<usize>> {
     let open = use_signal(|| None);
     use_context_provider(|| ProRowOpen(open));
     open
@@ -394,7 +409,7 @@ pub(crate) async fn prompt(message: &str, default: &str) -> Option<String> {
 /// ask for the time it is rendered at. The page's `Date.now()` in the web
 /// build; the desktop webview runs on the same machine clock as the process.
 #[cfg(target_arch = "wasm32")]
-pub fn wall_clock_ms() -> u64 {
+pub(crate) fn wall_clock_ms() -> u64 {
     #[wasm_bindgen::prelude::wasm_bindgen]
     extern "C" {
         #[wasm_bindgen(js_namespace = Date, js_name = now)]
@@ -405,7 +420,7 @@ pub fn wall_clock_ms() -> u64 {
 
 /// The wall clock in epoch milliseconds (see the web build's twin).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn wall_clock_ms() -> u64 {
+pub(crate) fn wall_clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
@@ -468,7 +483,7 @@ pub fn BuildsTab() -> Element {
         // Two columns: the numbered build order with the total on the left,
         // item search, quick pick and the pro builds on the right.
         div { id: "build-manager", class: "builds-split", hidden: !has_champ,
-            section { class: "card builds-order-card",
+            section { class: "card",
                 h2 { span { "data-i18n": "builds.orderTitle", {i18n_ctx::tr(lang, "builds.orderTitle").as_ref()} } }
                 TagRow {}
                 BuildOrder {}

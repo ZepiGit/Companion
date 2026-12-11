@@ -13,26 +13,25 @@ use serde_json::Value;
 
 use crate::profile::now_ms;
 
-/// The year a host pins instead of asking the document: the headless tests
-/// provide it so their stripe does not depend on the day they run.
+/// What a host pins instead of asking the document or reading the clock:
+/// the headless tests provide it so their stripe does not depend on the day
+/// they run.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PinnedYear(pub i32);
-
-/// The instant a host pins instead of reading the clock (headless tests).
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PinnedClock(pub i64);
+pub(crate) enum Pinned {
+    Year(i32),
+    Clock(i64),
+}
 
 /// The zone offset the document reported, shared by everything below the
 /// profile panel; `None` until the answer is in.
 #[derive(Clone, Copy, PartialEq)]
-pub struct LocalZone(pub Signal<Option<i32>>);
+pub(crate) struct LocalZone(pub Signal<Option<i32>>);
 
 /// The zone's offset east of UTC in minutes, as the document reports it.
 /// `None` for anything that is not a number: the caller then falls back to
 /// UTC rather than guess.
-pub fn offset_from_answer(answer: &Value) -> Option<i32> {
+pub(crate) fn offset_from_answer(answer: &Value) -> Option<i32> {
     let minutes = answer.as_f64().filter(|minutes| minutes.is_finite())?;
     // Historic zones carry seconds; a minute is the resolution the year needs.
     (minutes.abs() <= 24.0 * 60.0).then(|| minutes.round() as i32)
@@ -52,7 +51,7 @@ async fn read_offset_minutes() -> Option<i32> {
 /// before a profile arrives, so a hero that is drawn already knows its year;
 /// a document that cannot answer settles on UTC for good instead of a guess
 /// that could flip later.
-pub fn provide_local_zone() {
+pub(crate) fn provide_local_zone() {
     let mut offset = use_signal(|| None::<i32>);
     use_context_provider(|| LocalZone(offset));
     use_hook(move || {
@@ -65,22 +64,25 @@ pub fn provide_local_zone() {
 /// The calendar year of the user's clock, `new Date().getFullYear()`. `None`
 /// until the zone is known: a year computed from UTC in the meantime would
 /// draw rows that disappear again around New Year.
-pub fn use_local_year() -> Option<i32> {
+pub(crate) fn use_local_year() -> Option<i32> {
     // Every context is asked on every render: they are hooks, and their order
-    // must not depend on which of them a host provides. The pinned year and
-    // clock exist only for the headless tests, which provide them where a
+    // must not depend on which of them a host provides. The pinned value
+    // exists only for the headless tests, which provide it where a
     // production host never does.
     #[cfg(test)]
-    if let Some(PinnedYear(year)) = try_use_context::<PinnedYear>() {
+    let pinned = try_use_context::<Pinned>();
+    #[cfg(test)]
+    if let Some(Pinned::Year(year)) = pinned {
         return Some(year);
     }
     let zone = try_use_context::<LocalZone>();
-    #[cfg(test)]
-    let pinned_clock = try_use_context::<PinnedClock>();
     let LocalZone(zone) = zone?;
     let offset = (*zone.read())?;
     #[cfg(test)]
-    let now = pinned_clock.map_or_else(now_ms, |PinnedClock(ms)| ms);
+    let now = match pinned {
+        Some(Pinned::Clock(ms)) => ms,
+        _ => now_ms(),
+    };
     #[cfg(not(test))]
     let now = now_ms();
     Some(local_year_of_ms(now, offset))
@@ -90,6 +92,7 @@ pub fn use_local_year() -> Option<i32> {
 mod tests {
     use super::*;
     use crate::dom_tests::Page;
+    use crate::profile::test_support::NEW_YEAR_UTC_MS;
     use serde_json::json;
 
     #[component]
@@ -104,7 +107,7 @@ mod tests {
         // is an error and the zone settles on UTC.
         let mut page = Page::new(|| {
             provide_local_zone();
-            use_context_provider(|| PinnedClock(1_767_227_400_000));
+            use_context_provider(|| Pinned::Clock(NEW_YEAR_UTC_MS));
             rsx! { Year {} }
         });
         assert_eq!(page.html(), "year:None", "no UTC year in the meantime");

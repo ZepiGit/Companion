@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn the_epoch_may_be_any_printable_value_and_the_same_value_is_no_rebuild() {
+    fn a_string_epoch_rebuilds_only_on_a_new_value() {
         let mounts: Rc<Cell<u32>> = Rc::default();
         let handle: Rc<Cell<Option<Signal<&'static str>>>> = Rc::default();
         let mut page = Page::new({

@@ -51,7 +51,7 @@ impl ProfileState {
 
 /// `data && (data.mastery || data.matches) ? data : null`, reduced to what
 /// the tiles read: the champion of every recent match and the mastery rows.
-pub fn profile_usage(value: &Value) -> Option<ProfileUsage> {
+fn profile_usage(value: &Value) -> Option<ProfileUsage> {
     let object = value.as_object()?;
     let matches = object.get("matches").and_then(Value::as_array);
     let mastery = object.get("mastery").and_then(Value::as_array);
@@ -82,7 +82,7 @@ pub fn profile_usage(value: &Value) -> Option<ProfileUsage> {
 }
 
 /// One profile load for the quick pick; a failure reads as "no profile".
-pub async fn run_profile_load(
+pub(crate) async fn run_profile_load(
     cell: &impl StateCell<ProfileState>,
     backend: &impl Backend,
     seq: u64,
@@ -133,7 +133,7 @@ struct Stored {
 }
 
 #[component]
-pub fn QuickPick() -> Element {
+pub(crate) fn QuickPick() -> Element {
     let state = use_context::<AppState>();
     let ctx = use_context::<ChampsCtx>();
     // The store is read through memos: a write of another key (a pick in
@@ -306,7 +306,7 @@ fn QpTileView(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::champs::test_support::wait_immediate;
+    use crate::champs::test_support::{wait_immediate, Scripted};
     use serde_json::json;
     use std::cell::RefCell;
 
@@ -359,36 +359,26 @@ mod tests {
         assert_eq!(profile.usage, None);
     }
 
-    /// Answers `get_profile` once, immediately.
-    struct ProfileBackend(Result<Value, String>);
-
-    impl Backend for ProfileBackend {
-        async fn invoke(&self, cmd: CommandName, _args: Value) -> Result<Value, String> {
-            assert_eq!(cmd, CommandName::GetProfile);
-            self.0.clone()
-        }
-
-        fn subscribe(&self) -> impl futures_util::stream::Stream<Item = companion_ipc::AppEvent> {
-            futures_util::stream::empty()
-        }
-    }
-
     #[test]
     fn a_failed_profile_load_reads_as_no_profile() {
         let cell = RefCell::new(ProfileState::default());
         let seq = cell.with_state(ProfileState::begin);
         wait_immediate(run_profile_load(
             &cell,
-            &ProfileBackend(Err("client disconnected".to_owned())),
+            &Scripted::new(false, |cmd, _| {
+                assert_eq!(cmd, CommandName::GetProfile);
+                Err("client disconnected".to_owned())
+            }),
             seq,
         ));
         assert_eq!(cell.borrow().usage, None);
         let seq = cell.with_state(ProfileState::begin);
         wait_immediate(run_profile_load(
             &cell,
-            &ProfileBackend(Ok(
-                json!({ "mastery": [{ "championId": 24, "points": 1 }] }),
-            )),
+            &Scripted::new(false, |cmd, _| {
+                assert_eq!(cmd, CommandName::GetProfile);
+                Ok(json!({ "mastery": [{ "championId": 24, "points": 1 }] }))
+            }),
             seq,
         ));
         assert_eq!(

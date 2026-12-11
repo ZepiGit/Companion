@@ -5,12 +5,11 @@
 //! `companion_core::profile_overview::accounts`; the storage keys are shared
 //! with the old UI.
 
+use companion_core::champs_model::replace_tokens;
 use companion_core::i18n::Lang;
 use companion_core::profile_overview::accounts::{self, FavoriteAccount, RecentAccount};
 use companion_core::profile_overview::clock::{format_utc_minute, valid_instant};
-use companion_core::profile_overview::{
-    profile_display_name, replace_tokens, valid_puuid, AccountIdentity,
-};
+use companion_core::profile_overview::{profile_display_name, valid_puuid, AccountIdentity};
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
@@ -24,7 +23,7 @@ use crate::state_card::StateCard;
 /// the app language, formatted by the platform's `Intl` through the document
 /// (the web view and the browser both have it). Until the answer arrives — and
 /// in a headless render — the neutral UTC text stands in.
-pub fn use_date_labels(stamps: Vec<i64>, lang: Lang) -> Vec<String> {
+fn use_date_labels(stamps: Vec<i64>, lang: Lang) -> Vec<String> {
     let request = stamps.clone();
     let resource = use_resource(use_reactive!(|(request, lang)| async move {
         let stamps = request;
@@ -68,7 +67,7 @@ fn identity_of_favorite(account: &FavoriteAccount) -> AccountIdentity {
 /// `.profile-favorites`: the favorite accounts, each one click from its
 /// profile, with a remove button.
 #[component]
-pub fn Favorites(lang: Lang) -> Element {
+pub(crate) fn Favorites(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let rows = accounts::favorite_accounts(&*state.prefs().read());
@@ -118,7 +117,7 @@ pub fn Favorites(lang: Lang) -> Element {
 /// `.profile-favorite-toggle` of the hero: adds or removes the displayed
 /// account. Only an account with a valid puuid can be a favorite.
 #[component]
-pub fn FavoriteToggle(identity: AccountIdentity, lang: Lang) -> Element {
+pub(crate) fn FavoriteToggle(identity: AccountIdentity, lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let Some(puuid) = identity.puuid.as_deref().and_then(valid_puuid) else {
         return rsx! {};
@@ -152,40 +151,49 @@ pub fn FavoriteToggle(identity: AccountIdentity, lang: Lang) -> Element {
 /// accounts. They are not Riot login switches: with the client running they
 /// reload fresh, otherwise they fall back to the local snapshot.
 #[component]
-pub fn RecentAccounts(lang: Lang) -> Element {
+pub(crate) fn RecentAccounts(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let recents: Vec<RecentAccount> = accounts::recent_accounts(&*state.prefs().read());
-    let stamps: Vec<i64> = recents
+    // The sentinel filter runs once; the labels follow the stamps in order.
+    let cached_stamps: Vec<Option<i64>> = recents
         .iter()
-        .filter_map(|account| account.cached_at.filter(|at| *at != 0))
+        .map(|account| account.cached_at.filter(|at| *at != 0))
         .collect();
-    let labels = use_date_labels(stamps.clone(), lang);
+    let stamps: Vec<i64> = cached_stamps.iter().filter_map(|stamp| *stamp).collect();
+    let labels = use_date_labels(stamps, lang);
+    let metas: Vec<String> = {
+        let mut stamp_index = 0;
+        cached_stamps
+            .iter()
+            .map(|stamp| match stamp {
+                Some(_) => {
+                    let date = labels.get(stamp_index).cloned().unwrap_or_default();
+                    stamp_index += 1;
+                    replace_tokens(&t("profile.recent.cached"), &[("date", &date)])
+                }
+                None => t("profile.recent.noSnapshot"),
+            })
+            .collect()
+    };
     rsx! {
         // A named container needs a role (axe aria-prohibited-attr).
         div { class: "profile-recent-accounts", role: "group", aria_label: t("profile.recent.title"),
             if !recents.is_empty() {
                 div { class: "profile-recent-title", {t("profile.recent.title")} }
                 div { class: "profile-recent-list",
-                    for account in recents {
+                    for (account, meta) in recents.into_iter().zip(metas) {
                         {
                             let name = profile_display_name(Some(&account.game_name), Some(&account.tag_line));
-                            let meta = match account.cached_at.filter(|at| *at != 0) {
-                                Some(at) => {
-                                    let date = stamps.iter().position(|stamp| *stamp == at).and_then(|index| labels.get(index).cloned()).unwrap_or_default();
-                                    replace_tokens(&t("profile.recent.cached"), &[("date", date)])
-                                }
-                                None => t("profile.recent.noSnapshot"),
-                            };
                             let (primary, fallback) = match account.profile_icon_id {
                                 Some(id) => {
                                     (assets.profile_icon_url(id), assets.profile_icon_fallback_url(id))
                                 }
                                 None => (None, None),
                             };
-                            let open_label = replace_tokens(&t("profile.recent.open"), &[("name", name.clone())]);
-                            let forget_label = replace_tokens(&t("profile.recent.forgetNamed"), &[("name", name.clone())]);
+                            let open_label = replace_tokens(&t("profile.recent.open"), &[("name", &name)]);
+                            let forget_label = replace_tokens(&t("profile.recent.forgetNamed"), &[("name", &name)]);
                             let (open_state, forget_state) = (state.clone(), state.clone());
                             let (open_puuid, forget_puuid) = (account.puuid.clone(), account.puuid.clone());
                             rsx! {
@@ -227,7 +235,7 @@ pub fn RecentAccounts(lang: Lang) -> Element {
 /// `.profile-back`: from a foreign profile back to the own one, without
 /// refetching.
 #[component]
-pub fn BackRow(lang: Lang) -> Element {
+pub(crate) fn BackRow(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let label = format!("\u{2190} {}", i18n_ctx::tr(lang, "profile.search.back"));
     rsx! {
@@ -245,7 +253,7 @@ pub fn BackRow(lang: Lang) -> Element {
 /// `.profile-cache-notice`: the shown profile is a stored snapshot, so the
 /// numbers may be old.
 #[component]
-pub fn CacheNotice(cached_at: Option<i64>, lang: Lang) -> Element {
+pub(crate) fn CacheNotice(cached_at: Option<i64>, lang: Lang) -> Element {
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let instant = valid_instant(cached_at.map(|at| at as f64));
     let labels = use_date_labels(instant.into_iter().collect(), lang);
@@ -253,7 +261,7 @@ pub fn CacheNotice(cached_at: Option<i64>, lang: Lang) -> Element {
         .into_iter()
         .next()
         .unwrap_or_else(|| t("profile.cache.unknownAge"));
-    let copy = replace_tokens(&t("profile.cache.updated"), &[("date", date)]);
+    let copy = replace_tokens(&t("profile.cache.updated"), &[("date", &date)]);
     rsx! {
         div { class: "profile-cache-notice", role: "status",
             strong { class: "profile-cache-notice-title", {t("profile.cache.offline")} }
@@ -264,7 +272,7 @@ pub fn CacheNotice(cached_at: Option<i64>, lang: Lang) -> Element {
 
 /// The welcome card: no profile to show, but the favorites and the search.
 #[component]
-pub fn Welcome(lang: Lang) -> Element {
+pub(crate) fn Welcome(lang: Lang) -> Element {
     rsx! {
         Favorites { lang }
         StateCard {

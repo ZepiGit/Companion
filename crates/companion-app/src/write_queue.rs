@@ -1,11 +1,11 @@
-//! The shell's storage write queue, the Rust twin of the `writeQueue` chain in
-//! `ui/storage.js`.
+//! The shell's storage write queue: one global FIFO chain for every local
+//! mutation, whichever tab or bridge raised it.
 //!
-//! Every local mutation, whichever tab or bridge raised it, leaves as one
-//! `storage_set`/`storage_remove` invoke. storage.js chains them all on one
-//! promise (`writeQueue.then(...)`, not one chain per key): the next write
-//! leaves only after the answer to the previous one settled its ticket, and a
-//! failed write does not break the chain. `companion_core::prefs` relies on
+//! Every local mutation leaves as one `storage_set`/`storage_remove`
+//! invoke. The queue chains them all on one sequence (not one chain per
+//! key): the next write leaves only after the answer to the previous one
+//! settled its ticket, and a failed write does not break the chain.
+//! `companion_core::prefs` relies on
 //! exactly that ("completion order per key is issue order"); without it an
 //! older full `builds_v2` snapshot could be the one the database keeps while
 //! the surface shows the newer one.
@@ -28,17 +28,17 @@ use companion_core::prefs::WriteTicket;
 use companion_ipc::CommandName;
 use serde_json::Value;
 
-pub type LocalBoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;
+pub(crate) type LocalBoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;
 
 /// The host call one write makes.
-pub type SendWrite = Rc<dyn Fn(CommandName, Value) -> LocalBoxFuture<Result<Value, String>>>;
+pub(crate) type SendWrite = Rc<dyn Fn(CommandName, Value) -> LocalBoxFuture<Result<Value, String>>>;
 
 /// Settles one write once the host answered: confirms the ticket or rolls the
 /// visible value back.
-pub type SettleWrite = Rc<dyn Fn(&WriteTicket, CommandName, Result<Value, String>)>;
+pub(crate) type SettleWrite = Rc<dyn Fn(&WriteTicket, CommandName, Result<Value, String>)>;
 
 /// The executor the drain task runs on. It must outlive any component.
-pub type SpawnTask = Rc<dyn Fn(LocalBoxFuture<()>)>;
+pub(crate) type SpawnTask = Rc<dyn Fn(LocalBoxFuture<()>)>;
 
 /// One write waiting for its turn.
 struct QueuedWrite {
@@ -78,12 +78,12 @@ struct Inner {
 
 /// The shared FIFO of storage writes. Clones share one queue.
 #[derive(Clone)]
-pub struct WriteQueue {
+pub(crate) struct WriteQueue {
     inner: Rc<RefCell<Inner>>,
 }
 
 impl WriteQueue {
-    pub fn new(send: SendWrite, settle: SettleWrite, spawn: SpawnTask) -> Self {
+    pub(crate) fn new(send: SendWrite, settle: SettleWrite, spawn: SpawnTask) -> Self {
         Self {
             inner: Rc::new(RefCell::new(Inner {
                 waiting: VecDeque::new(),
@@ -101,7 +101,7 @@ impl WriteQueue {
 
     /// Queues one write; issue order is send order. Starts the drain task
     /// when none is running.
-    pub fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
+    pub(crate) fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
         let guard = {
             let mut inner = self.inner.borrow_mut();
             let position = inner.issued;
@@ -129,7 +129,7 @@ impl WriteQueue {
 
     /// The issue position the next write will get. A flusher takes it before
     /// its own write and asks [`Self::take_failures_since`] for the report.
-    pub fn issued(&self) -> u64 {
+    pub(crate) fn issued(&self) -> u64 {
         self.inner.borrow().issued
     }
 
@@ -137,7 +137,7 @@ impl WriteQueue {
     /// order, removed from the record. The caller's own position is the one it
     /// read before its write, so a rollback of a write issued earlier belongs
     /// to the surface that issued it.
-    pub fn take_failures_since(&self, position: u64) -> Vec<String> {
+    pub(crate) fn take_failures_since(&self, position: u64) -> Vec<String> {
         let mut inner = self.inner.borrow_mut();
         let mut failed = Vec::new();
         inner.failures.retain(|(at, key)| {
@@ -153,9 +153,9 @@ impl WriteQueue {
 
     /// `AppStorage.flush()`: resolves once every write pushed before the call
     /// was answered, whether it succeeded or not. Writes pushed later do not
-    /// hold it back, like the chain tail `flush()` awaits in ui/storage.js.
+    /// hold it back.
     /// Which writes failed is the store's record (`take_write_errors`).
-    pub fn settled(&self) -> impl Future<Output = ()> {
+    pub(crate) fn settled(&self) -> impl Future<Output = ()> {
         let inner = self.inner.clone();
         let target = inner.borrow().issued;
         std::future::poll_fn(move |cx| {
@@ -163,7 +163,15 @@ impl WriteQueue {
             if inner.settled >= target {
                 return Poll::Ready(());
             }
-            inner.waiters.push(cx.waker().clone());
+            // A task polled again before any settlement keeps the one entry
+            // that already wakes it; a second copy would only wake it twice.
+            if !inner
+                .waiters
+                .iter()
+                .any(|waiter| waiter.will_wake(cx.waker()))
+            {
+                inner.waiters.push(cx.waker().clone());
+            }
             Poll::Pending
         })
     }
@@ -207,7 +215,7 @@ const ABANDONED: &str = "the write was abandoned before the host answered";
 /// there. The writes still waiting stay queued, and the next push starts the
 /// drain that sends them, in order. A panic or an error inside one write is a
 /// different case and never gets this far: [`drain`] catches it per write and
-/// goes on, as storage.js does with `writeQueue = run.catch(() => {})`.
+/// goes on, so the writes behind it follow in order.
 struct DrainGuard {
     inner: Rc<RefCell<Inner>>,
     /// The write taken from the queue whose settlement has not begun, with its
@@ -223,19 +231,36 @@ impl DrainGuard {
         let write = queue.waiting.pop_front()?;
         Some((write, queue.send.clone(), queue.settle.clone()))
     }
+
+    /// Settles the taken write once: runs its settlement, records it when it
+    /// failed and wakes the tasks that wait for the count. The write is taken
+    /// out before the settlement runs, so a panic in it cannot make the
+    /// guard settle the same write a second time. The failure record reads
+    /// the key from the ticket still in hand, so a successful write pays no
+    /// key copy.
+    fn finish_taken(&mut self, settle: &SettleWrite, outcome: Result<Value, String>) {
+        let Some((ticket, command, position)) = self.taken.take() else {
+            return;
+        };
+        let failed = outcome.is_err();
+        // The panic hook has reported it already; the next write must
+        // not wait for it.
+        let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
+        if failed {
+            record_failure(&self.inner, position, ticket.key());
+        }
+        note_settled(&self.inner);
+    }
 }
 
 impl Drop for DrainGuard {
     fn drop(&mut self) {
-        if let Some((ticket, command, position)) = self.taken.take() {
+        if self.taken.is_some() {
+            // The settlement in use at the drop: a test may have swapped it
+            // in. `finish_taken` catches its panic, as a second panic while
+            // unwinding would abort the process.
             let settle = self.inner.borrow().settle.clone();
-            // This runs while unwinding as well, where a second panic would
-            // abort the process.
-            let _ = catch_unwind(AssertUnwindSafe(|| {
-                settle(&ticket, command, Err(ABANDONED.to_owned()));
-            }));
-            record_failure(&self.inner, position, ticket.key());
-            note_settled(&self.inner);
+            self.finish_taken(&settle, Err(ABANDONED.to_owned()));
         }
         // Last, so that a push made by the settlement above only queues: it
         // must not start a drain from inside a destructor.
@@ -282,21 +307,9 @@ async fn drain(mut guard: DrainGuard) {
     // The queue is empty when this returns, and the guard clears the flag in
     // that same synchronous step.
     while let Some((write, send, settle)) = guard.next_write() {
-        let key = write.ticket.key().to_owned();
         guard.taken = Some((write.ticket, write.command, write.position));
         let outcome = send_isolated(&send, write.command, write.args).await;
-        let failed = outcome.is_err();
-        // Taken out before the settlement runs: a panic in it must not make
-        // the guard settle the same write a second time.
-        if let Some((ticket, command, position)) = guard.taken.take() {
-            // The panic hook has reported it already; the next write must
-            // not wait for it.
-            let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
-            if failed {
-                record_failure(&guard.inner, position, &key);
-            }
-            note_settled(&guard.inner);
-        }
+        guard.finish_taken(&settle, outcome);
     }
 }
 

@@ -10,10 +10,11 @@ use std::future::Future;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use companion_core::assets_url::Assets;
+use companion_core::assets_url::{Assets, ChampionAsset};
 use companion_core::prefs::PrefStore;
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
+use dioxus::prelude::*;
 use futures_util::stream::Stream;
 use serde_json::Value;
 
@@ -191,6 +192,27 @@ pub(super) fn ok(value: Value) -> Answer {
 
 pub(super) fn err(message: &str) -> Answer {
     Answer::Now(Err(message.to_owned()))
+}
+
+/// 2026-01-01 00:30 UTC: still 31 December 2025 in Los Angeles.
+pub(super) const NEW_YEAR_UTC_MS: i64 = 1_767_227_400_000;
+
+/// A champion asset whose slug is also its name, as the profile fixtures
+/// that only need an icon source build it.
+pub(super) fn champion(slug: &str) -> ChampionAsset {
+    ChampionAsset {
+        slug: slug.to_owned(),
+        name: slug.to_owned(),
+        title: String::new(),
+        abilities: BTreeMap::new(),
+    }
+}
+
+/// Renders a component to its SSR HTML in a fresh virtual DOM.
+pub(super) fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
+    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
 }
 
 /// How often `needle` occurs in the rendered page.

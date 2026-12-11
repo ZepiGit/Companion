@@ -35,7 +35,9 @@ pub fn HoldBlock(panel: &'static str, lang: Lang, bound: bool, key_only: bool) -
         let config = HoldDoc::read(store.get(K::OVERLAY_HOLD_V1)).0.config(panel);
         (config.mode, config.key)
     } else {
-        ("hold".to_owned(), "Tab".to_owned())
+        // The defaults of an empty document, as the core reads them.
+        let config = HoldDoc::read(None).0.config(panel);
+        (config.mode, config.key)
     };
     let label_id = row.label_id();
     let key_disabled = !key_only && mode != "hold";

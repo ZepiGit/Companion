@@ -6,21 +6,10 @@ use companion_core::draft_board::view::{AdvisorRow, AdvisorView, BoardLabels};
 use companion_core::i18n::Lang;
 use dioxus::prelude::*;
 
+use super::comp::BlockHead;
 use super::teams::Img;
 use crate::remount::Remount;
 use crate::state_card::StateCard;
-
-/// The heading with its suggestion badge and the hint.
-#[component]
-fn AdvisorHead(labels: BoardLabels) -> Element {
-    rsx! {
-        div { class: "draft-block-head",
-            span { class: "rec-sub", "data-i18n": "advisor.title", "{labels.advisor_title}" }
-            span { class: "draft-badge", "data-i18n": "advisor.badge", "{labels.advisor_badge}" }
-        }
-        p { class: "settings-hint", "data-i18n": "advisor.hint", "{labels.advisor_hint}" }
-    }
-}
 
 #[component]
 fn Row(row: AdvisorRow, index: usize, on_pick: Callback<usize>) -> Element {
@@ -47,7 +36,7 @@ fn Row(row: AdvisorRow, index: usize, on_pick: Callback<usize>) -> Element {
 
 /// `#sec-pick-advisor`.
 #[component]
-pub fn PickAdvisor(
+pub(crate) fn PickAdvisor(
     advisor: Option<AdvisorView>,
     labels: BoardLabels,
     lang: Lang,
@@ -61,7 +50,13 @@ pub fn PickAdvisor(
     };
     rsx! {
         div { id: "sec-pick-advisor", class: "draft-block",
-            AdvisorHead { labels: labels.clone() }
+            BlockHead {
+                title_key: "advisor.title",
+                title: labels.advisor_title.clone(),
+                badge_key: "advisor.badge",
+                badge: labels.advisor_badge.clone(),
+            }
+            p { class: "settings-hint", "data-i18n": "advisor.hint", "{labels.advisor_hint}" }
             div { id: "pick-advisor-list", class: "pick-advisor-list",
                 match advisor {
                     AdvisorView::Loading => rsx! {

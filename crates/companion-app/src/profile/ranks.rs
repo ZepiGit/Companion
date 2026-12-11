@@ -5,7 +5,7 @@
 
 use companion_core::i18n::Lang;
 use companion_core::profile::LpPoint;
-use companion_core::profile_overview::ranks::{rank_card, season_stripe, RankedEntry, SeasonRank};
+use companion_core::profile_overview::ranks::{rank_card, RankedEntry, SeasonBadge};
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
@@ -15,7 +15,7 @@ use crate::profile::lp_chart::LpSpark;
 /// One `.rank-card`: emblem, queue, tier, LP and record, the LP history below.
 /// A missing entry renders "Unranked" without a history.
 #[component]
-pub fn RankCard(
+pub(crate) fn RankCard(
     label_key: &'static str,
     entry: Option<RankedEntry>,
     history: Option<Vec<LpPoint>>,
@@ -66,11 +66,11 @@ pub fn RankCard(
 }
 
 /// `.season-stripe`: the best rank of every finished year, newest first;
-/// nothing at all without a finished season. The current year comes from the
-/// caller (the clock is not read here).
+/// nothing at all without a finished season. The caller computes the
+/// badges (it needs them to decide whether the stripe is hidden), so the
+/// model runs once per render.
 #[component]
-pub fn SeasonStripe(rows: Vec<SeasonRank>, current_year: i32, lang: Lang) -> Element {
-    let badges = season_stripe(&rows, current_year);
+pub(crate) fn SeasonStripe(badges: Vec<SeasonBadge>, lang: Lang) -> Element {
     if badges.is_empty() {
         return rsx! {};
     }

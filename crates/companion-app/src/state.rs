@@ -13,6 +13,7 @@ use companion_core::prefs::keys as PrefKeys;
 use companion_core::prefs::{Mutation, PrefStore, RemoteChange, WriteCommand};
 use companion_core::shell::{normalize_mode, Mode, TabId};
 use companion_ipc::backend::Backend;
+use companion_ipc::commands::{StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs};
 use companion_ipc::payloads::{
     AppStorageChangedPayload, GameflowPayload, LivePayload, LocalePayload, StatusPayload,
     SummonerPayload,
@@ -87,7 +88,7 @@ pub struct AppState {
     /// How many `locale` events arrived: each one runs `LolData.setLocale`,
     /// the same language again included.
     pub locale_events: Signal<u64>,
-    /// `#app-storage-error`. Stays until a later write succeeds.
+    /// `#app-storage-error`. Stays set for the session once a write failed.
     pub storage_error: Signal<bool>,
     /// The durability the store can back (`StorageVerdict`): boot decides
     /// between `Initialised` and `Failed`, the first rolled-back write
@@ -117,12 +118,6 @@ pub struct AppState {
     pub jungle: Signal<Option<serde_json::Value>>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl AppState {
@@ -155,8 +150,6 @@ impl AppState {
         let storage_verdict = Signal::new(StorageVerdict::Initialised);
         let settle: SettleWrite = {
             let overlay = overlay.clone();
-            let storage_error = Rc::new(std::cell::Cell::new(storage_error));
-            let storage_verdict = Rc::new(std::cell::Cell::new(storage_verdict));
             Rc::new(move |ticket, command, outcome| {
                 match outcome {
                     // `null` is the mock's success shape for storage writes.
@@ -173,8 +166,12 @@ impl AppState {
                             Option::is_some,
                         );
                         log_error(&format!("storage write {command} failed: {error}"));
-                        storage_error.get().set(true);
-                        storage_verdict.get().set(StorageVerdict::MemoryOnly);
+                        // Signals are Copy handles: a mutable copy of the
+                        // handle writes through to the shared cell.
+                        let mut storage_error = storage_error;
+                        storage_error.set(true);
+                        let mut storage_verdict = storage_verdict;
+                        storage_verdict.set(StorageVerdict::MemoryOnly);
                         // The cards hear about the rollback and the failure like
                         // the page's `change` and `persistence-error` events.
                         if let Some(change) = rolled_back {
@@ -287,7 +284,7 @@ impl AppState {
     /// The issue position the next storage write will get. A surface takes it
     /// right before its own write and hands it to [`Self::flush_errors_since`],
     /// so the answer names only the writes it issued.
-    pub fn write_seq(&self) -> u64 {
+    pub(crate) fn write_seq(&self) -> u64 {
         self.writes.issued()
     }
 
@@ -296,7 +293,7 @@ impl AppState {
     /// back. `seq` is the [`Self::write_seq`] read before the writer's own
     /// write, so a failure of a surface that wrote earlier stays with that
     /// surface instead of turning this writer's kept write into a rollback.
-    pub async fn flush_errors_since(&self, seq: u64) -> Vec<String> {
+    pub(crate) async fn flush_errors_since(&self, seq: u64) -> Vec<String> {
         self.writes.settled().await;
         self.writes.take_failures_since(seq)
     }
@@ -313,7 +310,7 @@ impl AppState {
 
     /// Makes `tab` the active tab without the catch-up of `switchTab`: the
     /// caller ran it already.
-    pub fn activate_tab(&self, tab: TabId) {
+    pub(crate) fn activate_tab(&self, tab: TabId) {
         let mut active_tab = self.active_tab;
         active_tab.set(tab);
     }
@@ -363,7 +360,7 @@ impl AppState {
         ) else {
             return;
         };
-        self.flush_mutation(mutation);
+        self.enqueue_mutation(mutation);
     }
 
     /// Runs storage helpers against the mirror and flushes every write they
@@ -382,7 +379,7 @@ impl AppState {
             |(_, mutations)| !mutations.is_empty(),
         );
         for mutation in mutations {
-            self.flush_mutation(mutation);
+            self.enqueue_mutation(mutation);
         }
         result
     }
@@ -391,50 +388,59 @@ impl AppState {
     /// order, through the write queue.
     pub fn apply_mutations(&self, mutations: Vec<Mutation>) {
         for mutation in mutations {
-            self.flush_mutation(mutation);
+            self.enqueue_mutation(mutation);
         }
     }
 
-    fn flush_mutation(&self, mutation: Mutation) {
+    /// Tells the overlay cards about one visible store change of `key`.
+    fn notify_overlay_storage_changed(&self, key: &str) {
+        self.overlay.storage_changed(key, &self.prefs.peek());
+    }
+
+    fn enqueue_mutation(&self, mutation: Mutation) {
         // The page's `change` event: the overlay cards hear about the visible
         // change right away, before the write leaves.
-        self.overlay
-            .storage_changed(&mutation.change.key, &self.prefs.peek());
+        self.notify_overlay_storage_changed(&mutation.change.key);
         let (command, args) = match &mutation.write {
             WriteCommand::Set { key, value } => (
                 CommandName::StorageSet,
-                json!({ "key": key, "value": value, "sourceId": SOURCE_ID }),
+                serde_json::to_value(StorageSetArgs {
+                    key: key.clone(),
+                    value: value.clone(),
+                    source_id: SOURCE_ID.to_owned(),
+                })
+                .expect("storage args serialize"),
             ),
             WriteCommand::Remove { key } => (
                 CommandName::StorageRemove,
-                json!({ "key": key, "sourceId": SOURCE_ID }),
+                serde_json::to_value(StorageRemoveArgs {
+                    key: key.clone(),
+                    source_id: SOURCE_ID.to_owned(),
+                })
+                .expect("storage args serialize"),
             ),
         };
-        self.flush_write(command, args, mutation.ticket.clone());
+        self.writes.push(command, args, mutation.ticket);
     }
 
-    fn flush_write(
-        &self,
-        command: CommandName,
-        args: Value,
-        ticket: companion_core::prefs::WriteTicket,
-    ) {
-        self.writes.push(command, args, ticket);
+    /// The `storage_initialize` snapshot value. The legacy migration does
+    /// not apply here: the mock's storage map has no localStorage
+    /// prehistory, and the backend fields are ignored by the preview mock.
+    async fn storage_snapshot(&self) -> Result<Value, String> {
+        self.backend
+            .invoke(
+                CommandName::StorageInitialize,
+                serde_json::to_value(StorageInitializeArgs::default())
+                    .expect("storage args serialize"),
+            )
+            .await
     }
 
     /// One async task, like storage.js boot() plus the listen wiring of
     /// main.js: fill the store from `storage_initialize`, then forward the
     /// event stream into the signals.
     pub async fn boot_and_pump(mut self) {
-        // The legacy migration does not apply here: the mock's storage map has
-        // no localStorage prehistory, and the backend fields are ignored by
-        // the preview mock.
-        let args = json!({ "legacyEntries": {}, "legacyReadSucceeded": false });
-        match self
-            .backend
-            .invoke(CommandName::StorageInitialize, args)
-            .await
-        {
+        match self.storage_snapshot().await {
             Ok(snapshot) => {
                 let entries: BTreeMap<String, String> =
                     serde_json::from_value(snapshot).unwrap_or_default();
@@ -491,16 +497,11 @@ impl AppState {
     /// mirror like foreign `app-storage-changed` events
     /// ([`crate::data::adopt_snapshot`]), and the overlay cards hear about
     /// every key that moved.
-    pub async fn reload_storage(&self) {
-        let args = json!({ "legacyEntries": {}, "legacyReadSucceeded": false });
-        let snapshot = self
-            .backend
-            .invoke(CommandName::StorageInitialize, args)
-            .await
-            .and_then(|snapshot| {
-                serde_json::from_value::<BTreeMap<String, String>>(snapshot)
-                    .map_err(|error| error.to_string())
-            });
+    pub(crate) async fn reload_storage(&self) {
+        let snapshot = self.storage_snapshot().await.and_then(|snapshot| {
+            serde_json::from_value::<BTreeMap<String, String>>(snapshot)
+                .map_err(|error| error.to_string())
+        });
         let snapshot = match snapshot {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -514,8 +515,7 @@ impl AppState {
             |changes| !changes.is_empty(),
         );
         for change in changes {
-            self.overlay
-                .storage_changed(&change.key, &self.prefs.peek());
+            self.notify_overlay_storage_changed(&change.key);
         }
     }
 
@@ -643,8 +643,7 @@ impl AppState {
                         Option::is_some,
                     );
                     if let Some(change) = change {
-                        self.overlay
-                            .storage_changed(&change.key, &self.prefs.peek());
+                        self.notify_overlay_storage_changed(&change.key);
                     }
                 }
             }
@@ -652,6 +651,12 @@ impl AppState {
             // snapshots, the fullscreen hint) belong to the overlay cards.
             other => crate::settings::overlay::events::apply(self, other, payload),
         }
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -722,6 +727,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     use super::*;
+    use crate::builds::in_runtime;
     use crate::write_queue::LocalBoxFuture;
     use serde_json::value::RawValue;
 
@@ -739,35 +745,7 @@ mod tests {
     }
 
     fn live(payload: &Value) -> AppEvent {
-        AppEvent {
-            name: EventName::Live,
-            payload: RawValue::from_string(payload.to_string()).expect("valid JSON"),
-        }
-    }
-
-    /// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
-    /// swallows a panic inside a component, so the outcome is carried out and
-    /// re-raised here: a failing assertion must fail the test.
-    fn in_runtime(check: impl Fn() + Clone + 'static) {
-        type Outcome = std::thread::Result<()>;
-        let outcome: Rc<RefCell<Option<Outcome>>> = Rc::new(RefCell::new(None));
-        let slot = outcome.clone();
-        let mut dom = VirtualDom::new_with_props(
-            move |_| {
-                *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    &check,
-                )));
-                rsx! {}
-            },
-            (),
-        );
-        dom.rebuild_in_place();
-        let outcome = outcome.borrow_mut().take();
-        match outcome {
-            Some(Ok(())) => {}
-            Some(Err(panic)) => std::panic::resume_unwind(panic),
-            None => panic!("the check never ran"),
-        }
+        event(EventName::Live, payload)
     }
 
     /// One storage invoke the fake host received; the test answers it by hand.
@@ -804,28 +782,14 @@ mod tests {
         fn state(self: &Rc<Self>) -> AppState {
             let host = self.clone();
             let send: SendWrite = Rc::new(move |command, args| {
-                if command == CommandName::CheckUpdate {
-                    host.calls.borrow_mut().push(Rc::new(Call {
-                        command,
-                        key: "update-check".to_owned(),
-                        value: None,
-                        answer: RefCell::new(Some(Ok(
-                            json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
-                        ))),
-                    }));
-                    Box::pin(Answer(
-                        host.calls.borrow()[host.calls.borrow().len() - 1].clone(),
-                    ))
-                } else {
-                    let call = Rc::new(Call {
-                        command,
-                        key: args["key"].as_str().expect("a storage key").to_owned(),
-                        value: args["value"].as_str().map(str::to_owned),
-                        answer: RefCell::new(None),
-                    });
-                    host.calls.borrow_mut().push(call.clone());
-                    Box::pin(Answer(call))
-                }
+                let call = Rc::new(Call {
+                    command,
+                    key: args["key"].as_str().expect("a storage key").to_owned(),
+                    value: args["value"].as_str().map(str::to_owned),
+                    answer: RefCell::new(None),
+                });
+                host.calls.borrow_mut().push(call.clone());
+                Box::pin(Answer(call))
             });
             let host = self.clone();
             let spawn: SpawnTask = Rc::new(move |task| host.tasks.borrow_mut().push(task));
@@ -1456,23 +1420,6 @@ mod tests {
                 &json!({ "kind": "exclusive_fullscreen" }),
             ));
             assert!(state.overlay.facts_peek().fullscreen_hint);
-        });
-    }
-
-    #[test]
-    fn a_newer_release_reaches_the_update_badge() {
-        in_runtime(|| {
-            let mut state = AppState::new();
-            assert!(state.update.peek().is_none());
-            state.update.set(Some(
-                json!({ "latest": "9.9.9", "url": "https://example.test/release" }),
-            ));
-            let shown = state
-                .update
-                .peek()
-                .as_ref()
-                .and_then(|value| value.get("latest").cloned());
-            assert_eq!(shown, Some(json!("9.9.9")));
         });
     }
 

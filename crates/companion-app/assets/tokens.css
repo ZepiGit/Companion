@@ -179,13 +179,6 @@
   --state-stale: color-mix(in srgb, var(--warn) 55%, var(--muted) 45%);
   --state-disabled: var(--off);      /* inactive or not applicable */
 
-  /* Mayhem tier badges (S to D, Blitz style, muted) */
-  --tier-mS: #ffce47; /* S: gold */
-  --tier-mA: #2bc96e; /* A: green */
-  --tier-mB: #3b9bf0; /* B: blue */
-  --tier-mC: #ff9a3c; /* C: orange */
-  --tier-mD: #ef5b52; /* D: red */
-
   /* Champion trend charts: one colour per series (win, pick and ban rate, and
      the win rate by game length). The values are the ones the old canvas drew. */
   --trend-win: #c8aa6e;
@@ -206,19 +199,12 @@
   font: 700 10px/1 var(--font-sans);
   color: #0a0a0f;
 }
-/* Handoff §2 mode matrix: the standard scale --tier-s to --tier-d applies to Rift, ARAM and Arena. Only Mayhem
-   switches to the --tier-m* scale. */
+/* Handoff §2 mode matrix: the standard scale --tier-s to --tier-d applies to Rift, ARAM and Arena. */
 .tier-badge.t-S { background: var(--tier-s); color: #fff; }
 .tier-badge.t-A { background: var(--tier-a); color: #fff; }
 .tier-badge.t-B { background: var(--tier-b); }
 .tier-badge.t-C { background: var(--tier-c); }
 .tier-badge.t-D { background: var(--tier-d); color: #fff; }
-body[data-mode="mayhem"] .tier-badge.t-S { background: var(--tier-mS); color: #0a0a0f; }
-body[data-mode="mayhem"] .tier-badge.t-A { background: var(--tier-mA); color: #fff; }
-body[data-mode="mayhem"] .tier-badge.t-B { background: var(--tier-mB); color: #fff; }
-body[data-mode="mayhem"] .tier-badge.t-C { background: var(--tier-mC); color: #0a0a0f; }
-body[data-mode="mayhem"] .tier-badge.t-D { background: var(--tier-mD); color: #fff; }
-
 /* Respect the system reduce-motion setting. Components handled this unevenly (drawer slide, modal scale, drag lift,
    theme switch and loading fade were never slowed), so one global guard covers the main window and the overlay.
    It lives here because style.css, themes.css and the overlay all load this file. No code listens for

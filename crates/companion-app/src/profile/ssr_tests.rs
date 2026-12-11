@@ -12,19 +12,13 @@ use companion_ipc::{ProfilePayload, ProfileStatsPayload};
 use dioxus::prelude::*;
 use serde_json::json;
 
-use super::local_time::PinnedYear;
+use super::local_time::Pinned;
 use super::state::{Aggregates, Body, Displayed, ProfileChip, ProfileState, ProfileView, Subtab};
-use super::test_support::{count, element_of, position};
+use super::test_support::{count, element_of, position, render};
 use super::ProfilePanel;
 use crate::data::static_data::CatalogState;
 use crate::router::TabRail;
 use crate::state::AppState;
-
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
 
 /// The calendar year the user's clock shows in the headless renders: the
 /// stripe must not depend on the day the test runs.
@@ -43,7 +37,7 @@ fn render_panel_in_year(
         let seed = seed.clone();
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
-        use_context_provider(|| PinnedYear(year));
+        use_context_provider(|| Pinned::Year(year));
         use_hook(|| {
             let (mut profile, mut prefs) = (state.profile.state, state.prefs());
             seed(&mut profile.write(), &mut prefs.write());

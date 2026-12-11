@@ -21,7 +21,7 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use super::{asset_version, item_db};
-use crate::builds::probuilds_card::pro_summary;
+use crate::builds::probuilds_card::{pro_favorite_name, pro_favorite_removing, pro_summary};
 use crate::builds::{item_version, show_toast};
 use crate::data::builds as store_builds;
 use crate::data::champion::ChampionPick;
@@ -65,6 +65,19 @@ fn outcome(result: Option<bool>, incomplete: bool) -> ImportOutcome {
     }
 }
 
+/// Sends one import command when its plan exists and logs its answer.
+async fn send_import(
+    backend: &crate::state::AppBackend,
+    command: CommandName,
+    args: Option<Value>,
+    log: fn(&Result<Value, String>) -> String,
+) -> Option<bool> {
+    let args = args?;
+    let result = backend.invoke(command, args).await;
+    log_info(&log(&result));
+    Some(result.is_ok())
+}
+
 /// The Auto-Import click: the first rune page and the first spell pair of the
 /// shown recommendation go to the client, and the toast names what the client
 /// got, command by command.
@@ -91,28 +104,18 @@ fn run_auto_import(state: &AppState) {
     spawn(async move {
         // Both commands go out at once, like the two independent invokes of
         // the old handler; each logs its own answer.
-        let runes = async {
-            match &plan.runes {
-                Some(runes) => {
-                    let result = backend.invoke(CommandName::ImportRunes, runes.args()).await;
-                    log_info(&runes_import_log(&result));
-                    Some(result.is_ok())
-                }
-                None => None,
-            }
-        };
-        let spells = async {
-            match &plan.spells {
-                Some(spells) => {
-                    let result = backend
-                        .invoke(CommandName::ImportSpells, spells.args())
-                        .await;
-                    log_info(&spells_import_log(&result));
-                    Some(result.is_ok())
-                }
-                None => None,
-            }
-        };
+        let runes = send_import(
+            &backend,
+            CommandName::ImportRunes,
+            plan.runes.as_ref().map(|runes| runes.args()),
+            runes_import_log,
+        );
+        let spells = send_import(
+            &backend,
+            CommandName::ImportSpells,
+            plan.spells.as_ref().map(|spells| spells.args()),
+            spells_import_log,
+        );
         let (runes, spells) = futures_util::join!(runes, spells);
         show_toast(import_feedback(
             outcome(runes, incomplete),
@@ -248,19 +251,12 @@ pub fn save_pro_favorite(state: &AppState, m: &ProMatch) {
         log_info("Pro-Build leer oder nur unbekannte Items.");
         return;
     }
-    let name = format!(
-        "Pro: {}",
-        m.name
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .unwrap_or("Match")
-    );
+    let name = pro_favorite_name(m);
     let Ok(data) = serde_json::from_value::<BuildData>(store_builds::current(state)) else {
         return;
     };
     let list = BuildList::of(&data, champion);
-    let existing = list.builds.iter().position(|build| build.name == name);
-    let removing = existing.is_some() && existing == list.builds.iter().position(|build| build.fav);
+    let removing = pro_favorite_removing(&list, &name);
     store_builds::dispatch(
         state,
         BuildAction::SaveProFavorite {

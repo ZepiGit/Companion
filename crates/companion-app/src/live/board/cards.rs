@@ -94,7 +94,7 @@ pub fn BoardView(
     };
     rsx! {
         div { class: "live-board", id: "live-rec", hidden: dashboard.board_hidden,
-            Compat { panel: panel.clone(), lang, on_action }
+            Compat { panel: panel.clone(), on_action }
             div { class: "live-column", "data-live-column": "left",
                 for id in left.iter() {
                     {card(id)}
@@ -117,7 +117,7 @@ pub fn BoardView(
 
 /// The hidden hosts the old page keeps for its action and source logic.
 #[component]
-fn Compat(panel: PanelView, lang: Lang, on_action: EventHandler<CardAction>) -> Element {
+fn Compat(panel: PanelView, on_action: EventHandler<CardAction>) -> Element {
     rsx! {
         div { class: "live-compat", hidden: true,
             span { id: "live-rec-meta", "{panel.meta}" }
@@ -178,13 +178,10 @@ fn Card(
     if dashboard.drop_target.as_deref() == Some(id) {
         class.push_str(" drop-target");
     }
-    let note = match id {
-        "live-runes-card" => panel.notes[0].clone(),
-        "live-spells-card" => panel.notes[1].clone(),
-        "live-skills-card" => panel.notes[2].clone(),
-        "live-power-card" => panel.notes[3].clone(),
-        _ => None,
-    };
+    let note = companion_core::live_board::panel::NOTE_CARDS
+        .iter()
+        .position(|(known, _)| *known == id)
+        .and_then(|slot| panel.notes[slot].clone());
     rsx! {
         section {
             class,

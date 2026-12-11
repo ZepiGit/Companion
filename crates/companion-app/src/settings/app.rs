@@ -27,11 +27,11 @@ use crate::state::AppState;
 /// card and the proxies of the fullscreen card: whichever starts first holds
 /// the others.
 #[derive(Clone)]
-pub struct ConfigGate(pub Rc<BusyGate>);
+pub(crate) struct ConfigGate(pub Rc<BusyGate>);
 
 /// The shared gate: the one the settings tab provides, or the component's
 /// own where none is provided (a card rendered on its own).
-pub fn use_config_gate() -> Rc<BusyGate> {
+pub(crate) fn use_config_gate() -> Rc<BusyGate> {
     let provided = try_use_context::<ConfigGate>();
     let own = use_hook(|| ConfigGate(Rc::new(BusyGate::default())));
     provided.unwrap_or(own).0
@@ -39,7 +39,7 @@ pub fn use_config_gate() -> Rc<BusyGate> {
 
 /// Starts one game-config action from the click of its button. Every write
 /// to `game.cfg` begins here, from a click.
-pub fn start_config_action(
+pub(crate) fn start_config_action(
     state: AppState,
     signals: SettingsSignals,
     gate: Rc<BusyGate>,
@@ -59,7 +59,7 @@ pub fn start_config_action(
 /// The version of this build; the old UI showed a fixed text.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The CI build number, when the build set one.
-pub const BUILD_NUMBER: Option<&str> = option_env!("LOLCOMPANION_BUILD_NUMBER");
+const BUILD_NUMBER: Option<&str> = option_env!("LOLCOMPANION_BUILD_NUMBER");
 
 /// The anchor's `href`, byte for byte the markup of `ui/index.html:803` that
 /// `tests/settings_ssr.rs` pins. The repository was renamed after that link
@@ -79,7 +79,7 @@ pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
     let languages: Vec<&str> = LANGUAGES.iter().map(|(_, label)| *label).collect();
     let about_build = about_build_label(BUILD_NUMBER).map(|label| format!("· {label}"));
     let version = format!("v{VERSION}");
-    let web_hint = if ctx.autostart_available {
+    let web_hint = if AUTOSTART_AVAILABLE {
         String::new()
     } else {
         t("settings.autoStart.webHint").into_owned()

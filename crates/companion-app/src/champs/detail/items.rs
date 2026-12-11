@@ -31,7 +31,7 @@ pub fn img_json(img: &Img) -> Value {
 
 /// One image of a view as the shared fallback image.
 #[component]
-pub fn ViewImg(img: Img) -> Element {
+pub(crate) fn ViewImg(img: Img) -> Element {
     rsx! {
         FallbackImg {
             class: img.cls.clone().unwrap_or_default(),
@@ -43,7 +43,7 @@ pub fn ViewImg(img: Img) -> Element {
 
 /// `itemIconRow(ids, withArrow)`.
 #[component]
-pub fn IconRow(parts: Vec<IconPart>) -> Element {
+pub(crate) fn IconRow(parts: Vec<IconPart>) -> Element {
     rsx! {
         div { class: "icon-row",
             for part in parts {
@@ -61,7 +61,7 @@ pub fn IconRow(parts: Vec<IconPart>) -> Element {
 
 /// `statTag(r, opts)`: the rich chip wraps the win rate in `strong.stat-wr`.
 #[component]
-pub fn StatPaint(stat: Stat) -> Element {
+pub(crate) fn StatPaint(stat: Stat) -> Element {
     if stat.rich {
         if let Some(wr) = stat.wr.clone() {
             let tail = stat.tail();
@@ -79,9 +79,23 @@ pub fn StatPaint(stat: Stat) -> Element {
     rsx! { span { class: "stat", "{text}" } }
 }
 
+/// The win-rate/games pair of a statistics chip: each half only when the
+/// view carries it.
+#[component]
+pub(crate) fn WrGames(wr: Option<String>, games: Option<String>) -> Element {
+    rsx! {
+        if let Some(wr) = wr {
+            span { class: "wr", "{wr}" }
+        }
+        if let Some(games) = games {
+            span { class: "games", "{games}" }
+        }
+    }
+}
+
 /// The lines of `renderItemOptions`.
 #[component]
-pub fn OptionRows(rows: Vec<OptionRow>) -> Element {
+pub(crate) fn OptionRows(rows: Vec<OptionRow>) -> Element {
     rsx! {
         for row in rows {
             div { class: "item-line",
@@ -126,30 +140,52 @@ fn Tiers(tiers: TiersView) -> Element {
     }
 }
 
+/// The shell both item sections share: the section frame, its hide button,
+/// the heading and the host div.
+#[component]
+fn ItemSection(
+    elem: &'static str,
+    heading_key: &'static str,
+    div_id: &'static str,
+    hidden: bool,
+    lang: Lang,
+    children: Element,
+) -> Element {
+    rsx! {
+        section { class: "rec-section", "data-elem": elem, hidden,
+            HideButton { elem, lang }
+            h3 { "data-i18n": "{heading_key}", {i18n_ctx::tr(lang, heading_key).as_ref()} }
+            div { id: div_id,
+                {children}
+            }
+        }
+    }
+}
+
 /// The starting items.
 #[component]
-pub fn StarterSection(lang: Lang) -> Element {
+pub(crate) fn StarterSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let page = state.data.champs.detail.page.read();
     let hidden = page.applied.is_hidden("starter");
     let content = page.view.as_ref().map(|view| view.starter.clone());
-    let data_state = page.sticky.data_state[1].clone();
     let generation = page.render_gen;
     drop(page);
     rsx! {
-        section { class: "rec-section", "data-elem": "starter", hidden,
-            HideButton { elem: "starter", lang }
-            h3 { "data-i18n": "items.starting", {i18n_ctx::tr(lang, "items.starting").as_ref()} }
-            div { id: "rec-starter", "data-data-state": data_state,
-                match content {
-                    Some(HostView::Content(rows)) => rsx! {
-                        Remount { epoch: generation,
-                            OptionRows { rows: rows.clone() }
-                        }
-                    },
-                    Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
-                    _ => rsx! {},
-                }
+        ItemSection {
+            elem: "starter",
+            heading_key: "items.starting",
+            div_id: "rec-starter",
+            hidden,
+            lang,
+            match content {
+                Some(HostView::Content(rows)) => rsx! {
+                    Remount { epoch: generation,
+                        OptionRows { rows }
+                    }
+                },
+                Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
+                _ => rsx! {},
             }
         }
     }
@@ -157,33 +193,33 @@ pub fn StarterSection(lang: Lang) -> Element {
 
 /// The completed items and the published item tiers.
 #[component]
-pub fn CompletedSection(lang: Lang) -> Element {
+pub(crate) fn CompletedSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let page = state.data.champs.detail.page.read();
     let hidden = page.applied.is_hidden("completed");
     let content = page.view.as_ref().map(|view| view.completed.clone());
-    let data_state = page.sticky.data_state[2].clone();
     let generation = page.render_gen;
     drop(page);
     rsx! {
-        section { class: "rec-section", "data-elem": "completed", hidden,
-            HideButton { elem: "completed", lang }
-            h3 { "data-i18n": "items.completed", {i18n_ctx::tr(lang, "items.completed").as_ref()} }
-            div { id: "rec-completed", "data-data-state": data_state,
-                match content {
-                    Some(HostView::Content(completed)) => rsx! {
+        ItemSection {
+            elem: "completed",
+            heading_key: "items.completed",
+            div_id: "rec-completed",
+            hidden,
+            lang,
+            match content {
+                Some(HostView::Content(completed)) => rsx! {
+                    Remount { epoch: generation,
+                        OptionRows { rows: completed.rows }
+                    }
+                    if let Some(tiers) = completed.tiers {
                         Remount { epoch: generation,
-                            OptionRows { rows: completed.rows.clone() }
+                            Tiers { tiers }
                         }
-                        if let Some(tiers) = completed.tiers.clone() {
-                            Remount { epoch: generation,
-                                Tiers { tiers: tiers.clone() }
-                            }
-                        }
-                    },
-                    Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
-                    _ => rsx! {},
-                }
+                    }
+                },
+                Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
+                _ => rsx! {},
             }
         }
     }

@@ -298,6 +298,34 @@ pub fn lines_of(html: &str, ids: &[&str]) -> Vec<String> {
     out
 }
 
+/// The occurrences of `needle`, to count repeated elements.
+pub fn count(html: &str, needle: &str) -> usize {
+    html.matches(needle).count()
+}
+
+/// The value of `name="..."` inside one tag, if the tag has it.
+pub fn attr_of<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let marker = format!(" {name}=\"");
+    let start = tag.find(&marker)? + marker.len();
+    let len = tag[start..].find('"')?;
+    Some(&tag[start..start + len])
+}
+
+/// `text` escaped the way dioxus-ssr writes it into text and attributes.
+pub fn html_escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// The `cases` of a golden file's JSON text.
+pub fn golden_cases(text: &str) -> Vec<Value> {
+    let file: Value = serde_json::from_str(text).expect("the golden parses");
+    file["cases"].as_array().expect("cases").clone()
+}
+
 pub fn strings(value: &Value) -> Vec<String> {
     value
         .as_array()

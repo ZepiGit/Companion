@@ -75,12 +75,12 @@ fn ssr_renders_the_shell_hulls() {
     }
     // Five tab panels with the old UI's ids, live active (tab-router.js boot).
     assert!(html.contains(r#"id="main""#), "missing #main in SSR output");
-    for (tab, active) in [
-        ("live", true),
-        ("recs", false),
-        ("builds", false),
-        ("profile", false),
-        ("settings", false),
+    for (tab, class) in [
+        ("live", "tab-panel active dashboard-grid"),
+        ("recs", "tab-panel"),
+        ("builds", "tab-panel"),
+        ("profile", "tab-panel"),
+        ("settings", "tab-panel"),
     ] {
         let panel = format!(r#"id="tab-{tab}""#);
         assert!(html.contains(&panel), "missing {panel} in SSR output");
@@ -88,14 +88,9 @@ fn ssr_renders_the_shell_hulls() {
             html.contains(r#"role="tabpanel""#),
             "missing the tabpanel role"
         );
-        let marker = if active {
-            "tab-panel active"
-        } else {
-            "tab-panel\""
-        };
         assert!(
-            html.contains(&format!(r#"class="{marker}"#)),
-            "tab panel {tab} misses its active class: {html}"
+            html.contains(&format!(r#"class="{class}" id="tab-{tab}""#)),
+            "tab panel {tab} misses its class {class}: {html}"
         );
     }
     // The toast hull outside the app shell (ui/index.html:835).

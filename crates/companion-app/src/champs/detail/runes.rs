@@ -6,14 +6,14 @@ use companion_core::i18n::Lang;
 use companion_core::rec_model::{RuneColumn, RunePageView, RuneTab};
 use dioxus::prelude::*;
 
-use super::items::ViewImg;
+use super::items::{ViewImg, WrGames};
 use super::HideButton;
 use crate::i18n_ctx;
 use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
-pub fn RunesSection(lang: Lang) -> Element {
+pub(crate) fn RunesSection(lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let page = detail.page.read();
@@ -33,7 +33,7 @@ pub fn RunesSection(lang: Lang) -> Element {
                 span { id: "rec-rune-head", class: "rune-head-slot",
                     if let Some(tabs) = tabs {
                         Remount { epoch: generation,
-                            RuneTabs { tabs: tabs.clone(), shown }
+                            RuneTabs { tabs, shown }
                         }
                     }
                 }
@@ -42,7 +42,7 @@ pub fn RunesSection(lang: Lang) -> Element {
                 if let Some(current) = current {
                     // Each shown page is a new board, like `show(idx)` builds it.
                     Remount { epoch: format!("{generation}-{builds}"),
-                        RunePage { page: current.clone() }
+                        RunePage { page: current }
                     }
                 }
             }
@@ -79,12 +79,7 @@ fn RuneTabs(tabs: Vec<RuneTab>, shown: usize) -> Element {
                     }
                     if tab.wr.is_some() || tab.games.is_some() {
                         div { class: "k-col",
-                            if let Some(wr) = tab.wr.clone() {
-                                span { class: "wr", "{wr}" }
-                            }
-                            if let Some(games) = tab.games.clone() {
-                                span { class: "games", "{games}" }
-                            }
+                            WrGames { wr: tab.wr.clone(), games: tab.games.clone() }
                         }
                     }
                 }
@@ -95,7 +90,7 @@ fn RuneTabs(tabs: Vec<RuneTab>, shown: usize) -> Element {
 
 /// One built rune page.
 #[component]
-pub fn RunePage(page: RunePageView) -> Element {
+pub(crate) fn RunePage(page: RunePageView) -> Element {
     rsx! {
         div { class: "rune-page blitz",
             div { class: "rune-page-grid",

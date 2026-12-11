@@ -22,7 +22,7 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use super::gold_curve::GoldPanel;
-use super::row::IconImg;
+use super::row::{detail_panel_id, IconImg};
 use super::state::PanelLoad;
 use super::timeline::SkillPanel;
 use crate::i18n_ctx;
@@ -34,7 +34,7 @@ use crate::state_card::StateCard;
 
 /// `.match-detail`: loading, the failure notes, or the two columns.
 #[component]
-pub fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang) -> Element {
+pub(crate) fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let load = app
@@ -44,41 +44,37 @@ pub fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang)
         .panels
         .get(&game_id)
         .map(|slot| slot.load.clone());
-    let id = format!("match-detail-{game_id}");
-    match load {
+    let id = detail_panel_id(game_id);
+    let Some(load) = load else {
         // The panel of a closed list: nothing to show.
-        None => rsx! {},
-        Some(PanelLoad::Loading) => rsx! {
-            div { id: "{id}", class: "match-detail", hidden,
-                div { class: "match-detail-note", {t("profile.detail.loading")} }
-            }
+        return rsx! {};
+    };
+    let inner = match load {
+        PanelLoad::Loading => rsx! {
+            div { class: "match-detail-note", {t("profile.detail.loading")} }
         },
-        Some(PanelLoad::Unavailable) => rsx! {
-            div { id: "{id}", class: "match-detail", hidden,
-                div { class: "match-detail-note", {t("profile.detail.notAvailable")} }
-            }
+        PanelLoad::Unavailable => rsx! {
+            div { class: "match-detail-note", {t("profile.detail.notAvailable")} }
         },
-        Some(PanelLoad::Failed(error)) => rsx! {
-            div { id: "{id}", class: "match-detail", hidden,
-                StateCard {
-                    kind: "error".to_owned(),
-                    title_key: "profile.detail.failed".to_owned(),
-                    body_key: Some("profile.detail.notAvailable".to_owned()),
-                    lang,
-                }
-                ProviderDiagnostic { error, lang }
+        PanelLoad::Failed(error) => rsx! {
+            StateCard {
+                kind: "error".to_owned(),
+                title_key: "profile.detail.failed".to_owned(),
+                body_key: Some("profile.detail.notAvailable".to_owned()),
+                lang,
             }
+            ProviderDiagnostic { error, lang }
         },
-        Some(PanelLoad::Ready(detail)) => {
-            if participants_of(&detail).is_empty() {
-                rsx! {
-                    div { id: "{id}", class: "match-detail", hidden,
-                        div { class: "match-detail-note", {t("profile.match.noDetail")} }
-                    }
-                }
-            } else {
-                rsx! { DetailBody { id, row, detail, game_id, hidden, lang } }
-            }
+        PanelLoad::Ready(detail) if participants_of(&detail).is_empty() => rsx! {
+            div { class: "match-detail-note", {t("profile.match.noDetail")} }
+        },
+        PanelLoad::Ready(detail) => {
+            return rsx! { DetailBody { id, row, detail, game_id, hidden, lang } };
+        }
+    };
+    rsx! {
+        div { id: "{id}", class: "match-detail", hidden,
+            {inner}
         }
     }
 }
@@ -130,14 +126,16 @@ fn DetailBody(
         "match-detail no-runes"
     };
     // What a strip is built from; the strip itself is built when its player is
-    // first expanded, from the catalog of that moment.
-    let strips = StripSource {
+    // first expanded, from the catalog of that moment. Shared by reference:
+    // every player row carries the same source, and only the one strip that
+    // opens reads a single entry of it.
+    let strips = Rc::new(StripSource {
         applicable: context.runes_applicable,
         runes: participants
             .iter()
             .map(|part| part.runes.value().cloned())
             .collect(),
-    };
+    });
     rsx! {
         div { id: "{id}", class: "{class}", hidden,
             div { class: "md-main",
@@ -164,6 +162,15 @@ fn DetailBody(
     }
 }
 
+/// The image class of a board option: its own class, lit when chosen.
+fn lit_class(option: &BoardOption) -> String {
+    if option.on {
+        format!("{} on", option.class)
+    } else {
+        option.class.to_owned()
+    }
+}
+
 /// One option of the rune board: its icon, lit when the player chose it, with
 /// a check mark; a shard without an icon shows its label as text.
 #[component]
@@ -173,15 +180,11 @@ fn OptionView(option: BoardOption) -> Element {
     } else {
         "md-rune-option"
     };
-    let class = if option.on {
-        format!("{} on", option.class)
-    } else {
-        option.class.to_owned()
-    };
+    let class = lit_class(&option);
     rsx! {
         span { class: "{choice}",
             if option.dot {
-                span { class: if option.on { "shard-dot on" } else { "shard-dot" }, "{option.icon.title}" }
+                span { class: "shard-dot", "{option.icon.title}" }
             } else {
                 IconImg { class, icon: option.icon.clone() }
             }
@@ -195,11 +198,7 @@ fn OptionView(option: BoardOption) -> Element {
 /// One tree of the selector row: a bare image, lit for the tree of the player.
 #[component]
 fn TreeImage(option: BoardOption) -> Element {
-    let class = if option.on {
-        format!("{} on", option.class)
-    } else {
-        option.class.to_owned()
-    };
+    let class = lit_class(&option);
     rsx! { IconImg { class, icon: option.icon.clone() } }
 }
 
@@ -210,31 +209,31 @@ fn TreeImage(option: BoardOption) -> Element {
 fn BoardView(board: Board) -> Element {
     rsx! {
         div { class: "md-rune-board", role: "img", "aria-label": "{board.aria}",
-            for (column_index, column) in board.columns.iter().enumerate() {
+            for (column_index, column) in board.columns.into_iter().enumerate() {
                 div { key: "{column_index}", class: "md-rune-col",
-                    for (line_index, line) in column.iter().enumerate() {
+                    for (line_index, line) in column.into_iter().enumerate() {
                         match line {
                             BoardLine::Row { keystone_row, options } => rsx! {
                                 div {
                                     key: "{line_index}",
-                                    class: if *keystone_row { "md-rune-rowline keys" } else { "md-rune-rowline wells" },
-                                    for (index, option) in options.iter().cloned().enumerate() {
+                                    class: if keystone_row { "md-rune-rowline keys" } else { "md-rune-rowline wells" },
+                                    for (index, option) in options.into_iter().enumerate() {
                                         OptionView { key: "{index}", option }
                                     }
                                 }
                             },
                             BoardLine::Trees(options) => rsx! {
                                 div { key: "{line_index}", class: "md-rune-rowline trees",
-                                    for (index, option) in options.iter().cloned().enumerate() {
+                                    for (index, option) in options.into_iter().enumerate() {
                                         TreeImage { key: "{index}", option }
                                     }
                                 }
                             },
                             BoardLine::Shards(rows) => rsx! {
                                 div { key: "{line_index}", class: "md-rune-shards",
-                                    for (row_index, options) in rows.iter().enumerate() {
+                                    for (row_index, options) in rows.into_iter().enumerate() {
                                         div { key: "{row_index}", class: "md-rune-rowline",
-                                            for (index, option) in options.iter().cloned().enumerate() {
+                                            for (index, option) in options.into_iter().enumerate() {
                                                 OptionView { key: "{index}", option }
                                             }
                                         }
@@ -287,7 +286,7 @@ struct StripSource {
 /// when the player is first expanded and reads the catalog then: the component
 /// only exists from that expansion on, and takes its snapshot when it is built.
 #[component]
-fn Strip(source: StripSource, player: usize, id: String, hidden: bool, lang: Lang) -> Element {
+fn Strip(source: Rc<StripSource>, player: usize, id: String, hidden: bool, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let items = detail_strip(
@@ -315,7 +314,7 @@ fn Strip(source: StripSource, player: usize, id: String, hidden: bool, lang: Lan
 #[component]
 fn PlayerRow(
     player: PlayerView,
-    strips: StripSource,
+    strips: Rc<StripSource>,
     game_id: i64,
     open: bool,
     built: bool,
@@ -340,7 +339,7 @@ fn PlayerRow(
             div { class: "{row_class}",
                 if player.expandable {
                     button {
-                        class: "md-player-icon-btn md-champbtn",
+                        class: "md-player-icon-btn",
                         "type": "button",
                         "aria-expanded": if open { "true" } else { "false" },
                         title: "{expand}",
@@ -393,7 +392,7 @@ fn PlayerRow(
 /// `.md-side`: the teams of the match. Only one player per panel has the rune
 /// strip open, and a strip once built stays in the page, hidden.
 #[component]
-fn Teams(teams: Vec<TeamView>, strips: StripSource, game_id: i64, lang: Lang) -> Element {
+fn Teams(teams: Vec<TeamView>, strips: Rc<StripSource>, game_id: i64, lang: Lang) -> Element {
     let mut open: Signal<Option<usize>> = use_signal(|| None);
     let mut built: Signal<BTreeSet<usize>> = use_signal(BTreeSet::new);
     let on_toggle = move |index: usize| {
@@ -410,8 +409,6 @@ fn Teams(teams: Vec<TeamView>, strips: StripSource, game_id: i64, lang: Lang) ->
                 div {
                     key: "{team_index}",
                     class: "md-team",
-                    "data-team-id": team.team_id.map(|id| id.to_string()),
-                    "data-unknown-team": if team.team_id.is_none() { Some("true") } else { None },
                     div { class: "md-team-head",
                         span { class: if team.mine { "md-team-name mine" } else { "md-team-name" }, "{team.label}" }
                         if let Some((state, label)) = team.result.clone() {
@@ -419,7 +416,7 @@ fn Teams(teams: Vec<TeamView>, strips: StripSource, game_id: i64, lang: Lang) ->
                         }
                     }
                     div { role: "list",
-                        for player in team.players.iter().cloned() {
+                        for player in team.players.into_iter() {
                             PlayerRow {
                                 key: "{player.index}",
                                 strips: strips.clone(),

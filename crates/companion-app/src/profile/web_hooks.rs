@@ -1,6 +1,6 @@
 //! Test hooks of the web build. The Live Suite specs of the profile tab read
 //! and drive JS globals of the old UI: `displayedProfileData`,
-//! `displayedProfileCached`, `profileView`, `renderProfile(data, foreign,
+//! `displayedProfileCached`, `renderProfile(data, foreign,
 //! cached)`, `LolData.champs` and `profileBackgroundUrl(profile)`. The Dioxus
 //! build publishes the same names — the data as the backend payload the old UI
 //! would hold, `renderProfile` as a message into the tab, the background URL
@@ -39,7 +39,6 @@ if (!Object.getOwnPropertyDescriptor(window, "displayedProfileData")) {
         get: () => !!window.__companionProfile?.cached,
     });
 }
-window.profileView = "none";
 // `LolData.champs` and `profileBackgroundUrl` of the old UI: a spec fills the
 // champion table and asks for the URL of a skin background. The table is
 // handed to Rust with the question, and the answer comes back through
@@ -80,11 +79,6 @@ return "installed";"#,
         let state = state.clone();
         move || {
             let tab = state.profile.state.read();
-            let view = match tab.view {
-                ProfileView::None => "none",
-                ProfileView::Own => "own",
-                ProfileView::Foreign => "foreign",
-            };
             let published = match &tab.displayed {
                 Some(displayed) => json!({
                     "data": displayed.data,
@@ -94,13 +88,7 @@ return "installed";"#,
                 None => json!({ "data": null, "foreign": false, "cached": false }),
             };
             drop(tab);
-            let script = format!(
-                "window.__companionProfile = {published}; window.profileView = {};",
-                serde_json::to_string(view).expect("a view name serializes")
-            );
-            spawn(async move {
-                let _ = dioxus::document::eval(&script).await;
-            });
+            eval_detached(format!("window.__companionProfile = {published};"));
         }
     });
 }
@@ -134,6 +122,11 @@ fn answer_background(message: &Value) {
         message["id"],
         serde_json::to_string(&url).expect("a URL serializes")
     );
+    eval_detached(script);
+}
+
+/// Runs a script whose answer nobody reads (the publish and answer hooks).
+fn eval_detached(script: String) {
     spawn(async move {
         let _ = dioxus::document::eval(&script).await;
     });

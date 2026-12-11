@@ -276,7 +276,8 @@ impl StaticDataState {
         self.loads.meta().fallback_of(chain).map(str::to_owned)
     }
 
-    /// The same for the meta load `chain`.
+    /// The patch the meta load `chain` asks for and whether it may take the
+    /// predecessor, while it is on its way.
     pub fn meta_load(&self, chain: u64) -> Option<(Option<String>, bool)> {
         self.loads
             .meta()
@@ -578,7 +579,7 @@ impl StaticDataState {
 /// stored `locale_v1` key next, nothing after that (the backend then applies
 /// its own default chain — `ui/shared.js requestedLocale` has no navigator on
 /// this side of the webview).
-pub fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
+pub(crate) fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
     fn non_empty(locale: Option<&str>) -> Option<&str> {
         locale.filter(|locale| !locale.is_empty())
     }
@@ -586,6 +587,15 @@ pub fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
         .or_else(|| non_empty(stored))
         .unwrap_or_default()
         .to_owned()
+}
+
+/// The [`LoadError`] of a failed load's error text, as the host reported it.
+fn failure_of(text: String) -> LoadError {
+    let failure = StaticLoadFailure::from_error_text(&text);
+    LoadError {
+        report: failure.report(),
+        error: failure.error,
+    }
 }
 
 /// The item half of a `get_item_db` answer in either shape (the envelope of
@@ -602,13 +612,7 @@ pub fn item_reply_of(result: Result<Value, String>) -> Result<ItemReply, LoadErr
                 report,
             })
         }
-        Err(text) => {
-            let failure = StaticLoadFailure::from_error_text(&text);
-            Err(LoadError {
-                report: failure.report(),
-                error: failure.error,
-            })
-        }
+        Err(text) => Err(failure_of(text)),
     }
 }
 
@@ -623,16 +627,10 @@ pub fn meta_reply_of(result: Result<Value, String>) -> MetaReply {
                 status,
             }
         }
-        Err(text) => {
-            let failure = StaticLoadFailure::from_error_text(&text);
-            MetaReply {
-                result: Err(LoadError {
-                    report: failure.report(),
-                    error: failure.error,
-                }),
-                status: MetaStatus::default(),
-            }
-        }
+        Err(text) => MetaReply {
+            result: Err(failure_of(text)),
+            status: MetaStatus::default(),
+        },
     }
 }
 
@@ -722,13 +720,13 @@ pub struct Gates {
 
 /// The number the meta waiters wait under: any meta outcome may have
 /// changed.
-pub const META_SETTLED: u64 = 0;
+pub(crate) const META_SETTLED: u64 = 0;
 
 /// The manifest step of a request that waits for it: the request that makes
 /// the call `call` asks the host (`get_data_dragon_version`) and decides
 /// every waiting request, one that waits for another's call waits for its
 /// end.
-pub async fn manifest_step(
+pub(crate) async fn manifest_step(
     cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
@@ -802,7 +800,7 @@ pub async fn reload(
 }
 
 /// `reload` over the waiters of the window.
-pub async fn reload_with(
+pub(crate) async fn reload_with(
     cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
@@ -836,7 +834,7 @@ pub async fn reload_with(
 /// (a partial table after a minute, a table of the manifest's predecessor
 /// after its block, a complete one after six hours or a new patch), without
 /// any `locale` event. `true` when this call ran a load.
-pub async fn load_items_for(
+pub(crate) async fn load_items_for(
     cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
@@ -862,7 +860,7 @@ pub async fn load_items_for(
 /// The invoke and the apply of the item load `generation`, which the state
 /// began already: the patch its key names, `allowFallback` only for a load
 /// begun without a table in use.
-pub async fn run_item_load(
+pub(crate) async fn run_item_load(
     cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
@@ -892,7 +890,7 @@ pub async fn run_item_load(
 /// see the load as running right away, before the invoke is polled. The
 /// completion is told at the time the answer is in, whatever became of the
 /// load meanwhile.
-pub async fn run_meta_chain(
+pub(crate) async fn run_meta_chain(
     cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,

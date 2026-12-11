@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use companion_core::assets_url::{Assets, ChampionAsset};
+use companion_core::champs_model::replace_tokens;
 use companion_core::i18n::{t, Lang};
 use companion_core::prefs::{keys as PrefKeys, RemoteChange};
 use companion_core::profile_collection::{lightbox_view, Category, Grouping, LightboxSkin, Rarity};
-use companion_core::profile_overview::replace_tokens;
 use companion_ipc::{ProfilePayload, ProfileStatsPayload};
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -376,7 +376,7 @@ fn a_language_switch_retranslates_an_open_panel_and_the_panel_that_is_opened_aga
     assert!(
         panel.contains(&escaped(&replace_tokens(
             &t("profile.pool.matches", Lang::De),
-            &[("champ", "Jinx".to_owned())]
+            &[("champ", "Jinx")]
         ))),
         "{panel}"
     );
@@ -465,6 +465,21 @@ struct Seed {
     assets: Assets,
 }
 
+/// One seed without the struct-literal boilerplate.
+fn seed(
+    data: Option<Value>,
+    answer: Option<Result<Value, String>>,
+    prepare: Option<Prepare>,
+    assets: Assets,
+) -> Seed {
+    Seed {
+        data,
+        answer,
+        prepare,
+        assets,
+    }
+}
+
 #[derive(Default)]
 struct Harness {
     state: RefCell<Option<AppState>>,
@@ -516,12 +531,7 @@ fn seeded(seed: Seed, lang: Lang) -> (Page, Rc<Harness>) {
 
 fn ready_page(lang: Lang) -> (Page, Rc<Harness>) {
     seeded(
-        Seed {
-            data: Some(collection_json()),
-            answer: None,
-            prepare: None,
-            assets: collection_assets(),
-        },
+        seed(Some(collection_json()), None, None, collection_assets()),
         lang,
     )
 }
@@ -628,38 +638,18 @@ fn every_data_i18n_attribute_of_the_page_is_translated_in_every_language() {
         assert_translated(&page.html(), lang);
     }
     // The other states carry them too.
-    for (seed, label) in [
-        (
-            Seed {
-                data: None,
-                answer: Some(Err("boom".to_owned())),
-                prepare: None,
-                assets: collection_assets(),
-            },
-            "unavailable",
+    for seed in [
+        seed(
+            None,
+            Some(Err("boom".to_owned())),
+            None,
+            collection_assets(),
         ),
-        (
-            Seed {
-                data: Some(json!({})),
-                answer: None,
-                prepare: None,
-                assets: collection_assets(),
-            },
-            "empty",
-        ),
-        (
-            Seed {
-                data: None,
-                answer: None,
-                prepare: None,
-                assets: collection_assets(),
-            },
-            "loading",
-        ),
+        seed(Some(json!({})), None, None, collection_assets()),
+        seed(None, None, None, collection_assets()),
     ] {
         let (page, _) = seeded(seed, Lang::De);
         assert_translated(&page.html(), Lang::De);
-        let _ = label;
     }
 }
 
@@ -676,15 +666,7 @@ fn the_loading_unavailable_and_empty_states_are_state_cards_without_controls() {
         (Some(Ok(Value::Null)), "nodata", "profile.collection.empty"),
         (Some(Ok(json!("x"))), "nodata", "profile.collection.empty"),
     ] {
-        let (page, _) = seeded(
-            Seed {
-                data: None,
-                answer,
-                prepare: None,
-                assets: collection_assets(),
-            },
-            Lang::En,
-        );
+        let (page, _) = seeded(seed(None, answer, None, collection_assets()), Lang::En);
         let html = page.html();
         assert!(
             html.contains(&format!("state-card--{kind}")),
@@ -700,12 +682,7 @@ fn the_loading_unavailable_and_empty_states_are_state_cards_without_controls() {
     }
     // Content comes before the retry card of an error: the error is an alert.
     let (page, _) = seeded(
-        Seed {
-            data: None,
-            answer: Some(Err("x".to_owned())),
-            prepare: None,
-            assets: collection_assets(),
-        },
+        seed(None, Some(Err("x".to_owned())), None, collection_assets()),
         Lang::En,
     );
     assert!(page.html().contains(r#"role="status""#));
@@ -720,12 +697,12 @@ fn the_categories_the_grouping_and_the_empty_search_follow_the_controls() {
             .set_category(page, Category::Icons, Rc::new(Assets::default()));
     });
     let (page, _) = seeded(
-        Seed {
-            data: Some(collection_json()),
-            answer: None,
-            prepare: Some(prepare_icons),
-            assets: collection_assets(),
-        },
+        seed(
+            Some(collection_json()),
+            None,
+            Some(prepare_icons),
+            collection_assets(),
+        ),
         Lang::En,
     );
     let html = page.html();
@@ -747,7 +724,13 @@ fn the_categories_the_grouping_and_the_empty_search_follow_the_controls() {
         html.contains(r##"title="#23""##),
         "the id as the tooltip of a bare icon: {html}"
     );
-    assert!(html.contains("Search by name or ID\u{2026}") || html.contains("placeholder"));
+    assert!(
+        html.contains(&format!(
+            "placeholder=\"{}\"",
+            escaped(&t("profile.col.search.generic", Lang::En))
+        )),
+        "{html}"
+    );
 
     let prepare_rarity: Prepare = Rc::new(|state, page| {
         let mut collection = state.profile.collection;
@@ -756,12 +739,12 @@ fn the_categories_the_grouping_and_the_empty_search_follow_the_controls() {
             .set_grouping(page, Grouping::Rarity, Rc::new(collection_assets()));
     });
     let (page, _) = seeded(
-        Seed {
-            data: Some(collection_json()),
-            answer: None,
-            prepare: Some(prepare_rarity),
-            assets: collection_assets(),
-        },
+        seed(
+            Some(collection_json()),
+            None,
+            Some(prepare_rarity),
+            collection_assets(),
+        ),
         Lang::En,
     );
     let html = page.html();
@@ -784,12 +767,12 @@ fn the_categories_the_grouping_and_the_empty_search_follow_the_controls() {
             .set_query(page, "zzzz".to_owned(), Rc::new(collection_assets()));
     });
     let (page, _) = seeded(
-        Seed {
-            data: Some(collection_json()),
-            answer: None,
-            prepare: Some(empty_search),
-            assets: collection_assets(),
-        },
+        seed(
+            Some(collection_json()),
+            None,
+            Some(empty_search),
+            collection_assets(),
+        ),
         Lang::En,
     );
     let html = page.html();
@@ -820,12 +803,7 @@ fn a_ward_without_an_emblem_path_shows_its_monogram_and_asks_for_the_emblem() {
             .set_category(page, Category::Wards, Rc::new(Assets::default()));
     });
     let (page, _) = seeded(
-        Seed {
-            data: Some(data),
-            answer: None,
-            prepare: Some(prepare),
-            assets: collection_assets(),
-        },
+        seed(Some(data), None, Some(prepare), collection_assets()),
         Lang::En,
     );
     let html = page.html();
@@ -857,17 +835,8 @@ fn a_ward_without_an_emblem_path_shows_its_monogram_and_asks_for_the_emblem() {
 
 /// A page over a catalog the test can replace while it is mounted.
 fn late_catalog_page() -> (Page, Rc<Harness>) {
-    ready_page_with(Assets::default())
-}
-
-fn ready_page_with(assets: Assets) -> (Page, Rc<Harness>) {
     seeded(
-        Seed {
-            data: Some(collection_json()),
-            answer: None,
-            prepare: None,
-            assets,
-        },
+        seed(Some(collection_json()), None, None, Assets::default()),
         Lang::En,
     )
 }
@@ -1027,14 +996,14 @@ fn ahri_only_page() -> (Page, Rc<Harness>) {
         .champs
         .map(|champs| champs.into_iter().filter(|(id, _)| *id == 103).collect());
     seeded(
-        Seed {
-            data: Some(json!({ "skins": [
+        seed(
+            Some(json!({ "skins": [
                 { "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }
             ] })),
-            answer: None,
-            prepare: None,
+            None,
+            None,
             assets,
-        },
+        ),
         Lang::En,
     )
 }
@@ -1214,12 +1183,7 @@ fn every_render_of_the_content_asks_for_the_ward_emblems_again_with_new_cards() 
             .set_category(page, Category::Wards, Rc::new(Assets::default()));
     });
     let (mut page, harness) = seeded(
-        Seed {
-            data: Some(data),
-            answer: None,
-            prepare: Some(prepare),
-            assets: collection_assets(),
-        },
+        seed(Some(data), None, Some(prepare), collection_assets()),
         Lang::En,
     );
     let state = harness.state.borrow().clone().expect("the state");

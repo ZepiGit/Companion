@@ -104,13 +104,13 @@ pub fn AppearancePanel(hidden: Vec<bool>) -> Element {
                 {freq_radio("often", &pet_settings.freq, lang, &pet_state)}
             }
             div { class: "toggle-grid",
-                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"), &pet_state)}
-                {pet_switch("e1", "pet.e1", pet_settings.e1, &text(lang, "pet.e1"), &pet_state)}
-                {pet_switch("e4", "pet.e4", pet_settings.e4, &text(lang, "pet.e4"), &pet_state)}
-                {pet_switch("e5", "pet.e5", pet_settings.e5, &text(lang, "pet.e5"), &pet_state)}
-                {pet_switch("e6", "pet.e6", pet_settings.e6, &text(lang, "pet.e6"), &pet_state)}
-                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, &text(lang, "pet.horizon"), &pet_state)}
-                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", &reduce_label(lang), &pet_state)}
+                {pet_switch("bubbles", "pet.bubbles", pet_settings.bubbles, &text(lang, "pet.bubbles"), &pet_state, |s, on| s.bubbles = on)}
+                {pet_switch("e1", "pet.e1", pet_settings.e1, &text(lang, "pet.e1"), &pet_state, |s, on| s.e1 = on)}
+                {pet_switch("e4", "pet.e4", pet_settings.e4, &text(lang, "pet.e4"), &pet_state, |s, on| s.e4 = on)}
+                {pet_switch("e5", "pet.e5", pet_settings.e5, &text(lang, "pet.e5"), &pet_state, |s, on| s.e5 = on)}
+                {pet_switch("e6", "pet.e6", pet_settings.e6, &text(lang, "pet.e6"), &pet_state, |s, on| s.e6 = on)}
+                {pet_switch("horizon", "pet.horizon", pet_settings.horizon, &text(lang, "pet.horizon"), &pet_state, |s, on| s.horizon = on)}
+                {pet_switch("reduce", "pet.reduce", pet_settings.reduce == "on", &reduce_label(lang), &pet_state, |s, on| s.reduce = if on { "on" } else { "off" }.to_owned())}
             }
         }
     }
@@ -159,6 +159,7 @@ fn pet_switch(
     checked: bool,
     label: &str,
     state: &AppState,
+    set: fn(&mut companion_core::pet::Settings, bool),
 ) -> Element {
     let state = state.clone();
     rsx! {
@@ -173,16 +174,7 @@ fn pet_switch(
                 // store the switch writes, so grass and the open meal stay.
                 onchange: move |event| {
                     let on = event.checked();
-                    store_pet(&state, |settings| match key {
-                        "bubbles" => settings.bubbles = on,
-                        "e1" => settings.e1 = on,
-                        "e4" => settings.e4 = on,
-                        "e5" => settings.e5 = on,
-                        "e6" => settings.e6 = on,
-                        "horizon" => settings.horizon = on,
-                        "reduce" => settings.reduce = if on { "on" } else { "off" }.to_owned(),
-                        _ => {}
-                    });
+                    store_pet(&state, |settings| set(settings, on));
                 },
             }
             span { "data-i18n": "{i18n}", "{label}" }

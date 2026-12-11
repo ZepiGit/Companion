@@ -53,7 +53,7 @@ pub const SHELL_CSS: &str = concat!(
 
 /// The class of the shell root; the Escape bridge of the pro rows leaves the
 /// keys typed inside it to the root's own handler.
-pub const SHELL_ROOT_CLASS: &str = "companion-root";
+pub(crate) const SHELL_ROOT_CLASS: &str = "companion-root";
 
 #[component]
 pub fn App() -> Element {

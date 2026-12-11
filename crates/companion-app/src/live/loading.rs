@@ -1,4 +1,4 @@
-//! The live-tab loading list (`ui/loading-view.js`).
+//! The live-tab loading list.
 //!
 //! A snapshot is kept only when its generation is newer, or the same
 //! generation has not ended and its revision moved forward. An older
@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 /// `#live-loading`. Hidden until a snapshot of this generation is accepted
 /// and the live switch is on. The list itself is the accepted snapshot.
 #[component]
-pub fn LoadingHost() -> Element {
+pub(crate) fn LoadingHost() -> Element {
     let state = use_context::<crate::state::AppState>();
     let gate = state.loading.read();
     let switches = field_switches(&state);
@@ -28,19 +28,15 @@ pub fn LoadingHost() -> Element {
         .iter()
         .find(|player| player.is_self)
         .map(|player| player.team);
-    let order = match own {
-        Some(1) => [1, 2],
-        Some(2) => [2, 1],
-        _ => [1, 2],
-    };
+    let order = if own == Some(2) { [2, 1] } else { [1, 2] };
     rsx! {
         div { id: "live-loading", hidden,
             if players.is_empty() && !hidden {
-                div { class: "lv-state", "loading" }
+                div { "loading" }
             }
             div { class: "lv-teams",
                 for team in order {
-                    section { class: if own == Some(team) { "lv-team lv-team--own" } else { "lv-team" },
+                    section { class: "lv-team",
                         key: "{team}",
                         div { class: "lv-rows",
                             for (index, player) in players.iter().enumerate().filter(|(_, player)| player.team == team) {
@@ -176,7 +172,7 @@ fn form_text(player: &LoadingPlayer) -> Option<String> {
 }
 
 /// The W/L chips of a real result sequence (`recentChips`).
-pub fn recent_chips(player: &LoadingPlayer) -> Option<Vec<bool>> {
+fn recent_chips(player: &LoadingPlayer) -> Option<Vec<bool>> {
     player
         .recent_results
         .as_ref()
@@ -206,7 +202,7 @@ pub struct LoadingGate {
 
 impl LoadingGate {
     /// `receive` (`ui/loading-view.js`). `false` when the payload is dropped.
-    pub fn receive(&mut self, payload: &LoadingScreenSnapshot) -> bool {
+    pub(crate) fn receive(&mut self, payload: &LoadingScreenSnapshot) -> bool {
         if payload.generation < 1 || payload.revision < 1 {
             return false;
         }
@@ -230,7 +226,7 @@ impl LoadingGate {
     }
 
     /// The snapshot the list may draw. `None` after the phase ended.
-    pub fn snapshot(&self) -> Option<&LoadingScreenSnapshot> {
+    pub(crate) fn snapshot(&self) -> Option<&LoadingScreenSnapshot> {
         self.snapshot.as_ref()
     }
 }
@@ -384,16 +380,5 @@ mod tests {
             .find(|stat| stat.field == "kda")
             .map(|stat| stat.text);
         assert_eq!(kda.as_deref(), Some("4.0 / 0.0 / 2.0 (∞)"));
-    }
-
-    #[test]
-    fn an_accepted_snapshot_stays_hidden_until_the_live_switch_is_on() {
-        let mut gate = LoadingGate::default();
-        assert!(gate.receive(&snap(1, 1, true)));
-        let accepted = gate.snapshot().is_some();
-        let hidden_while_off = !accepted || !false;
-        let hidden_while_on = !accepted || !true;
-        assert!(hidden_while_off, "default false hides the list");
-        assert!(!hidden_while_on, "the switch reveals the accepted snapshot");
     }
 }

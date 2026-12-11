@@ -11,9 +11,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use companion_core::assets_url::Assets;
+use companion_core::assets_url::{Assets, ChampionAsset};
 use companion_core::builds_model::{
-    grouped_number, pro_import_ids, provider_diagnostic_text, BuildAction, ProView, Shown,
+    grouped_number, pro_import_ids, provider_diagnostic_text, BuildAction, BuildList, ProView,
+    Shown,
 };
 use companion_core::i18n::Lang;
 use companion_core::relative_time::time_ago_in;
@@ -89,9 +90,31 @@ pub fn pro_summary(m: &ProMatch) -> Value {
     })
 }
 
+/// The name a saved pro match carries as a build: `Pro: <name>`, with a
+/// nameless match called `Match`.
+pub(crate) fn pro_favorite_name(m: &ProMatch) -> String {
+    format!(
+        "Pro: {}",
+        m.name
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .unwrap_or("Match")
+    )
+}
+
+/// Whether saving `name` again deselects it: it is the build at `name` and
+/// that build is the favorite.
+pub(crate) fn pro_favorite_removing(list: &BuildList, name: &str) -> bool {
+    let existing = list
+        .builds
+        .iter()
+        .position(|build| build.name.as_str() == name);
+    existing.is_some() && existing == list.builds.iter().position(|build| build.fav)
+}
+
 /// A new list of rows (`renderProBuilds`): every row closed, the toggle
 /// collapsed, the rows mounted anew, so no detail exists until a row opens.
-pub fn rebuild_pro_list(ctx: &BuildsCtx) {
+fn rebuild_pro_list(ctx: &BuildsCtx) {
     let mut expanded = ctx.pro_expanded;
     let mut open = ctx.pro_open;
     let mut generation = ctx.pro_gen;
@@ -108,7 +131,7 @@ pub fn rebuild_pro_list(ctx: &BuildsCtx) {
 /// asks for its pro matches; the request waits for the champion's slug when
 /// the names are not loaded yet. The arrival of the names (a meta load) is no
 /// redraw: it only lets a waiting request go out.
-pub fn use_pro_loader(ctx: &BuildsCtx) {
+pub(crate) fn use_pro_loader(ctx: &BuildsCtx) {
     let ctx = ctx.clone();
     // The slug of the shown champion, as the trigger of a waiting request.
     let slug = {
@@ -157,14 +180,19 @@ pub fn use_pro_loader(ctx: &BuildsCtx) {
     });
 }
 
+/// The Data Dragon slug of `champion` in one champions catalog.
+pub(crate) fn slug_in(
+    champions: &std::collections::BTreeMap<i64, ChampionAsset>,
+    champion: i64,
+) -> Option<String> {
+    champions.get(&champion).map(|champ| champ.slug.clone())
+}
+
 /// The Data Dragon slug of `champion` in the loaded names.
 fn slug_of(ctx: &BuildsCtx, champion: i64) -> Option<String> {
     let loaded = ctx.state.data.static_data.state.read();
     match &loaded.meta {
-        CatalogState::Ready(meta) => meta
-            .champions
-            .get(&champion)
-            .map(|champ| champ.slug.clone()),
+        CatalogState::Ready(meta) => slug_in(&meta.champions, champion),
         _ => None,
     }
 }
@@ -177,10 +205,7 @@ fn start_waiting(ctx: &BuildsCtx, mut waiting: Signal<Option<(u64, i64)>>) {
     let slug = {
         let loaded = ctx.state.data.static_data.state.peek();
         match &loaded.meta {
-            CatalogState::Ready(meta) => meta
-                .champions
-                .get(&champion)
-                .map(|champ| champ.slug.clone()),
+            CatalogState::Ready(meta) => slug_in(&meta.champions, champion),
             _ => None,
         }
     };
@@ -389,16 +414,9 @@ fn save_as_favorite(ctx: &BuildsCtx, m: &ProMatch) {
     if ids.is_empty() {
         return;
     }
-    let name = format!(
-        "Pro: {}",
-        m.name
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .unwrap_or("Match")
-    );
+    let name = pro_favorite_name(m);
     let list = ctx.list();
-    let existing = list.builds.iter().position(|build| build.name == name);
-    let removing = existing.is_some() && existing == list.builds.iter().position(|build| build.fav);
+    let removing = pro_favorite_removing(&list, &name);
     ctx.dispatch(BuildAction::SaveProFavorite {
         champion,
         name: m.name.clone(),
@@ -565,12 +583,9 @@ fn ProRow(
 fn ProDetail(m: ProMatch, assets: Shared<Assets>) -> Element {
     let assets = &assets.0;
     let rune_name = |id: i64| {
-        assets
-            .runes
-            .as_ref()
-            .and_then(|runes| runes.get(&id))
-            .map(|rune| rune.name.clone())
+        companion_core::profile_history::rune_name(assets, id)
             .unwrap_or_default()
+            .to_owned()
     };
     let spell_name = |id: i64| {
         assets

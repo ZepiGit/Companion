@@ -1,15 +1,14 @@
 //! The settings tab: the search bar, the sub-tab bar and the three section
-//! panels of `#tab-settings` in ui/index.html. The Overlay section is a hull
-//! for the overlay cards; App and Appearance are built here. Decisions (the
-//! sub-tab to show, the card filter, the status texts) come from
-//! `companion_core::settings_model`; the components render them and run the
-//! commands.
+//! panels of `#tab-settings` in ui/index.html: Overlay, Appearance and App.
+//! Decisions (the sub-tab to show, the card filter, the status texts) come
+//! from `companion_core::settings_model`; the components render them and run
+//! the commands.
 
 pub mod app;
 pub mod appearance;
 pub mod backup;
 pub mod game_config;
-pub mod hook;
+pub(crate) mod hook;
 pub mod log;
 pub mod overlay;
 pub mod search;
@@ -85,7 +84,6 @@ pub struct CardCtx {
     pub backup_status: String,
     pub layout_reset_notice: String,
     pub log: String,
-    pub autostart_available: bool,
 }
 
 impl CardCtx {
@@ -97,18 +95,17 @@ impl CardCtx {
             backup_status: String::new(),
             layout_reset_notice: String::new(),
             log: String::new(),
-            autostart_available: AUTOSTART_AVAILABLE,
         }
     }
 }
 
 /// Whether the start-with-Windows switch can act in this build: the web build
 /// has no desktop to register with.
-pub const AUTOSTART_AVAILABLE: bool = cfg!(not(target_arch = "wasm32"));
+pub(crate) const AUTOSTART_AVAILABLE: bool = cfg!(not(target_arch = "wasm32"));
 
 /// The searchable text of one card: its pieces in DOM order, joined by single
 /// spaces (the markup between them is whitespace in the old UI).
-pub fn join_card_text(pieces: &[&str]) -> String {
+pub(crate) fn join_card_text(pieces: &[&str]) -> String {
     pieces
         .iter()
         .filter(|piece| !piece.is_empty())
@@ -117,12 +114,15 @@ pub fn join_card_text(pieces: &[&str]) -> String {
         .join(" ")
 }
 
+/// The JS string literal of `value`, quoted for interpolation into a script
+/// the settings surfaces evaluate.
+pub(crate) fn js_string_literal(value: &str) -> String {
+    serde_json::to_string(value).expect("a string serializes")
+}
+
 /// `confirm()` of the page; a failed bridge counts as "no".
-pub async fn browser_confirm(message: &str) -> bool {
-    let script = format!(
-        "return window.confirm({});",
-        serde_json::to_string(message).expect("a string serializes")
-    );
+pub(crate) async fn browser_confirm(message: &str) -> bool {
+    let script = format!("return window.confirm({});", js_string_literal(message));
     matches!(
         dioxus::document::eval(&script).await,
         Ok(serde_json::Value::Bool(true))
@@ -130,30 +130,27 @@ pub async fn browser_confirm(message: &str) -> bool {
 }
 
 /// `alert()` of the page.
-pub async fn browser_alert(message: &str) {
-    let script = format!(
-        "window.alert({}); return null;",
-        serde_json::to_string(message).expect("a string serializes")
-    );
+pub(crate) async fn browser_alert(message: &str) {
+    let script = format!("window.alert({}); return null;", js_string_literal(message));
     let _ = dioxus::document::eval(&script).await;
 }
 
 /// Moves the DOM focus to an element id, like the `.focus()` calls of the old
 /// handlers.
-pub fn focus_element(id: &str) {
+pub(crate) fn focus_element(id: &str) {
     let script = format!(
         "document.getElementById({})?.focus();",
-        serde_json::to_string(id).expect("a string serializes")
+        js_string_literal(id)
     );
     let _ = dioxus::document::eval(&script);
 }
 
 /// Puts the DOM state of a checkbox to `checked` right away. The cards decide
 /// what a switch shows; the click has already toggled the box.
-pub fn set_checked(id: &str, checked: bool) {
+pub(crate) fn set_checked(id: &str, checked: bool) {
     let script = format!(
         "const box = document.getElementById({}); if (box) box.checked = {checked};",
-        serde_json::to_string(id).expect("a string serializes")
+        js_string_literal(id)
     );
     let _ = dioxus::document::eval(&script);
 }
@@ -161,7 +158,7 @@ pub fn set_checked(id: &str, checked: bool) {
 /// A `section.card` that the search can hide: the old UI sets `hidden` and
 /// `data-search-hidden` on the cards a query rules out.
 #[component]
-pub fn Card(hidden: bool, children: Element) -> Element {
+pub(crate) fn Card(hidden: bool, children: Element) -> Element {
     rsx! {
         section {
             class: "card",
@@ -174,7 +171,7 @@ pub fn Card(hidden: bool, children: Element) -> Element {
 
 /// The `hidden` flag of card `index` in a filter result; a card the result
 /// does not list stays visible.
-pub fn hidden_at(flags: &[bool], index: usize) -> bool {
+pub(crate) fn hidden_at(flags: &[bool], index: usize) -> bool {
     flags.get(index).copied().unwrap_or(false)
 }
 
@@ -228,6 +225,7 @@ pub fn SettingsTab() -> Element {
         }
     });
 
+    #[cfg(target_arch = "wasm32")]
     hook::use_storage_hook(&state);
 
     let ctx = CardCtx {
@@ -245,7 +243,6 @@ pub fn SettingsTab() -> Element {
             String::new()
         },
         log: log.text(),
-        autostart_available: AUTOSTART_AVAILABLE,
     };
     let texts = match active {
         SettingsSubtab::Overlay => overlay::card_texts(&state, &ctx.config_status),

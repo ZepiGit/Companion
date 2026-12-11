@@ -1,7 +1,7 @@
 //! The game-config click flow of the settings tab against the recorded
 //! behaviour of ui/main.js (`companion-core/tests/golden/settings.json`, the
-//! `gameConfig` cases of tools/oracle/cases/settings.mjs). The backend, the
-//! dialogs and the status line are fakes; the flow under test is the real
+//! `gameConfig` cases). The backend, the dialogs and the status line are
+//! fakes; the flow under test is the real
 //! `run_action`: which commands run in which order, when the user is asked,
 //! what the status line and the follow-up dialog say, and how the shared busy
 //! state serializes a burst of clicks.
@@ -129,10 +129,6 @@ fn action_of(name: &str) -> ConfigAction {
     }
 }
 
-fn lang_of(code: &str) -> Lang {
-    Lang::from_code(code).expect("a known language")
-}
-
 /// One click in flight; `None` once it finished.
 type Click<'a> = Option<Pin<Box<dyn Future<Output = ()> + 'a>>>;
 
@@ -146,7 +142,10 @@ fn replay(spec: &Value) -> (Recorder, Vec<(Lang, String, usize)>) {
     };
     let surface = FakeSurface {
         rec: rec.clone(),
-        lang: Cell::new(lang_of(spec["lang"].as_str().expect("case language"))),
+        lang: Cell::new(
+            Lang::from_code(spec["lang"].as_str().expect("case language"))
+                .expect("a known language"),
+        ),
         confirm: spec["confirm"].as_bool().unwrap_or(true),
     };
     rec.borrow_mut().lang = Some(surface.lang.get());
@@ -186,7 +185,9 @@ fn replay(spec: &Value) -> (Recorder, Vec<(Lang, String, usize)>) {
 
     let mut relang = Vec::new();
     for code in spec["relang"].as_array().into_iter().flatten() {
-        surface.lang.set(lang_of(code.as_str().expect("language")));
+        surface
+            .lang
+            .set(Lang::from_code(code.as_str().expect("language")).expect("a known language"));
         let rec = rec.borrow();
         relang.push((
             surface.lang.get(),
@@ -204,7 +205,7 @@ fn the_click_flow_reproduces_the_main_js_golden() {
         env!("CARGO_MANIFEST_DIR"),
         "/../companion-core/tests/golden/settings.json"
     ))
-    .expect("golden file exists (node tools/oracle/run.mjs)");
+    .expect("golden file exists");
     let golden: Value = serde_json::from_str(&text).expect("golden parses");
     let mut replayed = 0;
     for case in golden["cases"].as_array().expect("cases") {
@@ -262,13 +263,7 @@ fn the_click_flow_reproduces_the_main_js_golden() {
             .collect();
         let got_relang: Vec<(String, String, u64)> = relang
             .iter()
-            .map(|(lang, status, calls)| {
-                let code = ["en", "de", "fr", "ko", "es"]
-                    .into_iter()
-                    .find(|code| Lang::from_code(code) == Some(*lang))
-                    .expect("code of the language");
-                (code.to_owned(), status.clone(), *calls as u64)
-            })
+            .map(|(lang, status, calls)| (lang.code().to_owned(), status.clone(), *calls as u64))
             .collect();
         assert_eq!(
             got_relang, want_relang,

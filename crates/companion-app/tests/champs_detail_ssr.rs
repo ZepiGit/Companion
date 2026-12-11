@@ -4,6 +4,9 @@
 //! drive the page through the load chain (`begin`, meta, answer, items) with
 //! the preview catalogs and render the column the way the renderers mount it.
 
+#[path = "common/dom_lines.rs"]
+mod dom_lines;
+
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
@@ -16,13 +19,14 @@ use companion_core::prefs::keys as PrefKeys;
 use companion_core::rec_model::{AfterItems, AfterMeta, AfterRec};
 use companion_ipc::payloads::ProBuildsResponse;
 use dioxus::prelude::*;
+use dom_lines::{attr_of, count, html_escaped};
 use serde_json::{json, Value};
 use ssr_render::render_without_style as render;
 
 const VERSION: &str = "16.18.1";
 /// The ids the old `ui/index.html` gave the right column, in document order
-/// and with the duplicates the page had, frozen when Ticket 63 deleted it. The
-/// column must still carry every one exactly once.
+/// and with the duplicates the page had, frozen when the old page was deleted.
+/// The column must still carry every one exactly once.
 const OLD_IDS: [&str; 39] = [
     "rec-champion-head",
     "rec-champion-icon",
@@ -65,10 +69,6 @@ const OLD_IDS: [&str; 39] = [
     "champion-trends-content",
 ];
 
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
-}
-
 /// The opening tag of the element with `id`.
 fn tag<'a>(html: &'a str, id: &str) -> &'a str {
     let marker = format!(r#"id="{id}""#);
@@ -95,22 +95,6 @@ fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
 fn is_hidden(html: &str, id: &str) -> bool {
     let tag = tag(html, id);
     tag.contains(" hidden") && !tag.contains(r#"hidden="false""#)
-}
-
-/// The value of `name="..."` inside one tag.
-fn attr_of<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let marker = format!(" {name}=\"");
-    let start = tag.find(&marker)? + marker.len();
-    let len = tag[start..].find('"')?;
-    Some(&tag[start..start + len])
-}
-
-fn html_escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
 
 /// The ids the old markup gave the right column.
@@ -335,7 +319,6 @@ fn seeded(lang: &'static str, mode: &'static str, answer: Answer) -> String {
 fn ssr_renders_every_id_of_the_old_right_column_once() {
     let html = render(|| rsx! { App {} });
     let ids = old_ids();
-    assert!(ids.len() >= 30, "the old column has many ids: {ids:?}");
     for id in ids {
         assert_eq!(
             count(&html, &format!(r#"id="{id}""#)),

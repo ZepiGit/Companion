@@ -9,6 +9,12 @@
 
 use std::collections::BTreeMap;
 
+#[path = "common/dom_lines.rs"]
+mod dom_lines;
+
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::champs::trends::cards::TrendsBody;
 use companion_core::format::js_number_string;
 use companion_core::i18n::{t, Lang};
@@ -23,16 +29,12 @@ const GOLDEN: &str = include_str!("../../companion-core/tests/golden/trends_view
 const ICON: &str = "https://ddragon.example/img/champion/Aatrox.png";
 
 fn render(content: Content, lang: Lang) -> String {
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            rsx! {
-                TrendsBody { content: content.clone(), lang, width: VIEW_WIDTH, on_retry: move |_| {} }
-            }
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
+    ssr_render::render(move || {
+        let content = content.clone();
+        rsx! {
+            TrendsBody { content, lang, width: VIEW_WIDTH, on_retry: move |_| {} }
+        }
+    })
 }
 
 fn champs() -> BTreeMap<i64, TrendsChamp> {
@@ -165,24 +167,24 @@ fn in_order(haystack: &str, needles: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn golden_cases() -> Vec<Value> {
-    let file: Value = serde_json::from_str(GOLDEN).expect("the golden parses");
-    file["cases"].as_array().expect("cases").clone()
+/// A recorded sequence the local replay can drive: not held, no preset hash,
+/// and no step that waits for an answer, a retry or a hash change.
+fn replayable(spec: &Value) -> bool {
+    spec.get("held").and_then(Value::as_bool) != Some(true)
+        && spec.get("hash").is_none()
+        && spec["steps"].as_array().expect("steps").iter().all(|step| {
+            step.get("answer").is_none()
+                && step.get("retry").is_none()
+                && step.get("hashchange").is_none()
+        })
 }
 
 #[test]
 fn the_markup_has_what_the_recorded_page_has() {
     let mut compared = 0;
-    for case in golden_cases() {
+    for case in dom_lines::golden_cases(GOLDEN) {
         let spec = &case["args"][1];
-        if spec.get("held").and_then(Value::as_bool) == Some(true) || spec.get("hash").is_some() {
-            continue;
-        }
-        if spec["steps"].as_array().expect("steps").iter().any(|step| {
-            step.get("answer").is_some()
-                || step.get("retry").is_some()
-                || step.get("hashchange").is_some()
-        }) {
+        if !replayable(spec) {
             continue;
         }
         let id = case["id"].as_str().expect("an id");
@@ -244,20 +246,11 @@ fn texts_of(html: &str, class: &str) -> Vec<String> {
 #[test]
 fn the_axes_carry_the_ticks_the_library_computed() {
     let mut compared = 0;
-    for case in golden_cases() {
+    for case in dom_lines::golden_cases(GOLDEN) {
         let spec = &case["args"][1];
         let charts = case["result"]["charts"].as_array().expect("charts");
         // The replay drives the steps that answer at once.
-        let replayable = spec["steps"].as_array().expect("steps").iter().all(|step| {
-            step.get("answer").is_none()
-                && step.get("retry").is_none()
-                && step.get("hashchange").is_none()
-        });
-        if charts.is_empty()
-            || !replayable
-            || spec.get("held").and_then(Value::as_bool) == Some(true)
-            || spec.get("hash").is_some()
-        {
+        if charts.is_empty() || !replayable(spec) {
             continue;
         }
         let id = case["id"].as_str().expect("an id");
@@ -291,7 +284,7 @@ fn the_axes_carry_the_ticks_the_library_computed() {
 }
 
 fn ok_page() -> TrendsPage {
-    let case = golden_cases()
+    let case = dom_lines::golden_cases(GOLDEN)
         .into_iter()
         .find(|case| case["id"] == "rift-adc-data")
         .expect("the recorded Rift page");
@@ -337,7 +330,7 @@ fn every_point_has_a_title_that_names_its_values() {
 
 #[test]
 fn a_gap_draws_no_point_and_no_rank_is_invented() {
-    let case = golden_cases()
+    let case = dom_lines::golden_cases(GOLDEN)
         .into_iter()
         .find(|case| case["id"] == "daily-arena-null-gaps")
         .expect("the recorded Arena page");

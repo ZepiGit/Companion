@@ -1,4 +1,4 @@
-// Ticket 78, gaps 55–60: the token sheets are embedded verbatim into the
+// The token sheets are embedded verbatim into the
 // shell (`src/app.rs`, `SHELL_CSS`), so the asset text is the product. The
 // old `ui/tests/theme-tokens.test.mjs` cases died with the cutover; these
 // Rust cases pin the same promises over the moved assets: alias tokens that

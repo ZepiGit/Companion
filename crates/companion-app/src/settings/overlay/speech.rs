@@ -10,7 +10,7 @@ use super::runtime::OverlayHandle;
 
 /// The capability test of the old page: the synthesis object and the
 /// utterance constructor must both exist.
-pub const PROBE_SCRIPT: &str = r#"
+const PROBE_SCRIPT: &str = r#"
 dioxus.send(
   typeof window.speechSynthesis !== "undefined" &&
   typeof window.SpeechSynthesisUtterance === "function"
@@ -18,13 +18,13 @@ dioxus.send(
 "#;
 
 /// The probe's reply as a capability. Only `true` is a yes.
-pub fn available(reply: Option<&Value>) -> bool {
+fn available(reply: Option<&Value>) -> bool {
     matches!(reply, Some(Value::Bool(true)))
 }
 
 /// Asks the webview and publishes the answer to the cards. Until it arrives
 /// the cards assume there is no speech.
-pub async fn detect(overlay: &OverlayHandle) {
+pub(crate) async fn detect(overlay: &OverlayHandle) {
     let mut eval = document::eval(PROBE_SCRIPT);
     let reply = eval.recv::<Value>().await.ok();
     let speaks = available(reply.as_ref());

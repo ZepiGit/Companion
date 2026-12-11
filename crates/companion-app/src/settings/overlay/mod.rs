@@ -12,10 +12,10 @@ pub mod calibration;
 pub mod card;
 pub mod events;
 pub mod fullscreen;
-pub mod globals;
-pub mod hold;
+pub(crate) mod globals;
+pub(crate) mod hold;
 pub mod host;
-pub mod illustration;
+pub(crate) mod illustration;
 pub mod preview;
 pub mod runtime;
 pub mod speech;
@@ -43,7 +43,7 @@ use self::host::AppHost;
 pub struct Disclosures(pub Signal<Vec<bool>>);
 
 /// The page behind the chains, for a handler.
-pub fn use_host() -> AppHost {
+pub(crate) fn use_host() -> AppHost {
     let state = use_context::<AppState>();
     let log = use_context::<DiagLog>();
     AppHost::new(state, log)
@@ -51,7 +51,7 @@ pub fn use_host() -> AppHost {
 
 /// Reads the model for a render with the store and the facts of the page. The
 /// reader repaints whenever any of them changes.
-pub fn read_overlay<R>(
+pub(crate) fn read_overlay<R>(
     state: &AppState,
     read: impl FnOnce(&OverlayModel, &PrefStore, &ViewCtx) -> R,
 ) -> R {
@@ -81,7 +81,7 @@ fn read_overlay_with<R>(
 /// The text content of the thirteen settings cards, for the search of the
 /// settings page. `config_status` is the status line of the game-config card,
 /// which the fullscreen card mirrors.
-pub fn card_texts(state: &AppState, config_status: &str) -> Vec<String> {
+pub(crate) fn card_texts(state: &AppState, config_status: &str) -> Vec<String> {
     read_overlay_with(state, config_status, |model, store, ctx| {
         model.texts(store, ctx)
     })

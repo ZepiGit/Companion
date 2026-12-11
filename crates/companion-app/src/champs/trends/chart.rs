@@ -18,7 +18,7 @@ use crate::state::AppState;
 
 /// The text of an SVG `<title>`: the characters that would open markup are
 /// escaped, the line breaks stay.
-pub fn escape_text(text: &str) -> String {
+fn escape_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {
@@ -37,7 +37,7 @@ pub fn escape_text(text: &str) -> String {
 /// built through the DOM API lands in the HTML namespace and gives no tooltip
 /// and no name), so the markup is set as the circle's content, where the
 /// browser parses it as SVG.
-pub fn point_title_markup(text: &str) -> String {
+fn point_title_markup(text: &str) -> String {
     format!("<title>{}</title>", escape_text(text))
 }
 
@@ -46,7 +46,7 @@ pub fn point_title_markup(text: &str) -> String {
 /// tooltips' average line takes the current one (the painted one where the
 /// chart is drawn outside the app, as in the markup tests).
 #[component]
-pub fn TrendChart(
+pub(crate) fn TrendChart(
     spec: ChartSpec,
     label: String,
     described_by: String,

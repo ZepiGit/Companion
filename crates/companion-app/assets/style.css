@@ -444,10 +444,7 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .dashboard-grid.active { display: grid; }
 .dashboard-grid > .card { margin: 0; }
 .dashboard-grid .full-width { grid-column: 1 / -1; }
-.dashboard-grid > #live-rec,
-.dashboard-grid > #live-card { width: 100%; min-width: 0; }
-.live-rec,
-.live-rec .rec-section { min-width: 0; overflow: visible; }
+.dashboard-grid > #live-rec { width: 100%; min-width: 0; }
 
 /* Live board cards. Two columns grow independently, so cards of different heights share no grid rows and leave no large gaps. */
 #tab-live > .live-board,
@@ -847,17 +844,6 @@ body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; 
   padding: var(--s-4, 16px);
   box-shadow: var(--sh-1, none);
 }
-
-.row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-.row:last-child { border-bottom: none; }
-.row span { color: var(--muted); }
-.row.gold strong { color: var(--gold); font-variant-numeric: tabular-nums; }
 
 textarea {
   width: 100%;
@@ -1755,7 +1741,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .loadout-split .rec-section h3 { font-size: 10px; margin-bottom: 3px; }
 .loadout-split .rec-head { justify-content: flex-start; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .loadout-split .rec-head h3 { margin-bottom: 0; }
-.live-rec .loadout-split .rec-head { margin-bottom: 4px; }
 
 /* Win-rate chip next to the section heading, not on its own line. */
 .loadout-chip {
@@ -1928,9 +1913,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
    viewport is above the 900px breakpoint. A container query instead of a
    viewport query keeps the rune minimum from overflowing into the item column. */
 @container (max-width: 619px) {
-  .champs-right .loadout-split { grid-template-columns: minmax(0, 1fr); }
-  .champs-right .loadout-split > .rec-section:nth-child(3) { grid-column: 1; grid-row: 3; }
-  .champs-right .loadout-split > .rec-section:nth-child(2) { grid-column: 1; grid-row: 4; }
   .champs-right .loadout-skill { grid-template-columns: minmax(0, 1fr); }
   .champs-right .loadout-skill-lv,
   .champs-right .loadout-skill-grid .rsm-cell { flex: 1 1 0; min-width: 0; }
@@ -2206,9 +2188,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .hold-row .hold-name { color: var(--text); }
 .hold-row select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); }
 
-/* Live tab: auto recommendation. */
-.live-rec .rec-head { margin-bottom: 10px; }
-
 .build-variant-list { display: flex; flex-direction: column; gap: 8px; }
 .build-variant {
   display: flex; flex-direction: column; gap: 4px;
@@ -2436,7 +2415,6 @@ body .augment-grid button.aug-card:hover { background: var(--card-hi); border-co
 .switch-row.sub input[type="checkbox"] { width: 14px; height: 14px; }
 
 
-.live-source { display: flex; gap: 6px; margin-bottom: 10px; }
 .live-src-btn {
   margin: 0;
   flex: 1;
@@ -2672,6 +2650,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   border: 1px solid var(--line);
   border-left: 3px solid var(--line);
   border-radius: 8px;
+  transition: background-color var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out);
 }
 .match-row.win { border-left-color: var(--ok); }
 .match-row.loss { border-left-color: var(--danger); }
@@ -2737,30 +2716,9 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 /* Filter bar above the history: queue selection, manual sync, and a status line.
    The status line says where the numbers come from (local DB or live client). */
 .profile-history { display: flex; flex-direction: column; gap: var(--s-3); }
-.history-bar {
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md);
-}
-.history-filter-label { font-size: var(--fs-xs); }
-.history-queue {
-  border-radius: var(--r-sm);
-  font-size: var(--fs-sm);
-}
-.history-queue:focus-visible { outline: none; box-shadow: var(--sh-glow); }
-.history-sync {
-  padding: 4px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
+.history-queue:focus-visible { box-shadow: var(--sh-glow); }
 .history-sync:hover:not(:disabled) { background: var(--card-hi); }
-.history-sync:focus-visible { outline: none; box-shadow: var(--sh-glow); }
-.history-sync:disabled { opacity: 0.55; }
-.history-note { font-size: var(--fs-xs); }
+.history-sync:focus-visible { box-shadow: var(--sh-glow); }
 .history-body { display: flex; flex-direction: column; gap: var(--s-3); }
 
 /* Respect reduced motion: icon zoom is decoration, not information. */
@@ -2860,7 +2818,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 
 /* Instrument feel: tabular numbers and stats in monospace */
-.row.gold strong,
 .rank-lp, .rank-record, .recap-kda-ratio, .recap-champ-wr,
 .match-kda, .match-ratio, .match-stat, .pb-kda, .pb-time,
 .draft-wr-pct, .stat, .chip-count {
@@ -2880,7 +2837,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .pb-row.open .pb-head::after { transform: rotate(180deg); color: var(--accent2); }
 
 /* Match rows: a calm hover keeps them easy to scan. */
-.match-row { transition: background-color var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out); }
 .match-row:hover { background: var(--card-hi); }
 
 /* Match detail: an expandable accordion, same pattern as .pb-detail. */
@@ -2955,17 +2911,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 .detail-part-link:hover,
 .detail-part-link:focus-visible { color: var(--accent2); text-decoration: underline; }
-
-/* Live source as a calm segment control. The active choice uses live green, not
-   the purple accent. The :not(.on) scope (specificity 0,3,0) keeps the inactive
-   toggle flat, even when a theme fills every button (bold, specificity 0,2,1). */
-.live-source .live-src-btn:not(.on) { background: var(--bg2); color: var(--muted); }
-.live-source .live-src-btn:not(.on):hover { color: var(--text); border-color: var(--off); }
-.live-source .live-src-btn.on {
-  background: var(--rec-fav);
-  color: var(--live-accent);
-  border-color: var(--live-accent);
-}
 
 /* Visible keyboard focus rings (a11y). :where() adds no specificity. */
 :where(button, select, input, textarea, .pos-tab, .chip, .tag-chip,
@@ -3088,7 +3033,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .draft-lane-icon { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); flex: 0 0 auto; }
 .draft-lane-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .draft-lane-name { font-size: 14px; line-height: 1.2; white-space: nowrap; }
-.draft-lane-role { font-size: 10.5px; color: var(--muted); letter-spacing: 0.04em; }
 .draft-lane-vs { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .draft-verdict { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
@@ -3369,10 +3313,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .profile-chart-wrap { width: 100%; height: 130px; position: relative; margin-bottom: 16px; padding: 0 8px; }
 
 /* Champion Overview Inner Tabs */
-.champion-inner-tabs { gap: 8px; margin-bottom: 16px; padding-bottom: 8px; }
-.champion-inner-tabs .inner-tab { border: none; color: var(--text-secondary); cursor: pointer; padding: 8px 16px; font-weight: 600; border-radius: 4px; transition: color 0.2s, background 0.2s; }
-.champion-inner-tabs .inner-tab:hover { background: var(--bg-hover); }
-.champion-inner-tabs .inner-tab.active { color: var(--accent); background: var(--bg-active); }
+.champion-inner-tabs .inner-tab { cursor: pointer; border-radius: 4px; transition: color 0.2s, background 0.2s; }
 
 /* Compare tab (#tab-champion). */
 
@@ -3722,8 +3663,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
    typography stay per component. */
 button.mini,
 .tag-chip,
-.pos-tab,
-.history-sync {
+.pos-tab {
   min-height: 24px;
 }
 

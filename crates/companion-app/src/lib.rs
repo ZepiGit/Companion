@@ -24,12 +24,12 @@ pub mod remount;
 pub mod router;
 pub mod settings;
 pub mod state;
-pub mod state_card;
+pub(crate) mod state_card;
 pub mod theme;
 pub mod titlebar;
 pub mod toast;
 pub mod topbar;
-pub mod write_queue;
+pub(crate) mod write_queue;
 
 pub use app::{App, AppWithState, SharedState};
 pub use state::AppState;

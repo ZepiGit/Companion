@@ -22,7 +22,7 @@ pub fn Img(img: ImgView) -> Element {
 
 /// One champion square.
 #[component]
-pub fn SquareView(square: Square) -> Element {
+pub(crate) fn SquareView(square: Square) -> Element {
     rsx! {
         div {
             class: "{square.class}",
@@ -43,7 +43,7 @@ pub fn SquareView(square: Square) -> Element {
 
 /// The card head with the prompt marker.
 #[component]
-pub fn CardHead(key_name: &'static str, title: String) -> Element {
+fn CardHead(key_name: &'static str, title: String) -> Element {
     rsx! {
         div { class: "draft-card-head",
             span { class: "draft-card-head-prompt", "aria-hidden": "true", ">" }
@@ -55,7 +55,7 @@ pub fn CardHead(key_name: &'static str, title: String) -> Element {
 /// `#draft-pick-card`: our pick, a different intent dimmed beside it, and the
 /// win rate against the lane opponent.
 #[component]
-pub fn PickCard(pick: Option<PickCardView>, labels: BoardLabels, epoch: u64) -> Element {
+pub(crate) fn PickCard(pick: Option<PickCardView>, labels: BoardLabels, epoch: u64) -> Element {
     let Some(pick) = pick else {
         return rsx! {
             div { id: "draft-pick-card", class: "draft-block", hidden: true }
@@ -89,7 +89,7 @@ pub fn PickCard(pick: Option<PickCardView>, labels: BoardLabels, epoch: u64) -> 
 
 /// One team grid. Unknown enemy slots stay unknown; the own slot is marked.
 #[component]
-pub fn Team(
+pub(crate) fn Team(
     id: &'static str,
     grid_id: &'static str,
     title_key: &'static str,

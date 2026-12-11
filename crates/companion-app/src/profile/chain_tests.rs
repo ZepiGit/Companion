@@ -85,6 +85,26 @@ fn displayed_puuid(host: &FakeHost) -> Option<String> {
         .and_then(|shown| shown.data.puuid.clone())
 }
 
+/// Polls `future` once and expects the parked answer to be still outstanding.
+fn poll_pending<F: Future>(mut future: std::pin::Pin<Box<F>>) -> std::pin::Pin<Box<F>> {
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(
+        future.as_mut().poll(&mut cx).is_pending(),
+        "the answer is outstanding"
+    );
+    future
+}
+
+/// The four answers a details load asks for, at their quiet defaults; a test
+/// overrides the one answer it varies (`answer` replaces the queued answers).
+fn details_script() -> Script {
+    Script::default()
+        .answer("get_profile", vec![ok(own_profile())])
+        .answer("get_season_ranks", vec![ok(json!([]))])
+        .answer("get_profile_stats", vec![ok(stats())])
+        .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))])
+}
+
 #[test]
 fn loading_the_own_profile_renders_it_and_keeps_a_snapshot() {
     let host = FakeHost::new();
@@ -213,12 +233,7 @@ fn the_snapshot_shows_first_and_the_live_answer_replaces_it() {
     changed["level"] = json!(216);
     let backend = Script::default().answer("get_profile", vec![Answer::Parked(Ok(changed))]);
 
-    let mut load = std::pin::pin!(load_own(&host, &backend));
-    let mut cx = Context::from_waker(Waker::noop());
-    assert!(
-        load.as_mut().poll(&mut cx).is_pending(),
-        "the live answer is outstanding"
-    );
+    let load = poll_pending(Box::pin(load_own(&host, &backend)));
     {
         let state = host.state.borrow();
         let shown = state
@@ -254,9 +269,7 @@ fn a_superseded_answer_never_renders() {
         };
         let backend = Script::default().answer("get_profile", vec![older, ok(own_profile())]);
 
-        let mut first = std::pin::pin!(load_own(&host, &backend));
-        let mut cx = Context::from_waker(Waker::noop());
-        assert!(first.as_mut().poll(&mut cx).is_pending());
+        let first = poll_pending(Box::pin(load_own(&host, &backend)));
         wait_immediate(load_own(&host, &backend));
         wait_immediate(first);
 
@@ -289,11 +302,7 @@ fn shown_of(host: &FakeHost) -> Shown {
 #[test]
 fn season_ranks_replace_the_snapshot_only_with_real_rows() {
     let host = FakeHost::new();
-    let backend = Script::default()
-        .answer("get_profile", vec![ok(own_profile())])
-        .answer("get_season_ranks", vec![ok(season_rows())])
-        .answer("get_profile_stats", vec![ok(stats())])
-        .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))]);
+    let backend = details_script().answer("get_season_ranks", vec![ok(season_rows())]);
     wait_immediate(load_own(&host, &backend));
     wait_immediate(load_details(&host, &backend, shown_of(&host)));
 
@@ -324,11 +333,7 @@ fn season_ranks_replace_the_snapshot_only_with_real_rows() {
         err("op.gg down"),
     ] {
         let host = FakeHost::new();
-        let backend = Script::default()
-            .answer("get_profile", vec![ok(own_profile())])
-            .answer("get_season_ranks", vec![answer])
-            .answer("get_profile_stats", vec![ok(stats())])
-            .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))]);
+        let backend = details_script().answer("get_season_ranks", vec![answer]);
         wait_immediate(load_own(&host, &backend));
         wait_immediate(load_details(&host, &backend, shown_of(&host)));
         assert_eq!(
@@ -347,11 +352,9 @@ fn season_ranks_replace_the_snapshot_only_with_real_rows() {
 #[test]
 fn a_cached_render_does_not_rewrite_its_snapshot() {
     let host = FakeHost::with_storage(&saved_own_account());
-    let backend = Script::default()
+    let backend = details_script()
         .answer("get_profile", vec![ok(Value::Null)])
-        .answer("get_season_ranks", vec![ok(season_rows())])
-        .answer("get_profile_stats", vec![ok(stats())])
-        .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))]);
+        .answer("get_season_ranks", vec![ok(season_rows())]);
     wait_immediate(load_own(&host, &backend));
     let before = host.stored("profile_cache_v1_own-puuid");
     wait_immediate(load_details(&host, &backend, shown_of(&host)));
@@ -380,11 +383,7 @@ fn a_cached_render_does_not_rewrite_its_snapshot() {
 fn the_aggregates_of_the_own_profile_seed_the_rank_history() {
     let host = FakeHost::new();
     let solo = json!([{ "tier": "PLATINUM", "division": "IV", "lp": 42, "capturedAt": 1000 }]);
-    let backend = Script::default()
-        .answer("get_profile", vec![ok(own_profile())])
-        .answer("get_season_ranks", vec![ok(json!([]))])
-        .answer("get_profile_stats", vec![ok(stats())])
-        .answer("get_rank_history", vec![ok(solo), ok(json!([]))]);
+    let backend = details_script().answer("get_rank_history", vec![ok(solo), ok(json!([]))]);
     wait_immediate(load_own(&host, &backend));
     assert_eq!(host.state.borrow().aggregates, Aggregates::Loading);
     wait_immediate(load_details(&host, &backend, shown_of(&host)));
@@ -427,11 +426,8 @@ fn the_aggregates_of_the_own_profile_seed_the_rank_history() {
 #[test]
 fn a_failed_aggregate_load_keeps_the_profile_usable() {
     let host = FakeHost::new();
-    let backend = Script::default()
-        .answer("get_profile", vec![ok(own_profile())])
-        .answer("get_season_ranks", vec![ok(json!([]))])
-        .answer("get_profile_stats", vec![err("noch nie synchronisiert")])
-        .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))]);
+    let backend =
+        details_script().answer("get_profile_stats", vec![err("noch nie synchronisiert")]);
     wait_immediate(load_own(&host, &backend));
     wait_immediate(load_details(&host, &backend, shown_of(&host)));
 
@@ -466,18 +462,10 @@ fn stale_details_never_apply() {
                 ok(json!({ "recentlyPlayedWith": [] })),
             ],
         )
-        .answer(
-            "get_rank_history",
-            vec![ok(json!([])), ok(json!([])), ok(json!([])), ok(json!([]))],
-        );
+        .answer("get_rank_history", vec![ok(json!([])), ok(json!([]))]);
     wait_immediate(load_own(&host, &backend));
     let first = shown_of(&host);
-    let mut details = std::pin::pin!(load_details(&host, &backend, first));
-    let mut cx = Context::from_waker(Waker::noop());
-    assert!(
-        details.as_mut().poll(&mut cx).is_pending(),
-        "the first details are outstanding"
-    );
+    let details = poll_pending(Box::pin(load_details(&host, &backend, first)));
 
     // The tab renders again (a newer render): the parked answers are stale.
     wait_immediate(load_own(&host, &backend));
@@ -587,9 +575,7 @@ fn a_superseded_foreign_answer_never_renders() {
             "get_profile_for",
             vec![first, ok(foreign_profile("mewtwo", "MewTwo"))],
         );
-        let mut older = std::pin::pin!(open_foreign(&host, &backend, "nebula"));
-        let mut cx = Context::from_waker(Waker::noop());
-        assert!(older.as_mut().poll(&mut cx).is_pending());
+        let older = poll_pending(Box::pin(open_foreign(&host, &backend, "nebula")));
         wait_immediate(open_foreign(&host, &backend, "mewtwo"));
         wait_immediate(older);
         assert_eq!(
@@ -738,9 +724,7 @@ fn a_search_answer_after_a_reload_is_dropped() {
             "get_profile_for",
             vec![ok(foreign_profile("nebula", "Nebula"))],
         );
-    let mut search = std::pin::pin!(submit_search(&host, &backend, "Nebula#EUW"));
-    let mut cx = Context::from_waker(Waker::noop());
-    assert!(search.as_mut().poll(&mut cx).is_pending());
+    let search = poll_pending(Box::pin(submit_search(&host, &backend, "Nebula#EUW")));
     // The tab reloads meanwhile (a new session).
     host.state.borrow_mut().session.begin();
     assert_eq!(wait_immediate(search), SearchOutcome::Superseded);

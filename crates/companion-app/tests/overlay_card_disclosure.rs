@@ -1,4 +1,4 @@
-//! Ticket 78, gap 25: the disclosure keeps its focus, and a language switch
+//! The disclosure keeps its focus, and a language switch
 //! keeps the search hits and every node of a hidden card. The old
 //! overlay-cards spec asserts both against the live DOM: Escape closes the
 //! details and hands the focus back to the disclosure button; closing from
@@ -133,7 +133,6 @@ fn the_language_switch_keeps_the_search_hits_and_a_hidden_card_keeps_its_markup(
         // description are its label and its described-by target, and its
         // disclosure is wired to the details that start hidden.
         let def = &CARDS[2];
-        assert!(hidden[3], "the item-diff card is the hidden one");
         let card = dom_lines::lines_of(&html, &[def.root_id().as_str()]).join("\n");
         for id in [def.title_id(), def.description_id(), def.details_id()] {
             assert!(

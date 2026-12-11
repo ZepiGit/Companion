@@ -18,15 +18,9 @@ use companion_app::live::customize::{CustomizeButton, DrawerView};
 use companion_app::toast::ToastView;
 use companion_core::live_board::script::{oracle_catalog, run, ScriptStep};
 use dioxus::prelude::*;
-use dom_lines::{compare, lines_of, strings};
+use dom_lines::{compare, golden_cases, lines_of, strings};
 use serde_json::Value;
 use ssr_render::render;
-
-fn golden() -> Vec<Value> {
-    let text = include_str!("../../companion-core/tests/golden/live_board.json");
-    let file: Value = serde_json::from_str(text).expect("the golden parses");
-    file["cases"].as_array().expect("cases").clone()
-}
 
 fn board_html(step: &ScriptStep) -> String {
     let board = step.board.clone();
@@ -75,7 +69,9 @@ fn shell_html(step: &ScriptStep) -> String {
 
 #[test]
 fn the_live_board_renders_the_dom_of_the_old_page_after_every_step() {
-    let cases = golden();
+    let cases = golden_cases(include_str!(
+        "../../companion-core/tests/golden/live_board.json"
+    ));
     let catalog = &cases
         .iter()
         .find(|case| case["id"] == "catalog")
@@ -93,57 +89,32 @@ fn the_live_board_renders_the_dom_of_the_old_page_after_every_step() {
         for (step, record) in steps.iter().zip(recorded) {
             let label = record["step"].as_str().expect("a label");
             let html = board_html(step);
-            compare(
-                id,
-                label,
-                "board",
-                &lines_of(&html, &["live-rec"]),
-                &strings(&record["board"]),
-            );
-            compare(
-                id,
-                label,
-                "compat",
-                &lines_of(
+            let shell = shell_html(step);
+            for (what, source, ids, lines) in [
+                ("board", &html, &["live-rec"][..], &record["board"]),
+                (
+                    "compat",
                     &html,
                     &[
                         "live-rec-meta",
                         "live-source",
                         "live-items",
                         "live-act-save",
-                    ],
+                    ][..],
+                    &record["compat"],
                 ),
-                &strings(&record["compat"]),
-            );
-            let shell = shell_html(step);
-            compare(
-                id,
-                label,
-                "empty",
-                &lines_of(&shell, &["live-empty"]),
-                &strings(&record["empty"]),
-            );
-            compare(
-                id,
-                label,
-                "drawer",
-                &lines_of(&shell, &["customize-drawer"]),
-                &strings(&record["drawer"]),
-            );
-            compare(
-                id,
-                label,
-                "toast",
-                &lines_of(&shell, &["dashboard-toast"]),
-                &strings(&record["toast"]),
-            );
-            compare(
-                id,
-                label,
-                "button",
-                &lines_of(&shell, &["customize-btn"]),
-                &strings(&record["button"]),
-            );
+                ("empty", &shell, &["live-empty"][..], &record["empty"]),
+                (
+                    "drawer",
+                    &shell,
+                    &["customize-drawer"][..],
+                    &record["drawer"],
+                ),
+                ("toast", &shell, &["dashboard-toast"][..], &record["toast"]),
+                ("button", &shell, &["customize-btn"][..], &record["button"]),
+            ] {
+                compare(id, label, what, &lines_of(source, ids), &strings(lines));
+            }
             steps_checked += 1;
         }
     }

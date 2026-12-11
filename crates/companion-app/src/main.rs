@@ -32,6 +32,10 @@ fn main() {
     dioxus::web::launch::launch_cfg(App, dioxus::web::Config::new().rootname("dioxus-root"));
 }
 
+/// The embedded window icon, shared by the window config and the taskbar.
+#[cfg(windows)]
+const WINDOW_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128.png");
+
 #[cfg(windows)]
 fn main() {
     let mut args = std::env::args().skip(1).peekable();
@@ -88,7 +92,7 @@ fn main() {
         "desktop started"
     );
     let config = companion_app::desktop::host::window_config(&launch, webview_data).with_icon(
-        dioxus::desktop::icon_from_memory(include_bytes!("../icons/128x128.png"))
+        dioxus::desktop::icon_from_memory(WINDOW_ICON_BYTES)
             .expect("embedded Companion window icon"),
     );
     // The shell component takes its own clone. launch does not return.
@@ -111,7 +115,7 @@ fn Shell() -> Element {
         use dioxus::desktop::tao::platform::windows::WindowExtWindows;
         // Tao sets ICON_SMALL for the window icon; the taskbar needs ICON_BIG.
         dioxus::desktop::window().window.set_taskbar_icon(Some(
-            dioxus::desktop::icon_from_memory(include_bytes!("../icons/128x128.png"))
+            dioxus::desktop::icon_from_memory(WINDOW_ICON_BYTES)
                 .expect("embedded Companion taskbar icon"),
         ));
         let (show_id, quit_id) = companion_app::desktop::host::menu_ids();

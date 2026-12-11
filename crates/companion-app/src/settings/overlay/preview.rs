@@ -187,7 +187,6 @@ pub fn InlinePreview(lang: Lang, bound: bool) -> Element {
 #[component]
 pub fn HotkeyDiagram(lang: Lang, bound: bool) -> Element {
     let state = use_context::<AppState>();
-    let host = use_host();
     let (diagram, can_cycle) = read_overlay(&state, |model, _, _| {
         (
             model.preview.diagram().paint(lang),
@@ -197,19 +196,9 @@ pub fn HotkeyDiagram(lang: Lang, bound: bool) -> Element {
     // Before the binding the buttons are as the markup has them; afterwards
     // they follow whether the build has an open target to cycle through.
     let disabled = bound && !can_cycle;
-    let previous_host = host.clone();
-    let next_host = host;
     rsx! {
         div { class: "hotkey-diagram",
-            button {
-                r#type: "button",
-                class: "hk-chip",
-                id: "hk-cycle-prev",
-                "data-i18n": "settings.overlay.diagram.previous",
-                disabled,
-                onclick: move |_| runtime::cycle_preview(&previous_host, -1),
-                {text(lang, "settings.overlay.diagram.previous").into_owned()}
-            }
+            CycleButton { id: "hk-cycle-prev", label_key: "settings.overlay.diagram.previous", disabled, direction: -1, lang }
             span {
                 class: "hk-chain",
                 "data-i18n": diagram.chain_default.then_some("settings.overlay.diagram.chain"),
@@ -226,20 +215,36 @@ pub fn HotkeyDiagram(lang: Lang, bound: bool) -> Element {
                     }
                 }
             }
-            button {
-                r#type: "button",
-                class: "hk-chip",
-                id: "hk-cycle-next",
-                "data-i18n": "settings.overlay.diagram.next",
-                disabled,
-                onclick: move |_| runtime::cycle_preview(&next_host, 1),
-                {text(lang, "settings.overlay.diagram.next").into_owned()}
-            }
+            CycleButton { id: "hk-cycle-next", label_key: "settings.overlay.diagram.next", disabled, direction: 1, lang }
         }
         p {
             class: "settings-hint hk-example",
             "data-i18n": diagram.example_default.then_some("settings.overlay.diagram.example"),
             "{diagram.example}"
+        }
+    }
+}
+
+/// One cycle button of the diagram: moves the preview-only target one step
+/// in `direction`.
+#[component]
+fn CycleButton(
+    id: &'static str,
+    label_key: &'static str,
+    disabled: bool,
+    direction: i64,
+    lang: Lang,
+) -> Element {
+    let host = use_host();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "hk-chip",
+            id,
+            "data-i18n": label_key,
+            disabled,
+            onclick: move |_| runtime::cycle_preview(&host, direction),
+            {text(lang, label_key).into_owned()}
         }
     }
 }

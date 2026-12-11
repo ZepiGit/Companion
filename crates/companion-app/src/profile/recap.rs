@@ -10,29 +10,35 @@ use companion_core::profile_overview::replace_tokens;
 use companion_core::profile_overview::sidebar::{
     match_rows, most_played_rows, recap_model_of_rows, MOST_PLAYED_QUEUES,
 };
-use companion_core::shell::TabId;
+use companion_core::shell::{roving_next, RovingKey, TabId};
 use dioxus::prelude::*;
 use serde_json::Value;
 
 use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::use_snapshot_assets;
+use crate::profile::{use_snapshot_assets, wr_class_with};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
 /// The name of a champion from the loaded catalog.
-fn champion_name(assets: &Assets, champion_id: i64) -> Option<String> {
+pub(crate) fn champion_name(assets: &Assets, champion_id: i64) -> Option<String> {
     assets
         .champ_by_id(champion_id)
         .map(|champ| champ.name.clone())
+}
+
+/// A win rate as the recap prints it: the percent, or the dash for an
+/// unknown record.
+fn percent_text(wr: Option<i64>) -> String {
+    wr.map_or_else(|| "\u{2013}".to_owned(), |wr| format!("{wr}%"))
 }
 
 /// `.most-played-card`: the top champions of the solo and the flex queue over
 /// the match window. The tabs are a roving tablist; the card keeps its tab
 /// while the profile re-renders.
 #[component]
-pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> Element {
+pub(crate) fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let mut active = use_signal(|| MOST_PLAYED_QUEUES[0].0);
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
@@ -57,13 +63,15 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
                         tabindex: if queue_id == *active.read() { "0" } else { "-1" },
                         onclick: move |_| active.set(queue_id),
                         onkeydown: move |event| {
-                            let step = match event.key() {
-                                dioxus::html::Key::ArrowRight => 1,
-                                dioxus::html::Key::ArrowLeft => queue_count - 1,
+                            let key = match event.key() {
+                                dioxus::html::Key::ArrowRight => RovingKey::ArrowRight,
+                                dioxus::html::Key::ArrowLeft => RovingKey::ArrowLeft,
                                 _ => return,
                             };
                             event.prevent_default();
-                            let next = (index + step) % queue_count;
+                            let Some(next) = roving_next(key, index, queue_count) else {
+                                return;
+                            };
                             active.set(MOST_PLAYED_QUEUES[next].0);
                             spawn(async move {
                                 let _ = dioxus::document::eval(&format!(
@@ -90,10 +98,7 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
                             {
                                 let name = champion_name(&assets, row.champion_id);
                                 let icon = assets.champ_icon_url(row.champion_id);
-                                let wr_class = match row.wr_class() {
-                                    "" => "most-played-wr".to_owned(),
-                                    direction => format!("most-played-wr {direction}"),
-                                };
+                                let wr_class = wr_class_with("most-played-wr", row.wr_class());
                                 rsx! {
                                     div { key: "{row.champion_id}", class: "most-played-row", role: "listitem",
                                         FallbackImg {
@@ -121,7 +126,7 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
 /// average KDA and CS/min, the three most played champions and one line of
 /// summary. Observed values only; no trend claims.
 #[component]
-pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
+pub(crate) fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
@@ -139,13 +144,7 @@ pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
         .and_then(|champ| champ.champion_id)
         .and_then(|id| champion_name(&assets, id));
     let summary = recap.summary(top_name.as_deref(), &t);
-    let wr_line = format!(
-        "{} {}",
-        recap
-            .wr
-            .map_or_else(|| "\u{2013}".to_owned(), |wr| format!("{wr}%")),
-        t("profile.winrate")
-    );
+    let wr_line = format!("{} {}", percent_text(recap.wr), t("profile.winrate"));
     rsx! {
         div { class: "profile-section",
             h3 { class: "profile-section-title", "{title}" }
@@ -177,7 +176,8 @@ pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
                             let name = id.and_then(|id| champion_name(&assets, id));
                             let icon = id.and_then(|id| assets.champ_icon_url(id));
                             let games = replace_tokens(&t("profile.games"), &[("n", champ.games.to_string())]);
-                            let wr = champ.wr.map_or_else(|| "\u{2013}".to_owned(), |wr| format!("{wr}%"));
+                            let wr = percent_text(champ.wr);
+                            let icon_title = name.clone().unwrap_or_default();
                             let state = state.clone();
                             rsx! {
                                 button {
@@ -200,7 +200,7 @@ pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
                                     },
                                     FallbackImg {
                                         class: "recap-champ-icon".to_owned(),
-                                        title: champion_name(&assets, id.unwrap_or_default()).unwrap_or_default(),
+                                        title: icon_title,
                                         primary: icon,
                                     }
                                     div { class: "recap-champ-info",

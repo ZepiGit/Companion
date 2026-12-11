@@ -72,6 +72,17 @@ fn seed_meta(state: &AppState) {
     data.write().meta = CatalogState::Ready(meta());
 }
 
+fn icon_url(state: &AppState) -> String {
+    state
+        .data
+        .static_data
+        .state
+        .peek()
+        .assets()
+        .champ_icon_url(266)
+        .expect("the icon url")
+}
+
 /// Opens the view for Aatrox in the ADC lane and answers at once.
 fn show_page(state: &AppState) {
     let trends = state.data.champs.trends.clone();
@@ -82,14 +93,7 @@ fn show_page(state: &AppState) {
         region: Some("GLOBAL".to_owned()),
         ..TrendsNext::default()
     };
-    let icon = state
-        .data
-        .static_data
-        .state
-        .peek()
-        .assets()
-        .champ_icon_url(266)
-        .expect("the icon url");
+    let icon = icon_url(state);
     trends.run(state, |page, env| {
         page.set_context(&next, env);
         let request = page.open(env, true).fetch.expect("a request");
@@ -111,17 +115,32 @@ fn remote(state: &AppState, key: &str, value: &str) {
     prefs.write().apply_remote_change(&change);
 }
 
-fn mounted_content(slot: Slot) -> Page {
+fn mounted_trends_with<F>(slot: Slot, setup: F) -> Page
+where
+    F: Fn(&AppState) + Clone + 'static,
+{
     Page::new(move || {
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
         use_hook(|| {
-            seed_meta(&state);
-            show_page(&state);
+            setup(&state);
             slot.replace(Some(state.clone()));
         });
         rsx! { TrendsContent {} }
     })
+}
+
+fn mounted_content(slot: Slot) -> Page {
+    mounted_trends_with(slot, |state| {
+        seed_meta(state);
+        show_page(state);
+    })
+}
+
+fn sync_open(state: &AppState) {
+    let trends = state.data.champs.trends.clone();
+    trends.sync(state);
+    trends.open(state);
 }
 
 fn missing(html: &str) -> usize {
@@ -156,14 +175,7 @@ fn a_new_page_gives_the_champion_icon_a_fresh_attempt() {
     let state = slot.borrow().clone().expect("the page mounted");
     let before = page.listener_count("error");
     page.update(|| {
-        let icon = state
-            .data
-            .static_data
-            .state
-            .peek()
-            .assets()
-            .champ_icon_url(266)
-            .expect("the icon url");
+        let icon = icon_url(&state);
         state.data.champs.trends.run(&state, |trends, env| {
             let request = trends.open(env, true).fetch.expect("a request");
             trends.settled(&request, Ok(answer()), |_| icon);
@@ -219,14 +231,7 @@ fn a_language_change_keeps_the_shown_page_and_the_next_render_takes_it() {
     // The next render is in the language of its moment.
     let german = companion_core::i18n::t("trends.winRate", Lang::De).into_owned();
     page.update(|| {
-        let icon = state
-            .data
-            .static_data
-            .state
-            .peek()
-            .assets()
-            .champ_icon_url(266)
-            .expect("the icon url");
+        let icon = icon_url(&state);
         state.data.champs.trends.run(&state, |trends, env| {
             let request = trends.load(env).expect("a request");
             trends.settled(&request, Ok(answer()), |_| icon);
@@ -244,26 +249,17 @@ fn a_language_change_keeps_the_shown_page_and_the_next_render_takes_it() {
 #[test]
 fn a_state_box_keeps_its_language_too() {
     let slot: Slot = Rc::default();
-    let mut page = Page::new({
-        let slot = slot.clone();
-        move || {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            use_hook(|| {
-                seed_meta(&state);
-                let next = TrendsNext {
-                    champion_id: Some(266.0),
-                    position: Some("ADC".to_owned()),
-                    ..TrendsNext::default()
-                };
-                state.data.champs.trends.run(&state, |page, env| {
-                    page.set_context(&next, env);
-                    page.open(env, true);
-                });
-                slot.replace(Some(state.clone()));
-            });
-            rsx! { TrendsContent {} }
-        }
+    let mut page = mounted_trends_with(slot.clone(), |state| {
+        seed_meta(state);
+        let next = TrendsNext {
+            champion_id: Some(266.0),
+            position: Some("ADC".to_owned()),
+            ..TrendsNext::default()
+        };
+        state.data.champs.trends.run(state, |page, env| {
+            page.set_context(&next, env);
+            page.open(env, true);
+        });
     });
     page.settle();
     let loading = companion_core::i18n::t("trends.loading", Lang::En).into_owned();
@@ -278,16 +274,31 @@ fn a_state_box_keeps_its_language_too() {
     );
 }
 
-fn mounted_column(slot: Slot) -> Page {
+fn mounted_detail_with<F>(slot: Slot, setup: F) -> Page
+where
+    F: Fn(&AppState) + Clone + 'static,
+{
     Page::new(move || {
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
         use_hook(|| {
-            seed_meta(&state);
+            setup(&state);
             slot.replace(Some(state.clone()));
         });
         rsx! { DetailColumn {} }
     })
+}
+
+fn mounted_column(slot: Slot) -> Page {
+    mounted_detail_with(slot, seed_meta)
+}
+
+fn mounted_column_state() -> (Page, AppState) {
+    let slot: Slot = Rc::default();
+    let mut page = mounted_column(slot.clone());
+    page.settle();
+    let state = slot.borrow().clone().expect("the column mounted");
+    (page, state)
 }
 
 fn begin(state: &AppState, champion: i64) {
@@ -339,10 +350,7 @@ fn fail_the_held_recommendation(state: &AppState) {
 
 #[test]
 fn the_context_follows_the_champion_pages_controls() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
     let context = || trends.page.peek().context().cloned();
 
@@ -404,10 +412,7 @@ fn the_context_follows_the_champion_pages_controls() {
 
 #[test]
 fn an_open_panel_loads_again_when_the_rank_changes() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
     page.update(|| state.data.champs.rec_pos.clone().set("ADC".to_owned()));
     page.update_in_app(|| state.data.champs.detail.select(&state, 266, false));
@@ -429,18 +434,12 @@ fn an_open_panel_loads_again_when_the_rank_changes() {
 
 #[test]
 fn auto_keeps_its_resolved_lane_when_the_rank_changes_and_the_reload_fails() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
 
     // Ahri's recommendation resolved the lane tab AUTO to MID; Trends is open.
     page.update(|| resolved(&state, 103, "Ahri", "MID"));
-    page.update_in_app(|| {
-        trends.sync(&state);
-        trends.open(&state);
-    });
+    page.update_in_app(|| sync_open(&state));
     assert_eq!(
         trends.hash.peek().as_str(),
         "#/champions/103/trends/mid?region=GLOBAL&tier=emerald"
@@ -502,16 +501,10 @@ fn auto_keeps_its_resolved_lane_when_the_rank_changes_and_the_reload_fails() {
 
 #[test]
 fn auto_keeps_its_resolved_lane_when_the_region_changes() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
     page.update(|| resolved(&state, 103, "Ahri", "MID"));
-    page.update_in_app(|| {
-        trends.sync(&state);
-        trends.open(&state);
-    });
+    page.update_in_app(|| sync_open(&state));
     page.update_in_app(|| state.data.champs.choose_region(&state, "KR"));
     assert_eq!(
         trends.hash.peek().as_str(),
@@ -532,10 +525,7 @@ fn auto_keeps_its_resolved_lane_when_the_region_changes() {
 
 #[test]
 fn a_trends_link_opens_the_view_after_the_champion_it_names() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
 
     page.update(|| {
@@ -582,10 +572,7 @@ fn a_trends_link_opens_the_view_after_the_champion_it_names() {
 
 #[test]
 fn a_link_takes_the_stored_rank_and_region_of_the_champion_page() {
-    let slot: Slot = Rc::default();
-    let mut page = mounted_column(slot.clone());
-    page.settle();
-    let state = slot.borrow().clone().expect("the column mounted");
+    let (mut page, state) = mounted_column_state();
     let trends = state.data.champs.trends.clone();
     page.update(|| {
         remote(&state, PrefKeys::REC_TIER_V1, "platinum");
@@ -652,29 +639,18 @@ fn the_charts_lay_out_at_the_measured_width() {
         "gameLength": [],
     });
     let slot: Slot = Rc::default();
-    let mut page = Page::new({
-        let slot = slot.clone();
-        let sixteen = sixteen.clone();
-        move || {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            let sixteen = sixteen.clone();
-            use_hook(|| {
-                seed_meta(&state);
-                let next = TrendsNext {
-                    champion_id: Some(266.0),
-                    position: Some("ADC".to_owned()),
-                    ..TrendsNext::default()
-                };
-                state.data.champs.trends.run(&state, |page, env| {
-                    page.set_context(&next, env);
-                    let request = page.open(env, true).fetch.expect("a request");
-                    page.settled(&request, Ok(sixteen), |_| String::new());
-                });
-                slot.replace(Some(state.clone()));
-            });
-            rsx! { TrendsContent {} }
-        }
+    let mut page = mounted_trends_with(slot.clone(), move |state| {
+        seed_meta(state);
+        let next = TrendsNext {
+            champion_id: Some(266.0),
+            position: Some("ADC".to_owned()),
+            ..TrendsNext::default()
+        };
+        state.data.champs.trends.run(state, |page, env| {
+            page.set_context(&next, env);
+            let request = page.open(env, true).fetch.expect("a request");
+            page.settled(&request, Ok(sixteen.clone()), |_| String::new());
+        });
     });
     page.settle();
     let labels = |html: &str| html.matches("trend-axis-label trend-axis-x").count();
@@ -700,17 +676,7 @@ fn the_charts_lay_out_at_the_measured_width() {
 #[test]
 fn a_link_waits_for_the_names_and_other_hashes_are_left_alone() {
     let slot: Slot = Rc::default();
-    let mut page = Page::new({
-        let slot = slot.clone();
-        move || {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            use_hook(|| {
-                slot.replace(Some(state.clone()));
-            });
-            rsx! { DetailColumn {} }
-        }
-    });
+    let mut page = mounted_detail_with(slot.clone(), |_| {});
     page.settle();
     let state = slot.borrow().clone().expect("the column mounted");
     let trends = state.data.champs.trends.clone();
