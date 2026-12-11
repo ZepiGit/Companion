@@ -30,7 +30,7 @@ pub struct ProbeState {
     geometry: Option<ScoreboardGeometry>,
     confirmed: bool,
     client: RectPx,
-    pub(crate) key: String,
+    key: String,
     enabled: bool,
     key_down: bool,
     busy: bool,
@@ -184,6 +184,17 @@ impl ProbeState {
         !already
     }
 
+    /// Replaces the state for a new session (or none, at game end), keeping
+    /// the generation monotonic so in-flight captures from before drop out.
+    fn restart(&mut self, session: Option<String>) {
+        let generation = self.generation.wrapping_add(1);
+        *self = ProbeState {
+            session,
+            generation,
+            ..ProbeState::default()
+        };
+    }
+
     /// Clears every "already logged" memory. Called wherever the capture
     /// failure flag resets today (new geometry key), so a later press in the
     /// new context can be reported again; a new session resets both by
@@ -242,6 +253,12 @@ impl ProbeState {
     }
 }
 
+fn parse_geometry_map(
+    text: &str,
+) -> Option<std::collections::BTreeMap<String, ScoreboardGeometry>> {
+    serde_json::from_str(text).ok()
+}
+
 fn stored(app: &Handle, key: &str) -> Result<Option<String>, String> {
     app.backend().storage.with_connection(|db| {
         db.query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
@@ -252,23 +269,19 @@ fn stored(app: &Handle, key: &str) -> Result<Option<String>, String> {
     })
 }
 
-pub fn on_game_end(app: &Handle) {
+pub(crate) fn on_game_end(app: &Handle) {
     {
         let mut state = app.backend().state.scoreboard.lock_recover();
         if state.session.is_none() && state.geometry.is_none() {
             return;
         }
-        let generation = state.generation.wrapping_add(1);
-        *state = ProbeState {
-            generation,
-            ..ProbeState::default()
-        };
+        state.restart(None);
     }
     publish(app);
 }
 
 /// Live updates reuse the HUD metadata already read for this poll.
-pub fn on_live(app: &Handle, context: &serde_json::Value) {
+pub(crate) fn on_live(app: &Handle, context: &serde_json::Value) {
     let session = context["sessionKey"]
         .as_str()
         .map(str::to_owned)
@@ -277,12 +290,7 @@ pub fn on_live(app: &Handle, context: &serde_json::Value) {
         let mut state = app.backend().state.scoreboard.lock_recover();
         let changed = state.session.as_ref() != Some(&session);
         if changed {
-            let generation = state.generation.wrapping_add(1);
-            *state = ProbeState {
-                session: Some(session),
-                generation,
-                ..ProbeState::default()
-            };
+            state.restart(Some(session));
         }
         state.patch = context["gamePatch"].as_str().map(str::to_owned);
         changed
@@ -351,11 +359,13 @@ fn maybe_request_patch_fallback(app: &Handle) {
 }
 
 fn refresh_preferences(app: &Handle) {
-    let hold = stored(app, "overlayHold_v1").ok().flatten();
+    let hold = stored(app, companion_core::prefs::keys::OVERLAY_HOLD_V1)
+        .ok()
+        .flatten();
     let hold = companion_core::overlay_cards::hold::HoldDoc::read(hold.as_deref())
         .0
         .config("itemdiff");
-    let enabled = stored(app, "itemdiff_v1")
+    let enabled = stored(app, companion_core::prefs::keys::ITEMDIFF_V1)
         .ok()
         .flatten()
         .is_none_or(|value| value != "0" && value != "false");
@@ -385,12 +395,7 @@ fn refresh_geometry(app: &Handle, hud: &serde_json::Value) -> bool {
                 stored(app, CACHE_KEY)
                     .ok()
                     .flatten()
-                    .and_then(|text| {
-                        serde_json::from_str::<
-                                std::collections::BTreeMap<String, ScoreboardGeometry>,
-                            >(&text)
-                            .ok()
-                    })
+                    .and_then(|text| parse_geometry_map(&text))
                     .and_then(|mut entries| entries.remove(key))
             })
             .filter(|g| {
@@ -429,7 +434,7 @@ fn publish(app: &Handle) {
     );
 }
 
-pub fn replay(app: &Handle) {
+pub(crate) fn replay(app: &Handle) {
     let in_session = app
         .backend()
         .state
@@ -447,7 +452,7 @@ pub fn replay(app: &Handle) {
 }
 
 #[cfg(windows)]
-pub fn on_key(app: &Handle, key: &str, down: bool) {
+pub(crate) fn on_key(app: &Handle, key: &str, down: bool) {
     refresh_preferences(app);
     // `(generation, log_line)`: a start carries its generation, a blocked
     // press that still owes its one log line carries the finished line, and
@@ -590,7 +595,7 @@ fn capture(app: &Handle, generation: u64) -> Result<ScoreboardGeometry, String> 
 
 #[cfg(windows)]
 fn finish(app: &Handle, generation: u64, result: Result<ScoreboardGeometry, String>) {
-    let learned = {
+    let (confirmed_entry, should_publish) = {
         let mut state = app.backend().state.scoreboard.lock_recover();
         if state.generation != generation {
             return;
@@ -599,23 +604,26 @@ fn finish(app: &Handle, generation: u64, result: Result<ScoreboardGeometry, Stri
         match result {
             Ok(geometry) => {
                 let confirmed = state.learn(geometry);
-                Some(if confirmed {
-                    state.cache_key.clone().zip(state.geometry.clone())
-                } else {
-                    None
-                })
+                (
+                    if confirmed {
+                        state.cache_key.clone().zip(state.geometry.clone())
+                    } else {
+                        None
+                    },
+                    true,
+                )
             }
             Err(error) => {
                 if !state.failure_logged {
                     tracing::warn!("Scoreboard-Erkennung fehlgeschlagen grund={error}");
                     state.failure_logged = true;
                 }
-                None
+                (None, false)
             }
         }
     };
-    if let Some(confirmed) = learned {
-        if let Some((key, geometry)) = confirmed {
+    if should_publish {
+        if let Some((key, geometry)) = confirmed_entry {
             match merge_geometry(stored(app, CACHE_KEY), &key, &geometry) {
                 Ok((text, replaced_unreadable)) => {
                     if replaced_unreadable {
@@ -665,17 +673,13 @@ fn merge_geometry(
     let mut replaced_unreadable = false;
     let mut entries = match stored_result? {
         None => std::collections::BTreeMap::new(),
-        Some(text) => {
-            match serde_json::from_str::<std::collections::BTreeMap<String, ScoreboardGeometry>>(
-                &text,
-            ) {
-                Ok(entries) => entries,
-                Err(_) => {
-                    replaced_unreadable = true;
-                    std::collections::BTreeMap::new()
-                }
+        Some(text) => match parse_geometry_map(&text) {
+            Some(entries) => entries,
+            None => {
+                replaced_unreadable = true;
+                std::collections::BTreeMap::new()
             }
-        }
+        },
     };
     entries.insert(key.to_owned(), geometry.clone());
     let text = serde_json::to_string(&entries).map_err(|error| error.to_string())?;

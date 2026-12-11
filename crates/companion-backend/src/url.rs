@@ -6,7 +6,7 @@
 /// Everything else is %XX-encoded byte by byte, so a multi-byte UTF-8 character
 /// becomes one %XX per byte. The function is pure and testable. It emits no '+' for
 /// spaces: a space is always %20, which is unambiguous everywhere.
-pub fn url_encode(s: &str) -> String {
+pub(crate) fn url_encode(s: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(s.len());
     for &b in s.as_bytes() {

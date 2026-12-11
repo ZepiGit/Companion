@@ -1,6 +1,6 @@
-//! The shell filters diagnostics by target. Code that moved into this crate
-//! logs under `companion_backend::…` instead of the old `lol_companion::…`, so
-//! the default filter must name the new prefix or those lines vanish.
+//! The host starts its diagnostics with this crate's filter directive.
+//! Code in this crate logs under `companion_backend::…`, so the directive
+//! must name that prefix or those lines vanish.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -45,24 +45,11 @@ fn delivered(filter: &str) -> (usize, usize) {
     (info.load(Ordering::SeqCst), debug.load(Ordering::SeqCst))
 }
 
-/// The filter the shell starts with when `RUST_LOG` is unset.
-fn shell_default() -> String {
-    format!("off,lol_companion=info,lol_companion::game_config=warn,{LOG_DIRECTIVE}")
-}
-
 #[test]
-fn the_shell_default_lets_backend_info_lines_through() {
+fn the_directive_lets_backend_info_lines_through() {
     assert_eq!(
-        delivered(&shell_default()),
+        delivered(LOG_DIRECTIVE),
         (3, 0),
-        "info from every backend module passes, debug does not (same level as before the move)"
-    );
-}
-
-#[test]
-fn the_old_default_dropped_them() {
-    assert_eq!(
-        delivered("off,lol_companion=info,lol_companion::game_config=warn"),
-        (0, 0)
+        "info from every backend module passes, debug does not"
     );
 }

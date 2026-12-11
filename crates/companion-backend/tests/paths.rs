@@ -1,5 +1,4 @@
-//! Oracle for the path helpers (ticket 40, second review round adds the
-//! Windows defaults).
+//! Oracle for the path helpers, including the Windows defaults.
 //!
 //! - With `COMPANION_DATA_DIR` set, both directories must live under that
 //!   root, so tests and smoke runs can keep every persisted file in one place.

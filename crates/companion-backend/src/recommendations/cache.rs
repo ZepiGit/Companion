@@ -57,8 +57,9 @@ fn write_atomic(path: &Path, snapshot: &str) -> bool {
 pub(super) const TTL_SECS: u64 = 3600;
 
 /// Longest TTL of any entry. It is also the retention limit when the persisted
-/// cache is loaded, so old parse: keys from the removed Parse.bot sources expire
-/// on their own. Freshness is decided per caller by `cache_get`.
+/// cache is loaded, so entries older than any caller's freshness window are
+/// dropped instead of accumulating. Freshness is decided per caller by
+/// `cache_get`.
 const MAX_TTL_SECS: u64 = 24 * 3600;
 
 /// Minimum time between two disk writes of the RecCache. A backfill sync creates
@@ -260,7 +261,7 @@ pub(super) fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
 
 /// Reads the cache with the freshness each caller asks for; the TTL is capped
 /// at MAX_TTL_SECS either way.
-pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
+pub(super) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
     cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key)
@@ -268,7 +269,7 @@ pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Optio
         .map(|(_, v)| v.clone())
 }
 
-pub(crate) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
+pub(super) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
     cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key).map(|(_, v)| v.clone())

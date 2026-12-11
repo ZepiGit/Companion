@@ -2,9 +2,6 @@
 //! the webview, so the frontend CSP is untouched. Failures (offline, rate limit,
 //! no release, changed response layout) are not errors for the frontend. The
 //! call returns null and no update hint is shown.
-//!
-//! The check returns `None` for as long as the repo stays private: GitHub answers
-//! anonymous requests to private repos with 404 (verified 2026-11-11).
 
 use serde_json::{json, Value};
 
@@ -67,11 +64,11 @@ fn is_newer(latest: &str, current: &str) -> bool {
 /// { current, latest, url } when an update is available, otherwise null. All
 /// errors are swallowed as null, so the frontend never receives an error.
 /// `version` is the running app's package version.
-pub async fn check_update(version: &str) -> Option<Value> {
-    match latest_release(version).await {
-        Ok(Value::Null) | Err(_) => None,
-        Ok(val) => Some(val),
-    }
+pub(crate) async fn check_update(version: &str) -> Option<Value> {
+    latest_release(version)
+        .await
+        .ok()
+        .filter(|value| !value.is_null())
 }
 
 async fn latest_release(version: &str) -> anyhow::Result<Value> {
@@ -101,7 +98,7 @@ async fn latest_release(version: &str) -> anyhow::Result<Value> {
         // GitHub Releases API and links the installer; an in-app updater that
         // downloads and installs is deliberately not used because it would
         // need signing infrastructure, which only pays off with a larger
-        // user base. See README (Distribution).
+        // user base. See README (Download).
         if let Some(asset) = first_windows_asset(&v) {
             out["assetUrl"] = json!(asset);
         }
@@ -128,19 +125,23 @@ fn first_windows_asset(release: &Value) -> Option<String> {
 }
 
 /// Only https URLs of this repo pass, and only a narrow character set. The
-/// only source of these URLs is `check_update`. Metacharacters must never reach
+/// URLs reach this check from `check_update` (the release page and its
+/// assets) and from the app's canonical repository link, all of them through
+/// `open_release`. Metacharacters must never reach
 /// `cmd /C start`, because cmd parses the command line itself and Rust's argument
 /// quoting does not neutralize `&`, `^`, `|`, `<`, `>` or `"`. `%` is also
 /// rejected: cmd expands `%VAR%` before tokenizing, so a `%` matching a defined
 /// variable name would reopen the metacharacter path.
 fn valid_release_url(url: &str) -> bool {
-    url.starts_with(&format!("https://github.com/{REPO}/"))
+    url.strip_prefix("https://github.com/")
+        .and_then(|rest| rest.strip_prefix(REPO))
+        .is_some_and(|rest| rest.starts_with('/'))
         && url
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "/.:-_#".contains(c))
 }
 
-pub fn open_release(url: String) -> Result<(), String> {
+pub(crate) fn open_release(url: String) -> Result<(), String> {
     if !valid_release_url(&url) {
         return Err("ungültige Release-URL".into());
     }

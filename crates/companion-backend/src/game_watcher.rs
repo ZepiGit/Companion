@@ -179,7 +179,7 @@ impl LcuWriteApi for HttpLcuWriteApi<'_> {
 }
 
 /// The LCU access of the match-history sync, backed by the watcher's credential lookup.
-pub struct WatcherLcu<'a>(pub &'a AppState);
+pub(crate) struct WatcherLcu<'a>(pub(crate) &'a AppState);
 
 impl LcuReader for WatcherLcu<'_> {
     async fn fetch(&self, path: &str) -> Option<Value> {
@@ -201,15 +201,19 @@ impl LcuReader for WatcherLcu<'_> {
     }
 }
 
+/// The current LCU credentials, cloned while the lock is held. The lock is
+/// released as soon as the clone returns, never across an await. `None` means
+/// the client is not connected.
+fn cloned_lcu(state: &AppState) -> Option<Lcu> {
+    state.current_lcu.lock_recover().clone()
+}
+
 /// Ad-hoc GET against the LCU for other modules (match_history) that do not hold the
 /// credentials themselves. It reads `AppState::current_lcu` and delegates to `lcu_get`.
 /// `None` means the client is not connected or the request failed. The lock is held
 /// only while the credentials are cloned, never across an await.
-pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        guard.as_ref().cloned()?
-    };
+async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
+    let lcu = cloned_lcu(state)?;
     lcu_get(&lcu, path).await
 }
 
@@ -217,15 +221,8 @@ pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
 /// 404 from the endpoint. Not connected, transport errors, 5xx/429 and broken JSON are
 /// `Transient`. The lock is held only while the credentials are cloned, never across
 /// an await.
-pub(crate) async fn lcu_detail_fetch(
-    state: &AppState,
-    path: &str,
-) -> crate::lcu_client::DetailFetch {
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        guard.as_ref().cloned()
-    };
-    let Some(lcu) = lcu else {
+async fn lcu_detail_fetch(state: &AppState, path: &str) -> crate::lcu_client::DetailFetch {
+    let Some(lcu) = cloned_lcu(state) else {
         return crate::lcu_client::DetailFetch::Transient;
     };
     crate::lcu_client::lcu_detail_fetch(&lcu, path).await
@@ -286,19 +283,30 @@ where
     merged
 }
 
+/// Mastery list of one summoner: the new endpoint first, the old one as
+/// fallback, in the same order as the loading screen path. A new-endpoint
+/// answer counts only when it is an array; anything else tries the old one.
+async fn mastery_list(lcu: &Lcu, summoner_id: i64) -> Option<Value> {
+    let mastery_new = format!("/lol-champion-mastery/v1/{summoner_id}/champion-mastery");
+    match lcu_get(lcu, &mastery_new).await {
+        Some(v) if v.is_array() => Some(v),
+        _ => {
+            let mastery_old =
+                format!("/lol-collections/v1/inventories/{summoner_id}/champion-mastery");
+            lcu_get(lcu, &mastery_old).await
+        }
+    }
+}
+
 /// Full summoner profile (identity, solo/flex rank, top-5 mastery, last 100 matches)
 /// for the profile view. Reads the current LCU credentials. If the client is not
 /// connected, it returns Value::Null, which the frontend treats as "disconnected".
 /// The degradation rule applies throughout: a missing field is omitted, never
 /// invented, and unranked queues are dropped. The three independent requests run
 /// concurrently (futures join3). The lock is never held across an await.
-pub async fn fetch_profile(state: &AppState) -> Value {
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        match guard.as_ref() {
-            Some(l) => l.clone(),
-            None => return Value::Null,
-        }
+async fn fetch_profile(state: &AppState) -> Value {
+    let Some(lcu) = cloned_lcu(state) else {
+        return Value::Null;
     };
 
     // Identity first. It provides summonerId (mastery) and puuid (matches).
@@ -308,19 +316,7 @@ pub async fn fetch_profile(state: &AppState) -> Value {
     let summoner_id = summoner["summonerId"].as_i64().unwrap_or(0);
     let puuid = summoner["puuid"].as_str().unwrap_or("").to_string();
 
-    // Bind the paths first. The futures are awaited only in join3, and an inline
-    // format! passed as a &str would be dropped too early.
-    let mastery_new = format!("/lol-champion-mastery/v1/{summoner_id}/champion-mastery");
-    let mastery_old = format!("/lol-collections/v1/inventories/{summoner_id}/champion-mastery");
-
-    // Mastery: the new endpoint first, the old one as fallback (same order as the
-    // loading screen path).
-    let mastery_fut = async {
-        match lcu_get(&lcu, &mastery_new).await {
-            Some(v) if v.is_array() => Some(v),
-            _ => lcu_get(&lcu, &mastery_old).await,
-        }
-    };
+    let mastery_fut = mastery_list(&lcu, summoner_id);
     let ranked_fut = lcu_get(&lcu, "/lol-ranked/v1/current-ranked-stats");
     // 100-game profile window, merged page by page through the helper.
     let matches_fut = fetch_matches_window(&lcu, &puuid, 100);
@@ -334,10 +330,8 @@ pub async fn fetch_profile(state: &AppState) -> Value {
         let mut r = serde_json::Map::new();
         if let Some(queues) = ranked["queues"].as_array() {
             for queue in queues {
-                let key = match queue["queueType"].as_str() {
-                    Some("RANKED_SOLO_5x5") => "solo",
-                    Some("RANKED_FLEX_SR") => "flex",
-                    _ => continue,
+                let Some(key) = queue_key(queue["queueType"].as_str()) else {
+                    continue;
                 };
                 if let Some(entry) = ranked_queue(queue) {
                     r.insert(key.into(), entry);
@@ -394,10 +388,20 @@ fn record_rank_snapshots(backend: &Backend<'_>, profile: &Value) {
     }
 }
 
+/// A fetch result for a command: `Value::Null` (not connected / unavailable)
+/// becomes `None`, anything else stays `Some`.
+fn null_to_none(value: Value) -> Option<Value> {
+    if value.is_null() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
 /// Command: fetch the summoner profile for the profile view. A thin wrapper
 /// around `fetch_profile`. Null means the client is not connected. The current rank is
 /// also logged as a snapshot, and the backend deduplicates it.
-pub async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
+pub(crate) async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
     match fetch_profile(backend.state).await {
         Value::Null => None,
         val => {
@@ -413,18 +417,14 @@ pub async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
 /// it returns Value::Null, which the frontend treats as "unavailable".
 /// It only does the network part; parse_match_detail does the parsing. The lock is never
 /// held across an await (see fetch_profile).
-pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        match guard.as_ref() {
-            Some(l) => l.clone(),
-            None => return Value::Null,
-        }
+async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
+    let Some(lcu) = cloned_lcu(state) else {
+        return Value::Null;
     };
     let path = format!("/lol-match-history/v1/games/{game_id}");
-    // lcu_get does not check the HTTP status. For an unknown gameId the LCU answers with
-    // a JSON error object (RPC_ERROR), not with None. Only the presence of
-    // "participants" makes the response a real game.
+    // lcu_get returns None on a non-success HTTP status. The presence check
+    // additionally rejects a success body that is not a real game: only
+    // "participants" makes the response count as one.
     match lcu_get(&lcu, &path).await {
         Some(game) if game.get("participants").is_some() => parse_match_detail(&game),
         _ => Value::Null,
@@ -433,13 +433,10 @@ pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
 
 /// Command: fetch the detail data for one match. A thin wrapper around
 /// `fetch_match_detail`. Null means the client is not connected or the game was not
-/// found. The command binding camelCases the arguments, so the frontend calls
-/// invoke("get_match_detail", { gameId }).
-pub async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
-    match fetch_match_detail(backend.state, game_id).await {
-        Value::Null => None,
-        val => Some(val),
-    }
+/// found. The frontend calls it as the `get_match_detail` command with a
+/// `gameId` argument.
+pub(crate) async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
+    null_to_none(fetch_match_detail(backend.state, game_id).await)
 }
 
 /// Maps the item and skill timeline of a match (from /lol-match-history/v1/game-
@@ -454,7 +451,7 @@ pub async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Val
 ///       "skills": [ { "t": <ms>, "slot": <1..4> } ] } } }
 /// With no usable events, the result is an empty participants object, not Null. Null
 /// means "not available", and only the network part returns it.
-pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
+fn parse_match_timeline(timeline: &Value) -> Value {
     // Running (items, skills) lists per participant. The BTreeMap keeps participants
     // sorted. The contract's string key is built only on output. Only ITEM_PURCHASED,
     // ITEM_SOLD and SKILL_LEVEL_UP create a participant entry. ITEM_UNDO alone never does.
@@ -556,8 +553,9 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
 
 /// Item and skill timeline of a match for the expandable match details. The live fetch
 /// goes to the LCU. A cached snapshot stays usable when the client is not connected or
-/// returns no `frames`.
-pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: i64) -> Value {
+/// returns no `frames`. Cache read and write errors are ignored on purpose: the
+/// timeline cache is best effort and must never fail an otherwise good answer.
+async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: i64) -> Value {
     let cached = || {
         storage
             .cached_match_timeline(game_id)
@@ -566,17 +564,12 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
             .map(|participants| json!({ "participants": participants }))
             .unwrap_or(Value::Null)
     };
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        match guard.as_ref() {
-            Some(l) => l.clone(),
-            None => return cached(),
-        }
+    let Some(lcu) = cloned_lcu(state) else {
+        return cached();
     };
     let path = format!("/lol-match-history/v1/game-timelines/{game_id}");
-    // lcu_get does not check the HTTP status. For an unknown gameId the LCU answers with
-    // an error object that has no "frames". Only a present frames array makes the
-    // response a real timeline.
+    // lcu_get returns None on a non-success HTTP status. Only a present
+    // frames array makes the response a real timeline.
     match lcu_get(&lcu, &path).await {
         Some(tl) if tl["frames"].is_array() => {
             let parsed = parse_match_timeline(&tl);
@@ -589,13 +582,10 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
 
 /// Command: fetch the item and skill timeline of a match. A thin wrapper around
 /// `fetch_match_timeline`. Null means the client is not connected or the timeline is not
-/// available. The command binding camelCases the arguments, so the frontend calls
-/// invoke("get_match_timeline", { gameId }).
-pub async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
-    match fetch_match_timeline(backend.storage, backend.state, game_id).await {
-        Value::Null => None,
-        val => Some(val),
-    }
+/// available. The frontend calls it as the `get_match_timeline` command with a
+/// `gameId` argument.
+pub(crate) async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
+    null_to_none(fetch_match_timeline(backend.storage, backend.state, game_id).await)
 }
 
 /// Maps an LCU summoner or alias lookup result to the compact search result shape:
@@ -603,9 +593,10 @@ pub async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<V
 /// testable. Accepts a single object or an array, and uses the first element of an
 /// array because an alias lookup can return a list. It also accepts the nested alias
 /// form ({ alias: { gameName, tagLine } }). Without a usable puuid it returns
-/// Value::Null. For a miss, the LCU returns an RPC_ERROR object (lcu_get does not check
-/// the HTTP status), so only a real puuid makes a hit. A missing field stays omitted.
-pub(crate) fn parse_summoner_search(v: &Value) -> Value {
+/// Value::Null. A miss yields no usable puuid (lcu_get is None on a
+/// non-success status), so only a real puuid makes a hit. A missing field
+/// stays omitted.
+fn parse_summoner_search(v: &Value) -> Value {
     // For array responses (an alias lookup can return a list), use the first element.
     let s = match v.as_array() {
         Some(arr) => match arr.first() {
@@ -659,17 +650,13 @@ pub(crate) fn parse_summoner_search(v: &Value) -> Value {
 /// default that is cheap to derive. Query parameters are percent-encoded. The lock is
 /// never held across an await (the credentials are cloned first, see fetch_profile).
 /// Null means the client is disconnected or nothing was found.
-pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
+async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
     let query = query.trim();
     if query.is_empty() {
         return Value::Null;
     }
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        match guard.as_ref() {
-            Some(l) => l.clone(),
-            None => return Value::Null,
-        }
+    let Some(lcu) = cloned_lcu(state) else {
+        return Value::Null;
     };
 
     // Riot ID (gameName#tagLine): direct alias lookup.
@@ -719,33 +706,26 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
 
 /// Command: search for another summoner by Riot ID or name. A thin wrapper around
 /// `fetch_summoner_search`. Null means the client is disconnected or nothing was found.
-/// The command binding camelCases the arguments, so the frontend calls
-/// invoke("search_summoner", { query }).
-pub async fn search_summoner(backend: &Backend<'_>, query: String) -> Option<Value> {
-    match fetch_summoner_search(backend.state, query).await {
-        Value::Null => None,
-        val => Some(val),
-    }
+/// The frontend calls it as the `search_summoner` command with a `query`
+/// argument.
+pub(crate) async fn search_summoner(backend: &Backend<'_>, query: String) -> Option<Value> {
+    null_to_none(fetch_summoner_search(backend.state, query).await)
 }
 
 /// Network part of get_profile_for: fetches the profile for any puuid (identity, rank,
-/// mastery, last 20 matches) and shapes it with build_foreign_profile. Like
+/// mastery, last 100 matches) and shapes it with build_foreign_profile. Like
 /// fetch_profile, it fetches identity first. That gives the summonerId, which mastery
 /// lookups need for other players (as on the loading screen), and it confirms the
-/// summoner exists. If the identity response has no puuid marker (RPC_ERROR or unknown,
-/// since lcu_get does not check the HTTP status, see fetch_match_detail), it returns
+/// summoner exists. If the identity response has no puuid marker (a miss or an
+/// unexpected body, see fetch_match_detail), it returns
 /// Value::Null. The other three requests run concurrently (join3). The lock is never
 /// held across an await.
-pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
+async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     if puuid.is_empty() {
         return Value::Null;
     }
-    let lcu = {
-        let guard = state.current_lcu.lock_recover();
-        match guard.as_ref() {
-            Some(l) => l.clone(),
-            None => return Value::Null,
-        }
+    let Some(lcu) = cloned_lcu(state) else {
+        return Value::Null;
     };
 
     // The puuid arrives as a raw command argument from the frontend. Encode it so
@@ -761,19 +741,9 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     };
     let summoner_id = summoner["summonerId"].as_i64().unwrap_or(0);
 
-    // Bind the paths first, as in fetch_profile. The futures are awaited only in join3,
-    // and an inline format! passed as a &str would be dropped too early.
-    let mastery_new = format!("/lol-champion-mastery/v1/{summoner_id}/champion-mastery");
-    let mastery_old = format!("/lol-collections/v1/inventories/{summoner_id}/champion-mastery");
     let ranked_path = format!("/lol-ranked/v1/ranked-stats/{puuid}");
 
-    // Mastery: the new endpoint first, the old one as fallback (as in fetch_profile).
-    let mastery_fut = async {
-        match lcu_get(&lcu, &mastery_new).await {
-            Some(v) if v.is_array() => Some(v),
-            _ => lcu_get(&lcu, &mastery_old).await,
-        }
-    };
+    let mastery_fut = mastery_list(&lcu, summoner_id);
     let ranked_fut = lcu_get(&lcu, &ranked_path);
     // Same 100-game profile window as the own profile. The helper merges the 20-game
     // pages, and missing pages yield fewer games.
@@ -792,13 +762,10 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
 
 /// Command: fetch another summoner's profile by puuid. A thin wrapper around
 /// `fetch_foreign_profile`. Null means the client is disconnected or the summoner was not
-/// found. The command binding camelCases the arguments, so the frontend calls
-/// invoke("get_profile_for", { puuid }).
-pub async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Value> {
-    match fetch_foreign_profile(backend.state, puuid).await {
-        Value::Null => None,
-        val => Some(val),
-    }
+/// found. The frontend calls it as the `get_profile_for` command with a
+/// `puuid` argument.
+pub(crate) async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Value> {
+    null_to_none(fetch_foreign_profile(backend.state, puuid).await)
 }
 
 /// Wait before the next lockfile check when no League client is running. It grows with
@@ -807,12 +774,17 @@ pub async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Val
 /// for hours. The caller resets the streak once a lockfile is found, so the next
 /// disappearance starts again at 5 s and a client restart is still noticed quickly.
 pub(crate) fn lcu_idle_backoff(idle_streak: u32) -> Duration {
-    // Cap the streak first, then multiply. With a large streak, `5 * (1 + streak / 3)`
-    // would overflow u32 before the outer `.min(30)` applies. In release that wraps
-    // silently to a far too short pause. In debug it panics with "attempt to multiply
-    // with overflow". The streak cap of 60 matches the 30 s target cap exactly.
-    let streak = idle_streak.min(60);
-    let secs = (5 * (1 + streak / 3)).min(30);
+    backoff_ramp(idle_streak, 60, 5, 30)
+}
+
+/// One idle backoff ramp: `base_secs` seconds, growing by one step per three
+/// idle ticks, up to `cap_secs`. The streak is capped before the multiply, so
+/// a huge streak cannot overflow the u32 arithmetic (in release that would
+/// wrap to a far too short pause, in debug it would panic). The ramp reaches
+/// `cap_secs` well before the streak cap; the cap only bounds the arithmetic.
+fn backoff_ramp(idle_streak: u32, streak_cap: u32, base_secs: u32, cap_secs: u32) -> Duration {
+    let streak = idle_streak.min(streak_cap);
+    let secs = (base_secs * (1 + streak / 3)).min(cap_secs);
     Duration::from_secs(secs as u64)
 }
 
@@ -860,12 +832,7 @@ pub(crate) fn spawn_history_sync(app: &Handle) {
 /// match). While a game runs, the usual 1-second interval stays in place and the live
 /// data is unaffected.
 pub(crate) fn live_poll_backoff(idle_streak: u32) -> Duration {
-    // Cap the streak first (see lcu_idle_backoff). `1 + streak / 3` alone cannot overflow,
-    // but without a cap it grows without bound and the first pause after a streak reset
-    // becomes hard to predict.
-    let streak = idle_streak.min(15);
-    let secs = (1 + streak / 3).min(5);
-    Duration::from_secs(secs as u64)
+    backoff_ramp(idle_streak, 15, 1, 5)
 }
 
 fn validate_rune_import(
@@ -991,12 +958,7 @@ pub async fn import_runes(
     sub_style: i64,
     perks: Vec<i64>,
 ) -> Result<(), String> {
-    let lcu = {
-        let state = backend.state;
-        let guard = state.current_lcu.lock_recover();
-        guard.clone()
-    };
-    let lcu = lcu.ok_or("LCU nicht verbunden")?;
+    let lcu = cloned_lcu(backend.state).ok_or("LCU nicht verbunden")?;
 
     import_runes_with(
         &HttpLcuWriteApi { lcu: &lcu },
@@ -1009,12 +971,7 @@ pub async fn import_runes(
 }
 
 pub async fn import_spells(backend: &Backend<'_>, spell1: i64, spell2: i64) -> Result<(), String> {
-    let lcu = {
-        let state = backend.state;
-        let guard = state.current_lcu.lock_recover();
-        guard.clone()
-    };
-    let lcu = lcu.ok_or("LCU nicht verbunden")?;
+    let lcu = cloned_lcu(backend.state).ok_or("LCU nicht verbunden")?;
 
     import_spells_with(&HttpLcuWriteApi { lcu: &lcu }, spell1, spell2).await
 }
@@ -1026,6 +983,27 @@ pub async fn import_spells(backend: &Backend<'_>, spell1: i64, spell2: i64) -> R
 const CURRENT_SEASON: &str = "2026";
 const PREVIOUS_SEASON: &str = "2025";
 
+/// The short profile key of an LCU `queueType`: "solo" / "flex", `None` for
+/// every other queue.
+fn queue_key(queue_type: Option<&str>) -> Option<&'static str> {
+    match queue_type {
+        Some("RANKED_SOLO_5x5") => Some("solo"),
+        Some("RANKED_FLEX_SR") => Some("flex"),
+        _ => None,
+    }
+}
+
+/// Whether a tier string marks a placed rank (not empty, NONE or UNRANKED).
+fn placed_tier(tier: &str) -> bool {
+    !tier.is_empty() && tier != "NONE" && tier != "UNRANKED"
+}
+
+/// Whether a division string is shown (not empty and not the NA placeholder
+/// that Master and above carry instead of a division).
+fn placed_division(division: &str) -> bool {
+    !division.is_empty() && division != "NA"
+}
+
 /// Splits a ranked-stats response into season ranks per queue: the current rank and
 /// the previous-season end. Unranked queues and entries without a tier are dropped.
 /// Nothing is invented.
@@ -1035,21 +1013,16 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
         return out;
     };
     for queue in queues {
-        let key = match queue["queueType"].as_str() {
-            Some("RANKED_SOLO_5x5") => "solo",
-            Some("RANKED_FLEX_SR") => "flex",
-            _ => continue,
+        let Some(key) = queue_key(queue["queueType"].as_str()) else {
+            continue;
         };
         let tier = queue["tier"].as_str().unwrap_or("");
-        if !tier.is_empty() && tier != "NONE" && tier != "UNRANKED" {
+        if placed_tier(tier) {
             let mut e = serde_json::Map::new();
             e.insert("queue".into(), json!(key));
             e.insert("season".into(), json!(CURRENT_SEASON));
             e.insert("tier".into(), json!(tier));
-            if let Some(d) = queue["division"]
-                .as_str()
-                .filter(|x| !x.is_empty() && *x != "NA")
-            {
+            if let Some(d) = queue["division"].as_str().filter(|x| placed_division(x)) {
                 e.insert("division".into(), json!(d));
             }
             if let Some(w) = queue["wins"].as_i64() {
@@ -1063,7 +1036,7 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
         }
         if let Some(pt) = queue["previousSeasonEndTier"]
             .as_str()
-            .filter(|x| !x.is_empty() && *x != "NONE" && *x != "UNRANKED")
+            .filter(|x| placed_tier(x))
         {
             let mut e = serde_json::Map::new();
             e.insert("queue".into(), json!(key));
@@ -1071,7 +1044,7 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
             e.insert("tier".into(), json!(pt));
             if let Some(pd) = queue["previousSeasonEndDivision"]
                 .as_str()
-                .filter(|x| !x.is_empty() && *x != "NA")
+                .filter(|x| placed_division(x))
             {
                 e.insert("division".into(), json!(pd));
             }
@@ -1129,7 +1102,7 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
             continue;
         }
         let tier = e["tier"].as_str().unwrap_or("");
-        if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {
+        if !placed_tier(tier) {
             continue;
         }
         let Some(queue) = e["queue"].as_str().filter(|q| *q == "solo" || *q == "flex") else {
@@ -1144,10 +1117,7 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
             m.insert("queue".into(), json!(queue));
             m.insert("season".into(), json!(year.to_string()));
             m.insert("tier".into(), json!(e["tier"]));
-            if let Some(d) = e["division"]
-                .as_str()
-                .filter(|x| !x.is_empty() && *x != "NA")
-            {
+            if let Some(d) = e["division"].as_str().filter(|x| placed_division(x)) {
                 m.insert("division".into(), json!(d));
             }
             if let Some(w) = e["wins"].as_i64() {
@@ -1187,13 +1157,8 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
 /// means the player's own account (current-ranked-stats). Otherwise it uses
 /// ranked-stats/{puuid}. Always returns an array. An empty array means no ranked data
 /// is known, and the frontend hides the row.
-pub async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> Value {
-    let lcu = {
-        let state = backend.state;
-        let guard = state.current_lcu.lock_recover();
-        guard.clone()
-    };
-    let Some(lcu) = lcu else {
+pub(crate) async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> Value {
+    let Some(lcu) = cloned_lcu(backend.state) else {
         return json!([]);
     };
     // The history lookup needs the puuid for the player's own account too. The
@@ -1306,17 +1271,21 @@ pub async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> V
 /// `Arc`: the documents run to megabytes, and the callers only read them.
 type MetaCache = Mutex<Option<Arc<Value>>>;
 
+/// Base of the CommunityDragon "latest" tree used by every metadata document
+/// and asset path in this module.
+const CDRAGON_DEFAULT_BASE: &str =
+    "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default";
+
+fn cdragon_url(file: &str) -> String {
+    format!("{CDRAGON_DEFAULT_BASE}/{file}")
+}
+
 /// CDragon skin metadata (skinId → name and rarity). This is a roughly 2 MB fetch,
 /// cached in a module static for the life of the app. On failure it returns None, and
 /// the collection still shows splashes, but without rarity or name.
 async fn skin_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
-    cdragon_meta(
-        &CACHE,
-        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/skins.json",
-        Value::is_object,
-    )
-    .await
+    cdragon_meta(&CACHE, cdragon_url("v1/skins.json"), Value::is_object).await
 }
 
 /// Caches one CDragon metadata fetch for the life of the app. `expected` decides which
@@ -1324,14 +1293,14 @@ async fn skin_meta() -> Option<Arc<Value>> {
 /// Locks are held only for cache access, never across an await.
 async fn cdragon_meta(
     cache: &'static MetaCache,
-    url: &str,
+    url: String,
     expected: fn(&Value) -> bool,
 ) -> Option<Arc<Value>> {
     if let Some(v) = cache.lock_recover().clone() {
         return Some(v);
     }
     let fetched = crate::recommendations::http()
-        .get(url)
+        .get(url.as_str())
         .send()
         .await
         .ok()?
@@ -1351,12 +1320,7 @@ async fn cdragon_meta(
 /// Ward skin metadata (id → name, event, image path). Array form, about 100 KB.
 async fn ward_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
-    cdragon_meta(
-        &CACHE,
-        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/ward-skins.json",
-        Value::is_array,
-    )
-    .await
+    cdragon_meta(&CACHE, cdragon_url("v1/ward-skins.json"), Value::is_array).await
 }
 
 /// Profile icon metadata (id → image path). Array form, about 500 KB. The source has NO
@@ -1367,7 +1331,7 @@ async fn icon_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(
         &CACHE,
-        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons.json",
+        cdragon_url("v1/profile-icons.json"),
         Value::is_array,
     )
     .await
@@ -1378,7 +1342,7 @@ async fn emote_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(
         &CACHE,
-        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/summoner-emotes.json",
+        cdragon_url("v1/summoner-emotes.json"),
         Value::is_array,
     )
     .await
@@ -1397,7 +1361,7 @@ fn cdragon_asset_url(path: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/{}",
+        "{CDRAGON_DEFAULT_BASE}/{}",
         rest.to_ascii_lowercase()
     ))
 }
@@ -1441,6 +1405,28 @@ fn enrich_inventory_ids(
         .collect()
 }
 
+/// One collection skin entry: skinId, championId and num always; name, rarity
+/// and the measured chroma count only when the CDragon metadata has the skin.
+/// Skin IDs are championId * 1000 plus a sequence number (Data Dragon
+/// convention). Without the chromas list the count field is omitted, and the
+/// frontend shows no badge.
+fn skin_entry(skin_id: i64, meta: Option<&Value>) -> Value {
+    let mut e = serde_json::Map::new();
+    e.insert("skinId".into(), json!(skin_id));
+    e.insert("championId".into(), json!(skin_id / 1000));
+    e.insert("num".into(), json!(skin_id % 1000));
+    if let Some(m) = meta {
+        if let Some(name) = m["name"].as_str().filter(|n| !n.is_empty()) {
+            e.insert("name".into(), json!(name));
+        }
+        e.insert("rarity".into(), json!(rarity_class(m["rarity"].as_str())));
+        if let Some(n) = m["chromas"].as_array().map(|a| a.len()).filter(|n| *n > 0) {
+            e.insert("chromas".into(), json!(n));
+        }
+    }
+    Value::Object(e)
+}
+
 /// Full catalog from the CDragon skin cache: every non-base skin with its real rarity
 /// and measured chroma count. This backs "show all skins". No values are guessed. Only
 /// what the metadata provides is used.
@@ -1456,18 +1442,7 @@ fn catalog_from_meta(meta: &Value) -> Vec<Value> {
         if m["isBase"].as_bool().unwrap_or(false) {
             continue;
         }
-        let mut e = serde_json::Map::new();
-        e.insert("skinId".into(), json!(skin_id));
-        e.insert("championId".into(), json!(skin_id / 1000));
-        e.insert("num".into(), json!(skin_id % 1000));
-        if let Some(name) = m["name"].as_str().filter(|n| !n.is_empty()) {
-            e.insert("name".into(), json!(name));
-        }
-        e.insert("rarity".into(), json!(rarity_class(m["rarity"].as_str())));
-        if let Some(n) = m["chromas"].as_array().map(|a| a.len()).filter(|n| *n > 0) {
-            e.insert("chromas".into(), json!(n));
-        }
-        out.push(Value::Object(e));
+        out.push(skin_entry(skin_id, Some(m)));
     }
     // Deterministic order: champion, then skin number. The map is sorted by string
     // keys, which would put "10001" before "1001".
@@ -1548,23 +1523,7 @@ fn collect_skin_entries(
     if !owned || skin_id % 1000 == 0 || !seen.insert(skin_id) {
         return;
     }
-    let mut e = serde_json::Map::new();
-    e.insert("skinId".into(), json!(skin_id));
-    // Skin IDs are championId * 1000 plus a sequence number (Data Dragon convention).
-    e.insert("championId".into(), json!(skin_id / 1000));
-    e.insert("num".into(), json!(skin_id % 1000));
-    if let Some(m) = meta.get(skin_id.to_string()) {
-        if let Some(name) = m["name"].as_str().filter(|n| !n.is_empty()) {
-            e.insert("name".into(), json!(name));
-        }
-        e.insert("rarity".into(), json!(rarity_class(m["rarity"].as_str())));
-        // The chroma count is measured from the CDragon chromas list. Without the list,
-        // the field is omitted, and the frontend shows no badge.
-        if let Some(n) = m["chromas"].as_array().map(|a| a.len()).filter(|n| *n > 0) {
-            e.insert("chromas".into(), json!(n));
-        }
-    }
-    out.push(Value::Object(e));
+    out.push(skin_entry(skin_id, meta.get(skin_id.to_string())));
 }
 
 /// Splits the three small inventories. The root is an array of objects or bare IDs
@@ -1602,39 +1561,58 @@ fn parse_id_inventory(inv: &Value) -> Vec<i64> {
         .collect()
 }
 
-/// Tries the inventory endpoints of one category in order. The first one with a
-/// non-empty result wins. A 404, an empty response or an invalid shape moves on to the
+/// Tries the inventory endpoints of one category in order. `parse` turns a
+/// response into the category's result; the first endpoint whose parse yields
+/// `Some` wins. A 404, an empty response or an invalid shape moves on to the
 /// next. The v2 inventory endpoint is authoritative but returns empty or 404 on some
 /// client revisions. The older collections and champions endpoints still know the
 /// answer then, which is why an empty v2 result must not end the chain.
-async fn first_skins_inventory(
+async fn first_non_empty<T>(
     lcu: &Lcu,
     paths: &[String],
-    meta: &Value,
-) -> Option<(Vec<Value>, usize)> {
+    parse: impl Fn(&Value) -> Option<T>,
+) -> Option<T> {
     for path in paths {
         if let Some(v) = lcu_get(lcu, path).await {
-            let list = parse_collection_skins(&v, meta);
-            if !list.is_empty() {
-                let total = meta.as_object().map(|m| m.len()).unwrap_or(0);
-                return Some((list, total));
+            if let Some(result) = parse(&v) {
+                return Some(result);
             }
         }
     }
     None
 }
 
-/// Same pattern for the ID inventories (icons, wards, emotes).
-async fn first_id_inventory(lcu: &Lcu, paths: &[String]) -> Option<Vec<i64>> {
-    for path in paths {
-        if let Some(v) = lcu_get(lcu, path).await {
-            let ids = parse_id_inventory(&v);
-            if !ids.is_empty() {
-                return Some(ids);
-            }
+/// The ID-inventory parse for the fallback loop: only a non-empty result wins.
+fn non_empty_ids(v: &Value) -> Option<Vec<i64>> {
+    let ids = parse_id_inventory(v);
+    (!ids.is_empty()).then_some(ids)
+}
+
+/// Assembles the `get_collection` answer from its sections: a section that is
+/// missing or empty has its key omitted, and the frontend hides that category.
+fn assemble_collection(
+    skins: Option<(Vec<Value>, usize)>,
+    catalog: Option<Vec<Value>>,
+    icons: Option<Vec<Value>>,
+    wards: Option<Vec<Value>>,
+    emotes: Option<Vec<Value>>,
+) -> Value {
+    let mut out = serde_json::Map::new();
+    if let Some((list, total)) = skins {
+        if !list.is_empty() {
+            out.insert("totalSkins".into(), json!(total));
+            out.insert("skins".into(), Value::Array(list));
         }
     }
-    None
+    if let Some(list) = catalog.filter(|list| !list.is_empty()) {
+        out.insert("catalog".into(), Value::Array(list));
+    }
+    for (key, list) in [("icons", icons), ("wards", wards), ("emotes", emotes)] {
+        if let Some(list) = list.filter(|list| !list.is_empty()) {
+            out.insert(key.into(), Value::Array(list));
+        }
+    }
+    Value::Object(out)
 }
 
 /// The account's collection: skins, icons, ward skins and emotes from the LCU
@@ -1645,17 +1623,12 @@ async fn first_id_inventory(lcu: &Lcu, paths: &[String]) -> Option<Vec<i64>> {
 /// rarity come from the CDragon cache. The frontend resolves the images itself (Data
 /// Dragon splash and icons). Ward emblems load through [`get_collection_asset`] as data
 /// URIs, because the CSP does not allow the CDragon CDN host directly.
-pub async fn get_collection(
+pub(crate) async fn get_collection(
     backend: &Backend<'_>,
     puuid: Option<String>,
     catalog: Option<bool>,
 ) -> Value {
-    let lcu = {
-        let state = backend.state;
-        let guard = state.current_lcu.lock_recover();
-        guard.clone()
-    };
-    let Some(lcu) = lcu else {
+    let Some(lcu) = cloned_lcu(backend.state) else {
         return json!({});
     };
 
@@ -1703,14 +1676,21 @@ pub async fn get_collection(
         let meta = skin_meta()
             .await
             .unwrap_or_else(|| Arc::new(Value::Object(serde_json::Map::new())));
-        let inventory = first_skins_inventory(&lcu, &skins_paths, &meta).await;
+        let inventory = first_non_empty(&lcu, &skins_paths, |v| {
+            let list = parse_collection_skins(v, &meta);
+            (!list.is_empty()).then(|| {
+                let total = meta.as_object().map(|m| m.len()).unwrap_or(0);
+                (list, total)
+            })
+        })
+        .await;
         (inventory, meta)
     };
     let ((skins, skin_meta_value), icons, wards, emotes) = futures_util::future::join4(
         skins_fut,
-        first_id_inventory(&lcu, &icons_paths),
-        first_id_inventory(&lcu, &wards_paths),
-        first_id_inventory(&lcu, &emotes_paths),
+        first_non_empty(&lcu, &icons_paths, non_empty_ids),
+        first_non_empty(&lcu, &wards_paths, non_empty_ids),
+        first_non_empty(&lcu, &emotes_paths, non_empty_ids),
     )
     .await;
     // Fetch ward, emote and icon metadata (names, events, images) in parallel. Each is
@@ -1718,45 +1698,18 @@ pub async fn get_collection(
     let (wmeta, emeta, imeta) =
         futures_util::future::join3(ward_meta(), emote_meta(), icon_meta()).await;
 
-    let mut out = serde_json::Map::new();
-    if let Some((list, total)) = skins {
-        if !list.is_empty() {
-            out.insert("totalSkins".into(), json!(total));
-            out.insert("skins".into(), Value::Array(list));
-        }
-    }
     // "Show all skins": the full catalog comes from the CDragon cache that is already
     // loaded. It is built only on explicit request, because of the payload size.
-    if catalog.unwrap_or(false) {
-        let cat = catalog_from_meta(&skin_meta_value);
-        if !cat.is_empty() {
-            out.insert("catalog".into(), Value::Array(cat));
-        }
-    }
-    if let Some(icons) = &icons {
-        let list = enrich_inventory_ids(icons, imeta.as_deref(), "iconPath", None);
-        if !list.is_empty() {
-            out.insert("icons".into(), Value::Array(list));
-        }
-    }
-    if let Some(wards) = &wards {
-        let list = enrich_inventory_ids(
-            wards,
-            wmeta.as_deref(),
-            "wardImagePath",
-            Some("description"),
-        );
-        if !list.is_empty() {
-            out.insert("wards".into(), Value::Array(list));
-        }
-    }
-    if let Some(emotes) = &emotes {
-        let list = enrich_inventory_ids(emotes, emeta.as_deref(), "inventoryIcon", None);
-        if !list.is_empty() {
-            out.insert("emotes".into(), Value::Array(list));
-        }
-    }
-    Value::Object(out)
+    let catalog = catalog
+        .unwrap_or(false)
+        .then(|| catalog_from_meta(&skin_meta_value));
+    let icons = icons.map(|ids| enrich_inventory_ids(&ids, imeta.as_deref(), "iconPath", None));
+    let wards = wards.map(|ids| {
+        enrich_inventory_ids(&ids, wmeta.as_deref(), "wardImagePath", Some("description"))
+    });
+    let emotes =
+        emotes.map(|ids| enrich_inventory_ids(&ids, emeta.as_deref(), "inventoryIcon", None));
+    assemble_collection(skins, catalog, icons, wards, emotes)
 }
 
 /// Upper bound for one collection asset body (5 MiB).
@@ -1817,14 +1770,16 @@ fn collection_asset_client() -> &'static reqwest::Client {
 /// Loads a collection image as a data URI. It is strictly limited to the CDragon CDN
 /// (SSRF protection). The host is not allowed in the app CSP for img, so ward emblems
 /// go through the backend. Any other URL fails with an error and makes no request.
-pub async fn get_collection_asset(backend: &Backend<'_>, url: String) -> Result<String, String> {
+pub(crate) async fn get_collection_asset(
+    _backend: &Backend<'_>,
+    url: String,
+) -> Result<String, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|_| "Asset-URL ungültig".to_string())?;
     if !collection_asset_url_allowed(&parsed) {
         return Err("Asset-URL nicht erlaubt".into());
     }
-    // The backend argument is unused. It stays in the signature to match the
+    // `_backend` is deliberately unused: the parameter stays to match the
     // command lifecycle (and leaves room for caching through the state later).
-    let _ = &backend;
     // Images are already compressed. Without transport compression, the Content-Length
     // limit can still be checked before the download. The body itself is read in
     // chunks below, so the limit also holds without a Content-Length header.
@@ -1867,14 +1822,13 @@ pub async fn get_collection_asset(backend: &Backend<'_>, url: String) -> Result<
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
         extend_asset_body(&mut bytes, &chunk, MAX_ASSET_BYTES)?;
     }
-    use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
 /// Starts the watcher: loads Data Dragon metadata, polls the live client and keeps the
 /// LCU connection alive for its whole life. Runs until the process exits.
-pub async fn run(app: Handle, champs: ChampMap) {
+pub(crate) async fn run(app: Handle, champs: ChampMap) {
     let loader = app.clone();
     app.runtime()
         .spawn(async move { crate::data_dragon::load(&loader.backend()).await });
@@ -2095,33 +2049,6 @@ mod tests {
         assert_eq!(&recorded, produced, "{name} differs from the producer");
     }
 
-    /// The answer of `get_collection` as its sections assemble it (the same
-    /// inserts, in the same order, as the command).
-    fn assembled_collection(
-        skins: Option<(Vec<Value>, usize)>,
-        catalog: Vec<Value>,
-        icons: Option<Vec<Value>>,
-        wards: Option<Vec<Value>>,
-        emotes: Option<Vec<Value>>,
-    ) -> Value {
-        let mut out = serde_json::Map::new();
-        if let Some((list, total)) = skins {
-            if !list.is_empty() {
-                out.insert("totalSkins".into(), json!(total));
-                out.insert("skins".into(), Value::Array(list));
-            }
-        }
-        if !catalog.is_empty() {
-            out.insert("catalog".into(), Value::Array(catalog));
-        }
-        for (key, list) in [("icons", icons), ("wards", wards), ("emotes", emotes)] {
-            if let Some(list) = list.filter(|list| !list.is_empty()) {
-                out.insert(key.into(), Value::Array(list));
-            }
-        }
-        Value::Object(out)
-    }
-
     #[test]
     fn collection_answers_are_the_fixtures_of_the_ipc_crate() {
         let meta = json!({
@@ -2149,9 +2076,9 @@ mod tests {
         let icon_meta = json!([
             { "id": 29, "iconPath": "/lol-game-data/assets/v1/profile-icons/29.jpg" }
         ]);
-        let full = assembled_collection(
+        let full = assemble_collection(
             Some((owned.clone(), total)),
-            catalog_from_meta(&meta),
+            Some(catalog_from_meta(&meta)),
             Some(enrich_inventory_ids(
                 &[29, 5062],
                 Some(&icon_meta),
@@ -2173,9 +2100,9 @@ mod tests {
         );
         assert_ipc_fixture("collection.json", &full);
         // Without the CDragon metadata: nameless skins, bare ids, no catalog.
-        let offline = assembled_collection(
+        let offline = assemble_collection(
             Some((parse_collection_skins(&inv, &json!({})), 0)),
-            Vec::new(),
+            None,
             Some(enrich_inventory_ids(&[29], None, "iconPath", None)),
             Some(enrich_inventory_ids(&[1], None, "wardImagePath", None)),
             Some(enrich_inventory_ids(&[2], None, "inventoryIcon", None)),

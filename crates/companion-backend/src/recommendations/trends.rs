@@ -18,21 +18,12 @@ fn trends_role(position: &str) -> anyhow::Result<&'static str> {
 }
 
 pub(super) fn trends_tier(tier: Option<&str>) -> &'static str {
-    match tier
+    let tier = tier.unwrap_or("emerald").trim().to_ascii_lowercase();
+    companion_core::champs_model::RANK_OPTIONS
+        .iter()
+        .find(|option| option.value == tier)
+        .map(|option| option.value)
         .unwrap_or("emerald")
-        .trim()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "all" => "all",
-        "gold" => "gold",
-        "platinum" => "platinum",
-        "diamond" => "diamond",
-        "master" => "master",
-        "grandmaster" => "grandmaster",
-        "challenger" => "challenger",
-        _ => "emerald",
-    }
 }
 
 pub(super) fn trends_slug(slug: &str) -> anyhow::Result<String> {
@@ -375,6 +366,12 @@ fn unavailable_trends(mode: &str, reason: &str) -> Value {
 
 pub(super) fn opgg_api_trends(raw: &Value, position: &str) -> Value {
     let data = &raw["data"];
+    // Provider rates arrive as fractions in 0..=1; anything else is dropped.
+    let valid_rate = |row: &Value| {
+        row["rate"]
+            .as_f64()
+            .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))
+    };
     let mut metrics = serde_json::Map::new();
     for (source, target) in [("win", "winRate"), ("pick", "pickRate"), ("ban", "banRate")] {
         let mut points: Vec<Value> = data["trends"][source]
@@ -383,9 +380,7 @@ pub(super) fn opgg_api_trends(raw: &Value, position: &str) -> Value {
             .flatten()
             .filter_map(|row| {
                 let version = row["version"].as_str()?;
-                let rate = row["rate"]
-                    .as_f64()
-                    .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))?;
+                let rate = valid_rate(row)?;
                 Some(json!({"version":version,"rate":rate*100.0,"rank":row["rank"].as_u64()}))
             })
             .collect();
@@ -404,9 +399,7 @@ pub(super) fn opgg_api_trends(raw: &Value, position: &str) -> Value {
         .flatten()
         .filter_map(|row| {
             let length = row["game_length"].as_u64()?;
-            let rate = row["rate"]
-                .as_f64()
-                .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))?;
+            let rate = valid_rate(row)?;
             Some(json!({"game_length":length,"rate":rate*100.0,
             "average":row["average"].as_f64().map(|rate|rate*100.0),"rank":row["rank"].as_u64()}))
         })
@@ -484,12 +477,34 @@ fn trends_context(
         "role":lane,"position":lane,"tier":tier,"region":region,"patch":patch})
 }
 
+/// A downloaded op.gg response, identity-checked and carrying the context of
+/// the population it was read from.
+fn api_trends_with_context(
+    raw: &Value,
+    position: &str,
+    tier: &str,
+    region: &str,
+    champion_id: Option<i64>,
+) -> anyhow::Result<Value> {
+    let mut value = checked_opgg_api_trends(raw, position, champion_id)?;
+    value["context"] = trends_context(
+        &raw["data"]["summary"]["id"],
+        position,
+        tier,
+        region,
+        &raw["meta"]["version"],
+    );
+    Ok(value)
+}
+
 /// The series of an op.gg build already in the cache. The build of the same
 /// champion, position, rank and region was read from the very endpoint the
 /// series come from and keeps them under `trends`, so while it is fresh the
 /// Trends tab takes them from there instead of downloading the page a second
 /// time. An AUTO build is cached under its requested position and counts for
-/// the lane it resolved to. Without a champion ID there is no build to match.
+/// lane it resolved to. Without a champion ID there is no build to match.
+/// Lock order: callers hold the trends key lock and this takes the build key
+/// lock second; never take them in the opposite order.
 async fn build_trends(
     cache: &RecCache,
     champion_id: Option<i64>,
@@ -572,17 +587,9 @@ pub async fn fetch_champion_trends(
             Ok(trends)
         } else {
             let url = opgg_mode_url(&position, &slug, opgg_tier(tier), reg);
-            get_json(&url).await.and_then(|raw| {
-                let mut value = checked_opgg_api_trends(&raw, &position, champion_id)?;
-                value["context"] = trends_context(
-                    &raw["data"]["summary"]["id"],
-                    &position,
-                    tier,
-                    reg,
-                    &raw["meta"]["version"],
-                );
-                Ok(value)
-            })
+            get_json(&url)
+                .await
+                .and_then(|raw| api_trends_with_context(&raw, &position, tier, reg, champion_id))
         };
         let result =
             fetched.unwrap_or_else(|error| unavailable_trends(&position, failure_reason(&error)));
@@ -612,15 +619,7 @@ pub async fn fetch_champion_trends(
         opgg_fetch(&slug, &api_position, provider_tier, reg)
             .await
             .and_then(|raw| {
-                let mut value = checked_opgg_api_trends(&raw, &api_position, champion_id)?;
-                value["context"] = trends_context(
-                    &raw["data"]["summary"]["id"],
-                    &api_position,
-                    requested_tier,
-                    reg,
-                    &raw["meta"]["version"],
-                );
-                Ok(value)
+                api_trends_with_context(&raw, &api_position, requested_tier, reg, champion_id)
             })
     } else {
         opgg_champion_trends(&slug, role, requested_tier, reg).await
@@ -647,6 +646,13 @@ pub async fn fetch_champion_trends(
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+
+    fn aram_raw_fixture() -> Value {
+        serde_json::from_str(include_str!(
+            "../fixtures/provider-opgg-diana-aram-live.json"
+        ))
+        .unwrap()
+    }
 
     #[test]
     fn trends_parser_normalizes_all_four_series() {
@@ -757,10 +763,7 @@ mod tests {
 
     #[test]
     fn aram_api_trends_keep_mode_and_observed_percent_scale() {
-        let raw: Value = serde_json::from_str(include_str!(
-            "../fixtures/provider-opgg-diana-aram-live.json"
-        ))
-        .unwrap();
+        let raw = aram_raw_fixture();
         let value = opgg_api_trends(&raw, "ARAM");
         assert_eq!(value["mode"], "ARAM");
         assert!(value["position"].is_null());
@@ -784,10 +787,7 @@ mod tests {
 
     #[test]
     fn trend_identity_rejects_wrong_raw_and_cached_champions() {
-        let raw: Value = serde_json::from_str(include_str!(
-            "../fixtures/provider-opgg-diana-aram-live.json"
-        ))
-        .unwrap();
+        let raw = aram_raw_fixture();
         assert!(checked_opgg_api_trends(&raw, "ARAM", Some(2)).is_err());
         let accepted = checked_opgg_api_trends(&raw, "ARAM", Some(131)).unwrap();
         assert_eq!(accepted["championId"], 131);
@@ -813,10 +813,7 @@ mod tests {
     /// lane it resolved to; another lane, rank or a stale build does not count.
     #[tokio::test]
     async fn trends_come_from_a_fresh_cached_build_of_the_same_population() {
-        let raw: Value = serde_json::from_str(include_str!(
-            "../fixtures/provider-opgg-diana-aram-live.json"
-        ))
-        .unwrap();
+        let raw = aram_raw_fixture();
         let cache = RecCache::default();
         let cache_build = |requested: &str, actual: &str, fetched_at: u64| {
             let mut build = opgg_normalize(&raw, actual);

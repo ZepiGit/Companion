@@ -136,7 +136,7 @@ pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
 
 /// Names come from the English catalog. Unknown IDs stay `null` rather than guessed.
 pub async fn with_catalog_names(mut picks: Value) -> Value {
-    if let Some(catalog) = crate::augment_catalog::entries(None).await {
+    if let Some(catalog) = crate::augment_catalog::entries().await {
         attach_names(&mut picks, &crate::augment_catalog::names_by_id(&catalog));
     }
     picks
@@ -203,6 +203,27 @@ mod tests {
         assert_eq!(picks.players[0].ids, vec![1152, 1181, 1315]);
         assert!(picks.players[0].local);
         assert!(!picks.to_json().to_string().contains("do-not-leak"));
+    }
+
+    #[test]
+    fn mayhem_eog_reads_camel_case_slots_without_uppercase_keys() {
+        let body = json!({
+            "gameId": 7,
+            "teams": [{
+                "players": [{
+                    "championName": "Jinx",
+                    "championId": 222,
+                    "stats": {
+                        "playerAugment1": 1152,
+                        "playerAugment2": 0,
+                        "playerAugment3": 1315
+                    }
+                }]
+            }]
+        });
+        let picks = picks_from_eog(&body).unwrap();
+        assert_eq!(picks.mode, "mayhem");
+        assert_eq!(picks.players[0].ids, vec![1152, 1315]);
     }
 
     #[test]

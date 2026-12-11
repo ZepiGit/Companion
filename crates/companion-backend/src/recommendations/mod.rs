@@ -35,9 +35,11 @@
 //! }
 //! Each section keeps its origin visible. Rates from different populations are
 //! never averaged, and foreign regions are never declared as requested.
-//! Synergies and counters come separately via fetch_synergies (always op.gg,
-//! the only provider with duo data). deeplol KR counters add to the response,
-//! labeled separately. Champion trends are loaded separately too: the public
+//! Synergies and counters come separately via fetch_synergies (op.gg primary,
+//! the only provider with duo data; on failure the cached Deeplol KR matchups
+//! take over, labeled via fallbackSource). Deeplol KR counters also add to
+//! the build response, labeled separately. Champion trends are loaded
+//! separately too: the public
 //! OP.GG trends page embeds its historical series server-side and is normalized
 //! here into a small provider-independent contract.
 
@@ -75,15 +77,15 @@ use trends::*;
 pub use blitz::fetch_mayhem_augments;
 pub(crate) use cache::now_secs;
 pub use cache::RecCache;
-pub use normalize::normalize_region;
+pub(crate) use normalize::normalize_region;
 pub(crate) use normalize::{skill_letter, strip_restricted_outcomes, tier_rank};
-pub use probuilds::fetch_probuilds;
+pub(crate) use probuilds::fetch_probuilds;
 pub use resolver::fetch_recommendations;
 pub(crate) use resolver::weak_keyed_lock;
 pub use synergies::fetch_synergies;
 pub(crate) use synergies::matchups_cached;
 pub use tier_list::fetch_tier_list;
-pub use transport::http;
+pub(crate) use transport::http;
 pub(crate) use transport::provider_request;
 pub use trends::fetch_champion_trends;
 

@@ -46,7 +46,7 @@ pub mod inproc;
 pub mod jungle_capture;
 pub mod jungle_estimator;
 pub mod jungle_map;
-pub mod jungle_objectives;
+pub(crate) mod jungle_objectives;
 pub mod jungle_route;
 // The capture observer is Windows-only; elsewhere its helpers and imports are
 // unused and its fallback sits after the tests, and the module stays compiled
@@ -62,7 +62,7 @@ pub mod live_client;
 pub mod loadscreen_manager;
 pub mod local_http;
 pub mod lock_ext;
-pub mod lolalytics_direct;
+pub(crate) mod lolalytics_direct;
 pub mod match_history;
 pub mod mayhem;
 pub mod mobalytics_direct;
@@ -87,7 +87,5 @@ pub mod startup;
 pub mod state;
 pub mod static_data;
 pub mod storage;
-pub mod updates;
-pub mod url;
-
-pub use inproc::InProcBackend;
+pub(crate) mod updates;
+pub(crate) mod url;

@@ -28,8 +28,7 @@ pub trait OverlayWindows: Send + Sync {
     fn exists(&self) -> bool;
     /// `None` when the state cannot be read.
     fn is_visible(&self) -> Option<bool>;
-    /// Outer position and size in physical pixels, as the anchor mirror read
-    /// them; `None` when they cannot be read.
+    /// Outer position in physical pixels; `None` when it cannot be read.
     fn outer_position(&self) -> Option<(i32, i32)>;
     fn outer_size(&self) -> Option<(u32, u32)>;
     fn set_position(&self, x: i32, y: i32);
@@ -380,7 +379,8 @@ mod native_window {
 
 /// Both windows of the overlay process, and whether the window logic drives
 /// them. Inactive until the overlay host starts the native renderer; until then
-/// every call goes to the shell's windows, exactly as before.
+/// the switches built by the host route to the shell placeholder windows,
+/// which own no real window.
 pub struct NativeWindows {
     active: AtomicBool,
     pub overlay: NativeWindow,
@@ -422,7 +422,7 @@ impl NativeWindows {
 
     /// From now on the window logic drives the overlay process's windows. The
     /// switch is one-way: the renderer is chosen once per launch.
-    pub fn activate(&self) {
+    pub(crate) fn activate(&self) {
         self.active.store(true, Ordering::Release);
     }
 

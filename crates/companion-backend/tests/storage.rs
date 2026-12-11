@@ -12,22 +12,10 @@ use companion_backend::storage::Storage;
 use companion_ipc::EventName;
 use serde_json::Value;
 
-fn temp_db(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "companion-backend-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path
-}
-
 #[test]
 fn fresh_database_pins_the_shipped_schema_version() {
-    let path = temp_db("schema");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.sqlite3");
     let storage = Storage::default();
     storage
         .initialize(&path)
@@ -43,7 +31,6 @@ fn fresh_database_pins_the_shipped_schema_version() {
         version, 11,
         "eine frisch migrierte Datenbank hat Schema-Version 11"
     );
-    let _ = std::fs::remove_file(&path);
 }
 
 /// The review's ordering case: a backend-owned write (A) and a command write
@@ -51,7 +38,8 @@ fn fresh_database_pins_the_shipped_schema_version() {
 /// receiver therefore never sees A behind B while SQLite holds B.
 #[test]
 fn backend_and_command_writes_mirror_in_commit_order_through_one_path() {
-    let path = temp_db("order");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.sqlite3");
     let bus = EventBus::new();
     let mut rx = bus.subscribe();
     let storage = Storage::default();
@@ -115,5 +103,4 @@ fn backend_and_command_writes_mirror_in_commit_order_through_one_path() {
         })
         .unwrap();
     assert_eq!(final_value, "minimal");
-    let _ = std::fs::remove_file(&path);
 }

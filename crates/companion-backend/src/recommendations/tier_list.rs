@@ -352,9 +352,9 @@ mod tests {
 
     #[test]
     fn tier_list_response_matches_frontend_contract() {
-        // Data contract with renderTierList() and loadTierList() in ui/main.js.
-        // Renaming or removing a field breaks the frontend, so both must change
-        // together. The test checks our normalized shape, not the raw op.gg reply.
+        // Data contract with the tier-list view in the app: renaming or
+        // removing a field breaks the renderer. The test checks our normalized
+        // shape, not the raw op.gg reply.
         let raw = json!({
             "data": [{
                 "id": 222,
@@ -373,7 +373,7 @@ mod tests {
             "meta": { "version": "16.15", "cached_at": "2026-08-01 17:02:33" }
         });
         let out = normalize_tier_list(&raw, "SR", Some("ADC")).expect("tier list");
-        // Fields the frontend reads directly (ui/main.js renderTierList):
+        // Fields the tier-list view reads directly:
         // tierListData.{champions,position,queue,source}, plus patch and updated for meta.
         for field in ["champions", "position", "queue", "source"] {
             assert!(

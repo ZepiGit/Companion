@@ -1,8 +1,8 @@
 //! Deterministic enemy-jungler probability estimator on the 61-node Rift graph.
 //!
-//! A direct port of `ref_port.py`, a reconstruction of Scoutr's
-//! `coach_core.jungler_estimate` derived from its bytecode. The parity is with the
-//! static source. The original executable was never run. Parameters, graph order
+//! A reconstruction of Scoutr's `coach_core.jungler_estimate` derived from its
+//! bytecode. The parity is with the static source; the original executable was
+//! never run. Parameters, graph order
 //! and arithmetic order are intentional. In particular, transition uses
 //! `moving * (w / total)`. Movement uses monotonic time. Sightings use Unix time
 //! only for deduplication and heading. Death, respawn and inferred base trips
@@ -11,6 +11,7 @@
 use crate::jungle_map::{
     graph, nearest_index, Side, BARON_PIT, DRAGON_PIT, LOCATIONS, LOCATION_COUNT,
 };
+use crate::jungle_objectives::STATUS_ALIVE;
 use serde::Serialize;
 use std::sync::LazyLock;
 
@@ -40,6 +41,8 @@ const GRUBS_ALIVE_WEIGHT: f64 = 2.4;
 const SCUTTLE_WEIGHT: f64 = 1.8;
 const SCUTTLE_START_S: f64 = 195.0;
 const SCUTTLE_END_S: f64 = 840.0;
+const PHASE_MID_S: f64 = 840.0;
+const PHASE_LATE_S: f64 = 1500.0;
 const STAT_TRUST_MIN_GAME_TIME_S: f64 = 100.0;
 const CS_BURST_WINDOW_S: f64 = 6.0;
 const CS_BURST_MIN: i64 = 1;
@@ -62,13 +65,13 @@ type Mass = [f64; LOCATION_COUNT];
 type Reachable = Option<[bool; LOCATION_COUNT]>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct ObjectiveFact {
+pub(crate) struct ObjectiveFact {
     pub status: Option<String>,
     pub respawn_in: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct JunglerFacts {
+pub(crate) struct JunglerFacts {
     pub enemy_side: String,
     pub is_dead: bool,
     pub respawn_timer: f64,
@@ -83,8 +86,8 @@ pub struct JunglerFacts {
     pub grubs: ObjectiveFact,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct Sighting {
+#[derive(Clone, Debug)]
+pub(crate) struct Sighting {
     pub champion: String,
     pub x: f64,
     pub y: f64,
@@ -92,7 +95,7 @@ pub struct Sighting {
     pub timestamp: f64,
 }
 
-pub struct Input<'a> {
+pub(crate) struct Input<'a> {
     pub now: f64,
     pub timestamp: f64,
     pub game_time: Option<f64>,
@@ -124,17 +127,17 @@ pub struct ProbabilityFrame {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct PendingSighting {
-    pub x: f64,
-    pub y: f64,
-    pub confidence: f64,
-    pub timestamp: f64,
+struct PendingSighting {
+    x: f64,
+    y: f64,
+    confidence: f64,
+    timestamp: f64,
 }
 
 /// State for a single match. Vectors keep their allocation across resets. Evidence
 /// is kept only within its two- and six-second source windows. The posterior,
 /// kernels, transition scratch and reachability use fixed-size arrays. There is no RNG.
-pub struct Estimator {
+pub(crate) struct Estimator {
     p: Mass,
     epoch: Option<u64>,
     champion: Option<String>,
@@ -200,11 +203,19 @@ impl Estimator {
         self.last_broadcast = None;
         self.anchor = None;
         self.unseen_s = 0.0;
-        self.trail.clear();
-        self.pending = None;
+        self.clear_evidence();
         self.last_trail = None;
         self.last_applied = None;
         self.ever_sighted = false;
+        self.reset_stats();
+    }
+
+    fn clear_evidence(&mut self) {
+        self.trail.clear();
+        self.pending = None;
+    }
+
+    fn reset_stats(&mut self) {
         self.stats_trusted = false;
         self.cs_base = None;
         self.item_gold_base = None;
@@ -224,7 +235,7 @@ impl Estimator {
     }
 
     #[cfg(test)]
-    pub fn posterior(&self) -> &Mass {
+    fn posterior(&self) -> &Mass {
         &self.p
     }
 
@@ -260,6 +271,7 @@ impl Estimator {
                 self.champion = Some(champion.to_owned());
             }
         }
+        self.our_side = enemy_side(facts).opposite();
         let sensor = champion.is_some() && facts.tracked;
         if facts.is_dead {
             self.enter_dead(now);
@@ -318,17 +330,13 @@ impl Estimator {
         let Some((a, at)) = self.anchor else {
             return;
         };
-        let budget = (now - at) + REACH_SLACK_S;
+        let budget = self.budget(now, at);
         let g = graph();
         if g.row_max[a] <= budget {
             self.anchor = None;
             return;
         }
-        let exception = if self.unseen_s > RECALL_MIX_AFTER_S {
-            Some(fountain(facts))
-        } else {
-            None
-        };
+        let exception = self.fountain_exception(facts);
         let mut changed = false;
         for (j, p) in self.p.iter_mut().enumerate() {
             if g.travel_times[a][j] > budget && Some(j) != exception && *p != 0.0 {
@@ -343,21 +351,26 @@ impl Estimator {
 
     fn reachable(&self, now: f64, facts: &JunglerFacts) -> Reachable {
         let (a, at) = self.anchor?;
-        let budget = (now - at) + REACH_SLACK_S;
+        let budget = self.budget(now, at);
         let mut mask = graph().travel_times[a].map(|time| time <= budget);
-        if self.unseen_s > RECALL_MIX_AFTER_S {
-            mask[fountain(facts)] = true;
+        if let Some(i) = self.fountain_exception(facts) {
+            mask[i] = true;
         }
         Some(mask)
     }
 
+    fn budget(&self, now: f64, at: f64) -> f64 {
+        (now - at) + REACH_SLACK_S
+    }
+
+    fn fountain_exception(&self, facts: &JunglerFacts) -> Option<usize> {
+        (self.unseen_s > RECALL_MIX_AFTER_S).then(|| fountain(facts))
+    }
+
     fn collapse(&mut self, pending: PendingSighting, now: f64) {
         let kernel = self.kernel(pending);
-        let alpha = clamp(
-            (pending.confidence - CONF_FLOOR) / CONF_FLOOR,
-            COLLAPSE_ALPHA_MIN,
-            COLLAPSE_ALPHA_MAX,
-        );
+        let alpha = ((pending.confidence - CONF_FLOOR) / CONF_FLOOR)
+            .clamp(COLLAPSE_ALPHA_MIN, COLLAPSE_ALPHA_MAX);
         let prior = normalized(self.p);
         for ((p, prior), kernel) in self.p.iter_mut().zip(prior).zip(kernel) {
             *p = (1.0 - alpha) * prior + alpha * kernel;
@@ -388,9 +401,7 @@ impl Estimator {
             kernel.fill(0.0);
             kernel[nearest_index(pending.x, pending.y)] = 1.0;
         } else {
-            for value in &mut kernel {
-                *value /= total;
-            }
+            renorm(&mut kernel);
         }
         kernel
     }
@@ -436,7 +447,7 @@ impl Estimator {
             }
         }
         renorm(&mut self.p);
-        let eps = clamp(PRIOR_MIX_PER_S * dt, 0.0, 1.0);
+        let eps = (PRIOR_MIX_PER_S * dt).clamp(0.0, 1.0);
         if eps <= 0.0 {
             return;
         }
@@ -466,11 +477,7 @@ impl Estimator {
             && facts.cs == Some(0)
             && gt.is_some_and(|time| time > STAT_TRUST_MIN_GAME_TIME_S);
         if !self.ever_sighted || placeholder {
-            self.stats_trusted = false;
-            self.cs_base = None;
-            self.item_gold_base = None;
-            self.item_count_base = None;
-            self.cs_events.clear();
+            self.reset_stats();
             return;
         }
         if !self.stats_trusted {
@@ -547,27 +554,27 @@ impl Estimator {
     }
 
     fn base_trip(&mut self, facts: &JunglerFacts, now: f64) {
+        self.mix_to_fountain(facts, BASE_TRIP_MIX);
+        self.anchor = Some((fountain(facts), now));
+    }
+
+    fn mix_to_fountain(&mut self, facts: &JunglerFacts, mix: f64) {
         let i = fountain(facts);
-        let mix = clamp(BASE_TRIP_MIX, 0.0, 1.0);
         for p in &mut self.p {
             *p *= 1.0 - mix;
         }
         self.p[i] += mix;
-        self.anchor = Some((i, now));
     }
 
     fn recall(&mut self, dt: f64, gt: Option<f64>, facts: &JunglerFacts) {
         if self.unseen_s <= RECALL_MIX_AFTER_S || self.base_mass(facts) >= RECALL_MIX_CAP {
             return;
         }
-        let mix = clamp(RECALL_MIX_PER_S * dt * RECALL_SCALES[phase(gt)], 0.0, 1.0);
+        let mix = (RECALL_MIX_PER_S * dt * RECALL_SCALES[phase(gt)]).clamp(0.0, 1.0);
         if mix <= 0.0 {
             return;
         }
-        for p in &mut self.p {
-            *p *= 1.0 - mix;
-        }
-        self.p[fountain(facts)] += mix;
+        self.mix_to_fountain(facts, mix);
     }
 
     fn base_mass(&self, facts: &JunglerFacts) -> f64 {
@@ -590,9 +597,7 @@ impl Estimator {
             self.anchor = None;
             return;
         }
-        for value in &mut self.p {
-            *value /= total;
-        }
+        renorm(&mut self.p);
     }
 
     fn record(&mut self, sighting: Option<Sighting>, champion: Option<&str>) {
@@ -620,9 +625,8 @@ impl Estimator {
         });
     }
 
-    fn motive(&mut self, facts: &JunglerFacts, gt: Option<f64>) -> Mass {
+    fn motive(&self, facts: &JunglerFacts, gt: Option<f64>) -> Mass {
         let enemy = enemy_side(facts);
-        self.our_side = enemy.opposite();
         let phase = phase(gt);
         let scuttle = scuttle_weight(gt);
         let mut weights = [MOTIVE_BASE; LOCATION_COUNT];
@@ -664,8 +668,7 @@ impl Estimator {
         self.anchor = Some((i, now));
         self.seeded = true;
         self.last_step = now;
-        self.trail.clear();
-        self.pending = None;
+        self.clear_evidence();
     }
 
     fn seed_prior(&mut self, facts: &JunglerFacts, gt: Option<f64>, now: f64) {
@@ -673,8 +676,7 @@ impl Estimator {
         self.anchor = None;
         self.seeded = true;
         self.last_step = now;
-        self.trail.clear();
-        self.pending = None;
+        self.clear_evidence();
     }
 
     fn enter_dead(&mut self, now: f64) {
@@ -682,8 +684,7 @@ impl Estimator {
         self.was_dead = true;
         self.seeded = true;
         self.anchor = None;
-        self.trail.clear();
-        self.pending = None;
+        self.clear_evidence();
         self.last_step = now;
     }
 
@@ -865,18 +866,9 @@ fn fountain(facts: &JunglerFacts) -> usize {
 fn phase(gt: Option<f64>) -> usize {
     match gt {
         None => 0,
-        Some(t) if t < 840.0 => 0,
-        Some(t) if t < 1500.0 => 1,
+        Some(t) if t < PHASE_MID_S => 0,
+        Some(t) if t < PHASE_LATE_S => 1,
         Some(_) => 2,
-    }
-}
-fn clamp(value: f64, lo: f64, hi: f64) -> f64 {
-    if value < lo {
-        lo
-    } else if value > hi {
-        hi
-    } else {
-        value
     }
 }
 fn scuttle_weight(gt: Option<f64>) -> f64 {
@@ -886,15 +878,11 @@ fn scuttle_weight(gt: Option<f64>) -> f64 {
     if gt < SCUTTLE_START_S {
         return MOTIVE_BASE;
     }
-    let decay = clamp(
-        1.0 - (gt - SCUTTLE_START_S) / (SCUTTLE_END_S - SCUTTLE_START_S),
-        0.0,
-        1.0,
-    );
+    let decay = (1.0 - (gt - SCUTTLE_START_S) / (SCUTTLE_END_S - SCUTTLE_START_S)).clamp(0.0, 1.0);
     MOTIVE_BASE + (SCUTTLE_WEIGHT - MOTIVE_BASE) * decay
 }
 fn objective_multiplier(fact: &ObjectiveFact, grubs: bool) -> f64 {
-    if fact.status.as_deref() == Some("alive") {
+    if fact.status.as_deref() == Some(STATUS_ALIVE) {
         return if grubs {
             GRUBS_ALIVE_WEIGHT
         } else {

@@ -8,12 +8,13 @@
 //! the shell implements once.
 //!
 //! The calls into modules that live in this crate are methods of [`Handle`]
-//! itself. They keep the names the hooks had, so their callers did not change
-//! when the modules moved in.
+//! itself, so backend modules reach the shell through one type.
 
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
-use crate::overlay_windows::{shell_state, LoadscreenSwitch, OverlaySwitch, OverlayWindows};
+use crate::overlay_windows::{
+    shell_state, LoadscreenSwitch, OverlaySwitch, OverlayWindows, WindowState,
+};
 use crate::state::OverlayControl;
 use companion_ipc::EventName;
 use serde_json::{json, Value};
@@ -163,6 +164,20 @@ impl Drop for LeaveTurn {
     }
 }
 
+/// One shell window's state for the handover to the native windows, read only
+/// when the window exists.
+fn shell_window_state(
+    exists: bool,
+    read: impl FnOnce() -> (Option<bool>, Option<(i32, i32)>, Option<(u32, u32)>),
+    interactive: bool,
+) -> Option<WindowState> {
+    if !exists {
+        return None;
+    }
+    let (visible, position, size) = read();
+    shell_state(visible, position, size, interactive)
+}
+
 /// Cloneable, `'static` stand-in for the shell's app handle: the long-running
 /// tasks own one. Derefs to [`Host`]; the runtime is the one the shell runs its
 /// tasks on, so spawning from a thread outside it (the UI thread) works.
@@ -247,49 +262,49 @@ impl Handle {
             .state
             .overlay_move_mode
             .load(std::sync::atomic::Ordering::Acquire);
-        let overlay_state = overlay
-            .exists()
-            .then(|| {
-                shell_state(
+        let overlay_state = shell_window_state(
+            overlay.exists(),
+            || {
+                (
                     overlay.is_visible(),
                     overlay.outer_position(),
                     overlay.outer_size(),
-                    move_mode,
                 )
-            })
-            .flatten();
-        let loadscreen_state = loadscreen
-            .exists()
-            .then(|| {
-                shell_state(
+            },
+            move_mode,
+        );
+        let loadscreen_state = shell_window_state(
+            loadscreen.exists(),
+            || {
+                (
                     loadscreen.is_visible(),
                     loadscreen.outer_position(),
                     loadscreen.outer_size(),
-                    false,
                 )
-            })
-            .flatten();
+            },
+            false,
+        );
         native.activate_with(overlay_state, loadscreen_state);
         overlay.hide();
         loadscreen.hide();
     }
 
-    pub fn show_overlay(&self) {
+    pub(crate) fn show_overlay(&self) {
         crate::overlay_window::show_overlay(self);
     }
 
-    pub fn hide_overlay(&self) {
+    pub(crate) fn hide_overlay(&self) {
         crate::overlay_window::hide_overlay(self);
     }
 
-    pub fn assert_overlay_on_top(&self) {
+    pub(crate) fn assert_overlay_on_top(&self) {
         crate::overlay_window::assert_overlay_on_top(self);
     }
 
     /// Read-only HUD metadata and the real client geometry. Runs on every live poll,
     /// so it takes the remembered game.cfg location, and the parser caches the file
     /// for five seconds. A missing value stays null on purpose.
-    pub fn minimap_hud(&self) -> Option<Value> {
+    pub(crate) fn minimap_hud(&self) -> Option<Value> {
         let bounds = self.league_game_client_bounds()?;
         let path = crate::game_config::cached_lol_config_path().ok()?;
         let config = crate::game_config::parse_game_config(&path).ok()?;
@@ -302,42 +317,42 @@ impl Handle {
         }))
     }
 
-    pub fn jungle_poll_ticket(&self) -> u64 {
+    pub(crate) fn jungle_poll_ticket(&self) -> u64 {
         crate::jungle_tracker::poll_ticket(self)
     }
 
-    pub fn jungle_on_game_end(&self) {
+    pub(crate) fn jungle_on_game_end(&self) {
         crate::jungle_tracker::on_game_end(self);
         crate::scoreboard_probe::on_game_end(self);
     }
 
-    pub fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value) {
+    pub(crate) fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value) {
         crate::jungle_tracker::on_live(self, raw, context);
         crate::scoreboard_probe::on_live(self, context);
     }
 
-    pub fn relic_generation(&self) -> u64 {
+    pub(crate) fn relic_generation(&self) -> u64 {
         crate::relic_tracker::generation(self.backend().relic_tracker)
     }
 
-    pub fn reset_relic_tracker(&self, reset: RelicReset) {
+    pub(crate) fn reset_relic_tracker(&self, reset: RelicReset) {
         crate::relic_tracker::reset_relic_tracker(self, reset);
     }
 
-    pub fn observe_relics(&self, raw: &Arc<Value>, context: &Value, ticket: u64) {
+    pub(crate) fn observe_relics(&self, raw: &Arc<Value>, context: &Value, ticket: u64) {
         crate::relic_tracker::observe_relics(self, raw, context, ticket);
     }
 
     /// The native overlay bridge is Windows-only; elsewhere there is nothing
     /// to invalidate.
-    pub fn native_overlay_invalidate(&self) {
+    pub(crate) fn native_overlay_invalidate(&self) {
         #[cfg(windows)]
         self.backend().native_overlay.invalidate();
     }
 
     /// The evidence binding of this live reply, already serialized; `None`
     /// when the bridge did not accept it (always outside Windows).
-    pub fn native_overlay_record_live(
+    pub(crate) fn native_overlay_record_live(
         &self,
         requested_control: OverlayControl,
         context: &Value,
@@ -363,7 +378,7 @@ impl Handle {
     }
 
     /// The augment badges capture the game window, so they run on Windows only.
-    pub fn augment_overlay_on_live(
+    pub(crate) fn augment_overlay_on_live(
         &self,
         game_mode: &str,
         champion: &str,
@@ -376,7 +391,7 @@ impl Handle {
         let _ = (game_mode, champion, raw_champion, context);
     }
 
-    pub fn augment_overlay_on_game_end(&self) {
+    pub(crate) fn augment_overlay_on_game_end(&self) {
         #[cfg(windows)]
         crate::augment_overlay::on_game_end(self);
     }
@@ -419,7 +434,7 @@ impl Deref for Handle {
 
 /// Re-sends the runtime state that may have been published before the renderer
 /// listened (the delayed storage start): LCU status, gameflow, locale,
-/// summoner, champ select and the loading screen.
+/// summoner, champ select, the loading screen and the scoreboard geometry.
 ///
 /// It publishes through [`crate::events::EventBus::publish_sync`], the path
 /// every live runtime event takes, so the replayed state is delivered in one
@@ -457,10 +472,15 @@ pub(crate) mod fake {
     use super::*;
     use crate::events::spawn_forwarder;
     use crate::inproc::StandaloneParts;
+    use crate::lock_ext::LockExt;
     use companion_ipc::AppEvent;
     use std::sync::{Mutex, TryLockError};
 
     pub(crate) type Log = Arc<Mutex<Vec<String>>>;
+
+    fn note(log: &Log, call: impl Into<String>) {
+        log.lock_recover().push(call.into());
+    }
 
     #[derive(Default)]
     pub(crate) struct FakeWindow {
@@ -468,20 +488,13 @@ pub(crate) mod fake {
         pub(crate) position: Option<(i32, i32)>,
         pub(crate) size: Option<(u32, u32)>,
         pub(crate) visible: Option<bool>,
-        pub(crate) probe: Option<LoadingTargetProbe>,
         pub(crate) log: Log,
-    }
-
-    impl FakeWindow {
-        fn note(&self, call: impl Into<String>) {
-            self.log.lock().unwrap().push(call.into());
-        }
     }
 
     impl LoadscreenWindow for FakeWindow {
         fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
-            self.note("probe_loading_target");
-            self.probe.unwrap_or(LoadingTargetProbe::Unknown)
+            note(&self.log, "probe_loading_target");
+            LoadingTargetProbe::Unknown
         }
         fn exists(&self) -> bool {
             !self.missing
@@ -499,26 +512,26 @@ pub(crate) mod fake {
             self.visible
         }
         fn set_position(&self, x: i32, y: i32) {
-            self.note(format!("set_position({x},{y})"));
+            note(&self.log, format!("set_position({x},{y})"));
         }
         fn set_size(&self, width: u32, height: u32) {
-            self.note(format!("set_size({width},{height})"));
+            note(&self.log, format!("set_size({width},{height})"));
         }
         fn set_ignore_cursor_events(&self, ignore: bool) {
-            self.note(format!("set_ignore_cursor_events({ignore})"));
+            note(&self.log, format!("set_ignore_cursor_events({ignore})"));
         }
         fn show(&self) -> Result<(), String> {
-            self.note("show");
+            note(&self.log, "show");
             Ok(())
         }
         fn hide(&self) {
-            self.note("hide");
+            note(&self.log, "hide");
         }
         fn reassert_topmost(&self) {
-            self.note("reassert_topmost");
+            note(&self.log, "reassert_topmost");
         }
         fn reassert_hardening(&self) {
-            self.note("reassert_hardening");
+            note(&self.log, "reassert_hardening");
         }
     }
 
@@ -527,19 +540,14 @@ pub(crate) mod fake {
     /// also read what the anchor mirror read from the shell window before.
     #[derive(Default)]
     pub(crate) struct FakeOverlay {
-        pub(crate) missing: bool,
         pub(crate) primary: Option<(i32, i32, u32, u32)>,
         pub(crate) state: Arc<Mutex<Option<crate::overlay_windows::WindowState>>>,
         pub(crate) log: Log,
     }
 
     impl FakeOverlay {
-        fn note(&self, call: impl Into<String>) {
-            self.log.lock().unwrap().push(call.into());
-        }
-
         fn change(&self, change: impl FnOnce(&mut crate::overlay_windows::WindowState)) {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock_recover();
             change(state.get_or_insert(Self::FRESH));
         }
 
@@ -555,13 +563,13 @@ pub(crate) mod fake {
         };
 
         fn current(&self) -> crate::overlay_windows::WindowState {
-            self.state.lock().unwrap().unwrap_or(Self::FRESH)
+            self.state.lock_recover().unwrap_or(Self::FRESH)
         }
     }
 
     impl OverlayWindows for FakeOverlay {
         fn exists(&self) -> bool {
-            !self.missing
+            true
         }
         fn is_visible(&self) -> Option<bool> {
             Some(self.current().visible)
@@ -575,37 +583,37 @@ pub(crate) mod fake {
             Some((state.width, state.height))
         }
         fn set_position(&self, x: i32, y: i32) {
-            self.note(format!("set_position({x},{y})"));
+            note(&self.log, format!("set_position({x},{y})"));
             self.change(|state| {
                 state.x = x;
                 state.y = y;
             });
         }
         fn set_size(&self, width: u32, height: u32) {
-            self.note(format!("set_size({width},{height})"));
+            note(&self.log, format!("set_size({width},{height})"));
             self.change(|state| {
                 state.width = width;
                 state.height = height;
             });
         }
         fn set_focusable(&self, focusable: bool) {
-            self.note(format!("set_focusable({focusable})"));
+            note(&self.log, format!("set_focusable({focusable})"));
             self.change(|state| state.focusable = focusable);
         }
         fn set_ignore_cursor_events(&self, ignore: bool) {
-            self.note(format!("set_ignore_cursor_events({ignore})"));
+            note(&self.log, format!("set_ignore_cursor_events({ignore})"));
             self.change(|state| state.ignore_cursor_events = ignore);
         }
         fn show(&self) {
-            self.note("show");
+            note(&self.log, "show");
             self.change(|state| state.visible = true);
         }
         fn hide(&self) {
-            self.note("hide");
+            note(&self.log, "hide");
             self.change(|state| state.visible = false);
         }
         fn reassert_topmost(&self) {
-            self.note("reassert_topmost");
+            note(&self.log, "reassert_topmost");
         }
         fn hwnd(&self, target: companion_ipc::protocol::WindowTarget) -> Option<isize> {
             Some(match target {
@@ -614,7 +622,7 @@ pub(crate) mod fake {
             })
         }
         fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
-            self.note("primary_monitor");
+            note(&self.log, "primary_monitor");
             self.primary
         }
     }
@@ -643,10 +651,6 @@ pub(crate) mod fake {
             };
             (host, log)
         }
-
-        fn note(&self, call: &str) {
-            self.log.lock().unwrap().push(call.into());
-        }
     }
 
     impl Host for FakeHost {
@@ -660,29 +664,29 @@ pub(crate) mod fake {
             &self.overlay
         }
         fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
-            self.note("run_on_main_thread");
+            note(&self.log, "run_on_main_thread");
             job();
             Ok(())
         }
         fn on_app_storage_changed_boxed(&self, _handler: Box<dyn Fn(&str) + Send + Sync>) {
-            self.note("on_app_storage_changed");
+            note(&self.log, "on_app_storage_changed");
         }
         fn app_cache_dir(&self) -> Result<PathBuf, String> {
             Err("no cache directory in tests".into())
         }
         fn reset_fullscreen_hint(&self) {
-            self.note("reset_fullscreen_hint");
+            note(&self.log, "reset_fullscreen_hint");
         }
         fn league_game_is_foreground(&self) -> bool {
-            self.note("league_game_is_foreground");
+            note(&self.log, "league_game_is_foreground");
             self.foreground.load(std::sync::atomic::Ordering::Acquire)
         }
         fn reassert_and_check(&self) -> bool {
-            self.note("reassert_and_check");
+            note(&self.log, "reassert_and_check");
             false
         }
         fn reassert_hardening(&self) {
-            self.note("host.reassert_hardening");
+            note(&self.log, "host.reassert_hardening");
         }
         fn league_game_pid(&self) -> Option<u32> {
             None
@@ -691,8 +695,8 @@ pub(crate) mod fake {
             None
         }
         fn league_monitor_rect(&self) -> Option<RectPx> {
-            self.note("league_monitor_rect");
-            *self.monitor.lock().unwrap()
+            note(&self.log, "league_monitor_rect");
+            *self.monitor.lock_recover()
         }
     }
 
@@ -804,7 +808,14 @@ mod tests {
         settle().await;
 
         let seen = seen.lock().unwrap();
-        let order: Vec<_> = seen.iter().map(|d| (d.name, d.payload.as_str())).collect();
+        // The loading-screen payload is checked field by field below.
+        let order: Vec<_> = seen
+            .iter()
+            .map(|d| match d.name {
+                EventName::LoadingScreen => (d.name, ""),
+                _ => (d.name, d.payload.as_str()),
+            })
+            .collect();
         assert_eq!(
             order,
             [
@@ -812,13 +823,15 @@ mod tests {
                 (EventName::Status, r#"{"source":"lcu","state":"connected"}"#),
                 (EventName::Gameflow, r#"{"phase":"ChampSelect"}"#),
                 (EventName::ChampSelect, r#"{"active":true,"seq":7}"#),
-                (
-                    EventName::LoadingScreen,
-                    seen.get(4).map_or("", |d| d.payload.as_str())
-                ),
+                (EventName::LoadingScreen, ""),
                 (EventName::Gameflow, r#"{"phase":"GameStart"}"#),
             ]
         );
+        let loading: serde_json::Value =
+            serde_json::from_str(&seen[4].payload).expect("the replayed loading payload");
+        assert_eq!(loading["active"], false);
+        assert_eq!(loading["generation"], 0);
+        assert_eq!(loading["revision"], 0);
     }
 
     /// The shell's emit can fail (a closed webview, an unserializable payload).

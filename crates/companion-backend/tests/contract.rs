@@ -16,8 +16,8 @@ use std::pin::{pin, Pin};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-/// `src-tauri/src/main.rs` and `commands.rs` register this many commands; the
-/// enum, its `ALL` table and the dispatch must agree with it.
+/// The number of commands `CommandName::ALL` carries; the enum, its `ALL`
+/// table and the dispatch must agree with it.
 const COMMAND_COUNT: usize = 63;
 
 /// Commands the empty-arguments run must not execute: they write `game.cfg`
@@ -64,7 +64,7 @@ const ACCEPTS_EMPTY_ARGUMENTS: [CommandName; 23] = [
     CommandName::GetDataDragonVersion,
 ];
 
-/// Commands only the preview mock knows (the Tauri app version it reports is
+/// Commands only the preview mock knows (the app version it reports is
 /// not a Rust command).
 const MOCK_ONLY: [&str; 1] = ["get_app_version"];
 
@@ -89,7 +89,7 @@ fn payload(event: &AppEvent) -> Value {
 }
 
 #[test]
-fn the_command_list_is_the_one_the_tauri_shell_registers() {
+fn every_command_is_listed_exactly_once() {
     assert_eq!(CommandName::ALL.len(), COMMAND_COUNT);
     let distinct: BTreeSet<_> = CommandName::ALL.iter().map(|c| c.as_str()).collect();
     assert_eq!(distinct.len(), COMMAND_COUNT, "no command listed twice");
@@ -225,6 +225,17 @@ async fn every_command_with_empty_arguments_gives_a_result_or_an_argument_error(
     let mut executed = 0;
     for cmd in CommandName::ALL {
         if NOT_EXECUTED.contains(&cmd) {
+            // Not executed here (it writes `game.cfg` or reaches the
+            // network), but its empty arguments still go through the
+            // binding `invoke` uses, and must bind there.
+            assert!(
+                accepting.contains(&cmd),
+                "{cmd}: a command that is not executed is listed as accepting empty arguments"
+            );
+            assert!(
+                command_args::bind(cmd, &json!({})).is_ok(),
+                "{cmd}: empty arguments must bind"
+            );
             continue;
         }
         executed += 1;
@@ -311,7 +322,9 @@ async fn a_command_error_keeps_its_text() {
 }
 
 /// The names the preview mock reads are the contract the UI was written
-/// against. The list comes from `tools/oracle/export-command-args.mjs`. Each
+/// against. The list is the checked-in fixture `mock-command-args.json`
+/// (a frozen export of the preview mock's handlers; its generator is no
+/// longer in the repo). Each
 /// name goes through the binding `invoke` uses, with the other parameters
 /// valid: a required name must be the one an argument error reports when it is
 /// missing, an optional name must change what the command is bound to.
@@ -606,15 +619,10 @@ fn lcu_gameflow(backend: &InProcBackend, phase: Option<&str>) {
 
 /// The names of the events the stream holds right now, without waiting.
 fn buffered(stream: &mut Pin<&mut impl Stream<Item = AppEvent>>) -> Vec<EventName> {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut names = Vec::new();
-    while let Poll::Ready(Some(event)) = stream.as_mut().poll_next(&mut cx) {
-        // The failed storage init reports itself on the bus from its own thread.
-        if event.name != EventName::Status {
-            names.push(event.name);
-        }
-    }
-    names
+    buffered_events(stream)
+        .into_iter()
+        .map(|(name, _payload)| name)
+        .collect()
 }
 
 /// Puts the relic tracker into a state a game end has something to reset: the

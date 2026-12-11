@@ -6,7 +6,7 @@ use futures_util::future::{BoxFuture, FutureExt, Shared};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const MAX_BODY: usize = 4_000_000;
 const MAX_ENTRIES: usize = 32;
@@ -22,12 +22,7 @@ struct Context {
 }
 
 impl Context {
-    fn new(
-        champion_id: i64,
-        slug: &str,
-        mode: &str,
-        _variant: Option<&str>,
-    ) -> Result<Self, String> {
+    fn new(champion_id: i64, slug: &str, mode: &str) -> Result<Self, String> {
         let mode = match mode.trim().to_ascii_lowercase().as_str() {
             "mayhem" | "aram-mayhem" => "mayhem",
             "arena" => "arena",
@@ -70,7 +65,7 @@ impl Context {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct FetchDiagnostic {
     patch: Option<String>,
     schema: Option<u64>,
@@ -89,10 +84,7 @@ struct CacheInner {
 impl CacheInner {
     fn get(&self, context: &Context) -> Option<Value> {
         let (at, value) = self.entries.get(context)?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::recommendations::now_secs();
         let source_fresh = value["metadataSchema"] != 3
             || value["sourceGeneratedAtUnixSeconds"]
                 .as_u64()
@@ -172,14 +164,7 @@ async fn cached_fetch(
                         if state.diagnostics.len() >= MAX_ENTRIES {
                             state.diagnostics.clear();
                         }
-                        state.diagnostics.insert(
-                            key.clone(),
-                            FetchDiagnostic {
-                                patch: diagnostic.patch.clone(),
-                                schema: diagnostic.schema,
-                                reason: diagnostic.reason.clone(),
-                            },
-                        );
+                        state.diagnostics.insert(key.clone(), diagnostic.clone());
                     }
                     if state
                         .pending
@@ -248,9 +233,9 @@ fn http() -> Result<&'static reqwest::Client, String> {
         .map_err(Clone::clone)
 }
 
-pub(crate) fn fingerprint(html: &str) -> String {
+pub(crate) fn fingerprint(serialized: &str) -> String {
     let mut hash = 0xcbf29ce484222325u64;
-    for byte in html.bytes() {
+    for byte in serialized.bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
     }
     format!("html-fnv1a64-{hash:016x}")
@@ -336,13 +321,13 @@ fn tier_id(value: &Value) -> Option<u8> {
         .map(|id| id as u8)
 }
 
-fn tier(value: &Value) -> Option<&'static str> {
-    match tier_id(value)? {
-        1 => Some("S"),
-        2 => Some("A"),
-        3 => Some("B"),
-        4 => Some("C"),
-        _ => Some("D"),
+fn tier_label(id: u8) -> &'static str {
+    match id {
+        1 => "S",
+        2 => "A",
+        3 => "B",
+        4 => "C",
+        _ => "D",
     }
 }
 
@@ -421,9 +406,7 @@ fn envelope(
                 };
                 insert(
                     id,
-                    tier(&value["tier"])
-                        .zip(tier_id(&value["tier"]))
-                        .map(|(label, tier_id)| (label, tier_id, rate)),
+                    tier_id(&value["tier"]).map(|tier_id| (tier_label(tier_id), tier_id, rate)),
                 );
             }
         } else {
@@ -435,9 +418,7 @@ fn envelope(
             // no pick rate.
             insert(
                 id,
-                tier(&row["stats"]["tier"])
-                    .zip(tier_id(&row["stats"]["tier"]))
-                    .map(|(label, tier_id)| (label, tier_id, None)),
+                tier_id(&row["stats"]["tier"]).map(|tier_id| (tier_label(tier_id), tier_id, None)),
             );
         }
     }
@@ -516,10 +497,7 @@ async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
     }
     let body: Value =
         serde_json::from_slice(&bytes).map_err(|_| "Augmentquelle enthält ungültiges JSON")?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let now = crate::recommendations::now_secs();
     let mut result = envelope(&context, &champion, &body, now)?;
     let patch = result["sourcePatch"]
         .as_str()
@@ -545,7 +523,7 @@ async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
 }
 
 pub async fn general_tiers(backend: &Backend<'_>, mode: &str) -> Result<Value, String> {
-    let mut context = Context::new(1, "mode", mode, None)?;
+    let mut context = Context::new(1, "mode", mode)?;
     context.champion_id = 0;
     let cache = backend.augment_tiers.0.clone();
     cached_fetch(cache, context.clone(), move || {
@@ -560,7 +538,7 @@ pub async fn champion_tiers(
     backend: &Backend<'_>,
     champion_id: i64,
     mode: &str,
-    mode_variant: Option<&str>,
+    _mode_variant: Option<&str>,
 ) -> Result<Value, String> {
     let champion = backend
         .champions
@@ -568,7 +546,7 @@ pub async fn champion_tiers(
         .get(&champion_id)
         .cloned()
         .ok_or("Champion-ID nicht verifiziert")?;
-    let context = Context::new(champion_id, &champion.slug, mode, mode_variant)?;
+    let context = Context::new(champion_id, &champion.slug, mode)?;
     let cache = backend.augment_tiers.0.clone();
     cached_fetch(cache, context.clone(), move || {
         fetch(context, champion).boxed().shared()
@@ -593,7 +571,7 @@ pub fn normalize_sample(
     mode: &str,
     now: u64,
 ) -> Result<Value, String> {
-    let mut context = Context::new(champion_id.max(1), "fixture", mode, None)?;
+    let mut context = Context::new(champion_id.max(1), "fixture", mode)?;
     context.champion_id = champion_id;
     envelope(&context, &ChampInfo::default(), body, now)
 }
@@ -601,6 +579,7 @@ pub fn normalize_sample(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn provider_diagnostics_never_log_transport_details_or_untrusted_error_suffixes() {
@@ -623,7 +602,7 @@ mod tests {
     }
 
     fn context(mode: &str) -> Context {
-        Context::new(222, "Jinx", mode, Some("standard")).unwrap()
+        Context::new(222, "Jinx", mode).unwrap()
     }
     async fn assert_live_source(mode: &str) {
         let champion = ChampInfo {
@@ -664,17 +643,11 @@ mod tests {
         }
     }
     #[test]
-    fn source_cache_is_bound_to_mode_and_champion_without_invented_variants() {
+    fn source_cache_is_bound_to_mode_and_champion() {
         assert_eq!(context("mayhem"), context("aram-mayhem"));
         assert_ne!(context("mayhem"), context("arena"));
-        for variant in [None, Some("standard"), Some("bravery"), Some("kiwi-custom")] {
-            assert_eq!(
-                context("arena"),
-                Context::new(222, "Jinx", "arena", variant).unwrap()
-            );
-        }
-        assert!(Context::new(222, "Jinx", "ARAM", None).is_err());
-        assert!(Context::new(222, "../Jinx", "arena", None).is_err());
+        assert!(Context::new(222, "Jinx", "ARAM").is_err());
+        assert!(Context::new(222, "../Jinx", "arena").is_err());
         assert_eq!(context("arena").url(),"https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/arena_champion?champion_id=222");
     }
     #[test]
@@ -684,7 +657,7 @@ mod tests {
         assert!(cache.get(&context("mayhem")).is_some());
         assert!(cache.get(&context("arena")).is_none());
         assert!(cache
-            .get(&Context::new(103, "Ahri", "mayhem", Some("standard")).unwrap())
+            .get(&Context::new(103, "Ahri", "mayhem").unwrap())
             .is_none());
         cache.store(context("mayhem"), json!({"dataVersion":"v2"}));
         assert_eq!(cache.entries.len(), 1);
@@ -695,24 +668,24 @@ mod tests {
         let mut cache = CacheInner::default();
         for id in 1..=40 {
             cache.store(
-                Context::new(id, "Jinx", "arena", Some("standard")).unwrap(),
+                Context::new(id, "Jinx", "arena").unwrap(),
                 json!({"dataVersion":"v"}),
             );
         }
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
         // Replacing an entry in a full cache must not evict a second context.
-        let newest = Context::new(40, "Jinx", "arena", Some("standard")).unwrap();
+        let newest = Context::new(40, "Jinx", "arena").unwrap();
         cache.store(newest.clone(), json!({"dataVersion":"updated"}));
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
         assert_eq!(cache.get(&newest).unwrap()["dataVersion"], "updated");
         assert!(cache
-            .get(&Context::new(9, "Jinx", "arena", Some("standard")).unwrap())
+            .get(&Context::new(9, "Jinx", "arena").unwrap())
             .is_some());
         for (at, _) in cache.entries.values_mut() {
             *at = Instant::now() - TTL - Duration::from_secs(1);
         }
         assert!(cache
-            .get(&Context::new(40, "Jinx", "arena", Some("standard")).unwrap())
+            .get(&Context::new(40, "Jinx", "arena").unwrap())
             .is_none());
     }
 

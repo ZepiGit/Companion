@@ -1,16 +1,16 @@
-//! Starts the backend's background tasks in launch order, and holds the
-//! startup steps both shells share.
+//! Starts the backend's background tasks in launch order.
 //!
 //! The order is data ([`plan`]) and [`start`] runs exactly that plan, so what
-//! is started and in which order can be checked without launching a watcher.
-//! Off Windows only the platform-neutral tasks are in the plan: the hold-key
-//! poller, the augment observer and the native overlay bridge read the keyboard
-//! or capture the game window through Win32.
+//! is started and in which order can be checked without launching a watcher
+//! (the backend contract tests pin the plan). Off Windows only the
+//! platform-neutral tasks are in the plan: the hold-key poller, the augment
+//! observer and the native overlay bridge read the keyboard or capture the
+//! game window through Win32.
 //!
-//! Two things of the `setup` hook are not here. The foreground hook and the
-//! window hardening come last in the hook and live in `companion-win`, which
-//! depends on this crate; the shell that owns the windows starts them after
-//! [`start`]. The pipe host and the tray are shell parts.
+//! The foreground hook and the window hardening are not backend tasks: they
+//! live in `companion-win`, which depends on this crate, and the desktop
+//! shell starts them after [`start`]. The pipe host and the tray belong to
+//! that shell too.
 
 use crate::backend::Backend;
 use crate::host::{Handle, RelicReset};

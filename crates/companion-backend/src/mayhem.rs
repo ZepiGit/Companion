@@ -36,29 +36,34 @@ struct FetchedPool {
     metadata: Value,
 }
 
-#[derive(Clone, Debug, Default)]
-struct PoolStatus {
-    ready: bool,
-    cached: bool,
-    stale: bool,
-    error: Option<String>,
-}
+type PoolStatus = companion_ipc::payloads::MayhemPoolStatus;
 
-impl PoolStatus {
-    fn as_json(&self) -> Value {
-        json!({
-            "ready": self.ready,
-            "cached": self.cached,
-            "stale": self.stale,
-            "error": self.error,
-        })
+fn pool_status_default() -> PoolStatus {
+    PoolStatus {
+        ready: false,
+        cached: false,
+        stale: false,
+        error: None,
     }
 }
 
-#[derive(Clone, Debug, Default)]
+fn pool_status_json(status: &PoolStatus) -> Value {
+    serde_json::to_value(status).unwrap_or(Value::Null)
+}
+
+#[derive(Clone, Debug)]
 struct RefreshReport {
     aram: PoolStatus,
     arena: PoolStatus,
+}
+
+impl Default for RefreshReport {
+    fn default() -> Self {
+        Self {
+            aram: pool_status_default(),
+            arena: pool_status_default(),
+        }
+    }
 }
 
 impl RefreshReport {
@@ -73,7 +78,7 @@ impl RefreshReport {
     }
 
     fn as_json(&self) -> Value {
-        json!({ "aram": self.aram.as_json(), "arena": self.arena.as_json() })
+        json!({ "aram": pool_status_json(&self.aram), "arena": pool_status_json(&self.arena) })
     }
 
     fn error_message(&self) -> String {
@@ -497,6 +502,13 @@ mod tests {
       </div>
     "#;
 
+    fn fetched_pool(entries: Vec<Value>, data_version: &str) -> FetchedPool {
+        FetchedPool {
+            entries,
+            metadata: json!({"dataVersion": data_version}),
+        }
+    }
+
     #[test]
     fn preserves_unrated_cards_without_borrowing_tiers() {
         let parsed = parse_svelte_cards(SVELTE_FIXTURE);
@@ -596,10 +608,7 @@ mod tests {
         let report = state
             .apply_refresh(
                 data,
-                Some(Ok(FetchedPool {
-                    entries: vec![json!({"id":3})],
-                    metadata: json!({"dataVersion":"fresh"}),
-                })),
+                Some(Ok(fetched_pool(vec![json!({"id":3})], "fresh"))),
                 Some(Err(anyhow::anyhow!("Arena unavailable"))),
                 90_001,
             )
@@ -624,10 +633,7 @@ mod tests {
         let busy_writer = Arc::clone(&state.write).lock_owned().await;
         let refreshed = state.apply_refresh(
             empty_cache(),
-            Some(Ok(FetchedPool {
-                entries: vec![json!({"id":3})],
-                metadata: json!({"dataVersion":"fresh"}),
-            })),
+            Some(Ok(fetched_pool(vec![json!({"id":3})], "fresh"))),
             Some(Err(anyhow::anyhow!("Arena unavailable"))),
             90_000,
         );
@@ -678,10 +684,7 @@ mod tests {
         let refresh = |id: i64, now: u64| {
             let state = Arc::clone(&state);
             tokio::spawn(async move {
-                let pool = FetchedPool {
-                    entries: vec![json!({ "id": id })],
-                    metadata: json!({"dataVersion":"v"}),
-                };
+                let pool = fetched_pool(vec![json!({ "id": id })], "v");
                 state
                     .apply_refresh(
                         empty_cache(),
@@ -735,10 +738,10 @@ mod tests {
             &mut data,
             "aram",
             false,
-            Some(Ok(FetchedPool {
-                entries: vec![json!({"id":3,"name":"Fresh ARAM"})],
-                metadata: json!({"dataVersion":"new"}),
-            })),
+            Some(Ok(fetched_pool(
+                vec![json!({"id":3,"name":"Fresh ARAM"})],
+                "new",
+            ))),
             now,
         );
         assert!(status.ready);

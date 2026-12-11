@@ -4,19 +4,28 @@
 //! are the durable source of truth. They distribute changes to the main window,
 //! the overlay, and the loading screen through `app-storage-changed`: backend-owned
 //! writes publish on the event bus, the command wrappers emit the same event
-//! directly. The wrappers themselves live in the app shell (`inproc.rs`
-//! forwards to them), so this crate stays free of the shell.
+//! directly; they live in `inproc.rs`, not in this module.
 
 use crate::events::EventBus;
 use crate::lock_ext::LockExt;
-use companion_ipc::EventName;
+use companion_core::prefs::keys::{PARSEBOT_API_KEY_V1, RIOT_API_KEY_V1};
+use companion_ipc::{AppStorageChangedPayload, EventName};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
 use serde_json::Value;
 use std::{borrow::Cow, collections::BTreeMap, path::Path, sync::Mutex};
 
 const MAX_KEY_BYTES: usize = 128;
 const MAX_VALUE_BYTES: usize = 5 * 1024 * 1024;
+
+/// The one upsert of the write and import paths: overwrite the value of an
+/// existing key. The legacy import's `DO NOTHING` insert is a different
+/// operation and stays separate.
+const UPSERT_SQL: &str = "INSERT INTO app_state (key, value) VALUES (?1, ?2) \
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+
+/// Error text of every accessor that needs the open connection. The
+/// `with_connection` variant below is intentionally different and stays.
+const NOT_INITIALIZED: &str = "SQLite-Speicher ist nicht initialisiert";
 
 // Derives missing inhibitor settings from the timer settings. Existing inhibitor
 // values always win (DO NOTHING or IS NULL). Missing timer values create nothing.
@@ -227,15 +236,18 @@ pub struct Storage {
     init_error: Mutex<Option<String>>,
 }
 
-/// The camelCase shape is the wire contract (`app-storage-changed`). Private:
-/// both writers (`set_and_publish`, `remove_and_publish`) build it here, so
-/// the event reaches the bus from one place.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct StorageChange {
-    key: String,
-    value: Option<String>,
-    source_id: String,
+/// Publishes one `app-storage-changed` mirror event. Both writers
+/// (`set_and_publish`, `remove_and_publish`) build the ipc payload here, so
+/// the event reaches the bus from one place; a failed publish is only logged.
+fn publish_change(events: &EventBus, key: &str, value: Option<&str>, source_id: &str) {
+    let change = AppStorageChangedPayload {
+        key: key.to_string(),
+        value: value.map(str::to_string),
+        source_id: source_id.to_string(),
+    };
+    if let Err(error) = events.publish(EventName::AppStorageChanged, &change) {
+        tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
+    }
 }
 
 impl Storage {
@@ -273,7 +285,7 @@ impl Storage {
     /// In-memory variant for the crate's own tests (`relic_tracker`,
     /// `game_watcher`). Gated like `test_connection` below.
     #[cfg(test)]
-    pub fn initialize_in_memory(&self) -> Result<(), String> {
+    pub(crate) fn initialize_in_memory(&self) -> Result<(), String> {
         self.install(Connection::open_in_memory().map_err(|e| e.to_string())?)
     }
 
@@ -286,17 +298,15 @@ impl Storage {
         Ok(())
     }
 
-    /// Legacy import. `pub` because `storage_initialize` (the in-process
-    /// backend's command) is its other caller.
-    pub fn import_legacy(
+    /// Legacy import. `pub(crate)` because `storage_initialize` (the
+    /// in-process backend's command) is its other caller.
+    pub(crate) fn import_legacy(
         &self,
         legacy_entries: &BTreeMap<String, String>,
         legacy_read_succeeded: bool,
     ) -> Result<BTreeMap<String, String>, String> {
         let mut guard = self.connection.lock_recover();
-        let connection = guard
-            .as_mut()
-            .ok_or("SQLite-Speicher ist nicht initialisiert")?;
+        let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
         let already_imported: bool = connection
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM storage_meta WHERE key = 'legacy_local_storage_v1')",
@@ -353,14 +363,7 @@ impl Storage {
         source_id: &str,
     ) -> Result<(), String> {
         self.set_and_notify(key, value, || {
-            let change = StorageChange {
-                key: key.to_string(),
-                value: Some(value.to_string()),
-                source_id: source_id.to_string(),
-            };
-            if let Err(error) = events.publish(EventName::AppStorageChanged, &change) {
-                tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
-            }
+            publish_change(events, key, Some(value), source_id);
             Ok(())
         })
     }
@@ -379,15 +382,9 @@ impl Storage {
     {
         validate_entry(key, value)?;
         let mut guard = self.connection.lock_recover();
-        let connection = guard
-            .as_mut()
-            .ok_or("SQLite-Speicher ist nicht initialisiert")?;
+        let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
         connection
-            .execute(
-                "INSERT INTO app_state (key, value) VALUES (?1, ?2) \
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![key, value],
-            )
+            .execute(UPSERT_SQL, params![key, value])
             .map_err(|e| e.to_string())?;
         // The mirror (the bus publish) runs while the same lock is still held.
         // That keeps the event order identical to the SQLite commit order, even
@@ -409,14 +406,7 @@ impl Storage {
         source_id: &str,
     ) -> Result<(), String> {
         self.remove_and_notify(key, || {
-            let change = StorageChange {
-                key: key.to_string(),
-                value: None,
-                source_id: source_id.to_string(),
-            };
-            if let Err(error) = events.publish(EventName::AppStorageChanged, &change) {
-                tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
-            }
+            publish_change(events, key, None, source_id);
             Ok(())
         })
     }
@@ -429,9 +419,7 @@ impl Storage {
     {
         validate_key(key)?;
         let mut guard = self.connection.lock_recover();
-        let connection = guard
-            .as_mut()
-            .ok_or("SQLite-Speicher ist nicht initialisiert")?;
+        let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
         connection
             .execute("DELETE FROM app_state WHERE key = ?1", params![key])
             .map_err(|e| e.to_string())?;
@@ -441,11 +429,7 @@ impl Storage {
     #[cfg(test)]
     fn values(&self) -> Result<BTreeMap<String, String>, String> {
         let guard = self.connection.lock_recover();
-        snapshot(
-            guard
-                .as_ref()
-                .ok_or("SQLite-Speicher ist nicht initialisiert")?,
-        )
+        snapshot(guard.as_ref().ok_or(NOT_INITIALIZED)?)
     }
 
     #[cfg(test)]
@@ -453,7 +437,7 @@ impl Storage {
         let guard = self.connection.lock_recover();
         guard
             .as_ref()
-            .ok_or_else(|| "SQLite-Speicher ist nicht initialisiert".to_string())?
+            .ok_or_else(|| NOT_INITIALIZED.to_string())?
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|e| e.to_string())
     }
@@ -461,11 +445,11 @@ impl Storage {
     /// Recovers a poisoned lock like every other accessor: a panic inside a
     /// `with_connection` closure leaves the connection usable, and a `false`
     /// here would make every later `storage_initialize` wait out its timeout.
-    pub fn is_initialized(&self) -> bool {
+    pub(crate) fn is_initialized(&self) -> bool {
         self.connection.lock_recover().is_some()
     }
 
-    pub fn init_error(&self) -> Option<String> {
+    pub(crate) fn init_error(&self) -> Option<String> {
         self.init_error.lock_recover().clone()
     }
 
@@ -552,9 +536,7 @@ impl Storage {
         replace: bool,
     ) -> Result<usize, String> {
         let mut guard = self.connection.lock_recover();
-        let connection = guard
-            .as_mut()
-            .ok_or("SQLite-Speicher ist nicht initialisiert")?;
+        let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
         let transaction = connection.transaction().map_err(|e| e.to_string())?;
         // Read the local secrets BEFORE any write, inside the SAME transaction. A raw
         // DELETE FROM app_state (replace) would otherwise remove the Riot key, which the
@@ -594,12 +576,7 @@ impl Storage {
                 .map_err(|e| e.to_string())?
         };
         {
-            let mut insert = transaction
-                .prepare(
-                    "INSERT INTO app_state (key, value) VALUES (?1, ?2)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                )
-                .map_err(|e| e.to_string())?;
+            let mut insert = transaction.prepare(UPSERT_SQL).map_err(|e| e.to_string())?;
             for (key, value) in entries {
                 let value = if key == "overlayHold_v1" {
                     carry_inhibitor_hold(existing_hold.as_deref(), value)
@@ -616,12 +593,7 @@ impl Storage {
         // keeps the commit atomic: a bad import rolls back, DELETE included. The local key
         // also wins when an import payload carries its own copy.
         if !secrets.is_empty() {
-            let mut restore = transaction
-                .prepare(
-                    "INSERT INTO app_state (key, value) VALUES (?1, ?2)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                )
-                .map_err(|e| e.to_string())?;
+            let mut restore = transaction.prepare(UPSERT_SQL).map_err(|e| e.to_string())?;
             for (key, value) in &secrets {
                 restore
                     .execute(params![key, value])
@@ -671,7 +643,7 @@ fn run_migrations(connection: &mut Connection) -> Result<(), String> {
 /// `match_history`). Gated like `initialize_in_memory` so the shipped binary
 /// carries no test helper.
 #[cfg(test)]
-pub fn test_connection() -> Connection {
+pub(crate) fn test_connection() -> Connection {
     let mut connection = Connection::open_in_memory().expect("In-Memory-DB");
     run_migrations(&mut connection).expect("Migrationen");
     connection
@@ -744,9 +716,11 @@ fn snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String>
 /// Export snapshot without secrets, using the same path as `export_settings`.
 /// It is a separate function rather than an inline filter in the command.
 /// That lets the redaction contract be tested on the real path, not on a copy
-/// of the filter logic that could drift apart. `pub` because the in-process
-/// backend's `export_settings` command is its caller.
-pub fn redacted_snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String> {
+/// of the filter logic that could drift apart. `pub(crate)` because the
+/// in-process backend's `export_settings` command is its caller.
+pub(crate) fn redacted_snapshot(
+    connection: &Connection,
+) -> Result<BTreeMap<String, String>, String> {
     let mut keys = snapshot(connection)?;
     for key in SECRET_STORAGE_KEYS {
         keys.remove(key);
@@ -755,22 +729,22 @@ pub fn redacted_snapshot(connection: &Connection) -> Result<BTreeMap<String, Str
 }
 
 /// Current format version of the settings export. Unknown versions are rejected on
-/// import rather than misread silently. `pub` because the `export_settings`
-/// command stamps it into the payload.
-pub const EXPORT_VERSION: i64 = 1;
+/// import rather than misread silently. `pub(crate)` because the
+/// `export_settings` command stamps it into the payload.
+pub(crate) const EXPORT_VERSION: i64 = 1;
 
 /// Keys that must NEVER go into a settings export. The export is a shareable backup
-/// file, which ui/main.js downloads as lolcompanion-settings-*.json. The personal API
-/// keys (Riot, Parse.bot) stay only in the local SQLite. import_entries also keeps the
-/// local ones in both modes on purpose (see there).
+/// file, which the settings export downloads as lolcompanion-settings-*.json. The
+/// personal API keys (Riot, Parse.bot) stay only in the local SQLite. import_entries
+/// also keeps the local ones in both modes on purpose (see there).
 // Even a key left over from an older install must never reach a shareable backup after
 // the provider cutover. No active Parse.bot code remains.
-const SECRET_STORAGE_KEYS: [&str; 2] = ["riotApiKey_v1", "parsebotApiKey_v1"];
+const SECRET_STORAGE_KEYS: [&str; 2] = [RIOT_API_KEY_V1, PARSEBOT_API_KEY_V1];
 
 /// Pure parser for the export format. It checks the version and the keys object, then
-/// returns the validated pairs. No I/O, so it can be tested on its own. `pub` because
-/// the `import_settings` command is its other caller.
-pub fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, String> {
+/// returns the validated pairs. No I/O, so it can be tested on its own.
+/// `pub(crate)` because the `import_settings` command is its other caller.
+pub(crate) fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, String> {
     let parsed: Value =
         serde_json::from_str(json_str).map_err(|e| format!("Import: kein gültiges JSON ({e})"))?;
     let version = parsed["version"].as_i64().unwrap_or(0);
@@ -799,6 +773,7 @@ pub fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lock_ext::LockExt;
 
     fn memory_storage() -> Storage {
         let storage = Storage::default();
@@ -896,7 +871,7 @@ mod tests {
 
     #[test]
     fn change_payload_uses_frontend_field_names() {
-        let value = serde_json::to_value(StorageChange {
+        let value = serde_json::to_value(AppStorageChangedPayload {
             key: "uiTheme_v1".to_string(),
             value: Some("oled".to_string()),
             source_id: "main".to_string(),
@@ -921,7 +896,7 @@ mod tests {
         assert_eq!(storage.cached_match_timeline(8).unwrap(), None);
 
         {
-            let guard = storage.connection.lock().unwrap();
+            let guard = storage.connection.lock_recover();
             guard
                 .as_ref()
                 .unwrap()
@@ -952,14 +927,31 @@ mod tests {
     }
 
     #[test]
-    fn v8_profile_icon_migration_preserves_existing_participants() {
-        let mut connection = Connection::open_in_memory().unwrap();
-        for (index, migration) in MIGRATIONS.iter().take(7).enumerate() {
+    fn v5_timeline_cache_round_trips_in_its_own_table() {
+        let storage = memory_storage();
+        let timeline = serde_json::json!({ "participants": {} });
+        storage.cache_v5_timeline(11, &timeline).unwrap();
+        assert_eq!(storage.cached_v5_timeline(11).unwrap(), Some(timeline));
+        // The LCU cache is a different table and stays empty for this game.
+        assert_eq!(storage.cached_match_timeline(11).unwrap(), None);
+    }
+
+    /// A fresh in-memory database after the first `count` migrations, at
+    /// `user_version = count`.
+    fn connection_after_migrations(count: usize) -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        for (index, migration) in MIGRATIONS.iter().take(count).enumerate() {
             connection.execute_batch(migration).unwrap();
             connection
                 .execute_batch(&format!("PRAGMA user_version = {};", index + 1))
                 .unwrap();
         }
+        connection
+    }
+
+    #[test]
+    fn v8_profile_icon_migration_preserves_existing_participants() {
+        let mut connection = connection_after_migrations(7);
         connection
             .execute(
                 "INSERT INTO match_participants (game_id, puuid, summoner_name)
@@ -1191,13 +1183,7 @@ mod tests {
     /// Database at the state before v11 (all migrations except the last one), seeded
     /// with the given rows. Only v11 runs on top of it afterwards.
     fn values_after_v11(rows: &[(&str, &str)]) -> BTreeMap<String, String> {
-        let mut connection = Connection::open_in_memory().unwrap();
-        for (index, migration) in MIGRATIONS.iter().take(10).enumerate() {
-            connection.execute_batch(migration).unwrap();
-            connection
-                .execute_batch(&format!("PRAGMA user_version = {};", index + 1))
-                .unwrap();
-        }
+        let mut connection = connection_after_migrations(10);
         for (key, value) in rows {
             connection
                 .execute(

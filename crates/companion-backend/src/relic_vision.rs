@@ -4,13 +4,13 @@ use crate::augment_vision::Rect;
 use serde_json::Value;
 use std::f64::consts::PI;
 
-pub const RELIC_IDS: [&str; 4] = ["heal:1", "heal:2", "heal:3", "heal:4"];
+pub(crate) const RELIC_IDS: [&str; 4] = ["heal:1", "heal:2", "heal:3", "heal:4"];
 
-pub use companion_core::minimap::Point;
-pub use companion_core::minimap::Rect as FloatRect;
+pub(crate) use companion_core::minimap::Point;
+pub(crate) use companion_core::minimap::Rect as FloatRect;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct RelicGeometry {
+pub(crate) struct RelicGeometry {
     pub layout_key: String,
     /// Part of the geometry's identity through `PartialEq`: the tracker resets
     /// its binding when the source changes, even if the numbers are equal.
@@ -19,12 +19,12 @@ pub struct RelicGeometry {
     pub anchors: [Option<Point>; 4],
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GeometrySource {
+pub(crate) enum GeometrySource {
     User,
     Measured,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Observation {
+pub(crate) enum Observation {
     Present,
     Absent,
     Unknown,
@@ -50,12 +50,18 @@ impl std::fmt::Display for LayoutNumber {
         }
     }
 }
+fn valid_anchor(point: Point) -> bool {
+    point.x.is_finite()
+        && point.y.is_finite()
+        && (0.0..=1.0).contains(&point.x)
+        && (0.0..=1.0).contains(&point.y)
+}
 fn point(value: &Value) -> Option<Point> {
     let point = Point {
         x: finite(&value["x"])?,
         y: finite(&value["y"])?,
     };
-    ((0.0..=1.0).contains(&point.x) && (0.0..=1.0).contains(&point.y)).then_some(point)
+    valid_anchor(point).then_some(point)
 }
 fn valid_rect(rect: FloatRect) -> bool {
     [rect.x, rect.y, rect.width, rect.height]
@@ -69,7 +75,10 @@ fn valid_rect(rect: FloatRect) -> bool {
         && (rect.y + rect.height).is_finite()
 }
 
-pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<RelicGeometry> {
+pub(crate) fn resolve_geometry(
+    live: &Value,
+    calibrations: Option<&Value>,
+) -> Option<RelicGeometry> {
     // No mapId fallback. Even pure resolution requires raw numeric Map12 evidence.
     if finite(&live["mapNumber"])? != 12.0 || finite(&live["mapId"])? != 12.0 {
         return None;
@@ -154,7 +163,7 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
     })
 }
 
-pub fn capture_bounds(geometry: &RelicGeometry) -> Option<Rect> {
+pub(crate) fn capture_bounds(geometry: &RelicGeometry) -> Option<Rect> {
     let rect = geometry.rect;
     if !valid_rect(rect) {
         return None;
@@ -196,6 +205,7 @@ const DARK_LUMA: f64 = 18.0;
 const BRIGHT_LUMA: f64 = 245.0;
 const INVALID_LUMA_RATIO_MAX: f64 = 0.80;
 const MIN_LUMA_RANGE: u8 = 12;
+const REFERENCE_FRAMES: u8 = 3;
 
 type Ring = [[f64; 3]; 8];
 struct DiskPixel {
@@ -205,6 +215,20 @@ struct DiskPixel {
 struct RingPixel {
     offset: usize,
     sector: usize,
+}
+struct LumaStats {
+    low: f64,
+    high: f64,
+    dark: usize,
+    bright: usize,
+}
+impl LumaStats {
+    fn add(&mut self, luma: f64) {
+        self.low = self.low.min(luma);
+        self.high = self.high.max(luma);
+        self.dark += usize::from(luma < DARK_LUMA);
+        self.bright += usize::from(luma > BRIGHT_LUMA);
+    }
 }
 struct Region {
     center: Point,
@@ -278,10 +302,12 @@ impl Region {
         self.visited.fill(false);
         let mut ring = [[0.0; 3]; 8];
         let mut counts = [0usize; 8];
-        let mut dark = 0usize;
-        let mut bright = 0usize;
-        let mut low = f64::INFINITY;
-        let mut high: f64 = 0.0;
+        let mut stats = LumaStats {
+            low: f64::INFINITY,
+            high: 0.0,
+            dark: 0,
+            bright: 0,
+        };
         let mut green_count = 0usize;
         for pixel in &self.disk {
             let (b, g, r) = (
@@ -290,10 +316,7 @@ impl Region {
                 bgra[pixel.offset + 2],
             );
             let luma = (f64::from(r) + 2.0 * f64::from(g) + f64::from(b)) / 4.0;
-            low = low.min(luma);
-            high = high.max(luma);
-            dark += usize::from(luma < DARK_LUMA);
-            bright += usize::from(luma > BRIGHT_LUMA);
+            stats.add(luma);
             let green = g >= GREEN_MIN
                 && i16::from(g) - i16::from(r) >= GREEN_RED_DELTA_MIN
                 && i16::from(g) - i16::from(b) >= GREEN_BLUE_DELTA_MIN
@@ -308,10 +331,7 @@ impl Region {
                 bgra[pixel.offset + 2],
             );
             let luma = (f64::from(r) + 2.0 * f64::from(g) + f64::from(b)) / 4.0;
-            low = low.min(luma);
-            high = high.max(luma);
-            dark += usize::from(luma < DARK_LUMA);
-            bright += usize::from(luma > BRIGHT_LUMA);
+            stats.add(luma);
             counts[pixel.sector] += 1;
             for (channel, value) in [r, g, b].into_iter().enumerate() {
                 ring[pixel.sector][channel] += f64::from(value);
@@ -319,8 +339,8 @@ impl Region {
         }
         let total = self.disk.len() + self.ring.len();
         let invalid = total == 0
-            || (dark + bright) as f64 / total as f64 > INVALID_LUMA_RATIO_MAX
-            || high - low < f64::from(MIN_LUMA_RANGE)
+            || (stats.dark + stats.bright) as f64 / total as f64 > INVALID_LUMA_RATIO_MAX
+            || stats.high - stats.low < f64::from(MIN_LUMA_RANGE)
             || counts.contains(&0);
         if invalid {
             self.interrupt();
@@ -389,10 +409,10 @@ impl Region {
                 }
             }
             self.present_count += 1;
-            if self.present_count == 3 {
+            if self.present_count == REFERENCE_FRAMES {
                 self.reference = Some(
                     self.pending_ring
-                        .map(|sector| sector.map(|channel| channel / 3.0)),
+                        .map(|sector| sector.map(|channel| channel / f64::from(REFERENCE_FRAMES))),
                 );
                 self.interrupt();
             }
@@ -409,13 +429,13 @@ impl Region {
     }
 }
 
-pub struct Detector {
+pub(crate) struct Detector {
     width: usize,
     height: usize,
     regions: [Option<Region>; 4],
 }
 impl Detector {
-    pub fn new(geometry: &RelicGeometry, crop: Rect) -> Option<Self> {
+    pub(crate) fn new(geometry: &RelicGeometry, crop: Rect) -> Option<Self> {
         if capture_bounds(geometry)? != crop {
             return None;
         }
@@ -426,11 +446,7 @@ impl Detector {
             (geometry.rect.width * ROI_RADIUS_FRACTION).clamp(ROI_RADIUS_MIN_PX, ROI_RADIUS_MAX_PX);
         let regions = std::array::from_fn(|index| {
             let anchor = geometry.anchors[index]?;
-            if !anchor.x.is_finite()
-                || !anchor.y.is_finite()
-                || !(0.0..=1.0).contains(&anchor.x)
-                || !(0.0..=1.0).contains(&anchor.y)
-            {
+            if !valid_anchor(anchor) {
                 return None;
             }
             Region::new(
@@ -449,7 +465,7 @@ impl Detector {
             regions,
         })
     }
-    pub fn observe(&mut self, bgra: &[u8], width: usize, height: usize) -> [Observation; 4] {
+    pub(crate) fn observe(&mut self, bgra: &[u8], width: usize, height: usize) -> [Observation; 4] {
         if width == 0
             || height == 0
             || width != self.width

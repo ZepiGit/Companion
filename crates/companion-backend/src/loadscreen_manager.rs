@@ -8,7 +8,7 @@ use crate::host::{Handle, LoadingTarget, LoadingTargetProbe, RectPx};
 use crate::lcu_client::lcu_get;
 use crate::local_http::url_encode;
 use crate::lock_ext::LockExt;
-use crate::profile_parser::parse_match_history;
+use crate::profile_parser::{own_participant, parse_match_history};
 use crate::state::{
     AppState, Lcu, LoadingDraftIdentity, LoadingEndCause, LoadingLifecycle, LoadingPresentation,
     LoadingReason, LoadingRequestTicket, LoadingStartCause, LoadingState,
@@ -45,7 +45,7 @@ fn loading_phase(phase: &str) -> LoadingPhase {
     }
 }
 
-pub fn enabled(state: &AppState) -> bool {
+pub(crate) fn enabled(state: &AppState) -> bool {
     (state.overlays_enabled() && state.loadscreen_on.load(Ordering::Relaxed))
         || state.loadscreen_live.load(Ordering::Relaxed)
 }
@@ -91,10 +91,10 @@ fn commit(
     app: &Handle,
     expected: LoadingRequestTicket,
     update: impl FnOnce(&mut LoadingState) -> bool,
-) -> bool {
+) {
     let state = app.backend().state;
     if state.queue_generation.load(Ordering::SeqCst) != expected.queue_generation {
-        return false;
+        return;
     }
     let value = {
         let mut loading = state.loading.lock_recover();
@@ -102,19 +102,18 @@ fn commit(
             || !matches_ticket(&loading, expected)
             || state.queue_generation.load(Ordering::SeqCst) != expected.queue_generation
         {
-            return false;
+            return;
         }
         if !update(&mut loading) {
-            return true;
+            return;
         }
         loading.revision += 1;
         payload(&loading)
     };
     emit_and_sync(app, value);
-    true
 }
 
-pub fn replay_loading_screen(app: &Handle) {
+pub(crate) fn replay_loading_screen(app: &Handle) {
     let value = payload(&app.backend().state.loading.lock_recover());
     let _ = app
         .backend()
@@ -159,7 +158,7 @@ fn finish_matching(app: &Handle, expected: Option<LoadingRequestTicket>, cause: 
 }
 
 // The existing settings caller is unchanged. Master off with live on is not an opt-out.
-pub fn finish_loading(app: &Handle) {
+pub(crate) fn finish_loading(app: &Handle) {
     if !enabled(app.backend().state) {
         finish_matching(app, None, LoadingEndCause::UserOptOut);
     }
@@ -247,24 +246,31 @@ pub(crate) fn observe_loading_start(app: &Handle, evidence: LoadingStartEvidence
     true
 }
 
+fn draft_own_puuid(draft: &Value, cell: Option<i64>) -> Option<String> {
+    let cell = cell?;
+    draft["myTeam"]
+        .as_array()?
+        .iter()
+        .find(|p| p["cellId"].as_i64() == Some(cell))?["puuid"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+}
+
 pub(crate) fn arm_loading_draft(app: &Handle, draft: &Value) {
     let state = app.backend().state;
     let generation = state.queue_generation.load(Ordering::SeqCst);
-    if state.gameflow_phase.lock_recover().as_str() != "ChampSelect" {
+    if loading_phase(&state.gameflow_phase.lock_recover()) != LoadingPhase::Prepare {
         return;
     }
     let queue = state.queue_mode.lock_recover().clone();
-    let own = state.own_puuid.lock_recover().clone().or_else(|| {
-        let cell = draft["localPlayerCellId"].as_i64()?;
-        draft["myTeam"]
-            .as_array()?
-            .iter()
-            .find(|p| p["cellId"].as_i64() == Some(cell))?["puuid"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .map(str::to_string)
-    });
-    let still_preparing = state.gameflow_phase.lock_recover().as_str() == "ChampSelect";
+    let own = state
+        .own_puuid
+        .lock_recover()
+        .clone()
+        .or_else(|| draft_own_puuid(draft, draft["localPlayerCellId"].as_i64()));
+    let still_preparing =
+        loading_phase(&state.gameflow_phase.lock_recover()) == LoadingPhase::Prepare;
     if !still_preparing {
         return;
     }
@@ -399,7 +405,7 @@ fn activate(
     };
 }
 
-pub fn start_loading(app: &Handle, lcu: &Lcu) {
+pub(crate) fn start_loading(app: &Handle, lcu: &Lcu) {
     let state = app.backend().state;
     let data_enabled = enabled(state);
     let queue = state.queue_mode.lock_recover().clone();
@@ -723,20 +729,9 @@ fn merge_roster(loading: &mut LoadingState, session: &Value, own: Option<String>
         }
         // Append recovery stays in the filled team and slot order. An unchanged
         // partial reply therefore creates no artificial revisions.
-        for index in 1..rows.len() {
-            let mut cursor = index;
-            while cursor > 0
-                && (rows[cursor]["team"].as_i64(), rows[cursor]["slot"].as_i64())
-                    < (
-                        rows[cursor - 1]["team"].as_i64(),
-                        rows[cursor - 1]["slot"].as_i64(),
-                    )
-            {
-                rows.swap(cursor, cursor - 1);
-                ids.swap(cursor, cursor - 1);
-                cursor -= 1;
-            }
-        }
+        let mut paired: Vec<(Value, Option<String>)> = rows.into_iter().zip(ids).collect();
+        paired.sort_by_key(|(row, _)| (row["team"].as_i64(), row["slot"].as_i64()));
+        let (rows, ids): (Vec<Value>, Vec<Option<String>>) = paired.into_iter().unzip();
         changed |= loading.players != rows || loading.roster_puuids != ids;
         loading.players = rows;
         loading.roster_puuids = ids;
@@ -828,16 +823,9 @@ async fn collect_roster(app: &Handle, generation: u64) {
         let own = state.own_puuid.lock_recover().clone();
         let own = own.or_else(|| {
             draft.as_ref().and_then(|d| {
-                d.own_puuid.clone().or_else(|| {
-                    let cell = d.local_cell_id?;
-                    d.draft["myTeam"]
-                        .as_array()?
-                        .iter()
-                        .find(|p| p["cellId"].as_i64() == Some(cell))?["puuid"]
-                        .as_str()
-                        .filter(|id| !id.is_empty())
-                        .map(str::to_string)
-                })
+                d.own_puuid
+                    .clone()
+                    .or_else(|| draft_own_puuid(&d.draft, d.local_cell_id))
             })
         });
         if seeded_revision != Some(expected.connection_revision) {
@@ -1180,16 +1168,7 @@ where
         let results: Vec<Value> = games
             .into_iter()
             .filter_map(|game| {
-                let participant = game["participantIdentities"]
-                    .as_array()?
-                    .iter()
-                    .find(|i| i["player"]["puuid"].as_str() == Some(puuid.as_str()))?
-                    ["participantId"]
-                    .as_i64()?;
-                let me = game["participants"]
-                    .as_array()?
-                    .iter()
-                    .find(|p| p["participantId"].as_i64() == Some(participant))?;
+                let (me, _) = own_participant(game, puuid)?;
                 Some(json!({"win":me["stats"]["win"].as_bool()?,"championId":me["championId"]}))
             })
             .take(10)
@@ -1389,8 +1368,7 @@ async fn supervise(app: &Handle, generation: u64) {
 }
 
 fn calibration_value(raw: Option<&str>) -> bool {
-    raw.and_then(|v| serde_json::from_str::<Value>(v).ok())
-        .is_some_and(|v| v["enabled"] == true)
+    companion_core::prefs::LoadingCalibration::from_pref(raw).enabled
 }
 
 fn initialize_calibration(app: &Handle) {
@@ -1404,7 +1382,7 @@ fn initialize_calibration(app: &Handle) {
             let Ok(change) = serde_json::from_str::<Value>(payload) else {
                 return;
             };
-            if change["key"].as_str() != Some("loadingCalibration_v1") {
+            if change["key"].as_str() != Some(companion_core::prefs::keys::LOADING_CALIBRATION_V1) {
                 return;
             }
             *handle
@@ -1422,7 +1400,10 @@ fn initialize_calibration(app: &Handle) {
             .storage
             .with_connection(|db| {
                 db.query_row(
-                    "SELECT value FROM app_state WHERE key = 'loadingCalibration_v1'",
+                    &format!(
+                        "SELECT value FROM app_state WHERE key = '{}'",
+                        companion_core::prefs::keys::LOADING_CALIBRATION_V1
+                    ),
                     [],
                     |row| row.get::<_, String>(0),
                 )
@@ -2560,7 +2541,6 @@ mod master_tests {
         assert_eq!(value["players"].as_array().unwrap().len(), 10);
         terminal(&mut loading, LoadingEndCause::PhaseEnded);
         assert_eq!(payload(&loading)["players"], json!([]));
-        assert_eq!(payload(&loading), payload(&loading));
     }
 
     #[test]

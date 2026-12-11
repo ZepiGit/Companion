@@ -28,22 +28,17 @@ pub(crate) fn own_participant<'a>(game: &'a Value, puuid: &str) -> Option<(&'a V
     Some((part, pid))
 }
 
-/// Pulls extra stats for a player from the LCU match history (best-effort,
-/// read-only). Form is the win rate of the last 10 games. Win rate and average
-/// KDA are computed on the currently picked champion, from the most recent games.
-/// A missing value is left out, never invented.
-pub fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
-    let Some(games) = mh["games"]["games"].as_array() else {
-        return Value::Null;
-    };
-    let (mut recent_w, mut recent_n, mut recent_known) = (0i64, 0i64, 0i64);
-    let (mut cw, mut cl, mut cg, mut ckda) = (0i64, 0i64, 0i64, 0i64);
-    let (mut ck, mut cd, mut ca) = (0i64, 0i64, 0i64);
+/// The account's games from one match-history payload, newest first and
+/// deduplicated by gameId. Games without the account's own participant are
+/// dropped before deduplication, so only games that count consume a gameId
+/// slot; a game without a gameId is kept and never deduplicated.
+fn ordered_own_games<'a>(games: &'a [Value], puuid: &str) -> Vec<(&'a Value, &'a Value, i64)> {
     let mut ordered: Vec<&Value> = games.iter().collect();
     ordered.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
     let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
     for game in ordered {
-        let Some((part, _pid)) = own_participant(game, puuid) else {
+        let Some((part, pid)) = own_participant(game, puuid) else {
             continue;
         };
         if let Some(id) = game["gameId"].as_i64() {
@@ -51,6 +46,102 @@ pub fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
                 continue;
             }
         }
+        out.push((game, part, pid));
+    }
+    out
+}
+
+/// Stat shards named in a `perks.statPerks` object, in contract order
+/// [offense, flex, defense]; missing or non-positive entries are dropped.
+fn stat_shards(perks: &Value) -> Vec<i64> {
+    ["offense", "flex", "defense"]
+        .into_iter()
+        .filter_map(|key| perks["statPerks"][key].as_i64().filter(|id| *id > 0))
+        .collect()
+}
+
+/// Legacy primary rune style from `stats`: `perkPrimaryStyle`, falling back
+/// to the older `perkStyle` name for the same field.
+fn legacy_primary_style(stats: &Value) -> Option<i64> {
+    stats["perkPrimaryStyle"]
+        .as_i64()
+        .filter(|&v| v > 0)
+        .or_else(|| stats["perkStyle"].as_i64().filter(|&v| v > 0))
+}
+
+/// Legacy rune ids `perk0..perk5` from `stats`, in slot order, dropping
+/// missing or non-positive slots.
+fn legacy_perk_ids(stats: &Value) -> Vec<i64> {
+    (0..=5)
+        .filter_map(|i| stats[format!("perk{i}")].as_i64())
+        .filter(|&v| v > 0)
+        .collect()
+}
+
+/// Filled item slots `item0..item6` from `stats`, in slot order.
+fn item_ids(stats: &Value) -> Vec<i64> {
+    (0..=6)
+        .filter_map(|i| stats[format!("item{i}")].as_i64())
+        .filter(|id| *id > 0)
+        .collect()
+}
+
+/// Filled summoner spell slots of one participant (`spell1Id`, `spell2Id` sit
+/// on the participant, not in `stats`), in slot order.
+fn spell_ids(part: &Value) -> Vec<i64> {
+    [part["spell1Id"].as_i64(), part["spell2Id"].as_i64()]
+        .into_iter()
+        .flatten()
+        .filter(|id| *id > 0)
+        .collect()
+}
+
+/// Total CS from the two filled minion fields; `None` when either is missing
+/// or negative.
+fn cs_value(stats: &Value) -> Option<i64> {
+    stats["totalMinionsKilled"]
+        .as_i64()
+        .zip(stats["neutralMinionsKilled"].as_i64())
+        .filter(|(lane, neutral)| *lane >= 0 && *neutral >= 0)
+        .map(|(lane, neutral)| lane + neutral)
+}
+
+/// Inserts the shared win/KDA/CS/gold fields of one participant row, in this
+/// order. Both the profile row and the match-detail participant carry exactly
+/// these fields from `stats`.
+fn insert_kda_cs_gold(out: &mut serde_json::Map<String, Value>, stats: &Value) {
+    if let Some(w) = stats["win"].as_bool() {
+        out.insert("win".into(), json!(w));
+    }
+    if let Some(k) = stats["kills"].as_i64() {
+        out.insert("kills".into(), json!(k));
+    }
+    if let Some(d) = stats["deaths"].as_i64() {
+        out.insert("deaths".into(), json!(d));
+    }
+    if let Some(a) = stats["assists"].as_i64() {
+        out.insert("assists".into(), json!(a));
+    }
+    if let Some(cs) = cs_value(stats) {
+        out.insert("cs".into(), json!(cs));
+    }
+    if let Some(g) = stats["goldEarned"].as_i64() {
+        out.insert("gold".into(), json!(g));
+    }
+}
+
+/// Pulls extra stats for a player from the LCU match history (best-effort,
+/// read-only). Form is the win rate of the last 10 games. Win rate and average
+/// KDA are computed on the currently picked champion, from the most recent games.
+/// A missing value is left out, never invented.
+pub(crate) fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
+    let Some(games) = mh["games"]["games"].as_array() else {
+        return Value::Null;
+    };
+    let (mut recent_w, mut recent_n, mut recent_known) = (0i64, 0i64, 0i64);
+    let (mut cw, mut cl, mut cg, mut ckda) = (0i64, 0i64, 0i64, 0i64);
+    let (mut ck, mut cd, mut ca) = (0i64, 0i64, 0i64);
+    for (_game, part, _pid) in ordered_own_games(games, puuid) {
         let stats = &part["stats"];
         let win = stats["win"].as_bool();
         if recent_n < 10 {
@@ -110,7 +201,7 @@ pub fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
 /// ("", "NONE" or "UNRANKED") gives `None`, so the whole queue is dropped. Missing
 /// fields are omitted. "NA" as a division counts as missing, because Master and
 /// above have no division.
-pub fn ranked_queue(q: &Value) -> Option<Value> {
+pub(crate) fn ranked_queue(q: &Value) -> Option<Value> {
     let tier = q["tier"].as_str().unwrap_or("");
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {
         return None;
@@ -154,8 +245,14 @@ pub fn ranked_queue(q: &Value) -> Option<Value> {
 /// `runes: { keystone, primary: [ids], secondary: [ids], primaryStyle,
 /// secondaryStyle, shards: [offense, flex, defense] }`.
 ///
-/// The LCU sends one of two shapes depending on endpoint and age. Both are read
-/// defensively.
+/// The LCU sends one of three shapes depending on endpoint and age. All are
+/// read defensively.
+///   0) Match-V5: `participants[].perks.styles[]` with `description`
+///      "primaryStyle"/"subStyle". Each style's `selections[].perk` are its
+///      runes (the primary style's first selection is the keystone) and its
+///      `style` is the tree id. Shards come from `perks.statPerks` as in A.
+///      This form is checked first; an incomplete primary style must never
+///      shift secondary runes into primary slots.
 ///   A) Modern: `participants[].perks { perkIds[], perkPrimaryStyle,
 ///      perkSubStyle, statPerks { offense, flex, defense } }`. `perkIds` has
 ///      6 entries (runes) or 9 (runes plus shards at the end). Stat shards (ID
@@ -169,7 +266,7 @@ pub fn ranked_queue(q: &Value) -> Option<Value> {
 /// sends a tree for each rune. Shard order in the contract is
 /// [offense, flex, defense], the same as the recommendation column. If nothing
 /// is present, the result is `None`, so the field is omitted entirely.
-pub fn parse_participant_runes(p: &Value) -> Option<Value> {
+pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
     // Match-V5 names both trees. An incomplete primary page must therefore never
     // shift secondary runes into primary slots.
     if let Some(styles) = p["perks"]["styles"]
@@ -204,10 +301,7 @@ pub fn parse_participant_runes(p: &Value) -> Option<Value> {
                 }
             }
         }
-        let shards: Vec<i64> = ["offense", "flex", "defense"]
-            .into_iter()
-            .filter_map(|key| p["perks"]["statPerks"][key].as_i64().filter(|id| *id > 0))
-            .collect();
+        let shards = stat_shards(&p["perks"]);
         if !shards.is_empty() {
             runes.insert("shards".into(), json!(shards));
         }
@@ -224,10 +318,7 @@ pub fn parse_participant_runes(p: &Value) -> Option<Value> {
         })
         .unwrap_or_default();
     // Form B (legacy): flat perk0..perk5 fields in stats.
-    let legacy_ids: Vec<i64> = (0..=5)
-        .filter_map(|i| p["stats"][format!("perk{i}")].as_i64())
-        .filter(|&v| v > 0)
-        .collect();
+    let legacy_ids = legacy_perk_ids(&p["stats"]);
 
     let stats = &p["stats"];
     let perks = &p["perks"];
@@ -239,12 +330,10 @@ pub fn parse_participant_runes(p: &Value) -> Option<Value> {
         let (runes, inline_shards): (Vec<i64>, Vec<i64>) = modern_ids
             .into_iter()
             .partition(|&v| !(5000..6000).contains(&v));
-        let named_shards: Vec<i64> = ["offense", "flex", "defense"]
-            .into_iter()
-            .filter_map(|key| perks["statPerks"][key].as_i64().filter(|id| *id > 0))
-            .collect();
-        // The same shard in two slots is valid. Deduplicate only the double source
-        // (inline and named), not values within one page.
+        let named_shards = stat_shards(perks);
+        // One source wins wholesale: the named statPerks when present, else the
+        // inline shards. Values within the chosen source are kept as-is (the
+        // same shard in two slots is valid), so no shard is deduplicated.
         let shards = if named_shards.is_empty() {
             inline_shards
         } else {
@@ -259,10 +348,7 @@ pub fn parse_participant_runes(p: &Value) -> Option<Value> {
     } else if !legacy_ids.is_empty() {
         // perkPrimaryStyle is the documented name in match history v1. perkStyle is
         // an older name for the same field. Accept both.
-        let primary = stats["perkPrimaryStyle"]
-            .as_i64()
-            .filter(|&v| v > 0)
-            .or_else(|| stats["perkStyle"].as_i64().filter(|&v| v > 0));
+        let primary = legacy_primary_style(stats);
         let mut shards = Vec::new();
         for key in ["statPerkOffense", "statPerkFlex", "statPerkDefense"] {
             if let Some(v) = stats[key].as_i64().filter(|&v| v > 0) {
@@ -327,25 +413,14 @@ pub fn parse_participant_runes(p: &Value) -> Option<Value> {
 /// found through participantIdentities and participantId, as in
 /// `parse_match_history`. A game without a match is dropped. A missing field is
 /// omitted. CS is computed only from two filled minion fields.
-pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
+pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
     let Some(games) = mh["games"]["games"].as_array() else {
         return Vec::new();
     };
-    let mut ordered: Vec<&Value> = games.iter().collect();
-    ordered.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
     let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for game in ordered {
-        let Some((part, pid)) = own_participant(game, puuid) else {
-            continue;
-        };
+    for (game, part, pid) in ordered_own_games(games, puuid) {
         let stats = &part["stats"];
         let mut e = serde_json::Map::new();
-        if let Some(id) = game["gameId"].as_i64() {
-            if !seen.insert(id) {
-                continue;
-            }
-        }
         e.insert("puuid".into(), json!(puuid));
         e.insert("participantId".into(), json!(pid));
         for (key, value) in [
@@ -382,21 +457,8 @@ pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
         if let Some(role) = context["role"].as_str() {
             e.insert("position".into(), json!(role));
         }
-        e.insert(
-            "items".into(),
-            json!((0..=6)
-                .filter_map(|i| stats[format!("item{i}")].as_i64())
-                .filter(|id| *id > 0)
-                .collect::<Vec<_>>()),
-        );
-        e.insert(
-            "spells".into(),
-            json!([part["spell1Id"].as_i64(), part["spell2Id"].as_i64()]
-                .into_iter()
-                .flatten()
-                .filter(|id| *id > 0)
-                .collect::<Vec<_>>()),
-        );
+        e.insert("items".into(), json!(item_ids(stats)));
+        e.insert("spells".into(), json!(spell_ids(part)));
         // gameId for the expandable detail view (get_match_detail). If it is missing,
         // it is omitted and the row cannot be expanded.
         if let Some(id) = game["gameId"].as_i64() {
@@ -411,29 +473,7 @@ pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
         if let Some(m) = game["gameMode"].as_str() {
             e.insert("gameMode".into(), json!(m));
         }
-        if let Some(w) = stats["win"].as_bool() {
-            e.insert("win".into(), json!(w));
-        }
-        if let Some(k) = stats["kills"].as_i64() {
-            e.insert("kills".into(), json!(k));
-        }
-        if let Some(d) = stats["deaths"].as_i64() {
-            e.insert("deaths".into(), json!(d));
-        }
-        if let Some(a) = stats["assists"].as_i64() {
-            e.insert("assists".into(), json!(a));
-        }
-        if let Some(cs) = stats["totalMinionsKilled"]
-            .as_i64()
-            .zip(stats["neutralMinionsKilled"].as_i64())
-            .filter(|(lane, neutral)| *lane >= 0 && *neutral >= 0)
-            .map(|(lane, neutral)| lane + neutral)
-        {
-            e.insert("cs".into(), json!(cs));
-        }
-        if let Some(g) = stats["goldEarned"].as_i64() {
-            e.insert("gold".into(), json!(g));
-        }
+        insert_kda_cs_gold(&mut e, stats);
         if let Some(d) = game["gameDuration"].as_i64() {
             e.insert("durationSec".into(), json!(d));
         }
@@ -459,7 +499,7 @@ pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
 /// and runes. It is pure and testable. It does no I/O, since the network part
 /// lives in `fetch_match_detail`. Degradation rule throughout: a missing field is
 /// OMITTED, never invented. Empty or zero item, spell and perk slots are dropped.
-pub fn parse_match_detail(game: &Value) -> Value {
+pub(crate) fn parse_match_detail(game: &Value) -> Value {
     let mut out = serde_json::Map::new();
     if let Some(id) = game["gameId"].as_i64() {
         out.insert("gameId".into(), json!(id));
@@ -536,29 +576,7 @@ pub fn parse_match_detail(game: &Value) -> Value {
                         }
                     }
                 }
-                if let Some(w) = stats["win"].as_bool() {
-                    e.insert("win".into(), json!(w));
-                }
-                if let Some(k) = stats["kills"].as_i64() {
-                    e.insert("kills".into(), json!(k));
-                }
-                if let Some(d) = stats["deaths"].as_i64() {
-                    e.insert("deaths".into(), json!(d));
-                }
-                if let Some(a) = stats["assists"].as_i64() {
-                    e.insert("assists".into(), json!(a));
-                }
-                if let Some(cs) = stats["totalMinionsKilled"]
-                    .as_i64()
-                    .zip(stats["neutralMinionsKilled"].as_i64())
-                    .filter(|(lane, neutral)| *lane >= 0 && *neutral >= 0)
-                    .map(|(lane, neutral)| lane + neutral)
-                {
-                    e.insert("cs".into(), json!(cs));
-                }
-                if let Some(g) = stats["goldEarned"].as_i64() {
-                    e.insert("gold".into(), json!(g));
-                }
+                insert_kda_cs_gold(&mut e, stats);
                 // Damage to champions drives the damage bars in the team view (share of
                 // team damage). totalDamageDealt is deliberately NOT used. It also counts
                 // minions and monsters, so a farming jungler would look like a damage
@@ -570,42 +588,23 @@ pub fn parse_match_detail(game: &Value) -> Value {
                 if let Some(l) = stats["champLevel"].as_i64() {
                     e.insert("level".into(), json!(l));
                 }
-                let items: Vec<Value> = (0..=6)
-                    .filter_map(|i| stats[format!("item{i}")].as_i64())
-                    .filter(|&v| v > 0)
-                    .map(|v| json!(v))
-                    .collect();
-                e.insert("items".into(), json!(items));
+                e.insert("items".into(), json!(item_ids(stats)));
                 // Summoner spells: spell1Id and spell2Id sit on the participant, NOT in
                 // stats. Only filled slots (> 0), in order.
-                let spells: Vec<Value> = [p["spell1Id"].as_i64(), p["spell2Id"].as_i64()]
-                    .into_iter()
-                    .flatten()
-                    .filter(|&v| v > 0)
-                    .map(|v| json!(v))
-                    .collect();
-                e.insert("spells".into(), json!(spells));
+                e.insert("spells".into(), json!(spell_ids(p)));
                 // Runes: an additive extension (OpenDesign v2). The old compact form
                 // (primaryStyle, subStyle, perks) stays for existing consumers. The full
                 // form (keystone, primary, secondary, secondaryStyle, shards, from either
                 // LCU shape) comes from `parse_participant_runes` on top. If nothing is
                 // found, the whole runes object is omitted.
                 let mut runes = serde_json::Map::new();
-                if let Some(ps) = stats["perkPrimaryStyle"]
-                    .as_i64()
-                    .filter(|&v| v > 0)
-                    .or_else(|| stats["perkStyle"].as_i64().filter(|&v| v > 0))
-                {
+                if let Some(ps) = legacy_primary_style(stats) {
                     runes.insert("primaryStyle".into(), json!(ps));
                 }
                 if let Some(ss) = stats["perkSubStyle"].as_i64().filter(|&v| v > 0) {
                     runes.insert("subStyle".into(), json!(ss));
                 }
-                let perks: Vec<Value> = (0..=5)
-                    .filter_map(|i| stats[format!("perk{i}")].as_i64())
-                    .filter(|&v| v > 0)
-                    .map(|v| json!(v))
-                    .collect();
+                let perks = legacy_perk_ids(stats);
                 if !perks.is_empty() {
                     runes.insert("perks".into(), json!(perks));
                 }
@@ -636,7 +635,7 @@ pub fn parse_match_detail(game: &Value) -> Value {
 /// League client (image 6). The field name matches the documented LCU response.
 /// It still needs verification on the first live run. If it is missing, the
 /// frontend uses its neutral fallback.
-pub fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>, summoner: &Value) {
+pub(crate) fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>, summoner: &Value) {
     // The PUUID is the stable local profile ID. Riot IDs can change, so a frontend
     // cache must never merge accounts by display name. If it is empty or missing,
     // it is omitted like every other optional field.
@@ -672,7 +671,7 @@ pub fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>, summon
 /// is not guaranteed, so it is sorted explicitly. An entry without a championId is
 /// dropped, since nothing is invented. level and points are each optional. It is
 /// pure and testable, and both the own and the foreign profile use it.
-pub fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
+pub(crate) fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
     let Some(arr) = mastery.as_array() else {
         return Vec::new();
     };
@@ -702,7 +701,7 @@ pub fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
 /// Returns `None` when neither queue is placed. Foreign profiles use this endpoint
 /// instead of current-ranked-stats (the queues array), which is why it has its own
 /// decomposition. It is pure and testable.
-pub fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
+pub(crate) fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
     let mut r = serde_json::Map::new();
     if let Some(entry) = ranked_queue(&ranked["queueMap"]["RANKED_SOLO_5x5"]) {
         r.insert("solo".into(), entry);
@@ -724,7 +723,7 @@ pub fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
 /// in queueMap form, through `parse_ranked_by_queuemap`, instead of
 /// current-ranked-stats. Mastery and matches share their decomposition with the own
 /// profile. If a section is missing (None or empty), its key is omitted.
-pub fn build_foreign_profile(
+pub(crate) fn build_foreign_profile(
     summoner: &Value,
     ranked: Option<&Value>,
     mastery: Option<&Value>,
@@ -991,5 +990,57 @@ mod tests {
         assert_eq!(runes["secondary"], json!([8009, 8014]));
         assert_eq!(runes["primaryStyle"], json!(8100));
         assert_eq!(runes["secondaryStyle"], json!(8000));
+    }
+
+    #[test]
+    fn runes_match_v5_styles_form_maps_full_contract() {
+        // Match-V5 shape: perks.styles[] naming both trees by description, each
+        // style's selections are its runes and `style` is the tree id.
+        let p = json!({
+            "perks": {
+                "styles": [
+                    { "description": "primaryStyle", "style": 8000, "selections": [
+                        { "perk": 8005 }, { "perk": 8009 }, { "perk": 9104 }, { "perk": 8014 }
+                    ]},
+                    { "description": "subStyle", "style": 8100, "selections": [
+                        { "perk": 8126 }, { "perk": 8138 }
+                    ]}
+                ],
+                "statPerks": { "offense": 5008, "flex": 5007, "defense": 5001 }
+            }
+        });
+        let out = parse_participant_runes(&p).expect("runes");
+        assert_eq!(out["keystone"], json!(8005));
+        assert_eq!(out["primary"], json!([8005, 8009, 9104, 8014]));
+        assert_eq!(out["secondary"], json!([8126, 8138]));
+        assert_eq!(out["primaryStyle"], json!(8000));
+        assert_eq!(out["secondaryStyle"], json!(8100));
+        assert_eq!(out["shards"], json!([5008, 5007, 5001]));
+    }
+
+    #[test]
+    fn match_detail_drops_empty_spell_slots() {
+        let game = json!({
+            "gameId": 11,
+            "participants": [
+                { "participantId": 1, "spell1Id": 4, "spell2Id": 0, "stats": {} }
+            ]
+        });
+        let out = parse_match_detail(&game);
+        assert_eq!(out["participants"][0]["spells"], json!([4]));
+    }
+
+    #[test]
+    fn summoner_identity_drops_nonpositive_background() {
+        let mut out = serde_json::Map::new();
+        insert_summoner_identity(&mut out, &json!({ "puuid": "me", "backgroundSkinId": 0 }));
+        assert!(out.get("backgroundSkinId").is_none());
+
+        let mut out = serde_json::Map::new();
+        insert_summoner_identity(
+            &mut out,
+            &json!({ "puuid": "me", "backgroundSkinId": 12345 }),
+        );
+        assert_eq!(out["backgroundSkinId"], json!(12345));
     }
 }

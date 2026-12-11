@@ -646,8 +646,6 @@ fn default_hold_config() -> HoldConfig {
 
 /// Value of `loadingCalibration_v1`: the switch plus scale, x and y in
 /// percent. One definition with the loadscreen's reader.
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
 pub use crate::overlay::loadscreen::Calibration as LoadingCalibration;
 
 /// Value of `relicTracker_v1`: the backend-owned heal-relic opt-in.

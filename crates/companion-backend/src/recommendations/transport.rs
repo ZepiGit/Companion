@@ -15,11 +15,11 @@ pub fn http() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| crate::http::external(Duration::from_secs(12)).expect("reqwest client"))
 }
 
-/// Bounded transport shared by all build adapters. A 429 cools down the host,
-/// and other failures cool down the endpoint. There are no immediate retries
-/// on rate limits.
-const RETRY_ATTEMPTS: usize = 1;
-const RETRY_BACKOFF_MS: [u64; RETRY_ATTEMPTS] = [400];
+/// Bounded transport for requests sent through `provider_request`. A 429 cools
+/// down the host, and other failures cool down the endpoint. There are no
+/// immediate retries on rate limits. Adapters that call `http()` directly
+/// (for example the Blitz Mayhem page fetch) bypass this cooldown and retry.
+const RETRY_BACKOFF_MS: [u64; 1] = [400];
 static PROVIDER_COOLDOWNS: std::sync::OnceLock<Mutex<HashMap<String, (u64, &'static str)>>> =
     std::sync::OnceLock::new();
 
@@ -27,7 +27,7 @@ fn cooldowns() -> &'static Mutex<HashMap<String, (u64, &'static str)>> {
     PROVIDER_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn ist_transient(status: Option<reqwest::StatusCode>) -> bool {
+fn is_transient(status: Option<reqwest::StatusCode>) -> bool {
     status.is_none_or(|code| code.is_server_error())
 }
 
@@ -118,7 +118,7 @@ pub(crate) async fn provider_request(
                     .get(reqwest::header::RETRY_AFTER)
                     .and_then(|v| v.to_str().ok());
                 if let Some(delay) =
-                    retry_delay.filter(|_| ist_transient(Some(status)) && retry_after.is_none())
+                    retry_delay.filter(|_| is_transient(Some(status)) && retry_after.is_none())
                 {
                     tokio::time::sleep(Duration::from_millis(delay)).await;
                     continue;
@@ -216,7 +216,7 @@ pub(super) async fn get_text(url: &str) -> anyhow::Result<String> {
 mod tests {
     use super::*;
 
-    // `ist_transient` decides whether `get_with_retry` retries an error. The
+    // `is_transient` decides whether `get_with_retry` retries an error. The
     // classification is a pure function, tested here at the status boundaries
     // without contacting a provider.
 
@@ -224,20 +224,20 @@ mod tests {
     fn transient_status_selection() {
         use reqwest::StatusCode;
         // 5xx are server errors (backend overloaded) and are retried.
-        assert!(ist_transient(Some(StatusCode::SERVICE_UNAVAILABLE))); // 503
-        assert!(ist_transient(Some(StatusCode::INTERNAL_SERVER_ERROR))); // 500
-        assert!(ist_transient(Some(StatusCode::BAD_GATEWAY))); // 502
-        assert!(ist_transient(Some(StatusCode::GATEWAY_TIMEOUT))); // 504
-                                                                   // 4xx are deterministic client errors and are never retried.
-        assert!(!ist_transient(Some(StatusCode::NOT_FOUND))); // 404
-        assert!(!ist_transient(Some(StatusCode::FORBIDDEN))); // 403
-        assert!(!ist_transient(Some(StatusCode::UNAUTHORIZED))); // 401
-        assert!(!ist_transient(Some(StatusCode::TOO_MANY_REQUESTS))); // 429
-                                                                      // Success (2xx) is never retried.
-        assert!(!ist_transient(Some(StatusCode::OK)));
-        assert!(!ist_transient(Some(StatusCode::NO_CONTENT))); // 204
-                                                               // No HTTP status (timeout or lost connection) counts as transient.
-        assert!(ist_transient(None));
+        assert!(is_transient(Some(StatusCode::SERVICE_UNAVAILABLE))); // 503
+        assert!(is_transient(Some(StatusCode::INTERNAL_SERVER_ERROR))); // 500
+        assert!(is_transient(Some(StatusCode::BAD_GATEWAY))); // 502
+        assert!(is_transient(Some(StatusCode::GATEWAY_TIMEOUT))); // 504
+                                                                  // 4xx are deterministic client errors and are never retried.
+        assert!(!is_transient(Some(StatusCode::NOT_FOUND))); // 404
+        assert!(!is_transient(Some(StatusCode::FORBIDDEN))); // 403
+        assert!(!is_transient(Some(StatusCode::UNAUTHORIZED))); // 401
+        assert!(!is_transient(Some(StatusCode::TOO_MANY_REQUESTS))); // 429
+                                                                     // Success (2xx) is never retried.
+        assert!(!is_transient(Some(StatusCode::OK)));
+        assert!(!is_transient(Some(StatusCode::NO_CONTENT))); // 204
+                                                              // No HTTP status (timeout or lost connection) counts as transient.
+        assert!(is_transient(None));
     }
 
     #[test]

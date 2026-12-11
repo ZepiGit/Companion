@@ -34,7 +34,7 @@ const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Maps the app region (LCU `region-locale` / settings) to the op.gg path prefix.
 /// An unknown region makes no request, so no server is guessed.
-pub(crate) fn opgg_region(region: &str) -> Option<&'static str> {
+fn opgg_region(region: &str) -> Option<&'static str> {
     Some(match region.trim().to_ascii_uppercase().as_str() {
         "EUW" | "EUW1" => "euw",
         "EUNE" | "EUN1" => "eune",
@@ -71,10 +71,15 @@ fn parse_season_label(label: &str) -> Option<(String, Option<u8>)> {
     Some((year.to_string(), split))
 }
 
-fn division_label(value: &Value) -> Option<String> {
-    let n = value
+/// A JSON number, or a decimal string (op.gg mixes both for division and LP).
+fn loose_i64(value: &Value) -> Option<i64> {
+    value
         .as_i64()
-        .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))?;
+        .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
+}
+
+fn division_label(value: &Value) -> Option<String> {
+    let n = loose_i64(value)?;
     Some(
         match n {
             1 => "I",
@@ -90,7 +95,7 @@ fn division_label(value: &Value) -> Option<String> {
 
 /// Parses the joined server data stream. Rows without a known season or with an
 /// unknown rank (Unranked) are dropped. Nothing is invented.
-pub(crate) fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
+fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
     let Some(start) = flight.find("\"data\":[{\"season\":\"S") else {
         return Vec::new();
     };
@@ -142,9 +147,7 @@ pub(crate) fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
                 split,
                 tier,
                 division: division_label(&info["division"]),
-                lp: info["lp"]
-                    .as_i64()
-                    .or_else(|| info["lp"].as_str().and_then(|s| s.trim().parse().ok())),
+                lp: loose_i64(&info["lp"]),
             })
         })
         .collect()
@@ -152,7 +155,7 @@ pub(crate) fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
 
 /// Each `self.__next_f.push([1,"…"])` chunk is a JSON string literal. The chunks
 /// are decoded and joined in page order.
-pub(crate) fn flight_stream(html: &str) -> String {
+fn flight_stream(html: &str) -> String {
     const MARK: &str = "self.__next_f.push([1,\"";
     let mut out = String::new();
     let mut rest = html;

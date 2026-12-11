@@ -13,10 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const EVENT: EventName = EventName::RelicTimers;
-pub type Publish = fn(&Handle, &RelicTimersSnapshot);
-const CONFIG_KEY: &str = "relicTracker_v1";
-const CALIBRATION_KEY: &str = "minimapCalibration_v1";
+const EVENT: EventName = EventName::RelicTimers;
+const CONFIG_KEY: &str = companion_core::prefs::keys::RELIC_TRACKER_V1;
+const CALIBRATION_KEY: &str = companion_core::prefs::keys::MINIMAP_CALIBRATION_V1;
 const LIVE_TTL_MS: u64 = crate::live_client::TRACKER_LIVE_TTL.as_millis() as u64;
 const FRAME_TTL_MS: u64 = 1200;
 const CLOCK_TTL_MS: u64 = 15000;
@@ -92,7 +91,7 @@ impl Default for RelicTimersSnapshot {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
-    pub enabled: bool,
+    pub(crate) enabled: bool,
 }
 #[derive(Clone, Copy, Debug, Default)]
 struct Evidence {
@@ -141,7 +140,7 @@ fn apply_observation(
                 timer.pickup_game_time = evidence.first_game_time;
                 timer.next_spawn_game_time =
                     evidence.first_game_time.map(|pickup| pickup + 2.5 + 90.0);
-                timer.assumption = Some("wiki-beam-2.5s");
+                timer.assumption = Some(companion_core::overlay::relics::ASSUMPTION);
             }
             timer.state = RelicState::Absent;
         }
@@ -227,19 +226,18 @@ impl Inner {
             self.snapshot.revision += 1;
         }
     }
-    fn apply_config(
-        &mut self,
-        persisted: Result<Config, String>,
-    ) -> Result<RelicTimersSnapshot, String> {
-        let config = persisted?;
+    fn apply_config(&mut self, config: Config) -> Result<RelicTimersSnapshot, String> {
         self.initialized = true;
         if self.config != config {
             self.config = config;
-            self.clock = None;
-            self.reset_binding(RelicStatus::Waiting, None);
-            self.advance();
+            self.clear_clock_and_reset(RelicStatus::Waiting, None);
         }
         Ok(self.snapshot.clone())
+    }
+    fn clear_clock_and_reset(&mut self, status: RelicStatus, reason: Option<&str>) {
+        self.clock = None;
+        self.reset_binding(status, reason);
+        self.advance();
     }
     fn accepts(&self, ticket: u64) -> bool {
         self.config.enabled
@@ -332,13 +330,12 @@ impl Inner {
         ticket: u64,
         live: &Live,
         observations: [Observation; 4],
-        fresh: bool,
         received: Instant,
         now: Instant,
         observed_at: Option<u64>,
         master: OverlayControl,
     ) -> Option<RelicTimersSnapshot> {
-        if !self.accepts(ticket) || !binding_owned(self, live, master) || !fresh {
+        if !self.accepts(ticket) || !binding_owned(self, live, master) {
             return None;
         }
         // Check ownership first, so a late worker cannot delete a newer generation.
@@ -402,8 +399,7 @@ pub fn load_config(app: &Handle) -> Result<RelicTimersSnapshot, String> {
         }
     }
     let config = parse_config(read_value(app.backend().storage, CONFIG_KEY)?)?;
-    let snapshot = tracker.inner.lock_recover().apply_config(Ok(config));
-    snapshot
+    tracker.inner.lock_recover().apply_config(config)
 }
 pub fn get_snapshot(tracker: &RelicTracker) -> RelicTimersSnapshot {
     tracker.inner.lock_recover().snapshot.clone()
@@ -413,30 +409,30 @@ pub fn set_enabled(app: &Handle, enabled: bool) -> Result<RelicTimersSnapshot, S
     let _write = tracker.config_write.lock_recover();
     let config = Config { enabled };
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
-    // set_owned publishes `app-storage-changed` on the event bus (ticket 40);
-    // the forwarder in main.rs mirrors it to the webviews.
+    // set_owned publishes `app-storage-changed` on the event bus; the
+    // forwarder in main.rs mirrors it to the webviews.
     app.backend()
         .storage
         .set_owned(app.backend().events, CONFIG_KEY, &text)?;
-    let snapshot = tracker.inner.lock_recover().apply_config(Ok(config));
-    snapshot
+    tracker.inner.lock_recover().apply_config(config)
 }
 pub fn generation(tracker: &RelicTracker) -> u64 {
     tracker.inner.lock_recover().generation
 }
-pub fn on_game_end(tracker: &RelicTracker) -> RelicTimersSnapshot {
+fn reset_tracker(
+    tracker: &RelicTracker,
+    status: RelicStatus,
+    reason: Option<&str>,
+) -> RelicTimersSnapshot {
     let mut inner = tracker.inner.lock_recover();
-    inner.clock = None;
-    inner.reset_binding(RelicStatus::Waiting, None);
-    inner.advance();
+    inner.clear_clock_and_reset(status, reason);
     inner.snapshot.clone()
 }
+pub(crate) fn on_game_end(tracker: &RelicTracker) -> RelicTimersSnapshot {
+    reset_tracker(tracker, RelicStatus::Waiting, None)
+}
 pub fn invalidate(tracker: &RelicTracker, reason: &str) -> RelicTimersSnapshot {
-    let mut inner = tracker.inner.lock_recover();
-    inner.clock = None;
-    inner.reset_binding(RelicStatus::Unavailable, Some(reason));
-    inner.advance();
-    inner.snapshot.clone()
+    reset_tracker(tracker, RelicStatus::Unavailable, Some(reason))
 }
 fn number(value: &Value) -> Option<f64> {
     value.as_f64().filter(|value| value.is_finite())
@@ -589,7 +585,7 @@ fn current(app: &Handle, ticket: u64, live: &Live) -> bool {
     let inner = tracker.inner.lock_recover();
     inner.accepts(ticket) && binding_matches(&inner, live, master, Instant::now())
 }
-fn publish_checked(app: &Handle, publish: Publish, ticket: u64, snapshot: &RelicTimersSnapshot) {
+fn publish_checked(app: &Handle, ticket: u64, snapshot: &RelicTimersSnapshot) {
     let tracker = app.backend().relic_tracker;
     // Only a short read lock. The sink and any AppStorage work run afterwards.
     let valid = {
@@ -597,10 +593,10 @@ fn publish_checked(app: &Handle, publish: Publish, ticket: u64, snapshot: &Relic
         inner.generation == ticket && inner.snapshot.revision == snapshot.revision
     };
     if valid {
-        publish(app, snapshot);
+        publish_relic_snapshot(app, snapshot);
     }
 }
-fn fail_worker(app: &Handle, publish: Publish, ticket: u64, reason: &str) {
+fn fail_worker(app: &Handle, ticket: u64, reason: &str) {
     let update = {
         let tracker = app.backend().relic_tracker;
         let mut inner = tracker.inner.lock_recover();
@@ -609,7 +605,7 @@ fn fail_worker(app: &Handle, publish: Publish, ticket: u64, reason: &str) {
             .map(|snapshot| (inner.generation, snapshot))
     };
     if let Some((generation, snapshot)) = update {
-        publish_checked(app, publish, generation, &snapshot);
+        publish_checked(app, generation, &snapshot);
     }
 }
 fn unix_ms() -> Option<u64> {
@@ -670,9 +666,6 @@ impl View {
         geometry: crate::augment_capture::WindowGeometry,
         live: &Live,
     ) -> Result<Self, &'static str> {
-        if geometry.client != live.client {
-            return Err("capture_error");
-        }
         let minimap = relic_vision::capture_bounds(&live.geometry).ok_or("capture_error")?;
         let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
             .ok_or("capture_error")?;
@@ -694,7 +687,23 @@ impl View {
     }
 }
 #[cfg(windows)]
-fn observe_loop(app: Handle, publish: Publish) {
+fn capture_still_valid(
+    window: crate::augment_capture::GameWindow,
+    geometry: crate::augment_capture::WindowGeometry,
+) -> Result<(), &'static str> {
+    use crate::augment_capture as capture;
+    if !capture::is_foreground(window) {
+        return Err("not_foreground");
+    }
+    if capture::find_game().map_err(|_| "capture_error")? != window
+        || capture::geometry(window).map_err(|_| "capture_error")? != geometry
+    {
+        return Err("capture_error");
+    }
+    Ok(())
+}
+#[cfg(windows)]
+fn observe_loop(app: Handle) {
     use crate::augment_capture as capture;
     capture::per_monitor_dpi_thread();
     let mut view: Option<View> = None;
@@ -768,14 +777,7 @@ fn observe_loop(app: Handle, publish: Publish) {
                 }
                 view.last_frame = received;
                 let observations = view.detector.observe(&view.pixels, width, height);
-                if !capture::is_foreground(window) {
-                    return Err("not_foreground");
-                }
-                if capture::find_game().map_err(|_| "capture_error")? != window
-                    || capture::geometry(window).map_err(|_| "capture_error")? != geometry
-                {
-                    return Err("capture_error");
-                }
+                capture_still_valid(window, geometry)?;
                 let master = app.backend().state.overlay_snapshot();
                 let observed_at = unix_ms();
                 let snapshot = {
@@ -786,7 +788,6 @@ fn observe_loop(app: Handle, publish: Publish) {
                             ticket,
                             &live,
                             observations,
-                            true,
                             received,
                             Instant::now(),
                             observed_at,
@@ -799,17 +800,10 @@ fn observe_loop(app: Handle, publish: Publish) {
                         expired = Some((committed_generation, snapshot));
                         return Ok(());
                     }
-                    if !capture::is_foreground(window) {
-                        return Err("not_foreground");
-                    }
-                    if capture::find_game().map_err(|_| "capture_error")? != window
-                        || capture::geometry(window).map_err(|_| "capture_error")? != geometry
-                    {
-                        return Err("capture_error");
-                    }
+                    capture_still_valid(window, geometry)?;
                     let control = app.backend().state.overlay_snapshot();
                     if control == master && current(&app, ticket, &live) {
-                        publish_checked(&app, publish, committed_generation, &snapshot);
+                        publish_checked(&app, committed_generation, &snapshot);
                     }
                 }
                 Ok(())
@@ -817,7 +811,7 @@ fn observe_loop(app: Handle, publish: Publish) {
             if let Some((generation, snapshot)) = expired {
                 view = None;
                 view_generation = None;
-                publish_checked(&app, publish, generation, &snapshot);
+                publish_checked(&app, generation, &snapshot);
             }
             // A concurrent disable or session change must release the capture, even when
             // latest just returned false.
@@ -850,14 +844,14 @@ fn observe_loop(app: Handle, publish: Publish) {
                     }
                 };
                 if let Some((generation, snapshot)) = update {
-                    publish_checked(&app, publish, generation, &snapshot);
+                    publish_checked(&app, generation, &snapshot);
                 }
             }
             if let Err(reason) = result {
                 // Release the capture, detector and WinRT first, then publish the state.
                 view = None;
                 view_generation = None;
-                fail_worker(&app, publish, ticket, reason);
+                fail_worker(&app, ticket, reason);
             }
         } else {
             view = None;
@@ -869,7 +863,7 @@ fn observe_loop(app: Handle, publish: Publish) {
     }
 }
 #[cfg(not(windows))]
-fn observe_loop(app: Handle, publish: Publish) {
+fn observe_loop(app: Handle) {
     loop {
         let active = {
             let tracker = app.backend().relic_tracker;
@@ -877,12 +871,12 @@ fn observe_loop(app: Handle, publish: Publish) {
             (inner.config.enabled && inner.live.is_some()).then_some(inner.generation)
         };
         if let Some(ticket) = active {
-            fail_worker(&app, publish, ticket, "unsupported_platform");
+            fail_worker(&app, ticket, "unsupported_platform");
         }
         std::thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
     }
 }
-pub(crate) fn spawn_observer(app: Handle, publish: Publish) {
+pub(crate) fn spawn_observer(app: Handle) {
     let tracker = app.backend().relic_tracker;
     if tracker.spawned.swap(true, Ordering::AcqRel) {
         return;
@@ -890,12 +884,12 @@ pub(crate) fn spawn_observer(app: Handle, publish: Publish) {
     let worker_app = app.clone();
     if std::thread::Builder::new()
         .name("relic-observer".into())
-        .spawn(move || observe_loop(worker_app, publish))
+        .spawn(move || observe_loop(worker_app))
         .is_err()
     {
         tracker.spawned.store(false, Ordering::Release);
         let ticket = generation(tracker);
-        fail_worker(&app, publish, ticket, "capture_error");
+        fail_worker(&app, ticket, "capture_error");
     }
 }
 
@@ -951,7 +945,7 @@ pub(crate) fn observe_relics(app: &Handle, raw: &Arc<Value>, context: &Value, ti
         && relic_worker_bound(&get_snapshot(tracker), context)
     {
         // relic_tracker owns the singleton guard and the repeated context and resource checks.
-        spawn_observer(app.clone(), publish_relic_snapshot);
+        spawn_observer(app.clone());
     }
 }
 
@@ -978,7 +972,7 @@ mod tests {
     }
     fn bound(now: Instant) -> Inner {
         let mut inner = Inner::default();
-        inner.apply_config(Ok(Config { enabled: true })).unwrap();
+        inner.apply_config(Config { enabled: true }).unwrap();
         let c = context();
         let ticket = inner.generation;
         inner.admit(
@@ -1014,6 +1008,12 @@ mod tests {
                 && timer.next_spawn_game_time.is_none()
                 && timer.assumption.is_none()));
         assert!(inner.snapshot.observed_at_unix_ms.is_none());
+        assert!(inner
+            .evidence
+            .iter()
+            .all(|evidence| evidence.candidate.is_none()
+                && evidence.count == 0
+                && evidence.first_game_time.is_none()));
     }
     #[test]
     fn relic_hysteresis_pickup() {
@@ -1022,23 +1022,6 @@ mod tests {
         assert_eq!(i.snapshot.relics[0].state, RelicState::Present);
         series(&mut i, Observation::Absent, &[110.0, 110.2]);
         assert!(i.snapshot.relics[0].next_spawn_game_time.is_none());
-        let live = i.live.clone().unwrap();
-        let ticket = i.generation;
-        let count = i.evidence[0].count;
-        let received = Instant::now();
-        assert!(i
-            .frame(
-                ticket,
-                &live,
-                [Observation::Absent; 4],
-                false,
-                received,
-                received,
-                Some(1),
-                master()
-            )
-            .is_none());
-        assert_eq!(i.evidence[0].count, count);
         series(&mut i, Observation::Absent, &[110.4]);
         assert_eq!(i.snapshot.relics[0].pickup_game_time, Some(110.0));
         assert_eq!(i.snapshot.relics[0].next_spawn_game_time, Some(202.5));
@@ -1225,7 +1208,6 @@ mod tests {
                     old_ticket,
                     &old_live,
                     [Observation::Absent; 4],
-                    true,
                     now,
                     now,
                     Some(3),
@@ -1324,7 +1306,7 @@ mod tests {
         tracker
             .inner
             .lock_recover()
-            .apply_config(Ok(Config { enabled: false }))
+            .apply_config(Config { enabled: false })
             .unwrap();
         assert_eq!(get_snapshot(&tracker).status, RelicStatus::Off);
         assert_eq!(on_game_end(&tracker).status, RelicStatus::Off);
@@ -1406,7 +1388,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Present; 4],
-                true,
                 received,
                 received + Duration::from_millis(FRAME_TTL_MS),
                 Some(42),
@@ -1432,7 +1413,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Present; 4],
-                true,
                 received,
                 received + Duration::from_millis(LIVE_TTL_MS + 1),
                 Some(42),
@@ -1445,12 +1425,6 @@ mod tests {
         assert_ne!(inner.generation, ticket);
         assert!(inner.live.is_none());
         assert_unknown(&inner);
-        assert!(inner
-            .evidence
-            .iter()
-            .all(|evidence| evidence.candidate.is_none()
-                && evidence.count == 0
-                && evidence.first_game_time.is_none()));
     }
     #[test]
     fn relic_frame_delayed_commit_resets_stale_frame() {
@@ -1479,7 +1453,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Present; 4],
-                true,
                 received,
                 committed,
                 Some(42),
@@ -1492,12 +1465,6 @@ mod tests {
         assert_ne!(inner.generation, ticket);
         assert!(inner.live.is_none());
         assert_unknown(&inner);
-        assert!(inner
-            .evidence
-            .iter()
-            .all(|evidence| evidence.candidate.is_none()
-                && evidence.count == 0
-                && evidence.first_game_time.is_none()));
     }
     #[test]
     fn relic_frame_delayed_commit_preserves_new_generation() {
@@ -1526,7 +1493,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Present; 4],
-                true,
                 received,
                 received + Duration::from_millis(FRAME_TTL_MS + 1),
                 Some(42),
@@ -1542,7 +1508,7 @@ mod tests {
     fn relic_live_preparation_preserves_receipt_and_clock() {
         let received = Instant::now();
         let mut inner = Inner::default();
-        inner.apply_config(Ok(Config { enabled: true })).unwrap();
+        inner.apply_config(Config { enabled: true }).unwrap();
         let context = context();
         let prepared = admission(&raw(100.0), &context, master()).unwrap();
         let geometry = relic_vision::resolve_geometry(&context, None).unwrap();
@@ -1587,7 +1553,7 @@ mod tests {
             } else {
                 Inner::default()
             };
-            inner.apply_config(Ok(Config { enabled: true })).unwrap();
+            inner.apply_config(Config { enabled: true }).unwrap();
             if existing {
                 pickup(&mut inner);
             }
@@ -1610,12 +1576,6 @@ mod tests {
             assert_ne!(inner.generation, ticket);
             assert!(inner.live.is_none());
             assert_unknown(&inner);
-            assert!(inner
-                .evidence
-                .iter()
-                .all(|evidence| evidence.candidate.is_none()
-                    && evidence.count == 0
-                    && evidence.first_game_time.is_none()));
         }
     }
     #[test]
@@ -1690,7 +1650,6 @@ mod tests {
         pickup(&mut i);
         let before = i.snapshot.clone();
         let ticket = i.generation;
-        assert!(i.apply_config(Err("write_failed".into())).is_err());
         assert_eq!(i.snapshot, before);
         assert_eq!(i.generation, ticket);
         let live = i.live.clone().unwrap();
@@ -1699,7 +1658,6 @@ mod tests {
             ticket,
             &live,
             [Observation::Unknown; 4],
-            true,
             now,
             now,
             Some(42),
@@ -1789,7 +1747,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Present; 4],
-                true,
                 now,
                 now,
                 Some(1),
@@ -1812,7 +1769,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Absent; 4],
-                true,
                 now,
                 now,
                 Some(2),
@@ -1826,26 +1782,11 @@ mod tests {
             .iter()
             .all(|timer| timer.pickup_game_time == Some(110.0)
                 && timer.next_spawn_game_time == Some(202.5)));
-        let revision = i.snapshot.revision;
-        assert!(i
-            .frame(
-                ticket,
-                &worker,
-                [Observation::Absent; 4],
-                false,
-                now,
-                now,
-                Some(3),
-                master()
-            )
-            .is_none());
-        assert_eq!(i.snapshot.revision, revision);
         let stale = i
             .frame(
                 ticket,
                 &worker,
                 [Observation::Absent; 4],
-                true,
                 now,
                 now + Duration::from_millis(LIVE_TTL_MS + 1),
                 Some(3),
@@ -1859,7 +1800,6 @@ mod tests {
                 ticket,
                 &worker,
                 [Observation::Absent; 4],
-                true,
                 now,
                 now,
                 Some(3),
@@ -1973,7 +1913,7 @@ mod tests {
     }
 
     #[test]
-    fn w2_relic_worker_requires_tracker_binding_of_this_session() {
+    fn relic_worker_requires_tracker_binding_of_this_session() {
         let mut snapshot = RelicTimersSnapshot::default();
         let context = json!({"sessionKey":"live:3"});
         assert!(!relic_worker_bound(&snapshot, &context));
@@ -1987,7 +1927,7 @@ mod tests {
     }
 
     #[test]
-    fn w2_relic_reset_classification_skips_only_settled_states() {
+    fn relic_reset_classification_skips_only_settled_states() {
         let mut snapshot = RelicTimersSnapshot::default();
         // Default off: neither a game end nor an invalidation changes anything.
         assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
@@ -2050,12 +1990,11 @@ mod tests {
 mod setter_publishes {
     use super::*;
 
-    /// Ticket 78, gap 27: the opt-in setter answers with exactly the snapshot
-    /// it publishes. The preview contract reads the answer and the pushed
-    /// `relic-timers` event as the same state, so a second, different snapshot
-    /// on the bus must not exist (`ui/shared.js` reload, ticket 40). The
-    /// default of a fresh tracker is off, and a rejected write publishes
-    /// nothing (`relic_snapshot_contract` covers the rejection itself).
+    /// The opt-in setter answers with exactly the snapshot it publishes. The
+    /// preview contract reads the answer and the pushed `relic-timers` event
+    /// as the same state, so a second, different snapshot on the bus must not
+    /// exist. The default of a fresh tracker is off, and a rejected write
+    /// publishes nothing.
     #[tokio::test]
     async fn the_enabled_setter_answers_with_the_snapshot_it_publishes() {
         let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());

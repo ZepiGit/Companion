@@ -20,8 +20,11 @@
 //!   physical : Marksman, Assassin or Fighter without Mage, or info_attack >= info_magic+2
 //!   magic    : Mage without Marksman or Assassin, or info_magic >= info_attack+2
 //!   hybrid   : both damage types at once (Kayle, Corki, ...)
+//! The tags above decide first. The info values decide only when no tag class
+//! applies (the grey zone), and a difference below 2 there also gives hybrid.
 //! Comp warnings, only with enough known picks and never invented:
-//!   comp.noAp / comp.noAd  with at least 3 known allies and 0 magic or 0 physical
+//!   comp.noAp / comp.noAd  with at least 3 known allies and 0 magic / 0 physical
+//!                         and 0 hybrid (hybrid counts as both damage types)
 //!   comp.noFrontline       with at least 4 known allies and 0 frontline
 //!
 //! Phase profile per champion, used for lane matchups:
@@ -52,6 +55,12 @@ fn has(tags: &[String], tag: &str) -> bool {
     tags.iter().any(|t| t == tag)
 }
 
+/// Mage burst predicate shared by the trait and the phase derivation: a Mage
+/// with a high magic rating bursts and leans late.
+fn mage_burst(c: &ChampInfo) -> bool {
+    has(&c.tags, "Mage") && c.info_magic >= 8
+}
+
 /// Derives a champion's traits from tags and info. See the module doc for the rules.
 fn derive_traits(c: &ChampInfo) -> Traits {
     let tank = has(&c.tags, "Tank");
@@ -59,7 +68,7 @@ fn derive_traits(c: &ChampInfo) -> Traits {
         frontline: tank || c.info_defense >= 7,
         engage: tank || (has(&c.tags, "Fighter") && c.info_defense >= 6),
         peel: has(&c.tags, "Support"),
-        burst: has(&c.tags, "Assassin") || (has(&c.tags, "Mage") && c.info_magic >= 8),
+        burst: has(&c.tags, "Assassin") || mage_burst(c),
         scaling: has(&c.tags, "Marksman") || c.info_magic >= 9,
     }
 }
@@ -112,7 +121,7 @@ fn derive_phase(c: &ChampInfo) -> Phase {
     if early {
         return Phase::Early;
     }
-    let late = has(&c.tags, "Marksman") || (has(&c.tags, "Mage") && c.info_magic >= 8);
+    let late = has(&c.tags, "Marksman") || mage_burst(c);
     if late {
         Phase::Late
     } else {
@@ -227,7 +236,7 @@ fn build_matchups(
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct DraftIntel {
+pub(crate) struct DraftIntel {
     heuristic: bool,
     ally: TeamTraits,
     enemy: TeamTraits,
@@ -274,7 +283,7 @@ fn compute(
 
 /// Command: team traits and lane matchups from the loaded champion data.
 /// Read-only, with no live query. See `DraftIntel` for the response shape.
-pub async fn get_draft_intel(
+pub(crate) async fn get_draft_intel(
     backend: &Backend<'_>,
     my_champion_id: i64,
     ally_ids: Vec<i64>,
@@ -293,15 +302,24 @@ pub(crate) fn advisor_matchup_score(
     enemy_ids: &[i64],
     map: &HashMap<i64, ChampInfo>,
 ) -> Option<f64> {
-    let matchups = build_matchups(my_champion_id, enemy_ids, map);
-    if matchups.is_empty() {
+    // The same mean build_matchups would produce, without building the list
+    // (and its cloned names) just to average it: same opponents, same order,
+    // same per-matchup term.
+    let me = map.get(&my_champion_id)?;
+    let my_phase = derive_phase(me);
+    let (mut sum, mut count) = (0.0_f64, 0_usize);
+    for &id in enemy_ids {
+        let Some(enemy) = map.get(&id) else {
+            continue;
+        };
+        let (early, late) = matchup_advantage(my_phase, derive_phase(enemy));
+        sum += f64::from(early + late) / 2.0;
+        count += 1;
+    }
+    if count == 0 {
         return None;
     }
-    let sum: f64 = matchups
-        .iter()
-        .map(|m| f64::from(m.early + m.late) / 2.0)
-        .sum();
-    Some(sum / matchups.len() as f64)
+    Some(sum / count as f64)
 }
 
 #[cfg(test)]

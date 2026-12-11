@@ -24,6 +24,34 @@ pub(super) const REC_SECTIONS: [&str; 7] = [
 
 pub(super) const SOURCE_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// How long a failed source stays in its `:failure` cooldown entry.
+const FAILURE_TTL_SECS: u64 = 60;
+/// How long a degraded (region/tier/queue differs) auto selection may still
+/// be reused before a fresh resolution is attempted.
+const DEGRADED_RECHECK_SECS: u64 = 300;
+/// The context fields a resolved selection must match exactly.
+const CONTEXT_MATCH_FIELDS: [&str; 3] = ["region", "tier", "queue"];
+
+/// The cache key under `key` that records a failed fetch for `FAILURE_TTL_SECS`.
+pub(super) fn failure_key(key: &str) -> String {
+    format!("{key}:failure")
+}
+
+/// Cache key of a synergy response (the op.gg duo/counter envelope).
+pub(super) fn syn_key(slug: &str, position: &str, tier: &str, region: &str) -> String {
+    format!("syn:{slug}:{position}:{tier}:{region}")
+}
+
+/// Cache key of the synergy data published from a build payload.
+pub(super) fn syn_data_key(slug: &str, position: &str, tier: &str, region: &str) -> String {
+    format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{region}")
+}
+
+/// Cache key of a lane-matchup-only response (no synergy lists).
+pub(super) fn matchups_key(slug: &str, position: &str, tier: &str, region: &str) -> String {
+    format!("matchups:{slug}:{position}:{tier}:{region}")
+}
+
 /// Donor selection for section fill. In SR the rank is a real source filter, so
 /// a section from another rank would mix two populations and stays strict. In the
 /// alt modes (ARAM/ARENA/MAYHEM) source coverage is thin, and the best candidate
@@ -53,7 +81,6 @@ fn donor_compatible(base: &Value, donor: &Value) -> bool {
 /// choice. Sample sizes stay Option: null means unknown, never a synthetic 0.
 type CandidateScore = (bool, bool, bool, bool, u8, usize, Option<u64>);
 
-#[allow(clippy::type_complexity)]
 fn candidate_score(
     value: &Value,
     requested: &Value,
@@ -186,7 +213,7 @@ pub(super) fn choose_candidate(
         strip_restricted_outcomes(&mut base, &queue);
         describe_sections(&mut base);
     }
-    for key in ["region", "tier", "queue"] {
+    for key in CONTEXT_MATCH_FIELDS {
         base[key] = base["context"][key].clone();
     }
     base["selection"] = json!({"strategy":"automatic", "candidates":candidates.len()});
@@ -208,10 +235,13 @@ pub(super) fn auto_cached(
     }
     // A degraded selection must not push out a source that has since recovered
     // for a full hour. The provider response itself stays cached.
-    let degraded = ["region", "tier", "queue"]
+    let degraded = CONTEXT_MATCH_FIELDS
         .iter()
         .any(|field| value["context"][field] != value["requestedContext"][field]);
-    if degraded && now_secs().saturating_sub(value["resolvedAt"].as_u64().unwrap_or(0)) >= 300 {
+    if degraded
+        && now_secs().saturating_sub(value["resolvedAt"].as_u64().unwrap_or(0))
+            >= DEGRADED_RECHECK_SECS
+    {
         return None;
     }
     Some(value)
@@ -232,10 +262,11 @@ pub(crate) fn weak_keyed_lock(
     key: &str,
 ) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
     let mut locks = table.lock_recover();
-    locks.retain(|_, lock| lock.strong_count() > 0);
     if let Some(lock) = locks.get(key).and_then(std::sync::Weak::upgrade) {
         return lock;
     }
+    // Prune dead entries only on a miss, so the common hit path stays O(1).
+    locks.retain(|_, lock| lock.strong_count() > 0);
     let lock = std::sync::Arc::new(futures_util::lock::Mutex::new(()));
     locks.insert(key.to_owned(), std::sync::Arc::downgrade(&lock));
     lock
@@ -259,6 +290,16 @@ pub(super) fn recommendation_cache_key(source: Option<&str>, requested: &Value) 
     )
 }
 
+/// The stale entry under `key`, admitted for `requested` and marked stale.
+fn stale_if_compatible(cache: &RecCache, key: &str, requested: &Value) -> Option<Value> {
+    cache_get_stale(cache, key)
+        .filter(|value| candidate_compatible(value, requested, false))
+        .map(|mut value| {
+            value["stale"] = json!(true);
+            value
+        })
+}
+
 async fn build_candidate(
     cache: &RecCache,
     source: &str,
@@ -277,14 +318,9 @@ async fn build_candidate(
             return Some(value);
         }
     }
-    let error_key = format!("{key}:failure");
-    if cache_get_ttl(cache, &error_key, 60).is_some() {
-        return cache_get_stale(cache, &key)
-            .filter(|value| candidate_compatible(value, requested, false))
-            .map(|mut value| {
-                value["stale"] = json!(true);
-                value
-            });
+    let error_key = failure_key(&key);
+    if cache_get_ttl(cache, &error_key, FAILURE_TTL_SECS).is_some() {
+        return stale_if_compatible(cache, &key, requested);
     }
     let fetch = async {
         match source {
@@ -339,12 +375,7 @@ async fn build_candidate(
                 json!({"provider":source,"status":"unavailable",
                 "reason":failure_reason(&error),"observedAt":now_secs()}),
             );
-            cache_get_stale(cache, &key)
-                .filter(|value| candidate_compatible(value, requested, false))
-                .map(|mut value| {
-                    value["stale"] = json!(true);
-                    value
-                })
+            stale_if_compatible(cache, &key, requested)
         }
     }
 }
@@ -395,7 +426,7 @@ pub async fn fetch_recommendations(
     let sufficient = candidates.iter().any(|value| {
         candidate_fresh(value)
             && rec_complete(value)
-            && ["region", "tier", "queue"]
+            && CONTEXT_MATCH_FIELDS
                 .iter()
                 .all(|field| value["context"][field] == requested[field])
     });
@@ -438,13 +469,9 @@ pub async fn fetch_recommendations(
                 .as_str()
                 .unwrap_or(&position)
                 .to_string();
-            let mut keys = vec![format!(
-                "{AUTO_EPOCH}:syn-data:{slug}:{actual_position}:{tier}:{reg}"
-            )];
+            let mut keys = vec![syn_data_key(&slug, &actual_position, tier, reg)];
             if actual_position != position {
-                keys.push(format!(
-                    "{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}"
-                ));
+                keys.push(syn_data_key(&slug, &position, tier, reg));
             }
             for syn_key in keys {
                 cache_put_resolved(cache, syn_key, matchups.clone());
@@ -457,11 +484,8 @@ pub async fn fetch_recommendations(
         .filter_map(|source| {
             cache_get_ttl(
                 cache,
-                &format!(
-                    "{}:failure",
-                    recommendation_cache_key(Some(source), &requested)
-                ),
-                60,
+                &failure_key(&recommendation_cache_key(Some(source), &requested)),
+                FAILURE_TTL_SECS,
             )
         })
         .collect();
@@ -727,10 +751,7 @@ mod tests {
                 "Mayhem adapter failed: {:?}",
                 cache_get(
                     &cache,
-                    &format!(
-                        "{}:failure",
-                        recommendation_cache_key(Some("blitz"), &mayhem_request)
-                    )
+                    &failure_key(&recommendation_cache_key(Some("blitz"), &mayhem_request))
                 )
             )
         });
@@ -765,10 +786,7 @@ mod tests {
                 "Arena adapter failed: {:?}",
                 cache_get(
                     &cache,
-                    &format!(
-                        "{}:failure",
-                        recommendation_cache_key(Some("opgg"), &arena_request)
-                    )
+                    &failure_key(&recommendation_cache_key(Some("opgg"), &arena_request))
                 )
             )
         });
@@ -885,7 +903,7 @@ mod tests {
         cache_put(&cache, key.clone(), unproven);
         cache_put(
             &cache,
-            format!("{key}:failure"),
+            failure_key(&key),
             json!({"reason":"context-mismatch"}),
         );
         assert!(build_candidate(&cache, "opgg", "diana", requested)

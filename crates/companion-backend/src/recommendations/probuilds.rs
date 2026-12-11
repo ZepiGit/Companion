@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 /// Recent pro matches on a champion (probuildstats.com; probuilds.net is gone).
 /// The page embeds its Apollo GraphQL cache in the SSR HTML. The full match list
 /// comes from there, including runes, spells, skill order and the timestamped item path.
-pub async fn fetch_probuilds(
+pub(crate) async fn fetch_probuilds(
     backend: &Backend<'_>,
     slug: String,
     champion_id: i64,
@@ -73,7 +73,7 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
 
     let matches: Vec<Value> = match_list
         .iter()
-        .filter(|m| m["championId"].as_i64() == Some(champion_id) || champion_id == 0)
+        .filter(|m| m["championId"].as_i64() == Some(champion_id))
         .take(15)
         .map(|m| {
             let r = &m["runes"];

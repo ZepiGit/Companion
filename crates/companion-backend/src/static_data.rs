@@ -21,11 +21,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
-use companion_core::item_status::{FailureReport, ItemReport, ManifestNews};
+use companion_core::item_status::{
+    FailureReport, ItemReport, ManifestNews, REVALIDATE_BACKOFF_MS, VERSION_TTL_MS,
+};
 use companion_core::items::ItemDb;
 use companion_ipc::payloads::catalog::{ItemDbPayload, ManifestStatus, StaticLoadFailure};
 use companion_ipc::payloads::Field;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::fetch::{self, Fetch, FetchError};
@@ -36,10 +38,14 @@ const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.jso
 /// How long a fetched manifest is believed. `ui/shared.js:159`
 /// (VERSION_TTL_MS): the manifest changes with the patches, so it is
 /// re-checked after six hours, not on every load.
-const VERSIONS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+const VERSIONS_TTL: Duration = Duration::from_millis(VERSION_TTL_MS);
 /// Wait after a failed check before a second attempt. `ui/shared.js:160`
 /// (REVALIDATE_BACKOFF_MS): an outage must not turn into a request per call.
-const VERSIONS_ERROR_BACKOFF: Duration = Duration::from_secs(60);
+const VERSIONS_ERROR_BACKOFF: Duration = Duration::from_millis(REVALIDATE_BACKOFF_MS);
+
+/// Patch folders the caches keep: the active patch and its predecessor, the
+/// same pair the evidence checks below remember.
+const KEPT_PATCHES: usize = 2;
 
 const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfügbar";
 
@@ -47,7 +53,7 @@ const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfügbar";
 ///
 /// JSON keys are the numeric ids as strings, the way a `Value` object keeps
 /// them and the way the later UI reads `champs[id]`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StaticMeta {
     pub version: String,
@@ -147,6 +153,22 @@ pub struct StaticMetaLoad {
 pub struct LoadFailure {
     pub error: anyhow::Error,
     pub report: FailureReport,
+}
+
+/// The one construction of a [`LoadFailure`]: the error, the manifest news
+/// the load can tell (or `None`), and the server's wait.
+fn load_failure(
+    error: anyhow::Error,
+    manifest: Option<ManifestNews>,
+    retry_after_ms: Option<u64>,
+) -> LoadFailure {
+    LoadFailure {
+        error,
+        report: FailureReport {
+            manifest,
+            retry_after_ms,
+        },
+    }
 }
 
 /// [`item_db`] with what the load knows besides the table. A failure of the
@@ -285,6 +307,23 @@ where
     }
 }
 
+/// The shared answer scaffold of the catalog commands: with status the
+/// caller's reply envelope (or the JSON error text), without it the plain
+/// table or the plain error text.
+fn answer_of<T>(
+    load: Result<T, LoadFailure>,
+    with_status: bool,
+    reply: impl FnOnce(&T) -> Value,
+    plain: impl FnOnce(T) -> Result<Value, String>,
+) -> Result<Value, String> {
+    match (load, with_status) {
+        (Ok(load), true) => Ok(reply(&load)),
+        (Ok(load), false) => plain(load),
+        (Err(failure), true) => Err(failure_text(&failure)),
+        (Err(failure), false) => Err(failure.error.to_string()),
+    }
+}
+
 /// The answer of the `get_item_db` command. Without `with_status` it is what
 /// it always was, the item table keyed by id or the plain error text; with it,
 /// the envelope of [`item_db_reply`] or the JSON error of [`failure_text`].
@@ -304,17 +343,12 @@ pub async fn item_db_answer<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
-    match (
+    answer_of(
         item_db_load_with(fetch, cache_dir, locale, clock, allow_fallback, patch).await,
         with_status,
-    ) {
-        (Ok(load), true) => Ok(item_db_reply(&load)),
-        (Ok(load), false) => {
-            serde_json::to_value(load.db.items()).map_err(|error| error.to_string())
-        }
-        (Err(failure), true) => Err(failure_text(&failure)),
-        (Err(failure), false) => Err(failure.error.to_string()),
-    }
+        item_db_reply,
+        |load| serde_json::to_value(load.db.items()).map_err(|error| error.to_string()),
+    )
 }
 
 /// The answer of the `get_static_meta` command, with or without the status
@@ -331,15 +365,12 @@ pub async fn static_meta_answer<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
-    match (
+    answer_of(
         static_meta_load_with(fetch, cache_dir, locale, clock, allow_fallback, patch).await,
         with_status,
-    ) {
-        (Ok(load), true) => Ok(static_meta_reply(&load)),
-        (Ok(load), false) => serde_json::to_value(load.meta).map_err(|error| error.to_string()),
-        (Err(failure), true) => Err(failure_text(&failure)),
-        (Err(failure), false) => Err(failure.error.to_string()),
-    }
+        static_meta_reply,
+        |load| serde_json::to_value(load.meta).map_err(|error| error.to_string()),
+    )
 }
 
 /// The `get_item_db` answer for a caller that asked `withStatus`.
@@ -410,10 +441,7 @@ fn retry_after_ms_of(error: &anyhow::Error) -> Option<u64> {
             FetchError::Status {
                 retry_after: Some(at),
                 ..
-            } => Some(ceil_ms(
-                at.duration_since(SystemTime::now())
-                    .unwrap_or(Duration::ZERO),
-            )),
+            } => Some(ms_until(*at)),
             _ => None,
         })
 }
@@ -421,6 +449,14 @@ fn retry_after_ms_of(error: &anyhow::Error) -> Option<u64> {
 /// Whole milliseconds, rounded up: a wait is never cut short.
 fn ceil_ms(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros().div_ceil(1000)).unwrap_or(u64::MAX)
+}
+
+/// Whole milliseconds from now until `at`, rounded up.
+fn ms_until(at: SystemTime) -> u64 {
+    ceil_ms(
+        at.duration_since(SystemTime::now())
+            .unwrap_or(Duration::ZERO),
+    )
 }
 
 /// The patch a reader decided to load after its manifest step
@@ -473,13 +509,7 @@ impl Plan {
         retry_after_ms: Option<u64>,
         clock: &C,
     ) -> LoadFailure {
-        LoadFailure {
-            error,
-            report: FailureReport {
-                manifest: Some(self.news(clock)),
-                retry_after_ms,
-            },
-        }
+        load_failure(error, Some(self.news(clock)), retry_after_ms)
     }
 }
 
@@ -503,13 +533,11 @@ where
         // there, like the fallback below. The request names no manifest patch,
         // so the failure tells none.
         if !is_patch(patch.version) {
-            return Err(LoadFailure {
-                error: anyhow::anyhow!("keine gültige Patch-Version angefragt"),
-                report: FailureReport {
-                    manifest: None,
-                    retry_after_ms: None,
-                },
-            });
+            return Err(load_failure(
+                anyhow::anyhow!("keine gültige Patch-Version angefragt"),
+                None,
+                None,
+            ));
         }
         return Ok(Plan {
             manifest: versions_cache().known(),
@@ -603,10 +631,21 @@ struct ManifestState {
     retry_at: Option<SystemTime>,
 }
 
+impl ManifestState {
+    /// The remembered list as a [`ManifestView`], `None` while none is known.
+    fn view(&self) -> Option<ManifestView> {
+        self.versions.as_ref().map(|versions| ManifestView {
+            versions: versions.clone(),
+            stale: self.stale,
+            next_check: self.next_check,
+        })
+    }
+}
+
 /// The manifest a load works with: the list, whether it is the stale one of a
 /// failed recheck, and when the window opens again.
 #[derive(Debug, Clone)]
-pub struct ManifestView {
+pub(crate) struct ManifestView {
     pub versions: Vec<String>,
     pub stale: bool,
     next_check: Option<Instant>,
@@ -630,19 +669,13 @@ impl ManifestView {
         retry_after_ms: Option<u64>,
         clock: &C,
     ) -> LoadFailure {
-        LoadFailure {
-            error,
-            report: FailureReport {
-                manifest: Some(self.news(clock)),
-                retry_after_ms,
-            },
-        }
+        load_failure(error, Some(self.news(clock)), retry_after_ms)
     }
 }
 
 /// A manifest check that failed with no list known.
 #[derive(Debug)]
-pub struct ManifestFailure {
+pub(crate) struct ManifestFailure {
     pub error: anyhow::Error,
     /// The server's `Retry-After`, in ms from now.
     pub retry_after_ms: Option<u64>,
@@ -652,18 +685,16 @@ pub struct ManifestFailure {
 
 impl ManifestFailure {
     fn into_load_failure(self) -> LoadFailure {
-        LoadFailure {
-            error: self.error,
-            report: FailureReport {
-                manifest: Some(ManifestNews {
-                    version: None,
-                    stale: false,
-                    recheck_after_ms: Some(self.recheck_after_ms),
-                    previous: None,
-                }),
-                retry_after_ms: self.retry_after_ms,
-            },
-        }
+        load_failure(
+            self.error,
+            Some(ManifestNews {
+                version: None,
+                stale: false,
+                recheck_after_ms: Some(self.recheck_after_ms),
+                previous: None,
+            }),
+            self.retry_after_ms,
+        )
     }
 }
 
@@ -709,7 +740,7 @@ impl VersionsCache {
     /// [`versions`](Self::versions) with whether the list is the stale one
     /// of a failed recheck and when the window opens again, or, without any
     /// list, the failure with the server's wait.
-    pub async fn manifest<F: Fetch, C>(
+    pub(crate) async fn manifest<F: Fetch, C>(
         &self,
         fetch: &F,
         clock: &C,
@@ -761,12 +792,7 @@ impl VersionsCache {
     /// The manifest as it stands, whatever the window says, without a fetch;
     /// `None` while no list is known.
     fn known(&self) -> Option<ManifestView> {
-        let state = self.state.lock_recover();
-        state.versions.as_ref().map(|versions| ManifestView {
-            versions: versions.clone(),
-            stale: state.stale,
-            next_check: state.next_check,
-        })
+        self.state.lock_recover().view()
     }
 
     /// The manifest while the window is closed; `Ok(None)` re-opens it. With
@@ -806,23 +832,14 @@ fn serve_stale_or_error(
     state: &ManifestState,
     now: Instant,
 ) -> Result<ManifestView, ManifestFailure> {
-    match &state.versions {
-        Some(versions) => Ok(ManifestView {
-            versions: versions.clone(),
-            stale: state.stale,
-            next_check: state.next_check,
-        }),
+    match state.view() {
+        Some(view) => Ok(view),
         None => Err(ManifestFailure {
             error: anyhow::anyhow!(state
                 .last_error
                 .clone()
                 .unwrap_or_else(|| VERSIONS_UNAVAILABLE.to_owned())),
-            retry_after_ms: state.retry_at.map(|at| {
-                ceil_ms(
-                    at.duration_since(SystemTime::now())
-                        .unwrap_or(Duration::ZERO),
-                )
-            }),
+            retry_after_ms: state.retry_at.map(ms_until),
             recheck_after_ms: remaining_ms(state.next_check, now),
         }),
     }
@@ -901,7 +918,7 @@ where
         .map_err(|error| anyhow::anyhow!(error))
         .with_context(|| format!("item.json {version} {locale}"))?;
     // The newest two patches stay cached; older folders are re-fetchable.
-    prune_static_cache(cache_dir, 2);
+    prune_static_cache(cache_dir, KEPT_PATCHES);
     // `from_data_dragon` leaves the version fields empty; the loader is what
     // knows which patch was requested and which one actually loaded.
     Ok(LoadedItems {
@@ -1020,7 +1037,7 @@ where
         plugin: plugin.clone(),
         catalog: catalog.clone(),
     });
-    while checks.len() > 2 {
+    while checks.len() > KEPT_PATCHES {
         checks.pop_front();
     }
     (plugin, catalog, until)
@@ -1096,6 +1113,19 @@ async fn load_meta<F: Fetch>(
     parse_meta(version, champs, runes, spells)
 }
 
+/// One document's asset version against the patch being loaded; a document
+/// without a version string passes, like the JS check it mirrors.
+fn check_asset_version(doc: &Value, version: &str, name: &str) -> anyhow::Result<()> {
+    if doc
+        .get("version")
+        .and_then(Value::as_str)
+        .is_some_and(|v| v != version)
+    {
+        anyhow::bail!("{name}: Assetversion stimmt nicht überein");
+    }
+    Ok(())
+}
+
 /// The shape `LolData.loadMeta` installs: numeric id -> champion/rune/spell.
 fn parse_meta(
     version: &str,
@@ -1103,20 +1133,8 @@ fn parse_meta(
     runes_doc: Value,
     spells_doc: Value,
 ) -> anyhow::Result<StaticMeta> {
-    if champs_doc
-        .get("version")
-        .and_then(Value::as_str)
-        .is_some_and(|v| v != version)
-    {
-        anyhow::bail!("champs: Assetversion stimmt nicht überein");
-    }
-    if spells_doc
-        .get("version")
-        .and_then(Value::as_str)
-        .is_some_and(|v| v != version)
-    {
-        anyhow::bail!("spells: Assetversion stimmt nicht überein");
-    }
+    check_asset_version(&champs_doc, version, "champs")?;
+    check_asset_version(&spells_doc, version, "spells")?;
 
     let mut champions = serde_json::Map::new();
     let table = champs_doc

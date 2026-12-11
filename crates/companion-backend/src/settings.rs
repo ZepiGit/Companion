@@ -1,8 +1,8 @@
 //! Persisted app settings, stored as JSON in the app config directory.
 //! Kept flat on purpose: new fields get serde defaults so older files still load.
 //!
-//! The directory is a parameter: the app shell resolves it through
-//! `app.path().app_config_dir()`, a standalone backend uses `paths::data_dir()`.
+//! The directory is a parameter: every caller passes the config directory it
+//! resolved, and the in-process backend carries its own.
 
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -12,10 +12,10 @@ use std::sync::Mutex;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OverlayPos {
-    /// Legacy overlay position in physical px. Not written or read anymore: the
-    /// overlay is now a full-screen canvas and the panels keep their own
-    /// positions in the frontend. The fields stay so that older settings.json
-    /// files still deserialize.
+    /// Legacy overlay position in physical px. No logic assigns or reads these
+    /// anymore: the overlay is a full-screen canvas and the panels keep their
+    /// own positions in the frontend. The fields stay (and are serialized on
+    /// save) so older settings.json files still deserialize unchanged.
     pub x_px: i32,
     pub y_px: i32,
     /// Master switch for the native overlay. A missing field defaults to on.
@@ -83,7 +83,7 @@ pub(crate) fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
     result
 }
 
-pub fn load(config_dir: &Path) -> OverlayPos {
+pub(crate) fn load(config_dir: &Path) -> OverlayPos {
     config_path(config_dir)
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -91,7 +91,7 @@ pub fn load(config_dir: &Path) -> OverlayPos {
         .unwrap_or_default()
 }
 
-pub fn save(config_dir: &Path, pos: OverlayPos) -> Result<(), String> {
+pub(crate) fn save(config_dir: &Path, pos: OverlayPos) -> Result<(), String> {
     let path = config_path(config_dir)?;
     let json = serde_json::to_vec_pretty(&pos).map_err(|e| e.to_string())?;
     atomic_write(&path, &json)
@@ -118,22 +118,12 @@ mod tests {
 
     #[test]
     fn atomic_write_replaces_complete_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "lolcompanion-settings-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("settings.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
         std::fs::write(&path, b"old").unwrap();
 
         atomic_write(&path, b"new settings").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new settings");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

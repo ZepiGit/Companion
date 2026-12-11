@@ -42,7 +42,7 @@ async fn load_failed(backend: &Backend<'_>, error: &(dyn std::fmt::Display + Syn
     tokio::time::sleep(Duration::from_secs(15)).await;
 }
 
-pub async fn load(backend: &Backend<'_>) {
+pub(crate) async fn load(backend: &Backend<'_>) {
     loop {
         // No expect() here: the task must never panic. A panic during client
         // build (in practice only TLS backend init) would kill the loader without

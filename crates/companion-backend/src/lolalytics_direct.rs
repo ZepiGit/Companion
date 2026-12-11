@@ -1,7 +1,7 @@
 //! Public Lolalytics Qwik data, with no key and no challenge bypass.
 //! As of 2026-09-08, /robots.txt allows reference use, and /terms/ returns 404.
 //! This is not an official API and carries no redistribution terms. The cache
-//! and selection logic live in recommendations.rs. Only requested pages are
+//! and selection logic live in the recommendations module. Only requested pages are
 //! fetched, never individual roster lookups.
 
 use anyhow::{bail, ensure, Context, Result};
@@ -47,8 +47,11 @@ const BUILD_FIELDS: &[&str] = &[
     "response",
 ];
 const CONTEXT_FIELDS: &[&str] = &[
-    "path", "cid", "champion", "page", "mode", "lane", "tier", "region", "patch", "status",
+    "path", "cid", "mode", "lane", "tier", "region", "patch", "status",
 ];
+
+/// Lolalytics' unknown-item sentinel in id lists.
+const UNKNOWN_ITEM_ID: i64 = 9999;
 
 struct Page {
     context: Value,
@@ -420,11 +423,11 @@ fn ids(value: &Value) -> Vec<i64> {
         return values
             .iter()
             .filter_map(Value::as_i64)
-            .filter(|v| *v > 0 && *v != 9999)
+            .filter(|v| *v > 0 && *v != UNKNOWN_ITEM_ID)
             .collect();
     }
     if let Some(id) = value.as_i64() {
-        return if id > 0 && id != 9999 {
+        return if id > 0 && id != UNKNOWN_ITEM_ID {
             vec![id]
         } else {
             vec![]
@@ -435,7 +438,7 @@ fn ids(value: &Value) -> Vec<i64> {
         .unwrap_or("")
         .split('_')
         .filter_map(|id| id.parse::<i64>().ok())
-        .filter(|id| *id > 0 && *id != 9999)
+        .filter(|id| *id > 0 && *id != UNKNOWN_ITEM_ID)
         .collect()
 }
 
@@ -473,7 +476,9 @@ fn item_popularity(value: &Value) -> Vec<Value> {
         .into_iter()
         .flatten()
         .filter_map(|row| {
-            let id = row[0].as_i64().filter(|id| *id > 0 && *id != 9999)?;
+            let id = row[0]
+                .as_i64()
+                .filter(|id| *id > 0 && *id != UNKNOWN_ITEM_ID)?;
             let pick_rate = percentage(&row[2])?;
             let games = row[3].as_u64()?;
             if !seen.insert(id) {

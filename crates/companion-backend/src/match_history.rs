@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 
 /// Result of a match detail fetch for backfill cooling. Only `Permanent` may
 /// set the 24 h block.
-pub enum DetailFetch {
+pub(crate) enum DetailFetch {
     Available(Value),
     /// The endpoint answered and does not know the match (404). Permanent,
     /// because old LCU details never come back.
@@ -42,10 +42,9 @@ pub enum DetailFetch {
     Transient,
 }
 
-/// Read access to the League client for the sync. The client itself stays in
-/// the shell until the LCU moves into this crate, so the sync takes it as a
+/// Read access to the League client for the sync. The sync takes it as a
 /// parameter and never holds credentials.
-pub trait LcuReader {
+pub(crate) trait LcuReader {
     /// GET against the LCU. `None` means the client is not connected or the
     /// request failed.
     fn fetch(&self, path: &str) -> impl Future<Output = Option<Value>> + Send;
@@ -106,6 +105,22 @@ fn item_slots(stats: &Value) -> [Option<i64>; 7] {
         *slot = stats[format!("item{i}")].as_i64();
     }
     out
+}
+
+/// Subteam and placement of one participant, from the participant object with a
+/// stats fallback. Non-positive values count as missing.
+fn subteam_placement(participant: &Value, stats: &Value) -> (Option<i64>, Option<i64>) {
+    (
+        participant["playerSubteamId"]
+            .as_i64()
+            .or_else(|| stats["playerSubteamId"].as_i64())
+            .filter(|id| *id > 0),
+        participant["placement"]
+            .as_i64()
+            .or_else(|| stats["subteamPlacement"].as_i64())
+            .or_else(|| stats["placement"].as_i64())
+            .filter(|id| *id > 0),
+    )
 }
 
 /// One row of the `matches` table: the account's own participant in a game.
@@ -174,18 +189,12 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
     let part = crate::profile_parser::own_participant(game, puuid).map(|(part, _)| part)?;
     let stats = &part["stats"];
     let timeline = &part["timeline"];
+    let (subteam_id, placement) = subteam_placement(part, stats);
     Some(MatchRow {
         game_id,
         participant_id: part["participantId"].as_i64(),
-        subteam_id: part["playerSubteamId"]
-            .as_i64()
-            .or_else(|| stats["playerSubteamId"].as_i64())
-            .filter(|id| *id > 0),
-        placement: part["placement"]
-            .as_i64()
-            .or_else(|| stats["subteamPlacement"].as_i64())
-            .or_else(|| stats["placement"].as_i64())
-            .filter(|id| *id > 0),
+        subteam_id,
+        placement,
         runes_json: crate::profile_parser::parse_participant_runes(part).map(|r| r.to_string()),
         game_creation: game["gameCreation"].as_i64(),
         game_duration: game["gameDuration"].as_i64(),
@@ -262,6 +271,7 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                     .filter(|s| !s.is_empty())
                     .map(String::from)
             });
+            let (subteam_id, placement) = subteam_placement(p, stats);
             Some(ParticipantRow {
                 game_id,
                 runes_json: crate::profile_parser::parse_participant_runes(p)
@@ -281,15 +291,8 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                     .filter(|id| *id > 0),
                 champion_id: p["championId"].as_i64(),
                 team_id: p["teamId"].as_i64(),
-                subteam_id: p["playerSubteamId"]
-                    .as_i64()
-                    .or_else(|| stats["playerSubteamId"].as_i64())
-                    .filter(|id| *id > 0),
-                placement: p["placement"]
-                    .as_i64()
-                    .or_else(|| stats["subteamPlacement"].as_i64())
-                    .or_else(|| stats["placement"].as_i64())
-                    .filter(|rank| *rank > 0),
+                subteam_id,
+                placement,
                 win: stats["win"].as_bool(),
                 kills: stats["kills"].as_i64(),
                 deaths: stats["deaths"].as_i64(),
@@ -308,16 +311,8 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
         .collect()
 }
 
-/// Current Unix time in seconds. Returns 0 if the system clock is broken, instead of panicking.
-fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UpsertOutcome {
+pub(crate) enum UpsertOutcome {
     Inserted,
     Updated,
     Rejected,
@@ -326,9 +321,9 @@ pub enum UpsertOutcome {
 /// Upserts one game (the account's row plus all participants). Fields missing from a
 /// later, sparser response never erase details already seen. Returns `Inserted` if
 /// the game was NOT already in `matches`, and sync uses that to tell whether a page
-/// brought anything new. Public for riot_api: the Match-V5 backfill writes through
+/// brought anything new. Also used by riot_api: the Match-V5 backfill writes through
 /// this same path, so stats, profile, and advisor pick up its data immediately.
-pub fn upsert_game(
+pub(crate) fn upsert_game(
     conn: &Connection,
     puuid: &str,
     game: &Value,
@@ -415,7 +410,7 @@ pub fn upsert_game(
             row.vision_score,
             row.role,
             row.lane,
-            now_secs(),
+            crate::recommendations::now_secs() as i64,
             row.total_damage_to_champions,
             row.participant_id,
             row.subteam_id,
@@ -608,6 +603,30 @@ fn roleid_position(lane: &str, role: &str) -> Option<&'static str> {
     }
 }
 
+/// Writes `cs` (minions + neutral) when both columns are present and non-negative.
+fn put_cs(m: &mut serde_json::Map<String, Value>, r: &rusqlite::Row) -> rusqlite::Result<()> {
+    let minions: Option<i64> = r.get("minions_killed")?;
+    let neutral: Option<i64> = r.get("neutral_minions_killed")?;
+    if let Some(cs) = minions
+        .zip(neutral)
+        .filter(|(a, b)| *a >= 0 && *b >= 0)
+        .map(|(a, b)| a + b)
+    {
+        m.insert("cs".into(), json!(cs));
+    }
+    Ok(())
+}
+
+/// Writes the parsed `runes_json` column as `runes` when it parses.
+fn put_runes(m: &mut serde_json::Map<String, Value>, r: &rusqlite::Row) -> rusqlite::Result<()> {
+    if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
+        if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
+            m.insert("runes".into(), runes);
+        }
+    }
+    Ok(())
+}
+
 /// Maps one `matches` row to the frontend contract. It intentionally uses the same
 /// fields as `parse_profile_matches` in game_watcher (gameId, championId, queueId,
 /// win, kills, …, cs, gold, durationSec, createdAt). That way `matchRow` renders
@@ -659,15 +678,7 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         m.insert("position".into(), json!(pos));
     }
 
-    let minions: Option<i64> = r.get("minions_killed")?;
-    let neutral: Option<i64> = r.get("neutral_minions_killed")?;
-    if let Some(cs) = minions
-        .zip(neutral)
-        .filter(|(a, b)| *a >= 0 && *b >= 0)
-        .map(|(a, b)| a + b)
-    {
-        m.insert("cs".into(), json!(cs));
-    }
+    put_cs(&mut m, r)?;
     if crate::game_context::mode(
         m.get("queueId").and_then(Value::as_i64),
         m.get("gameMode").and_then(Value::as_str).unwrap_or(""),
@@ -680,11 +691,7 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
 
     // Items and spells in slot order, with empty slots dropped. Same contract as
     // parse_match_detail.
-    if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
-        if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
-            m.insert("runes".into(), runes);
-        }
-    }
+    put_runes(&mut m, r)?;
     m.insert("items".into(), json!(row_items(r)?));
     m.insert("spells".into(), json!(row_spells(r)?));
     Ok(Value::Object(m))
@@ -731,20 +738,8 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     put(&mut m, "damageDealt", r.get("total_damage_to_champions")?);
     // CS only when both minion columns are set. Schema v2 rows do not have them, so
     // the field is omitted and the frontend shows "–" instead of an invented 0.
-    let minions: Option<i64> = r.get("minions_killed")?;
-    let neutral: Option<i64> = r.get("neutral_minions_killed")?;
-    if let Some(cs) = minions
-        .zip(neutral)
-        .filter(|(a, b)| *a >= 0 && *b >= 0)
-        .map(|(a, b)| a + b)
-    {
-        m.insert("cs".into(), json!(cs));
-    }
-    if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
-        if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
-            m.insert("runes".into(), runes);
-        }
-    }
+    put_cs(&mut m, r)?;
+    put_runes(&mut m, r)?;
     m.insert("items".into(), json!(row_items(r)?));
     m.insert("spells".into(), json!(row_spells(r)?));
     Ok(Value::Object(m))
@@ -758,8 +753,8 @@ async fn current_puuid(lcu: &impl LcuReader) -> Option<String> {
         .map(String::from)
 }
 
-/// Number of stored games for an account. Returns 0 if the DB is missing or on error.
-/// The caller treats both the same way, as a deep first sync.
+/// Number of stored games for an account. A read failure is an `Err` the caller
+/// propagates; zero is the deep-first-sync case.
 fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
     state.with_connection(|conn| {
         conn.query_row(
@@ -789,7 +784,7 @@ fn latest_puuid(conn: &Connection) -> Result<Option<String>, String> {
 /// Those are rows from schema v2/v3, written before migration v4. Without a fix they
 /// would never show a damage bar, because a catch-up sync only touches the first page.
 /// If so, the next sync runs deep once more and rewrites the old games with the new
-/// field (INSERT OR REPLACE).
+/// field (through the `upsert_game` ON CONFLICT path).
 ///
 /// Only the newest `MAX_PAGES` pages of stored games count, the window a sync pages
 /// through. An older row is out of the sync's reach for good (only the detail backfill
@@ -878,11 +873,11 @@ fn detail_backfill_candidates(
 /// account already has rows in the DB, when a page adds nothing new. An empty DB
 /// runs up to `MAX_PAGES` (200 games), so statistics are usable from the first start.
 ///
-/// Returns `{ "synced": n, "total": m }`, or `{ "error": "..." }` if the client is
-/// disconnected or the DB is not ready. Never panics, because a failed sync must not
-/// take the app down. The DB lock is never held across an await. This is the same
-/// rule as the LCU locks in game_watcher.
-pub async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String> {
+/// Returns `{ "synced": n, "total": m, "detailBackfilled": k }`, or an `Err` if the
+/// client is disconnected or the DB is not ready. Never panics, because a failed sync
+/// must not take the app down. The DB lock is never held across an await. This is the
+/// same rule as the LCU locks in game_watcher.
+pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String> {
     let Some(puuid) = current_puuid(lcu).await else {
         return Err("disconnected".into());
     };
@@ -959,7 +954,7 @@ pub async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String
             note_detail_failure(game_id);
             continue;
         }
-        // INSERT OR REPLACE adds the missing teammates. The account's own row stays
+        // The upsert adds the missing teammates. The account's own row stays
         // (the tests cover this dedupe behavior). A failure must not fail the whole
         // sync, so the loop continues.
         if state
@@ -992,7 +987,7 @@ pub async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String
 }
 
 /// Command: pulls match history from the LCU through `lcu`.
-pub async fn sync_match_history(
+pub(crate) async fn sync_match_history(
     backend: &Backend<'_>,
     lcu: &impl LcuReader,
 ) -> Result<Value, String> {
@@ -1007,7 +1002,7 @@ pub async fn sync_match_history(
 /// nothing has been synced yet. The frontend then keeps showing the live list from
 /// the profile fetch. The binding camelCases the arguments, so the frontend calls
 /// invoke("get_match_history", { limit, offset, queueId }).
-pub async fn get_match_history(
+pub(crate) async fn get_match_history(
     backend: &Backend<'_>,
     limit: u32,
     offset: u32,
@@ -1055,7 +1050,10 @@ fn stored_history(
 /// Command: participants of both teams for one game, from the DB. Returns
 /// `null` if nothing is stored for that gameId. The frontend then falls back to
 /// `get_match_detail` (LCU).
-pub async fn get_match_details(backend: &Backend<'_>, game_id: i64) -> Result<Value, String> {
+pub(crate) async fn get_match_details(
+    backend: &Backend<'_>,
+    game_id: i64,
+) -> Result<Value, String> {
     backend.storage.with_connection(|conn| {
         let mut stmt = conn
             .prepare(
@@ -1430,7 +1428,7 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
 /// `kills`, `deaths`, and `assists` are per-game averages (KDA). `csPerMin`,
 /// `damagePerMin`, and `goldPerMin` are rates. `goldPerMin` appears only when the rows
 /// carry gold, since old syncs have none. `win` is always a bool.
-pub async fn get_profile_stats(
+pub(crate) async fn get_profile_stats(
     backend: &Backend<'_>,
     puuid: Option<String>,
     limit: u32,
@@ -1479,7 +1477,16 @@ fn record_rank_snapshot_impl(
         "INSERT INTO rank_history
             (puuid, queue, tier, division, lp, wins, losses, captured_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![puuid, queue, tier, division, lp, wins, losses, now_secs()],
+        params![
+            puuid,
+            queue,
+            tier,
+            division,
+            lp,
+            wins,
+            losses,
+            crate::recommendations::now_secs() as i64
+        ],
     )
     .map_err(|e| e.to_string())?;
     Ok(json!({ "stored": true }))
@@ -1488,7 +1495,7 @@ fn record_rank_snapshot_impl(
 /// Writes a rank snapshot if the rank changed. `captured_at` is the current Unix
 /// time in seconds. Returns `{ "stored": bool }`.
 #[allow(clippy::too_many_arguments)] // Seven snapshot fields plus the storage handle
-pub fn record_rank_snapshot(
+pub(crate) fn record_rank_snapshot(
     storage: &Storage,
     puuid: &str,
     queue: &str,
@@ -1562,7 +1569,7 @@ fn rank_history_impl(
 }
 
 /// Command: rank history for one queue, oldest first. `limit` is capped at 200.
-pub async fn get_rank_history(
+pub(crate) async fn get_rank_history(
     backend: &Backend<'_>,
     puuid: String,
     queue: String,
@@ -2015,13 +2022,7 @@ mod tests {
             [],
         )
         .unwrap();
-        let picked: String = conn
-            .query_row(
-                "SELECT puuid FROM matches ORDER BY created_at DESC LIMIT 1",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
+        let picked = latest_puuid(&conn).unwrap().unwrap();
         assert_eq!(picked, "acc-a");
     }
 
@@ -2132,7 +2133,7 @@ mod tests {
                 own.cs,
                 0,
                 own.damage,
-                now_secs(),
+                crate::recommendations::now_secs() as i64,
             ],
         )
         .unwrap();
@@ -2784,38 +2785,17 @@ mod tests {
     /// List format for a game with only the own identity. This is exactly what the
     /// list endpoint returns per game (one participant row).
     fn list_game_only_self(game_id: i64, puuid: &str) -> Value {
-        json!({
-            "gameId": game_id,
-            "gameCreation": 1_754_000_000_000i64,
-            "gameDuration": 1732,
-            "gameMode": "CLASSIC",
-            "queueId": 420,
-            "participantIdentities": [
-                { "participantId": 1, "player": { "puuid": puuid, "gameName": "Ich", "tagLine": "EUW" } }
-            ],
-            "participants": [
-                {
-                    "participantId": 1, "teamId": 100, "championId": 64,
-                    "spell1Id": 11, "spell2Id": 4,
-                    "timeline": { "role": "NONE", "lane": "JUNGLE" },
-                    "stats": {
-                        "win": true, "kills": 8, "deaths": 3, "assists": 11,
-                        "champLevel": 16, "goldEarned": 13820,
-                        "totalDamageDealt": 142310, "totalDamageTaken": 28940,
-                        "totalDamageDealtToChampions": 31450,
-                        "totalMinionsKilled": 42, "neutralMinionsKilled": 88,
-                        "visionScore": 21,
-                        "item0": 3153, "item1": 3111, "item2": 0, "item3": 0,
-                        "item4": 0, "item5": 0, "item6": 3340
-                    }
-                }
-            ]
-        })
+        let mut game = game(game_id, puuid);
+        let identity = game["participantIdentities"][0].clone();
+        let participant = game["participants"][0].clone();
+        game["participantIdentities"] = json!([identity]);
+        game["participants"] = json!([participant]);
+        game
     }
 
     /// Detail JSON for the same game with 10 participants (both teams), in the format
-    /// of `/lol-match-history/v1/games/{id}`. The backfill writes it again. `INSERT OR
-    /// REPLACE` adds the missing teammates without duplicating the own row.
+    /// of `/lol-match-history/v1/games/{id}`. The backfill writes it again. The upsert
+    /// adds the missing teammates without duplicating the own row.
     fn detail_game(game_id: i64, puuid: &str, teammate: &str) -> Value {
         let mut identities = Vec::new();
         let mut participants = Vec::new();
@@ -2922,7 +2902,7 @@ mod tests {
         );
 
         // Write the detail JSON for the same game with 10 participants again.
-        // INSERT OR REPLACE adds the 9 missing teammates, and the own row stays.
+        // The upsert adds the 9 missing teammates, and the own row stays.
         write_page_transaction(&conn, "me", &[detail_game(5001, "me", "buddy")]).unwrap();
         assert_eq!(count_participants(&conn, 5001), 10);
 

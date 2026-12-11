@@ -1,16 +1,16 @@
 //! The in-process backend: [`companion_ipc::backend::Backend`] implemented
-//! directly on the backend modules, without Tauri and without a pipe.
+//! directly on the backend modules, in the same process and without a pipe.
 //!
 //! `invoke` has two steps. [`command_args::bind`] turns the JSON arguments into
-//! a [`Call`] the way Tauri binds a command's parameters (same keys, same error
-//! texts, no effect); `run` then executes it. `run` matches the `Call`, which
+//! a [`Call`] (same keys, same error texts, no effect); `run` then executes it.
+//! `run` matches the `Call`, which
 //! carries the very structs the binding filled, so what a command accepts and
 //! what it runs on cannot drift apart. Neither match has a wildcard: a command
 //! added to `companion-ipc` does not compile until it is wired.
 //!
 //! A shell with its own windows builds its own [`Host`] around
 //! [`StandaloneParts`]; [`InProcBackend::headless`] is the host without any
-//! window, which is also what a non-Windows build and the tests use.
+//! window, and the tests use it.
 
 use crate::augment_provider::{self, AugmentTierCache};
 use crate::backend::{Backend as BackendView, BackendParts};
@@ -35,6 +35,7 @@ use crate::state::AppState;
 use crate::static_data;
 use crate::storage::{parse_settings_export, redacted_snapshot, EXPORT_VERSION};
 use crate::updates;
+use companion_core::settings_model::ImportMode;
 use companion_ipc::backend::Backend;
 use companion_ipc::protocol::WindowTarget;
 use companion_ipc::{AppEvent, CommandName, EventName};
@@ -53,18 +54,18 @@ use tokio::sync::mpsc;
 #[derive(Default)]
 pub struct StandaloneParts {
     pub core: BackendParts,
-    pub champions: ChampMap,
-    pub rec_cache: RecCache,
-    pub mayhem_tiers: MayhemTiers,
-    pub augment_tiers: AugmentTierCache,
-    pub jungle_route: JungleRouteCache,
-    pub jungle_tracker: JungleTracker,
-    pub relic_tracker: RelicTracker,
-    pub native_windows: NativeWindows,
+    pub(crate) champions: ChampMap,
+    pub(crate) rec_cache: RecCache,
+    pub(crate) mayhem_tiers: MayhemTiers,
+    pub(crate) augment_tiers: AugmentTierCache,
+    pub(crate) jungle_route: JungleRouteCache,
+    pub(crate) jungle_tracker: JungleTracker,
+    pub(crate) relic_tracker: RelicTracker,
+    pub(crate) native_windows: NativeWindows,
     #[cfg(windows)]
-    pub augment_overlay: crate::augment_overlay::AugmentOverlay,
+    pub(crate) augment_overlay: crate::augment_overlay::AugmentOverlay,
     #[cfg(windows)]
-    pub native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
+    pub(crate) native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
 }
 
 impl StandaloneParts {
@@ -267,7 +268,7 @@ impl InProcBackend {
         &self.handle
     }
 
-    pub fn config_dir(&self) -> &Path {
+    pub(crate) fn config_dir(&self) -> &Path {
         &self.config_dir
     }
 }
@@ -532,10 +533,12 @@ impl InProcBackend {
             }
             Call::ImportSettings(a) => {
                 let entries = parse_settings_export(&a.json_str)?;
-                let replace = match a.mode.as_str() {
-                    "replace" => true,
-                    "merge" => false,
-                    other => return Err(format!("Import: unbekannter Modus '{other}'")),
+                let replace = if a.mode == ImportMode::Replace.as_str() {
+                    true
+                } else if a.mode == ImportMode::Merge.as_str() {
+                    false
+                } else {
+                    return Err(format!("Import: unbekannter Modus '{}'", a.mode));
                 };
                 let imported = backend.storage.import_entries(&entries, replace)?;
                 Ok(json!({ "imported": imported, "mode": a.mode }))
@@ -700,8 +703,8 @@ impl InProcBackend {
         if let Some(locale) = requested.filter(|locale| !locale.is_empty()) {
             return locale;
         }
-        self.stored_locale("locale_v1")
-            .or_else(|| self.stored_locale("uiLang_v1"))
+        self.stored_locale(companion_core::prefs::keys::LOCALE_V1)
+            .or_else(|| self.stored_locale(companion_core::prefs::keys::UI_LANG_V1))
             .unwrap_or_else(|| "en_US".to_owned())
     }
 }

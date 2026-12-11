@@ -1,9 +1,10 @@
 //! Visibility and placement of the overlay window.
 //!
-//! This is a leaf module. `target_monitor_bounds` is needed by both the overlay
-//! and the loading screen, and `assert_overlay_on_top` is called from the live
-//! poll. If these lived in the orchestrator, `game_watcher -> live_client ->
-//! game_watcher` would form a cycle. All three callers import this module instead.
+//! This is a leaf module so the live poll, the foreground hook and the shell
+//! commands can share one show/hide decision without a cycle through the
+//! orchestrator. `target_monitor_bounds` is used only by
+//! `place_and_show_overlay`, which both the foreground hook and the live poll
+//! reach.
 //!
 //! The Win32 hardening (topmost band, focus stealing, foreground hook) stays in
 //! `win_overlay`. This module only shows, hides, and positions the window through
@@ -59,7 +60,7 @@ pub fn may_host_harden_window(window_pid: u32, host_pid: u32) -> bool {
 
 /// These are hints, not proof of the game's presentation mode. A live z-order
 /// answer overrides game.cfg, which may still describe a previous window mode.
-pub fn exclusive_fullscreen_signal(
+fn exclusive_fullscreen_signal(
     quns_is_d3d_fullscreen: bool,
     overlay_reachable: Option<bool>,
     window_mode_fullscreen: Option<bool>,
@@ -188,29 +189,26 @@ pub fn should_reshow_overlay(in_game: bool, visible: bool) -> bool {
 static LAST_DECISION: Mutex<Option<(bool, &'static str)>> = Mutex::new(None);
 static LAST_FOREGROUND: Mutex<Option<(String, u32, ForegroundOwner)>> = Mutex::new(None);
 
-pub fn log_foreground(class: String, pid: u32, owner: ForegroundOwner) {
-    let mut previous = LAST_FOREGROUND.lock_recover();
-    if previous
-        .as_ref()
-        .is_some_and(|(old_class, old_pid, old_owner)| {
-            old_class == &class && *old_pid == pid && *old_owner == owner
-        })
-    {
+fn log_if_changed<T: PartialEq>(slot: &Mutex<Option<T>>, value: T, emit: impl FnOnce()) {
+    let mut previous = slot.lock_recover();
+    if previous.as_ref() == Some(&value) {
         return;
     }
-    *previous = Some((class.clone(), pid, owner));
+    *previous = Some(value);
     drop(previous);
-    tracing::info!(class, pid, ?owner, "Overlay-Vordergrundbesitzer geändert");
+    emit();
+}
+
+pub fn log_foreground(class: String, pid: u32, owner: ForegroundOwner) {
+    log_if_changed(&LAST_FOREGROUND, (class.clone(), pid, owner), || {
+        tracing::info!(class, pid, ?owner, "Overlay-Vordergrundbesitzer geändert");
+    });
 }
 
 pub fn log_decision(visible: bool, reason: &'static str) {
-    let mut previous = LAST_DECISION.lock_recover();
-    if *previous == Some((visible, reason)) {
-        return;
-    }
-    *previous = Some((visible, reason));
-    drop(previous);
-    tracing::info!(visible, reason, "Overlay-Fensterentscheidung");
+    log_if_changed(&LAST_DECISION, (visible, reason), || {
+        tracing::info!(visible, reason, "Overlay-Fensterentscheidung");
+    });
 }
 
 fn log_visibility(app: &Handle, visible: bool, reason: &'static str) {
@@ -242,12 +240,9 @@ fn visibility_reason(state: &crate::state::AppState, foreground: bool) -> &'stat
 }
 
 /// Bounds (x, y, width, height in physical px) of the monitor that League runs
-/// on, or of the primary monitor if League is not found. The overlay and the
-/// loading screen must use that monitor even when League is not on the primary one.
-pub(crate) fn target_monitor_bounds(
-    app: &Handle,
-    w: &dyn OverlayWindows,
-) -> Option<(i32, i32, u32, u32)> {
+/// on, or of the primary monitor if League is not found. The overlay must use
+/// that monitor even when League is not on the primary one.
+fn target_monitor_bounds(app: &Handle, w: &dyn OverlayWindows) -> Option<(i32, i32, u32, u32)> {
     if let Some(r) = app.league_monitor_rect() {
         return Some((
             r.left,
@@ -288,7 +283,7 @@ fn on_ui_thread(app: &Handle, work: impl FnOnce(&Handle) + Send + 'static) {
 /// monitor. Clicks pass through and focus is never taken. It is an external
 /// top-level window with no contact to the game process (Vanguard-safe). It works
 /// in borderless and windowed modes, not in exclusive fullscreen.
-pub fn show_overlay(app: &Handle) {
+pub(crate) fn show_overlay(app: &Handle) {
     on_ui_thread(app, |app| {
         if logged_overlay_visible(app) {
             if let Some(w) = app.overlay_window() {
@@ -320,7 +315,7 @@ pub fn place_and_show_overlay(app: &Handle, w: &dyn OverlayWindows) {
     w.set_ignore_cursor_events(!interactive);
 }
 
-pub fn hide_overlay(app: &Handle) {
+pub(crate) fn hide_overlay(app: &Handle) {
     on_ui_thread(app, |app| {
         if logged_overlay_visible(app) {
             return;
@@ -334,7 +329,7 @@ pub fn hide_overlay(app: &Handle) {
 /// The game render window makes itself topmost when it starts, which puts it above
 /// the overlay. This toggles the overlay back to the top of the topmost band. It
 /// only changes window order and does not touch the game process.
-pub fn assert_overlay_on_top(app: &Handle) {
+pub(crate) fn assert_overlay_on_top(app: &Handle) {
     on_ui_thread(app, |app| {
         if !app.backend().state.overlays_enabled() {
             return;
@@ -351,7 +346,7 @@ pub fn assert_overlay_on_top(app: &Handle) {
 /// search), or nothing can be positioned. `set_focusable` removes WS_EX_NOACTIVATE.
 /// `on_ui_thread` then reapplies only TOOLWINDOW, so the window still stays out of
 /// Alt-Tab. Leaving move mode restores both.
-pub fn set_overlay_interactive(app: &Handle) {
+pub(crate) fn set_overlay_interactive(app: &Handle) {
     on_ui_thread(app, |app| {
         let interactive = app.backend().state.overlay_interactive();
         if let Some(w) = app.overlay_window() {

@@ -22,7 +22,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const EVENT: EventName = EventName::AugmentSelection;
 /// 4 Hz keeps the state machine's 1.2 s evidence window safely fresh.
@@ -120,7 +120,6 @@ struct Active {
     /// Cancellation stays set even after a quick off/on. The old capture can
     /// never become valid again under the same SessionKey.
     cancelled: Arc<AtomicBool>,
-    tier_supported: bool,
     refresh: Arc<Mutex<TierRefresh>>,
 }
 
@@ -136,13 +135,7 @@ impl TierIndex {
     /// Both scopes at once, a rejected envelope as an empty scope. The refresh
     /// goes through [`update_for_patch`] instead, which tells the two apart.
     #[cfg(test)]
-    fn from_envelopes(
-        champion: &Value,
-        general: &Value,
-        champion_id: i64,
-        mode: Mode,
-        _variant: Option<&str>,
-    ) -> Self {
+    fn from_envelopes(champion: &Value, general: &Value, champion_id: i64, mode: Mode) -> Self {
         Self {
             champion: Self::scope(champion, "champion", champion_id, mode).unwrap_or_default(),
             general: Self::scope(general, "mode", champion_id, mode).unwrap_or_default(),
@@ -157,11 +150,7 @@ impl TierIndex {
         champion_id: i64,
         mode: Mode,
     ) -> Option<HashMap<i64, Option<Rating>>> {
-        let mode_name = if mode == Mode::Arena {
-            "arena"
-        } else {
-            "mayhem"
-        };
+        let mode_name = mode.name();
         let expected_population = if scope == "champion" {
             "champion-mode"
         } else {
@@ -204,7 +193,7 @@ impl TierIndex {
                 .is_none_or(|ttl| !(1..=3600).contains(&ttl))
             || envelope["sourceMaxAgeSeconds"]
                 .as_u64()
-                .is_none_or(|age| !(1..=172800).contains(&age))
+                .is_none_or(|age| !(1..=crate::augment_provider::SOURCE_MAX_AGE).contains(&age))
             || envelope["dataVersion"].as_str().is_none_or(str::is_empty)
         {
             return None;
@@ -245,7 +234,7 @@ impl TierIndex {
                     } else {
                         None
                     },
-                    scale: Some("S/A/B/C/D".into()),
+                    scale: Some(selection::TIER_SCALE.into()),
                     provider: Some("blitz.gg".into()),
                     champion_id: (scope == "champion").then_some(champion_id),
                     mode: Some(mode),
@@ -533,10 +522,7 @@ fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
         return false;
     }
     let mut changed = false;
-    let unix_seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let unix_seconds = crate::recommendations::now_secs();
     for choice in state.snapshot(now).choices {
         let Some(id) = choice.key.parse::<i64>().ok() else {
             continue;
@@ -640,12 +626,19 @@ pub fn on_live(app: &Handle, game_mode: &str, champion: &str, raw_champion: &str
     });
 }
 
+fn publish(app: &Handle, snapshot: Value) {
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
+}
+
+fn stop_and_publish(app: &Handle, overlay: &AugmentOverlay) {
+    if let Some(snapshot) = overlay.stop() {
+        publish(app, snapshot);
+    }
+}
+
 /// Match over, or no augment mode anymore: close the session and remove the badges.
 pub fn on_game_end(app: &Handle) {
-    let overlay = app.backend().augment_overlay;
-    if let Some(snapshot) = overlay.stop() {
-        let _ = app.backend().events.publish_sync(EVENT, snapshot);
-    }
+    stop_and_publish(app, app.backend().augment_overlay);
 }
 
 fn champion(app: &Handle, name: &str, raw: &str) -> Option<(i64, String)> {
@@ -707,11 +700,7 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
         .locale
         .as_ref()
         .and_then(|payload| payload["locale"].as_str().map(str::to_string));
-    let mode_name = if mode == Mode::Arena {
-        "arena"
-    } else {
-        "mayhem"
-    };
+    let mode_name = mode.name();
     let (patch, game_patch) = startup_patch(
         key.game_patch.as_deref(),
         crate::lcu_client::lcu_get(&lcu, "/lol-patch/v1/game-version"),
@@ -782,10 +771,6 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
             catalog_patch: patch,
             tiers: None,
             cancelled: Arc::new(AtomicBool::new(false)),
-            tier_supported: matches!(
-                (mode, queue_id),
-                (Mode::Arena, 1700 | 1710 | 1740) | (Mode::Mayhem, 2400 | 3270)
-            ),
             refresh: Arc::new(Mutex::new(TierRefresh::default())),
         });
         generation
@@ -795,7 +780,7 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
             patch = %active.catalog_patch, catalog_entries = active.names.len(),
             ocr_language = ?active.ocr_language, "Augment-Sitzung gestartet");
     }
-    let _ = app.backend().events.publish_sync(EVENT, overlay.snapshot());
+    publish(app, overlay.snapshot());
 
     if let Some(active) = overlay
         .active()
@@ -814,8 +799,7 @@ fn observation_allowed(app: &Handle, overlay: &AugmentOverlay, active: &Active) 
 
 fn schedule_tier_refresh(app: &Handle, active: &Active) {
     let overlay = app.backend().augment_overlay;
-    if !active.tier_supported
-        || !observation_allowed(app, overlay, active)
+    if !observation_allowed(app, overlay, active)
         || !active.refresh.lock_recover().claim(Instant::now())
     {
         return;
@@ -836,7 +820,7 @@ fn schedule_tier_refresh(app: &Handle, active: &Active) {
         let snapshot =
             overlay.commit_tiers(&requested, update, app.backend().state.overlays_enabled());
         if let Some(snapshot) = snapshot {
-            let _ = app.backend().events.publish_sync(EVENT, snapshot);
+            publish(&app, snapshot);
         }
     });
 }
@@ -928,11 +912,7 @@ async fn load_tiers(
     patch: &str,
     refresh: &Mutex<TierRefresh>,
 ) -> TierUpdate {
-    let mode_name = if mode == Mode::Arena {
-        "arena"
-    } else {
-        "mayhem"
-    };
+    let mode_name = mode.name();
     let (champion, general) = load_sources(app, champion_id, mode_name).await;
     for (slot, (scope, source)) in [("champion", &champion), ("mode", &general)]
         .into_iter()
@@ -989,9 +969,7 @@ pub fn get_augment_selection_snapshot(overlay: &AugmentOverlay) -> Value {
 pub fn set_augment_overlay_enabled(app: &Handle, overlay: &AugmentOverlay, enabled: bool) {
     overlay.enabled.store(enabled, Ordering::Release);
     if !enabled {
-        if let Some(snapshot) = overlay.stop() {
-            let _ = app.backend().events.publish_sync(EVENT, snapshot);
-        }
+        stop_and_publish(app, overlay);
     }
 }
 
@@ -1284,7 +1262,7 @@ fn hide(
         false,
         evidence,
     ) {
-        let _ = app.backend().events.publish_sync(EVENT, snapshot);
+        publish(app, snapshot);
     }
 }
 
@@ -1442,7 +1420,7 @@ fn tick(
             tracing::info!(generation = active.generation, "Augment-Badges sichtbar");
         }
         tracker.visible = true;
-        let _ = app.backend().events.publish_sync(EVENT, snapshot);
+        publish(app, snapshot);
     }
     Ok(())
 }
@@ -1469,10 +1447,15 @@ fn read_cards(
             (Some(read), Some(now)) => vision::signature_changed(read, now),
             _ => true,
         };
-        let stable = matches!(
-            (&card.last, &signature),
-            (Some(last), Some(now)) if !vision::signature_changed(last, now)
-        );
+        // One comparison against the last tick serves both the stability gate
+        // and the reroll reset; a missing signature on either side is never
+        // stable, and only a change on both-missing counts as no reroll.
+        let last_differs = match (&card.last, &signature) {
+            (Some(last), Some(now)) => Some(vision::signature_changed(last, now)),
+            _ => None,
+        };
+        let stable = last_differs == Some(false);
+        let rerolled = last_differs.unwrap_or(card.last.is_some() || signature.is_some());
         let validation_due = card
             .last_verified
             .is_some_and(|at| now.saturating_duration_since(at) >= REVALIDATE);
@@ -1486,11 +1469,6 @@ fn read_cards(
         // `changed` compares against the last successful OCR and stays true while
         // OCR keeps failing. Resetting it there would cancel the 500 ms backoff on
         // every tick.
-        let rerolled = match (&card.last, &signature) {
-            (Some(last), Some(now)) => vision::signature_changed(last, now),
-            (None, None) => false,
-            _ => true,
-        };
         if rerolled {
             card.next_retry = None;
         }
@@ -1624,6 +1602,7 @@ fn selection_geometry(geometry: WindowGeometry) -> Geometry {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     // Verified name-band signatures from the real captures:
     // nativeqa-game-initial / reroll-one / reroll-settled, left card.
@@ -2054,7 +2033,7 @@ mod tests {
     }
 
     #[test]
-    fn fewer_than_three_card_rects_hide_on_the_first_tick() {
+    fn slots_complete_requires_exactly_three_rects() {
         let rect = |x: i32| Rect {
             x,
             y: 0,
@@ -2570,7 +2549,6 @@ mod tests {
             &envelope(general, false),
             240,
             Mode::Arena,
-            None,
         )
     }
     /// A refresh in which both providers answered for the session's patch.
@@ -2650,7 +2628,7 @@ mod tests {
         let general =
             crate::augment_provider::normalize_sample(&fixtures["generalMayhem"], 0, "mayhem", now)
                 .unwrap();
-        let index = TierIndex::from_envelopes(&champion, &general, 222, Mode::Mayhem, None);
+        let index = TierIndex::from_envelopes(&champion, &general, 222, Mode::Mayhem);
         let rating = index.rating(1038, now).unwrap();
         assert_eq!(rating.label.as_deref(), Some("S"));
         assert_eq!(rating.scope.as_deref(), Some("champion"));
@@ -2658,14 +2636,14 @@ mod tests {
         assert_eq!(rating.tier_id, Some(1));
         assert!(rating.pick_rate.is_none());
         assert_eq!(
-            TierIndex::from_envelopes(&Value::Null, &general, 222, Mode::Mayhem, None)
+            TierIndex::from_envelopes(&Value::Null, &general, 222, Mode::Mayhem)
                 .rating(1038, now)
                 .unwrap()
                 .label
                 .as_deref(),
             Some("A")
         );
-        let fallback = TierIndex::from_envelopes(&Value::Null, &general, 222, Mode::Mayhem, None)
+        let fallback = TierIndex::from_envelopes(&Value::Null, &general, 222, Mode::Mayhem)
             .rating(1038, now)
             .unwrap();
         assert_eq!(fallback.tier_id, Some(2));
@@ -2673,7 +2651,7 @@ mod tests {
         let arena =
             crate::augment_provider::normalize_sample(&fixtures["jinxArena"], 222, "arena", now)
                 .unwrap();
-        let rating = TierIndex::from_envelopes(&arena, &Value::Null, 222, Mode::Arena, None)
+        let rating = TierIndex::from_envelopes(&arena, &Value::Null, 222, Mode::Arena)
             .rating(1325, now)
             .unwrap();
         assert_eq!(rating.label.as_deref(), Some("A"));
@@ -2710,7 +2688,7 @@ mod tests {
             true
         });
         assert_eq!(joined, expected);
-        let index = TierIndex::from_envelopes(&joined, &Value::Null, 266, Mode::Arena, None);
+        let index = TierIndex::from_envelopes(&joined, &Value::Null, 266, Mode::Arena);
         let rating = index.rating(310, now).unwrap();
         assert_eq!(rating.status, RatingStatus::Available);
         assert_eq!(rating.label.as_deref(), Some("S"));
@@ -2839,15 +2817,11 @@ mod tests {
                 false,
             );
             for (source, champion_scope) in [(&mut champion, true), (&mut general, false)] {
-                source["mode"] = json!(if mode == Mode::Arena {
-                    "arena"
-                } else {
-                    "mayhem"
-                });
+                source["mode"] = json!(mode.name());
                 source["sourceUrl"] =
                     json!(selection::source_url(mode, champion_scope.then_some(240)));
             }
-            let index = TierIndex::from_envelopes(&champion, &general, 240, mode, None);
+            let index = TierIndex::from_envelopes(&champion, &general, 240, mode);
             let rating = index.rating(41, now).unwrap();
             assert_eq!(rating.label.as_deref(), Some("S"));
             assert_eq!(rating.tier_id, Some(1));
@@ -2888,7 +2862,7 @@ mod tests {
             changed["data"][0]["data"]["augments"]["310"] = value;
             let champion =
                 crate::augment_provider::normalize_sample(&changed, 266, "arena", now).unwrap();
-            let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena, None);
+            let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena);
             assert!(index.champion.contains_key(&310));
             assert!(index.rating(310, now).is_none());
         }
@@ -2907,7 +2881,7 @@ mod tests {
                     {"id":310,"tier":null,"tierId":null,"pickRate":null}
                 ])
             );
-            let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena, None);
+            let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena);
             assert!(index.champion.contains_key(&310));
             assert!(index.rating(310, now).is_none());
         }
@@ -2915,7 +2889,7 @@ mod tests {
         missing_rate["data"][0]["data"]["augments"]["310"] = json!({"tier":1});
         let champion =
             crate::augment_provider::normalize_sample(&missing_rate, 266, "arena", now).unwrap();
-        let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena, None);
+        let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena);
         let rating = index.rating(310, now).unwrap();
         assert_eq!(rating.label.as_deref(), Some("S"));
         assert_eq!(rating.tier_id, Some(1));
@@ -2926,7 +2900,7 @@ mod tests {
         missing_id["data"][0]["data"]["augments"] = json!({"311":{"tier":1,"pick_rate":0.4}});
         let champion =
             crate::augment_provider::normalize_sample(&missing_id, 266, "arena", now).unwrap();
-        let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena, None);
+        let index = TierIndex::from_envelopes(&champion, &general, 266, Mode::Arena);
         assert!(!index.champion.contains_key(&310));
         let rating = index.rating(310, now).unwrap();
         assert_eq!(rating.label.as_deref(), Some("A"));
@@ -2941,12 +2915,8 @@ mod tests {
             for variant in [None, Some("bravery"), Some("kiwi-custom")] {
                 let mut source = envelope(&[json!({"id":id,"tier":"S"})], true);
                 source["sourceUrl"] = json!(selection::source_url(mode, Some(240)));
-                source["mode"] = json!(if mode == Mode::Arena {
-                    "arena"
-                } else {
-                    "mayhem"
-                });
-                let index = TierIndex::from_envelopes(&source, &Value::Null, 240, mode, variant);
+                source["mode"] = json!(mode.name());
+                let index = TierIndex::from_envelopes(&source, &Value::Null, 240, mode);
                 let mut active = active(index);
                 active.mode = mode;
                 active.key.queue_id = Some(queue);
@@ -3063,7 +3033,7 @@ mod tests {
             let mut wrong = source.clone();
             wrong[field] = value;
             assert!(
-                TierIndex::from_envelopes(&wrong, &Value::Null, 240, Mode::Arena, None)
+                TierIndex::from_envelopes(&wrong, &Value::Null, 240, Mode::Arena)
                     .rating(41, 0)
                     .is_none()
             );
@@ -3085,7 +3055,7 @@ mod tests {
         old["retrievedAtUnixSeconds"] = json!(100);
         old["evaluatedAtUnixSeconds"] = json!(100);
         old["ttlSeconds"] = json!(50);
-        let index = TierIndex::from_envelopes(&old, &Value::Null, 240, Mode::Arena, None);
+        let index = TierIndex::from_envelopes(&old, &Value::Null, 240, Mode::Arena);
         assert_eq!(index.rating(41, 151).unwrap().status, RatingStatus::Stale);
         assert_eq!(
             index.rating(41, 100 + 172800).unwrap().status,
@@ -3156,7 +3126,6 @@ mod tests {
             catalog_patch: "16.20".into(),
             tiers: Some(Arc::new(tiers)),
             cancelled: Arc::new(AtomicBool::new(false)),
-            tier_supported: true,
             refresh: Arc::new(Mutex::new(TierRefresh::default())),
         }
     }

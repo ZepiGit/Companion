@@ -369,39 +369,6 @@ fn normalize_build(
         "metadata": context_metadata(queue, rank, region_actual, match_count.max(0) as u64),
     });
 
-    // ARENA: augments are real extra data (id/wins/pickRate/matches). They are
-    // flattened, deduplicated, and sorted by pickRate descending into an extra key.
-    // The shared schema is not reshaped, and no data is lost.
-    if let Some(options) = build["augmentOptions"].as_array() {
-        let mut augments: Vec<Value> = Vec::new();
-        for option in options {
-            for aug in option["augments"].as_array().unwrap_or(&Vec::new()) {
-                let id = aug["id"].as_i64().unwrap_or(0);
-                if id == 0 {
-                    continue;
-                }
-                if augments.iter().any(|a| a["id"].as_i64() == Some(id)) {
-                    continue;
-                }
-                augments.push(json!({
-                    "id": id,
-                    "pickRate": ratio(aug["pickRate"].as_f64().unwrap_or(0.0)),
-                    "games": aug["matches"].as_u64(),
-                }));
-            }
-        }
-        augments.sort_by(|a, b| {
-            b["pickRate"]
-                .as_f64()
-                .partial_cmp(&a["pickRate"].as_f64())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        augments.truncate(12);
-        if !augments.is_empty() {
-            out["augments"] = json!(augments);
-        }
-    }
-
     crate::recommendations::strip_restricted_outcomes(&mut out, queue);
     Ok(out)
 }
@@ -442,6 +409,7 @@ fn normalize_sr_tier(
         .ok_or_else(|| anyhow!("unerwartetes Antwortformat (champions)"))?;
     let mut entries: Vec<Value> = Vec::new();
     let mut population: u64 = 0;
+    let wanted = role.and_then(moba_role);
     for champion in list {
         let Some(id) = champion["id"].as_i64().filter(|id| *id > 0) else {
             continue;
@@ -449,7 +417,6 @@ fn normalize_sr_tier(
         let Some(rows) = champion["roleData"].as_array() else {
             continue;
         };
-        let wanted = role.and_then(moba_role);
         let mut best: Option<(&Value, i64)> = None;
         for row in rows {
             let role_name = row["role"].as_str().unwrap_or("");
@@ -461,9 +428,8 @@ fn normalize_sr_tier(
                 if canonical != w {
                     continue;
                 }
-                if let Some(mut entry) = sr_tier_entry(id, canonical, row) {
+                if let Some(entry) = sr_tier_entry(id, canonical, row) {
                     population += games.max(0) as u64;
-                    entry["championId"] = json!(id);
                     entries.push(entry);
                 }
             } else if best.is_none() || games > best.as_ref().map(|(_, g)| *g).unwrap_or(0) {
@@ -475,9 +441,8 @@ fn normalize_sr_tier(
                 // Primary role of the champion (most games). One row.
                 let role_name = row["role"].as_str().unwrap_or("");
                 if let Some(canonical) = moba_role(role_name) {
-                    if let Some(mut entry) = sr_tier_entry(id, canonical, row) {
+                    if let Some(entry) = sr_tier_entry(id, canonical, row) {
                         population += games.max(0) as u64;
-                        entry["championId"] = json!(id);
                         entries.push(entry);
                     }
                 }
@@ -635,15 +600,15 @@ fn build_query(
     )
 }
 
-/// SR tier query: rank and region only. No `elo`, because it overrides rank and
-/// degrades to LOW/HIGH buckets. Rank only returns the exact population. Tier per
-/// role comes from roleData. The role filter runs client-side (a query filter
-/// returns 422).
+/// Arena tier query: the dedicated arena list (field `items`, counter
+/// `totalMatches`). There is no elo filter (422), so no rank or region is sent.
 const ARENA_TIER_QUERY: &str = "query { lol { arenaChampionsList { items { id tier \
      stats { winRate pickRate banRate totalMatches firstPlaceRate avgPlacement } } } } }";
 
-/// Builds the SR tier query with concrete enum values. The values come only from
-/// the allowlist mappings.
+/// SR tier query: rank and region only. No `elo`, because it overrides rank and
+/// degrades to LOW/HIGH buckets. Rank only returns the exact population. Tier per
+/// role comes from roleData. The role filter runs client-side (a query filter
+/// returns 422). The values come only from the allowlist mappings.
 fn sr_tier_query(rank: &str, region: Option<&str>) -> String {
     let mut filters = format!("rank: {rank}");
     if let Some(region) = region {
@@ -665,11 +630,8 @@ pub(crate) async fn build(
 ) -> anyhow::Result<Value> {
     let slug = gql_slug(slug)?;
     let pos = position.trim().to_ascii_uppercase();
-    let region_actual = match moba_region(region) {
-        Some(r) => r.to_string(),
-        None => "GLOBAL".to_string(),
-    };
     let region_filter = moba_region(region);
+    let region_actual = region_filter.unwrap_or("GLOBAL");
 
     let (role, game_mode, queue, rank) = match pos.as_str() {
         "ARAM" => (None, "ARAM", "ARAM", None),
@@ -723,16 +685,18 @@ pub(crate) async fn build(
         .await
         .with_context(|| format!("Mobalytics Build für Champion {champion_id} ({slug})"))?;
     let data = gql_data(&response)?;
-    let champion = data["lol"]["champion"]
-        .as_object()
-        .ok_or_else(|| anyhow!("keine Build-Daten für Champion {champion_id} ({slug})"))?;
+    let champion = &data["lol"]["champion"];
+    anyhow::ensure!(
+        champion.is_object(),
+        "keine Build-Daten für Champion {champion_id} ({slug})"
+    );
 
     anyhow::ensure!(
         champion.get("id").and_then(Value::as_i64) == Some(champion_id),
         "context-mismatch: Mobalytics champion"
     );
     normalize_build(
-        &json!({ "id":champion_id, "build": champion["build"], "stats": champion["stats"] }),
+        champion,
         if queue == "SR" {
             role.as_deref().unwrap_or("MID")
         } else {
@@ -741,7 +705,7 @@ pub(crate) async fn build(
         queue,
         rank,
         if queue == "SR" {
-            &region_actual
+            region_actual
         } else {
             "GLOBAL"
         },
@@ -762,17 +726,15 @@ pub(crate) async fn tier_list(
     champions: &HashMap<i64, ChampInfo>,
 ) -> anyhow::Result<Value> {
     let queue = queue.trim().to_ascii_uppercase();
-    let region_actual = match moba_region(region) {
-        Some(r) => r.to_string(),
-        None => "GLOBAL".to_string(),
-    };
+    let region_filter = moba_region(region);
+    let region_actual = region_filter.unwrap_or("GLOBAL");
     match queue.as_str() {
         "SR" => {
             let rank = moba_rank(tier);
-            let query = sr_tier_query(rank.filter, moba_region(region));
+            let query = sr_tier_query(rank.filter, region_filter);
             let response = post_gql(&query).await.context("Mobalytics Tier-Liste")?;
             let data = gql_data(&response)?;
-            normalize_sr_tier(&data["lol"], role, rank, &region_actual, champions)
+            normalize_sr_tier(&data["lol"], role, rank, region_actual, champions)
         }
         "ARENA" | "CHERRY" => {
             let response = post_gql(ARENA_TIER_QUERY)

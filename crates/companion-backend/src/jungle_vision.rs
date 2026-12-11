@@ -27,10 +27,10 @@ use std::io::Cursor;
 use std::sync::LazyLock;
 
 /// Allowed edge length of reference icons (pixels).
-pub const MIN_ICON_SIZE: usize = 8;
-pub const MAX_ICON_SIZE: usize = 128;
+const MIN_ICON_SIZE: usize = 8;
+const MAX_ICON_SIZE: usize = 128;
 /// Upper bound per side of the minimap crop.
-pub const MAX_FRAME_DIM: usize = 2048;
+const MAX_FRAME_DIM: usize = 2048;
 const MAX_PNG_DIM: u32 = 4096;
 
 // VisionParams / TrackerParams / detector_internal (sensor-parameters.json)
@@ -67,7 +67,7 @@ const SKIP_BOUND: f32 = (RING_MIN_COVERAGE - 0.002) as f32;
 // (`peak >= RING_MIN_COVERAGE as f32`). Later threshold changes must not
 // silently break the proof above.
 const _: () = assert!(SKIP_BOUND < RING_MIN_COVERAGE as f32 - PLATEAU_TOL);
-const MIN_CLASSIFICATION_CONFIDENCE: f64 = 0.35;
+pub(crate) const MIN_CLASSIFICATION_CONFIDENCE: f64 = 0.35;
 const HIST_WEIGHT: f64 = 0.3;
 const FACE_CROP_PADDING: usize = 4; // int(N * 0.25) == N / 4
 const HIST_H_BINS: usize = 30;
@@ -440,11 +440,6 @@ impl Template {
             build_variant(bytes, self.icon_size).map_err(|e| format!("{}: {e}", self.name))?;
         self.variants.push(variant);
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub fn variant_count(&self) -> usize {
-        self.variants.len()
     }
 }
 
@@ -1282,7 +1277,26 @@ mod tests {
         assert!(!png_is_valid(&bytes[..bytes.len() / 2]));
         let mut template = Template::from_png("A".into(), &bytes, 8).unwrap();
         assert!(template.add_variant_png(&bytes[..8]).is_err());
-        assert_eq!(template.variant_count(), 1);
+        assert_eq!(template.variants.len(), 1);
+    }
+
+    #[test]
+    fn a_valid_second_variant_is_stored_alongside_the_primary() {
+        let primary = gray_alpha_png(false);
+        let mut template = Template::from_png("A".into(), &primary, 8).unwrap();
+        let pixel: Vec<u8> = vec![100, 150, 200, 128];
+        let secondary = png_bytes(
+            8,
+            8,
+            png::ColorType::Rgba,
+            png::BitDepth::Eight,
+            &pixel.repeat(64),
+        );
+        template.add_variant_png(&secondary).unwrap();
+        assert_eq!(template.variants.len(), 2);
+        // Alpha-composited onto black at the template size, as in the RGBA test.
+        assert_eq!(template.variants[1].face, [100, 75, 50].repeat(16));
+        assert_ne!(template.variants[0].face, template.variants[1].face);
     }
 
     #[test]

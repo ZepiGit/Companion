@@ -30,7 +30,6 @@
 
 use companion_ipc::{AppEvent, EventName};
 use serde::Serialize;
-use serde_json::value::RawValue;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::{broadcast, mpsc};
@@ -85,8 +84,8 @@ impl EventBus {
     /// consumer re-emits the exact bytes. Fails only if the payload cannot be
     /// serialized.
     fn encode(name: EventName, payload: impl Serialize) -> Result<DeliveredEvent, String> {
-        let json = serde_json::to_string(&payload).map_err(|error| error.to_string())?;
-        let payload = RawValue::from_string(json).map_err(|error| error.to_string())?;
+        let payload =
+            serde_json::value::to_raw_value(&payload).map_err(|error| error.to_string())?;
         Ok(Arc::new(AppEvent { name, payload }))
     }
 
@@ -94,10 +93,7 @@ impl EventBus {
     /// only if the payload cannot be serialized.
     pub fn publish(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
         let event = Self::encode(name, payload)?;
-        self.fan_out(&event);
-        // `send` never blocks: a full channel overwrites the oldest slot, and
-        // without subscribers it only errors, which is fine.
-        let _ = self.tx.send(event);
+        self.queue(event);
         Ok(())
     }
 
@@ -133,8 +129,7 @@ impl EventBus {
     pub fn publish_sync(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
         let event = Self::encode(name, payload)?;
         let Some(sink) = self.sink.get() else {
-            self.fan_out(&event);
-            let _ = self.tx.send(event);
+            self.queue(event);
             return Ok(());
         };
         let gate_id = &self.gate as *const Mutex<()> as usize;
@@ -168,6 +163,14 @@ impl EventBus {
         self.lossless
             .lock_recover()
             .retain(|queue| queue.send(Arc::clone(event)).is_ok());
+    }
+
+    /// The queued path's one exit: lossless queues first, then the channel.
+    /// `send` never blocks: a full channel overwrites the oldest slot, and
+    /// without subscribers it only errors, which is fine.
+    fn queue(&self, event: Arc<AppEvent>) {
+        self.fan_out(&event);
+        let _ = self.tx.send(event);
     }
 
     /// A new receiver that sees every event published from now on. Lossy: a

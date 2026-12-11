@@ -1,11 +1,13 @@
-//! The overlay, loading-screen, game-config and relic-opt-in commands, run
-//! by every host from here; the caller only passes its own pieces in.
+//! The overlay, loading-screen, game-config and relic-opt-in commands. The
+//! in-process backend runs them from here (see `inproc`); the caller only
+//! passes its own pieces in.
 //!
-//! What differs between hosts is where the config directory is and how an
+//! What differs per command is where the config directory is and how an
 //! event leaves. The directory is a parameter, as in `settings`, resolved
 //! only when a command saves. Events go through [`Emit`], which the caller
 //! supplies: the in-process backend publishes them on its bus. The payload
-//! reaches `emit` already serialized, so every host writes the same bytes.
+//! reaches `emit` already serialized, so the bytes on the wire never depend
+//! on the caller.
 
 use crate::game_config;
 use crate::game_watcher;
@@ -26,7 +28,7 @@ use std::sync::atomic::Ordering;
 
 /// Sends one event to the windows. Nobody waits for it, so a delivery error is
 /// the caller's to drop.
-pub type Emit<'a> = &'a dyn Fn(EventName, &RawValue);
+pub(crate) type Emit<'a> = &'a dyn Fn(EventName, &RawValue);
 
 fn send(emit: Emit<'_>, name: EventName, payload: impl Serialize) {
     if let Ok(payload) = serde_json::value::to_raw_value(&payload) {
@@ -39,7 +41,7 @@ fn send(emit: Emit<'_>, name: EventName, payload: impl Serialize) {
 /// positions live in the frontend, which persists them. The backend stores no
 /// overlay window position. The window is a full-screen canvas. This command
 /// only toggles visibility, click-through, and the move-mode event.
-pub fn set_overlay_move_mode(app: &Handle, emit: Emit<'_>, enable: bool) {
+pub(crate) fn set_overlay_move_mode(app: &Handle, emit: Emit<'_>, enable: bool) {
     let state = app.backend().state;
     let enable = state.set_overlay_move(enable);
     if enable {
@@ -58,7 +60,7 @@ pub fn set_overlay_move_mode(app: &Handle, emit: Emit<'_>, enable: bool) {
 }
 
 /// Shows or hides the overlay for positioning when no game is running.
-pub fn preview_overlay(app: &Handle, show: bool) {
+pub(crate) fn preview_overlay(app: &Handle, show: bool) {
     let state = app.backend().state;
     let show = state.set_overlay_preview(show);
     if show {
@@ -74,7 +76,7 @@ pub fn preview_overlay(app: &Handle, show: bool) {
 /// the save succeeds, and still inside the serialized change. A save error leaves
 /// the runtime and tracker unchanged. The master switch never rewrites the relic
 /// opt-in. The returned snapshot is published after the settings lock is released.
-pub fn persist_overlay_control(
+fn persist_overlay_control(
     app_state: &AppState,
     relic: &RelicTracker,
     persisted: &mut OverlayPos,
@@ -92,7 +94,7 @@ pub fn persist_overlay_control(
 
 /// Save first, then update the single runtime source. A write error leaves the
 /// window, revision, and switch unchanged.
-pub fn set_overlay_control(
+pub(crate) fn set_overlay_control(
     app: &Handle,
     emit: Emit<'_>,
     config_dir: impl FnOnce() -> Result<PathBuf, String>,
@@ -152,93 +154,108 @@ fn stop_augment_overlay(_app: &Handle) -> Option<serde_json::Value> {
     None
 }
 
+/// The one lock → clone → mutate → save → runtime-store → sync path behind
+/// the three loading-screen switches. `mutate` runs under the settings lock
+/// and may reject before anything is saved; `apply` stores the runtime
+/// atomics from the persisted copy, still under the lock, so a parallel
+/// settings command cannot write back an older runtime value afterwards.
+fn persist_loadscreen_setting(
+    app: &Handle,
+    config_dir: impl FnOnce() -> Result<PathBuf, String>,
+    mutate: impl FnOnce(&mut OverlayPos, &AppState) -> Result<(), String>,
+    apply: impl FnOnce(&AppState, &OverlayPos),
+) -> Result<(), String> {
+    let backend = app.backend();
+    let mut guard = backend.settings.0.lock_recover();
+    let mut desired = *guard;
+    mutate(&mut desired, backend.state)?;
+    settings::save(&config_dir()?, desired)?;
+    *guard = desired;
+    apply(backend.state, &desired);
+    drop(guard);
+    sync_loading_settings(app);
+    Ok(())
+}
+
 /// Turns the loading-screen overlay on or off (persisted).
 ///
 /// The runtime value lives in `AppState`. The `settings.json` file is only its
 /// persisted form. Both are updated in one place here. Previously a retired static
 /// sat next to `settings.loadscreen`, and the two were kept in sync by hand.
-pub fn set_loadscreen_enabled(
+pub(crate) fn set_loadscreen_enabled(
     app: &Handle,
     config_dir: impl FnOnce() -> Result<PathBuf, String>,
     enable: bool,
 ) -> Result<(), String> {
-    let backend = app.backend();
-    let mut guard = backend.settings.0.lock_recover();
-    let mut desired = *guard;
-    desired.loadscreen = enable;
-    settings::save(&config_dir()?, desired)?;
-    *guard = desired;
-    backend.state.loadscreen_on.store(enable, Ordering::Release);
-    drop(guard);
-    sync_loading_settings(app);
-    Ok(())
+    persist_loadscreen_setting(
+        app,
+        config_dir,
+        |desired, _| {
+            desired.loadscreen = enable;
+            Ok(())
+        },
+        |state, _| state.loadscreen_on.store(enable, Ordering::Release),
+    )
 }
 
 /// Reads the current loading-screen switch for the UI from runtime state, not from
 /// the persisted form.
-pub fn loadscreen_enabled(state: &AppState) -> bool {
-    state.loadscreen_on.load(Ordering::Relaxed)
+pub(crate) fn loadscreen_enabled(state: &AppState) -> bool {
+    state.loadscreen_on.load(Ordering::Acquire)
 }
 
-pub fn loadscreen_live_enabled(state: &AppState) -> bool {
+pub(crate) fn loadscreen_live_enabled(state: &AppState) -> bool {
     state.loadscreen_live.load(Ordering::Acquire)
 }
 
-pub fn set_loadscreen_live_enabled(
+pub(crate) fn set_loadscreen_live_enabled(
     app: &Handle,
     config_dir: impl FnOnce() -> Result<PathBuf, String>,
     enable: bool,
 ) -> Result<(), String> {
-    let backend = app.backend();
-    let mut guard = backend.settings.0.lock_recover();
-    let mut desired = *guard;
-    desired.loadscreen_live = enable;
-    if !enable {
-        desired.loadscreen_live_only = false;
-    }
-    settings::save(&config_dir()?, desired)?;
-    *guard = desired;
-    backend
-        .state
-        .loadscreen_live_only
-        .store(desired.loadscreen_live_only, Ordering::Release);
-    backend
-        .state
-        .loadscreen_live
-        .store(enable, Ordering::Release);
-    drop(guard);
-    sync_loading_settings(app);
-    Ok(())
+    persist_loadscreen_setting(
+        app,
+        config_dir,
+        |desired, _| {
+            desired.loadscreen_live = enable;
+            if !enable {
+                desired.loadscreen_live_only = false;
+            }
+            Ok(())
+        },
+        |state, desired| {
+            state
+                .loadscreen_live_only
+                .store(desired.loadscreen_live_only, Ordering::Release);
+            state.loadscreen_live.store(enable, Ordering::Release);
+        },
+    )
 }
 
-pub fn loadscreen_live_only_enabled(state: &AppState) -> bool {
+pub(crate) fn loadscreen_live_only_enabled(state: &AppState) -> bool {
     state.loadscreen_live.load(Ordering::Acquire)
         && state.loadscreen_live_only.load(Ordering::Acquire)
 }
 
-pub fn set_loadscreen_live_only_enabled(
+pub(crate) fn set_loadscreen_live_only_enabled(
     app: &Handle,
     config_dir: impl FnOnce() -> Result<PathBuf, String>,
     enable: bool,
 ) -> Result<(), String> {
-    let backend = app.backend();
-    let mut guard = backend.settings.0.lock_recover();
-    if enable && !backend.state.loadscreen_live.load(Ordering::Acquire) {
-        return Err("Die Ladebildschirm-Ansicht im Live-Tab muss zuerst aktiviert werden.".into());
-    }
-    let mut desired = *guard;
-    desired.loadscreen_live_only = enable;
-    settings::save(&config_dir()?, desired)?;
-    *guard = desired;
-    // Store under the same lock as persistence. Parallel settings commands must not
-    // write back an older runtime value after the lock is released.
-    backend
-        .state
-        .loadscreen_live_only
-        .store(enable, Ordering::Release);
-    drop(guard);
-    sync_loading_settings(app);
-    Ok(())
+    persist_loadscreen_setting(
+        app,
+        config_dir,
+        |desired, state| {
+            if enable && !state.loadscreen_live.load(Ordering::Acquire) {
+                return Err(
+                    "Die Ladebildschirm-Ansicht im Live-Tab muss zuerst aktiviert werden.".into(),
+                );
+            }
+            desired.loadscreen_live_only = enable;
+            Ok(())
+        },
+        |state, _| state.loadscreen_live_only.store(enable, Ordering::Release),
+    )
 }
 
 fn sync_loading_settings(app: &Handle) {
@@ -259,12 +276,12 @@ fn sync_loading_settings(app: &Handle) {
 }
 
 /// Checks whether LoL's game.cfg can be found.
-pub fn check_game_config() -> Result<bool, String> {
+pub(crate) fn check_game_config() -> Result<bool, String> {
     Ok(game_config::find_lol_config_path().is_ok())
 }
 
 /// Reads the current WindowMode setting (0=Fullscreen, 1=Windowed, 2=Borderless).
-pub fn get_game_window_mode() -> Result<u8, String> {
+pub(crate) fn get_game_window_mode() -> Result<u8, String> {
     let path = game_config::find_lol_config_path().map_err(|e| e.to_string())?;
     let config = game_config::parse_game_config(&path).map_err(|e| e.to_string())?;
     Ok(config.window_mode)
@@ -279,13 +296,13 @@ pub async fn set_borderless_windowed() -> Result<bool, String> {
 }
 
 /// Restores the original game.cfg from the backup.
-pub fn restore_game_config() -> Result<(), String> {
+pub(crate) fn restore_game_config() -> Result<(), String> {
     game_config::restore_original_config().map_err(|e| e.to_string())
 }
 
 /// Persists the opt-in and publishes only a successful snapshot. A storage error
 /// leaves the runtime and the UI opt-in unchanged.
-pub fn set_relic_tracker_enabled(
+pub(crate) fn set_relic_tracker_enabled(
     app: &Handle,
     enabled: bool,
 ) -> Result<RelicTimersSnapshot, String> {
@@ -362,7 +379,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn master_off_persists_then_announces_in_the_order_the_shell_always_did() {
+    async fn master_off_persists_then_announces_in_the_pinned_order() {
         let dir = tempfile::tempdir().unwrap();
         let (app, _) = handle(FakeWindow::default());
         let sent = Sent::default();

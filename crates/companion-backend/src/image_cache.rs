@@ -1,10 +1,10 @@
 //! Disk cache for CDN images.
 //!
 //! A URL is fetched only when its host is on the allowlist and the scheme is
-//! `https`. The allowlist is the CSP `img-src` hosts from
-//! the Tauri config (bundle identifier) plus `cdn.communitydragon.org`, which the CSP
-//! keeps out of `img-src` on purpose (`get_collection_asset` is the SSRF gate
-//! for that host). The cache file is `cache/img/<sha256(url)>`.
+//! `https`. The allowlist mirrors the `img-src` hosts of the app shell's
+//! Content-Security-Policy (the desktop index page in `companion-app`); the
+//! two lists are kept in step by hand, and this gate is the one that decides
+//! whether a fetch happens at all. The cache file is `cache/img/<sha256(url)>`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -134,23 +134,12 @@ fn prune_image_cache(cache_dir: &Path) {
 /// `cache/img/<sha256(url)>`, hex. The URL is the cache key, not a path, so a
 /// `../` in the URL cannot escape the cache directory.
 fn cache_path(cache_dir: &Path, url: &str) -> PathBuf {
-    let digest = Sha256::digest(url.as_bytes());
-    let name = hex_encode(&digest);
+    let name = format!("{:x}", Sha256::digest(url.as_bytes()));
     cache_dir.join("cache").join("img").join(name)
 }
 
-fn hex_encode(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0xf) as usize] as char);
-    }
-    out
-}
-
 /// Standard base64, no line wraps. The command returns this, not a data URI.
-pub fn encode_base64(bytes: &[u8]) -> String {
+pub(crate) fn encode_base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
@@ -201,7 +190,11 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
-        assert_eq!(files, vec![cache_path(dir.path(), URL)]);
+        let expected_name = format!("{:x}", Sha256::digest(URL.as_bytes()));
+        assert_eq!(
+            files,
+            vec![dir.path().join("cache").join("img").join(expected_name)]
+        );
         assert_eq!(std::fs::read(&files[0]).unwrap(), b"png");
     }
 }

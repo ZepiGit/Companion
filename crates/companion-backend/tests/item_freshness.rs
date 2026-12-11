@@ -1,9 +1,9 @@
 //! The item freshness of `LolData.load` across the host seam, end to end.
 //!
 //! Every `item-load-*` case of `companion-core/tests/golden/overlay_next_buy.json`
-//! is a script the running JS went through (`tools/oracle/cases/overlay_next_buy.mjs`,
-//! op `itemLoad`): loads against a stubbed network, clock moves, network
-//! changes. Here the same script runs through the real loader of this crate
+//! is a script the running JS went through (op `itemLoad`): loads against a
+//! stubbed network, clock moves, network changes. Here the same script runs
+//! through the real loader of this crate
 //! against a fake fetcher serving the same network: every load first asks the
 //! manifest (`static_data::manifest_answer`, the `get_data_dragon_version`
 //! command, as `load` awaits `loadVersion()`), then the table of the patch its

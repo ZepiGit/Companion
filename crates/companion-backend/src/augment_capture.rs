@@ -3,8 +3,8 @@
 //! Windows Graphics Capture targets only the League game window, after its class,
 //! title and process path are checked. There is no desktop fallback, no process
 //! memory access and no input. OCR runs locally through Windows.Media.Ocr, and
-//! images are neither stored nor sent. Used by the overlay runtime and the
-//! diagnostic probe.
+//! images are neither stored nor sent. Used by the augment overlay, the jungle
+//! and relic trackers, and the scoreboard probe.
 #![cfg(windows)]
 
 use crate::augment_vision::{packed_bgra_into, Rect};
@@ -63,7 +63,7 @@ use windows::{
     },
 };
 
-pub type CaptureResult<T, E = String> = Result<T, E>;
+pub type CaptureResult<T> = Result<T, String>;
 
 /// Buffers in the frame pool. While every buffer holds a frame, the pool drops
 /// each newer one instead of copying the window into it. `latest` keeps its

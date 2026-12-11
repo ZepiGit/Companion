@@ -1,17 +1,16 @@
-//! Oracle for the static-data loader and the image cache (ticket 25).
+//! Oracle for the static-data loader and the image cache.
 //!
-//! A fake `Fetch` serves the ticket-12 item fixture and small meta documents.
-//! Nothing here touches the network. The four cases the ticket names:
-//!
-//! - a cache hit does not fetch again
-//! - a 404 on the current patch falls back to the previous version
-//! - a foreign host and `http://` are refused before any request
-//! - the item DB built from the fixture matches `tests/golden/items.json`
-//!   case `normalize-full-fixture`
+//! A fake `Fetch` serves the checked-in item fixture and small meta
+//! documents. Nothing here touches the network. Covered here: a cache hit
+//! does not fetch again, a 404 on the current patch falls back to the
+//! previous version, a foreign host and `http://` are refused before any
+//! request, the manifest re-check window and its backoff, evidence
+//! revalidation, loads pinned to a named patch, status replies, and the
+//! item DB built from the fixture matching `tests/golden/items.json` case
+//! `normalize-full-fixture`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -24,11 +23,11 @@ use serde_json::{json, Value};
 const VERSION: &str = "16.18.1";
 const PREVIOUS: &str = "16.17.1";
 const LOCALE: &str = "en_US";
+const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
 
 struct FakeFetch {
     files: HashMap<String, Result<Vec<u8>, u16>>,
     hits: Mutex<Vec<String>>,
-    count: AtomicUsize,
     /// The request consumes this much of the shared test clock before it
     /// answers, so a window armed afterwards starts at the completion moment.
     delay: Option<(TestClock, Duration)>,
@@ -42,7 +41,6 @@ impl FakeFetch {
         Self {
             files,
             hits: Mutex::new(Vec::new()),
-            count: AtomicUsize::new(0),
             delay: None,
             retry_after: None,
         }
@@ -78,7 +76,6 @@ impl Fetch for FakeFetch {
         if let Some((clock, delay)) = &self.delay {
             clock.advance(*delay);
         }
-        self.count.fetch_add(1, Ordering::SeqCst);
         self.hits.lock().expect("hits lock").push(url.to_owned());
         let retry_after = self.retry_after;
         match self.files.get(url) {
@@ -183,10 +180,7 @@ fn item_urls(fixture: &Value) -> (String, String, String, String) {
 fn catalog(fixture: &Value) -> HashMap<String, Result<Vec<u8>, u16>> {
     let (item, plugin, catalog, _) = item_urls(fixture);
     let mut files = HashMap::new();
-    files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Ok(versions_body()),
-    );
+    files.insert(VERSIONS_URL.to_owned(), Ok(versions_body()));
     files.insert(
         item,
         Ok(serde_json::to_vec(&fixture["dataDragon"]).unwrap()),
@@ -275,7 +269,7 @@ async fn cache_hit_does_not_fetch_again() {
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
-    let dir = std::env::temp_dir().join(format!("companion-static-cache-{}", std::process::id()));
+    let dir = temp_dir("static-cache");
     let _ = std::fs::remove_dir_all(&dir);
 
     let first = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
@@ -306,19 +300,11 @@ async fn missing_current_version_falls_back_to_the_previous_one() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let mut files = catalog(&fixture);
     // Current patch is published but its catalogs 404, the rollout case in
     // ui/shared.js (cold start, at most the direct predecessor).
     // 16.19.1 is published but its item.json 404s. 16.18.1, already served by
     // `catalog`, is the direct predecessor.
-    files.insert(
-        format!("https://ddragon.leagueoflegends.com/cdn/16.19.1/data/{LOCALE}/item.json"),
-        Err(404),
-    );
-    files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Ok(serde_json::to_vec(&json!(["16.19.1", VERSION, PREVIOUS])).unwrap()),
-    );
+    let mut files = rollout_files(&fixture);
     // 16.19.1 has no documents at all (FakeFetch answers 404). 16.18.1 is the
     // predecessor and is fully served by `catalog`.
     for (url, body) in meta_files(VERSION, "Previous", Ok(())) {
@@ -329,8 +315,7 @@ async fn missing_current_version_falls_back_to_the_previous_one() {
     }
 
     let fetch = FakeFetch::new(files);
-    let dir =
-        std::env::temp_dir().join(format!("companion-static-fallback-{}", std::process::id()));
+    let dir = temp_dir("static-fallback");
     let _ = std::fs::remove_dir_all(&dir);
 
     let meta: StaticMeta = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
@@ -367,7 +352,7 @@ async fn foreign_host_and_plain_http_are_refused() {
         "https://ddragon.leagueoflegends.com/cdn/img/item/1053.png".to_owned(),
         Ok(b"png".to_vec()),
     )]));
-    let dir = std::env::temp_dir().join(format!("companion-img-refuse-{}", std::process::id()));
+    let dir = temp_dir("img-refuse");
     let _ = std::fs::remove_dir_all(&dir);
 
     let foreign =
@@ -407,12 +392,12 @@ async fn foreign_host_and_plain_http_are_refused() {
 }
 
 #[tokio::test]
-async fn item_db_from_the_fixture_matches_the_ticket_12_golden() {
+async fn item_db_from_the_fixture_matches_the_golden() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
-    let dir = std::env::temp_dir().join(format!("companion-static-golden-{}", std::process::id()));
+    let dir = temp_dir("static-golden");
     let _ = std::fs::remove_dir_all(&dir);
 
     let db = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
@@ -428,7 +413,7 @@ async fn item_db_from_the_fixture_matches_the_ticket_12_golden() {
 #[tokio::test]
 async fn versions_manifest_is_rechecked_only_after_the_ttl() {
     let fetch = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(versions_body()),
     )]));
     let cache = VersionsCache::new();
@@ -457,10 +442,7 @@ async fn versions_manifest_is_rechecked_only_after_the_ttl() {
 
 #[tokio::test]
 async fn a_failed_manifest_check_waits_out_the_backoff() {
-    let fetch = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Err(404),
-    )]));
+    let fetch = FakeFetch::new(HashMap::from([(VERSIONS_URL.to_owned(), Err(404))]));
     let cache = VersionsCache::new();
     let t0 = Instant::now();
 
@@ -495,13 +477,10 @@ async fn a_failed_manifest_check_waits_out_the_backoff() {
 #[tokio::test]
 async fn a_failed_recheck_keeps_serving_the_last_manifest() {
     let good = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(versions_body()),
     )]));
-    let bad = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Err(404),
-    )]));
+    let bad = FakeFetch::new(HashMap::from([(VERSIONS_URL.to_owned(), Err(404))]));
     let cache = VersionsCache::new();
     let t0 = Instant::now();
 
@@ -557,10 +536,7 @@ async fn a_new_manifest_version_loads_the_new_documents() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = std::env::temp_dir().join(format!(
-        "companion-static-version-switch-{}",
-        std::process::id()
-    ));
+    let dir = temp_dir("static-version-switch");
     let _ = std::fs::remove_dir_all(&dir);
     let next = "16.19.1";
     let t0 = Instant::now();
@@ -582,7 +558,7 @@ async fn a_new_manifest_version_loads_the_new_documents() {
     // loader fetches instead of answering from the 16.18.1 cache files.
     let mut next_files = catalog(&fixture);
     next_files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!([next, VERSION, PREVIOUS])).unwrap()),
     );
     for (url, body) in meta_files(next, "New", Ok(())) {
@@ -617,48 +593,48 @@ async fn a_new_manifest_version_loads_the_new_documents() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[tokio::test]
-async fn concurrent_manifest_checks_share_one_request() {
-    let fetch = Yielding(FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Ok(versions_body()),
-    )])));
+/// Two concurrent manifest calls against `files`: what each caller got
+/// (`None` for a failure) and the requests that were made.
+async fn concurrent_manifest_calls(
+    files: HashMap<String, Result<Vec<u8>, u16>>,
+) -> (Option<Vec<String>>, Option<Vec<String>>, Vec<String>) {
+    let fetch = Yielding(FakeFetch::new(files));
     let cache = VersionsCache::new();
 
     let (first, second) = tokio::join!(
         cache.versions(&fetch, Instant::now),
         cache.versions(&fetch, Instant::now),
     );
+    let hits = fetch.0.hits();
+    (first.ok(), second.ok(), hits)
+}
+
+#[tokio::test]
+async fn concurrent_manifest_checks_share_one_request() {
+    let (first, second, hits) = concurrent_manifest_calls(HashMap::from([(
+        VERSIONS_URL.to_owned(),
+        Ok(versions_body()),
+    )]))
+    .await;
     let first = first.expect("first caller");
-    let second = second.expect("second caller");
-    assert_eq!(first, second, "both callers see the same manifest");
     assert_eq!(
-        fetch.0.hits().len(),
-        1,
-        "the in-flight request is shared: {:?}",
-        fetch.0.hits()
+        second.expect("second caller"),
+        first,
+        "both callers see the same manifest"
     );
+    assert_eq!(hits.len(), 1, "the in-flight request is shared: {hits:?}");
 }
 
 #[tokio::test]
 async fn concurrent_manifest_failures_share_one_request() {
-    let fetch = Yielding(FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Err(404),
-    )])));
-    let cache = VersionsCache::new();
-
-    let (first, second) = tokio::join!(
-        cache.versions(&fetch, Instant::now),
-        cache.versions(&fetch, Instant::now),
-    );
-    assert!(first.is_err(), "the first caller fails");
-    assert!(second.is_err(), "the second caller fails with it");
+    let (first, second, hits) =
+        concurrent_manifest_calls(HashMap::from([(VERSIONS_URL.to_owned(), Err(404))])).await;
+    assert!(first.is_none(), "the first caller fails");
+    assert!(second.is_none(), "the second caller fails with it");
     assert_eq!(
-        fetch.0.hits().len(),
+        hits.len(),
         1,
-        "the failing request is shared, not duplicated: {:?}",
-        fetch.0.hits()
+        "the failing request is shared, not duplicated: {hits:?}"
     );
 }
 
@@ -666,10 +642,7 @@ async fn concurrent_manifest_failures_share_one_request() {
 async fn the_backoff_counts_from_the_failure_moment() {
     let clock = TestClock::started();
     let fetch = FakeFetch::delayed(
-        HashMap::from([(
-            "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-            Err(404),
-        )]),
+        HashMap::from([(VERSIONS_URL.to_owned(), Err(404))]),
         clock.clone(),
         Duration::from_secs(2 * 3600),
     );
@@ -709,10 +682,7 @@ async fn the_backoff_counts_from_the_failure_moment() {
 async fn the_ttl_counts_from_the_completion_moment() {
     let clock = TestClock::started();
     let fetch = FakeFetch::delayed(
-        HashMap::from([(
-            "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-            Ok(versions_body()),
-        )]),
+        HashMap::from([(VERSIONS_URL.to_owned(), Ok(versions_body()))]),
         clock.clone(),
         Duration::from_secs(2 * 3600),
     );
@@ -755,10 +725,7 @@ async fn the_ttl_counts_from_the_completion_moment() {
 async fn a_retry_after_further_out_than_the_backoff_is_honored() {
     let retry_at = SystemTime::now() + Duration::from_secs(5 * 60);
     let fetch = FakeFetch::throttled(
-        HashMap::from([(
-            "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-            Err(429),
-        )]),
+        HashMap::from([(VERSIONS_URL.to_owned(), Err(429))]),
         retry_at,
     );
     let cache = VersionsCache::new();
@@ -809,10 +776,8 @@ fn real_runes_reforged() -> Value {
 /// The meta of the current patch, parsed from the real rune document and the
 /// small champion and spell documents of this file.
 async fn meta_of_the_real_runes(dir_name: &str) -> StaticMeta {
-    let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Ok(versions_body()),
-    )]);
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> =
+        HashMap::from([(VERSIONS_URL.to_owned(), Ok(versions_body()))]);
     for (url, body) in meta_files(VERSION, "Current", Ok(())) {
         files.insert(url, body);
     }
@@ -823,7 +788,7 @@ async fn meta_of_the_real_runes(dir_name: &str) -> StaticMeta {
         Ok(serde_json::to_vec(&real_runes_reforged()).unwrap()),
     );
     let fetch = FakeFetch::new(files);
-    let dir = std::env::temp_dir().join(format!("{dir_name}-{}", std::process::id()));
+    let dir = temp_dir(dir_name);
     let _ = std::fs::remove_dir_all(&dir);
     let meta = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
         .await
@@ -1066,7 +1031,7 @@ async fn an_unusable_copy_on_disk_from_an_older_build_does_not_count() {
 fn rollout_files(fixture: &Value) -> HashMap<String, Result<Vec<u8>, u16>> {
     let mut files = catalog(fixture);
     files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!(["16.19.1", VERSION, PREVIOUS])).unwrap()),
     );
     files.insert(
@@ -1173,8 +1138,6 @@ async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_n
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
-
-const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
 
 fn versions_file(list: &[&str]) -> (String, Result<Vec<u8>, u16>) {
     (
@@ -1400,7 +1363,7 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
     let dir = temp_dir("failure-report");
     let mut files = catalog(&fixture);
     files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!([VERSION])).unwrap()),
     );
     files.insert(item_url, Err(429));
@@ -1432,10 +1395,7 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
 
     // The manifest itself fails: the patch is unknown, named so (`null`).
     fresh();
-    let down = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Err(404),
-    )]));
+    let down = FakeFetch::new(HashMap::from([(VERSIONS_URL.to_owned(), Err(404))]));
     let failure = static_data::item_db_load(&down, &dir, LOCALE, Instant::now)
         .await
         .expect_err("no manifest, no table");
@@ -1468,10 +1428,7 @@ async fn a_failed_manifest_recheck_is_reported_stale_with_its_window() {
     assert_eq!(news.recheck_after_ms, Some(6 * 3600 * 1000));
 
     let mut files = catalog(&fixture);
-    files.insert(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
-        Err(404),
-    );
+    files.insert(VERSIONS_URL.to_owned(), Err(404));
     let bad = FakeFetch::new(files);
     let after_ttl = t0 + Duration::from_secs(6 * 3600);
     let second = static_data::item_db_load(&bad, &dir, LOCALE, move || after_ttl)
@@ -1490,7 +1447,7 @@ async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
     fresh();
     let dir = temp_dir("meta-report");
     let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!(["16.19.1", VERSION])).unwrap()),
     )]);
     for (url, body) in meta_files(VERSION, "Previous", Ok(())) {
@@ -1519,7 +1476,7 @@ async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
     // Only the newest patch is listed and it fails: the failure names it.
     fresh();
     let only = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!(["16.19.1"])).unwrap()),
     )]));
     let failure = static_data::static_meta_load(&only, &dir, LOCALE, Instant::now)
@@ -1554,7 +1511,7 @@ async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
     let dir = temp_dir("ipc-status-fixtures");
     let mut files = HashMap::from([
         (
-            "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+            VERSIONS_URL.to_owned(),
             Ok(serde_json::to_vec(&json!(["16.19.1", VERSION])).unwrap()),
         ),
         (
@@ -1667,7 +1624,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     // whose `error` is that very text.
     fresh();
     let down = FakeFetch::new(HashMap::from([(
-        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!([VERSION])).unwrap()),
     )]));
     let plain = static_data::item_db_answer(
@@ -1713,7 +1670,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
 
 #[test]
 fn map_locale_covers_every_regular_ui_language() {
-    // Ticket 78, gap 49: `LolData.mapLocale` of ui/shared.js. German, Spanish
+    // `LolData.mapLocale` of ui/shared.js. German, Spanish
     // and Korean keep their file; everything else, `en_GB` and the empty
     // string included, falls back to en_US. The match is a prefix match on the
     // lowercased locale, so a region suffix never changes the file.
@@ -1738,7 +1695,7 @@ fn map_locale_covers_every_regular_ui_language() {
     }
 }
 
-/// Ticket 78, gap 52: `LolData.loadMeta` without any usable predecessor asks
+/// `LolData.loadMeta` without any usable predecessor asks
 /// each of the three documents exactly once and gives up on that one patch
 /// (`ui/shared.js:500-560`, the `versions.length === 1` case). A retry of a
 /// read document inside the run would show up as a second hit.
@@ -1786,7 +1743,7 @@ async fn a_meta_load_without_a_predecessor_asks_three_documents_exactly_once() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Ticket 78, gap 53: three listed patches, the first two unusable on the same
+/// Three listed patches, the first two unusable on the same
 /// document. `loadMeta` tries the newest and its direct predecessor, three
 /// documents each, and never the third patch (`versions.length === 3` case of
 /// the same golden).

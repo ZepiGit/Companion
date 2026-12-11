@@ -25,46 +25,44 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 /// AppStorage key for the Riot API key. The frontend writes it through storage_set.
-const RIOT_KEY_STORAGE: &str = "riotApiKey_v1";
+const RIOT_KEY_STORAGE: &str = companion_core::prefs::keys::RIOT_API_KEY_V1;
 
 /// Default number of match IDs per backfill run when the caller passes no count. Riot dev
 /// keys allow 20 req/s and 100 req per 120 s. 100 IDs plus their match fetches stay well
 /// within that. An abort leaves a partial sync, which is always visible.
 const BACKFILL_BATCH: usize = 100;
 
-/// Riot routing cluster for each region (Riot's regional endpoints). GLOBAL is an
-/// OP.GG concept and is not valid here, so it falls back to europe. The UI hides
-/// the backfill button for GLOBAL, so this fallback is only defensive. The mapping
-/// must return the full host. Returning the bare cluster name made the URL builders
-/// produce "https://europe/...". The account (by-riot-id) and Match-V5 APIs use the
-/// same cluster hosts.
-fn riot_cluster_host(region: &str) -> &'static str {
+/// Riot routing for each region: the cluster host (the account by-riot-id and
+/// Match-V5 APIs share it) and the platform code for full Match-V5 IDs
+/// (`<code>_<numeric id>`, for example EUW1_1234567890; the local matches table
+/// stores only the numeric part). GLOBAL is an OP.GG concept and is not valid
+/// here, so it falls back to europe/EUW1; the UI hides the backfill button for
+/// GLOBAL, so this fallback is only defensive. The host must be the full host:
+/// returning the bare cluster name made the URL builders produce
+/// "https://europe/...".
+fn riot_routing(region: &str) -> (&'static str, &'static str) {
     match region.to_ascii_uppercase().as_str() {
-        "NA" | "BR" | "LAN" | "LAS" | "OCE" => "americas.api.riotgames.com",
-        "KR" | "JP" | "SG" => "asia.api.riotgames.com",
-        _ => "europe.api.riotgames.com", // EUW, EUNE, TR, RU, and the GLOBAL fallback
+        "NA" => ("americas.api.riotgames.com", "NA1"),
+        "BR" => ("americas.api.riotgames.com", "BR1"),
+        "LAN" => ("americas.api.riotgames.com", "LA1"),
+        "LAS" => ("americas.api.riotgames.com", "LA2"),
+        "OCE" => ("americas.api.riotgames.com", "OC1"),
+        "KR" => ("asia.api.riotgames.com", "KR"), // no numeric suffix
+        "JP" => ("asia.api.riotgames.com", "JP1"),
+        "SG" => ("asia.api.riotgames.com", "SG2"),
+        "EUNE" => ("europe.api.riotgames.com", "EUN1"),
+        "TR" => ("europe.api.riotgames.com", "TR1"),
+        "RU" => ("europe.api.riotgames.com", "RU"),
+        _ => ("europe.api.riotgames.com", "EUW1"), // EUW, and the GLOBAL fallback
     }
 }
 
-/// Platform code for full Match-V5 IDs. The v5 API addresses matches only as
-/// `<code>_<numeric id>` (for example EUW1_1234567890). The local matches table
-/// stores only the numeric part, so the code is rebuilt from the selected region
-/// for the live timeline fetch.
+fn riot_cluster_host(region: &str) -> &'static str {
+    riot_routing(region).0
+}
+
 fn riot_platform_code(region: &str) -> &'static str {
-    match region.to_ascii_uppercase().as_str() {
-        "NA" => "NA1",
-        "BR" => "BR1",
-        "LAN" => "LA1",
-        "LAS" => "LA2",
-        "OCE" => "OC1",
-        "KR" => "KR", // no numeric suffix
-        "JP" => "JP1",
-        "SG" => "SG2",
-        "EUNE" => "EUN1",
-        "TR" => "TR1",
-        "RU" => "RU",
-        _ => "EUW1", // EUW, and the GLOBAL fallback
-    }
+    riot_routing(region).1
 }
 
 /// Full Match-V5 ID ("EUW1_123..."). This is the only format the v5 API accepts.
@@ -86,15 +84,15 @@ fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
     )
 }
 
-/// Reads the saved Riot key from AppStorage. `None` means no key is set. The UI
-/// shows the key status accordingly.
-fn riot_key(storage: &Storage) -> Option<String> {
+/// One raw app_state value; a read error reads as absent, as both callers did
+/// with their inline queries.
+fn app_state_value(storage: &Storage, key: &str) -> Option<String> {
     storage
         .with_connection(|conn| {
             let value: Option<String> = conn
                 .query_row(
                     "SELECT value FROM app_state WHERE key = ?1",
-                    rusqlite::params![RIOT_KEY_STORAGE],
+                    rusqlite::params![key],
                     |row| row.get(0),
                 )
                 .map_err(|e| e.to_string())?;
@@ -102,7 +100,12 @@ fn riot_key(storage: &Storage) -> Option<String> {
         })
         .ok()
         .flatten()
-        .filter(|key| !key.trim().is_empty())
+}
+
+/// Reads the saved Riot key from AppStorage. `None` means no key is set. The UI
+/// shows the key status accordingly.
+fn riot_key(storage: &Storage) -> Option<String> {
+    app_state_value(storage, RIOT_KEY_STORAGE).filter(|key| !key.trim().is_empty())
 }
 
 /// GET against the Riot web API with X-Riot-Token. A 404 returns `Ok(None)`, the
@@ -168,7 +171,7 @@ fn v5_game_duration_secs(info: &Value) -> Option<i64> {
 ///
 /// Every participant the API returns is kept. Accounts are matched only during the
 /// upsert, by their real PUUID. No synthetic row is added.
-pub(crate) fn parse_match_v5_row(match_detail: &Value) -> Value {
+fn parse_match_v5_row(match_detail: &Value) -> Value {
     let info = &match_detail["info"];
     let game_id = match_detail["metadata"]["matchId"]
         .as_str()
@@ -263,12 +266,12 @@ fn parse_v5_timeline(timeline: &Value) -> Value {
 
     let frames = timeline["info"]["frames"]
         .as_array()
-        .cloned()
-        .unwrap_or_default();
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     let mut gold: BTreeMap<String, Vec<(i64, i64)>> = BTreeMap::new();
     let mut events: BTreeMap<String, Vec<Value>> = BTreeMap::new();
 
-    for frame in &frames {
+    for frame in frames {
         let timestamp = frame["timestamp"].as_i64().unwrap_or(0);
         // Round milliseconds to seconds rather than truncating. Truncation would shift
         // the frame boundaries visibly against Riot's own display.
@@ -281,7 +284,7 @@ fn parse_v5_timeline(timeline: &Value) -> Value {
                     .push((secs, total_gold));
             }
         }
-        for event in frame["events"].as_array().cloned().unwrap_or_default() {
+        for event in frame["events"].as_array().into_iter().flatten() {
             let event_type = event["type"].as_str().unwrap_or("");
             if event_type != "CHAMPION_KILL" {
                 continue;
@@ -507,20 +510,8 @@ pub async fn get_match_v5_timeline(
     // Region comes from AppStorage (recRegion_v1). The frontend writes it when the
     // region is selected. GLOBAL is not a Riot concept, so it falls back to europe. The
     // UI shows a "choose region" hint.
-    let region = storage
-        .with_connection(|conn| {
-            let value: Option<String> = conn
-                .query_row(
-                    "SELECT value FROM app_state WHERE key = 'recRegion_v1'",
-                    [],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(value)
-        })
-        .ok()
-        .flatten()
-        .unwrap_or_default();
+    let region =
+        app_state_value(storage, companion_core::prefs::keys::REC_REGION_V1).unwrap_or_default();
     let cluster = riot_cluster_host(&region);
     let platform_code = riot_platform_code(&region);
 

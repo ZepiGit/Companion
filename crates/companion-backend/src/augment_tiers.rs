@@ -19,7 +19,7 @@ struct Block {
 
 /// Parses only the Blitz cards allowed in the champion base set. Network access,
 /// runtime state, IDs, patch data, and WR/PR are intentionally not used.
-pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String> {
+pub(crate) fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String> {
     let parsed = match mode.trim().to_ascii_lowercase().as_str() {
         "mayhem" | "aram-mayhem" => parse_mayhem(html),
         "arena" => parse_arena(html),
@@ -42,7 +42,7 @@ pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String
 
 /// Mode-wide list: the same bounded card and tier rules as for champions.
 /// Following cards and navigation do not supply fallback tiers.
-pub fn parse_mode_tiers(source: &str) -> Vec<Value> {
+pub(crate) fn parse_mode_tiers(source: &str) -> Vec<Value> {
     let html = mask_decoys(source);
     balanced_blocks(&html, 0, html.len(), "div", |tag| {
         class_has(tag, "augment") && class_has(tag, "card-container")
@@ -64,11 +64,7 @@ pub fn parse_mode_tiers(source: &str) -> Vec<Value> {
         if name.is_empty() {
             return None;
         }
-        Some(json!({ "id": id, "name": name, "tier": find_tier(content),
-            "icon": find_icon(content),
-            "description": find_description(content),
-            "topChampions": find_top_champions(content),
-            "provider": "blitz.gg", "scope": "mode" }))
+        Some(entry_json(content, Some(id), name, "mode"))
     })
     .collect()
 }
@@ -137,6 +133,21 @@ fn mask_decoys(source: &str) -> String {
     String::from_utf8_lossy(&output).into_owned()
 }
 
+/// The one card JSON shape both parsers emit; only the id requirement and the
+/// scope differ between the mode list and the champion cards.
+fn entry_json(content: &str, id: Option<i64>, name: String, scope: &str) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "tier": find_tier(content),
+        "icon": find_icon(content),
+        "description": find_description(content),
+        "topChampions": find_top_champions(content),
+        "provider": "blitz.gg",
+        "scope": scope,
+    })
+}
+
 fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
     let content = &html[block.content_start..block.content_end];
     let name = if arena {
@@ -144,22 +155,11 @@ fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
     } else {
         find_named_span(content)?
     };
-    let tier = find_tier(content);
-    let icon = find_icon(content);
     // The card ID is optional. Arena cards have no numeric ID and must not fail because of it.
     let id = attr(&html[block.opening_start..block.content_start], "id")
         .and_then(|id| id.parse::<i64>().ok())
         .filter(|id| *id > 0);
-    Some(json!({
-        "id": id,
-        "name": name,
-        "tier": tier,
-        "icon": icon,
-        "description": find_description(content),
-        "topChampions": find_top_champions(content),
-        "provider": "blitz.gg",
-        "scope": "champion-base-only",
-    }))
+    Some(entry_json(content, id, name, "champion-base-only"))
 }
 
 fn find_named_span(fragment: &str) -> Option<String> {

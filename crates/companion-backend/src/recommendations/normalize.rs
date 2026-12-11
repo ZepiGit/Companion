@@ -8,7 +8,7 @@ const OPGG_REGIONS: [&str; 13] = [
     "GLOBAL", "EUW", "NA", "KR", "EUNE", "JP", "BR", "LAN", "LAS", "OCE", "TR", "RU", "SG",
 ];
 
-pub fn normalize_region(r: &Option<String>) -> &'static str {
+pub(crate) fn normalize_region(r: &Option<String>) -> &'static str {
     match r.as_deref().map(|s| s.trim()) {
         Some(s) => {
             let upper = s.to_ascii_uppercase();
@@ -31,11 +31,18 @@ pub(super) fn rec_queue(position: &str) -> &str {
     }
 }
 
-pub(super) fn rec_mode(position: &str) -> &str {
-    match rec_queue(position) {
-        "SR" => "RIFT",
-        mode => mode,
+/// The display mode for a queue: SR reads as Rift, every other queue keeps
+/// its own name as the mode.
+fn mode_for_queue(queue: &str) -> &str {
+    if queue == "SR" {
+        "RIFT"
+    } else {
+        queue
     }
+}
+
+pub(super) fn rec_mode(position: &str) -> &str {
+    mode_for_queue(rec_queue(position))
 }
 
 pub(super) fn valid_ids(value: &Value, minimum: usize, exact: bool) -> bool {
@@ -95,11 +102,7 @@ pub(super) fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
     }
     let mut core_sets = HashSet::new();
     if let Some(rows) = value["core"].as_array_mut() {
-        rows.retain(|row| {
-            let mut ids = ids_vec(&row["ids"]);
-            ids.sort_unstable();
-            core_sets.insert(ids)
-        });
+        rows.retain(|row| core_sets.insert(sorted_ids(&row["ids"])));
     }
     if let Some(ids) = value["late"].as_array_mut() {
         ids.retain(|id| id.as_i64().is_some_and(|id| id > 0));
@@ -189,7 +192,7 @@ pub(super) fn candidate_compatible(value: &Value, requested: &Value, is_tier: bo
     if !matches!(queue, "SR" | "ARAM" | "ARENA" | "MAYHEM") {
         return false;
     }
-    let mode = if queue == "SR" { "RIFT" } else { queue };
+    let mode = mode_for_queue(queue);
     if value["context"]["mode"] != mode {
         return false;
     }
@@ -284,9 +287,7 @@ pub(super) fn describe_sections(value: &mut Value) {
     {
         let state = if !section_applicable(&queue, section) {
             json!({"status":"not-applicable", "reason":"mode-has-no-section"})
-        } else if section_present(value, section)
-            || (section == "trends" && value[section]["status"] == "available")
-        {
+        } else if section_present(value, section) {
             json!({"status":if value["stale"] == true { "stale" } else { "available" }})
         } else {
             json!({"status":"unavailable", "reason":if section == "itemPopularity" { "no_item_statistics" } else if section == "trends" { "mode-trends-unavailable" } else { "source-section-empty" }})
@@ -422,6 +423,45 @@ pub(super) fn ids_vec(v: &Value) -> Vec<i64> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The item IDs of a row in sorted order: the identity of an item set,
+/// independent of the order it was bought in.
+pub(super) fn sorted_ids(v: &Value) -> Vec<i64> {
+    let mut ids = ids_vec(v);
+    ids.sort_unstable();
+    ids
+}
+
+/// Appends the IDs that are not already present, preserving first-seen order.
+pub(super) fn append_unique_ids(target: &mut Vec<i64>, ids: Vec<i64>) {
+    for id in ids {
+        if !target.contains(&id) {
+            target.push(id);
+        }
+    }
+}
+
+/// How many entries the favored/counters shortlists keep.
+pub(super) const MATCHUP_TOP_N: usize = 8;
+
+/// The top `MATCHUP_TOP_N` rows by win rate. Sorting references keeps the
+/// stable tie order of the input without cloning the whole list first.
+pub(super) fn top_by_win_rate(rows: &[Value], descending: bool) -> Vec<Value> {
+    let mut ranked: Vec<&Value> = rows.iter().collect();
+    ranked.sort_by(|a, b| {
+        if descending {
+            f(&b["winRate"]).total_cmp(&f(&a["winRate"]))
+        } else {
+            f(&a["winRate"]).total_cmp(&f(&b["winRate"]))
+        }
+    });
+    ranked.into_iter().take(MATCHUP_TOP_N).cloned().collect()
+}
+
+/// Escapes the "+" of a provider tier bucket for use in a query string.
+pub(super) fn plus_escaped(tier: &str) -> String {
+    tier.replace('+', "%2B")
 }
 
 /// 1/2/3/4 -> Q/W/E/R

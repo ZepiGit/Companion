@@ -18,7 +18,7 @@ pub async fn fetch_synergies(
     let cache = backend.rec_cache;
     let tier = tier.unwrap_or_else(|| "emerald".into());
     let reg = normalize_region(&region);
-    let key = format!("syn:{slug}:{position}:{tier}:{reg}");
+    let key = syn_key(&slug, &position, &tier, reg);
     // Single-flight, same pattern as fetch_probuilds. The UI path coalesces.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
@@ -33,7 +33,7 @@ pub async fn fetch_synergies(
         Err(opgg_error) => {
             // Deeplol KR fallback: the Deeplol path stores matchups under both the requested
             // and the actual position, so this lookup hits after AUTO resolutions too.
-            let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
+            let syn_key = syn_data_key(&slug, &position, &tier, reg);
             if let Some(mut candidate) = cache_get_stale(cache, &syn_key).filter(|candidate| {
                 candidate["matchups"]
                     .as_array()
@@ -68,7 +68,7 @@ pub(crate) async fn matchups_cached(
     tier: &str,
     region: &str,
 ) -> Option<Value> {
-    let synergies_key = format!("syn:{slug}:{position}:{tier}:{region}");
+    let synergies_key = syn_key(slug, position, tier, region);
     {
         // A UI fetch of the same synergies still in flight is waited for, so
         // the two paths do not ask for the same lane in parallel.
@@ -80,7 +80,7 @@ pub(crate) async fn matchups_cached(
     }
     // Its own key: an envelope without synergies must never answer the UI's
     // synergy request.
-    let key = format!("matchups:{slug}:{position}:{tier}:{region}");
+    let key = matchups_key(slug, position, tier, region);
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(cache, &key) {
@@ -126,9 +126,9 @@ mod tests {
 
     #[test]
     fn synergy_response_matches_frontend_contract() {
-        // Data contract with renderSynergies() in ui/main.js and
-        // LolData.scopeMatchups() in ui/shared.js. Guards against renames or type
-        // changes in the JSON that opgg_synergies() hands over.
+        // Data contract with the synergies renderer in the app: it reads the
+        // envelope fields and entry types checked below. Guards against renames
+        // or type changes in the JSON that opgg_synergies() hands over.
         // The raw network test is ignored; this checks the normalized shape only.
         let synergies = json!([{
             "championId": 412, "position": "SUPPORT",

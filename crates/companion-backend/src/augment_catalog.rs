@@ -169,10 +169,9 @@ static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
 static CACHE: LazyLock<tokio::sync::Mutex<HashMap<String, Catalog>>> =
     LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
 
-/// Catalog for the client language. `None` means English. Failures are not
-/// cached, so the next call retries.
-pub async fn entries(locale: Option<&str>) -> Option<Catalog> {
-    let folder = folder(locale);
+/// English catalog. Failures are not cached, so the next call retries.
+pub async fn entries() -> Option<Catalog> {
+    let folder = folder(None);
     if let Some(catalog) = CACHE.lock().await.get(&folder) {
         return Some(catalog.clone());
     }

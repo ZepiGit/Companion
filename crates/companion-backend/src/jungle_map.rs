@@ -17,19 +17,19 @@ use std::collections::BinaryHeap;
 use std::sync::OnceLock;
 
 /// Number of named map locations (nodes of the graph / posterior length).
-pub const LOCATION_COUNT: usize = 61;
+pub(crate) const LOCATION_COUNT: usize = 61;
 /// Index of `Dragon Pit` in [`LOCATIONS`].
-pub const DRAGON_PIT: usize = 0;
+pub(crate) const DRAGON_PIT: usize = 0;
 /// Index of `Baron Pit` in [`LOCATIONS`] (also the Herald/Grubs pit node).
-pub const BARON_PIT: usize = 1;
+pub(crate) const BARON_PIT: usize = 1;
 /// Index of `Blue Nexus` (blue fountain anchor).
-pub const BLUE_NEXUS: usize = 59;
+pub(crate) const BLUE_NEXUS: usize = 59;
 /// Index of `Red Nexus` (red fountain anchor).
-pub const RED_NEXUS: usize = 60;
+pub(crate) const RED_NEXUS: usize = 60;
 
 /// Team colour of a base, camp or turret.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
+pub(crate) enum Side {
     Blue,
     Red,
 }
@@ -62,29 +62,21 @@ impl Side {
             None
         }
     }
-
-    fn from_name(name: &str) -> Option<Side> {
-        match name {
-            "blue" => Some(Side::Blue),
-            "red" => Some(Side::Red),
-            _ => None,
-        }
-    }
 }
 
 /// One named map location. `x`/`y` are minimap fractions; `region` is the
 /// coarse absolute region (`TOP_LANE`, `BLUE_JUNGLE_BOT`, `RED_BASE`, ...);
-/// `side` is `Some("blue" | "red")` for owned objects and `None` when neutral.
+/// `side` is the owning side for owned objects and `None` when neutral.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Location {
+pub(crate) struct Location {
     pub name: &'static str,
     pub region: &'static str,
-    pub side: Option<&'static str>,
+    pub side: Option<Side>,
     pub x: f64,
     pub y: f64,
 }
 
-pub static LOCATIONS: [Location; LOCATION_COUNT] = [
+pub(crate) static LOCATIONS: [Location; LOCATION_COUNT] = [
     Location {
         name: "Dragon Pit",
         region: "BOT_RIVER",
@@ -102,84 +94,84 @@ pub static LOCATIONS: [Location; LOCATION_COUNT] = [
     Location {
         name: "Blue Red Buff",
         region: "BLUE_JUNGLE_BOT",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.541,
         y: 0.718,
     },
     Location {
         name: "Blue Blue Buff",
         region: "BLUE_JUNGLE_TOP",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.271,
         y: 0.478,
     },
     Location {
         name: "Red Red Buff",
         region: "RED_JUNGLE_TOP",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.489,
         y: 0.282,
     },
     Location {
         name: "Red Blue Buff",
         region: "RED_JUNGLE_BOT",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.756,
         y: 0.54,
     },
     Location {
         name: "Blue Raptors",
         region: "BLUE_JUNGLE_BOT",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.487,
         y: 0.636,
     },
     Location {
         name: "Blue Wolves",
         region: "BLUE_JUNGLE_TOP",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.284,
         y: 0.567,
     },
     Location {
         name: "Blue Gromp",
         region: "BLUE_JUNGLE_TOP",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.179,
         y: 0.44,
     },
     Location {
         name: "Blue Krugs",
         region: "BLUE_JUNGLE_BOT",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.577,
         y: 0.811,
     },
     Location {
         name: "Red Raptors",
         region: "RED_JUNGLE_TOP",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.539,
         y: 0.373,
     },
     Location {
         name: "Red Wolves",
         region: "RED_JUNGLE_BOT",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.752,
         y: 0.447,
     },
     Location {
         name: "Red Gromp",
         region: "RED_JUNGLE_BOT",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.855,
         y: 0.56,
     },
     Location {
         name: "Red Krugs",
         region: "RED_JUNGLE_TOP",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.444,
         y: 0.204,
     },
@@ -270,210 +262,210 @@ pub static LOCATIONS: [Location; LOCATION_COUNT] = [
     Location {
         name: "Blue Top Outer Turret",
         region: "TOP_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.094,
         y: 0.293,
     },
     Location {
         name: "Blue Top Inner Turret",
         region: "TOP_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.132,
         y: 0.549,
     },
     Location {
         name: "Blue Mid Outer Turret",
         region: "MID_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.41,
         y: 0.573,
     },
     Location {
         name: "Blue Mid Inner Turret",
         region: "MID_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.357,
         y: 0.682,
     },
     Location {
         name: "Blue Bot Outer Turret",
         region: "BOT_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.72,
         y: 0.911,
     },
     Location {
         name: "Blue Bot Inner Turret",
         region: "BOT_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.481,
         y: 0.887,
     },
     Location {
         name: "Red Top Outer Turret",
         region: "TOP_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.308,
         y: 0.111,
     },
     Location {
         name: "Red Top Inner Turret",
         region: "TOP_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.551,
         y: 0.136,
     },
     Location {
         name: "Red Mid Outer Turret",
         region: "MID_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.615,
         y: 0.442,
     },
     Location {
         name: "Red Mid Inner Turret",
         region: "MID_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.662,
         y: 0.336,
     },
     Location {
         name: "Red Bot Outer Turret",
         region: "BOT_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.938,
         y: 0.702,
     },
     Location {
         name: "Red Bot Inner Turret",
         region: "BOT_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.893,
         y: 0.462,
     },
     Location {
         name: "Blue Top Lane (outer-inner)",
         region: "TOP_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.107,
         y: 0.418,
     },
     Location {
         name: "Blue Mid Lane (outer-inner)",
         region: "MID_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.376,
         y: 0.624,
     },
     Location {
         name: "Blue Bot Lane (outer-inner)",
         region: "BOT_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.59,
         y: 0.902,
     },
     Location {
         name: "Red Top Lane (outer-inner)",
         region: "TOP_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.434,
         y: 0.115,
     },
     Location {
         name: "Red Mid Lane (outer-inner)",
         region: "MID_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.639,
         y: 0.391,
     },
     Location {
         name: "Red Bot Lane (outer-inner)",
         region: "BOT_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.915,
         y: 0.585,
     },
     Location {
         name: "Blue Top Lane (inner-inhib)",
         region: "TOP_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.117,
         y: 0.631,
     },
     Location {
         name: "Blue Mid Lane (inner-inhib)",
         region: "MID_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.306,
         y: 0.7,
     },
     Location {
         name: "Blue Bot Lane (inner-inhib)",
         region: "BOT_LANE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.408,
         y: 0.889,
     },
     Location {
         name: "Red Top Lane (inner-inhib)",
         region: "TOP_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.622,
         y: 0.109,
     },
     Location {
         name: "Red Mid Lane (inner-inhib)",
         region: "MID_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.714,
         y: 0.311,
     },
     Location {
         name: "Red Bot Lane (inner-inhib)",
         region: "BOT_LANE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.917,
         y: 0.387,
     },
     Location {
         name: "Blue Top Inhibitor",
         region: "BLUE_BASE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.103,
         y: 0.749,
     },
     Location {
         name: "Blue Mid Inhibitor",
         region: "BLUE_BASE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.237,
         y: 0.771,
     },
     Location {
         name: "Blue Bot Inhibitor",
         region: "BLUE_BASE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.254,
         y: 0.896,
     },
     Location {
         name: "Red Top Inhibitor",
         region: "RED_BASE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.763,
         y: 0.116,
     },
     Location {
         name: "Red Mid Inhibitor",
         region: "RED_BASE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.782,
         y: 0.24,
     },
     Location {
         name: "Red Bot Inhibitor",
         region: "RED_BASE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.915,
         y: 0.253,
     },
@@ -501,14 +493,14 @@ pub static LOCATIONS: [Location; LOCATION_COUNT] = [
     Location {
         name: "Blue Nexus",
         region: "BLUE_BASE",
-        side: Some("blue"),
+        side: Some(Side::Blue),
         x: 0.132,
         y: 0.865,
     },
     Location {
         name: "Red Nexus",
         region: "RED_BASE",
-        side: Some("red"),
+        side: Some(Side::Red),
         x: 0.895,
         y: 0.136,
     },
@@ -626,19 +618,19 @@ pub(crate) fn nearest_index(x: f64, y: f64) -> usize {
 }
 
 /// The location nearest to a minimap fraction.
-pub fn nearest(x: f64, y: f64) -> &'static Location {
+pub(crate) fn nearest(x: f64, y: f64) -> &'static Location {
     &LOCATIONS[nearest_index(x, y)]
 }
 
 /// Index of a location by exact name.
 #[cfg(test)]
-pub fn index_by_name(name: &str) -> Option<usize> {
+fn index_by_name(name: &str) -> Option<usize> {
     LOCATIONS.iter().position(|location| location.name == name)
 }
 
 /// Static facts about a node, precomputed once from [`LOCATIONS`].
 #[derive(Debug, Clone, Copy)]
-pub struct NodeInfo {
+pub(crate) struct NodeInfo {
     /// Owning side of a base/camp/turret (`location.side`).
     pub side: Option<Side>,
     /// Region is `BLUE_BASE` or `RED_BASE`.
@@ -655,23 +647,8 @@ pub struct NodeInfo {
     pub is_turret: bool,
 }
 
-const CAMP_NAMES: [&str; 12] = [
-    "Blue Blue Buff",
-    "Blue Red Buff",
-    "Blue Gromp",
-    "Blue Wolves",
-    "Blue Raptors",
-    "Blue Krugs",
-    "Red Blue Buff",
-    "Red Red Buff",
-    "Red Gromp",
-    "Red Wolves",
-    "Red Raptors",
-    "Red Krugs",
-];
-
 /// Immutable graph and classification tables, built exactly once.
-pub struct Graph {
+pub(crate) struct Graph {
     /// Adjacency in edge insertion order: `(neighbour, travel seconds)`.
     pub neighbors: Vec<Vec<(usize, f64)>>,
     /// Cheapest incident edge per node (`MIN_EDGE_TRAVEL_S_BY_INDEX`).
@@ -776,24 +753,24 @@ fn build_graph() -> Graph {
     for (index, location) in LOCATIONS.iter().enumerate() {
         let region = location.region;
         let is_lane = matches!(region, "TOP_LANE" | "MID_LANE" | "BOT_LANE");
-        let is_camp = CAMP_NAMES.contains(&location.name);
+        let jungle_side = match region {
+            "BLUE_JUNGLE_TOP" | "BLUE_JUNGLE_BOT" => Some(Side::Blue),
+            "RED_JUNGLE_TOP" | "RED_JUNGLE_BOT" => Some(Side::Red),
+            _ => None,
+        };
         let node = NodeInfo {
-            side: location.side.and_then(Side::from_name),
+            side: location.side,
             is_base: matches!(region, "BLUE_BASE" | "RED_BASE"),
-            is_camp,
+            is_camp: jungle_side.is_some(),
             is_scuttle: matches!(location.name, "Top Scuttler" | "Bot Scuttler"),
             is_river: matches!(region, "TOP_RIVER" | "BOT_RIVER"),
-            jungle_side: match region {
-                "BLUE_JUNGLE_TOP" | "BLUE_JUNGLE_BOT" => Some(Side::Blue),
-                "RED_JUNGLE_TOP" | "RED_JUNGLE_BOT" => Some(Side::Red),
-                _ => None,
-            },
+            jungle_side,
             is_turret: location.name.contains("Turret"),
         };
         if is_lane {
             lane_indices.push(index);
         }
-        if is_camp {
+        if node.is_camp {
             camp_indices.push(index);
         }
         if node.is_base {
@@ -818,7 +795,7 @@ fn build_graph() -> Graph {
 
 /// The shared graph; the first call builds it (one Dijkstra per node), later
 /// calls are a pointer read.
-pub fn graph() -> &'static Graph {
+pub(crate) fn graph() -> &'static Graph {
     static GRAPH: OnceLock<Graph> = OnceLock::new();
     GRAPH.get_or_init(build_graph)
 }
@@ -840,7 +817,7 @@ mod tests {
         assert_eq!(names.len(), 61, "names are unique");
         for location in &LOCATIONS {
             if let Some(side) = location.side {
-                let prefix = if side == "blue" { "Blue " } else { "Red " };
+                let prefix = if side == Side::Blue { "Blue " } else { "Red " };
                 assert!(location.name.starts_with(prefix), "{}", location.name);
             }
         }

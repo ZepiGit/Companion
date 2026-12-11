@@ -4,26 +4,30 @@ use super::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+/// Canonical position and Deeplol's lane key for it. One table feeds both
+/// lookup directions; unknown values pass through unchanged.
+const DEEPLOL_LANES: [(&str, &str); 5] = [
+    ("TOP", "Top"),
+    ("JUNGLE", "Jungle"),
+    ("MID", "Middle"),
+    ("ADC", "Bot"),
+    ("SUPPORT", "Supporter"),
+];
+
 fn deeplol_lane(p: &str) -> &str {
-    match p {
-        "TOP" => "Top",
-        "JUNGLE" => "Jungle",
-        "MID" => "Middle",
-        "ADC" => "Bot",
-        "SUPPORT" => "Supporter",
-        other => other,
-    }
+    DEEPLOL_LANES
+        .iter()
+        .find(|(position, _)| *position == p)
+        .map(|(_, lane)| *lane)
+        .unwrap_or(p)
 }
 
 fn deeplol_lane_back(l: &str) -> &str {
-    match l {
-        "Top" => "TOP",
-        "Jungle" => "JUNGLE",
-        "Middle" => "MID",
-        "Bot" => "ADC",
-        "Supporter" => "SUPPORT",
-        other => other,
-    }
+    DEEPLOL_LANES
+        .iter()
+        .find(|(_, lane)| *lane == l)
+        .map(|(position, _)| *position)
+        .unwrap_or(l)
 }
 
 /// Candidate game versions as "Major.Minor", newest first (at most two).
@@ -101,7 +105,7 @@ async fn deeplol_at(
     tier: &str,
     ver: &str,
 ) -> anyhow::Result<Value> {
-    let dtier = deeplol_tier(tier).replace('+', "%2B");
+    let dtier = plus_escaped(deeplol_tier(tier));
     let v = get_json(&format!(
         "https://b2c-api-cdn.deeplol.gg/champion/build?platform_id=KR&champion_id={champion_id}&game_version={ver}&tier={dtier}"
     ))
@@ -254,16 +258,16 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
     Ok(value)
 }
 
+/// Minimum games for a Deeplol matchup or synergy row to be reported.
+const DEEPLOL_MIN_MATCHUP_GAMES: i64 = 150;
+
 /// Deeplol KR matchups from the same build payload. Here `win_rate` is the
 /// champion's own win rate against that opponent. strong_against is favorable,
 /// weak_against is unfavorable. favored is the top 8 strong, counters the top 8
 /// weak, and matchups the full deduplicated list sorted by games descending.
 /// Synergy partners come as numeric IDs; the consumer joins them via the ChampMap
 /// and drops IDs it cannot map. Pure and testable with fixtures.
-fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
-    if position == "ARAM" {
-        return json!({"synergies": [], "favored": [], "counters": [], "matchups": []});
-    }
+fn deeplol_matchups(match_up: &Value, _position: &str) -> Value {
     let entry = |row: &Value| {
         json!({
             "championId": row["enemy_champion_id"],
@@ -278,7 +282,7 @@ fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
             .into_iter()
             .flatten()
             .filter(|row| {
-                row["games"].as_i64().unwrap_or(0) >= 150
+                row["games"].as_i64().unwrap_or(0) >= DEEPLOL_MIN_MATCHUP_GAMES
                     && row["enemy_champion_id"].as_i64().is_some_and(|id| id > 0)
             })
             .map(entry)
@@ -294,18 +298,10 @@ fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
     let mut seen = HashSet::new();
     matchups.retain(|row| row["championId"].as_i64().is_some_and(|id| seen.insert(id)));
 
-    let mut favored: Vec<Value> = strong.into_iter().take(8).collect();
-    let mut counters: Vec<Value> = weak.into_iter().take(8).collect();
-    favored.retain(|row| {
-        matchups
-            .iter()
-            .any(|kept| kept["championId"] == row["championId"])
-    });
-    counters.retain(|row| {
-        matchups
-            .iter()
-            .any(|kept| kept["championId"] == row["championId"])
-    });
+    // Every favored/counters row also stands in the deduplicated matchups
+    // list, so no further filtering can remove rows here.
+    let favored = top_by_win_rate(&strong, true);
+    let counters = top_by_win_rate(&weak, false);
 
     let synergies: Vec<Value> = match_up["synergy_champion"]
         .as_array()
@@ -313,7 +309,7 @@ fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
         .flatten()
         .filter(|row| {
             row["teams"].as_i64().is_some_and(|id| id > 0)
-                && row["games"].as_i64().unwrap_or(0) >= 150
+                && row["games"].as_i64().unwrap_or(0) >= DEEPLOL_MIN_MATCHUP_GAMES
         })
         .map(|row| {
             json!({

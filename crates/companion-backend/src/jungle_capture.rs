@@ -27,7 +27,7 @@ const ROI_EXPAND_FRAC: f64 = 2.2;
 const ROI_MIN_SHORT_EDGE_FRAC: f64 = 0.5;
 
 /// Reference icon size: `clamp(round(width * 0.088), 16, 64)`. Width 0 falls back to 28.
-pub fn derive_icon_size(width: u32) -> usize {
+pub(crate) fn derive_icon_size(width: u32) -> usize {
     if width == 0 {
         return ICON_SIZE_FALLBACK;
     }
@@ -37,7 +37,7 @@ pub fn derive_icon_size(width: u32) -> usize {
 
 /// Converts the minimap rectangle from client-relative to capture coordinates.
 /// Returns `None` if it does not lie fully inside both the client and the capture frame.
-pub fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Rect> {
+pub(crate) fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Rect> {
     if minimap.width == 0 || minimap.height == 0 || minimap.x < 0 || minimap.y < 0 {
         return None;
     }
@@ -61,7 +61,7 @@ pub fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Rect> {
 }
 
 /// Minimap edge length from the client height and `MinimapScale` (game.cfg).
-pub fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
+fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
     let scale = minimap_scale
         .unwrap_or(DEFAULT_SCALE)
         .max(MIN_EFFECTIVE_SCALE);
@@ -75,7 +75,7 @@ pub fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
 
 /// Computed candidate, client-relative with origin 0/0. `flip` puts the minimap on
 /// the left instead of the right. Returns `None` for an empty client or an unusable scale.
-pub fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Rect> {
+pub(crate) fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Rect> {
     if client.width == 0 || client.height == 0 {
         return None;
     }
@@ -99,8 +99,8 @@ pub fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Re
 }
 
 /// Result of the edge search. `confidence` is an edge score in 0..1.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Calibration {
+#[derive(Debug)]
+pub(crate) struct Calibration {
     pub rect: Rect,
     pub confidence: f64,
 }
@@ -111,7 +111,7 @@ pub struct Calibration {
 /// [`compute_bounds`]. Without edge evidence the given corner square comes back
 /// with confidence 0. As in the original, the result may be non-square and is not
 /// clamped to the image. The caller checks it before saving.
-pub fn detect_calibration(
+pub(crate) fn detect_calibration(
     bgra: &[u8],
     width: usize,
     height: usize,
@@ -149,7 +149,7 @@ pub fn detect_calibration(
     let sub_min = sw.min(sh) as f64;
 
     let gray = gray_sub(bgra, width, x0 as usize, y0 as usize, sw, sh);
-    let edges = canny(&gray, sw, sh, CANNY_LO, CANNY_HI);
+    let edges = canny(&gray, sw, sh);
     let mut row_mass = vec![0.0f64; sh];
     let mut col_mass = vec![0.0f64; sw];
     for y in 0..sh {
@@ -252,10 +252,9 @@ fn gray_sub(bgra: &[u8], stride_px: usize, x0: usize, y0: usize, w: usize, h: us
 /// `cv2.Canny(gray, lo, hi, apertureSize=3)` with the L1 norm: 3x3 Sobel (border
 /// replicated), non-maximum suppression as in OpenCV (tan 22.5° in Q15), and
 /// hysteresis over the 8 neighbours.
-fn canny(gray: &[u8], w: usize, h: usize, lo: i32, hi: i32) -> Vec<bool> {
+fn canny(gray: &[u8], w: usize, h: usize) -> Vec<bool> {
     const SHIFT: i32 = 15;
     const TG22: i32 = 13573;
-    let (low, high) = if lo > hi { (hi, lo) } else { (lo, hi) };
     let at = |x: isize, y: isize| -> i32 {
         let xc = x.clamp(0, w as isize - 1) as usize;
         let yc = y.clamp(0, h as isize - 1) as usize;
@@ -292,7 +291,7 @@ fn canny(gray: &[u8], w: usize, h: usize, lo: i32, hi: i32) -> Vec<bool> {
         for x in 0..w as isize {
             let i = y as usize * w + x as usize;
             let m = mag[i];
-            if m <= low {
+            if m <= CANNY_LO {
                 continue;
             }
             let (xs, ys) = (dx[i], dy[i]);
@@ -311,7 +310,7 @@ fn canny(gray: &[u8], w: usize, h: usize, lo: i32, hi: i32) -> Vec<bool> {
                 }
             };
             if keep {
-                cand[i] = if m > high { 2 } else { 1 };
+                cand[i] = if m > CANNY_HI { 2 } else { 1 };
             }
         }
     }
@@ -507,9 +506,7 @@ mod tests {
         }
         let gray = gray_sub(&pixels, w, 0, 0, w, h);
         assert_eq!(gray[33], 30);
-        assert!(!canny(&gray, w, h, CANNY_LO, CANNY_HI)
-            .into_iter()
-            .any(|edge| edge));
+        assert!(!canny(&gray, w, h).into_iter().any(|edge| edge));
         let candidate = rect(33, 31, 42, 42);
         let calibration = detect_calibration(&pixels, w, h, candidate).unwrap();
         assert_eq!(calibration.rect, candidate);

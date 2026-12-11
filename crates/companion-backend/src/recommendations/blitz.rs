@@ -46,10 +46,11 @@ fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
     entries
 }
 
-/// Tauri command: champion-specific ARAM Mayhem augment tiers.
+/// Command: champion-specific ARAM Mayhem augment tiers.
 /// `slug` is the Data-Dragon slug (e.g. "MissFortune", "BelVeth"). blitz uses the
-/// same slug in lowercase. A 404 returns None (the champion has no Mayhem page,
-/// e.g. the sample size is too small).
+/// same slug in lowercase. A 404 is returned as an error carrying the 404 status
+/// (the champion has no Mayhem page, e.g. the sample size is too small); callers
+/// classify that error text as "no data for this champion".
 pub async fn fetch_mayhem_augments(
     backend: &Backend<'_>,
     slug: String,
@@ -108,6 +109,27 @@ pub async fn fetch_mayhem_augments(
     Ok(result)
 }
 
+/// Champion id of one blitz row: the API sends it as a number or as a numeric
+/// string depending on the endpoint; both forms mean the same id.
+fn blitz_champion_id(row: &Value) -> Option<i64> {
+    row["champion_id"]
+        .as_i64()
+        .or_else(|| row["champion_id"].as_str().and_then(|s| s.parse().ok()))
+}
+
+/// Appends up to `take` rows' item ids to `late`, in row order, skipping ids
+/// already collected. Used for both late-item sources, which differ only in
+/// the row limit.
+fn push_unique_ids(late: &mut Vec<i64>, rows: &[Value], take: usize) {
+    for x in rows.iter().take(take) {
+        for id in ids_vec(&x["itemIds"]) {
+            if !late.contains(&id) {
+                late.push(id);
+            }
+        }
+    }
+}
+
 fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value> {
     anyhow::ensure!(
         raw["meta"]["query"] == "aram_mayhem_champion",
@@ -116,12 +138,8 @@ fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value
     let row = raw["data"]
         .as_array()
         .and_then(|rows| {
-            rows.iter().find(|row| {
-                row["champion_id"]
-                    .as_i64()
-                    .or_else(|| row["champion_id"].as_str()?.parse().ok())
-                    == Some(champion_id)
-            })
+            rows.iter()
+                .find(|row| blitz_champion_id(row) == Some(champion_id))
         })
         .ok_or_else(|| anyhow::anyhow!("context-mismatch: Blitz champion"))?;
     let mut items: Vec<Value> = row["data"]["items"].as_object().into_iter().flatten().filter_map(|(id, item)| {
@@ -233,9 +251,7 @@ pub(super) async fn blitz(
         v["data"]
             .as_array()
             .is_some_and(|rows| rows.iter().all(|row| {
-                let id = row["champion_id"]
-                    .as_i64()
-                    .or_else(|| row["champion_id"].as_str()?.parse().ok());
+                let id = blitz_champion_id(row);
                 id.is_none_or(|id| id == champion_id)
                     && row["queue_id"]
                         .as_str()
@@ -252,7 +268,7 @@ pub(super) async fn blitz(
 /// Pure (no network), so it is testable with fixtures. `pos` is the blitz lane
 /// ("TOP".."BOT"), mapped back for the position field.
 fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
-    let builds = v["data"].as_array().cloned().unwrap_or_default();
+    let builds: &[Value] = v["data"].as_array().map(Vec::as_slice).unwrap_or_default();
     let b = builds
         .iter()
         .max_by_key(|b| b["games"].as_i64().unwrap_or(0))
@@ -272,7 +288,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         })
         .unwrap_or((0, 0));
 
-    let runes = b["runes"].as_array().cloned().unwrap_or_default();
+    let runes: &[Value] = b["runes"].as_array().map(Vec::as_slice).unwrap_or_default();
     let top_at = |idx: i64, tree: Option<i64>| -> Option<i64> {
         runes
             .iter()
@@ -390,13 +406,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
     // Situational and late items: options after the core (top core path)
     let mut late: Vec<i64> = Vec::new();
     if let Some(sit) = b["situationalItems"].as_array() {
-        for x in sit.iter().take(8) {
-            for id in ids_vec(&x["itemIds"]) {
-                if !late.contains(&id) {
-                    late.push(id);
-                }
-            }
-        }
+        push_unique_ids(&mut late, sit, 8);
     }
     if late.is_empty() {
         if let Some(core_top) = b["coreItems"]
@@ -405,13 +415,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             .and_then(|x| x["itemIds"].as_str())
         {
             if let Some(opts) = b["itemsAfterCore"][core_top]["1"].as_array() {
-                for x in opts.iter().take(6) {
-                    for id in ids_vec(&x["itemIds"]) {
-                        if !late.contains(&id) {
-                            late.push(id);
-                        }
-                    }
-                }
+                push_unique_ids(&mut late, opts, 6);
             }
         }
     }
@@ -463,7 +467,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         "provider": "blitz.gg",
         "patch": b["patch"].as_str().unwrap_or(""),
         "position": blitz_pos_back(pos),
-        "positions": ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"],
+        "positions": OPGG_POSITIONS,
         "runePages": [{
             "runes": page_runes,
             "secondary": secondary,
@@ -629,11 +633,7 @@ mod tests {
         // Data contract with renderMayhemHubTab() in ui/main.js (augment grid and
         // augment deep dive). The parser returns only {name, tier, icon}. winRate and
         // pickRate are deliberately not part of the schema, and the frontend shows "–".
-        let html = MAYHEM_CHAMP_FIXTURE.replace(
-            "winRate",
-            "data-winrate", // The fixture never contains the word, so this is a no-op guard.
-        );
-        let entries = parse_mayhem_champion_cards(&html);
+        let entries = parse_mayhem_champion_cards(MAYHEM_CHAMP_FIXTURE);
         assert!(!entries.is_empty(), "Fixture muss parsen");
         for entry in &entries {
             // The renderer uses a.name and an optional S..D tier (null shows "–").

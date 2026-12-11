@@ -71,12 +71,12 @@ pub trait Fetch: Send + Sync {
 }
 
 /// reqwest client with the 10 s timeout. Built once and shared.
-pub struct ReqwestFetch {
+pub(crate) struct ReqwestFetch {
     client: reqwest::Client,
 }
 
 impl ReqwestFetch {
-    pub fn new() -> anyhow::Result<Self> {
+    pub(crate) fn new() -> anyhow::Result<Self> {
         let client = crate::http::anonymous(REQUEST_TIMEOUT)?;
         Ok(Self { client })
     }
@@ -205,7 +205,7 @@ pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
 ///
 /// `sleep` is injected so tests do not wait on the backoff. Production passes
 /// `tokio::time::sleep`.
-pub async fn get_with_retry<F, S, Fut>(
+pub(crate) async fn get_with_retry<F, S, Fut>(
     fetch: &F,
     url: &str,
     attempts: u32,
@@ -224,9 +224,13 @@ where
         let wait = remembered
             .and_then(|at| at.duration_since(now).ok())
             .unwrap_or(Duration::ZERO);
-        // A Retry-After further than 10 s out is not waited on.
+        // A Retry-After further than 10 s out is not waited on. A wait above
+        // the cap implies a previous error (the wait is read from it), so the
+        // `if let` only picks the error up instead of panicking.
         if wait > MAX_RETRY_WAIT {
-            return Err(last_error.expect("retry-after implies a previous error"));
+            if let Some(error) = last_error {
+                return Err(error);
+            }
         }
         let backoff = Duration::from_millis(ATTEMPT_BACKOFF_MS[attempt as usize]);
         let pause = wait.max(if attempt == 0 {
@@ -262,7 +266,10 @@ where
 
 /// JSON document, retried like `fetchJson`. A 2xx body that is not JSON is not
 /// retried (`error.retryable = false` in the JS).
-pub async fn get_json<F: Fetch>(fetch: &F, url: &str) -> Result<serde_json::Value, FetchError> {
+pub(crate) async fn get_json<F: Fetch>(
+    fetch: &F,
+    url: &str,
+) -> Result<serde_json::Value, FetchError> {
     let bytes = get_with_retry(fetch, url, MAX_ATTEMPTS, tokio::time::sleep).await?;
     serde_json::from_slice(&bytes).map_err(|error| FetchError::Transport {
         message: format!("CDN JSON ungueltig: {url}: {error}"),
@@ -294,6 +301,19 @@ mod tests {
             assert!(wait > MAX_RETRY_WAIT, "{raw} must end the attempts");
             assert!(wait >= hour, "{raw} must not retry sooner than an hour");
         }
+    }
+
+    #[test]
+    fn an_imf_fixdate_parses_to_its_epoch_second() {
+        // The RFC 7231 example date, as epoch seconds since 1970-01-01.
+        let date = parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT").expect("IMF-fixdate");
+        assert_eq!(
+            date.duration_since(UNIX_EPOCH).expect("after the epoch"),
+            Duration::from_secs(784_111_777)
+        );
+        // An impossible day of month and a missing GMT suffix are rejects.
+        assert!(parse_http_date("Sun, 31 Apr 1994 08:49:37 GMT").is_none());
+        assert!(parse_http_date("Sun, 06 Nov 1994 08:49:37").is_none());
     }
 
     #[test]

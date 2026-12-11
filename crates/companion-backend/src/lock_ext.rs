@@ -8,8 +8,8 @@
 
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-// `pub` instead of `pub(crate)`: the app shell reaches the helpers through its
-// re-export modules and locks the same fields of the moved state.
+// `pub` instead of `pub(crate)`: companion-win reaches the helpers through the
+// backend crate root (`companion_backend::lock_ext`) to lock the same fields.
 pub trait LockExt<T> {
     /// Like `Mutex::lock().unwrap()`, but returns the last written data on a
     /// poisoned lock instead of panicking.

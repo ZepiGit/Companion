@@ -55,6 +55,12 @@ fn score_candidate(
     W_OWN * own_norm + W_HEURISTIC * heur_norm + W_META * meta_norm
 }
 
+/// Rounds to three decimals for the response payload. Scores and winrates in
+/// this response carry no more precision than that.
+fn round3(x: f64) -> f64 {
+    (x * 1000.0).round() / 1000.0
+}
+
 /// Verdict label for the UI chip, derived from the heuristic matchup score.
 fn heuristic_label(score: Option<f64>) -> &'static str {
     match score {
@@ -160,7 +166,7 @@ fn build_candidates(
 /// and `region` control the meta share. Response shape:
 /// `{ suggestions: [{championId, name, score, ownWinRate, ownGames,
 ///    metaWinRate?, heuristic}], enemyKnown, poolSize }`
-pub async fn get_pick_suggestions(
+pub(crate) async fn get_pick_suggestions(
     backend: &Backend<'_>,
     enemy_ids: Vec<i64>,
     position: Option<String>,
@@ -257,17 +263,14 @@ pub async fn get_pick_suggestions(
                 if let Some(info) = map.get(&c.champion_id) {
                     m.insert("name".into(), json!(info.name));
                 }
-                m.insert("score".into(), json!((c.score() * 1000.0).round() / 1000.0));
+                m.insert("score".into(), json!(round3(c.score())));
                 if let Some(wr) = c.own_wr {
-                    m.insert("ownWinRate".into(), json!((wr * 1000.0).round() / 1000.0));
+                    m.insert("ownWinRate".into(), json!(round3(wr)));
                 }
                 m.insert("ownGames".into(), json!(c.games));
                 m.insert("ownWins".into(), json!(c.wins));
                 if let Some(meta) = c.meta_wr {
-                    m.insert(
-                        "metaWinRate".into(),
-                        json!((meta * 1000.0).round() / 1000.0),
-                    );
+                    m.insert("metaWinRate".into(), json!(round3(meta)));
                 }
                 m.insert("heuristic".into(), json!(heuristic_label(c.heuristic)));
                 Value::Object(m)

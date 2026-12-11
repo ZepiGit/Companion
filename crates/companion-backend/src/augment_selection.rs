@@ -2,7 +2,9 @@
 //! image and provider responses must never change the match themselves.
 use serde::{Deserialize, Serialize};
 
-pub const EVIDENCE_TTL_MS: u64 = 1_200;
+pub(crate) const EVIDENCE_TTL_MS: u64 = 1_200;
+/// Slash form of the provider scale, as ratings carry it on the wire.
+pub(crate) const TIER_SCALE: &str = "S/A/B/C/D";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -11,13 +13,30 @@ pub enum Mode {
     Arena,
 }
 
+/// The one queue table for the augment modes. A game mode string alone never
+/// proves the mode: the paired queue must belong to it.
+fn queue_matches(mode: Mode, queue_id: i64) -> bool {
+    match mode {
+        Mode::Mayhem => matches!(queue_id, 2400 | 3270),
+        Mode::Arena => matches!(queue_id, 1700 | 1710 | 1740),
+    }
+}
+
 impl Mode {
     pub fn from_queue(queue: i64, game_mode: &str) -> Option<Self> {
-        match (queue, game_mode) {
-            (2400 | 3270, "KIWI" | "ARAM") => Some(Self::Mayhem),
+        match game_mode {
+            "KIWI" | "ARAM" if queue_matches(Self::Mayhem, queue) => Some(Self::Mayhem),
             // This queue is Arena, which has no optional player variant.
-            (1700 | 1710 | 1740, "CHERRY") => Some(Self::Arena),
+            "CHERRY" if queue_matches(Self::Arena, queue) => Some(Self::Arena),
             _ => None,
+        }
+    }
+
+    /// Provider slug for this mode ("arena" / "mayhem").
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Arena => "arena",
+            Mode::Mayhem => "mayhem",
         }
     }
 }
@@ -305,11 +324,10 @@ impl Default for SelectionState {
 }
 impl SelectionState {
     pub fn begin_session(&mut self, session: Session) -> Result<u64, &'static str> {
-        let valid_mode = match session.mode {
-            Mode::Mayhem => matches!(session.queue_id, 2400 | 3270),
-            Mode::Arena => matches!(session.queue_id, 1700 | 1710 | 1740),
-        };
-        if session.id.is_empty() || session.champion_id <= 0 || !valid_mode {
+        if session.id.is_empty()
+            || session.champion_id <= 0
+            || !queue_matches(session.mode, session.queue_id)
+        {
             return Err("Invalid session");
         }
         if self.session.as_ref() == Some(&session) {
@@ -317,14 +335,15 @@ impl SelectionState {
         }
         self.invalidate(Phase::Idle, None);
         self.session = Some(session);
-        self.generation += 1;
-        self.sequence = 0;
-        self.last_observation_ms = None;
+        self.advance_generation();
         Ok(self.generation)
     }
     pub fn finish_session(&mut self) {
         self.invalidate(Phase::Idle, None);
         self.session = None;
+        self.advance_generation();
+    }
+    fn advance_generation(&mut self) {
         self.generation += 1;
         self.sequence = 0;
         self.last_observation_ms = None;
@@ -363,7 +382,7 @@ impl SelectionState {
         }
         self.revision += 1;
     }
-    pub fn watchdog(&mut self, now: u64) -> bool {
+    fn watchdog(&mut self, now: u64) -> bool {
         if self.open() && !self.fresh(now) && self.reason.as_deref() != Some("evidence_expired") {
             self.obscure("evidence_expired".into());
             true
@@ -550,7 +569,7 @@ impl SelectionState {
             && rating.mode_variant.is_none()
             && rating.source_variant.is_none()
             && rating.applicability.as_deref() == Some("base-only")
-            && rating.scale.as_deref() == Some("S/A/B/C/D")
+            && rating.scale.as_deref() == Some(TIER_SCALE)
             && rating
                 .data_version
                 .as_deref()
@@ -569,14 +588,11 @@ impl SelectionState {
                 .is_some_and(|(generated, retrieved)| generated <= retrieved)
             && rating
                 .source_max_age_seconds
-                .is_some_and(|age| (1..=172800).contains(&age))
+                .is_some_and(|age| (1..=crate::augment_provider::SOURCE_MAX_AGE).contains(&age))
             && rating
                 .ttl_seconds
                 .is_some_and(|ttl| (1..=3600).contains(&ttl))
-            && matches!(
-                (ticket.mode, ticket.queue_id),
-                (Mode::Arena, 1700 | 1710 | 1740) | (Mode::Mayhem, 2400 | 3270)
-            );
+            && queue_matches(ticket.mode, ticket.queue_id);
         let context_allowed =
             if population.is_some() || rating.provider.as_deref() == Some("blitz.gg") {
                 base_population
@@ -616,10 +632,7 @@ impl SelectionState {
                 && (0.0..=1.0).contains(rate)
         });
         if base_population && rating.status == RatingStatus::Available {
-            let unix = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
+            let unix = crate::recommendations::now_secs();
             let fresh = rating
                 .retrieved_at_unix_seconds
                 .and_then(|at| unix.checked_sub(at))
@@ -1021,7 +1034,7 @@ mod tests {
         assert!(s.apply(visible(1, 2, 2600)));
     }
     #[test]
-    fn hidden_without_offer_and_invalid_geometry_close() {
+    fn invalid_card_geometry_without_offer_closes() {
         let mut s = state();
         let mut o = visible(1, 1, 0);
         if let Evidence::Visible { choices, .. } = &mut o.evidence {

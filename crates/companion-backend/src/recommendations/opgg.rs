@@ -63,16 +63,11 @@ pub(super) async fn opgg(
     Ok(opgg_normalize(&v, &pos))
 }
 
-/// Builds the op.gg mode endpoints in one place, so Mayhem never accidentally
-/// queries the regular ARAM item pool.
+/// Builds the op.gg ARAM and Arena mode endpoints in one place. Mayhem has
+/// no classic API endpoint; it is read from the public page instead.
 pub(super) fn opgg_mode_url(position: &str, cand: &str, tier: &str, region: &str) -> String {
     match position {
-        "ARENA" => format!(
-            "https://lol-api-champion.op.gg/api/{region}/champions/arena/{cand}"
-        ),
-        "MAYHEM" => format!(
-            "https://lol-api-champion.op.gg/api/{region}/champions/aram_mayhem_classic/{cand}/none?tier={tier}"
-        ),
+        "ARENA" => format!("https://lol-api-champion.op.gg/api/{region}/champions/arena/{cand}"),
         _ => format!(
             "https://lol-api-champion.op.gg/api/{region}/champions/aram/{cand}/none?tier={tier}"
         ),
@@ -187,6 +182,9 @@ fn parse_opgg_mayhem_page(html: &str, slug: &str) -> anyhow::Result<Value> {
     let mut source_mode = None;
     let mut rows: BTreeMap<String, Value> = BTreeMap::new();
     let mut budget = 200_000;
+    // The first pass collects page identity and inline rows only; it does not
+    // follow $L references. The per-row walks below resolve them against the
+    // full values map.
     let inline_values = BTreeMap::new();
     for value in values.values() {
         walk_flight(value, &inline_values, 0, &mut budget, &mut |value| {
@@ -258,11 +256,7 @@ fn parse_opgg_mayhem_page(html: &str, slug: &str) -> anyhow::Result<Value> {
             let rows = out[section].as_array_mut().expect("initialized section");
             let mut identity = ids.clone();
             identity.sort_unstable();
-            if !rows.iter().any(|row| {
-                let mut previous = ids_vec(&row["ids"]);
-                previous.sort_unstable();
-                previous == identity
-            }) {
+            if !rows.iter().any(|row| sorted_ids(&row["ids"]) == identity) {
                 rows.push(json!({"ids":ids, "pickRate":null, "winRate":null, "games":null}));
             }
         }
@@ -302,8 +296,7 @@ fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
         if ids.is_empty() {
             continue;
         }
-        let mut canonical = ids.clone();
-        canonical.sort_unstable();
+        let mut canonical = sorted_ids(&entry["ids"]);
         canonical.dedup();
         if canonical.len() != ids.len() {
             continue;
@@ -342,12 +335,6 @@ fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
     while selected.len() < limit {
         let mut best: Option<(f64, i64, Value)> = None;
         for candidate in &candidates {
-            if selected
-                .iter()
-                .any(|chosen: &Value| chosen["ids"] == candidate["ids"])
-            {
-                continue;
-            }
             let candidate_ids = ids_vec(&candidate["ids"]);
             let overlap = selected
                 .iter()
@@ -392,6 +379,11 @@ fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
     selected
 }
 
+/// Own win rate of a provider row; a missing play count reads as one game.
+fn win_rate_of(win: &Value, play: &Value) -> f64 {
+    f(win) / f(play).max(1.0)
+}
+
 /// Normalizes an op.gg response (`data` + `meta`) into the shared schema.
 /// Used by ranked (opgg) and by ARAM/Arena/Mayhem (opgg_aram).
 pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
@@ -428,7 +420,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
                         "secondary": ids_vec(&b["secondary_rune_ids"]),
                         "shards": ids_vec(&b["stat_mod_ids"]),
                         "pickRate": f(&p["pick_rate"]),
-                        "winRate": f(&p["win"]) / f(&p["play"]).max(1.0),
+                        "winRate": win_rate_of(&p["win"], &p["play"]),
                         "games": p["play"].as_i64().unwrap_or(0),
                     }))
                 })
@@ -445,7 +437,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
                         json!({
                             "ids": ids_vec(&x["ids"]),
                             "pickRate": f(&x["pick_rate"]),
-                            "winRate": f(&x["win"]) / f(&x["play"]).max(1.0),
+                            "winRate": win_rate_of(&x["win"], &x["play"]),
                             "games": x["play"].as_i64().unwrap_or(0),
                         })
                     })
@@ -489,7 +481,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
                 "priority": m["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default(),
                 "order": order,
                 "pickRate": f(&m["pick_rate"]),
-                "winRate": f(&m["win"]) / f(&m["play"]).max(1.0),
+                "winRate": win_rate_of(&m["win"], &m["play"]),
             })
         })
         .unwrap_or(Value::Null)
@@ -499,11 +491,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
     let mut late: Vec<i64> = Vec::new();
     if let Some(arr) = d["last_items"].as_array() {
         for x in arr.iter().take(8) {
-            for id in ids_vec(&x["ids"]) {
-                if !late.contains(&id) {
-                    late.push(id);
-                }
-            }
+            append_unique_ids(&mut late, ids_vec(&x["ids"]));
         }
     }
 
@@ -572,7 +560,7 @@ pub(super) async fn opgg_synergies(
         }
         res?
     };
-    let mut synergies: Vec<Value> = v["data"]
+    let synergies: Vec<Value> = v["data"]
         .as_array()
         .map(|a| {
             a.iter()
@@ -590,8 +578,7 @@ pub(super) async fn opgg_synergies(
                 .collect()
         })
         .unwrap_or_default();
-    synergies.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
-    synergies.truncate(8);
+    let synergies = top_by_win_rate(&synergies, true);
     let main = match resolved_main {
         Some(main) => main,
         None => opgg_lane(slug, &pos, tier, region).await?.1,
@@ -636,7 +623,7 @@ fn lane_matchups(main: &Value, pos: &str) -> Vec<Value> {
                         // The endpoint is lane-scoped. Keep the context so both
                         // renderers reject stale or wrong roles.
                         "position": pos,
-                        "winRate": f(&c["win"]) / f(&c["play"]).max(1.0),
+                        "winRate": win_rate_of(&c["win"], &c["play"]),
                         "games": c["play"],
                     })
                 })
@@ -656,12 +643,8 @@ pub(super) fn matchup_envelope(
     synergies: Vec<Value>,
     mut matchups: Vec<Value>,
 ) -> Value {
-    let mut favored = matchups.clone();
-    favored.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
-    favored.truncate(8);
-    let mut counters = matchups.clone();
-    counters.sort_by(|a, b| f(&a["winRate"]).total_cmp(&f(&b["winRate"])));
-    counters.truncate(8);
+    let favored = top_by_win_rate(&matchups, true);
+    let counters = top_by_win_rate(&matchups, false);
     matchups.sort_by(|a, b| f(&b["games"]).total_cmp(&f(&a["games"])));
 
     json!({
@@ -693,9 +676,8 @@ mod tests {
         assert_eq!(out["boots"][0]["ids"][0], 3006);
     }
 
-    /// Every canonical tier value, "all", and one unknown string per provider
-    /// mapping. Unknown input must fall back to that provider's Emerald default
-    /// and must not panic.
+    /// Arena responses keep their prismatic items while the rune pages stay
+    /// empty, because Arena has no rune pages.
     #[test]
     fn opgg_normalize_arena_maps_prism_and_empty_runes() {
         let fixture = json!({
@@ -729,6 +711,29 @@ mod tests {
         assert_eq!(out["prism"][0]["ids"][0], 447104);
         assert_eq!(out["runePages"], json!([]));
         assert_eq!(out["skills"]["order"], json!(["Q", "E", "W"]));
+    }
+
+    /// Without a top-level skills order, the most popular mastery build
+    /// supplies it instead of leaving the order empty.
+    #[test]
+    fn skill_order_falls_back_to_the_mastery_build() {
+        let fixture = json!({
+            "data": {
+                "skill_masteries": [{
+                    "ids": ["Q", "E", "W"],
+                    "pick_rate": 0.52,
+                    "win": 312,
+                    "play": 600,
+                    "builds": [{ "order": ["Q", "W", "E", "Q"] }]
+                }]
+            },
+            "meta": { "version": "16.17" }
+        });
+
+        let out = opgg_normalize(&fixture, "MID");
+
+        assert_eq!(out["skills"]["order"], json!(["Q", "W", "E", "Q"]));
+        assert_eq!(out["skills"]["priority"], json!(["Q", "E", "W"]));
     }
 
     #[test]
@@ -847,14 +852,6 @@ mod tests {
         assert_eq!(out["core"][0]["ids"], json!([773074, 773153, 773065]));
     }
 
-    #[test]
-    fn opgg_mode_url_uses_the_mayhem_slug() {
-        assert_eq!(
-            opgg_mode_url("MAYHEM", "olaf", "emerald_plus", "GLOBAL"),
-            "https://lol-api-champion.op.gg/api/GLOBAL/champions/aram_mayhem_classic/olaf/none?tier=emerald_plus"
-        );
-    }
-
     #[tokio::test]
     #[ignore = "live public mode source; run explicitly when the provider contract changes"]
     async fn live_opgg_mayhem_endpoint_contract() {
@@ -959,9 +956,9 @@ mod tests {
     }
 
     #[test]
-    fn matchup_envelope_sorts_with_nan_win_rates_without_panicking() {
-        // A missing or non-numeric win rate becomes NaN. `partial_cmp(...).unwrap()`
-        // aborted the whole sort on that input; `total_cmp` orders it.
+    fn matchup_envelope_sorts_with_missing_win_rates_without_panicking() {
+        // A missing win rate reads as 0.0 through `f`, and `total_cmp` also
+        // orders a genuine NaN instead of aborting the sort on it.
         let rows = vec![
             json!({"championId": 1, "winRate": 0.5, "games": 10}),
             json!({"championId": 2, "winRate": null, "games": 20}),

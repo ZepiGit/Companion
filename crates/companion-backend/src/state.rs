@@ -13,23 +13,23 @@
 //! and `match_history::sync`). That only holds while the locks stay separate.
 //!
 //! Two statics stay out on purpose:
-//! - `win_overlay::APP_HANDLE`: `win_event_proc` is the `SetWinEventHook`
-//!   callback and has a fixed signature with no user-data parameter. A `static`
-//!   is the only way to reach the `AppHandle`, and through it this state, from
-//!   there. This is a Win32 limit, not a design flaw.
-//! - The three `CLIENT: OnceLock<reqwest::Client>` in `game_watcher`, `mayhem`
-//!   and `recommendations`. They are connection-pool singletons, not app state,
-//!   and moving them would only make them harder to reach.
+//! - `companion_win::win_overlay::APP_HANDLE`: `win_event_proc` is the
+//!   `SetWinEventHook` callback and has a fixed signature with no user-data
+//!   parameter. A `static` is the only way to reach the `Handle`, and through
+//!   it this state, from there. This is a Win32 limit, not a design flaw.
+//! - The `CLIENT: OnceLock<reqwest::Client>` pools in `local_http`, `mayhem`
+//!   and `recommendations::transport`. They are connection-pool singletons,
+//!   not app state, and moving them would only make them harder to reach.
 
 use crate::lock_ext::LockExt;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 /// Ties the enabled flag and its revision together, so readers never see a new
 /// switch value with an old revision.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub struct OverlayControl {
     pub enabled: bool,
     pub revision: u64,
@@ -81,8 +81,8 @@ pub struct HoldState {
 
 /// Latest authoritative state of the one-shot LCU events. The main window requests
 /// this snapshot once its listeners are registered. Emitters update the snapshot
-/// under the mutex and call `app.emit` only after dropping it, so replay and live
-/// events never hold the same lock re-entrantly.
+/// under the mutex and publish on the event bus only after dropping it, so replay
+/// and live events never hold the same lock re-entrantly.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeSnapshot {
     pub lcu_status: Option<String>,
@@ -230,22 +230,22 @@ pub struct QueueModeState {
     pub phase: String,
 }
 
-/// The app's runtime state. Registered in `main` with `.manage()` and reachable
-/// wherever an `AppHandle` or `State<'_, AppState>` is available.
+/// The app's runtime state. The in-process backend owns one instance; every
+/// task reaches it through the `Handle` (`handle.backend().state`).
 pub struct AppState {
     /// The only runtime source for the native main switch. Settings is persistence
     /// only. Per-module switches stay independent.
-    pub overlay_control: Mutex<OverlayControl>,
+    pub(crate) overlay_control: Mutex<OverlayControl>,
     /// Current LCU credentials once connected, otherwise `None`. Set on connect and
     /// cleared on disconnect. For every reader, `None` means the client is not connected.
-    pub current_lcu: Mutex<Option<Lcu>>,
+    pub(crate) current_lcu: Mutex<Option<Lcu>>,
 
     /// Replayable runtime event state, including the last status reported as "lcu".
     /// That status is also its own dedupe source.
     pub runtime: Mutex<RuntimeSnapshot>,
 
     /// Whether a match is running (live client API reachable).
-    pub in_game: AtomicBool,
+    pub(crate) in_game: AtomicBool,
 
     /// Match-start marker. It separates the loading screen from a running game, so
     /// the keep-on-top loop does not hide the overlay too early.
@@ -254,63 +254,63 @@ pub struct AppState {
     /// Authoritative queue and match context from the LCU, never browse state.
     /// Champ select and live share the filled fields. `generation` binds async
     /// replies to the session that requested them.
-    pub queue_mode: Mutex<QueueModeState>,
+    pub(crate) queue_mode: Mutex<QueueModeState>,
     pub queue_generation: AtomicU64,
     /// Loading screen overlay enabled. The only runtime source for this switch.
     /// `settings::OverlayPos.loadscreen` is only the persisted form, loaded here at
     /// startup. It used to sit beside this field and was kept in sync by hand in
     /// `main.rs`, which left two sources of truth that could drift apart.
-    pub loadscreen_on: AtomicBool,
+    pub(crate) loadscreen_on: AtomicBool,
 
     /// Independent switch: produce loading data even without the native overlay
     /// (live tab view). The persisted form is `settings::OverlayPos.loadscreen_live`.
     /// It also has one runtime source, and the file is read or written only on
     /// startup or change. Defaults to false.
-    pub loadscreen_live: AtomicBool,
+    pub(crate) loadscreen_live: AtomicBool,
 
     /// Loading screen only in the live tab. It suppresses the native overlay window
     /// without touching `loadscreen_on`, which stays set and applies again as soon
     /// as this option turns off. Only meaningful together with `loadscreen_live`,
     /// and turning the live view off clears this flag too. Persisted as
     /// `settings::OverlayPos.loadscreen_live_only`.
-    pub loadscreen_live_only: AtomicBool,
+    pub(crate) loadscreen_live_only: AtomicBool,
 
     /// Authoritative loading session (generation, revision, players, match identity).
     /// Hold the locks only briefly, to clone or mutate. Never hold one across an await.
-    pub loading: Mutex<LoadingState>,
+    pub(crate) loading: Mutex<LoadingState>,
     /// The RAW draft survives a UI clear and an LCU reconnect within the same queue.
-    pub loading_draft: Mutex<Option<LoadingDraftIdentity>>,
+    pub(crate) loading_draft: Mutex<Option<LoadingDraftIdentity>>,
     /// Only the first observed phase may release a cold late attach.
-    pub loadscreen_bootstrap_seen: AtomicBool,
-    pub loadscreen_late_attach_candidate: AtomicBool,
+    pub(crate) loadscreen_bootstrap_seen: AtomicBool,
+    pub(crate) loadscreen_late_attach_candidate: AtomicBool,
     /// `None` means not read yet. It does not mean uncalibrated.
-    pub loading_calibration_enabled: Mutex<Option<bool>>,
-    pub loading_storage_listener_installed: AtomicBool,
+    pub(crate) loading_calibration_enabled: Mutex<Option<bool>>,
+    pub(crate) loading_storage_listener_installed: AtomicBool,
 
     /// Mirror of the last gameflow phase ("" = unknown). Informational only, for the
     /// loading screen watchdog, which detects phase changes that arrive without a
     /// separate event.
-    pub gameflow_phase: Mutex<String>,
+    pub(crate) gameflow_phase: Mutex<String>,
 
     /// Global, monotonically increasing sequence of `champ-select` snapshots. It is
     /// never reset. An LCU reconnect keeps counting, so the sequence never goes
     /// backwards and frontend guards stay valid.
-    pub champ_select_seq: AtomicU64,
+    pub(crate) champ_select_seq: AtomicU64,
 
     /// PUUID of the logged-in player, if known. Identifies the local player in rosters
     /// (self flag) without assuming teams.
-    pub own_puuid: Mutex<Option<String>>,
+    pub(crate) own_puuid: Mutex<Option<String>>,
 
     /// Has this match already shown the fullscreen hint? It resets on `ChampSelect`,
     /// so the hint may fire again for the next match.
     pub fullscreen_hint: OnceLatch,
 
     /// Invalidates a fetch that is still running when the phase or match changes.
-    pub loadscreen_generation: AtomicU64,
+    pub(crate) loadscreen_generation: AtomicU64,
 
     /// Hold keys and item-target keys for the overlay: registered keys and their state.
-    pub hold: Mutex<HoldState>,
-    pub scoreboard: Mutex<crate::scoreboard_probe::ProbeState>,
+    pub(crate) hold: Mutex<HoldState>,
+    pub(crate) scoreboard: Mutex<crate::scoreboard_probe::ProbeState>,
 
     /// The overlay move mode is active (the frontend sent `set_overlay_move_mode(true)`).
     /// Only the foreground enforcement reads it. While moving, no background transition
@@ -383,18 +383,22 @@ impl AppState {
         *control
     }
 
-    pub fn set_overlay_move(&self, enable: bool) -> bool {
+    /// Gates a UI flag on the master switch: the stored value is the request
+    /// and-ed with `enabled`, taken under the control lock so a master-off
+    /// racing this call cannot be overtaken by the flag store.
+    fn set_gated_flag(&self, flag: &AtomicBool, want: bool) -> bool {
         let control = self.overlay_control.lock_recover();
-        let enabled = enable && control.enabled;
-        self.overlay_move_mode.store(enabled, Ordering::Release);
-        enabled
+        let effective = want && control.enabled;
+        flag.store(effective, Ordering::Release);
+        effective
+    }
+
+    pub fn set_overlay_move(&self, enable: bool) -> bool {
+        self.set_gated_flag(&self.overlay_move_mode, enable)
     }
 
     pub fn set_overlay_preview(&self, show: bool) -> bool {
-        let control = self.overlay_control.lock_recover();
-        let shown = show && control.enabled;
-        self.overlay_preview.store(shown, Ordering::Release);
-        shown
+        self.set_gated_flag(&self.overlay_preview, show)
     }
 
     /// Read this only while the UI command runs. A queued show or foreground command

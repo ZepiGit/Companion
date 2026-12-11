@@ -82,7 +82,7 @@ pub fn packed_bgra_into(
     Some(())
 }
 
-pub fn text_key(text: &str) -> String {
+fn text_key(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -137,6 +137,13 @@ pub fn crop_bgra(
 // Candidate geometry only, no augment classification yet. Only connected frames
 // are measured. The caller checks card names and overlapping dialogs.
 
+/// Brightness (luma) of one BGRA pixel's first three channels, on a 0-1000
+/// scale. The card mask and the title signature share this one formula; the
+/// OpenCV-style copy in the jungle capture is deliberately separate.
+fn brightness(pixel: &[u8]) -> u32 {
+    (u32::from(pixel[0]) * 114 + u32::from(pixel[1]) * 587 + u32::from(pixel[2]) * 299) / 1000
+}
+
 /// Reusable scan buffers: the mask (one bool per pixel) and the flood-fill stack
 /// stay allocated across ticks instead of being rebuilt every 250 ms.
 pub struct CardScanner {
@@ -186,9 +193,7 @@ impl CardScanner {
         for y in 0..height {
             for x in 0..width {
                 let p = &bytes[y * stride + x * 4..y * stride + x * 4 + 3];
-                self.mask[y * width + x] =
-                    (u32::from(p[0]) * 114 + u32::from(p[1]) * 587 + u32::from(p[2]) * 299) / 1000
-                        > 135;
+                self.mask[y * width + x] = brightness(p) > 135;
             }
         }
         self.candidates.clear();
@@ -338,8 +343,7 @@ pub fn title_signature(bytes: &[u8], width: usize, height: usize, card: Rect) ->
             for y in (y0..y1).step_by(2) {
                 for x in (x0..x1).step_by(2) {
                     let p = &bytes[(y * width + x) * 4..(y * width + x) * 4 + 3];
-                    sum += (u64::from(p[0]) * 114 + u64::from(p[1]) * 587 + u64::from(p[2]) * 299)
-                        / 1000;
+                    sum += u64::from(brightness(p));
                     count += 1;
                 }
             }
@@ -411,15 +415,13 @@ pub fn catalog_for_mode(
     entries: impl IntoIterator<Item = (i64, String)>,
     arena: bool,
 ) -> Vec<CatalogName> {
-    entries
-        .into_iter()
-        .filter(|(id, name)| augment_in_mode(*id, arena) && !name.trim().is_empty())
-        .map(|(id, name)| CatalogName {
-            id,
-            key: text_key(&name),
-            name,
-        })
-        .collect()
+    // augment_in_mode already implies id > 0 (1..1000 arena, >=1000 mayhem),
+    // so the metadata catalog's own id/empty-name filter stays equivalent.
+    catalog_from_mode_metadata(
+        entries
+            .into_iter()
+            .filter(|(id, _name)| augment_in_mode(*id, arena)),
+    )
 }
 
 /// Exact name match against OCR output. Long names can wrap, so two adjacent
@@ -512,10 +514,11 @@ mod tests {
         assert!(packed_bgra(&[0; 16], 2, 2, 4).is_none());
     }
 
-    #[test]
-    fn card_frames_require_three_aligned_closed_regions() {
+    /// The shared three-card frame: 800x450 BGRA with three closed bright
+    /// rectangles at x = 180, 325, 470.
+    fn three_card_pixels() -> Vec<u8> {
         let (w, h) = (800, 450);
-        let mut pixels = vec![0; w * h * 4];
+        let mut pixels = vec![0u8; w * h * 4];
         for left in [180, 325, 470] {
             for y in 80..310 {
                 for x in left..left + 125 {
@@ -525,6 +528,13 @@ mod tests {
                 }
             }
         }
+        pixels
+    }
+
+    #[test]
+    fn card_frames_require_three_aligned_closed_regions() {
+        let (w, h) = (800, 450);
+        let mut pixels = three_card_pixels();
         let found = card_frames(&pixels, w, h, w * 4, h);
         assert_eq!(found.len(), 3);
         assert_eq!(found[0].x, 180);
@@ -543,16 +553,7 @@ mod tests {
         // reset entries, and the next tick refills the whole mask. So a reused
         // scanner returns the same result as a fresh one after a tick with cards.
         let (w, h) = (800, 450);
-        let mut pixels = vec![0u8; w * h * 4];
-        for left in [180, 325, 470] {
-            for y in 80..310 {
-                for x in left..left + 125 {
-                    if !(left + 5..left + 120).contains(&x) || !(85..305).contains(&y) {
-                        pixels[(y * w + x) * 4..(y * w + x) * 4 + 3].fill(210);
-                    }
-                }
-            }
-        }
+        let mut pixels = three_card_pixels();
         let mut reused = CardScanner::new();
         let first = reused.frames(&pixels, w, h, w * 4, h);
         assert_eq!(first.len(), 3);
@@ -661,6 +662,22 @@ mod tests {
         assert_eq!(tier_key("It's Critical"), tier_key("Its Critical"));
         assert_eq!(tier_key("ADAPt"), "adapt");
         assert_ne!(tier_key("Scopier Weapons"), tier_key("Scopiest Weapons"));
+    }
+
+    #[test]
+    fn title_scale_grows_small_titles_more() {
+        let small = Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 99,
+        };
+        let tall = Rect {
+            height: 100,
+            ..small
+        };
+        assert_eq!(title_scale(small), 3);
+        assert_eq!(title_scale(tall), 2);
     }
 
     fn band(width: usize, height: usize, card: Rect, value: u8) -> Vec<u8> {

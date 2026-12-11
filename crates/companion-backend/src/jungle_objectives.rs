@@ -20,10 +20,10 @@ use crate::jungle_estimator::ObjectiveFact;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const STATUS_ALIVE: &str = "alive";
-pub const STATUS_DEAD: &str = "dead";
-pub const STATUS_NOT_SPAWNED: &str = "not_spawned";
-pub const STATUS_GONE: &str = "gone";
+pub(crate) const STATUS_ALIVE: &str = "alive";
+pub(crate) const STATUS_DEAD: &str = "dead";
+pub(crate) const STATUS_NOT_SPAWNED: &str = "not_spawned";
+pub(crate) const STATUS_GONE: &str = "gone";
 
 // Spawn/respawn rules in seconds.
 const BARON_FIRST_SPAWN_S: f64 = 1200.0;
@@ -39,7 +39,7 @@ const GRUBS_COUNT: usize = 3;
 
 /// The four objectives the estimator attracts the jungler towards.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct ObjectiveFacts {
+pub(crate) struct ObjectiveFacts {
     pub dragon: ObjectiveFact,
     pub baron: ObjectiveFact,
     pub herald: ObjectiveFact,
@@ -76,15 +76,28 @@ fn kills<'a>(
     })
 }
 
-/// Latest kill time; on equal times the first event wins (strict `>`).
-fn latest_kill(events: &[Value], game_time: f64, name: &str) -> Option<f64> {
-    let mut latest: Option<f64> = None;
-    for (_, when) in kills(events, game_time, name) {
-        if latest.is_none_or(|current| when > current) {
-            latest = Some(when);
+/// Latest kill event and time; on equal times the first event wins (strict `>`).
+fn latest_kill_event<'a>(
+    events: &'a [Value],
+    game_time: f64,
+    name: &'a str,
+) -> Option<(&'a Value, f64)> {
+    let mut latest: Option<(&Value, f64)> = None;
+    for (event, when) in kills(events, game_time, name) {
+        if latest.is_none_or(|(_, current)| when > current) {
+            latest = Some((event, when));
         }
     }
     latest
+}
+
+/// Latest kill time; on equal times the first event wins (strict `>`).
+fn latest_kill(events: &[Value], game_time: f64, name: &str) -> Option<f64> {
+    latest_kill_event(events, game_time, name).map(|(_, when)| when)
+}
+
+fn pre_spawn(game_time: f64, first_spawn_s: f64) -> Option<ObjectiveFact> {
+    (game_time < first_spawn_s).then(|| fact(STATUS_NOT_SPAWNED, Some(first_spawn_s - game_time)))
 }
 
 fn repeatable(
@@ -94,8 +107,8 @@ fn repeatable(
     first_spawn_s: f64,
     respawn_s: f64,
 ) -> ObjectiveFact {
-    if game_time < first_spawn_s {
-        return fact(STATUS_NOT_SPAWNED, Some(first_spawn_s - game_time));
+    if let Some(not_spawned) = pre_spawn(game_time, first_spawn_s) {
+        return not_spawned;
     }
     let Some(events) = events else {
         return ObjectiveFact::default();
@@ -109,22 +122,20 @@ fn repeatable(
 }
 
 fn dragon(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
-    if game_time < DRAGON_FIRST_SPAWN_S {
-        return fact(STATUS_NOT_SPAWNED, Some(DRAGON_FIRST_SPAWN_S - game_time));
+    if let Some(not_spawned) = pre_spawn(game_time, DRAGON_FIRST_SPAWN_S) {
+        return not_spawned;
     }
     let Some(events) = events else {
         return ObjectiveFact::default();
     };
-    let mut last_kill: Option<f64> = None;
-    let mut last_was_elder = false;
-    for (event, when) in kills(events, game_time, "DragonKill") {
-        if last_kill.is_none_or(|current| when > current) {
-            last_kill = Some(when);
-            last_was_elder = event.get("DragonType").and_then(Value::as_str) == Some("Elder");
-        }
-    }
+    let last_kill = latest_kill_event(events, game_time, "DragonKill").map(|(event, when)| {
+        (
+            when,
+            event.get("DragonType").and_then(Value::as_str) == Some("Elder"),
+        )
+    });
     match last_kill {
-        Some(last_kill) => {
+        Some((last_kill, last_was_elder)) => {
             let respawn_s = if last_was_elder {
                 ELDER_RESPAWN_S
             } else {
@@ -141,8 +152,8 @@ fn dragon(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
 }
 
 fn herald(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
-    if game_time < HERALD_SPAWN_S {
-        return fact(STATUS_NOT_SPAWNED, Some(HERALD_SPAWN_S - game_time));
+    if let Some(not_spawned) = pre_spawn(game_time, HERALD_SPAWN_S) {
+        return not_spawned;
     }
     if game_time >= HERALD_DESPAWN_S {
         return fact(STATUS_GONE, None);
@@ -158,8 +169,8 @@ fn herald(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
 }
 
 fn grubs(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
-    if game_time < GRUBS_SPAWN_S {
-        return fact(STATUS_NOT_SPAWNED, Some(GRUBS_SPAWN_S - game_time));
+    if let Some(not_spawned) = pre_spawn(game_time, GRUBS_SPAWN_S) {
+        return not_spawned;
     }
     if game_time >= GRUBS_DESPAWN_S {
         return fact(STATUS_GONE, None);
@@ -178,7 +189,7 @@ fn grubs(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
 /// (`events.Events`) at `game_time`. Everything unknown stays
 /// `ObjectiveFact::default()`; a non-finite or negative clock yields all
 /// unknown.
-pub fn derive(all_game_data: &Value, game_time: f64) -> ObjectiveFacts {
+pub(crate) fn derive(all_game_data: &Value, game_time: f64) -> ObjectiveFacts {
     if !game_time.is_finite() || game_time < 0.0 {
         return ObjectiveFacts::default();
     }

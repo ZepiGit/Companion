@@ -1,6 +1,6 @@
 //! Static jungle route from the public Blitz `junglePaths` dataset.
 //!
-//! The provider makes one public, read-only `GET` to [`JUNGLE_PATHS_URL`]. It
+//! The provider makes one public, read-only `GET` to `JUNGLE_PATHS_URL`. It
 //! sends no query parameters and no authentication, and it never contacts the
 //! League client. The response covers every champion. Champion and side are
 //! selected locally (`root[championKey][blue|red]`, an ordered array of
@@ -30,11 +30,11 @@ use std::future::Future;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Public Blitz dataset. One GET returns every champion.
-pub const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
+const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
 /// In-process cache lifetime: 30 minutes. The Blitz reference uses 30 seconds.
-pub const CACHE_TTL_MS: u64 = 1_800_000;
+const CACHE_TTL_MS: u64 = 1_800_000;
 /// Source tag in every response, including `unavailable` ones.
-pub const SOURCE: &str = "blitz-junglePaths";
+const SOURCE: &str = "blitz-junglePaths";
 
 /// Camp IDs used on Map 11. IDs 6 and 12 are not assigned.
 const CAMP_IDS: [u8; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
@@ -50,21 +50,21 @@ fn side_key(side: JungleRouteSide) -> &'static str {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum JungleRouteStatus {
+pub(crate) enum JungleRouteStatus {
     Ok,
     Unavailable,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct JungleRouteStep {
+pub(crate) struct JungleRouteStep {
     pub camp_id: u8,
     pub expected_time: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct JungleRouteResponse {
+pub(crate) struct JungleRouteResponse {
     pub status: JungleRouteStatus,
     pub source: &'static str,
     pub fetched_at_unix_ms: Option<u64>,
@@ -111,7 +111,7 @@ fn parse_step(entry: &Value) -> Option<JungleRouteStep> {
 /// numeric matching. Every entry is validated, and one invalid entry rejects the
 /// whole route. Order and times are kept as they are. The step count is not
 /// enforced. Each `unavailable` carries the fetch time of the successful root.
-pub fn parse_jungle_route(
+fn parse_jungle_route(
     root: &Value,
     champion_key: &str,
     side: JungleRouteSide,
@@ -194,7 +194,7 @@ impl JungleRouteCache {
     /// one GET is made. If the fetch fails (transport, HTTP status, JSON, or a
     /// root that is not an object), only the last successful root is used. Without
     /// one, the response is `unavailable`, `null`, or `[]`.
-    pub async fn fetch_route(
+    pub(crate) async fn fetch_route(
         &self,
         client: &reqwest::Client,
         champion_key: &str,
@@ -252,7 +252,7 @@ impl JungleRouteCache {
 /// through the shared HTTP client, and the frontend is the only caller. The
 /// process cache survives across games. The provider cannot fail, since errors
 /// become `unavailable`, so the response has no error channel.
-pub async fn get_jungle_route(
+pub(crate) async fn get_jungle_route(
     backend: &Backend<'_>,
     champion_key: String,
     side: JungleRouteSide,
@@ -559,6 +559,14 @@ mod tests {
         }
     }
 
+    fn harness(unix_ms: u64) -> (JungleRouteCache, TestClock, AtomicUsize) {
+        (
+            JungleRouteCache::default(),
+            TestClock::new(unix_ms),
+            AtomicUsize::new(0),
+        )
+    }
+
     /// One call with an injected fetch answer. Counts GETs and yields once so
     /// that waiters on the mutex actually run.
     async fn request(
@@ -582,11 +590,7 @@ mod tests {
 
     #[tokio::test]
     async fn fresh_cache_serves_without_second_get_and_keeps_source_time() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(5_000),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(5_000);
         let first = request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
         assert_eq!(first.fetched_at_unix_ms, Some(5_000));
         assert_eq!(ids(&first), [4, 3, 13]);
@@ -602,11 +606,7 @@ mod tests {
 
     #[tokio::test]
     async fn exactly_thirty_minutes_reloads_with_new_source_time() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(1_000),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(1_000);
         request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
         clock.advance(CACHE_TTL_MS);
         clock.set_unix(2_801_000);
@@ -619,11 +619,7 @@ mod tests {
 
     #[tokio::test]
     async fn wallclock_jump_back_does_not_affect_monotonic_ttl() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(1_000_000),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(1_000_000);
         request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
         clock.set_unix(10);
         clock.advance(60_000);
@@ -641,11 +637,7 @@ mod tests {
             Some(json!("x")),
             Some(json!(null)),
         ] {
-            let (cache, clock, calls) = (
-                JungleRouteCache::default(),
-                TestClock::new(7_000),
-                AtomicUsize::new(0),
-            );
+            let (cache, clock, calls) = harness(7_000);
             request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
             clock.advance(CACHE_TTL_MS + 1);
             clock.set_unix(8_000_000);
@@ -663,11 +655,7 @@ mod tests {
 
     #[tokio::test]
     async fn first_fetch_error_is_unavailable_null_empty_and_not_cached() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(1),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(1);
         let first = request(&cache, &clock, &calls, None, "LeeSin", Blue).await;
         assert_unavailable(&first, None);
         let non_object = request(&cache, &clock, &calls, Some(json!([])), "LeeSin", Blue).await;
@@ -679,11 +667,7 @@ mod tests {
 
     #[tokio::test]
     async fn new_valid_root_without_champion_does_not_rescue_old_route() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(100),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(100);
         request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
         clock.advance(CACHE_TTL_MS);
         clock.set_unix(200);
@@ -702,11 +686,7 @@ mod tests {
 
     #[tokio::test]
     async fn missing_side_in_fresh_root_does_not_reuse_earlier_selection() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(100),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(100);
         request(&cache, &clock, &calls, Some(lee_sin_root()), "LeeSin", Blue).await;
         clock.advance(CACHE_TTL_MS);
         clock.set_unix(400);
@@ -717,11 +697,7 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_keys_never_start_a_get_and_report_only_cached_time() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(500),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(500);
         for key in ["", "Lee Sin", "x/y", "../a", &"A".repeat(65)] {
             let response = request(&cache, &clock, &calls, Some(lee_sin_root()), key, Blue).await;
             assert_unavailable(&response, None);
@@ -737,11 +713,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_loaders_share_a_single_get() {
-        let (cache, clock, calls) = (
-            JungleRouteCache::default(),
-            TestClock::new(3_000),
-            AtomicUsize::new(0),
-        );
+        let (cache, clock, calls) = harness(3_000);
         let mut root = lee_sin_root();
         root["Diana"] = diana_root()["Diana"].clone();
         let (a, b, c) = tokio::join!(

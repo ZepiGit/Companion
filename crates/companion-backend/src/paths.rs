@@ -1,8 +1,8 @@
 //! Filesystem locations for the persisted state.
 //!
-//! The shell resolves the directories itself and passes them into
-//! `settings` and `storage`. These helpers provide the default locations
-//! for the standalone backend and for tests and smoke runs. On Windows they
+//! Callers pass explicit directories into `settings` and `storage` when they
+//! have them. These helpers provide the default locations for the standalone
+//! backend and for tests and smoke runs. On Windows they
 //! return the locations under the bundle identifier `dev.miche.lolcompanion`
 //! (`%APPDATA%` for data, `%LOCALAPPDATA%\<id>\logs` for logs); on the other
 //! targets they follow the XDG convention.
