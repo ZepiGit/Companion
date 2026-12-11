@@ -53,7 +53,8 @@ impl WriteChain {
 
     /// Queues one write. Issue order is chain order. A chain whose drain
     /// task has ended takes no write: the write comes back in the error so
-    /// the caller settles its ticket (rollback) instead of losing it.
+    /// the caller can tell it was not queued. The pipe shell only logs it:
+    /// its callers hold the store lock, and the chain ends only at shutdown.
     pub fn push(&self, write: QueuedWrite) -> Result<(), Box<QueuedWrite>> {
         // An unbounded queue mirrors the JS write chain, which grows freely
         // and is fed by drags at pointer rate.

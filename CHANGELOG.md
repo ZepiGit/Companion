@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## [Build 51 — Zweite Cleanup-Runde: ungeprüfte Audit-Findings, fünf Entscheidungen, belegte Fehler] - 2026-12-11
+
+- **Umfang:** Ein Schwarm hat 9 260 bisher ungeprüfte Audit-Findings am Code geprüft. 5 062 waren Dubletten,
+  1 306 wurden direkt umgesetzt, 247 waren falsch, 365 schon erledigt. Die übrigen brauchten mehrere Dateien,
+  eine Regel stand dagegen, oder es gab nichts Sinnvolles zu ändern; 231 davon wurden in einem zweiten Durchgang
+  je Crate umgesetzt. Ohne Doku und Lockfiles: 505 Dateien, +13 369 / −15 649 Zeilen.
+- **Entschieden, Verhalten ändert sich:**
+  - `fetch_champion_trends` verlangt `championId`; der OP.GG-Seiten-Scrape (rund 385 Zeilen) ist entfernt.
+  - Eine Rundungsfunktion `js_value::js_round` mit der Semantik von `Math.round` ersetzt 13 Kopien. Die zwei
+    Overlay-Stellen mit `f64::round` runden negative Halbe jetzt wie JS. Goldens und Snapshots sind unverändert.
+  - Blitz erkennt die Stiefel 3005, 3008 und 3175 zusätzlich; eine gemeinsame Liste in `mobalytics_direct.rs`.
+    Acht IDs belegt der mitgelieferte Item-Auszug nicht, sie bleiben für Blitz ausgeschlossen.
+  - Die Native-Renderer-Bridge startet nur noch mit `COMPANION_NATIVE_BRIDGE=1`.
+  - Shell-Fenster-Schicht, erster Schritt: `Host` beantwortet Fenster-Probe und Primärmonitor selbst. Die
+    Fenster-Nachrichten und ihre Reihenfolge sind unverändert. Die Switch-Typen bleiben vorerst.
+- **Behobene Fehler, je mit Test:**
+  - Item-Diff-Erkennung: `itemdiff_v1 = "false"` schaltet die Erkennung nicht mehr ab (das Overlay liest den Wert
+    als „an“); bei fehlendem HUD setzt sie einmal zurück statt bei jedem Poll.
+  - Backend: Vorsaison-Rang im Ladebildschirm, Profil-Icon im Match-Detail, Mastery-Top-5 filtert vor dem
+    Kürzen, Blitz liest späte Items auch als CSV, Cooldown behält den Grund `http-error`, ein fehlgeschlagener
+    Cache-Schreibvorgang verwirft das geladene Icon nicht, `storage_initialize` prüft nach dem letzten Warten.
+  - Core: leerer Build-Name nach JS-Whitespace, übersetzte Rollen im Versus-Label, JADE-IDs behalten Name und Icon.
+  - Overlay: Jungler-Karte folgt dem Deckkraft-Regler im Move-Mode, vergifteter Store-Lock wird im Frame-Pfad
+    übernommen, Vorschau liest `--fixtures` für die Fenstergröße, ein Fehler beim Auflisten der Stimmen wird geloggt.
+  - App: Enter in der Item-Suche überspringt den Quick-Pick-Treffer, Mastery knapp unter einer Million liest
+    „1.0 M“, unlesbares Match-Detail fällt auf den Spiegel zurück, Tab-Buttons tragen die ID ihrer Panels,
+    Pet-Einstellungen werden als JSON escaped, Boot und Reload behandeln einen unlesbaren Speicher-Snapshot gleich.
+- **Aufgeräumt ohne Verhaltensänderung:** tote Felder, Zweige und Getter; wertgleiche Kopien zusammengelegt;
+  Test-APIs hinter `test-support` (jetzt auch im Backend) oder `cfg(test)`; Sichtbarkeit verengt; 47 ungenutzte
+  i18n-Schlüssel entfernt (Golden-Zähler 1042 → 995, einzige Golden-Änderung); geteilte Helfer in den
+  Playwright-Specs; Doku an den Code angeglichen, 1 032 veraltete Zeilenanker aus den Mapping-Tabellen entfernt.
+- **Vom Gesamtreview gefunden und behoben:** ein Selbst-Deadlock im Overlay beim Beenden, eine vertauschte
+  Bedeutung von `context.population` (Provider hätten sich keine Abschnitte mehr geliehen), ein entfernter
+  Lesepfad für `overlayBackground_v1`, eine neue Anfrage für JADE-IDs, drei Stylesheet-Änderungen mit
+  Pixelabweichung. Ein beim Abtippen beschädigter SVG-Pfad (Zahnrad-Icon) fiel vorher in den Screenshots auf.
+- **Nicht umgesetzt:** Schriftfamilie von Gold-Ziffern und Wards-Panel im Overlay (ändert das Bild im Spiel),
+  Pet-Karte im Suchindex, drei CSS-Korrekturen, die restlichen Schritte der Shell-Fenster-Schicht, rund 45
+  weitere belegte Fehler, 51 Findings zu Manifesten und CI, `native-overlay/` und
+  `.scratch/`. Liste in `.scratch/cleanup-audit/ABSCHLUSSBERICHT-R2.md`.
+- **Prüfung (Windows-MSVC):** fmt, Clippy `-D warnings` mit und ohne Features, wasm-Check, Wurzel 1 611,
+  Overlay 928, App 682 Tests, `npm test`, Playwright 418 + 4. Drei Pipe-Tests von `companion-ipc` liefen nur,
+  solange Build 50 nicht lief (der Pipe-Name ist sonst belegt). Coverage Wurzel 85,04 % → 85,52 % Zeilen,
+  App 74,81 % → 75,15 %. Gesamtreview: Opus 5.5 in vier Teilen, danach Nachprüfung der Korrekturen.
+
 ## [Build 50 — Cleanup nach den Audits, Item-Diff-Erkennung, Asset-Abruf] - 2026-12-11
 
 - **Item-Diff im Scoreboard (Live-Test 10.12.):** Die Erkennung startete nie, weil der Cache-Schlüssel
