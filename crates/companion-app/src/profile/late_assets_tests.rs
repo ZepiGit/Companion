@@ -24,6 +24,7 @@ use super::history::row::MatchEntry;
 use super::history::state::PanelLoad;
 use super::identity::Hero;
 use super::teammates::TeammatesCard;
+use super::test_support::count;
 use super::AssetsMemo;
 use crate::builds::Shared;
 use crate::data::static_data::CatalogState;
@@ -115,10 +116,6 @@ fn with_catalog(version: &str) -> Assets {
         )])),
         ..versioned(version)
     }
-}
-
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
 }
 
 fn profile_with_icon() -> ProfilePayload {
@@ -566,11 +563,7 @@ fn a_rune_strip_is_built_from_the_catalog_of_its_first_expansion() {
 // ---- the rail chip -------------------------------------------------------------
 
 fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {
-    let app = handle
-        .state
-        .borrow()
-        .clone()
-        .expect("the page rendered once");
+    let app = handle_app(handle);
     page.update(|| {
         let mut data = app.data.static_data.state;
         data.write().meta = CatalogState::Ready(companion_core::assets_url::StaticMeta {
@@ -581,11 +574,7 @@ fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {
 }
 
 fn fail_meta(page: &mut Page, handle: &Catalog) {
-    let app = handle
-        .state
-        .borrow()
-        .clone()
-        .expect("the page rendered once");
+    let app = handle_app(handle);
     page.update(|| {
         let mut data = app.data.static_data.state;
         data.write().meta = CatalogState::Error("CDN HTTP 503".to_owned());

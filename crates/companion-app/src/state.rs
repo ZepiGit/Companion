@@ -82,8 +82,6 @@ pub struct AppState {
     /// Like `ownedIds` of ui/main.js it only moves with an in-game snapshot,
     /// so the last inventory stays after the game.
     owned_items: Signal<Vec<i64>>,
-    /// The raw gameflow phase; the topbar derives the second banner line.
-    phase: Signal<String>,
     /// The client locale from `locale` events; tab content uses it later.
     pub locale: Signal<String>,
     /// How many `locale` events arrived: each one runs `LolData.setLocale`,
@@ -117,8 +115,6 @@ pub struct AppState {
     pub loading: Signal<crate::live::loading::LoadingGate>,
     /// The latest `jungle-tracker` snapshot the live card reads.
     pub jungle: Signal<Option<serde_json::Value>>,
-    /// `live.gameId` of the running match. `0` outside a game.
-    pub game_id: Signal<i64>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
 }
@@ -196,7 +192,6 @@ impl AppState {
             board: crate::live::LiveBoardHandle::new(backend.clone()),
             loading: Signal::new(crate::live::loading::LoadingGate::default()),
             jungle: Signal::new(None),
-            game_id: Signal::new(0),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -208,7 +203,6 @@ impl AppState {
             lcu_connected: Signal::new(false),
             in_game: Signal::new(false),
             owned_items: Signal::new(Vec::new()),
-            phase: Signal::new(String::new()),
             locale: Signal::new(String::new()),
             locale_events: Signal::new(0),
             storage_error,
@@ -284,7 +278,7 @@ impl AppState {
     /// The same flush with the keys the store rolled back. A surface that
     /// wrote one key needs the list: a failure of another surface's key must
     /// not revoke its own write, and a rollback of its own key must.
-    pub async fn flush_errors(&self) -> Vec<String> {
+    async fn flush_errors(&self) -> Vec<String> {
         self.writes.settled().await;
         // The failure record is no value a reader shows.
         change_store(self.prefs, PrefStore::take_write_errors, |_| false)
@@ -310,11 +304,6 @@ impl AppState {
     /// The item ids of the latest in-game snapshot (`ownedIds`).
     pub fn owned_items(&self) -> Vec<i64> {
         self.owned_items.read().clone()
-    }
-
-    /// The raw gameflow phase (`""` before the first event).
-    pub fn phase(&self) -> String {
-        self.phase.read().clone()
     }
 
     /// Whether the storage snapshot arrived (boot screen).
@@ -558,8 +547,6 @@ impl AppState {
             }
             EventName::Gameflow => {
                 if let Ok(payload) = serde_json::from_str::<GameflowPayload>(payload) {
-                    let mut phase = self.phase;
-                    phase.set(payload.phase.clone());
                     self.live.gameflow(self, &payload.phase);
                 }
             }
@@ -595,14 +582,6 @@ impl AppState {
                 // The whole listener: the live board and the running match
                 // (`updateMatchContext`), before the overlay facts read it.
                 if let Ok(value) = serde_json::from_str::<Value>(payload) {
-                    let game_id = value
-                        .get("gameId")
-                        .and_then(serde_json::Value::as_i64)
-                        .unwrap_or(0);
-                    let mut game_id_signal = self.game_id;
-                    if *game_id_signal.peek() != game_id {
-                        game_id_signal.set(if in_game { game_id } else { 0 });
-                    }
                     self.board.live(self, &value);
                 }
                 crate::settings::overlay::events::live(self, payload, was_in_game, in_game);

@@ -164,17 +164,6 @@ pub fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-/// The `Intl` and `fmtCompact` code of an app language.
-pub fn lang_code(lang: Lang) -> &'static str {
-    match lang {
-        Lang::En => "en",
-        Lang::De => "de",
-        Lang::Fr => "fr",
-        Lang::Ko => "ko",
-        Lang::Es => "es",
-    }
-}
-
 /// The shell's implementation of the chains' host: the tab state lives in a
 /// signal, the storage is the window's mirror.
 #[derive(Clone)]
@@ -557,7 +546,7 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
                                 div { key: "{entry.champion_id}", class: "mastery-cell",
                                     FallbackImg { class: "mastery-icon".to_owned(), title: champion.unwrap_or_default(), primary: icon }
                                     span { class: "mastery-level", {format!("M{}", entry.level.unwrap_or(0))} }
-                                    span { class: "mastery-points", {fmt_compact(entry.points.unwrap_or(0) as f64, lang_code(lang))} }
+                                    span { class: "mastery-points", {fmt_compact(entry.points.unwrap_or(0) as f64, lang.code())} }
                                 }
                             }
                         }

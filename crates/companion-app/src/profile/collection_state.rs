@@ -158,6 +158,7 @@ impl CollectionState {
     }
 
     /// The cached answer of a key.
+    #[cfg(test)]
     pub fn cached(&self, key: &FetchKey) -> Option<&Answer> {
         self.cache.get(key)
     }

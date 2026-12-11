@@ -10,6 +10,9 @@
 #[path = "common/dom_lines.rs"]
 mod dom_lines;
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::live::board::{BoardView, LiveEmpty};
 use companion_app::live::customize::{CustomizeButton, DrawerView};
 use companion_app::toast::ToastView;
@@ -17,17 +20,12 @@ use companion_core::live_board::script::{oracle_catalog, run, ScriptStep};
 use dioxus::prelude::*;
 use dom_lines::{compare, lines_of, strings};
 use serde_json::Value;
+use ssr_render::render;
 
 fn golden() -> Vec<Value> {
     let text = include_str!("../../companion-core/tests/golden/live_board.json");
     let file: Value = serde_json::from_str(text).expect("the golden parses");
     file["cases"].as_array().expect("cases").clone()
-}
-
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
 }
 
 fn board_html(step: &ScriptStep) -> String {

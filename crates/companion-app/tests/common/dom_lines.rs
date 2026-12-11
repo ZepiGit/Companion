@@ -15,7 +15,7 @@ const BOOLEAN: [&str; 7] = [
 const VOID: [&str; 3] = ["input", "br", "img"];
 
 #[derive(Debug, Clone)]
-enum Node {
+pub enum Node {
     Element {
         name: String,
         attrs: Vec<(String, String)>,
@@ -63,7 +63,7 @@ type Open = (String, Vec<(String, String)>, Vec<Node>);
 
 /// A parser for what dioxus-ssr writes: quoted or bare attribute values,
 /// self-closing void elements, entities in text, comments skipped.
-fn parse(html: &str) -> Vec<Node> {
+pub fn parse(html: &str) -> Vec<Node> {
     let chars: Vec<char> = html.chars().collect();
     let mut at = 0;
     let mut stack: Vec<Open> = Vec::new();

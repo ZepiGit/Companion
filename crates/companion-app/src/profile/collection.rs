@@ -235,6 +235,31 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
     }
 }
 
+/// One `.col-seg` group of `renderTopbar`: its buttons report their index
+/// through `on_select`.
+#[component]
+fn SegmentRow(
+    class: &'static str,
+    aria: String,
+    buttons: Vec<ToggleButton>,
+    on_select: Callback<usize>,
+) -> Element {
+    rsx! {
+        div { class: "{class}", role: "group", aria_label: "{aria}",
+            for (index, button) in buttons.iter().enumerate() {
+                button {
+                    key: "{button.key}",
+                    "type": "button",
+                    "data-i18n": "{button.key}",
+                    aria_pressed: if button.pressed { "true" } else { "false" },
+                    onclick: move |_| on_select.call(index),
+                    "{button.text}"
+                }
+            }
+        }
+    }
+}
+
 /// `renderTopbar`: the category and, for skins, the grouping.
 #[component]
 fn TopBar(
@@ -245,44 +270,37 @@ fn TopBar(
 ) -> Element {
     let app = use_context::<AppState>();
     let live = use_context::<AssetsMemo>();
-    let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let on_category = {
+        let app = app.clone();
+        Callback::new(move |index| {
+            let mut collection = app.profile.collection;
+            collection
+                .write()
+                .set_category(page, Category::ALL[index], fresh_assets(live));
+        })
+    };
+    let on_grouping = {
+        let app = app.clone();
+        Callback::new(move |index| {
+            let mut collection = app.profile.collection;
+            collection
+                .write()
+                .set_grouping(page, Grouping::ALL[index], fresh_assets(live));
+        })
+    };
     rsx! {
-        div { class: "col-seg", role: "group", aria_label: t("profile.col.catAria"),
-            for (index, button) in categories.iter().enumerate() {
-                button {
-                    key: "{button.key}",
-                    "type": "button",
-                    "data-i18n": "{button.key}",
-                    aria_pressed: if button.pressed { "true" } else { "false" },
-                    onclick: {
-                        let app = app.clone();
-                        move |_| {
-                            let mut collection = app.profile.collection;
-                            collection.write().set_category(page, Category::ALL[index], fresh_assets(live));
-                        }
-                    },
-                    "{button.text}"
-                }
-            }
+        SegmentRow {
+            class: "col-seg",
+            aria: i18n_ctx::tr(lang, "profile.col.catAria").into_owned(),
+            buttons: categories,
+            on_select: on_category,
         }
         if let Some(groupings) = groupings {
-            div { class: "col-seg right", role: "group", aria_label: t("profile.col.groupAria"),
-                for (index, button) in groupings.iter().enumerate() {
-                    button {
-                        key: "{button.key}",
-                        "type": "button",
-                        "data-i18n": "{button.key}",
-                        aria_pressed: if button.pressed { "true" } else { "false" },
-                        onclick: {
-                            let app = app.clone();
-                            move |_| {
-                                let mut collection = app.profile.collection;
-                                collection.write().set_grouping(page, Grouping::ALL[index], fresh_assets(live));
-                            }
-                        },
-                        "{button.text}"
-                    }
-                }
+            SegmentRow {
+                class: "col-seg right",
+                aria: i18n_ctx::tr(lang, "profile.col.groupAria").into_owned(),
+                buttons: groupings,
+                on_select: on_grouping,
             }
         }
     }

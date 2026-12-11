@@ -48,6 +48,68 @@ mod lane_tests;
 #[cfg(test)]
 mod patch_tests;
 
+/// The catalog of the builds tests: Diana at the given patch.
+#[cfg(test)]
+pub(crate) fn test_meta(version: &str) -> companion_core::assets_url::StaticMeta {
+    companion_core::assets_url::StaticMeta {
+        version: version.to_owned(),
+        champions: std::collections::BTreeMap::from([(
+            131,
+            companion_core::assets_url::ChampionAsset {
+                slug: "Diana".to_owned(),
+                name: "Diana".to_owned(),
+                title: String::new(),
+                abilities: std::collections::BTreeMap::new(),
+            },
+        )]),
+        runes: std::collections::BTreeMap::new(),
+        spells: std::collections::BTreeMap::new(),
+        rune_trees: None,
+    }
+}
+
+/// The item rows of the fixture at the given patch, as the catalogs hold them.
+#[cfg(test)]
+pub(crate) fn test_item_rows(version: &str) -> Value {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../companion-core/tests/fixtures/items-16.18.1.json"
+    ))
+    .expect("the item fixture parses");
+    let db = companion_core::items::ItemDb::from_data_dragon(
+        &fixture["dataDragon"],
+        Some(&fixture["evidence"]),
+        version,
+        "en_US",
+    )
+    .expect("the fixture normalizes");
+    serde_json::to_value(db.items()).expect("rows serialize")
+}
+
+/// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
+/// swallows a panic inside a component, so the outcome is carried out and
+/// re-raised: a failing assertion must fail the test.
+#[cfg(test)]
+pub(crate) fn in_runtime(check: impl Fn() + Clone + 'static) {
+    let outcome = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = outcome.clone();
+    let mut dom = VirtualDom::new_with_props(
+        move |_| {
+            *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                &check,
+            )));
+            rsx! {}
+        },
+        (),
+    );
+    dom.rebuild_in_place();
+    let outcome = outcome.borrow_mut().take();
+    match outcome {
+        Some(Ok(())) => {}
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        None => panic!("the check never ran"),
+    }
+}
+
 use import_export::ImportBox;
 use list::{BuildChips, BuildOrder, TagRow};
 use probuilds_card::ProBuildsCard;
@@ -360,11 +422,16 @@ pub(crate) async fn now_ms() -> u64 {
 /// `showDashboardToast(key, false)`: the shell's toast shows the message for
 /// five seconds. The toast renders in the language of the moment and follows
 /// a language switch, like its `data-i18n` on the old page.
-pub(crate) fn show_toast(lang: Lang, key: &'static str) {
-    let _ = lang;
+pub(crate) fn show_toast(key: &'static str) {
     if let Some(state) = try_consume_context::<AppState>() {
         crate::toast::show(&state, key, false, None);
     }
+}
+
+/// The icon of an item row: its own icon when the catalog has one, else the
+/// item icon.
+pub(crate) fn icon_fallback(assets: &Assets, id: i64) -> Option<String> {
+    assets.icon_url(id).or_else(|| assets.item_icon_url(id))
 }
 
 /// Moves the keyboard focus to an element of the page.

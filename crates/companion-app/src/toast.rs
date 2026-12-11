@@ -14,7 +14,7 @@ use crate::remount::Remount;
 use crate::state::AppState;
 
 /// How long a toast stays.
-pub const TOAST_MS: u64 = 5000;
+const TOAST_MS: u64 = 5000;
 
 /// The toast of the shell, from the app state.
 #[component]

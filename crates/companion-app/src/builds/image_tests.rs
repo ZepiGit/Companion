@@ -4,56 +4,21 @@
 //! broken one. The pages run headless: the timer of the retry ends as soon as
 //! the page settles (see `dom_tests`).
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use companion_core::assets_url::{parse_item_db, Assets, ChampionAsset, StaticMeta};
-use companion_core::items::ItemDb;
+use companion_core::assets_url::{parse_item_db, Assets};
 use companion_ipc::payloads::{ProBuildsResponse, ProMatch};
 use dioxus::prelude::*;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::probuilds_card::ProList;
-use super::{BuildsTab, Shared};
+use super::{test_item_rows, test_meta, BuildsTab, Shared};
 use crate::data::champion::SelectOptions;
 use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
 const VERSION: &str = "16.18.1";
-
-fn meta() -> StaticMeta {
-    StaticMeta {
-        version: VERSION.to_owned(),
-        champions: BTreeMap::from([(
-            131,
-            ChampionAsset {
-                slug: "Diana".to_owned(),
-                name: "Diana".to_owned(),
-                title: String::new(),
-                abilities: BTreeMap::new(),
-            },
-        )]),
-        runes: BTreeMap::new(),
-        spells: BTreeMap::new(),
-        rune_trees: None,
-    }
-}
-
-fn item_rows() -> Value {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../companion-core/tests/fixtures/items-16.18.1.json"
-    ))
-    .expect("the item fixture parses");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the fixture normalizes");
-    serde_json::to_value(db.items()).expect("rows serialize")
-}
 
 /// The number of `<img` tags in front of the first one that carries `needle`:
 /// the position of that image among the page's image listeners, which the page
@@ -88,14 +53,14 @@ fn pro_page() -> Page {
     .expect("the match parses")
     .matches;
     Page::new(move || {
-        let assets = Assets::from_catalogs(None, Some(meta()));
+        let assets = Assets::from_catalogs(None, Some(test_meta(VERSION)));
         rsx! {
             ProList {
                 matches: matches.clone(),
                 now_ms: 1_700_000_000_000u64,
                 lang: companion_core::i18n::Lang::En,
                 assets: Shared(Rc::new(assets)),
-                detail_assets: move |_| Shared(Rc::new(Assets::from_catalogs(None, Some(meta())))),
+                detail_assets: move |_| Shared(Rc::new(Assets::from_catalogs(None, Some(test_meta(VERSION))))),
                 generation: 0,
                 expanded: false,
                 open: None,
@@ -155,7 +120,7 @@ fn a_pro_row_item_that_fails_twice_hides_itself() {
 
 /// A catalog whose keystone rune carries `name`.
 fn rune_catalog(name: &str) -> Assets {
-    let mut meta = meta();
+    let mut meta = test_meta(VERSION);
     meta.runes.insert(
         8112,
         companion_core::assets_url::RuneAsset {
@@ -295,10 +260,10 @@ fn tab_page() -> Page {
             move || {
                 let mut catalogs = state.data.static_data.state;
                 let mut loaded = StaticDataState::default();
-                let rows = item_rows();
+                let rows = test_item_rows(VERSION);
                 loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
                 loaded.item_rows = Some(rows);
-                loaded.meta = CatalogState::Ready(meta());
+                loaded.meta = CatalogState::Ready(test_meta(VERSION));
                 catalogs.set(loaded);
                 state
                     .data

@@ -7,8 +7,8 @@
 
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
-use futures_util::StreamExt;
 use serde_json::Value;
+use std::pin::Pin;
 use std::sync::Arc;
 
 enum DesktopInner {
@@ -59,39 +59,13 @@ impl Backend for DesktopBackend {
     }
 
     fn subscribe(&self) -> impl futures_util::Stream<Item = AppEvent> {
-        // Take the receiver before the first await. `InProcBackend::subscribe`
-        // owns that receiver, so the stream does not borrow `self`.
-        let source = match &self.inner {
-            DesktopInner::Process(inner) => {
-                let queue = inner.handle().backend().events.subscribe_lossless();
-                DesktopSource::Process(Box::pin(futures_util::stream::unfold(
-                    queue,
-                    |mut queue| async move {
-                        let event = queue.recv().await?;
-                        let event =
-                            std::sync::Arc::try_unwrap(event).unwrap_or_else(|shared| AppEvent {
-                                name: shared.name,
-                                payload: shared.payload.clone(),
-                            });
-                        Some((event, queue))
-                    },
-                )))
-            }
-            DesktopInner::Headless(_) => {
-                DesktopSource::Headless(Box::pin(futures_util::stream::empty()))
-            }
+        // `InProcBackend::subscribe` owns the lossless receiver and unwraps
+        // the shared events the same way, so the window stream is its stream;
+        // the stub's stream is empty. Boxing only unifies the two arms.
+        let source: Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>> = match &self.inner {
+            DesktopInner::Process(inner) => Box::pin(inner.subscribe()),
+            DesktopInner::Headless(stub) => Box::pin(stub.subscribe()),
         };
-        futures_util::stream::unfold(source, |mut source| async move {
-            let next = match &mut source {
-                DesktopSource::Process(stream) => std::pin::Pin::new(stream).next().await,
-                DesktopSource::Headless(stream) => std::pin::Pin::new(stream).next().await,
-            };
-            next.map(|event| (event, source))
-        })
+        source
     }
-}
-
-enum DesktopSource {
-    Process(std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>>),
-    Headless(std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>>),
 }

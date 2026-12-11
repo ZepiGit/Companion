@@ -62,7 +62,7 @@ pub enum TierScreen {
 
 /// The screen of the tier list for a load state: the three state cards, the
 /// empty search result, or the table with its source line.
-pub fn screen_of(
+fn screen_of(
     state: &companion_core::champs_model::TierListState<companion_ipc::TierListPayload>,
     ctx: &ChampsCtx,
     query: &str,

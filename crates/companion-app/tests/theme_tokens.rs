@@ -192,18 +192,17 @@ fn the_terminal_theme_keeps_the_parser_flat_red_palette() {
     }
 }
 
-/// `--off` (tertiary text: placeholders, empty states, rank labels) meets the
-/// WCAG AA minimum of 4.5:1 against the surface it sits on, in every theme —
-/// including the darkest card. Glass surfaces composite rgba() over `--bg`
-/// and cannot be measured statically, so non-hex values are skipped.
-#[test]
-fn off_meets_wcag_aa_on_every_surface_in_every_theme() {
+/// One text token meets the WCAG AA minimum of 4.5:1 against every
+/// surface it sits on, in every theme — including the darkest card.
+/// Glass surfaces composite rgba() over `--bg` and cannot be measured
+/// statically, so non-hex values are skipped.
+fn assert_token_meets_wcag_aa(token: &str) {
     let surfaces = ["--bg", "--bg2", "--card", "--card-hi"];
     let mut blocks: Vec<(&str, &str)> = vec![("default", root_block())];
     blocks.extend(theme_blocks());
     for (name, block) in blocks {
-        let off = declared_in(block, "--off")
-            .unwrap_or_else(|| panic!("theme {name:?} does not define --off"));
+        let declared = declared_in(block, token)
+            .unwrap_or_else(|| panic!("theme {name:?} does not define {token}"));
         for surface in surfaces {
             let Some(value) = declared_in(block, surface) else {
                 panic!("theme {name:?} does not define {surface}");
@@ -211,37 +210,25 @@ fn off_meets_wcag_aa_on_every_surface_in_every_theme() {
             let Some(_) = to_rgb(&value) else {
                 continue; // glass surface composited over --bg: not statically measurable
             };
-            let ratio = contrast(&off, &value);
+            let ratio = contrast(&declared, &value);
             assert!(
                 ratio >= 4.5,
-                "theme {name:?}: --off {off} on {surface} {value} = {ratio:.2}:1 (<4.5:1)"
+                "theme {name:?}: {token} {declared} on {surface} {value} = {ratio:.2}:1 (<4.5:1)"
             );
         }
     }
 }
 
+/// `--off` (tertiary text: placeholders, empty states, rank labels) meets
+/// the WCAG AA minimum on every surface in every theme.
+#[test]
+fn off_meets_wcag_aa_on_every_surface_in_every_theme() {
+    assert_token_meets_wcag_aa("--off");
+}
+
 #[test]
 fn muted_meets_wcag_aa_on_every_surface_in_every_theme() {
-    let surfaces = ["--bg", "--bg2", "--card", "--card-hi"];
-    let mut blocks: Vec<(&str, &str)> = vec![("default", root_block())];
-    blocks.extend(theme_blocks());
-    for (name, block) in blocks {
-        let muted = declared_in(block, "--muted")
-            .unwrap_or_else(|| panic!("theme {name:?} does not define --muted"));
-        for surface in surfaces {
-            let Some(value) = declared_in(block, surface) else {
-                panic!("theme {name:?} does not define {surface}");
-            };
-            let Some(_) = to_rgb(&value) else {
-                continue; // glass surface composited over --bg: not statically measurable
-            };
-            let ratio = contrast(&muted, &value);
-            assert!(
-                ratio >= 4.5,
-                "theme {name:?}: --muted {muted} on {surface} {value} = {ratio:.2}:1 (<4.5:1)"
-            );
-        }
-    }
+    assert_token_meets_wcag_aa("--muted");
 }
 
 #[test]

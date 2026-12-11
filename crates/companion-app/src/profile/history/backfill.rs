@@ -12,7 +12,8 @@
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::profile_history::source::{
-    backfill_outcome, backfill_region, stored_region, sync_outcome, SyncAnswer, HISTORY_FILTERS,
+    backfill_outcome, backfill_region, stored_region, sync_outcome, HistoryNote, SyncAnswer,
+    HISTORY_FILTERS,
 };
 use companion_ipc::backend::Backend;
 use companion_ipc::{CommandName, RiotBackfillArgs};
@@ -34,6 +35,22 @@ fn read_answer(value: Value) -> SyncAnswer {
     serde_json::from_value(value).unwrap_or_default()
 }
 
+/// The shared tail of both runs: the note of the outcome, the reload it
+/// asks for, and the released run flag.
+async fn finish_run(
+    host: &impl ProfileHost,
+    backend: &impl Backend,
+    build: u64,
+    note: HistoryNote,
+    reload: bool,
+) {
+    host.with_history(|history| history.set_note(note));
+    if reload {
+        fill_history(host, backend, build).await;
+    }
+    host.with_history(|history| history.end_run());
+}
+
 /// `runSync`: pulls the games of the client into the local store, then
 /// reloads the list. The flag keeps a second click — on either button — from
 /// pulling the same pages twice.
@@ -46,11 +63,7 @@ pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, build: u6
         .await
         .map(read_answer);
     let outcome = sync_outcome(answer);
-    host.with_history(|history| history.set_note(outcome.note));
-    if outcome.reload {
-        fill_history(host, backend, build).await;
-    }
-    host.with_history(|history| history.end_run());
+    finish_run(host, backend, build, outcome.note, outcome.reload).await;
 }
 
 /// `runRiotBackfill`: pulls the full history through the Riot web API. It takes
@@ -73,11 +86,7 @@ pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, build
         .await
         .map(read_answer);
     let outcome = backfill_outcome(answer);
-    host.with_history(|history| history.set_note(outcome.note));
-    if outcome.reload {
-        fill_history(host, backend, build).await;
-    }
-    host.with_history(|history| history.end_run());
+    finish_run(host, backend, build, outcome.note, outcome.reload).await;
 }
 
 /// `.history-bar`: queue choice, the sync buttons and the status line.

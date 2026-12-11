@@ -9,10 +9,36 @@ pub mod draft;
 pub mod jungle_card;
 pub mod loading;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use companion_core::i18n::Lang;
 use dioxus::prelude::*;
+
+use crate::state::AppState;
 
 pub use board::{LiveBoardHandle, LiveBoardHost};
 pub use draft::{DraftBoard, DraftBoardHost, DraftHandle};
+
+/// A language switch redraws what `onI18nApply` redraws; the first run is
+/// the mount. `on_change` runs with the app state on every later switch.
+pub(crate) fn use_language_changed(state: &AppState, on_change: impl Fn(&AppState) + 'static) {
+    let state = state.clone();
+    let lang = use_memo({
+        let state = state.clone();
+        move || state.lang()
+    });
+    let last = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
+    use_effect(move || {
+        let lang = lang();
+        if last
+            .replace(Some(lang))
+            .is_some_and(|previous| previous != lang)
+        {
+            on_change(&state);
+        }
+    });
+}
 
 /// The content of `#tab-live`.
 #[component]

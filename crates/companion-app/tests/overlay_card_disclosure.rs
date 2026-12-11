@@ -13,7 +13,6 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::task::{Context, Poll};
 
 use companion_app::settings::log::provide_diagnostic_log;
 use companion_app::settings::overlay::card::OverlayCard;
@@ -23,26 +22,23 @@ use companion_app::AppState;
 use companion_core::i18n::Lang;
 use companion_core::overlay_cards::registry::CARDS;
 use companion_core::prefs::PrefStore;
-use dioxus::document::{Document, Eval, EvalError, Evaluator};
-use dioxus::html::geometry::{ClientPoint, ElementPoint, PagePoint, ScreenPoint};
-use dioxus::html::input_data::{MouseButton, MouseButtonSet};
-use dioxus::html::{
-    Code, HasKeyboardData, HasMouseData, HtmlEventConverter, InteractionElementOffset,
-    InteractionLocation, Key, KeyboardData, Location, Modifiers, ModifiersInteraction, MouseData,
-    PlatformEventData, PointerInteraction,
-};
+use dioxus::document::Document;
+use dioxus::html::{Code, HtmlEventConverter, Key, KeyboardData, MouseData, PlatformEventData};
 use dioxus::prelude::*;
+use ssr_render::render;
 
 #[path = "common/dom_lines.rs"]
 mod dom_lines;
 
-// ---- the rendered tree ----------------------------------------------------------------------------
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
 
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
+#[path = "common/event_fakes.rs"]
+mod event_fakes;
+
+use event_fakes::{RecordingDocument, TestKey, TestMouse};
+
+// ---- the rendered tree ----------------------------------------------------------------------------
 
 /// The page after the search of the settings filtered three cards out: the
 /// global section, the item-diff card and the fullscreen card.
@@ -193,111 +189,6 @@ fn the_language_switch_keeps_the_search_hits_and_a_hidden_card_keeps_its_markup(
 }
 
 // ---- the focus paths ------------------------------------------------------------------------------
-
-/// The one document a test without a renderer gets: it only writes down the
-/// scripts it is asked to evaluate.
-struct RecordingDocument {
-    scripts: Rc<RefCell<Vec<String>>>,
-}
-
-struct FinishedEval;
-
-impl Evaluator for FinishedEval {
-    fn send(&self, _: serde_json::Value) -> Result<(), EvalError> {
-        Err(EvalError::Finished)
-    }
-    fn poll_recv(&mut self, _: &mut Context<'_>) -> Poll<Result<serde_json::Value, EvalError>> {
-        Poll::Ready(Err(EvalError::Finished))
-    }
-    fn poll_join(&mut self, _: &mut Context<'_>) -> Poll<Result<serde_json::Value, EvalError>> {
-        Poll::Ready(Err(EvalError::Finished))
-    }
-}
-
-impl Document for RecordingDocument {
-    fn eval(&self, js: String) -> Eval {
-        self.scripts.borrow_mut().push(js);
-        let owner = Owner::<UnsyncStorage>::default();
-        let evaluator: Box<dyn Evaluator> = Box::new(FinishedEval);
-        Eval::new(owner.insert(evaluator))
-    }
-}
-
-/// The payload this test sends as a keyboard event.
-#[derive(Clone)]
-struct TestKey {
-    key: Key,
-    code: Code,
-}
-
-impl ModifiersInteraction for TestKey {
-    fn modifiers(&self) -> Modifiers {
-        Modifiers::empty()
-    }
-}
-
-impl HasKeyboardData for TestKey {
-    fn key(&self) -> Key {
-        self.key.clone()
-    }
-    fn code(&self) -> Code {
-        self.code
-    }
-    fn location(&self) -> Location {
-        Location::Standard
-    }
-    fn is_auto_repeating(&self) -> bool {
-        false
-    }
-    fn is_composing(&self) -> bool {
-        false
-    }
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// The payload of the click: no handler of a card reads it.
-struct TestMouse;
-
-impl ModifiersInteraction for TestMouse {
-    fn modifiers(&self) -> Modifiers {
-        Modifiers::empty()
-    }
-}
-
-impl InteractionLocation for TestMouse {
-    fn client_coordinates(&self) -> ClientPoint {
-        ClientPoint::new(0.0, 0.0)
-    }
-    fn screen_coordinates(&self) -> ScreenPoint {
-        ScreenPoint::new(0.0, 0.0)
-    }
-    fn page_coordinates(&self) -> PagePoint {
-        PagePoint::new(0.0, 0.0)
-    }
-}
-
-impl InteractionElementOffset for TestMouse {
-    fn element_coordinates(&self) -> ElementPoint {
-        ElementPoint::new(0.0, 0.0)
-    }
-}
-
-impl PointerInteraction for TestMouse {
-    fn trigger_button(&self) -> Option<MouseButton> {
-        Some(MouseButton::Primary)
-    }
-    fn held_buttons(&self) -> MouseButtonSet {
-        MouseButtonSet::empty()
-    }
-}
-
-impl HasMouseData for TestMouse {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
 
 /// `body!` is the one place the converter does real work: the keyboard group
 /// reads the test payload, the mouse group reads nothing, every other event

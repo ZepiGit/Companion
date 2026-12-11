@@ -24,6 +24,7 @@ use super::collection::CollectionPage;
 use super::lightbox::{Lightbox, OpenLightbox};
 use super::pool::PoolSubtab;
 use super::state::{Aggregates, Displayed};
+use super::test_support::{count, element_of, position};
 use super::AssetsMemo;
 use crate::builds::Shared;
 use crate::dom_tests::Page;
@@ -65,23 +66,6 @@ fn oracle_assets(source: &'static str) -> Assets {
         champs: Some(champs),
         ..Assets::default()
     }
-}
-
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
-}
-
-fn position(html: &str, needle: &str) -> usize {
-    html.find(needle)
-        .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
-}
-
-/// The start tag that carries `needle`.
-fn element_of<'a>(html: &'a str, needle: &str) -> &'a str {
-    let at = position(html, needle);
-    let start = html[..at].rfind('<').unwrap_or(0);
-    let end = html[at..].find('>').map_or(html.len(), |end| at + end + 1);
-    &html[start..end]
 }
 
 /// SSR escapes the characters of text and attributes.

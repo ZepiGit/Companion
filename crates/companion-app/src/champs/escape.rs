@@ -26,14 +26,14 @@ use super::ChampsState;
 
 /// The message the document listener sends for a press that should close the
 /// drawer.
-pub const ESCAPE_MESSAGE: &str = "escape";
+const ESCAPE_MESSAGE: &str = "escape";
 
 /// The document listener. It reads the drawer from the DOM, as the old handler
 /// did, so only a press that has a drawer to close reaches Rust. A second
 /// install (a remount) replaces the first listener instead of stacking; the
 /// `id` tells an install from the one a teardown was meant for. The trailing
 /// await keeps the eval channel open for the page's lifetime.
-pub const BRIDGE_SCRIPT: &str = r#"
+const BRIDGE_SCRIPT: &str = r#"
 window.__companionEscape?.controller.abort();
 const controller = new AbortController();
 window.__companionEscape = { id: __BRIDGE_ID__, controller };
@@ -66,7 +66,7 @@ await new Promise(() => {});
 
 /// Removes the listener of one install. A newer install that replaced it in
 /// the meantime stays: its `id` differs.
-pub const TEARDOWN_SCRIPT: &str = r#"
+const TEARDOWN_SCRIPT: &str = r#"
 if (window.__companionEscape?.id === __BRIDGE_ID__) {
   window.__companionEscape.controller.abort();
   delete window.__companionEscape;
@@ -77,29 +77,29 @@ if (window.__companionEscape?.id === __BRIDGE_ID__) {
 static NEXT_BRIDGE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The listener script of the install with this id.
-pub fn install_script(id: u64) -> String {
+fn install_script(id: u64) -> String {
     BRIDGE_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
 }
 
 /// The script that removes the listener of the install with this id.
-pub fn teardown_script(id: u64) -> String {
+fn teardown_script(id: u64) -> String {
     TEARDOWN_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
 }
 
 /// Whether a key pressed inside the drawer closes it.
-pub fn closes_drawer(key: &Key) -> bool {
+pub(crate) fn closes_drawer(key: &Key) -> bool {
     *key == Key::Escape
 }
 
 /// Whether a bridge message asks for the drawer to close.
-pub fn is_escape_message(message: &str) -> bool {
+fn is_escape_message(message: &str) -> bool {
     message == ESCAPE_MESSAGE
 }
 
 /// Installs the document listener and closes the drawer on each press it
 /// reports. Runs as long as its task lives; the loop ends when the eval
 /// channel closes (a renderer without a document ends it at once).
-pub async fn run_bridge(champs: ChampsState, id: u64) {
+async fn run_bridge(champs: ChampsState, id: u64) {
     let mut eval = dioxus::document::eval(&install_script(id));
     while let Ok(message) = eval.recv::<String>().await {
         if is_escape_message(&message) {

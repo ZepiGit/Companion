@@ -4,57 +4,14 @@
 //! preview-only target (the hotkey diagram buttons) lasts until the next live
 //! snapshot of a running game, whatever that snapshot says.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::rc::Rc;
+#[path = "common/preview_support.rs"]
+mod preview_support;
 
-use companion_app::data::static_data::{CatalogState, StaticDataState};
-use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
 use companion_app::settings::overlay::events;
-use companion_app::settings::overlay::host::AppHost;
-use companion_app::settings::overlay::preview::use_preview_page;
 use companion_app::settings::overlay::runtime;
-use companion_app::AppState;
-use companion_core::assets_url::{parse_item_db, ChampionAsset, StaticMeta};
-use companion_core::items::ItemDb;
-use companion_core::overlay_cards::preview::Body;
 use dioxus::prelude::*;
-use serde_json::{json, Value};
-
-const VERSION: &str = "16.18.1";
-
-fn item_rows() -> Value {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../companion-core/tests/fixtures/items-16.18.1.json"
-    ))
-    .expect("the item fixture parses");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the fixture normalizes");
-    serde_json::to_value(db.items()).expect("rows serialize")
-}
-
-fn meta() -> StaticMeta {
-    StaticMeta {
-        version: VERSION.to_owned(),
-        champions: BTreeMap::from([(
-            131,
-            ChampionAsset {
-                slug: "Diana".to_owned(),
-                name: "Diana".to_owned(),
-                title: String::new(),
-                abilities: BTreeMap::new(),
-            },
-        )]),
-        runes: BTreeMap::new(),
-        spells: BTreeMap::new(),
-        rune_trees: None,
-    }
-}
+use preview_support::Page;
+use serde_json::json;
 
 /// A snapshot of a running Rift game; equal calls give equal snapshots.
 fn live_snapshot() -> String {
@@ -67,89 +24,20 @@ fn live_snapshot() -> String {
 
 /// A page with the cards bound, the catalogs loaded and a build of two open
 /// targets stored for the pick: Tiamat, then Ravenous Hydra.
-struct Page {
-    dom: VirtualDom,
-    state: AppState,
-    host: AppHost,
-}
-
 fn page() -> Page {
-    type Shared = Rc<RefCell<Option<(AppState, AppHost)>>>;
-    let shared: Shared = Rc::default();
-    let slot = shared.clone();
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            provide_diagnostic_log();
-            let host = AppHost::new(state.clone(), use_context::<DiagLog>());
-            use_hook({
-                let (state, host) = (state.clone(), host.clone());
-                move || {
-                    let mut prefs = state.prefs();
-                    {
-                        let mut store = prefs.write();
-                        store.set_item(
-                            "builds_v2",
-                            &json!({
-                                "default": { "builds": [{ "name": "Standard", "items": [], "off": [] }], "active": 0 },
-                                "perChamp": { "131": { "builds": [
-                                    { "name": "Mond", "items": [3077, 3074], "off": [], "fav": true }
-                                ], "active": 0 } },
-                            })
-                            .to_string(),
-                        );
-                        store.set_item(
-                            "currentChamp",
-                            &json!({ "id": 131, "name": "Diana" }).to_string(),
-                        );
-                    }
-                    let mut catalogs = state.data.static_data.state;
-                    let mut loaded = StaticDataState::default();
-                    let rows = item_rows();
-                    loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
-                    loaded.item_rows = Some(rows);
-                    loaded.meta = CatalogState::Ready(meta());
-                    catalogs.set(loaded);
-                    state.overlay.modify(|model| {
-                        model
-                            .control
-                            .control
-                            .accept(&json!({ "enabled": true, "revision": 0 }))
-                    });
-                    runtime::bind(&host);
-                }
-            });
-            use_preview_page(&state);
-            *slot.borrow_mut() = Some((state, host));
-            rsx! {}
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    let (state, host) = shared.borrow_mut().take().expect("the component ran");
-    Page { dom, state, host }
+    preview_support::page(
+        json!({
+            "default": { "builds": [{ "name": "Standard", "items": [], "off": [] }], "active": 0 },
+            "perChamp": { "131": { "builds": [
+                { "name": "Mond", "items": [3077, 3074], "off": [], "fav": true }
+            ], "active": 0 } },
+        })
+        .to_string(),
+        false,
+    )
 }
 
 impl Page {
-    /// Lets the effects and the memos behind them run.
-    fn settle(&mut self) {
-        for _ in 0..3 {
-            self.dom.process_events();
-            self.dom.render_immediate_to_vec();
-        }
-    }
-
-    /// The target the preview box shows now: `None` for the sample.
-    fn shown(&self) -> Option<String> {
-        self.state
-            .overlay
-            .peek(|model| match &model.preview.frame().body {
-                Body::Target(target) => Some(target.name.clone()),
-                Body::Sample => None,
-            })
-    }
-
     fn preview_target(&self) -> Option<i64> {
         self.state
             .overlay

@@ -35,8 +35,9 @@ pub const WRAPPER_CSS: &str =
 /// settings, profile, terminal, the draft board, then the loading view, jungle
 /// tracker and overlay cards sheets) followed by the wrapper chain rules. The
 /// files now live in `assets/` beside this crate; the terminal block must stay
-/// behind style.css to keep the cascade.
-const SHELL_CSS: &str = concat!(
+/// behind style.css to keep the cascade. Public so the token tests read the
+/// shipped list instead of mirroring it.
+pub const SHELL_CSS: &str = concat!(
     include_str!("../assets/tokens.css"),
     include_str!("../assets/style.css"),
     include_str!("../assets/themes.css"),

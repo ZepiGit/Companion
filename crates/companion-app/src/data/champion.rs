@@ -144,9 +144,6 @@ pub struct ChampionSelection {
     /// A champion another tab hands to the builds tab (`uiScope`), like the
     /// champion page's "Save as build" does.
     pub scope_request: Signal<Option<ChampionPick>>,
-    /// The pick the topbar names (`bannerChamp`): the last selection or
-    /// champ select pick.
-    pub banner: Signal<Option<ChampionPick>>,
     /// The running match (`activeMatchContext`, written by the live tab's
     /// session): `None` without one, `Some(None)` before the own pick.
     pub match_context: Signal<Option<Option<i64>>>,
@@ -160,7 +157,6 @@ impl ChampionSelection {
             current: Signal::new(None),
             picks: Signal::new((0, false)),
             scope_request: Signal::new(None),
-            banner: Signal::new(None),
             match_context: Signal::new(None),
             draft_name: Signal::new(None),
         }
@@ -198,8 +194,6 @@ impl ChampionSelection {
             ..options
         };
         let pick = state.with_store(|store| select_champion(store, id, name, options));
-        let mut banner = self.banner;
-        banner.set(Some(pick.clone()));
         // `updateBanner(id, name)`: the topbar names the pick.
         state.live.select_banner(state, pick.id, &pick.name);
         let mut current = self.current;
@@ -218,8 +212,6 @@ impl ChampionSelection {
             restore_pick(store).map(|pick| select_champion(store, pick.id, &pick.name, options))
         });
         if let Some(pick) = pick {
-            let mut banner = self.banner;
-            banner.set(Some(pick.clone()));
             state.live.select_banner(state, pick.id, &pick.name);
             let mut current = self.current;
             current.set(Some(pick));
@@ -242,11 +234,8 @@ impl Default for ChampionSelection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use companion_core::prefs::{PrefStore, WriteCommand};
-
-    fn store_with(entries: &[(&str, &str)]) -> PrefStore {
-        PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
-    }
+    use crate::data::store_with;
+    use companion_core::prefs::WriteCommand;
 
     fn sets(access: StoreAccess<'_>) -> Vec<(String, String)> {
         access

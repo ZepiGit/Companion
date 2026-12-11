@@ -20,6 +20,7 @@ pub mod runes;
 pub mod skills;
 pub mod spells;
 pub mod variants;
+#[cfg(any(target_arch = "wasm32", test))]
 pub mod web_hooks;
 
 #[cfg(test)]
@@ -589,6 +590,7 @@ pub fn DetailColumn() -> Element {
         });
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
     web_hooks::use_web_hooks(&state);
 
     let lang = state.lang();

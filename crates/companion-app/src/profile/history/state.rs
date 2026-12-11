@@ -319,16 +319,19 @@ impl HistoryState {
     }
 
     /// The games whose details the session keeps, oldest first.
+    #[cfg(test)]
     pub fn cached_detail_ids(&self) -> Vec<i64> {
         self.details.keys()
     }
 
     /// The games whose skill timelines the session keeps, oldest first.
+    #[cfg(test)]
     pub fn cached_timeline_ids(&self) -> Vec<i64> {
         self.timelines.cache.keys()
     }
 
     /// The games whose Riot timelines the session keeps, oldest first.
+    #[cfg(test)]
     pub fn cached_timeline_v5_ids(&self) -> Vec<i64> {
         self.timelines_v5.cache.keys()
     }

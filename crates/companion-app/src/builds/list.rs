@@ -14,7 +14,7 @@ use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::Value;
 
-use super::{prompt, BuildsCtx};
+use super::{icon_fallback, prompt, BuildsCtx};
 use crate::data::builds as store_builds;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -217,7 +217,7 @@ pub fn BuildOrder() -> Element {
                 {
                     let icon = {
                         let assets = ctx.assets.read();
-                        assets.0.icon_url(row.id).or_else(|| assets.0.item_icon_url(row.id))
+                        icon_fallback(&assets.0, row.id)
                     };
                     rsx! {
                         BuildRow { key: "{row.position}", row: row.clone(), icon, lang, dragging, drop_target }

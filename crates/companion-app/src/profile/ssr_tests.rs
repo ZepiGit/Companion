@@ -14,6 +14,7 @@ use serde_json::json;
 
 use super::local_time::PinnedYear;
 use super::state::{Aggregates, Body, Displayed, ProfileChip, ProfileState, ProfileView, Subtab};
+use super::test_support::{count, element_of, position};
 use super::ProfilePanel;
 use crate::data::static_data::CatalogState;
 use crate::router::TabRail;
@@ -121,23 +122,6 @@ fn own_overview(state: &mut ProfileState, _: &mut PrefStore) {
         stats: Some(Box::new(stats())),
         history: history(),
     };
-}
-
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
-}
-
-fn position(html: &str, needle: &str) -> usize {
-    html.find(needle)
-        .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
-}
-
-/// The start tag that carries `needle`.
-fn element_of<'a>(html: &'a str, needle: &str) -> &'a str {
-    let at = position(html, needle);
-    let start = html[..at].rfind('<').unwrap_or(0);
-    let end = html[at..].find('>').map_or(html.len(), |end| at + end + 1);
-    &html[start..end]
 }
 
 #[test]

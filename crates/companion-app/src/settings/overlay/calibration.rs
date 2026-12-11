@@ -32,10 +32,17 @@ pub fn LoadingDetails(lang: Lang, bound: bool) -> Element {
         let prefs = state.prefs();
         let store = prefs.read();
         let calibration = loadscreen::read(store.get(K::LOADING_CALIBRATION_V1));
-        let fields: Vec<bool> = FIELDS
-            .iter()
-            .map(|field| store.get(&K::ls_field(field)) != Some("0"))
-            .collect();
+        let switches =
+            companion_core::overlay::loadscreen::FieldSwitches::from_lookup(|key| store.get(key));
+        let fields: Vec<bool> = [
+            switches.rank,
+            switches.champwr,
+            switches.form,
+            switches.kda,
+            switches.role,
+        ]
+        .into_iter()
+        .collect();
         (live, calibration, fields)
     };
     let live_on = host.clone();

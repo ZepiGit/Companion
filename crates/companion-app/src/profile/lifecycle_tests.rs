@@ -8,7 +8,7 @@
 //! survives either: not the filters of the collection, not the open rows of the
 //! pool, not an image that gave up.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -21,8 +21,8 @@ use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::local_time::PinnedYear;
-use super::state::{Aggregates, ProfileHost, ProfileState, ProfileView, Subtab};
-use super::test_support::{err, ok, wait_immediate, FakeHost, Script};
+use super::state::{Aggregates, ProfileHost, ProfileView, Subtab};
+use super::test_support::{err, ok, position, wait_immediate, FakeHost, Script};
 use super::{state, ProfilePanel};
 use crate::data::static_data::CatalogState;
 use crate::dom_tests::Page;
@@ -150,11 +150,6 @@ fn switch_language(page: &mut Page, handle: &Rc<RefCell<Option<AppState>>>, code
     });
     // The profile reacts in an effect, which the event loop runs between renders.
     page.run_effects();
-}
-
-fn position(html: &str, needle: &str) -> usize {
-    html.find(needle)
-        .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
 }
 
 /// The card of the first skin.
@@ -518,7 +513,6 @@ fn a_language_change_starts_the_detail_chains_of_the_new_render() {
     let empty = FakeHost::new();
     on_language_change(&empty);
     assert!(empty.started().is_empty());
-    let _ = (Cell::new(0), ProfileState::default());
 }
 
 /// The part of the page between two markers.

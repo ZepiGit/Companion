@@ -6,6 +6,7 @@ use companion_core::i18n::Lang;
 use companion_core::overlay_cards::control::ActionKind;
 use companion_core::overlay_cards::hold::Direction;
 use companion_core::overlay_cards::model::{hotkey_selects, opacity};
+use companion_core::overlay_cards::preflight::Row;
 use companion_core::overlay_cards::registry::build_keys;
 use dioxus::prelude::*;
 
@@ -15,6 +16,21 @@ use crate::state::AppState;
 use super::hold::KeyOption;
 use super::preview::HotkeyDiagram;
 use super::{read_overlay, runtime, use_host, Disclosures};
+
+/// The chip and sentence of one preflight row, or the empty placeholders
+/// while the cards are unbound.
+fn preflight_spans(row: Option<Row>, lang: Lang) -> Element {
+    match row {
+        Some(row) => rsx! {
+            span { class: row.chip_class(), "data-i18n": row.chip_key(), {text(lang, row.chip_key()).into_owned()} }
+            span { class: "preflight-text", {row.text(lang)} }
+        },
+        None => rsx! {
+            span { class: "state-chip" }
+            span { class: "preflight-text" }
+        },
+    }
+}
 
 /// The section `#overlay-globals`.
 #[component]
@@ -79,28 +95,10 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
             }
             div { class: "overlay-preflight", id: "overlay-preflight",
                 div { class: "preflight-row", id: "overlay-preflight-modules",
-                    match &flight {
-                        Some(flight) => rsx! {
-                            span { class: flight.modules.chip_class(), "data-i18n": flight.modules.chip_key(), {text(lang, flight.modules.chip_key()).into_owned()} }
-                            span { class: "preflight-text", {flight.modules.text(lang)} }
-                        },
-                        None => rsx! {
-                            span { class: "state-chip" }
-                            span { class: "preflight-text" }
-                        },
-                    }
+                    {preflight_spans(flight.map(|flight| flight.modules), lang)}
                 }
                 div { class: "preflight-row", id: "overlay-preflight-hold",
-                    match &flight {
-                        Some(flight) => rsx! {
-                            span { class: flight.hold.chip_class(), "data-i18n": flight.hold.chip_key(), {text(lang, flight.hold.chip_key()).into_owned()} }
-                            span { class: "preflight-text", {flight.hold.text(lang)} }
-                        },
-                        None => rsx! {
-                            span { class: "state-chip" }
-                            span { class: "preflight-text" }
-                        },
-                    }
+                    {preflight_spans(flight.map(|flight| flight.hold), lang)}
                     button {
                         r#type: "button",
                         class: "mini preflight-action",
@@ -127,16 +125,7 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
                     }
                 }
                 div { class: "preflight-row", id: "overlay-preflight-fullscreen",
-                    match &flight {
-                        Some(flight) => rsx! {
-                            span { class: flight.fullscreen.chip_class(), "data-i18n": flight.fullscreen.chip_key(), {text(lang, flight.fullscreen.chip_key()).into_owned()} }
-                            span { class: "preflight-text", {flight.fullscreen.text(lang)} }
-                        },
-                        None => rsx! {
-                            span { class: "state-chip" }
-                            span { class: "preflight-text" }
-                        },
-                    }
+                    {preflight_spans(flight.map(|flight| flight.fullscreen), lang)}
                 }
                 match &flight {
                     Some(flight) => rsx! {

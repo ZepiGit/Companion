@@ -16,7 +16,7 @@ use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::{focus_element, now_ms, BuildsCtx, QuickRequest};
+use super::{focus_element, icon_fallback, now_ms, BuildsCtx, QuickRequest};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 
@@ -116,7 +116,7 @@ pub fn ItemSearch() -> Element {
         })
         .unwrap_or_default();
     let assets = ctx.assets.read().clone();
-    let icon_of = |id: i64| assets.0.icon_url(id).or_else(|| assets.0.item_icon_url(id));
+    let icon_of = |id: i64| icon_fallback(&assets.0, id);
     let placeholder = i18n_ctx::tr(lang, "builds.itemSearch").into_owned();
     let enter_ctx = ctx.clone();
     let tile_ctx = ctx.clone();

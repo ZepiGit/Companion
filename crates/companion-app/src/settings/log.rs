@@ -37,7 +37,7 @@ impl DiagLog {
     /// the document (`toLocaleTimeString`), so the line lands once that
     /// answered.
     pub fn push(&self, line: &str) {
-        let mut text = self.text;
+        let log = *self;
         let line = line.to_owned();
         spawn(async move {
             let time = match dioxus::document::eval("return new Date().toLocaleTimeString();").await
@@ -45,8 +45,7 @@ impl DiagLog {
                 Ok(serde_json::Value::String(time)) => time,
                 _ => String::new(),
             };
-            let next = push_log_line(&text.peek(), &time, &line);
-            text.set(next);
+            log.push_with_time(&line, &time);
         });
     }
 }

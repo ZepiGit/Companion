@@ -252,6 +252,27 @@ pub trait OverlayHost {
     fn sync_checked(&self, id: &str, checked: bool);
 }
 
+/// The [`ViewCtx`] of one page reading: the facts and values the caller
+/// already gathered (subscribed reads for a render, peeks or host values for
+/// a chain), so every builder states them the same way.
+pub(crate) fn view_ctx<'a>(
+    lang: Lang,
+    now_ms: f64,
+    in_game: bool,
+    facts: &'a Facts,
+    config_status: &'a str,
+) -> ViewCtx<'a> {
+    ViewCtx {
+        lang,
+        now_ms,
+        in_game,
+        fullscreen_hint: facts.fullscreen_hint,
+        live: facts.live.as_ref(),
+        speech: facts.speech,
+        config_status,
+    }
+}
+
 /// Runs `apply` on the model with the store and the facts of the app state,
 /// without telling the readers: the callers of the event pump decide whether
 /// anything visible changed.
@@ -261,15 +282,13 @@ pub fn with_ctx<R>(
 ) -> R {
     let overlay = &state.overlay;
     let facts = overlay.facts_peek();
-    let ctx = ViewCtx {
-        lang: state.lang_peek(),
-        now_ms: crate::profile::now_ms() as f64,
-        in_game: state.in_game_peek(),
-        fullscreen_hint: facts.fullscreen_hint,
-        live: facts.live.as_ref(),
-        speech: facts.speech,
-        config_status: "",
-    };
+    let ctx = view_ctx(
+        state.lang_peek(),
+        crate::profile::now_ms() as f64,
+        state.in_game_peek(),
+        &facts,
+        "",
+    );
     let prefs = state.prefs();
     let store = prefs.peek();
     let mut model = overlay.model.borrow_mut();
@@ -285,15 +304,7 @@ pub fn with_model<H: OverlayHost, R>(
     let facts = host.overlay().facts_peek();
     let (lang, in_game, now_ms) = (host.lang(), host.in_game(), host.now_ms());
     let result = host.with_store(|store| {
-        let ctx = ViewCtx {
-            lang,
-            now_ms,
-            in_game,
-            fullscreen_hint: facts.fullscreen_hint,
-            live: facts.live.as_ref(),
-            speech: facts.speech,
-            config_status: "",
-        };
+        let ctx = view_ctx(lang, now_ms, in_game, &facts, "");
         apply(&mut host.overlay().model.borrow_mut(), store, &ctx)
     });
     host.overlay().notify();

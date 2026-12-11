@@ -24,7 +24,7 @@ use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::{item_version, show_toast, BuildsCtx, Shared};
+use super::{icon_fallback, item_version, show_toast, BuildsCtx, Shared};
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -328,13 +328,7 @@ pub fn ProBuildsCard() -> Element {
                     let next = !*expanded.peek();
                     expanded.set(next);
                     if !next {
-                        // Collapsing scrolls the list back to its top.
-                        spawn(async {
-                            let _ = dioxus::document::eval(
-                                "const list = document.getElementById('builds-probuilds'); if (list) list.scrollTop = 0;",
-                            )
-                            .await;
-                        });
+                        scroll_list_top("builds-probuilds");
                     }
                 },
                 span { "data-i18n": "rec.probuildsExpand", hidden: expanded, {i18n_ctx::tr(lang, "rec.probuildsExpand").as_ref()} }
@@ -342,6 +336,16 @@ pub fn ProBuildsCard() -> Element {
             }
         }
     }
+}
+
+/// Scrolls the pro list back to its top when it collapses.
+pub(crate) fn scroll_list_top(list_id: &'static str) {
+    spawn(async move {
+        let _ = dioxus::document::eval(&format!(
+            "const list = document.getElementById('{list_id}'); if (list) list.scrollTop = 0;"
+        ))
+        .await;
+    });
 }
 
 /// `importProBuildToActive`: the top match replaces the active build's items.
@@ -363,7 +367,7 @@ fn import_top_build(ctx: &BuildsCtx, top: &ProMatch) {
         name: top.name.clone(),
         ids,
     });
-    show_toast(ctx.lang(), "builds.savedToast");
+    show_toast("builds.savedToast");
 }
 
 /// `saveProAsFavorite`: the match becomes a `Pro: <name>` build and the
@@ -403,14 +407,11 @@ fn save_as_favorite(ctx: &BuildsCtx, m: &ProMatch) {
         patch: None,
         asset_version: version,
     });
-    show_toast(
-        ctx.lang(),
-        if removing {
-            "builds.favRemovedToast"
-        } else {
-            "builds.favToast"
-        },
-    );
+    show_toast(if removing {
+        "builds.favRemovedToast"
+    } else {
+        "builds.favToast"
+    });
 }
 
 /// The rows of the loaded matches. The row headers use `assets`, the catalog
@@ -496,7 +497,7 @@ fn ProRow(
         .map(|champ| champ.name.clone())
         .unwrap_or_default();
     let when = time_ago_in(m.timestamp.unwrap_or(0.0), now_ms as f64, lang);
-    let icon = |id: i64| assets.icon_url(id).or_else(|| assets.item_icon_url(id));
+    let icon = |id: i64| icon_fallback(assets, id);
     let item_name = |id: i64| item_title(assets, id);
     let row_class = format!("pb-row {outcome}{}", if open { " open" } else { "" });
 
@@ -551,7 +552,7 @@ fn ProRow(
                 hidden: !open,
                 onclick: move |_| on_toggle.call(index),
                 if let Some(assets) = detail {
-                    ProDetail { m: m.clone(), lang, assets }
+                    ProDetail { m: m.clone(), assets }
                 }
             }
         }
@@ -561,7 +562,7 @@ fn ProRow(
 /// The expanded body of one match: runes, spells, item path, skill matrix and
 /// the stat line. The labels are the German literals of the old UI.
 #[component]
-fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
+fn ProDetail(m: ProMatch, assets: Shared<Assets>) -> Element {
     let assets = &assets.0;
     let rune_name = |id: i64| {
         assets
@@ -630,7 +631,7 @@ fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
                         FallbackImg {
                             class: "pb-item".to_owned(),
                             title: item_title(assets, id),
-                            primary: assets.icon_url(id).or_else(|| assets.item_icon_url(id)),
+                            primary: icon_fallback(assets, id),
                         }
                     }
                 }

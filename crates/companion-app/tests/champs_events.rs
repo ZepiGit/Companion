@@ -3,55 +3,21 @@
 //! registered listener, without wasm and without a document — so the path the
 //! desktop exe takes is exercised on every platform the tests run on.
 
+#[path = "common/event_fakes.rs"]
+mod event_fakes;
+
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::task::{Context, Poll};
 
 use companion_app::champs::mayhem_hub::DeepDiveDrawer;
 use companion_app::champs::{escape, DrawerState};
 use companion_app::AppState;
 use companion_core::champs_model::AugmentEntry;
-use dioxus::document::{Document, Eval, EvalError, Evaluator};
-use dioxus::html::{
-    Code, HasKeyboardData, HtmlEventConverter, Key, KeyboardData, Location, Modifiers,
-    ModifiersInteraction, PlatformEventData,
-};
+use dioxus::document::Document;
+use dioxus::html::{Code, HtmlEventConverter, Key, KeyboardData, PlatformEventData};
 use dioxus::prelude::*;
-
-/// The payload this test sends as the platform event.
-#[derive(Clone)]
-struct TestKey {
-    key: Key,
-    code: Code,
-}
-
-impl ModifiersInteraction for TestKey {
-    fn modifiers(&self) -> Modifiers {
-        Modifiers::empty()
-    }
-}
-
-impl HasKeyboardData for TestKey {
-    fn key(&self) -> Key {
-        self.key.clone()
-    }
-    fn code(&self) -> Code {
-        self.code
-    }
-    fn location(&self) -> Location {
-        Location::Standard
-    }
-    fn is_auto_repeating(&self) -> bool {
-        false
-    }
-    fn is_composing(&self) -> bool {
-        false
-    }
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
+use event_fakes::{RecordingDocument, TestKey};
 
 /// `body!` is the one place a converter does real work: the keyboard group
 /// reads the test payload, every other event group is never delivered here.
@@ -126,7 +92,6 @@ fn press_in_the_drawer(key: Key, code: Code, shown: bool) -> (DrawerState, Drawe
                             hidden: false,
                             open: true,
                             phase: 4,
-                            champion_scope: false,
                         });
                     }
                 }
@@ -158,36 +123,6 @@ fn press_in_the_drawer(key: Key, code: Code, shown: bool) -> (DrawerState, Drawe
     dom.runtime().handle_event("keydown", event, listeners[0]);
     let after = state.data.champs.drawer.peek().clone();
     (before, after)
-}
-
-/// A document that only writes down the scripts it is asked to evaluate. The
-/// returned eval is already finished, like the one of a renderer without a
-/// webview.
-struct RecordingDocument {
-    scripts: Rc<RefCell<Vec<String>>>,
-}
-
-struct FinishedEval;
-
-impl Evaluator for FinishedEval {
-    fn send(&self, _: serde_json::Value) -> Result<(), EvalError> {
-        Err(EvalError::Finished)
-    }
-    fn poll_recv(&mut self, _: &mut Context<'_>) -> Poll<Result<serde_json::Value, EvalError>> {
-        Poll::Ready(Err(EvalError::Finished))
-    }
-    fn poll_join(&mut self, _: &mut Context<'_>) -> Poll<Result<serde_json::Value, EvalError>> {
-        Poll::Ready(Err(EvalError::Finished))
-    }
-}
-
-impl Document for RecordingDocument {
-    fn eval(&self, js: String) -> Eval {
-        self.scripts.borrow_mut().push(js);
-        let owner = Owner::<UnsyncStorage>::default();
-        let evaluator: Box<dyn Evaluator> = Box::new(FinishedEval);
-        Eval::new(owner.insert(evaluator))
-    }
 }
 
 /// Hosts the escape bridge of a tab surface that can be taken away again.

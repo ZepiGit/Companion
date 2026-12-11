@@ -25,6 +25,7 @@ use crate::data::{JsonRead, Peek, StoreAccess};
 use crate::state::AppState;
 
 /// Which container of `builds_v2` a call addresses (`scopeContainer`).
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     Default,
@@ -124,6 +125,7 @@ pub fn save_builds(store: &mut StoreAccess<'_>, builds: &Value) {
 /// `scopeContainer`: the scope's container (`builds[]` + `active`), created
 /// when a champion has none yet. `None` only for a document that lacks the
 /// `default`/`perChamp` objects the JS would throw on.
+#[cfg(test)]
 pub fn scope_container(builds: &mut Value, scope: Scope) -> Option<&mut Value> {
     match scope {
         Scope::Default => builds.get_mut("default"),
@@ -141,6 +143,7 @@ pub fn scope_container(builds: &mut Value, scope: Scope) -> Option<&mut Value> {
 
 /// `getFavoriteBuild`: the index of the champion's favorite build (at most
 /// one build per champion carries the flag).
+#[cfg(test)]
 pub fn favorite_index(builds: &Value, champion_id: i64) -> Option<usize> {
     let container = builds
         .get("perChamp")?
@@ -155,6 +158,7 @@ pub fn favorite_index(builds: &Value, champion_id: i64) -> Option<usize> {
 
 /// `setFavorite`: the build at `index` becomes the exclusive favorite and the
 /// active one; `None` clears the favorite of the champion.
+#[cfg(test)]
 pub fn set_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: Option<usize>) {
     let mut builds = get_builds(store);
     if let Some(container) = scope_container(&mut builds, Scope::Champ(champion_id)) {
@@ -173,6 +177,7 @@ pub fn set_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: Option
 }
 
 /// `toggleFavorite`: clears the favorite when `index` already is it.
+#[cfg(test)]
 pub fn toggle_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: usize) {
     let current = favorite_index(&get_builds(store), champion_id);
     set_favorite(
@@ -195,6 +200,7 @@ pub fn skips(store: &mut impl JsonRead) -> Vec<Value> {
 }
 
 /// `addSkip`.
+#[cfg(test)]
 pub fn add_skip(store: &mut StoreAccess<'_>, id: i64) {
     let mut all = skips(store);
     all.push(json!(id));
@@ -202,6 +208,7 @@ pub fn add_skip(store: &mut StoreAccess<'_>, id: i64) {
 }
 
 /// `clearSkips`.
+#[cfg(test)]
 pub fn clear_skips(store: &mut StoreAccess<'_>) {
     store.remove_item(PrefKeys::SKIPS_V1);
 }
@@ -210,6 +217,7 @@ pub fn clear_skips(store: &mut StoreAccess<'_>) {
 /// while `mode` and `modeVariant` match (`getSkillOrder`'s `context`).
 /// `None` fields are absent keys — JS `undefined`, which differs from a
 /// stored `null`.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SkillContext<'a> {
     pub mode: Option<&'a Value>,
@@ -218,6 +226,7 @@ pub struct SkillContext<'a> {
 
 /// `getSkillOrder`: the saved entry of a champion, filtered by the context
 /// when one is given.
+#[cfg(test)]
 pub fn skill_order(
     store: &mut impl JsonRead,
     champion_id: Option<i64>,
@@ -314,19 +323,11 @@ pub fn dispatch(state: &AppState, action: companion_core::builds_model::BuildAct
     });
 }
 
-/// `saveBuilds` through the app state's storage.
-pub fn save(state: &AppState, builds: &Value) {
-    state.with_store(|store| save_builds(store, builds));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use companion_core::prefs::{PrefStore, WriteCommand};
-
-    fn store_with(entries: &[(&str, &str)]) -> PrefStore {
-        PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
-    }
+    use crate::data::store_with;
+    use companion_core::prefs::WriteCommand;
 
     /// A write of another key keeps the parsed document: the reader holds
     /// only the three texts the document is read from, so it compares them

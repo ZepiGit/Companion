@@ -55,7 +55,6 @@ textarea:focus-visible {
 
 /* Tab buttons get a tinted focus background. */
 .tab:focus-visible {
-  outline: 2px solid var(--accent);
   outline-offset: -2px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -1432,7 +1431,6 @@ select option { background: var(--bg); color: var(--text); }
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  cursor: pointer;
   transition: all var(--dur-state) var(--ease-out);
   white-space: nowrap;
 }
@@ -1510,7 +1508,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -2618,10 +2615,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 /* Rank cards: Solo/Duo and Flex side by side. */
 .profile-ranks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rank-card {
-  display: flex;
-  flex-direction: column;
   gap: 3px;
-  padding: 12px;
   background: var(--bg2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -2744,42 +2738,29 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
    The status line says where the numbers come from (local DB or live client). */
 .profile-history { display: flex; flex-direction: column; gap: var(--s-3); }
 .history-bar {
-  display: flex;
-  align-items: center;
   gap: var(--s-2);
-  flex-wrap: wrap;
   padding: var(--s-2) var(--s-3);
-  background: var(--card);
-  border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
-.history-filter-label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.history-filter-label { font-size: var(--fs-xs); }
 .history-queue {
-  padding: 4px 8px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  color: var(--text);
-  font-family: inherit;
   font-size: var(--fs-sm);
 }
 .history-queue:focus-visible { outline: none; box-shadow: var(--sh-glow); }
 .history-sync {
   padding: 4px 12px;
-  background: var(--bg2);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
-  color: var(--text);
   font-family: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
-  cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.history-sync:hover:not(:disabled) { background: var(--card-hi); border-color: var(--accent); }
+.history-sync:hover:not(:disabled) { background: var(--card-hi); }
 .history-sync:focus-visible { outline: none; box-shadow: var(--sh-glow); }
-.history-sync:disabled { opacity: 0.55; cursor: default; }
-.history-note { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.history-sync:disabled { opacity: 0.55; }
+.history-note { font-size: var(--fs-xs); }
 .history-body { display: flex; flex-direction: column; gap: var(--s-3); }
 
 /* Respect reduced motion: icon zoom is decoration, not information. */
@@ -2927,15 +2908,12 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .match-detail {
   padding: 9px 10px;
   background: var(--bg);
-  border: 1px solid var(--line);
   border-top: none;
   border-left: 3px solid var(--line);
-  border-radius: 0 0 8px 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   transition: grid-template-rows var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out);
-  display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
 }
@@ -3024,12 +3002,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--muted); margin: 0;
 }
-.onboarding-theme {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  padding: 10px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--card-hi); cursor: pointer; text-align: left;
-}
-.onboarding-theme.active { border-color: var(--accent); box-shadow: var(--sh-glow); }
 .onboarding-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 .pick-advisor-list { display: flex; flex-direction: column; gap: 4px; }
@@ -3116,7 +3088,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .draft-lane-icon { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); flex: 0 0 auto; }
 .draft-lane-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .draft-lane-name { font-size: 14px; line-height: 1.2; white-space: nowrap; }
-.draft-lane-role { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.draft-lane-role { font-size: 10.5px; color: var(--muted); letter-spacing: 0.04em; }
 .draft-lane-vs { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .draft-verdict { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
@@ -3387,59 +3359,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .modal-backdrop[hidden] {
   display: none !important;
 }
-.modal-content {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: var(--s-5);
-  max-width: 480px;
-  width: 90%;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  animation: modal-fade-in 0.2s ease-out;
-}
-@keyframes modal-fade-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
-}
-.modal-header {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  margin-bottom: var(--s-4);
-}
-.modal-icon {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-}
-.modal-header h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 1.25rem;
-}
-.modal-body {
-  color: var(--text-secondary);
-  line-height: 1.5;
-  margin-bottom: var(--s-5);
-}
-.modal-body p {
-  margin: 0 0 var(--s-3) 0;
-}
-.modal-body p:last-child {
-  margin-bottom: 0;
-}
-.modal-highlight {
-  background-color: rgba(255, 255, 255, 0.05);
-  padding: var(--s-3);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--primary);
-  color: var(--text);
-}
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* Auto-import button, styled on purpose (not an unfinished state): sync icon plus
    label, using tokens instead of hard-coded gold rgba values. */
 .import-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--card-hi); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
@@ -3450,9 +3369,9 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .profile-chart-wrap { width: 100%; height: 130px; position: relative; margin-bottom: 16px; padding: 0 8px; }
 
 /* Champion Overview Inner Tabs */
-.champion-inner-tabs { display: flex; gap: 8px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.champion-inner-tabs .inner-tab { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; padding: 8px 16px; font-weight: 600; border-radius: 4px; transition: color 0.2s, background 0.2s; }
-.champion-inner-tabs .inner-tab:hover { color: var(--text); background: var(--bg-hover); }
+.champion-inner-tabs { gap: 8px; margin-bottom: 16px; padding-bottom: 8px; }
+.champion-inner-tabs .inner-tab { border: none; color: var(--text-secondary); cursor: pointer; padding: 8px 16px; font-weight: 600; border-radius: 4px; transition: color 0.2s, background 0.2s; }
+.champion-inner-tabs .inner-tab:hover { background: var(--bg-hover); }
 .champion-inner-tabs .inner-tab.active { color: var(--accent); background: var(--bg-active); }
 
 /* Compare tab (#tab-champion). */
@@ -3781,16 +3700,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   color: var(--state-heuristic);
   border-color: color-mix(in srgb, var(--state-heuristic) 45%, transparent);
   background: color-mix(in srgb, var(--state-heuristic) 12%, transparent);
-}
-.state-chip--stale {
-  color: var(--state-stale);
-  border-color: color-mix(in srgb, var(--state-stale) 45%, transparent);
-  background: color-mix(in srgb, var(--state-stale) 12%, transparent);
-}
-.state-chip--live {
-  color: var(--state-live);
-  border-color: color-mix(in srgb, var(--state-live) 45%, transparent);
-  background: color-mix(in srgb, var(--state-live) 12%, transparent);
 }
 .state-chip--ok {
   color: var(--state-success);

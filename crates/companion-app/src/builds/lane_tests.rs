@@ -2,54 +2,18 @@
 //! chosen (`browseDataContext` reads `recPos`), not for a lane of its own.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use companion_core::assets_url::{parse_item_db, ChampionAsset, StaticMeta};
-use companion_core::items::ItemDb;
+use companion_core::assets_url::parse_item_db;
 use dioxus::prelude::*;
-use serde_json::Value;
 
-use super::use_builds_ctx_with_clock;
+use super::{test_item_rows, test_meta, use_builds_ctx_with_clock};
 use crate::data::champion::SelectOptions;
 use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
 const VERSION: &str = "16.18.1";
-
-fn item_rows() -> Value {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../companion-core/tests/fixtures/items-16.18.1.json"
-    ))
-    .expect("the item fixture parses");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the fixture normalizes");
-    serde_json::to_value(db.items()).expect("rows serialize")
-}
-
-fn meta() -> StaticMeta {
-    StaticMeta {
-        version: VERSION.to_owned(),
-        champions: BTreeMap::from([(
-            131,
-            ChampionAsset {
-                slug: "Diana".to_owned(),
-                name: "Diana".to_owned(),
-                title: String::new(),
-                abilities: BTreeMap::new(),
-            },
-        )]),
-        runes: BTreeMap::new(),
-        spells: BTreeMap::new(),
-        rune_trees: None,
-    }
-}
 
 /// A page that mounts the builds state with Diana picked and the catalogs
 /// loaded, and writes the quick pick's request into the markup. The state
@@ -64,10 +28,10 @@ fn probe(holder: Rc<RefCell<Option<AppState>>>) -> Page {
             move || {
                 let mut catalogs = state.data.static_data.state;
                 let mut loaded = StaticDataState::default();
-                let rows = item_rows();
+                let rows = test_item_rows(VERSION);
                 loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
                 loaded.item_rows = Some(rows);
-                loaded.meta = CatalogState::Ready(meta());
+                loaded.meta = CatalogState::Ready(test_meta(VERSION));
                 catalogs.set(loaded);
                 state
                     .data

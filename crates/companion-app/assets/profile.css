@@ -398,7 +398,6 @@
 .md-player-detail .pd-rune.sq { border-radius: 4px; }
 .md-player-detail .pd-shard { width: 13px; height: 13px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); }
 .md-player-detail .pd-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
-.md-player-detail .pd-item { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
 .pd-missing { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Past ranks: a calm, high-contrast row in the profile hero. One rank per year.

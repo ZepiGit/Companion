@@ -57,13 +57,7 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
                     page.write().toggle_pro();
                     let collapsed = page.peek().pro_toggle.is_some_and(|toggle| !toggle.expanded);
                     if collapsed {
-                        // Collapsing scrolls the list back to its top.
-                        spawn(async {
-                            let _ = dioxus::document::eval(
-                                "const list = document.getElementById('rec-probuilds'); if (list) list.scrollTop = 0;",
-                            )
-                            .await;
-                        });
+                        crate::builds::probuilds_card::scroll_list_top("rec-probuilds");
                     }
                 },
                 span { "data-i18n": "rec.probuildsExpand", hidden: expanded, {i18n_ctx::tr(lang, "rec.probuildsExpand").as_ref()} }

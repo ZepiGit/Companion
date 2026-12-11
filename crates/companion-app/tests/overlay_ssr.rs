@@ -4,6 +4,9 @@
 //! per node, attributes in name order); the components must render the same
 //! tree, element for element, before and after the cards are bound.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
 use companion_app::settings::overlay::card::{OverlayCard, TIMER_ENTRY};
 use companion_app::settings::overlay::host::AppHost;
@@ -16,6 +19,7 @@ use companion_core::overlay_cards::registry::CARDS;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
+use ssr_render::render;
 
 fn golden(id: &str) -> Value {
     let text = include_str!("../../companion-core/tests/golden/overlay_cards.json");
@@ -309,12 +313,6 @@ fn host_lines(html: &str) -> Vec<String> {
 }
 
 // ---- rendering ------------------------------------------------------------------------------------
-
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
 
 /// The settings context the panel reads: the state (seeded with stored
 /// values), the log and the settings signals.

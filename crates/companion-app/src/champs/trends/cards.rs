@@ -34,7 +34,7 @@ pub fn TrendsBody(content: Content, lang: Lang, width: f64, on_retry: EventHandl
 /// `renderMessage`: the box with its text, the closed diagnostics and the
 /// retry button.
 #[component]
-pub fn StateBox(message: Message, lang: Lang, on_retry: EventHandler<()>) -> Element {
+fn StateBox(message: Message, lang: Lang, on_retry: EventHandler<()>) -> Element {
     let t = |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let class = format!("trends-state {}", message.kind.class());
     let live = if message.kind == MessageKind::Error {

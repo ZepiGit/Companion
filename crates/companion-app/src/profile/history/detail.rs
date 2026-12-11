@@ -27,7 +27,8 @@ use super::state::PanelLoad;
 use super::timeline::SkillPanel;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::{lang_code, spawn_open_foreign, use_snapshot_assets};
+use crate::profile::search::ProviderDiagnostic;
+use crate::profile::{spawn_open_foreign, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -65,10 +66,7 @@ pub fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang)
                     body_key: Some("profile.detail.notAvailable".to_owned()),
                     lang,
                 }
-                details { class: "data-provenance",
-                    summary { {t("state.diagnostics")} }
-                    pre { class: "provider-diagnostic", "{error}" }
-                }
+                ProviderDiagnostic { error, lang }
             }
         },
         Some(PanelLoad::Ready(detail)) => {
@@ -121,7 +119,7 @@ fn DetailBody(
         game_id: row.game_id.get(),
         context: &context,
         assets: &assets,
-        lang: lang_code(lang),
+        lang: lang.code(),
     };
     let team_views = teams(participants, me, &env, &t);
     let panels = panel_participant(row.game_id.get(), me_part)

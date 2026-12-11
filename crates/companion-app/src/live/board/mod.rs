@@ -63,7 +63,7 @@ pub enum DomOp {
 
 /// The page inputs a board call reads, taken at the moment of the call.
 struct Inputs {
-    assets: companion_core::assets_url::Assets,
+    assets: Rc<companion_core::assets_url::Assets>,
     db: Option<Rc<ItemDb>>,
     lang: Lang,
     mode: companion_core::shell::Mode,
@@ -81,8 +81,13 @@ struct Inputs {
 
 impl Inputs {
     fn of(state: &AppState, board: &LiveBoardHandle) -> Self {
-        let mut assets = state.data.static_data.state.peek().assets();
-        assets.item_version = crate::champs::detail::asset_version(state);
+        // The shared catalogs; copied only when the item version the page
+        // names differs from the one they carry.
+        let version = crate::champs::detail::asset_version(state);
+        let mut assets = state.data.static_data.assets();
+        if assets.item_version != version {
+            Rc::make_mut(&mut assets).item_version = version;
+        }
         let prefs = state.prefs();
         let prefs = prefs.peek();
         let (browse_rec, browse_champion, browse_syn) = {
@@ -882,25 +887,7 @@ pub fn LiveBoardHost() -> Element {
         });
     }
     bridges::use_customize_bridge(&state);
-    // A language switch redraws what `onI18nApply` redraws; the first run is
-    // the mount.
-    {
-        let state = state.clone();
-        let lang = use_memo({
-            let state = state.clone();
-            move || state.lang()
-        });
-        let last = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
-        use_effect(move || {
-            let lang = lang();
-            if last
-                .replace(Some(lang))
-                .is_some_and(|previous| previous != lang)
-            {
-                state.board.language_changed(&state);
-            }
-        });
-    }
+    crate::live::use_language_changed(&state, |state| state.board.language_changed(state));
     let lang = state.lang();
     let board = handle.board.read().clone();
     // The columns keep the order of the moment they mounted; later orders

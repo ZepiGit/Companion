@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use companion_core::draft_board::banner::{MatchupChip, MatchupView};
 use companion_core::i18n::Lang;
+use companion_core::rec_model::is_alt_game_mode;
 use companion_core::shell::{Mode, TabId};
 
 use companion_core::assets_url::Assets;
@@ -148,13 +149,15 @@ pub fn Topbar() -> Element {
                 "data-i18n-aria": "mode.label",
 
                 ModeButton { mode: Mode::Rift, label_key: "mode.riftShort", lang: lang }
+                // The topbar has no lane scope, so the core predicate reads
+                // the mode alone (the empty lane names no alt lane).
                 button {
-                    class: if mode_is_alt(mode) { "mode-btn mode-alt-toggle active" } else { "mode-btn mode-alt-toggle" },
+                    class: if is_alt_game_mode(mode, "") { "mode-btn mode-alt-toggle active" } else { "mode-btn mode-alt-toggle" },
                     "type": "button",
                     id: "mode-alt-toggle",
                     aria_controls: "mode-alt-options",
-                    aria_expanded: if mode_is_alt(mode) { "true" } else { "false" },
-                    aria_pressed: if mode_is_alt(mode) { "true" } else { "false" },
+                    aria_expanded: if is_alt_game_mode(mode, "") { "true" } else { "false" },
+                    aria_pressed: if is_alt_game_mode(mode, "") { "true" } else { "false" },
                     "data-i18n": "mode.alt",
                     onclick: move |_| {
                         // The "ARAM & Arena" parent group selects ARAM, its
@@ -171,7 +174,7 @@ pub fn Topbar() -> Element {
                     "data-i18n-aria": "mode.alt",
                     // The alt-mode group is visible only when the current mode
                     // is an alt mode; rift hides it.
-                    hidden: !mode_is_alt(mode),
+                    hidden: !is_alt_game_mode(mode, ""),
                     ModeButton { mode: Mode::Aram, label_key: "mode.aram", lang: lang }
                     ModeButton { mode: Mode::Mayhem, label_key: "mode.mayhem", lang: lang }
                     ModeButton { mode: Mode::Arena, label_key: "mode.arena", lang: lang }
@@ -325,10 +328,6 @@ fn BannerChip(chip: MatchupChip) -> Element {
             }
         }
     }
-}
-
-fn mode_is_alt(mode: Mode) -> bool {
-    matches!(mode, Mode::Aram | Mode::Mayhem | Mode::Arena)
 }
 
 #[cfg(test)]

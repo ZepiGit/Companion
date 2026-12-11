@@ -28,7 +28,7 @@ pub(crate) enum Note {
 /// The raw backend error stays available, but not as the main message, which
 /// may mix languages: a closed disclosure with the exact original text.
 #[component]
-pub fn ProviderDiagnostic(error: String, lang: Lang) -> Element {
+pub(crate) fn ProviderDiagnostic(error: String, lang: Lang) -> Element {
     rsx! {
         details { class: "data-provenance",
             summary { {i18n_ctx::tr(lang, "state.diagnostics").as_ref()} }
@@ -53,10 +53,13 @@ pub(crate) fn SearchNote(note: Note, lang: Lang) -> Element {
     }
 }
 
+/// Puts the cursor into the search input.
+const FOCUS_INPUT_SCRIPT: &str = "document.querySelector('.profile-search-input')?.focus();";
+
 /// `#profile-search-row`. Hidden while `open` is false; Escape asks the
 /// parent to close it (the parent returns the focus to the name line).
 #[component]
-pub fn SearchRow(open: bool, lang: Lang, on_escape: Option<EventHandler<()>>) -> Element {
+pub(crate) fn SearchRow(open: bool, lang: Lang, on_escape: Option<EventHandler<()>>) -> Element {
     let state = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let mut query = use_signal(String::new);
@@ -66,10 +69,7 @@ pub fn SearchRow(open: bool, lang: Lang, on_escape: Option<EventHandler<()>>) ->
     use_effect(use_reactive!(|open| {
         if open {
             spawn(async move {
-                let _ = dioxus::document::eval(
-                    "document.querySelector('.profile-search-input')?.focus();",
-                )
-                .await;
+                let _ = dioxus::document::eval(FOCUS_INPUT_SCRIPT).await;
             });
         }
     }));

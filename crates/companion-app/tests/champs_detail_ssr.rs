@@ -4,6 +4,9 @@
 //! drive the page through the load chain (`begin`, meta, answer, items) with
 //! the preview catalogs and render the column the way the renderers mount it.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::champs::detail::{context_of, item_db, with_inputs, DetailColumn};
 use companion_app::data::static_data::CatalogState;
 use companion_app::{App, AppState};
@@ -14,6 +17,7 @@ use companion_core::rec_model::{AfterItems, AfterMeta, AfterRec};
 use companion_ipc::payloads::ProBuildsResponse;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
+use ssr_render::render_without_style as render;
 
 const VERSION: &str = "16.18.1";
 /// The ids the old `ui/index.html` gave the right column, in document order
@@ -60,20 +64,6 @@ const OLD_IDS: [&str; 39] = [
     "champion-trends-panel",
     "champion-trends-content",
 ];
-
-/// Renders a component the way the renderers mount it, without the embedded
-/// stylesheet (its selectors name the classes the assertions look for).
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    let html = dioxus_ssr::render(&dom);
-    match (html.find("<style"), html.find("</style>")) {
-        (Some(start), Some(end)) if start < end => {
-            format!("{}{}", &html[..start], &html[end + "</style>".len()..])
-        }
-        _ => html,
-    }
-}
 
 fn count(html: &str, needle: &str) -> usize {
     html.matches(needle).count()

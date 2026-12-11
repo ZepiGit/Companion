@@ -10,7 +10,6 @@ use dioxus::prelude::*;
 use super::state::TimelineView;
 use super::{spawn_timeline_v5, ShapeNode};
 use crate::i18n_ctx;
-use crate::profile::lang_code;
 use crate::state::AppState;
 
 /// `.md-gold-panel`: title, the curve and the two labels under it.
@@ -28,7 +27,7 @@ pub fn GoldPanel(game_id: i64, participant_id: i64, lang: Lang) -> Element {
     };
     let Some(curve) = timeline
         .participant(participant_id)
-        .and_then(|participant| gold_curve(participant, lang_code(lang), &t))
+        .and_then(|participant| gold_curve(participant, lang.code(), &t))
     else {
         return rsx! {};
     };

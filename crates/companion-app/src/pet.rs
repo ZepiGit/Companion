@@ -155,7 +155,7 @@ const TICK_S: f64 = WALK_MS as f64 / 1000.0;
 const ESCAPE_PX: f64 = 40.0;
 /// The stay of ui/pet.js:35 (`s.inTarget` drawn from 35-60 s; the port keeps
 /// the mean), the visible seconds an exit waits for.
-pub const IN_TARGET: f64 = 45.0;
+const IN_TARGET: f64 = 45.0;
 
 /// What one page tick reports: whether the document is hidden, whether an
 /// input or an action holds the pet (`ui/pet.js:702-703`), and the page's own
@@ -604,6 +604,7 @@ return true;"#;
 
 /// The pose the sprite paints after walking `steps` cells. The presence
 /// budget and the path come from the same core functions.
+#[cfg(test)]
 pub fn pose_along(path: &[usize], steps: usize, off: f64) -> pet::Pose {
     let grid = pet::Grid::build(200.0, 80.0, &[]);
     pet::pose_along(&grid, path, steps, off)
@@ -673,7 +674,7 @@ pub fn frame_keyed(pose: &pet::Pose, key: &'static str) -> Frame {
 /// The same frame with a facing. `paint` of `ui/pet.js:750` mirrors the sprite
 /// for a right-facing pose; the two click targets keep their own transform.
 pub fn frame_posed(pose: &pet::Pose, key: &'static str, face: pet::Face) -> Frame {
-    let (mut sprite, touch, grass) = pet::transforms(*pose, None);
+    let (mut sprite, touch, grass) = pet::transforms(*pose);
     if face == pet::Face::Right {
         sprite.push_str(" scaleX(-1)");
     }
@@ -756,8 +757,10 @@ fn query() -> String {
     String::new()
 }
 
+#[cfg(test)]
 pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override};
 
+#[cfg(test)]
 pub fn settings_store(settings: &pet::Settings) -> String {
     format!(
         r#"{{"on":{},"freq":"{}","bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":"{}"}}"#,
@@ -773,10 +776,12 @@ pub fn settings_store(settings: &pet::Settings) -> String {
     )
 }
 
+#[cfg(test)]
 pub fn presentation(settings: &pet::Settings, anim_on: bool, reduced_motion: bool) -> pet::Drawing {
     pet::drawing(settings, anim_on, reduced_motion)
 }
 
+#[cfg(test)]
 pub fn meals_after_two_offers(last_meal: f64) -> pet::Tufts {
     pet::second_offer(10.0, last_meal, 0, 1)
 }
@@ -3145,7 +3150,7 @@ mod tests {
         assert_eq!(faces.len(), 2, "the wave looks left and right");
         let left = frame_posed(&pose, "curious", pet::Face::Left);
         let right = frame_posed(&pose, "curious", pet::Face::Right);
-        assert_eq!(left.sprite, pet::transforms(pose, None).0);
+        assert_eq!(left.sprite, pet::transforms(pose).0);
         assert_eq!(right.sprite, format!("{} scaleX(-1)", left.sprite));
         assert_eq!(left.touch, right.touch, "the targets never turn");
         assert_eq!(left.pixels, right.pixels, "the same art, mirrored");
@@ -3867,7 +3872,7 @@ mod tests {
             "the tuft anchors 20 px right and 8 px above the feet"
         );
         assert_eq!(frame_keyed(&pose, "walk2").grass, frame_at(&pose).grass);
-        assert_eq!(frame_at(&pose).grass, pet::transforms(pose, None).2);
+        assert_eq!(frame_at(&pose).grass, pet::transforms(pose).2);
     }
 
     /// A hidden document holds the walk and the same loop resumes: the report

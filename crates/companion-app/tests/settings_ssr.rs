@@ -5,6 +5,9 @@
 //! specs that key on them. The card-text test pins the search: what a card's
 //! searchable text says must be what the card renders.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::onboarding::OnboardingDialog;
 use companion_app::settings::app::{AboutCard, AppPanel, StartupCard};
 use companion_app::settings::appearance::AppearancePanel;
@@ -16,12 +19,7 @@ use companion_app::{App, AppState};
 use companion_core::i18n::Lang;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
-
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
+use ssr_render::render;
 
 /// The app context the tab components read: the state (optionally seeded with
 /// stored values), the log and the settings signals.

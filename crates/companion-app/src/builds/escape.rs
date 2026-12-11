@@ -29,13 +29,13 @@ use dioxus::prelude::*;
 
 /// The message the document listener sends for an Escape that should close a
 /// row.
-pub const ESCAPE_MESSAGE: &str = "escape";
+const ESCAPE_MESSAGE: &str = "escape";
 
 /// The document listener. A second install (a remount) releases the first
 /// instead of stacking; the `id` tells an install from the one a teardown was
 /// meant for. The trailing await keeps the eval channel open until the release
 /// resolves it, which also ends the receiving loop.
-pub const BRIDGE_SCRIPT: &str = r#"
+const BRIDGE_SCRIPT: &str = r#"
 window.__companionProRowEscape?.release();
 const controller = new AbortController();
 let finish;
@@ -62,7 +62,7 @@ await finished;
 
 /// Releases the listener of one install. A newer install that replaced it in
 /// the meantime stays: its `id` differs.
-pub const TEARDOWN_SCRIPT: &str = r#"
+const TEARDOWN_SCRIPT: &str = r#"
 if (window.__companionProRowEscape?.id === __BRIDGE_ID__) {
   window.__companionProRowEscape.release();
 }
@@ -72,17 +72,17 @@ if (window.__companionProRowEscape?.id === __BRIDGE_ID__) {
 static NEXT_BRIDGE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The listener script of the install with this id.
-pub fn install_script(id: u64) -> String {
+fn install_script(id: u64) -> String {
     BRIDGE_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
 }
 
 /// The script that releases the listener of the install with this id.
-pub fn teardown_script(id: u64) -> String {
+fn teardown_script(id: u64) -> String {
     TEARDOWN_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
 }
 
 /// Whether a bridge message asks for the open row to close.
-pub fn is_escape_message(message: &str) -> bool {
+fn is_escape_message(message: &str) -> bool {
     message == ESCAPE_MESSAGE
 }
 
@@ -90,12 +90,12 @@ pub fn is_escape_message(message: &str) -> bool {
 /// lists (the Champs tab before the Builds tab). Escape closes the first open
 /// row of that order, like `document.querySelector(".pb-row.open")`, whether
 /// its tab shows or not.
-pub type ProRows = [Signal<Option<usize>>; 2];
+pub(crate) type ProRows = [Signal<Option<usize>>; 2];
 
 /// Closes the open pro row on an Escape typed inside the shell. The shell calls
 /// this from the keydown handler of its root; it acts only while a row is open
 /// and never stops the event.
-pub fn close_open_row_on_escape(rows: ProRows, key: &Key) {
+pub(crate) fn close_open_row_on_escape(rows: ProRows, key: &Key) {
     if *key == Key::Escape {
         close_open_row(rows);
     }
@@ -117,7 +117,7 @@ fn handle_message(rows: ProRows, message: &str) {
 /// Installs the document listener and closes the open row on each press it
 /// reports. Runs as long as its task lives; the loop ends when the eval
 /// channel closes (a renderer without a document ends it at once).
-pub async fn run_pro_row_escape_bridge(rows: ProRows, id: u64) {
+async fn run_pro_row_escape_bridge(rows: ProRows, id: u64) {
     let mut eval = dioxus::document::eval(&install_script(id));
     while let Ok(message) = eval.recv::<String>().await {
         handle_message(rows, &message);
@@ -127,7 +127,7 @@ pub async fn run_pro_row_escape_bridge(rows: ProRows, id: u64) {
 /// The Escape bridge for the lifetime of the calling component: installed on
 /// mount, released when the component is dropped, so neither a remount nor a
 /// later change of the router leaves a listener behind in the document.
-pub fn use_pro_row_escape_bridge(rows: ProRows) {
+pub(crate) fn use_pro_row_escape_bridge(rows: ProRows) {
     let id = use_hook(|| NEXT_BRIDGE_ID.fetch_add(1, Ordering::Relaxed));
     use_hook(move || {
         spawn(async move { run_pro_row_escape_bridge(rows, id).await });
@@ -144,30 +144,7 @@ pub fn use_pro_row_escape_bridge(rows: ProRows) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
-    /// swallows a panic inside a component, so the outcome is carried out and
-    /// re-raised: a failing assertion must fail the test.
-    fn in_runtime(check: impl Fn() + Clone + 'static) {
-        let outcome = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let slot = outcome.clone();
-        let mut dom = VirtualDom::new_with_props(
-            move |_| {
-                *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    &check,
-                )));
-                rsx! {}
-            },
-            (),
-        );
-        dom.rebuild_in_place();
-        let outcome = outcome.borrow_mut().take();
-        match outcome {
-            Some(Ok(())) => {}
-            Some(Err(panic)) => std::panic::resume_unwind(panic),
-            None => panic!("the check never ran"),
-        }
-    }
+    use crate::builds::in_runtime;
 
     #[test]
     fn escape_closes_an_open_row_and_other_keys_do_not() {

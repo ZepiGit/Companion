@@ -31,7 +31,7 @@ pub struct OpenLightbox {
 
 /// The message the document listener sends for a press that closes the
 /// lightbox.
-pub const CLOSE_MESSAGE: &str = "close";
+const CLOSE_MESSAGE: &str = "close";
 
 /// The document listener, with the key table spliced in at `KEYS_JSON`. A second
 /// install (a remount) replaces the first listener instead of stacking, and the
@@ -87,7 +87,7 @@ fn restore_focus_script(trigger: &str) -> String {
 }
 
 /// Closes the lightbox and returns the focus to the button that opened it.
-pub fn close_lightbox(app: &AppState) {
+fn close_lightbox(app: &AppState) {
     let mut open = app.profile.lightbox;
     let closed = open.peek().clone();
     if closed.is_none() {

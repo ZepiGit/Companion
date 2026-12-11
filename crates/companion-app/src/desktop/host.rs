@@ -849,14 +849,12 @@ mod overlay {
                 loop {
                     let event = queue.recv().await?;
                     if allowed(event.name) {
-                        let payload = serde_json::value::RawValue::from_string(
-                            event.payload.get().to_owned(),
-                        )
-                        .ok()?;
+                        // The payload already is a raw JSON value; it crosses
+                        // untouched.
                         return Some((
                             AppEvent {
                                 name: event.name,
-                                payload,
+                                payload: event.payload.clone(),
                             },
                             queue,
                         ));

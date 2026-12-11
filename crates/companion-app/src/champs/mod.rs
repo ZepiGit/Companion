@@ -11,6 +11,8 @@ pub mod mayhem_hub;
 pub mod name_order;
 pub mod picker;
 pub mod quick_pick;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod tier_lists;
 pub mod trends;
 
@@ -68,7 +70,6 @@ pub struct DrawerState {
     pub entry: Option<AugmentEntry>,
     /// The key of the card that opened the drawer.
     pub key: Option<String>,
-    pub champion_scope: bool,
     /// `hidden` attribute of the aside.
     pub hidden: bool,
     /// The `open` class: the drawer has slid in.
@@ -242,7 +243,7 @@ impl ChampsState {
 
     /// `renderChampionOverview`: the queue follows the mode and the list
     /// loads; Mayhem shows the hub and has nothing to load here.
-    pub fn show_overview(&self, state: &AppState, mode: Mode) {
+    fn show_overview(&self, state: &AppState, mode: Mode) {
         let Some(queue) = TierQueue::for_mode(mode) else {
             return;
         };
@@ -302,7 +303,7 @@ impl ChampsState {
     /// A catalog's names are in: the WebView sorts them with its own collation
     /// and the answer becomes the rank table. The sort of an older catalog
     /// that is still on its way is retired by this request.
-    pub fn sort_names(&self, names: Vec<String>) {
+    fn sort_names(&self, names: Vec<String>) {
         let seq = self.name_ranks.with_state(|ranks| ranks.request(&names));
         if names.is_empty() {
             return;
@@ -339,7 +340,6 @@ impl ChampsState {
             drawer.phase += 1;
             drawer.key = Some(key);
             drawer.entry = Some(entry);
-            drawer.champion_scope = champion_scope;
             drawer.hidden = false;
             drawer.open = false;
             drawer.phase
@@ -855,6 +855,7 @@ pub fn current_rank(state: &AppState) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::{wait_immediate, Scripted};
     use super::*;
     use crate::data::static_data::{run_meta_chain, CatalogState, Clock, StaticDataState};
     use companion_core::assets_url::StaticMeta;
@@ -865,67 +866,6 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
-
-    type Answer = Box<dyn Fn(CommandName, &Value) -> Result<Value, String>>;
-
-    /// Answers every command from a function of the command and its
-    /// arguments, records the calls, and can park the first call once so a
-    /// newer call overtakes it mid-flight.
-    struct Scripted {
-        park_first: Cell<bool>,
-        calls: RefCell<Vec<(String, Value)>>,
-        answer: Answer,
-    }
-
-    impl Scripted {
-        fn new(
-            park_first: bool,
-            answer: impl Fn(CommandName, &Value) -> Result<Value, String> + 'static,
-        ) -> Self {
-            Self {
-                park_first: Cell::new(park_first),
-                calls: RefCell::new(Vec::new()),
-                answer: Box::new(answer),
-            }
-        }
-    }
-
-    impl Backend for Scripted {
-        async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-            self.calls
-                .borrow_mut()
-                .push((cmd.as_str().to_owned(), args.clone()));
-            let answer = (self.answer)(cmd, &args);
-            if self.park_first.get() {
-                self.park_first.set(false);
-                let mut first = true;
-                std::future::poll_fn::<(), _>(move |_| {
-                    if first {
-                        first = false;
-                        Poll::Pending
-                    } else {
-                        Poll::Ready(())
-                    }
-                })
-                .await;
-            }
-            answer
-        }
-
-        fn subscribe(&self) -> impl Stream<Item = AppEvent> {
-            futures_util::stream::empty()
-        }
-    }
-
-    fn wait_immediate<F: Future>(future: F) -> F::Output {
-        let mut cx = Context::from_waker(Waker::noop());
-        let mut future = std::pin::pin!(future);
-        loop {
-            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-                return output;
-            }
-        }
-    }
 
     fn tier_json(queue: &str, champion_id: i64) -> Value {
         json!({
@@ -1818,7 +1758,6 @@ mod tests {
             hidden: false,
             open: true,
             phase: 4,
-            ..DrawerState::default()
         }
     }
 

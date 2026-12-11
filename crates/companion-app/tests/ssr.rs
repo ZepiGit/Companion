@@ -5,16 +5,12 @@
 //! shell must render the same ones server-side too — a renamed id breaks the
 //! mock bootstrap, the specs and the tests here at once.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use companion_app::{App, StateCard};
 use dioxus::prelude::*;
-
-/// Renders the app (or a bare component) the way the renderers mount it: a
-/// rebuilt VirtualDom passed to dioxus-ssr.
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
+use ssr_render::render;
 
 #[test]
 fn ssr_renders_the_window_chrome_ids() {

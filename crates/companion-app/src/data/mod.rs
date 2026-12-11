@@ -165,15 +165,17 @@ pub fn adopt_snapshot(
         .collect()
 }
 
+/// A store holding `entries`, for the storage tests of the data layer.
+#[cfg(test)]
+pub(crate) fn store_with(entries: &[(&str, &str)]) -> PrefStore {
+    PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use companion_core::prefs::WriteCommand;
     use serde_json::json;
-
-    fn store_with(entries: &[(&str, &str)]) -> PrefStore {
-        PrefStore::with_snapshot("main", entries.iter().map(|(key, value)| (*key, *value)))
-    }
 
     fn snapshot(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
         entries

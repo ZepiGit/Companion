@@ -68,15 +68,13 @@ fn read_overlay_with<R>(
     let in_game = state.in_game();
     let prefs = state.prefs();
     let store = prefs.read();
-    let ctx = ViewCtx {
+    let ctx = runtime::view_ctx(
         lang,
-        now_ms: crate::profile::now_ms() as f64,
+        crate::profile::now_ms() as f64,
         in_game,
-        fullscreen_hint: facts.fullscreen_hint,
-        live: facts.live.as_ref(),
-        speech: facts.speech,
+        &facts,
         config_status,
-    };
+    );
     state.overlay.read(|model| read(model, &store, &ctx))
 }
 

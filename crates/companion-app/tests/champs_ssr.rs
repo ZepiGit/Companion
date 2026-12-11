@@ -4,6 +4,9 @@
 //! carry the same ones. The presentational components render from props; the
 //! seeded app renders the whole tab from a prepared state.
 
+#[path = "common/ssr_render.rs"]
+mod ssr_render;
+
 use std::collections::BTreeMap;
 
 use companion_app::champs::mayhem_hub::{DeepDiveBody, HubBody};
@@ -23,21 +26,7 @@ use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_ipc::TierListPayload;
 use dioxus::prelude::*;
-
-/// Renders a component the way the renderers mount it. The embedded UI
-/// stylesheet is cut out: its selectors name the same classes and ids the
-/// assertions look for, so they would match text that is no markup.
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    let html = dioxus_ssr::render(&dom);
-    match (html.find("<style"), html.find("</style>")) {
-        (Some(start), Some(end)) if start < end => {
-            format!("{}{}", &html[..start], &html[end + "</style>".len()..])
-        }
-        _ => html,
-    }
-}
+use ssr_render::render_without_style as render;
 
 /// The occurrences of `needle`, to count repeated elements.
 fn count(html: &str, needle: &str) -> usize {

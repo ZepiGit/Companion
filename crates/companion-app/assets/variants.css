@@ -23,7 +23,6 @@
   --r-full: 0px;
   --font-sans: "JetBrains Mono", "Fira Code", Consolas, monospace;
   --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
-  --card-border-width: 1px;
 }
 :root[data-variant="terminal"] body {
   background-color: var(--bg);

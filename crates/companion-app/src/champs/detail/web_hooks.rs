@@ -98,7 +98,7 @@ fn page_node(page: &RunePageView) -> Value {
 
 /// The rune area of `rec` as the hook builds it: the tab row (or `null`) and
 /// the shown page (or `null`), the same elements the section paints.
-pub fn runes_tree(view: &RunesView) -> Value {
+fn runes_tree(view: &RunesView) -> Value {
     let tabs = view.tabs.as_ref().map(|tabs| {
         node(
             "div",

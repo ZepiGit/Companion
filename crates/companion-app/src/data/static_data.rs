@@ -58,6 +58,7 @@ use dioxus::core::{current_scope_id, ReactiveContext};
 use dioxus::prelude::*;
 use serde_json::Value;
 
+pub use crate::champs::StateCell;
 use crate::state::{AppBackend, AppState};
 
 /// The wall clock in milliseconds, injected wherever a failure lock is set or
@@ -73,26 +74,8 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_ms(&self) -> u64 {
-        wall_clock_ms()
+        crate::builds::wall_clock_ms()
     }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn wall_clock_ms() -> u64 {
-    #[wasm_bindgen::prelude::wasm_bindgen]
-    extern "C" {
-        #[wasm_bindgen(js_namespace = Date, js_name = now)]
-        fn date_now() -> f64;
-    }
-    date_now() as u64
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn wall_clock_ms() -> u64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 /// One chain's catalog: loading or failed before it ever held one, ready
@@ -116,12 +99,10 @@ pub struct ItemReply {
 }
 
 /// A `get_static_meta` answer as the meta half applies it: the catalog or
-/// the failure, what the answer said about the manifest, and how the load
-/// ended (a predecessor's catalog names why the newest patch failed).
+/// the failure, and how the load ended.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MetaReply {
     pub result: Result<StaticMeta, LoadError>,
-    pub news: Option<ManifestNews>,
     pub status: MetaStatus,
 }
 
@@ -171,31 +152,10 @@ pub struct Start {
     pub meta: MetaStep,
 }
 
-/// The state cell the load chain mutates: the signal in production, a
-/// `RefCell` in the tests. The borrow lasts only inside `with_state` — never
-/// across an await — so overlapping loads cannot clash.
-pub trait StateCell {
-    fn with_state<R>(&self, apply: impl FnOnce(&mut StaticDataState) -> R) -> R;
-}
-
-impl StateCell for Signal<StaticDataState> {
-    fn with_state<R>(&self, apply: impl FnOnce(&mut StaticDataState) -> R) -> R {
-        // Signals are Copy handles: the write goes through a `mut` copy.
-        let mut signal = *self;
-        let mut guard = signal.write();
-        apply(&mut guard)
-    }
-}
-
-impl StateCell for RefCell<StaticDataState> {
-    fn with_state<R>(&self, apply: impl FnOnce(&mut StaticDataState) -> R) -> R {
-        apply(&mut self.borrow_mut())
-    }
-}
-
 impl StaticDataState {
     /// The state of a window whose manifest named `version` at `now_ms`
     /// (previews and tests that start past the manifest step).
+    #[cfg(test)]
     pub fn knowing_manifest(version: &str, now_ms: u64) -> Self {
         let mut state = Self::default();
         state.manifest_told(
@@ -248,6 +208,7 @@ impl StaticDataState {
 
     /// `LolData.load()` for `locale` at `now_ms` with the manifest known: the
     /// generation of the item load it begins, if any.
+    #[cfg(test)]
     pub fn request_items(&mut self, locale: &str, now_ms: u64) -> Option<u64> {
         match self.ask_items(locale, now_ms) {
             ItemStep::Ready(ItemAsk::Begin(generation)) => Some(generation),
@@ -422,7 +383,6 @@ impl StaticDataState {
     ) -> bool {
         let reply = MetaReply {
             result: result.map_err(LoadError::plain),
-            news: None,
             status: MetaStatus::default(),
         };
         self.apply_meta_answer(chain, reply, now_ms)
@@ -652,22 +612,20 @@ pub fn item_reply_of(result: Result<Value, String>) -> Result<ItemReply, LoadErr
     }
 }
 
-/// The meta half of a `get_static_meta` answer: the catalog, what the answer
-/// said about the manifest, and how the load ended.
+/// The meta half of a `get_static_meta` answer: the catalog or the failure,
+/// and how the load ended.
 pub fn meta_reply_of(result: Result<Value, String>) -> MetaReply {
     match result {
         Ok(value) => {
             let status = MetaStatus::of_reply(&value);
             MetaReply {
                 result: StaticMeta::from_value(&value).map_err(LoadError::plain),
-                news: status.manifest.news(),
                 status,
             }
         }
         Err(text) => {
             let failure = StaticLoadFailure::from_error_text(&text);
             MetaReply {
-                news: failure.report().manifest,
                 result: Err(LoadError {
                     report: failure.report(),
                     error: failure.error,
@@ -690,9 +648,6 @@ pub struct Waiters {
     slots: RefCell<Vec<(u64, Rc<RefCell<WaitSlot>>)>>,
     ended: RefCell<std::collections::BTreeSet<u64>>,
 }
-
-/// The waiters of the item loads, by generation.
-pub type ItemWaiters = Waiters;
 
 #[derive(Default)]
 struct WaitSlot {
@@ -774,7 +729,7 @@ pub const META_SETTLED: u64 = 0;
 /// every waiting request, one that waits for another's call waits for its
 /// end.
 pub async fn manifest_step(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     gates: &Gates,
@@ -801,7 +756,7 @@ pub async fn manifest_step(
 
 /// An item request decided, after the manifest step when it waited.
 async fn decided_items(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     gates: &Gates,
@@ -817,7 +772,7 @@ async fn decided_items(
 
 /// The load a meta request began, after the manifest step when it waited.
 async fn decided_meta(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     gates: &Gates,
@@ -836,8 +791,9 @@ async fn decided_meta(
 /// — the item answer by the key guards of `load`, the meta by those of
 /// `loadMeta` (`_metaDesiredKey`, `this.version`). The two halves run side by
 /// side, as `setLocale` awaits neither (ui/shared.js:253-256).
+#[cfg(test)]
 pub async fn reload(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
@@ -845,9 +801,9 @@ pub async fn reload(
     reload_with(cell, backend, clock, locale, &Gates::default()).await;
 }
 
-/// [`reload`] over the waiters of the window.
+/// `reload` over the waiters of the window.
 pub async fn reload_with(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
@@ -881,7 +837,7 @@ pub async fn reload_with(
 /// after its block, a complete one after six hours or a new patch), without
 /// any `locale` event. `true` when this call ran a load.
 pub async fn load_items_for(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
@@ -907,7 +863,7 @@ pub async fn load_items_for(
 /// began already: the patch its key names, `allowFallback` only for a load
 /// begun without a table in use.
 pub async fn run_item_load(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
@@ -937,7 +893,7 @@ pub async fn run_item_load(
 /// completion is told at the time the answer is in, whatever became of the
 /// load meanwhile.
 pub async fn run_meta_chain(
-    cell: &impl StateCell,
+    cell: &impl StateCell<StaticDataState>,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
@@ -1281,6 +1237,7 @@ pub fn use_catalog_loader(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builds::in_runtime;
     use companion_core::meta_chain::FAILURE_LOCK_MS;
     use companion_ipc::AppEvent;
     use futures_util::stream::Stream;
@@ -1476,29 +1433,6 @@ mod tests {
             "runes": { "8112": { "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png", "name": "Electrocute", "tree": 8100 } },
             "spells": { "14": { "img": "SummonerIgnite.png", "name": "Ignite" } },
         })
-    }
-
-    /// Signals need a runtime: the check runs inside a rebuilt virtual DOM
-    /// and its panic is carried out.
-    fn in_runtime(check: impl Fn() + Clone + 'static) {
-        let outcome = Rc::new(RefCell::new(None));
-        let slot = outcome.clone();
-        let mut dom = VirtualDom::new_with_props(
-            move |_| {
-                *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    &check,
-                )));
-                rsx! {}
-            },
-            (),
-        );
-        dom.rebuild_in_place();
-        let outcome = outcome.borrow_mut().take();
-        match outcome {
-            Some(Ok(())) => {}
-            Some(Err(panic)) => std::panic::resume_unwind(panic),
-            None => panic!("the check never ran"),
-        }
     }
 
     /// Every surface shares one catalog and one item table per load: a write
@@ -1838,7 +1772,6 @@ mod tests {
     ) -> bool {
         let reply = MetaReply {
             result,
-            news: None,
             status: MetaStatus::default(),
         };
         state.apply_meta_answer(chain, reply, now)

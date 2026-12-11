@@ -68,7 +68,7 @@ fn outcome(result: Option<bool>, incomplete: bool) -> ImportOutcome {
 /// The Auto-Import click: the first rune page and the first spell pair of the
 /// shown recommendation go to the client, and the toast names what the client
 /// got, command by command.
-pub fn run_auto_import(state: &AppState) {
+fn run_auto_import(state: &AppState) {
     let detail = state.data.champs.detail.clone();
     let (rec, champion) = {
         let page = detail.page.peek();
@@ -88,7 +88,6 @@ pub fn run_auto_import(state: &AppState) {
     }
     let incomplete = plan.runes_incomplete();
     let backend = state.backend();
-    let lang = state.lang_peek();
     spawn(async move {
         // Both commands go out at once, like the two independent invokes of
         // the old handler; each logs its own answer.
@@ -115,15 +114,15 @@ pub fn run_auto_import(state: &AppState) {
             }
         };
         let (runes, spells) = futures_util::join!(runes, spells);
-        show_toast(
-            lang,
-            import_feedback(outcome(runes, incomplete), outcome(spells, false)),
-        );
+        show_toast(import_feedback(
+            outcome(runes, incomplete),
+            outcome(spells, false),
+        ));
     });
 }
 
 /// `openOverlaySettings`: the settings tab with its overlay subtab.
-pub fn open_overlay_settings(state: &AppState) {
+fn open_overlay_settings(state: &AppState) {
     state.switch_tab(TabId::Settings);
     spawn(async {
         let _ = dioxus::document::eval(
@@ -227,7 +226,7 @@ fn save_recommendation_as_build(state: &AppState, rec: &Value, core: &Value) {
     store_builds::dispatch(state, outcome.action.clone());
     edit_in_builds_tab(state, outcome.champion);
     log_info(&outcome.log_line());
-    show_toast(lang, "builds.savedToast");
+    show_toast("builds.savedToast");
     // The tab change is the click's visible result. The gold pass follows:
     // the live card stays mounted, so the new target shows without another tick.
     state.switch_tab(TabId::Builds);
@@ -273,14 +272,13 @@ pub fn save_pro_favorite(state: &AppState, m: &ProMatch) {
             asset_version: item_version(Some(&db)),
         },
     );
-    let lang = state.lang_peek();
     if removing {
         log_info(&format!("\u{2605} Favorit aufgehoben: \"{name}\"."));
-        show_toast(lang, "builds.favRemovedToast");
+        show_toast("builds.favRemovedToast");
         return;
     }
     edit_in_builds_tab(state, champion);
-    show_toast(lang, "builds.favToast");
+    show_toast("builds.favToast");
 }
 
 #[cfg(test)]

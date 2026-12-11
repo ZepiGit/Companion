@@ -192,3 +192,23 @@ pub(super) fn ok(value: Value) -> Answer {
 pub(super) fn err(message: &str) -> Answer {
     Answer::Now(Err(message.to_owned()))
 }
+
+/// How often `needle` occurs in the rendered page.
+pub(super) fn count(html: &str, needle: &str) -> usize {
+    html.matches(needle).count()
+}
+
+/// Where `needle` sits in the rendered page; a page without it fails here,
+/// at the line that asked, instead of at the comparison that follows.
+pub(super) fn position(html: &str, needle: &str) -> usize {
+    html.find(needle)
+        .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
+}
+
+/// The start tag that carries `needle`.
+pub(super) fn element_of<'a>(html: &'a str, needle: &str) -> &'a str {
+    let at = position(html, needle);
+    let start = html[..at].rfind('<').unwrap_or(0);
+    let end = html[at..].find('>').map_or(html.len(), |end| at + end + 1);
+    &html[start..end]
+}

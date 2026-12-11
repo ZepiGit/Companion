@@ -40,11 +40,11 @@ pub fn ImportBox() -> Element {
                         };
                         let champion = ctx.champion_id();
                         let (Some(champion), false) = (champion, ids.is_empty()) else {
-                            show_toast(ctx.lang(), "builds.importFailed");
+                            show_toast("builds.importFailed");
                             return;
                         };
                         ctx.dispatch(BuildAction::ImportItems { champion, ids });
-                        show_toast(ctx.lang(), "builds.importedToast");
+                        show_toast("builds.importedToast");
                         text.set(String::new());
                     },
                     {i18n_ctx::tr(lang, "builds.importBtn").as_ref()}

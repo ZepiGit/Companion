@@ -306,10 +306,9 @@ fn QpTileView(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::champs::test_support::wait_immediate;
     use serde_json::json;
     use std::cell::RefCell;
-    use std::future::Future;
-    use std::task::{Context, Poll, Waker};
 
     #[test]
     fn a_profile_needs_matches_or_mastery() {
@@ -371,16 +370,6 @@ mod tests {
 
         fn subscribe(&self) -> impl futures_util::stream::Stream<Item = companion_ipc::AppEvent> {
             futures_util::stream::empty()
-        }
-    }
-
-    fn wait_immediate<F: Future>(future: F) -> F::Output {
-        let mut cx = Context::from_waker(Waker::noop());
-        let mut future = std::pin::pin!(future);
-        loop {
-            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-                return output;
-            }
         }
     }
 

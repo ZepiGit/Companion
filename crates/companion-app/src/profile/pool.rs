@@ -27,7 +27,7 @@ use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::{Aggregates, Displayed};
-use crate::profile::{lang_code, now_ms, use_snapshot_assets, AssetsMemo};
+use crate::profile::{now_ms, use_snapshot_assets, AssetsMemo};
 use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
@@ -83,7 +83,7 @@ fn ChampionPool(
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let env = PoolEnv {
         assets: &assets,
-        lang: lang_code(lang),
+        lang: lang.code(),
         now_ms: now_ms() as f64,
     };
     let views = pool_rows(&rows, &env, &t);
@@ -176,7 +176,7 @@ fn PoolEntry(
             if built() {
                 // Built anew by a language change: a panel is built with the
                 // current `I18N.t`, open or closed.
-                Remount { epoch: lang_code(lang),
+                Remount { epoch: lang.code(),
                     PoolPanel {
                         perf: perf.clone(),
                         mastery: mastery.clone(),
@@ -207,7 +207,7 @@ fn PoolPanel(
         let assets = Rc::clone(&live.peek().0);
         let env = PoolEnv {
             assets: &assets,
-            lang: lang_code(lang),
+            lang: lang.code(),
             now_ms: now_ms() as f64,
         };
         let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();

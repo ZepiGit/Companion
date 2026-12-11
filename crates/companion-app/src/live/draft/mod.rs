@@ -49,13 +49,14 @@ mod teams;
 #[cfg(test)]
 mod chain_tests;
 
-pub use bans::{Bans, Spells};
-pub use comp::Comp;
-pub use lane::{Enemies, Lane};
-pub use lobby_scout::LobbyScout;
-pub use pick_advisor::PickAdvisor;
-pub use plan::LanePlanColumn;
-pub use teams::{Img, PickCard, SquareView, Team};
+use bans::{Bans, Spells};
+use comp::Comp;
+use lane::{Enemies, Lane};
+use lobby_scout::LobbyScout;
+use pick_advisor::PickAdvisor;
+use plan::LanePlanColumn;
+pub use teams::Img;
+use teams::{PickCard, Team};
 
 /// The command of a request and the typed check of its answer: a shape the
 /// contract does not allow fails like a failed command (the old page would
@@ -137,7 +138,7 @@ struct Waits {
 
 /// The page inputs a session call reads, taken at the moment of the call.
 pub(crate) struct Inputs {
-    assets: companion_core::assets_url::Assets,
+    assets: Rc<companion_core::assets_url::Assets>,
     lang: Lang,
     region: String,
     tier: String,
@@ -153,9 +154,13 @@ pub(crate) struct Inputs {
 
 impl Inputs {
     pub(crate) fn of(state: &AppState) -> Self {
-        let mut assets = state.data.static_data.state.peek().assets();
-        // `LolData.itemVersion`: the snapshot version of the loaded rows.
-        assets.item_version = crate::champs::detail::asset_version(state);
+        // `LolData.itemVersion`: the snapshot version of the loaded rows,
+        // shared with the other surfaces unless it differs from theirs.
+        let version = crate::champs::detail::asset_version(state);
+        let mut assets = state.data.static_data.assets();
+        if assets.item_version != version {
+            Rc::make_mut(&mut assets).item_version = version;
+        }
         let prefs = state.prefs();
         let prefs = prefs.peek();
         let (browse_synergies, browse_position) = {
@@ -419,14 +424,6 @@ impl DraftHandle {
                     state.with_store(|store| {
                         store.write_json(PrefKeys::CURRENT_CHAMP, &Value::Object(stored))
                     });
-                    if let Some(id) = id.as_i64().filter(|id| *id != 0) {
-                        let name = name.as_ref().and_then(Value::as_str).unwrap_or_default();
-                        let mut banner = state.data.champion.banner;
-                        banner.set(Some(crate::data::champion::ChampionPick {
-                            id,
-                            name: name.to_owned(),
-                        }));
-                    }
                 }
                 Effect::SkillOrder { champion_id, data } => {
                     state.with_store(|store| {
@@ -651,24 +648,7 @@ pub fn DraftBoardHost() -> Element {
             draft.check_waits(&state);
         });
     }
-    // A language switch redraws what `onI18nApply` redraws; the first run is
-    // the mount.
-    {
-        let state = state.clone();
-        let draft = draft.clone();
-        let lang = use_memo({
-            let state = state.clone();
-            move || state.lang()
-        });
-        let last = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
-        use_effect(move || {
-            let lang = lang();
-            let previous = last.replace(Some(lang));
-            if previous.is_some_and(|previous| previous != lang) {
-                draft.language_changed(&state);
-            }
-        });
-    }
+    crate::live::use_language_changed(&state, |state| state.live.language_changed(state));
     // A catalog that arrives after rows were drawn names them now.
     {
         let state = state.clone();

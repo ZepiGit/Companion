@@ -16,7 +16,7 @@ use dioxus::prelude::*;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::go_back_to_own;
-use crate::profile::{host_of, lang_code, spawn_open_foreign, use_snapshot_assets};
+use crate::profile::{host_of, spawn_open_foreign, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -43,7 +43,7 @@ const format = (ms) => {{
     }}
 }};
 return {list}.map(format);"#,
-            lang = serde_json::to_string(lang_code(lang)).expect("a code serializes"),
+            lang = serde_json::to_string(lang.code()).expect("a code serializes"),
         );
         let value = dioxus::document::eval(&script).await.ok()?;
         serde_json::from_value::<Vec<String>>(value).ok()

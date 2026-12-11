@@ -20,7 +20,7 @@ pub const RETRY_DELAY_MS: u64 = 700;
 const RETRY_PARAM: &str = "_lolc_retry";
 
 /// The distinct non-empty sources in order (`setImgSrc` filters and dedupes).
-pub fn image_sources(primary: Option<&str>, fallback: Option<&str>) -> Vec<String> {
+fn image_sources(primary: Option<&str>, fallback: Option<&str>) -> Vec<String> {
     let mut sources: Vec<String> = Vec::new();
     for source in [primary, fallback].into_iter().flatten() {
         let source = source.trim();

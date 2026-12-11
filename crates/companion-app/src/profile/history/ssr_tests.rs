@@ -24,6 +24,7 @@ use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot, TimelineBegi
 use super::{HistoryView, MatchesSection};
 use crate::builds::Shared;
 use crate::profile::state::{ProfileState, ProfileView};
+use crate::profile::test_support::{count, position};
 use crate::profile::{AssetsMemo, ProfilePanel};
 use crate::state::AppState;
 use companion_core::i18n::Lang;
@@ -124,15 +125,6 @@ fn render_in_app_over(
         });
         body()
     })
-}
-
-fn count(html: &str, needle: &str) -> usize {
-    html.matches(needle).count()
-}
-
-fn position(html: &str, needle: &str) -> usize {
-    html.find(needle)
-        .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
 }
 
 fn rows_of(value: &Value) -> Vec<HistoryRow> {

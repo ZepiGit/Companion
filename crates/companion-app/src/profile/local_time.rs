@@ -15,10 +15,12 @@ use crate::profile::now_ms;
 
 /// The year a host pins instead of asking the document: the headless tests
 /// provide it so their stripe does not depend on the day they run.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinnedYear(pub i32);
 
 /// The instant a host pins instead of reading the clock (headless tests).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinnedClock(pub i64);
 
@@ -65,16 +67,22 @@ pub fn provide_local_zone() {
 /// draw rows that disappear again around New Year.
 pub fn use_local_year() -> Option<i32> {
     // Every context is asked on every render: they are hooks, and their order
-    // must not depend on which of them a host provides.
-    let pinned_year = try_use_context::<PinnedYear>();
-    let zone = try_use_context::<LocalZone>();
-    let pinned_clock = try_use_context::<PinnedClock>();
-    if let Some(PinnedYear(year)) = pinned_year {
+    // must not depend on which of them a host provides. The pinned year and
+    // clock exist only for the headless tests, which provide them where a
+    // production host never does.
+    #[cfg(test)]
+    if let Some(PinnedYear(year)) = try_use_context::<PinnedYear>() {
         return Some(year);
     }
+    let zone = try_use_context::<LocalZone>();
+    #[cfg(test)]
+    let pinned_clock = try_use_context::<PinnedClock>();
     let LocalZone(zone) = zone?;
     let offset = (*zone.read())?;
+    #[cfg(test)]
     let now = pinned_clock.map_or_else(now_ms, |PinnedClock(ms)| ms);
+    #[cfg(not(test))]
+    let now = now_ms();
     Some(local_year_of_ms(now, offset))
 }
 

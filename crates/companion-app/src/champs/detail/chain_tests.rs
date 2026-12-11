@@ -3,80 +3,18 @@
 //! answer belongs to the load that asked — an older load's answer, success or
 //! failure, changes nothing.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::task::{Context, Waker};
 
 use companion_core::i18n::Lang;
 use companion_core::rec_model::{browse_context, AfterMeta, AfterRec, BrowseContext, EmptyBox};
 use companion_core::shell::Mode;
-use companion_ipc::backend::Backend;
-use companion_ipc::{AppEvent, CommandName};
-use futures_util::stream::Stream;
 use serde_json::{json, Value};
 
 use super::{fetch_recommendations, fetch_synergies, run_pro, run_rec, Page};
+use crate::champs::test_support::{wait_immediate as wait, Scripted};
 use crate::champs::StateCell;
-
-type Answer = Box<dyn Fn(CommandName, &Value) -> Result<Value, String>>;
-
-/// Answers from a function of the command and its arguments, records the
-/// calls and parks the first call once, so a newer call can overtake it.
-struct Scripted {
-    park_first: Cell<bool>,
-    calls: RefCell<Vec<(String, Value)>>,
-    answer: Answer,
-}
-
-impl Scripted {
-    fn new(
-        park_first: bool,
-        answer: impl Fn(CommandName, &Value) -> Result<Value, String> + 'static,
-    ) -> Self {
-        Self {
-            park_first: Cell::new(park_first),
-            calls: RefCell::new(Vec::new()),
-            answer: Box::new(answer),
-        }
-    }
-}
-
-impl Backend for Scripted {
-    async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        self.calls
-            .borrow_mut()
-            .push((cmd.as_str().to_owned(), args.clone()));
-        let answer = (self.answer)(cmd, &args);
-        if self.park_first.get() {
-            self.park_first.set(false);
-            let mut first = true;
-            std::future::poll_fn::<(), _>(move |_| {
-                if first {
-                    first = false;
-                    Poll::Pending
-                } else {
-                    Poll::Ready(())
-                }
-            })
-            .await;
-        }
-        answer
-    }
-
-    fn subscribe(&self) -> impl Stream<Item = AppEvent> {
-        futures_util::stream::empty()
-    }
-}
-
-fn wait<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
-    }
-}
 
 fn context(champion: i64, region: &str) -> BrowseContext {
     browse_context(

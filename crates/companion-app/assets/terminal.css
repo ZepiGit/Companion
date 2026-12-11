@@ -28,7 +28,6 @@
 /* Primary actions (filled default buttons): outline instead of fill. Red stays on the border and text,
    and the fill stays black. Applies only to unclassed buttons and adopt/primary. */
 :root[data-theme="terminal"][data-tight="1"] main button:not([class]),
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary,
 :root[data-theme="terminal"][data-tight="1"] .col-seg button[aria-pressed="true"] {
@@ -63,7 +62,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active {
   background: transparent;
   border-color: var(--accent);
-  color: var(--text);
 }
 :root[data-theme="terminal"][data-tight="1"] .badge.on:not(.update)::before { box-shadow: none; background: var(--accent); }
 
@@ -73,7 +71,6 @@
   border: 1px solid var(--line-strong);
   border-radius: 0;
   padding-left: 22px;
-  position: relative;
 }
 :root[data-theme="terminal"][data-tight="1"] .comp-warning::before {
   content: "!";
@@ -90,10 +87,10 @@
 :root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-even { color: var(--muted); border-color: var(--line); }
 :root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-unfavored,
 :root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-unfavored { color: var(--accent); border-color: var(--accent); }
-:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.spike { border-color: var(--accent); box-shadow: none; color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.spike { border-color: var(--accent); color: var(--text); }
 
 /* Favorites, gold glows and heuristic badges without glow. */
-:root[data-theme="terminal"][data-tight="1"] .chip.fav { background: transparent; border-color: var(--accent); box-shadow: none; }
+:root[data-theme="terminal"][data-tight="1"] .chip.fav { background: transparent; border-color: var(--accent); }
 :root[data-theme="terminal"][data-tight="1"] .chip-fav.on { color: var(--accent); text-shadow: none; }
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
 :root[data-theme="terminal"][data-tight="1"] .draft-badge,
@@ -112,7 +109,7 @@
   border-radius: 0;
   color: var(--tier-c);
 }
-:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S { background: transparent; color: var(--tier-s); box-shadow: none; }
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S { background: transparent; color: var(--tier-s); }
 :root[data-theme="terminal"][data-tight="1"] .tier-label.tier-A { background: transparent; color: var(--tier-a); }
 :root[data-theme="terminal"][data-tight="1"] .tier-label.tier-B { background: transparent; color: var(--tier-b); }
 :root[data-theme="terminal"][data-tight="1"] .tier-label.tier-C { background: transparent; color: var(--tier-c); }
@@ -276,7 +273,6 @@
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active,
 :root[data-theme="terminal"][data-tight="1"] .badge.on,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class]),
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary,
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
@@ -298,7 +294,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class]),
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav,
@@ -311,7 +306,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active::before,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::before,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class])::before,
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button::before,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary::before,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary::before,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav::before,
@@ -323,7 +317,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active::after,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::after,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class])::after,
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button::after,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary::after,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary::after,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav::after,
@@ -345,7 +338,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active::before,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::before,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class])::before,
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button::before,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary::before,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary::before,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav::before,
@@ -357,7 +349,6 @@
 :root[data-theme="terminal"][data-tight="1"] .tab.active::after,
 :root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::after,
 :root[data-theme="terminal"][data-tight="1"] main button:not([class])::after,
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button::after,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary::after,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary::after,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav::after,
@@ -366,7 +357,6 @@
 :root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active::before { content: "· "; position: static; width: auto; height: auto; border: 0; }
 /* Primary actions: light text, no red text any more. Red only at the corners. */
 :root[data-theme="terminal"][data-tight="1"] main button:not([class]),
-:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
 :root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
 :root[data-theme="terminal"][data-tight="1"] .btn.primary { color: var(--text); }
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
@@ -505,7 +495,7 @@
 :root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-w b { color: var(--ability-w, var(--sk-w)); }
 :root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-e b { color: var(--ability-e, var(--sk-e)); }
 :root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-r b { color: var(--ability-r, var(--sk-r)); }
-:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head-fallback { border-color: var(--line-strong); border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head-fallback { border-color: var(--line-strong); }
 /* Matrix row headers: square at cell height (previously 24×15, which squashed them), grey hairline,
    zero radius. Cells are a bit taller so the icons stay recognizable. */
 :root[data-theme="terminal"][data-tight="1"] .live-skills-card { --live-skill-cell: 20px; }
@@ -706,10 +696,6 @@
 .data-provenance-list dd { margin: 0; overflow-wrap: anywhere; }
 .provider-diagnostic { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; font: inherit; color: var(--muted); }
 .item-acquisition { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
-/* The loading view owns only the current phase, never the customize persistence. */
-body.loading-stats-active #live-rec,
-body.loading-stats-active #live-draft,
-body.loading-stats-active #live-empty { display: none !important; }
 
 /* Continuous champions view: runes and skills on the left, exactly one item picker on the right. */
 :root[data-theme="terminal"] .champion-loadout { display: flex; flex-direction: column; gap: 16px; }
@@ -732,4 +718,3 @@ body.loading-stats-active #live-empty { display: none !important; }
 .component-gold-track > span { display: block; height: 100%; background: var(--text); }
 :root[data-theme="terminal"] .live-then-items { display: flex; flex-wrap: wrap; gap: 8px; }
 .tier-list-toggle { display: block; margin: 12px 0 0; }
-@container (max-width: 500px) { :root[data-theme="terminal"] .champion-loadout { grid-template-columns: minmax(0, 1fr); } }

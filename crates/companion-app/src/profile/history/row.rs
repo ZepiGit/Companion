@@ -20,7 +20,7 @@ use super::detail::MatchDetailPanel;
 use super::spawn_detail;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::{lang_code, now_ms, use_snapshot_assets};
+use crate::profile::{now_ms, use_snapshot_assets};
 use crate::state::AppState;
 
 /// An image of the row: the catalog URL, with the retry of every image.
@@ -71,7 +71,7 @@ pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
     let view = {
         let env = RowEnv {
             assets: &assets,
-            lang: lang_code(lang),
+            lang: lang.code(),
             now_ms: now_ms() as f64,
         };
         row_view(&row, &env, &t)

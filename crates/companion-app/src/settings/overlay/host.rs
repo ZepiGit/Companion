@@ -65,9 +65,7 @@ impl OverlayHost for AppHost {
     }
 
     async fn sleep(&self, ms: u64) {
-        let script =
-            format!("await new Promise((resolve) => setTimeout(resolve, {ms})); return null;");
-        let _ = dioxus::document::eval(&script).await;
+        crate::image::sleep_ms(ms).await;
     }
 
     fn log(&self, line: &str) {
