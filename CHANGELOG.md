@@ -1,5 +1,41 @@
 # CHANGELOG
 
+## [Build 50 — Cleanup nach den Audits, Item-Diff-Erkennung, Asset-Abruf] - 2026-12-11
+
+- **Item-Diff im Scoreboard (Live-Test 10.12.):** Die Erkennung startete nie, weil der Cache-Schlüssel
+  einen Patch braucht und der Live-Client eines normalen Spiels keinen liefert. Fehlt der Live-Patch,
+  liest die Erkennung jetzt den Spiel-Patch lesend aus dem LCU (`/lol-patch/v1/game-version`, höchstens
+  eine Anfrage zur Zeit, neuer Versuch frühestens nach 30 s). Der Live-Patch hat Vorrang. Die Ursache ist
+  aus Code und Messdaten abgeleitet; die Abnahme im Spiel steht aus.
+- **Diagnose:** Scheitert ein Tastendruck im Spiel an einer Vorbedingung (kein Cache-Schlüssel, keine
+  Sitzung, Overlays aus), steht das einmal je Sitzung und Grund im Log
+  (`Scoreboard-Erkennung übersprungen grund=…`). Eine gespeicherte Platzierung meldet eine Info-Zeile.
+- **Scoreboard-Cache:** Ein Lesefehler überschreibt die gespeicherten Platzierungen nicht mehr.
+- **Sammlungsbilder:** `get_collection_asset` prüft jede Weiterleitung vor dem Folgen (kein Request an
+  einen fremden Host) und bricht ab 5 MiB auch ohne `Content-Length` ab.
+- **Schreibschutz gegenüber dem Spiel:** Neuer Test `lcu_write_guard` hält die drei LCU-Schreibaufrufe
+  fest (Runenseite anlegen/löschen, Beschwörerzauber setzen); ein neuer Schreibpfad lässt ihn fehlschlagen.
+- **Toter Code entfernt:** u. a. `ReemitFilter`, `quit_sequence`, die ungenutzte `Backend`-Fassade des
+  Overlays, der unerreichbare Panel-Platzhalter, nur geschriebene Felder und Signale, ungenutzte Getter,
+  CSS entfernter Oberflächen und 41 überschattete, wertgleiche Deklarationen.
+- **Testhilfen aus dem Produkt-Build:** Replay-Module und testexklusive Projektionen von `companion-core`
+  liegen hinter dem Feature `test-support`, das nur Dev-Dependencies einschalten (rund 1 700 Zeilen
+  weniger im ausgelieferten Build). Weitere Helfer stehen hinter `cfg(test)`.
+- **Duplikate zusammengelegt:** JS-Semantik-Helfer in `js_value.rs` (nur verhaltensgleiche Kopien, mit
+  Tabellentests), Rollen- und Zeit-Helfer, Timeline-Cache-Code, Keyed-Lock, Loading-Enums als
+  `companion-ipc`-Typen (gleiches JSON), Text-Layout im Overlay, Testhelfer in `tests/common`.
+- **Tests entfernt (mit Beleg):** 23 nie laufende Playwright-Tests (`omitted` in `next-parity.json`),
+  ein körpergleicher Event-Test, sechs Tests, die nur entfernten Code prüften.
+- **Dependencies:** `rusqlite` (App), `serde_json` (companion-win) und das Windows-Feature `JobObjects`
+  (Backend) waren ungenutzt; `serde_json` 1.0.157 schließt RUSTSEC-2026-0649/-0650/-0659.
+- **Doku:** Aussagen zum alten Tauri-Stand korrigiert; `mapping-check` läuft in `npm test`.
+- **Nicht umgesetzt:** Shell-Fenster-Schicht, Native-Bridge, HTML-Fallback der Trends, `js_round`,
+  Stiefel-Listen, weitere Findings in den prüfpflichtigen Dateien. Siehe
+  `.scratch/cleanup-audit/ABSCHLUSSBERICHT.md`.
+- **Prüfung (Windows-MSVC):** fmt, Clippy `-D warnings` mit und ohne `test-support`, Wurzel 1 595,
+  Overlay 924 (ein Thread), App 678 Tests, `npm test`, Playwright 418 + 4. Coverage Wurzel 84,78 % →
+  85,04 % Zeilen, App 74,66 % → 74,81 %. Reviews: Sol je Abschnitt, Opus 5.5 gesamt (APPROVED).
+
 ## [Build 49 — Skills- und Wards-Panel, Overlay-Apply-Cache] - 2026-12-09
 
 - **Nächster Skill:** Das Skills-Panel nennt den frühesten Eintrag der gespeicherten Reihenfolge,
