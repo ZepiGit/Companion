@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The data layer of the Dioxus app against the preview mock: the item DB and
 // the static meta load through the Backend seam once the storage snapshot is
@@ -11,12 +12,6 @@ async function bootedApp(page) {
   await page.goto("/?preview=dashboard");
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
 }
-
-const callsOf = (page, command) =>
-  page.evaluate(
-    (name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args),
-    command
-  );
 
 test("the app loads the item DB and the static meta from the preview mock", async ({ page }) => {
   await bootedApp(page);

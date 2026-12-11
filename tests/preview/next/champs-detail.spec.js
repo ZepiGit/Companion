@@ -1,8 +1,4 @@
-import { readFileSync } from "node:fs";
-import { expect, test } from "../live-suite.fixture.js";
-
-// The dictionary of ui/i18n.js as the oracle exports it for the Rust side.
-const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.json", "utf8"));
+import { DICTIONARY, expect, invokeCalls as callsOf, test } from "../live-suite.fixture.js";
 
 // The right column of the Champs tab of the Dioxus app against the preview
 // mock: the continuous champion page with its jump anchors, the visibility per
@@ -81,9 +77,6 @@ async function settle(page, command, match = {}, { fail = null, patch = null } =
     { command, match, fail, patch: patch?.toString() ?? null }
   );
 }
-
-const callsOf = (page, command) =>
-  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
 
 const stored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);

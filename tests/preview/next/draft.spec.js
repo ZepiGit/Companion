@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-import { expect, test } from "../live-suite.fixture.js";
+import { DICTIONARY, expect, test } from "../live-suite.fixture.js";
 
-// The dictionary of ui/i18n.js as the oracle exports it for the Rust side.
-const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.json", "utf8"));
 const tr = (key, lang) => DICTIONARY[key]?.[lang] ?? DICTIONARY[key]?.en ?? key;
 
 // The draft board of the live tab in the Dioxus app against the preview mock:

@@ -15,7 +15,7 @@
 // next:build), tools/standalone/{backend,asset-shim}.js, the preview oracle
 // and fixtures the preview server plays in, and this script.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The overlay settings of the Dioxus app against the preview mock: what the
 // cards write, which commands they run and how they follow the backend. The
@@ -22,12 +23,6 @@ const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), 
 // The jungle config is written by the backend, so it is read from the backend's store, not the page's mirror.
 const backendStored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
-
-const callsOf = (page, command) =>
-  page.evaluate(
-    (name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args),
-    command
-  );
 
 test("a switch whose write fails keeps its confirmed state and shows the failure until the next good write", async ({ page }) => {
   await openOverlay(page);

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "../live-suite.fixture.js";
+import { expect, invokeCalls, test } from "../live-suite.fixture.js";
 
 // The profile overview of the Dioxus build against the preview mock: identity,
 // ranks with the LP sparkline, most played, recurring teammates, the recap and
@@ -18,9 +18,6 @@ async function openProfile(page, scenario = "dashboard") {
   // Teammate aggregates load late; the overview is count-stable once they arrive.
   await expect(page.locator(".teammate-row").first()).toBeVisible();
 }
-
-const invokeCalls = (page, command) =>
-  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
 
 test("the overview classifies its touchpoints with exact counts", async ({ page }) => {
   await openProfile(page);

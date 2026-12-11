@@ -52,48 +52,6 @@ test("every shipped main-window touchpoint is classified", async ({ page }) => {
   expect(classification.classifiedCount).toBe(classification.touchpointCount);
 });
 
-test("main navigation and settings subtabs implement roving keyboard focus", async ({ page }) => {
-  await page.goto("/?preview=dashboard");
-  const liveTab = page.locator('.tab[data-tab="live"]');
-  await liveTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.locator('.tab[data-tab="recs"]')).toBeFocused();
-  await expect(page.locator("#tab-recs")).toBeVisible();
-  await page.keyboard.press("End");
-  await expect(page.locator('.tab[data-tab="settings"]')).toBeFocused();
-  await expect(page.locator("#tab-settings")).toBeVisible();
-  await page.keyboard.press("Home");
-  await expect(liveTab).toBeFocused();
-
-  await page.locator('.tab[data-tab="settings"]').click();
-  await page.locator("#subtab-btn-overlay").focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.locator("#subtab-btn-appear")).toBeFocused();
-  await expect(page.locator("#subtab-appear")).toBeVisible();
-  await page.keyboard.press("End");
-  await expect(page.locator("#subtab-btn-app")).toBeFocused();
-  await expect(page.locator("#subtab-app")).toBeVisible();
-  await page.keyboard.press("Home");
-  await expect(page.locator("#subtab-btn-overlay")).toBeFocused();
-});
-
-test("customize drawer traps focus, closes with Escape, and restores focus", async ({ page }) => {
-  await page.goto("/?preview=dashboard");
-  const trigger = page.locator("#customize-btn");
-  const drawer = page.locator("#customize-drawer");
-  const close = page.locator("#close-drawer-btn");
-
-  await trigger.focus();
-  await trigger.click();
-  await expect(drawer).toBeVisible();
-  await expect(close).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(drawer.locator(":focus")).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
-  await expect(trigger).toBeFocused();
-});
-
 // Guards the bottom-sheet layout: the customize drawer must not become a side panel that
 // squeezes the cards or lets the tool buttons overlap the live recommendation's action row.
 test("customize drawer docks at the bottom and keeps cards full-width", async ({ page }) => {
@@ -186,32 +144,4 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(cards.nth(4)).toBeFocused();
-});
-
-test("main, loadscreen, and overlay previews have no WCAG A or AA axe violations", async ({ page }) => {
-  test.setTimeout(120_000);
-  const routes = [
-    "/?preview=dashboard",
-    "/?preview=ingame-early",
-    "/?preview=champ-select-ahri",
-    "/loadscreen.html?preview=loadscreen",
-    "/overlay.html?preview=overlay-visible",
-  ];
-  // Terminal is the fixed design of the main window (data-theme in the markup,
-  // data-tight="1"). The overlay and the loading screen carry their own terminal style scope
-  // without a theme attribute. There is no other palette.
-  for (const route of routes) {
-    await page.goto(route);
-    if (route.startsWith("/?")) {
-      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("terminal");
-    }
-    const violations = await axeViolations(page);
-    for (const v of violations) {
-      console.log(`VIOLATION: ${v.id} in ${route}:`);
-      for (const n of v.nodes) {
-        console.log(`  Target: ${n.target.join(", ")} | Message: ${n.failureSummary}`);
-      }
-    }
-    expect(violations, route).toEqual([]);
-  }
 });

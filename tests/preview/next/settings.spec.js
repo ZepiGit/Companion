@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The settings tab and the first-start dialog of the Dioxus app against the
 // preview mock: the sub-tab bar with its persisted choice, the card search,
@@ -20,12 +21,6 @@ async function openSettings(page, subtab, scenario = "dashboard") {
 }
 
 const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
-
-const callsOf = (page, command) =>
-  page.evaluate(
-    (name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args),
-    command
-  );
 
 test("Overlay is the start sub-tab; a click selects, persists and moves the tab order", async ({ page }) => {
   await openSettings(page);

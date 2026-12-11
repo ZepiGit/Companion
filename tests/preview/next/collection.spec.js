@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "../live-suite.fixture.js";
+import { expect, invokeCalls, test } from "../live-suite.fixture.js";
 
 // The champion pool and the collection of the Dioxus build against the preview
 // mock: the pool rows and their panels, the collection page with its search,
@@ -8,9 +8,6 @@ import { expect, test } from "../live-suite.fixture.js";
 // spec (profile-v2-contract.spec.js, which runs unchanged through the manifest)
 // does not reach. The mock answers the preview fixture: six owned skins, a
 // catalog of eleven, six icons, two wards and three emotes.
-
-const invokeCalls = (page, command) =>
-  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
 
 // Rewrites the answer of commands before the app sees it: each override is the
 // source of a function (answer, args) => value, which may be async.

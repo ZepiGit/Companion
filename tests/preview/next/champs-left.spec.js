@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The left column of the Champs tab of the Dioxus app against the preview
 // mock: champion search, rank and position choice, the quick pick, the tier
@@ -25,9 +26,6 @@ async function setMode(page, mode) {
   if (await page.locator("#mode-alt-options").isHidden()) await page.locator("#mode-alt-toggle").click();
   await page.locator(`.mode-btn[data-mode="${mode}"]`).click();
 }
-
-const callsOf = (page, command) =>
-  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
 
 const storageWrites = (page, key) =>
   page.evaluate(

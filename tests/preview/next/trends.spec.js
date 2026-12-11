@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "../live-suite.fixture.js";
-
-// The dictionary of ui/i18n.js as the oracle exports it for the Rust side.
-const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.json", "utf8"));
+import { DICTIONARY, expect, test } from "../live-suite.fixture.js";
 
 // The trends view of the champion page in the Dioxus app: win, pick and ban
 // rate by patch and the win rate by game length as SVG charts, the summary

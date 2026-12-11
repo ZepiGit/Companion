@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test as base } from "@playwright/test";
 
 function formatFailure(failure) {
@@ -121,3 +122,35 @@ export const test = base.extend({
 });
 
 export { expect };
+
+// The i18n dictionary as the oracle exports it for the Rust side; specs read
+// expected strings from the shipped catalog instead of pinning literals.
+export const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.json", "utf8"));
+
+// The arguments of every recorded invoke of one command, in call order.
+export const invokeCalls = (page, command) =>
+  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
+
+export function inside(inner, outer, message) {
+  expect(inner, `${message}: visible bounds`).not.toBeNull();
+  expect(outer, `${message}: container bounds`).not.toBeNull();
+  expect(inner.x, `${message}: left`).toBeGreaterThanOrEqual(outer.x - 1);
+  expect(inner.y, `${message}: top`).toBeGreaterThanOrEqual(outer.y - 1);
+  expect(inner.x + inner.width, `${message}: right`).toBeLessThanOrEqual(outer.x + outer.width + 1);
+  expect(inner.y + inner.height, `${message}: bottom`).toBeLessThanOrEqual(outer.y + outer.height + 1);
+}
+
+export async function separateChildren(container, selector) {
+  const overlaps = await container.evaluate((host, selector) => {
+    const nodes = [...host.querySelectorAll(selector)].filter((node) => node.getClientRects().length);
+    const failures = [];
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i].getBoundingClientRect(), b = nodes[j].getBoundingClientRect();
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+        failures.push([nodes[i].className, nodes[j].className]);
+      }
+    }
+    return failures;
+  }, selector);
+  expect(overlaps).toEqual([]);
+}
