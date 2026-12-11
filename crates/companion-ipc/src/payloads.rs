@@ -80,7 +80,8 @@ pub struct GlobalKeyPayload {
 }
 
 /// `app-storage-changed` — one storage change, broadcast to every window.
-/// Mirrors `storage.rs::StorageChange`: a removal carries `value: null`.
+/// The backend builds this payload directly (`publish_change` in
+/// storage.rs): a removal carries `value: null`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppStorageChangedPayload {

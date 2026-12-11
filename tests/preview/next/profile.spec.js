@@ -8,7 +8,7 @@ import { VIEWPORTS, axeScan, expect, invokeCalls, openProfilePage as openProfile
 // collection are covered by their own specs); the identity-order cases of
 // profile-repair.spec.js run unchanged through the manifest. The web build
 // publishes the JS globals those specs read (displayedProfileData,
-// displayedProfileCached, profileView, renderProfile).
+// displayedProfileCached, renderProfile).
 
 test("the overview classifies its touchpoints with exact counts", async ({ page }) => {
   await openProfile(page);

@@ -287,7 +287,7 @@ fn drawn_text(
                 Pos2::ZERO,
                 visible,
                 "de",
-                companion_overlay::theme::Theme::overlay().gold,
+                "none",
             );
         },
     );

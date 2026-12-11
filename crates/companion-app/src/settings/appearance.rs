@@ -17,34 +17,13 @@ use crate::theme::ScaleOverride;
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
     let t = |key| text(ctx.lang, key);
-    vec![
-        join_card_text(&[
-            &t("settings.motion"),
-            &t("settings.motionHint"),
-            &t("settings.animations"),
-            &t("settings.autoscale"),
-            &t("settings.autoscaleHint"),
-        ]),
-        // The pet card is the second card of the section: its texts take the
-        // second entry, or `hidden_at(&hidden, 1)` stays forever false and
-        // the card escapes the search (and its match count).
-        join_card_text(&[
-            &t("pet.title"),
-            &t("pet.hint"),
-            &t("pet.on"),
-            &t("pet.freq"),
-            &t("pet.freq.rare"),
-            &t("pet.freq.normal"),
-            &t("pet.freq.often"),
-            &t("pet.bubbles"),
-            &t("pet.e1"),
-            &t("pet.e4"),
-            &t("pet.e5"),
-            &t("pet.e6"),
-            &t("pet.horizon"),
-            &reduce_label(ctx.lang),
-        ]),
-    ]
+    vec![join_card_text(&[
+        &t("settings.motion"),
+        &t("settings.motionHint"),
+        &t("settings.animations"),
+        &t("settings.autoscale"),
+        &t("settings.autoscaleHint"),
+    ])]
 }
 
 #[component]

@@ -73,7 +73,8 @@ fn enemy_slots<'a>(entries: impl Iterator<Item = &'a Value>, role: &str) -> Vec<
         .collect()
 }
 
-/// `LolData.champs?.[id]?.name`.
+/// The catalog name of `id`, resolved through `Assets::champ_by_id` (a
+/// 60000+ display id answers for its base champion).
 fn catalog_name(assets: &Assets, id: i64) -> Option<String> {
     assets
         .champ_by_id(id)
@@ -86,7 +87,7 @@ fn role_label(role: &str, lang: Lang) -> String {
     let key = match role {
         "TOP" => Some("pos.top"),
         "JUNGLE" => Some("pos.jungle"),
-        "MID" | "MIDDLE" => Some("pos.mid"),
+        "MID" => Some("pos.mid"),
         "ADC" | "BOTTOM" => Some("pos.adc"),
         "SUPPORT" | "UTILITY" => Some("pos.sup"),
         _ => None,
@@ -94,6 +95,16 @@ fn role_label(role: &str, lang: Lang) -> String {
     match key {
         Some(key) => t(key, lang).into_owned(),
         None => role.to_owned(),
+    }
+}
+
+/// The lane label of the versus line: `role_label`, plus `MIDDLE` (the
+/// spelling the live event uses) read as the mid lane. Only the versus
+/// line maps it; the chip keeps the raw spelling.
+fn versus_label(role: &str, lang: Lang) -> String {
+    match role {
+        "MIDDLE" => t("pos.mid", lang).into_owned(),
+        other => role_label(other, lang),
     }
 }
 
@@ -196,7 +207,7 @@ pub(crate) fn banner_matchup(
         let label = if role.is_empty() {
             String::new()
         } else {
-            role_label(role, lang)
+            versus_label(role, lang)
         };
         format!(
             "· {}{} {opponent_name}",
@@ -395,26 +406,28 @@ pub(crate) fn resolve_champion(
 mod tests {
     use super::*;
     use crate::assets_url::ChampionAsset;
+    use serde_json::json;
     use std::collections::BTreeMap;
 
-    fn assets_with_sivir() -> Assets {
+    fn assets_with_two_champions() -> Assets {
+        let champion = |slug: &str| ChampionAsset {
+            slug: slug.to_owned(),
+            name: slug.to_owned(),
+            title: String::new(),
+            abilities: BTreeMap::new(),
+        };
         Assets {
-            champs: Some(BTreeMap::from([(
-                15,
-                ChampionAsset {
-                    slug: "Sivir".to_owned(),
-                    name: "Sivir".to_owned(),
-                    title: String::new(),
-                    abilities: BTreeMap::new(),
-                },
-            )])),
+            champs: Some(BTreeMap::from([
+                (15, champion("Sivir")),
+                (103, champion("Ahri")),
+            ])),
             ..Assets::default()
         }
     }
 
     #[test]
     fn a_jade_id_resolves_to_its_base_champion_name() {
-        let assets = assets_with_sivir();
+        let assets = assets_with_two_champions();
         assert_eq!(catalog_name(&assets, 60015).as_deref(), Some("Sivir"));
     }
 
@@ -424,10 +437,63 @@ mod tests {
             ("SUPPORT", "Sup"),
             ("UTILITY", "Sup"),
             ("BOTTOM", "ADC"),
-            ("MIDDLE", "Mid"),
             ("MID", "Mid"),
         ] {
             assert_eq!(role_label(role, Lang::En), label, "{role}");
         }
+    }
+
+    #[test]
+    fn the_versus_line_translates_every_lane_spelling() {
+        let assets = assets_with_two_champions();
+        let env = Env {
+            assets: &assets,
+            lang: Lang::En,
+            region: "",
+            tier: "",
+            now_ms: 0.0,
+            live_tab_visible: true,
+            banner: BannerEnv::default(),
+        };
+        for (role, enemy_role, label) in [
+            ("UTILITY", "ADC", "Sup"),
+            ("BOTTOM", "SUPPORT", "ADC"),
+            ("SUPPORT", "ADC", "Sup"),
+            ("MIDDLE", "MIDDLE", "Mid"),
+        ] {
+            let live = json!({
+                "inGame": true,
+                "champion": "Sivir",
+                "team": "blue",
+                "position": role,
+                "players": [
+                    { "champion": "Ahri", "team": "red", "position": enemy_role },
+                ],
+            });
+            let mut session = DraftSession::new();
+            session.live_snapshot(&live, &env);
+            let (vs, _) = banner_matchup(&session, &env, Some(15));
+            assert_eq!(
+                vs.as_deref(),
+                Some(format!("· {label} vs Ahri").as_str()),
+                "{role}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_chip_keeps_the_raw_spelling_of_middle() {
+        let assets = assets_with_two_champions();
+        let chip = chip(
+            &assets,
+            Lang::En,
+            &Slot {
+                id: 15,
+                role: "MIDDLE".to_owned(),
+            },
+            true,
+            None,
+        );
+        assert_eq!(chip.role.as_deref(), Some("MIDDLE"));
     }
 }

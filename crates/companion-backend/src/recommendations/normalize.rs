@@ -164,15 +164,6 @@ pub(super) fn source_context(
             .unwrap_or(fallback)
             .to_string()
     };
-    // Providers write the population either as a label string or as a raw
-    // sample-size number; carry the number as its decimal text instead of
-    // silently replacing it with the fallback label.
-    let population = match &value["metadata"]["population"] {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        _ if queue == "SR" => "ranked-solo".to_string(),
-        _ => queue.to_string(),
-    };
     json!({
         "championId": value["championId"],
         "mode": rec_mode(position),
@@ -183,7 +174,7 @@ pub(super) fn source_context(
         "region": actual("region", "region_actual", default_region),
         "tier": actual("tier", "tier_actual", default_tier),
         "patch": value["patch"],
-        "population": population,
+        "population": value["metadata"]["population"].as_str().unwrap_or(if queue == "SR" { "ranked-solo" } else { queue }),
     })
 }
 
@@ -673,15 +664,30 @@ mod tests {
     }
 
     #[test]
-    fn source_context_keeps_a_numeric_population() {
-        // Deeplol and lolalytics write the population as a number; it must be
-        // carried into the context as its decimal text, not replaced by the
-        // fallback label.
-        let value = json!({
+    fn a_numeric_population_still_matches_the_population_type_of_other_providers() {
+        // Some providers write the population as a sample-size number, others
+        // as nothing. `population` is the population TYPE compared by
+        // `same_population` and `donor_compatible`, so a numeric sample size
+        // must fall back to the same type label as a missing population;
+        // otherwise candidates of different providers stop filling each
+        // other's missing sections.
+        let numeric = json!({
             "championId": 103, "patch": "16.17", "position": "MID",
             "context": {}, "metadata": { "population": 12345 }
         });
-        let context = source_context(&value, "deeplol", "MID", "emerald", "EUW");
-        assert_eq!(context["population"], json!("12345"));
+        let plain = json!({
+            "championId": 103, "patch": "16.17", "position": "MID",
+            "context": {}, "metadata": {}
+        });
+        let base = json!({
+            "championId": 103,
+            "context": source_context(&numeric, "lolalytics", "MID", "emerald", "EUW"),
+        });
+        let donor = json!({
+            "championId": 103,
+            "context": source_context(&plain, "mobalytics", "MID", "emerald", "EUW"),
+        });
+        assert_eq!(base["context"]["population"], json!("ranked-solo"));
+        assert!(same_population(&base, &donor));
     }
 }

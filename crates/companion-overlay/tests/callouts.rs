@@ -336,6 +336,7 @@ fn an_engine_error_shows_on_the_card_until_a_callout_succeeds() {
         json!(r#"{"jungler":{"mode":"always","key":"Tab"}}"#),
     );
     shell.tracker(1, json!({}));
+    assert!(shell.state.jungler().node().content.is_some(), "card");
     assert_eq!(note_of(&shell.state), None);
     let built = shell.state.jungler().node().rebuilds;
     shell.state.speech_error(Some("interrupted"));
@@ -350,6 +351,7 @@ fn an_engine_error_shows_on_the_card_until_a_callout_succeeds() {
         Some("Voice callout failed: audio-hardware")
     );
     shell.tracker(2, json!({}));
+    assert!(shell.state.jungler().node().content.is_some(), "card");
     assert_eq!(note_of(&shell.state), None);
 }
 

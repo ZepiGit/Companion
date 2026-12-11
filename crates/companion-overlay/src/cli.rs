@@ -556,15 +556,16 @@ impl Shell for PipeShell {
             args,
             ticket: mutation.ticket,
         }) {
+            // No rollback here: every caller of `save_panel_pos`/`save_pref`
+            // already holds the store lock (`shared`) when it reaches this
+            // shell, and `Mutex` is not re-entrant, so locking it again
+            // would hang the frame thread. The push only fails while the
+            // process is shutting down, where dropping the write is the old
+            // behavior.
             eprintln!(
-                "storage write chain ended; rolling back the {} write",
+                "storage write chain ended; dropping the {} write",
                 write.command
             );
-            let mut state = self
-                .shared
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            state.prefs_mut().write_failed(&write.ticket);
         }
     }
 

@@ -47,7 +47,7 @@ const BUILD_FIELDS: &[&str] = &[
     "response",
 ];
 const CONTEXT_FIELDS: &[&str] = &[
-    "path", "cid", "mode", "lane", "tier", "region", "patch", "status",
+    "path", "cid", "champion", "page", "mode", "lane", "tier", "region", "patch", "status",
 ];
 
 /// Lolalytics' unknown-item sentinel in id lists.

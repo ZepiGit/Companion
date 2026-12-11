@@ -1142,9 +1142,14 @@ impl DraftSession {
         let Some(champion) = context.champion_id() else {
             return out;
         };
+        // Plain table lookup, not `champ_by_id`: no recommendation request
+        // for an id the providers do not know (the +60000 display alias has
+        // no provider entry).
         let Some(slug) = env
             .assets
-            .champ_by_id(champion)
+            .champs
+            .as_ref()
+            .and_then(|champs| champs.get(&champion))
             .map(|champ| champ.slug.clone())
         else {
             return out;
@@ -1266,9 +1271,12 @@ impl DraftSession {
         }
         out.live.push(LiveSignal::Panel);
         if context.mode() == "RIFT" {
+            // Plain table lookup, not `champ_by_id`: no synergies request
+            // for an id the providers do not know (the +60000 display alias
+            // has no provider entry).
             let slug = context
                 .champion_id()
-                .and_then(|id| env.assets.champ_by_id(id))
+                .and_then(|id| env.assets.champs.as_ref()?.get(&id))
                 .map(|champ| champ.slug.clone())
                 .unwrap_or_default();
             let position = if truthy(rec.get("position")) {

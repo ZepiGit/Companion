@@ -140,6 +140,7 @@ fn halo() -> Color32 {
     Color32::from_rgba_unmultiplied(1, 10, 19, 217)
 }
 const SHADOW: Color32 = Color32::from_black_alpha(179);
+const GOLD: Color32 = Color32::from_rgb(0xC8, 0xAA, 0x6E);
 const ALLY: Color32 = Color32::from_rgb(0x51, 0xA2, 0xE6);
 const ENEMY: Color32 = Color32::from_rgb(0xF0, 0x55, 0x4A);
 const UNKNOWN: Color32 = Color32::from_rgb(0x8C, 0x88, 0x7C);
@@ -302,7 +303,7 @@ pub fn paint(
     origin: Pos2,
     visible: bool,
     language: &str,
-    gold: Color32,
+    background: &str,
 ) -> bool {
     if !visible {
         return false;
@@ -336,7 +337,7 @@ pub fn paint(
                     &label,
                     15.0 * place.unit,
                     if player.value.raw.is_some() {
-                        gold
+                        GOLD
                     } else {
                         UNKNOWN
                     },
@@ -356,7 +357,54 @@ pub fn paint(
             );
         }
     }
-    let center = place.tab.center();
+    let tab = place.tab;
+    let c = 6.0 * place.unit;
+    let points = vec![
+        tab.left_top(),
+        tab.right_top(),
+        Pos2::new(tab.right(), tab.bottom() - c),
+        Pos2::new(tab.right() - c, tab.bottom()),
+        Pos2::new(tab.left() + c, tab.bottom()),
+        Pos2::new(tab.left(), tab.bottom() - c),
+    ];
+    let full = background == "full";
+    if full || background == "subtle" {
+        painter.add(Shape::convex_polygon(
+            points.clone(),
+            if full {
+                Color32::from_rgba_unmultiplied(11, 20, 26, 242)
+            } else {
+                Color32::from_rgba_unmultiplied(1, 10, 19, 140)
+            },
+            Stroke::NONE,
+        ));
+    }
+    if full {
+        let stroke = |width: f32, color| {
+            Stroke::new(
+                (width * place.unit).max(1.0 / ui.ctx().pixels_per_point()),
+                color,
+            )
+        };
+        painter.add(Shape::line(
+            points[1..].iter().copied().chain([points[0]]).collect(),
+            stroke(2.0, Color32::from_rgb(70, 55, 20)),
+        ));
+        let inset = 3.0 * place.unit;
+        let inner = tab.shrink(inset);
+        painter.add(Shape::line(
+            vec![
+                inner.right_top(),
+                Pos2::new(inner.right(), inner.bottom() - c),
+                Pos2::new(inner.right() - c, inner.bottom()),
+                Pos2::new(inner.left() + c, inner.bottom()),
+                Pos2::new(inner.left(), inner.bottom() - c),
+                inner.left_top(),
+            ],
+            stroke(1.0, Color32::from_rgb(6, 64, 77)),
+        ));
+    }
+    let center = tab.center();
     difference(
         painter,
         center,
@@ -364,7 +412,7 @@ pub fn paint(
         view.raw_delta,
         language,
         place.unit,
-        true,
+        !full,
     );
     for (team, x, align, color) in [
         (
@@ -392,7 +440,7 @@ pub fn paint(
             &label,
             17.0 * place.unit,
             color,
-            true,
+            !full,
         );
     }
     true

@@ -1275,7 +1275,10 @@ impl eframe::App for OverlayApp {
                 egui::pos2(origin.x as f32, origin.y as f32),
                 PanelGate::new().visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
                 &language,
-                self.theme.gold,
+                self.state
+                    .prefs()
+                    .get("overlayBackground_v1")
+                    .unwrap_or("none"),
             );
             if painted {
                 self.painted.insert("itemdiff");

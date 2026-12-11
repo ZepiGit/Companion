@@ -320,10 +320,8 @@ fn the_search_text_of_every_card_is_what_the_card_renders() {
         let appear_html = with_context(entries, || rsx! { AppearancePanel { hidden: vec![] } });
         let rendered = cards(&appear_html);
         let expected = appearance::card_texts(&ctx);
-        // The pet card is a plain div after the motion section, not a
-        // `section.card`: the section count plus the pet card is the card count.
         assert_eq!(
-            rendered.len() + 1,
+            rendered.len(),
             expected.len(),
             "{code}: card count of Appearance"
         );
@@ -334,19 +332,6 @@ fn the_search_text_of_every_card_is_what_the_card_renders() {
                 "{code}: card {index} of Appearance renders other text than the search sees"
             );
         }
-        let pet_start = appear_html
-            .find("id=\"pet-settings-card\"")
-            .expect("the pet card renders");
-        let pet_open_end = appear_html[pet_start..]
-            .find('>')
-            .expect("the pet card tag closes")
-            + pet_start
-            + 1;
-        assert_eq!(
-            squash(&text_of(&appear_html[pet_open_end..])),
-            squash(&expected[1]),
-            "{code}: the pet card renders other text than the search sees"
-        );
     }
 }
 

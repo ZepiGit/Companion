@@ -20,7 +20,6 @@ for (const account of ["own", "foreign", "cached"]) for (const hasRanks of [fals
     await page.evaluate(({ account, hasRanks }) => {
       const data = { ...displayedProfileData, gameName: "AnExtremelyLongRiotIdentifier", tagLine: "LONG5", seasonRanks: hasRanks ? displayedProfileData.seasonRanks : [] };
       if (account === "foreign") data.puuid = "preview-foreign-layout";
-      profileView = account === "foreign" ? "foreign" : "own";
       renderProfile(data, account === "foreign", account === "cached");
     }, { account, hasRanks });
     await expect(page.locator(".profile-name")).toHaveText("AnExtremelyLongRiotIdentifier");

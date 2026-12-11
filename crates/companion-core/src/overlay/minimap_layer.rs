@@ -75,7 +75,8 @@ fn rect_of(value: &Value) -> Option<Rect> {
 
 /// An anchor that is usable as a normalised point (`point` of the scripts).
 fn unit_point(value: &Value) -> Option<Point> {
-    super::unit_point(value)
+    let (x, y) = (number(value.get("x"))?, number(value.get("y"))?);
+    ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some(Point { x, y })
 }
 
 fn valid_unit(point: &Point) -> bool {
