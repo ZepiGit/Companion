@@ -2,9 +2,10 @@
 //! legitimate Windows window manager and DWM mechanisms:
 //!
 //!   - Window flags (WS_EX_NOACTIVATE/TOOLWINDOW) keep the overlay from taking
-//!     focus or showing up in Alt-Tab. `tao` rewrites the whole ex-style on every
-//!     window change, so the hardening is reapplied on the UI thread after each
-//!     mutation (`reassert_hardening`).
+//!     focus or showing up in Alt-Tab. The window framework rewrites the whole
+//!     ex-style on every window change (the overlay process's winit applier
+//!     re-applies its bits for the same reason), so the hardening is reapplied
+//!     after each mutation (`reassert_hardening`).
 //!   - `SetWinEventHook(EVENT_SYSTEM_FOREGROUND, …)` instead of plain timer polling.
 //!     As soon as the LoL game window (class "RiotWindowClass") comes to the
 //!     foreground, the overlay is moved back to the topmost band right away. This
@@ -210,7 +211,7 @@ pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetPro
 /// Does `win` cover the whole monitor `mon`? That makes it a fullscreen candidate.
 /// `tolerance_px` absorbs rounding and DPI off-by-one differences. In practice
 /// that is 0 to 2 px when scaling is not 100 %.
-pub fn rect_covers_monitor(win: RectPx, mon: RectPx, tolerance_px: i32) -> bool {
+fn rect_covers_monitor(win: RectPx, mon: RectPx, tolerance_px: i32) -> bool {
     win.left <= mon.left + tolerance_px
         && win.top <= mon.top + tolerance_px
         && win.right >= mon.right - tolerance_px
@@ -218,7 +219,7 @@ pub fn rect_covers_monitor(win: RectPx, mon: RectPx, tolerance_px: i32) -> bool 
 }
 
 /// Is `class_name` the window class of the LoL game window?
-pub fn is_league_game_window_class(class_name: &str) -> bool {
+fn is_league_game_window_class(class_name: &str) -> bool {
     class_name.eq_ignore_ascii_case(LEAGUE_GAME_WINDOW_CLASS)
 }
 
@@ -226,7 +227,7 @@ pub fn is_league_game_window_class(class_name: &str) -> bool {
 /// returns it)? Returns `None` if either window is missing from the list, for
 /// example because it already closed. No answer is possible in that case, and
 /// it must not be reported as `false`.
-pub fn overlay_above_target<T: PartialEq>(
+fn overlay_above_target<T: PartialEq>(
     z_order_top_to_bottom: &[T],
     overlay: &T,
     target: &T,
@@ -244,15 +245,13 @@ fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
 
 /// Sets WS_EX_TOOLWINDOW, so the window stays out of the Alt-Tab switcher.
 ///
-/// Why only this one bit: `tao` owns the window's ex-style and
-/// rewrites it COMPLETELY on every window change. `WindowState::apply_diff` ends
-/// in `SetWindowLongW(hwnd, GWL_EXSTYLE, style_ex)`, and `style_ex` is computed
-/// only from tao's own `WindowFlags` (tao 0.35.3, window_state.rs). Any bit we
-/// set by hand is cleared again by the next `show()`, `set_always_on_top()` or
-/// `set_ignore_cursor_events()`. So every bit that tao knows stays under tao's
-/// control, driven by the window configuration:
+/// Why only this one bit: the window framework owns the ex-style and rewrites
+/// it on window changes, computing it from its own flags. Any bit we set by
+/// hand is cleared again by the next show or style change, so every bit the
+/// framework knows stays under its control, driven by the window
+/// configuration:
 ///
-///   - TOPMOST comes from `alwaysOnTop: true`.
+///   - TOPMOST comes from the always-on-top setting.
 ///   - NOACTIVATE comes from `focusable: false`, which prevents focus theft.
 ///     Move mode clears it on purpose with `set_focusable(true)`. A NOACTIVATE
 ///     set by hand here would break exactly that.
@@ -260,14 +259,14 @@ fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
 ///     LAYERED by hand without `SetLayeredWindowAttributes` stops Windows from
 ///     drawing the window at all.
 ///
-/// tao does not know TOOLWINDOW for app windows at all, and `skipTaskbar` only
-/// hides the taskbar entry, not the Alt-Tab switcher. This bit is therefore the
-/// only reason the hardening must run AGAIN after every window change (see
+/// The framework does not know TOOLWINDOW for app windows at all, and hiding
+/// the taskbar entry does not hide the Alt-Tab entry. This bit is therefore
+/// the only reason the hardening must run AGAIN after every window change (see
 /// `reassert_hardening`).
 ///
 /// Only host-owned shell windows may be hardened. The overlay process alone
 /// owns its style and topmost writes; its HWND is retained only for probes.
-pub fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget) {
+fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget) {
     let Some(hwnd) = hwnd_of(windows, target) else {
         return;
     };
@@ -289,12 +288,11 @@ pub fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget)
 
 /// Reapplies the hardening to both the overlay and the loading screen.
 ///
-/// MUST run on the Tauri event loop thread and AFTER the window change that
-/// triggered it. Only there does tao's `ThreadExecutor::execute_in_thread` run the
-/// style rewriter right away. Anywhere else it is queued with `PostMessageW` and
-/// overtakes our correction. From an async task, always queue through
-/// `run_on_main_thread`.
-pub fn reassert_hardening(app: &Handle) {
+/// MUST run after the window change that triggered it, on the thread that
+/// owns the windows: only there does the framework's style rewriter run right
+/// away. Anywhere else the correction can be overtaken by a queued style
+/// rewrite. From an async task, always queue through `run_on_main_thread`.
+fn reassert_hardening(app: &Handle) {
     if app.backend().native_windows.is_active() {
         return;
     }
@@ -356,7 +354,7 @@ fn z_order_snapshot() -> Vec<isize> {
 /// Then it checks whether that is enough.
 fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
     // Window changes are batched on the UI thread, so the hardening runs right
-    // AFTER tao's style rewriter (see `reassert_hardening`). Callers are the
+    // AFTER the framework's style rewriter (see `reassert_hardening`). Callers are the
     // foreground hook (already on the UI thread) and the live poll (async task).
     // Only the queued variant is correct for both.
     let handle = app.clone();
@@ -679,7 +677,7 @@ unsafe extern "system" fn win_event_proc(
     }
 }
 
-/// Call once at app start, on the same thread as the Tauri event loop. Otherwise
+/// Call once at app start, on the thread that runs the UI event loop. Otherwise
 /// the hook receives no callbacks. This is the event-driven complement to the
 /// timer poll in `game_watcher::poll_live_client`. It reacts at once when the LoL
 /// game window comes to the foreground, instead of waiting for the next tick. The

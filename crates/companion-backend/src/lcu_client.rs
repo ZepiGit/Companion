@@ -427,7 +427,7 @@ where
     None
 }
 
-pub(crate) async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<()> {
+async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<()> {
     let state = app.backend().state;
     let auth = lcu_auth(lcu);
     let http = local_client();
@@ -568,7 +568,7 @@ fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
 /// draft opened. Fetching its context is the caller's job, because only the
 /// caller knows whether `lcu` is the current transport yet: `fetch_queue_mode`
 /// drops the reply of any other.
-pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
+fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
     let state = app.backend().state;
     let previous = std::mem::replace(&mut *state.gameflow_phase.lock_recover(), phase.to_string());
     if phase != "ChampSelect" && previous == "ChampSelect" {
@@ -739,7 +739,7 @@ fn draft_snapshot(
 
 /// Timer changes are cheap snapshots. The UI decouples network queries through
 /// its own input signatures, so the pick clock does not freeze at 22 seconds.
-pub(crate) fn handle_lcu_event(
+fn handle_lcu_event(
     app: &Handle,
     lcu: &Lcu,
     raw: &str,
@@ -800,7 +800,7 @@ pub(crate) fn handle_lcu_event(
 /// the LCU connection is up, and on every reconnect. Best effort: if the call
 /// fails, nothing is reported and the "status" event carries the connection
 /// state. Source: /lol-summoner/v1/current-summoner.
-pub(crate) async fn emit_summoner(app: Handle, lcu: Lcu) {
+async fn emit_summoner(app: Handle, lcu: Lcu) {
     let Some(s) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await else {
         return;
     };
@@ -871,7 +871,7 @@ pub(crate) async fn emit_summoner(app: Handle, lcu: Lcu) {
         .publish_sync(EventName::MatchHistory, payload);
 }
 
-pub async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
+pub(crate) async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
     local_client()
         .get(format!("https://127.0.0.1:{}{}", lcu.port, path))
         .header("Authorization", format!("Basic {}", lcu_auth(lcu)))
@@ -929,7 +929,7 @@ pub(crate) async fn lcu_detail_fetch(lcu: &Lcu, path: &str) -> DetailFetch {
 /// The existing gameflow query returns the full occupied session context. A
 /// late response also corrects the replay snapshot, but never a newer
 /// generation. Missing fields stay unknown.
-pub(crate) async fn fetch_queue_mode(app: Handle, lcu: Lcu, generation: u64) {
+async fn fetch_queue_mode(app: Handle, lcu: Lcu, generation: u64) {
     let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
     let state = app.backend().state;
     let auth = lcu_auth(&lcu);
@@ -1021,13 +1021,13 @@ fn find_lockfiles() -> Vec<LcuCandidate> {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct EnemyPos {
-    pub(crate) champion_id: i64,
-    pub(crate) position: String,
+struct EnemyPos {
+    champion_id: i64,
+    position: String,
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct ChampSelectState {
+struct ChampSelectState {
     snapshot: Value,
 }
 

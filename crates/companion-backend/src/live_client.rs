@@ -32,7 +32,9 @@ pub(crate) async fn poll_live_client(app: Handle) {
 
     loop {
         // Every pause below ends a fixed time after this request started, not after
-        // the work on its reply. A pause after the work would stretch each gap
+        // the work on its reply; the stale-reply `continue` paths below skip the
+        // pause and repoll at once, with the HTTP request itself bounding the rate.
+        // A pause after the work would stretch each gap
         // between two replies by the request, the parse and everything the reply
         // feeds, while the overlay treats live evidence as stale 1200 ms after it
         // was observed and the trackers act on it only for `TRACKER_LIVE_TTL`.
@@ -112,7 +114,6 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     live_context_bound(&v, &queue, &loading, binding)
                 };
                 context["sessionKey"] = json!(session.key());
-                context["championId"] = json!(champion_id);
                 if !live_reply_is_current(state, request_generation, request_queue_generation) {
                     app.jungle_on_game_end();
                     continue;
@@ -219,7 +220,6 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 } else {
                     None
                 };
-                context["role"] = json!(my_position);
                 // The existing detector still checks the strict augment queue.
                 app.augment_overlay_on_live(
                     &game_mode,
@@ -370,7 +370,7 @@ fn parse_inhib_prefix(raw: &str) -> Option<(&'static str, &'static str)> {
 }
 
 /// Exact grammar of `^Barracks_T([12])_([LCR])\d+$` (ASCII digits). The L/C/R meaning
-/// (left=top, middle=mid, right=bot) comes from `ui/minimap-timers.js`, not from the numeric
+/// (left=top, middle=mid, right=bot) comes from the former minimap timers module, not from the numeric
 /// inhibitor lane mapping.
 fn parse_barracks(raw: &str) -> Option<(&'static str, &'static str)> {
     let rest = raw.strip_prefix("Barracks_T")?;
@@ -596,7 +596,7 @@ fn live_context_bound(
         "mode":crate::game_context::mode_with_map(queue_id, raw_mode, map_id)})
 }
 
-pub fn active_player(data: &Value) -> Option<&Value> {
+pub(crate) fn active_player(data: &Value) -> Option<&Value> {
     let active = &data["activePlayer"];
     let players = data["allPlayers"].as_array()?;
     for field in ["riotId", "riotIdGameName", "summonerName"] {
@@ -619,7 +619,7 @@ pub fn active_player(data: &Value) -> Option<&Value> {
     None
 }
 
-pub fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> Option<i64> {
+pub(crate) fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> Option<i64> {
     if let Some(id) = player["championId"]
         .as_i64()
         .or_else(|| player["championID"].as_i64())

@@ -28,7 +28,7 @@ const POLL_IDLE_MS: u64 = 250;
 /// tested without Win32. Unknown names return None and the caller ignores them.
 /// The frontend contract is defined here: Tab, Shift, Ctrl, Alt, Space,
 /// CapsLock, single letters A–Z (0x41..), and function keys F1–F12 (VK_F1 0x70..).
-pub fn key_name_to_vk(name: &str) -> Option<u16> {
+pub(crate) fn key_name_to_vk(name: &str) -> Option<u16> {
     match name {
         "Tab" => return Some(0x09),      // VK_TAB
         "Shift" => return Some(0x10),    // VK_SHIFT
@@ -63,7 +63,7 @@ pub fn key_name_to_vk(name: &str) -> Option<u16> {
 /// emitted only when a key's state changes. Returns `(name, down)` pairs in key
 /// order. Missing indices count as not pressed, so a length mismatch after a
 /// reconfiguration does not panic.
-pub fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, bool)> {
+fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     for (i, name) in names.iter().enumerate() {
         let p = prev.get(i).copied().unwrap_or(false);
@@ -77,7 +77,7 @@ pub fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, 
 
 /// Returns the poll interval in ms. Fast only while a match runs and at least
 /// one key is monitored.
-pub fn poll_interval_ms(in_game: bool, has_keys: bool) -> u64 {
+fn poll_interval_ms(in_game: bool, has_keys: bool) -> u64 {
     if in_game && has_keys {
         POLL_FAST_MS
     } else {
@@ -97,7 +97,7 @@ fn key_is_down(vk: u16) -> bool {
 /// the companion item-target hotkeys. An empty list stops polling. Reconfiguring
 /// resets the previous state to all keys up, so a key that is already held
 /// produces a clean down edge.
-pub fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
+pub(crate) fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
     let mut mapped: Vec<(String, u16)> = Vec::new();
     for name in keys {
         if let Some(vk) = key_name_to_vk(&name) {
@@ -139,7 +139,7 @@ fn poll_once(state: &AppState) -> Vec<(String, bool)> {
 /// sleeps do not block the async runtime. Emits `global-key` with
 /// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
 /// runs for the life of the process.
-pub fn spawn_poll(app: Handle) {
+pub(crate) fn spawn_poll(app: Handle) {
     std::thread::spawn(move || loop {
         // Fetch the state on every pass. The Handle lives for the whole
         // process, but the state handle is not held across the sleep, so no

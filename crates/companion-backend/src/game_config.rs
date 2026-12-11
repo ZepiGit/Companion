@@ -1,5 +1,4 @@
 use crate::lock_ext::LockExt;
-use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -102,11 +101,9 @@ pub enum GameConfigError {
 /// Height=1080
 /// ```
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct GameConfig {
     pub window_mode: u8,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
     pub flip_minimap: Option<bool>,
     pub minimap_scale_milli: Option<u32>,
     pub global_scale_milli: Option<u32>,
@@ -220,7 +217,7 @@ fn find_lol_path_from_registry() -> Option<PathBuf> {
 /// directories. Always looks again, for the user actions; the answer also
 /// refreshes what [`cached_lol_config_path`] hands out.
 #[instrument]
-pub fn find_lol_config_path() -> Result<PathBuf, GameConfigError> {
+pub(crate) fn find_lol_config_path() -> Result<PathBuf, GameConfigError> {
     look_up_config_path(&PATH_LOOKUP, Instant::now(), probe_config_path)
 }
 
@@ -303,10 +300,18 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
     Ok(config)
 }
 
+/// A HUD scale as written in game.cfg, in thousandths. Only the range the
+/// game itself offers is kept; anything else stays unknown.
+fn scale_milli(value: &str) -> Option<u32> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
+        .map(|v| (v * 1000.0).round() as u32)
+}
+
 fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
     let mut window_mode = None;
-    let mut width = None;
-    let mut height = None;
     let mut flip_minimap = None;
     let mut minimap_scale_milli = None;
     let mut global_scale_milli = None;
@@ -332,8 +337,6 @@ fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
                     }
                     window_mode = Some(parsed);
                 }
-                ("[General]", "Width") => width = value.parse::<u32>().ok(),
-                ("[General]", "Height") => height = value.parse::<u32>().ok(),
                 ("[HUD]", "FlipMiniMap") => {
                     flip_minimap = match value {
                         "0" => Some(false),
@@ -341,20 +344,8 @@ fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
                         _ => None,
                     }
                 }
-                ("[HUD]", "MinimapScale") => {
-                    minimap_scale_milli = value
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
-                        .map(|v| (v * 1000.0).round() as u32)
-                }
-                ("[HUD]", "GlobalScale") => {
-                    global_scale_milli = value
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
-                        .map(|v| (v * 1000.0).round() as u32)
-                }
+                ("[HUD]", "MinimapScale") => minimap_scale_milli = scale_milli(value),
+                ("[HUD]", "GlobalScale") => global_scale_milli = scale_milli(value),
                 _ => {}
             }
         }
@@ -362,8 +353,6 @@ fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
 
     let config = GameConfig {
         window_mode: window_mode.ok_or(GameConfigError::MissingWindowMode)?,
-        width,
-        height,
         flip_minimap,
         minimap_scale_milli,
         global_scale_milli,
@@ -403,7 +392,7 @@ fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
 
 /// Puts back the window mode the last borderless switch replaced.
 #[instrument]
-pub fn restore_original_config() -> Result<(), GameConfigError> {
+pub(crate) fn restore_original_config() -> Result<(), GameConfigError> {
     info!("Attempting to restore original game config from backup");
     let config_path = find_lol_config_path()?;
     restore_at(&config_path)?;
@@ -523,9 +512,7 @@ mod tests {
 
     fn lock_cache() -> std::sync::MutexGuard<'static, ()> {
         // A panic in one test must not poison the lock for the rest.
-        CACHE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        CACHE_LOCK.lock_recover()
     }
 
     #[test]
@@ -543,8 +530,6 @@ Height=1080
 
         let config = parse_game_config(&temp_path).unwrap();
         assert_eq!(config.window_mode, 2);
-        assert_eq!(config.width, Some(1920));
-        assert_eq!(config.height, Some(1080));
 
         fs::remove_file(temp_path).ok();
     }
@@ -697,7 +682,6 @@ Width=2560
 
         let config = parse_game_config(&temp_path).unwrap();
         assert_eq!(config.window_mode, 1);
-        assert_eq!(config.width, Some(2560));
 
         fs::remove_file(temp_path).ok();
     }
@@ -764,7 +748,7 @@ Width=2560
             assert!(written.contains("[General]\nWindowMode=2\n"));
             assert!(written.contains("[HUD]\nWindowMode=0\n"));
             assert_eq!(parse_game_config(&path).unwrap().window_mode, 2);
-            let backup = path.with_extension("cfg.backup");
+            let backup = backup_path(&path);
             assert_eq!(fs::read_to_string(&backup).unwrap(), original);
             // The parser has just cached mode 2. The write decision must still
             // read the file, so a mode picked in-game in the meantime is seen.
@@ -784,7 +768,7 @@ Width=2560
         fs::write(&path, original).unwrap();
         assert!(!set_borderless_at(&path).unwrap());
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
-        assert!(!path.with_extension("cfg.backup").exists());
+        assert!(!backup_path(&path).exists());
     }
 
     /// League writes CRLF. The switch replaces the window mode line and nothing
@@ -855,7 +839,7 @@ Width=2560
             "[General]\r\nWindowMode=0\r\nWidth=2560\r\n[HUD]\r\nGlobalScale=0.7500\r\n"
         );
         assert_eq!(parse_game_config(&path).unwrap().window_mode, 0);
-        assert!(!path.with_extension("cfg.backup").exists());
+        assert!(!backup_path(&path).exists());
         assert!(matches!(restore_at(&path), Err(GameConfigError::NoBackup)));
     }
 
@@ -972,10 +956,7 @@ Width=2560
             assert!(fs::read_to_string(&path)
                 .unwrap()
                 .contains("[HUD]\nWindowMode=0"));
-            assert_eq!(
-                fs::read_to_string(path.with_extension("cfg.backup")).unwrap(),
-                original
-            );
+            assert_eq!(fs::read_to_string(backup_path(&path)).unwrap(), original);
         }
     }
 
