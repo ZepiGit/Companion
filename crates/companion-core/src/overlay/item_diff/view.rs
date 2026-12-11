@@ -24,6 +24,7 @@ use super::{SLOT_COUNT, TEAM_SIZE, TRINKET_SLOT};
 use crate::format::js_number_string;
 use crate::i18n::{t, ui_lang, Lang};
 use crate::items::ItemDb;
+use crate::js_value::js_round;
 use crate::overlay::skills::ChampionTable;
 use crate::prefs::PrefStore;
 
@@ -245,7 +246,7 @@ fn whole_id(id: f64) -> Option<i64> {
 /// `String(Math.round(n))`: halves go up (towards positive infinity, so -2.5
 /// reads -2), and a rounded zero has no sign.
 pub fn whole(value: f64) -> String {
-    let rounded = (value + 0.5).floor();
+    let rounded = js_round(value);
     if rounded == 0.0 {
         "0".to_owned()
     } else {

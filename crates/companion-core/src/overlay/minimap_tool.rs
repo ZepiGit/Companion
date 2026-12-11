@@ -17,6 +17,7 @@ use super::minimap_layer::{
 };
 use super::{js_max, js_min_all, valid_unit};
 use crate::i18n::Lang;
+use crate::js_value::js_round;
 use crate::minimap::{Point, Rect};
 use serde_json::{json, Map, Value};
 
@@ -209,12 +210,7 @@ fn number_of(value: &str) -> f64 {
 
 /// `String(Math.round(value))`.
 fn rounded_text(value: f64) -> String {
-    let floor = value.floor();
-    let rounded = if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    };
+    let rounded = js_round(value);
     if rounded == 0.0 {
         "0".to_owned()
     } else {

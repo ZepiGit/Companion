@@ -13,6 +13,8 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::js_value::js_round;
+
 const SCHEMA_VERSION: i64 = 1;
 const STATUSES: [&str; 8] = [
     "time_limit",
@@ -78,11 +80,6 @@ fn num(value: f64) -> Value {
 
 fn obj(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()
-}
-
-/// JS `Math.round`: half away from zero.
-fn js_round(value: f64) -> f64 {
-    value.round()
 }
 
 fn clamp01(value: f64) -> f64 {

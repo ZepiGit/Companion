@@ -12,6 +12,7 @@
 //! shell that is the logical point space of the window; the host's `Window`
 //! messages carry physical pixels and stay in `window`.
 
+use companion_core::js_round;
 use companion_core::overlay::panels::{place_panel, PanelPos};
 
 use crate::gate::Panel;
@@ -88,13 +89,4 @@ pub fn position(
         stack.advance(size.1);
     }
     pos
-}
-
-/// JS `Math.round`: half towards positive infinity, and NaN stays NaN. The
-/// stack start uses the same rounding as the anchors.
-fn js_round(value: f64) -> f64 {
-    if value.is_nan() {
-        return f64::NAN;
-    }
-    (value + 0.5).floor()
 }

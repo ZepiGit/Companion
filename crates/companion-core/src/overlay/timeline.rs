@@ -22,6 +22,7 @@ use super::{
     timers::{self, TimerLive, TimerRow, BRIDGE_QUEUES, SR_QUEUES},
 };
 use crate::i18n::{t, Lang};
+use crate::js_value::js_round;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
@@ -409,13 +410,3 @@ pub fn clock_ran_backwards(previous: Option<&Value>, next: Option<&Value>) -> bo
 
 /// JS truthiness of a parsed payload value.
 pub(crate) use crate::js_value::truthy as js_truthy;
-
-/// JS `Math.round`: halves go up, also at the last bit below a half.
-fn js_round(value: f64) -> f64 {
-    let floor = value.floor();
-    if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    }
-}

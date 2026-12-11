@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::format::js_fixed;
 use crate::i18n::Lang;
-use crate::js_value::{js_trim, truthy_opt};
+use crate::js_value::{js_round, js_trim, truthy_opt};
 
 const RESOLUTION_W: f64 = 3840.0;
 const RESOLUTION_H: f64 = 2400.0;
@@ -33,7 +33,7 @@ const MIN_TEXT_CSS: f64 = 10.0;
 
 /// `Math.round(value * 100) / 100`, the rounding every metric goes through.
 fn round2(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    js_round(value * 100.0) / 100.0
 }
 
 fn clamp(value: f64, min: f64, max: f64) -> f64 {

@@ -16,6 +16,7 @@ use std::time::Duration;
 mod common;
 
 use common::{event, install_test_fonts, overlay_element, overlay_token, repo_root};
+use companion_core::js_round;
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
 use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
@@ -1970,11 +1971,6 @@ fn the_frame_comes_back_when_the_plates_are_due_to_leave() {
 // client layout at 1080 / 1568", a window of CSS px at a device pixel ratio
 // over a game client of the same physical size, the capture still 1920 x 1080.
 // ---------------------------------------------------------------------------
-
-/// `Math.round`: half up, also for the ties `f64::round` takes away from zero.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
-}
 
 fn round2(value: f64) -> f64 {
     js_round(value * 100.0) / 100.0

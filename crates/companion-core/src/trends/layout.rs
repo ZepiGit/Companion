@@ -16,6 +16,7 @@
 
 use super::chart::Rect;
 use crate::format::js_number_string;
+use crate::js_value::js_round;
 
 /// The tick font size (`ticks.font.size`).
 pub(crate) const TICK_FONT_SIZE: f64 = 10.0;
@@ -66,16 +67,6 @@ pub(crate) fn text_width(text: &str, size: f64) -> f64 {
     text.chars().fold(0.0, |width, character| {
         width + advance(character) * size / 1000.0
     })
-}
-
-/// `Math.round`: halves go up.
-fn js_round(value: f64) -> f64 {
-    let floor = value.floor();
-    if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    }
 }
 
 /// The category scale's fraction for label `index` of `count`: the first

@@ -7,6 +7,7 @@
 //! user asked for.
 
 use super::{js_max, js_min};
+use crate::js_value::js_round;
 use serde::{Deserialize, Serialize};
 #[cfg(any(test, feature = "test-support"))]
 use serde_json::json;
@@ -128,17 +129,6 @@ pub fn place_panel(
         );
     }
     clamp_panel_pos(stack_x, stack_y, panel_w, panel_h, view_w, view_h)
-}
-
-/// Rust `f64::round`: half away from zero, and NaN stays NaN. JS `Math.round`
-/// sends negative halves up instead, so this differs from it at negative .5
-/// values; the clamp in [`clamp_panel_pos`] is what the callers rely on.
-fn js_round(value: f64) -> f64 {
-    if value.is_nan() {
-        f64::NAN
-    } else {
-        value.round()
-    }
 }
 
 /// Golden dispatcher. `fn_name` is the recorded call: a `LolData` method, or

@@ -162,6 +162,26 @@ pub(crate) fn js_string_opt(value: Option<&Value>) -> String {
     }
 }
 
+/// JS `Math.round`: halves go toward +∞ (`-2.5` reads `-2`), and NaN and the
+/// infinities pass through. A result of zero is always `+0`: JS keeps the
+/// sign (`Math.round(-0.4)` is `-0`) but prints it as `0`, and every caller
+/// here formats or casts the result, where Rust would print `-0`.
+/// `(x + 0.5).floor()` is not this function: the
+/// addition itself rounds, so the largest double below a half
+/// (`0.49999999999999994`) would read `1`. Comparing against the floor keeps
+/// the tie rule on the exact value; the subtraction is exact because a value
+/// of at least 2^52 is already an integer and below that its fractional part
+/// fits in a double.
+pub fn js_round(x: f64) -> f64 {
+    if !x.is_finite() {
+        return x;
+    }
+    let floor = x.floor();
+    let rounded = if x - floor >= 0.5 { floor + 1.0 } else { floor };
+    // `-0.0 + 0.0` is `+0.0`; every other value is unchanged.
+    rounded + 0.0
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -362,5 +382,35 @@ mod tests {
         ] {
             assert_eq!(js_string_opt(value.as_ref()), expected, "{value:?}");
         }
+    }
+
+    #[test]
+    fn js_round_table() {
+        // JS `Math.round`: halves toward +∞; a zero result is `+0` (see the
+        // function); the value just below a half stays below it, which
+        // `(x + 0.5).floor()` misses.
+        for (value, expected) in [
+            (2.5, 3.0),
+            (-2.5, -2.0),
+            (0.5, 1.0),
+            (-0.5, 0.0),
+            (-0.4, 0.0),
+            (0.4, 0.0),
+            (0.49999999999999994, 0.0),
+            (-1.5, -1.0),
+            (1e20, 1e20),
+            (-0.0, 0.0),
+            (f64::INFINITY, f64::INFINITY),
+            (f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ] {
+            let rounded = js_round(value);
+            assert_eq!(rounded, expected, "Math.round({value})");
+            assert_eq!(
+                rounded.is_sign_negative(),
+                expected.is_sign_negative(),
+                "Math.round({value}) sign"
+            );
+        }
+        assert!(js_round(f64::NAN).is_nan());
     }
 }

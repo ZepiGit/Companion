@@ -5,6 +5,8 @@
 //! Pure — no DOM, no clock — so the Dioxus components stay thin and these
 //! tests pin the old UI's behaviour.
 
+use crate::js_value::js_round;
+
 /// The game modes of the topbar selector (`KNOWN_MODES` in ui/tab-router.js).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -218,7 +220,7 @@ pub fn banner_text(champion: Option<&(i64, String)>, lang: crate::i18n::Lang) ->
 pub fn autoscale_zoom(width: f64, height: f64) -> f64 {
     let z = (width / 1080.0) * 0.4 + (height / 720.0) * 0.6;
     let capped = (width / 1080.0).min(2.0).min(z);
-    ((capped * 100.0).round() / 100.0).max(1.0)
+    (js_round(capped * 100.0) / 100.0).max(1.0)
 }
 
 /// `animOn` of ui/theme.js: absent or "1" keeps animations on, only "0" turns

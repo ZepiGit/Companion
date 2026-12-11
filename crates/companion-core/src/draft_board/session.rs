@@ -25,6 +25,7 @@ use crate::draft::{
 use crate::format::{js_number_string, pct};
 use crate::i18n::{has_key, t, Lang};
 use crate::items::ItemDb;
+use crate::js_value::js_round;
 
 use super::banner::{
     banner_matchup, resolve_champion, second_line, BannerEnv, BannerInputs, BannerView,
@@ -613,11 +614,6 @@ fn adv_class(advantage: i8) -> &'static str {
         std::cmp::Ordering::Less => "verdict-unfavored",
         std::cmp::Ordering::Equal => "verdict-even",
     }
-}
-
-/// `Math.round` (halves toward +∞).
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 impl DraftSession {

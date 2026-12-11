@@ -1,5 +1,7 @@
 //! Occupancy grid and eight-neighbour A* from `ui/pet.js`.
 
+use crate::js_value::js_round;
+
 const CELL: f64 = 4.0;
 const HARD_M: f64 = 2.0;
 const SOFT_M: f64 = 6.0;
@@ -629,7 +631,7 @@ fn legs(stride: Stride) -> Vec<(i32, i32, char)> {
     for (i, x) in NEAR.iter().enumerate() {
         pixels.push((*x, 11, ':'));
         // `Math.round(dx / 2)` rounds halves up, unlike `f64::round`.
-        pixels.push((*x + (near[i] as f64 / 2.0 + 0.5).floor() as i32, 12, ':'));
+        pixels.push((*x + js_round(near[i] as f64 / 2.0) as i32, 12, ':'));
         pixels.push((*x + near[i], 13, ':'));
     }
     pixels

@@ -25,7 +25,7 @@ use crate::build::{
 use crate::context::normalize_context;
 use crate::i18n::{t as tr, ui_lang, Lang};
 use crate::items::{Item, ItemContext, ItemDb, Purpose};
-use crate::js_value::truthy;
+use crate::js_value::{js_round, truthy};
 use crate::prefs::{keys, BuildHotkeys, Mutation, PrefStore};
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
@@ -234,11 +234,6 @@ fn row_of(input: RowInput, lang: Lang) -> Row {
         done,
         gold_text,
     }
-}
-
-/// JS `Math.round`: halves go up.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 /// `iconUrl(id) || itemIconUrl(id)` (ui/shared.js:399, :429): the Data Dragon

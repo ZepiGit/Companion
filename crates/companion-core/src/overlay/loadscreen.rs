@@ -21,6 +21,7 @@
 //! instead of voiding the snapshot.
 
 use super::{lenient, lenient_list};
+use crate::js_value::js_round;
 use crate::prefs::keys;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,11 +59,6 @@ fn is_integer(value: f64) -> bool {
 /// The `finite` helper of the script: a number that is finite and not negative.
 fn finite(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite() && *v >= 0.0)
-}
-
-/// `Math.round`: half towards positive infinity.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 /// `Number.prototype.toFixed(1)`. JS picks the larger candidate when the
