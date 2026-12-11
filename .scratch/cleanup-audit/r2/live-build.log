@@ -1,0 +1,18 @@
+npm notice run live:build
+npm notice run node scripts/live-build.mjs
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+   Compiling companion-win v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-win)
+    Finished `release` profile [optimized] target(s) in 1m 11s
+Quelle: C:\Users\miche\Desktop\Companion - Kopie\target\release\lol-companion.exe
+mtime : 12/11/2026 21:29:51
+Build : 51  Version: 0.2.0
+WARNUNG: Konnte 'C:\Users\miche\Desktop\Companion - Kopie\%OUT%\lol-companion.exe' nicht ersetzen (Datei gesperrt?). Neue Datei liegt unter 'C:\Users\miche\Desktop\Companion - Kopie\%OUT%\lol-companion.exe.new'.
+Move-Item: C:\Users\miche\Desktop\Companion - Kopie\scripts\launch-latest.ps1:97
+Line |
+  97 |          Move-Item -LiteralPath $tmp -Destination $to -Force
+     |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Eine Datei kann nicht erstellt werden, wenn sie bereits vorhanden ist.

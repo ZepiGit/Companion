@@ -1,0 +1,14 @@
+npm notice run test:standalone
+npm notice run playwright test --config playwright.standalone.config.js
+
+Running 4 tests using 1 worker
+
+(node:24172) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/4] [standalone] › tests\preview\standalone.spec.js:20:5 › the standalone file opens from file:// and shows the five tabs
+[2/4] [standalone] › tests\preview\standalone.spec.js:37:5 › every tab opens its panel in the standalone file
+[3/4] [standalone] › tests\preview\standalone.spec.js:47:5 › the default page plays the classic scenario
+[4/4] [standalone] › tests\preview\standalone.spec.js:55:5 › ?mode=aram starts the simulated aram game
+  4 passed (18.2s)

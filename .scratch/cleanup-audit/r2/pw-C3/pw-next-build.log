@@ -1,0 +1,11 @@
+npm notice run next:build
+npm notice run node scripts/next-build.mjs
+  0.00s  INFO Building project...
+ 20.01s  INFO Compiled [154/155]: companion_app
+ 21.01s  INFO Compiled [155/155]: lol-companion
+ 21.06s  INFO Bundling app...
+ 21.59s  INFO Running wasm-bindgen...
+ 28.27s  INFO Client build completed successfully! 🚀 path="C:\\Users\\miche\\Desktop\\companion-cleanup-base\\crates\\companion-app\\../../target\\dx\\lol-companion\\debug\\web\\public"
+next:build staged C:\Users\miche\Desktop\companion-cleanup-base\target\dx\lol-companion\debug\web\public -> C:\Users\miche\Desktop\companion-cleanup-base\dist-next
+(node:6116) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)

@@ -1,0 +1,36 @@
+    Checking tokio v1.54.1
+    Checking serde_json v1.0.157
+    Checking windows v0.61.3
+    Checking tracing-subscriber v0.3.23
+    Checking companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+    Checking tokio-util v0.7.18
+    Checking tokio-native-tls v0.3.1
+    Checking tower v0.5.3
+    Checking async-compression v0.4.43
+    Checking tokio-tungstenite v0.23.1
+    Checking h2 v0.4.19
+    Checking tower-http v0.6.11
+    Checking hyper v1.10.1
+    Checking hyper-util v0.1.20
+    Checking hyper-tls v0.6.0
+    Checking reqwest v0.13.4
+    Checking companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+    Checking companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+       Fixed crates\companion-backend\src\recommendations\resolver.rs (2 fixes)
+       Fixed crates\companion-backend\src\recommendations\synergies.rs (2 fixes)
+warning: this `let...else` may be rewritten with the `?` operator
+   --> crates\companion-backend\src\draft_intel.rs:308:5
+    |
+308 | /     let Some(me) = map.get(&my_champion_id) else {
+309 | |         return None;
+310 | |     };
+    | |______^ help: replace it with: `let me = map.get(&my_champion_id)?;`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#question_mark
+    = note: `-D clippy::question-mark` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::question_mark)]`
+    = note: the `clippy::question_mark` lint ignores `-D warnings`
+
+warning: `companion-backend` (lib) generated 1 warning
+warning: `companion-backend` (lib test) generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 31.12s

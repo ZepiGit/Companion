@@ -1,0 +1,7 @@
+    Checking companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+    Checking companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+    Checking companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+    Checking companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+    Checking companion-win v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-win)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.01s

@@ -1,0 +1,153 @@
+{
+ "A-core-01": [],
+ "A-core-02": [],
+ "A-core-03": [
+  "a_later_version_in_the_same_match_starts_over_and_drops_the_old_chain"
+ ],
+ "A-core-05": [
+  "the_same_picks_do_not_advance_the_row_epoch"
+ ],
+ "A-core-06": [],
+ "A-core-08": [],
+ "A-core-10": [],
+ "A-core-12": [],
+ "A-core-13": [
+  "default_context",
+  "game_length_label"
+ ],
+ "A-coret-01": [
+  "companion_core",
+  "every_ported_js_test_has_a_golden_case",
+  "golden_case_ids_are_unique"
+ ],
+ "A-coret-02": [
+  "exactly_the_eight_support_items_exclude_a_player"
+ ],
+ "A-ipc-02": [],
+ "A-ipct-01": [
+  "a_disconnected_client_answers_null"
+ ],
+ "A-js-02": [],
+ "A-js-03": [],
+ "B-be-01": [
+  "source_cache_is_bound_to_mode_and_champion"
+ ],
+ "B-be-03": [
+  "an_imf_fixdate_parses_to_its_epoch_second",
+  "assemble_collection",
+  "assembled_collection"
+ ],
+ "B-be-04": [],
+ "B-be-05": [
+  "registry_has_the_original_sixty_one_nodes_in_order"
+ ],
+ "B-be-06": [
+  "png_validation_decodes_payload_and_invalid_variants_do_not_replace_primary"
+ ],
+ "B-be-07": [
+  "loadscreen_snapshot_envelope_is_complete"
+ ],
+ "B-be-10": [
+  "matchup_envelope_sorts_with_missing_win_rates_without_panicking",
+  "matchup_envelope_sorts_with_nan_win_rates_without_panicking",
+  "opgg_mayhem_page",
+  "opgg_mode_url",
+  "opgg_mode_url_uses_the_mayhem_slug",
+  "skill_order_falls_back_to_the_mastery_build",
+  "unavailable_trends"
+ ],
+ "B-be-12": [
+  "assert_unknown",
+  "relic_frame_latest_live_clock",
+  "relic_hysteresis_pickup",
+  "relic_snapshot_contract"
+ ],
+ "B-be-14": [
+  "change_payload_uses_frontend_field_names"
+ ],
+ "B-bet-01": [
+  "shell_default",
+  "the_directive_lets_backend_info_lines_through",
+  "the_old_default_dropped_them",
+  "the_shell_default_lets_backend_info_lines_through"
+ ],
+ "B-ov-04": [
+  "find_by_title",
+  "loadscreen_click_through"
+ ],
+ "B-ov-05": [
+  "identical_hidden_apply_does_nothing",
+  "identical_visible_apply_only_reasserts_topmost"
+ ],
+ "B-ovt-01": [],
+ "B-ovt-02": [
+  "the_panel_measures_match_overlay_html"
+ ],
+ "B-sens-01": [
+  "relic_failure_reset",
+  "w2_relic_failure_never_reports_game_end"
+ ],
+ "B-sens-02": [
+  "test_parse_config",
+  "test_parse_config_only_width",
+  "test_parse_config_with_comments"
+ ],
+ "C-app-01": [],
+ "C-app-04": [],
+ "C-app-05": [
+  "a_failed_first_attempt_waits_and_then_retries_with_the_cache_buster"
+ ],
+ "C-app-07": [
+  "a_newer_revision_wins_and_an_older_one_changes_nothing",
+  "an_accepted_snapshot_stays_hidden_until_the_live_switch_is_on"
+ ],
+ "C-app-08": [
+  "grass_regrows_while_visible_and_the_cooldown_keeps_the_tuft",
+  "settings_write_the_store_and_change_the_drawing"
+ ],
+ "C-app-10": [],
+ "C-app-11": [
+  "a_string_epoch_rebuilds_only_on_a_new_value",
+  "the_epoch_may_be_any_printable_value_and_the_same_value_is_no_rebuild"
+ ],
+ "C-app-12": [
+  "a_newer_release_reaches_the_update_badge",
+  "the_fullscreen_hint_shows_the_badge_and_modal"
+ ],
+ "C-app-13": [
+  "hint_again_shows_badge_without_warning"
+ ],
+ "C-appt-01": [],
+ "D-bridge": [],
+ "D-round": [
+  "a_rounded_field_reads_like_string_of_math_round",
+  "nice_numbers_are_one_two_or_five_times_a_power_of_ten",
+  "whole_numbers_round_like_math_round"
+ ],
+ "D-trends": [
+  "live_champion_trends_top_and_adc_match_contract",
+  "opgg_champion_trends",
+  "opgg_role_population",
+  "parse_opgg_trends",
+  "trends_come_from_a_fresh_cached_build_of_the_same_population",
+  "trends_parser_normalizes_all_four_series",
+  "trends_parser_rejects_missing_or_malformed_series",
+  "trends_parser_skips_data_blocks_that_do_not_decode"
+ ],
+ "E-backend-win": [
+  "a_status_flag_of_another_type_is_an_argument_error",
+  "a_wrong_locale_is_named_before_a_wrong_status_flag",
+  "bounds_floor_the_scale_and_default_when_absent",
+  "bounds_floor_the_scale_and_reject_unusable_scales",
+  "the_fallback_flag_is_checked_after_the_status_flag",
+  "the_in_process_backend_refuses_the_same_arguments_with_the_same_text",
+  "the_status_flag_binds_omitted_null_false_and_true"
+ ],
+ "E-core-ipc": [
+  "a_blank_name_redraws_nothing"
+ ],
+ "E-overlay": [
+  "demo_panel_renders_the_gold_label",
+  "the_timers_panel_opens_when_either_row_group_is_allowed"
+ ]
+}

@@ -1,0 +1,5 @@
+next-build=0
+standalone=0
+test-next=1
+test-standalone=0
+done

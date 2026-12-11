@@ -1,0 +1,827 @@
+   Compiling companion-core v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-core)
+   Compiling companion-app v0.2.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-app)
+   Compiling companion-ipc v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-ipc)
+   Compiling companion-backend v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-backend)
+   Compiling companion-overlay v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-overlay)
+   Compiling companion-win v0.1.0 (C:\Users\miche\Desktop\Companion - Kopie\crates\companion-win)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 59s
+     Running unittests src\lib.rs (../../target\debug\deps\companion_app-c295bbad44217ea4.exe)
+
+running 487 tests
+test backend_web::tests::the_contract_event_list_has_19_entries ... ok
+test builds::escape::tests::escape_closes_an_open_row_and_other_keys_do_not ... ok
+test backend_web::tests::stub_backend_ends_the_event_stream ... ok
+test builds::escape::tests::the_script_and_the_receiver_agree_on_the_message ... ok
+test builds::escape::tests::the_script_keeps_the_behavior_of_the_old_listener ... ok
+test builds::escape::tests::the_teardown_names_the_install_it_belongs_to ... ok
+test builds::image_tests::no_builds_component_renders_a_plain_img ... ok
+test builds::escape::tests::escape_closes_the_first_open_row_in_document_order ... ok
+test builds::escape::tests::the_listener_leaves_keys_inside_the_shell_to_the_root_handler ... ok
+test builds::escape::tests::the_teardown_releases_the_listener_and_ends_the_channel ... ok
+test builds::image_tests::a_pro_row_item_that_fails_once_loads_on_the_retry ... ok
+test builds::escape::tests::the_message_of_the_document_listener_closes_the_open_row ... ok
+test builds::image_tests::a_pro_row_item_that_fails_twice_hides_itself ... ok
+test builds::image_tests::a_pro_detail_takes_the_catalog_of_its_first_opening ... ok
+test builds::image_tests::a_collapsed_pro_detail_keeps_its_elements_and_image_attempts ... ok
+test builds::search::tests::enter_skips_a_top_hit_the_quick_pick_already_shows ... ok
+test champs::detail::actions::tests::a_command_that_was_not_sent_is_incomplete_only_for_an_incomplete_page ... ok
+test champs::detail::chain_tests::a_late_answer_of_an_older_load_is_dropped_ok_and_err ... ok
+test builds::patch_tests::without_an_installed_patch_the_newest_one_judges ... ok
+test champs::detail::chain_tests::a_pro_answer_after_a_region_change_is_dropped_ok_and_err ... ok
+test champs::detail::web_hooks::tests::no_pages_build_nothing ... ok
+test champs::detail::web_hooks::tests::the_catalogs_merge_into_an_existing_loldata ... ok
+test champs::detail::chain_tests::the_commands_carry_the_wire_arguments ... ok
+test champs::detail::web_hooks::tests::two_pages_without_statistics_build_one_page_and_two_tabs ... ok
+test champs::detail::chain_tests::an_answer_of_the_wrong_shape_fails_the_load ... ok
+test champs::escape::tests::the_script_and_the_receiver_agree_on_the_message ... ok
+test champs::escape::tests::the_script_keeps_the_old_handler_exceptions ... ok
+test champs::escape::tests::the_teardown_names_the_install_it_belongs_to ... ok
+test champs::escape::tests::the_teardown_removes_the_listener_the_install_registered ... ok
+test champs::escape::tests::only_escape_closes_the_drawer ... ok
+test champs::name_order::tests::a_webview_without_an_answer_leaves_the_table_alone ... ok
+test champs::name_order::tests::the_answer_of_an_older_catalog_is_dropped_after_the_newer_one ... ok
+test champs::quick_pick::tests::a_failed_profile_load_reads_as_no_profile ... ok
+test champs::quick_pick::tests::a_newer_profile_load_wins_over_an_older_answer ... ok
+test builds::lane_tests::the_quick_pick_asks_for_the_lane_the_champions_tab_chose ... ok
+test champs::quick_pick::tests::a_profile_needs_matches_or_mastery ... ok
+test champs::quick_pick::tests::a_stale_profile_answer_never_restores_a_reset_profile ... ok
+test builds::patch_tests::a_historic_row_that_sorts_first_does_not_pin_the_rules_to_its_patch ... ok
+test champs::name_order::tests::the_script_carries_awkward_names_as_data ... ok
+test builds::patch_tests::the_detail_constructor_judges_with_the_installed_patch ... ok
+test champs::tests::a_failure_that_a_newer_load_follows_at_once_still_fails_the_attempt ... ok
+test champs::tests::a_champion_answer_after_clear_is_dropped_ok_and_err ... ok
+test champs::name_order::tests::the_script_sorts_with_localecompare_and_no_locale ... ok
+test champs::tests::a_champion_answer_after_another_pick_is_dropped_ok_and_err ... ok
+test champs::tests::a_hidden_drawer_has_nothing_to_close ... ok
+test champs::tests::a_foreign_meta_failure_after_the_half_was_met_leaves_the_attempt_alone ... ok
+test champs::tests::a_failure_that_newer_loads_follow_and_finish_before_the_attempt_looks_still_fails_it ... ok
+test champs::tests::a_late_tier_answer_is_dropped_ok_and_err ... ok
+test champs::tests::a_later_meta_recovery_does_not_revive_a_failed_attempt ... ok
+test champs::tests::a_late_pool_answer_is_dropped_ok_and_err ... ok
+test champs::tests::a_retry_inside_the_lock_fails_again_at_once_with_the_same_error ... ok
+test champs::tests::a_start_on_a_failed_meta_fails_the_attempt_at_once ... ok
+test champs::tests::an_attempt_before_the_first_meta_load_joins_that_load ... ok
+test builds::image_tests::the_champion_pill_icon_keeps_its_id_through_the_retry ... ok
+test champs::tests::a_malformed_tier_payload_fails_the_list_instead_of_guessing ... ok
+test champs::tests::an_attempt_inside_the_lock_fails_at_once_and_the_first_one_after_it_starts_the_load ... ok
+test champs::tests::closing_slides_the_drawer_out_and_names_the_card_to_focus ... ok
+test champs::tests::an_overtaken_meta_chain_meets_the_half_only_when_it_really_completes ... ok
+test champs::tests::only_a_fetch_asks_for_the_meta ... ok
+test builds::image_tests::a_search_result_that_fails_once_loads_on_the_retry ... ok
+test champs::tests::an_attempt_needs_both_halves_in_every_order ... ok
+test champs::tests::the_champion_fetch_sends_slug_and_id ... ok
+test champs::tests::only_summoners_rift_sends_a_role ... ok
+test champs::tests::the_delayed_hide_applies_only_to_the_close_that_started_it ... ok
+test champs::tests::the_failure_of_a_newer_load_is_not_the_failure_of_the_overtaken_one ... ok
+test champs::tests::the_load_of_the_other_language_meets_no_attempt_of_the_requested_one ... ok
+test champs::tests::the_original_load_of_a_repeated_language_fails_its_attempt_and_the_answer_is_not_cached ... ok
+test champs::tests::the_pool_refresh_takes_no_arguments_and_reads_the_pool_status ... ok
+test champs::tests::the_tier_fetch_sends_the_four_wire_fields ... ok
+test champs::trends::chain_tests::a_failed_command_shows_what_it_said ... ok
+test champs::trends::chart::tests::a_title_cannot_open_markup ... ok
+test champs::trends::chain_tests::the_answer_of_the_newest_load_renders ... ok
+test champs::trends::chain_tests::a_late_answer_after_a_champion_change_is_dropped_ok_and_err ... ok
+test champs::trends::chain_tests::the_command_carries_the_wire_arguments ... ok
+test champs::trends::chain_tests::an_answer_after_the_panel_closed_is_dropped ... ok
+test champs::trends::chain_tests::an_answer_of_the_wrong_shape_fails_the_load_with_its_text ... ok
+test champs::trends::chain_tests::a_late_answer_of_an_older_load_is_dropped_ok_and_err ... ok
+test champs::trends::remount_tests::a_state_box_keeps_its_language_too ... ok
+test data::builds::tests::a_falsy_stored_document_falls_through_to_the_migration ... ok
+test data::builds::tests::a_favorite_for_a_new_champion_creates_its_container ... ok
+test data::builds::tests::a_source_holds_while_its_text_is_untouched_by_other_writes ... ok
+test data::builds::tests::an_untouched_document_round_trips_byte_for_byte ... ok
+test data::builds::tests::favorites_are_exclusive_and_activate_the_build ... ok
+test champs::trends::remount_tests::a_link_takes_the_stored_rank_and_region_of_the_champion_page ... ok
+test champs::trends::remount_tests::an_open_panel_loads_again_when_the_rank_changes ... ok
+test data::builds::tests::a_new_champion_container_lands_in_js_key_order ... ok
+test champs::trends::remount_tests::a_link_waits_for_the_names_and_other_hashes_are_left_alone ... ok
+test champs::trends::remount_tests::auto_keeps_its_resolved_lane_when_the_rank_changes_and_the_reload_fails ... ok
+test data::builds::tests::keys_added_to_a_stored_map_land_in_the_order_json_stringify_writes ... ok
+test champs::trends::remount_tests::a_trends_link_opens_the_view_after_the_champion_it_names ... ok
+test data::builds::tests::missing_v2_migrates_from_v1 ... ok
+test data::builds::tests::set_skill_order_ignores_a_missing_champion_or_data ... ok
+test champs::trends::remount_tests::auto_keeps_its_resolved_lane_when_the_region_changes ... ok
+test data::builds::tests::the_oldest_single_build_form_migrates_too ... ok
+test data::builds::tests::skips_append_and_clear_in_the_stored_form ... ok
+test data::builds::tests::set_skill_order_is_keyed_by_champion_and_js_ordered ... ok
+test data::builds::tests::the_default_scope_is_the_default_container ... ok
+test data::builds::tests::the_flex_target_stores_a_bare_number_and_clears_on_none ... ok
+test data::champion::tests::favorites_read_numbers_and_drop_falsy_entries ... ok
+test data::champion::tests::an_active_match_keeps_the_current_champ ... ok
+test data::champion::tests::last_champ_reads_like_get_last_champ ... ok
+test data::builds::tests::toggling_the_favorite_twice_clears_it_and_keeps_active ... ok
+test data::champion::tests::names_with_quotes_and_unicode_serialize_like_json_stringify ... ok
+test data::champion::tests::restore_prefers_the_last_champ_over_the_current_one ... ok
+test data::champion::tests::restore_selection_does_not_persist_the_last_champ ... ok
+test champs::trends::remount_tests::a_new_page_gives_the_champion_icon_a_fresh_attempt ... ok
+test data::champion::tests::select_writes_current_and_last_champ_in_the_js_shape ... ok
+test data::champion::tests::toggling_a_favorite_appends_then_removes ... ok
+test data::static_data::tests::a_chain_that_a_newer_one_overtook_is_met_only_when_it_really_completes ... ok
+test data::static_data::tests::a_failed_item_load_still_tells_the_newest_patch_for_the_icons ... ok
+test data::static_data::tests::a_failed_command_shows_the_error_state_independently ... ok
+test data::static_data::tests::a_failed_meta_stays_failed_inside_the_lock_and_restarts_once_it_is_over ... ok
+test data::static_data::tests::a_loading_or_ready_meta_is_joined_or_met_never_restarted ... ok
+test data::static_data::tests::a_fallback_meta_catalog_is_asked_again_after_its_lock_and_the_newest_patch_installs ... ok
+test data::static_data::tests::a_fallback_meta_catalog_waits_for_a_later_retry_after ... ok
+test data::static_data::tests::a_failed_reload_keeps_the_old_catalogs_visible ... ok
+test data::static_data::tests::a_refusal_still_moves_the_requested_language_so_it_is_not_a_read ... ok
+test champs::trends::remount_tests::a_language_change_keeps_the_shown_page_and_the_next_render_takes_it ... ok
+test data::static_data::tests::a_stale_error_leaves_a_still_loading_chain_loading ... ok
+test data::static_data::tests::a_partial_table_is_loaded_again_by_a_load_after_a_minute_and_not_before ... ok
+test data::static_data::tests::a_language_switch_whose_newest_patch_fails_keeps_both_catalogs_of_the_newest_patch ... ok
+test data::static_data::tests::a_plain_meta_failure_at_boot_counts_once_the_items_named_the_patch ... ok
+test data::static_data::tests::a_meta_chain_tells_its_own_outcome_to_the_surface_that_joined_it ... ok
+test data::static_data::tests::a_newer_load_discards_the_stale_responses ... ok
+test data::static_data::tests::a_request_after_the_manifest_window_loads_the_new_patch_instead_of_joining_the_old_load ... ok
+test data::static_data::tests::a_new_patch_keeps_the_rows_it_removed_with_their_own_patch ... ok
+test data::static_data::tests::a_stale_error_never_overwrites_the_newer_catalogs ... ok
+test data::static_data::tests::a_surface_asking_for_the_names_starts_on_the_state_of_the_meta_chain ... ok
+test data::static_data::tests::a_restart_that_a_newer_load_overtakes_cannot_replace_it ... ok
+test champs::trends::remount_tests::the_context_follows_the_champion_pages_controls ... ok
+test data::static_data::tests::a_surface_that_asks_while_the_item_load_runs_waits_for_its_end ... ok
+test data::static_data::tests::a_surface_that_joined_a_load_that_ended_before_it_resumed_goes_on ... ok
+test data::static_data::tests::a_surface_load_reloads_a_partial_table_after_a_minute_without_a_locale_event ... ok
+test data::static_data::tests::a_surface_waits_for_the_load_it_joined_not_for_an_older_one ... ok
+test data::static_data::tests::a_table_of_the_previous_patch_is_stale_and_recovers_without_a_restart ... ok
+test data::static_data::tests::desired_locale_prefers_the_event_then_the_stored_key ... ok
+test data::static_data::tests::an_overtaken_load_is_met_only_when_its_held_answer_arrives ... ok
+test data::static_data::tests::both_commands_are_asked_for_their_load_status ... ok
+test data::static_data::tests::stale_applies_are_rejected_and_current_ones_accepted ... ok
+test data::static_data::tests::back_to_a_failed_language_inside_its_lock_sends_no_request_while_the_other_one_is_held ... ok
+test champs::trends::remount_tests::the_charts_lay_out_at_the_measured_width ... ok
+test data::static_data::tests::a_warm_load_asks_the_host_not_to_fall_back ... ok
+test data::static_data::tests::load_fills_both_catalogs_from_the_backend ... ok
+test data::static_data::tests::set_locale_runs_both_halves_side_by_side ... ok
+test data::static_data::tests::the_lock_counts_from_the_moment_the_failure_arrived ... ok
+test data::static_data::tests::an_item_request_after_the_meta_named_the_new_patch_loads_that_patch ... ok
+test data::static_data::tests::the_meta_chain_keys_by_patch_and_language ... ok
+test data::static_data::tests::the_original_load_of_a_repeated_language_tells_its_own_result_and_the_newest_one_installs ... ok
+test data::tests::a_local_write_on_its_way_keeps_its_value_against_the_snapshot ... ok
+test data::tests::a_snapshot_replaces_what_the_storage_changed_under_the_mirror ... ok
+test data::tests::peek_reads_the_same_values_but_never_repairs ... ok
+test data::tests::read_json_matches_the_shared_helper ... ok
+test data::static_data::tests::the_surfaces_share_one_catalog_until_a_write_changes_it ... ok
+test data::tests::set_item_stores_the_plain_string_and_skips_no_ops ... ok
+test data::tests::write_json_stores_the_compact_form_and_skips_no_ops ... ok
+test image::tests::a_failed_first_attempt_waits_and_then_retries_with_the_cache_buster ... ok
+test image::tests::a_failed_retry_hands_over_to_the_fallback_and_then_hides ... ok
+test image::tests::a_late_timer_changes_nothing_once_the_attempt_moved_on ... ok
+test image::tests::a_source_that_is_not_https_skips_the_retry ... ok
+test image::tests::a_source_less_image_renders_no_src_hides_itself_and_keeps_the_alt ... ok
+test image::tests::a_timer_of_a_replaced_source_never_overwrites_the_new_one ... ok
+test image::tests::a_timer_of_an_earlier_round_of_the_same_source_does_not_apply ... ok
+test image::tests::an_image_without_a_source_has_nothing_to_retry ... ok
+test image::tests::sources_are_trimmed_deduplicated_and_ordered ... ok
+test image::tests::the_first_attempt_shows_the_primary_source ... ok
+test image::tests::an_image_that_returns_to_a_failed_source_loads_it_again ... ok
+test image::tests::the_retry_url_sets_one_cache_buster_and_keeps_the_rest ... ok
+test live::board::bridges::tests::only_the_messages_of_the_bridge_count ... ok
+test live::board::bridges::tests::the_script_prevents_the_defaults_in_the_page_and_releases_its_listeners ... ok
+test data::static_data::tests::the_catalog_carries_the_rune_trees_of_the_backend_answer ... ok
+test live::draft::bridges::tests::the_scripts_prevent_the_default_of_both_keys_and_release_their_listeners ... ok
+test live::draft::bridges::tests::only_the_messages_of_their_bridge_count ... ok
+test live::board::lifecycle_tests::a_late_champion_source_cannot_replace_the_current_unrated_row ... ok
+test live::board::lifecycle_tests::an_unknown_variant_still_asks_for_the_champion_basis ... ok
+test live::board::lifecycle_tests::a_source_refreshes_at_its_own_expiry_not_at_sixty_seconds ... ok
+test live::board::lifecycle_tests::the_running_champion_becomes_the_stored_pick_before_the_gold_target ... ok
+test live::draft::chain_tests::a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once ... ok
+test live::board::lifecycle_tests::a_finished_item_credits_its_recipe_tree_for_the_manual_target ... ok
+test live::draft::chain_tests::a_late_intel_of_the_previous_pick_is_dropped_whether_it_succeeds_or_fails ... ok
+test live::draft::chain_tests::a_late_suggestion_after_the_pick_is_dropped_and_a_click_selects_the_champion ... ok
+test live::board::lifecycle_tests::the_mayhem_card_takes_only_the_picks_of_the_game_it_observed ... ok
+test live::draft::chain_tests::the_first_asset_version_reaches_the_shared_match_and_the_chain_runs_on ... ok
+test live::draft::chain_tests::the_commands_carry_the_session_arguments_and_their_answers_are_checked ... ok
+test live::draft::chain_tests::the_live_recommendation_paints_once_the_item_table_is_ready ... ok
+test live::draft::chain_tests::switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden ... ok
+test live::board::lifecycle_tests::a_failed_champion_request_asks_again_on_the_next_tick ... ok
+test live::board::lifecycle_tests::a_new_match_clears_the_skips_of_the_last_one ... ok
+test live::jungle_card::tests::a_seen_jungler_with_no_mia_stays_visible ... ok
+test live::jungle_card::tests::the_active_card_names_the_enemy_in_the_ui_language ... ok
+test live::jungle_card::tests::the_main_window_card_shares_the_pulse_and_drops_it_when_animation_is_off ... ok
+test live::draft::chain_tests::a_scout_answer_reaches_the_row_of_the_lobby_that_asked_and_only_that ... ok
+test live::loading::tests::a_field_whose_key_is_zero_is_omitted ... ok
+test live::draft::chain_tests::the_live_recommendation_waits_for_the_item_table_and_a_replaced_chain_never_joins ... ok
+test champs::detail::pro_detail_tests::a_pro_detail_on_the_champion_page_takes_the_catalog_of_its_first_opening ... ok
+test live::loading::tests::a_newer_revision_wins_and_an_older_one_changes_nothing ... ok
+test live::jungle_card::tests::an_inactive_tab_keeps_the_previous_body ... ok
+test live::loading::tests::a_result_sequence_beats_the_rate_and_a_zero_death_kda_is_infinite ... ok
+test live::loading::tests::mastery_points_just_below_a_million_promote_to_millions ... ok
+test onboarding::tests::escape_asks_to_close_and_nothing_else_does ... ok
+test onboarding::tests::the_listener_goes_away_with_the_release_function ... ok
+test onboarding::tests::the_script_carries_the_stops_of_the_dialog_in_dom_order ... ok
+test live::board::lifecycle_tests::filled_rows_keep_their_epoch_across_an_identical_tick_and_a_gold_tick ... ok
+test onboarding::tests::a_message_of_a_foreign_shape_asks_for_nothing ... ok
+test onboarding::tests::the_overlay_carries_the_table_the_script_was_built_from ... ok
+test onboarding::tests::the_script_only_looks_the_tab_decision_up ... ok
+test onboarding::tests::the_script_reports_only_escape_to_rust ... ok
+test onboarding::tests::the_spliced_table_answers_every_input_as_focus_trap_does ... ok
+test onboarding::tests::the_table_follows_focus_trap_for_rings_of_every_size ... ok
+test pet::tests::a_broken_record_is_read_only_and_never_rewritten ... ok
+test pet::tests::a_cover_cancels_the_tuft_and_the_held_pointer ... ok
+test live::board::lifecycle_tests::buying_the_manual_target_returns_to_the_build_order ... ok
+test live::jungle_card::tests::jungle_refresh_renders_settings_and_the_live_card ... ok
+test pet::tests::a_covered_pass_installs_the_frame_it_owes ... ok
+test pet::tests::a_covering_control_sends_the_pet_off ... ok
+test pet::tests::a_hidden_document_holds_the_walk_and_the_same_loop_resumes ... ok
+test pet::tests::a_malformed_store_message_is_still_answered ... ok
+test pet::tests::a_decorative_toggle_leaves_the_pointer_and_the_grass_alone ... ok
+test pet::tests::a_meal_counts_only_after_the_store_keeps_it ... ok
+test pet::tests::a_match_start_never_writes_the_bond ... ok
+test pet::tests::a_measure_answer_without_a_window_is_retried ... ok
+test pet::tests::a_match_does_not_measure_and_hides_the_pet ... ok
+test pet::tests::a_match_cancels_the_open_feeding_and_keeps_the_meals ... ok
+test pet::tests::a_gesture_paints_one_footprint ... ok
+test pet::tests::a_page_tick_reads_its_report ... ok
+test pet::tests::a_match_stays_off_and_drops_the_held_pointer ... ok
+test pet::tests::a_memory_store_keeps_the_session_and_writes_nothing_durable ... ok
+test pet::tests::a_negative_meal_count_is_read_only ... ok
+test pet::tests::a_refused_write_reports_the_error_storage ... ok
+test pet::tests::a_scroll_pass_keeps_the_pet_its_place ... ok
+test pet::tests::a_static_drawing_holds_the_sprite_still ... ok
+test pet::tests::a_stretch_walks_at_most_the_cap ... ok
+test pet::tests::a_switch_in_a_match_cannot_unhide_the_pet ... ok
+test pet::tests::a_remeasure_keeps_the_pet_on_its_place ... ok
+test pet::tests::a_throwing_measure_pass_answers_instead_of_hanging ... ok
+test pet::tests::a_walk_frame_paints_its_stride ... ok
+test pet::tests::a_quiet_second_of_the_presence_clock_leaves_the_host_alone ... ok
+test pet::tests::an_away_pet_owes_no_frame ... ok
+test pet::tests::pethour_is_a_query_parameter ... ok
+test pet::tests::settings_write_the_store_and_change_the_drawing ... ok
+test pet::tests::an_off_pet_sends_no_page_tick ... ok
+test pet::tests::the_capture_survives_a_rebuild_and_finishes_before_the_release ... ok
+test pet::tests::an_offered_tuft_asks_the_presence_clock_for_the_entry ... ok
+test pet::tests::the_desk_machine_claims_the_memory_store_only_from_the_shell ... ok
+test pet::tests::the_first_touch_waits_for_six_meals_and_its_own_write ... ok
+test pet::tests::grass_regrows_while_visible_and_the_cooldown_keeps_the_tuft ... ok
+test pet::tests::an_unchanged_frame_writes_nothing ... ok
+test pet::tests::a_store_write_of_another_key_leaves_the_host_alone ... ok
+test live::board::lifecycle_tests::an_identical_snapshot_does_not_wake_a_board_reader ... ok
+test pet::tests::the_hook_keeps_the_cooldown_the_notices_and_the_milestones ... ok
+test pet::tests::the_hook_releases_what_one_mount_installed ... ok
+test pet::tests::the_hook_counts_only_a_write_the_queue_kept ... ok
+test pet::tests::the_hook_exposes_the_fields_the_spec_reads ... ok
+test pet::tests::the_measure_clips_to_the_window_and_follows_the_scroll ... ok
+test pet::tests::the_hook_reports_the_reached_pose_not_the_constants ... ok
+test pet::tests::the_hook_reports_the_target_of_the_tuft_and_the_hold ... ok
+test pet::tests::the_measure_script_covers_every_card_and_control ... ok
+test pet::tests::the_touch_cooldown_lets_one_reaction_through ... ok
+test profile::chain_tests::a_disconnect_keeps_the_displayed_foreign_profile_and_restores_the_own_one ... ok
+test pet::tests::the_sprite_follows_astar_and_skips_an_unchanged_transform ... ok
+test profile::chain_tests::a_failed_aggregate_load_keeps_the_profile_usable ... ok
+test profile::chain_tests::a_null_answer_means_the_client_is_disconnected ... ok
+test profile::chain_tests::a_cached_render_does_not_rewrite_its_snapshot ... ok
+test profile::chain_tests::a_foreign_profile_loads_no_aggregates ... ok
+test profile::chain_tests::a_search_miss_or_failure_stays_an_inline_note ... ok
+test profile::chain_tests::a_search_answer_after_a_reload_is_dropped ... ok
+test profile::chain_tests::a_null_answer_restores_the_saved_own_profile_offline ... ok
+test profile::chain_tests::a_failed_load_falls_back_to_the_snapshot_then_the_welcome_card ... ok
+test profile::chain_tests::a_search_hit_opens_the_foreign_profile ... ok
+test profile::chain_tests::a_rail_click_on_a_foreign_profile_returns_to_the_own_account ... ok
+test profile::chain_tests::a_summoner_event_leaves_a_foreign_profile_and_its_avatar_alone ... ok
+test profile::chain_tests::a_summoner_event_remembers_the_account_and_asks_for_a_reload_on_a_switch ... ok
+test profile::chain_tests::opening_a_foreign_profile_switches_the_tab_and_keeps_a_snapshot ... ok
+test profile::chain_tests::loading_the_own_profile_renders_it_and_keeps_a_snapshot ... ok
+test profile::chain_tests::a_superseded_answer_never_renders ... ok
+test profile::chain_tests::an_unavailable_foreign_profile_falls_back_to_its_snapshot_or_a_note ... ok
+test profile::chain_tests::a_superseded_foreign_answer_never_renders ... ok
+test profile::chain_tests::the_aggregates_of_the_own_profile_seed_the_rank_history ... ok
+test profile::chain_tests::stale_details_never_apply ... ok
+test profile::chain_tests::the_back_row_keeps_an_offline_snapshot_marked_as_one ... ok
+test profile::chain_tests::the_search_needs_a_query_and_ignores_a_second_submit ... ok
+test profile::chain_tests::the_back_row_returns_to_the_own_profile_without_refetching ... ok
+test profile::chain_tests::season_ranks_replace_the_snapshot_only_with_real_rows ... ok
+test profile::chain_tests::the_snapshot_shows_first_and_the_live_answer_replaces_it ... ok
+test pet::tests::the_idle_loop_paints_the_keys_and_the_facing ... ok
+test champs::detail::remount_tests::a_rebuild_gives_every_image_of_the_page_a_fresh_attempt ... ok
+test pet::tests::the_grid_comes_from_content_obstacles_not_the_pet_layer ... ok
+test pet::tests::the_grid_is_the_window_not_the_length_of_the_page ... ok
+test profile::collection_ssr_tests::a_catalog_that_arrives_late_moves_no_pool_row_and_changes_no_open_panel ... ok
+test profile::collection_ssr_tests::a_language_switch_retranslates_an_open_panel_and_the_panel_that_is_opened_again ... ok
+test profile::collection_ssr_tests::a_row_opens_its_panel_once_and_only_shows_and_hides_it_afterwards ... ok
+test profile::collection_ssr_tests::the_lightbox_is_a_modal_dialog_with_the_splash_the_bar_and_one_focus_target ... ok
+test profile::collection_ssr_tests::a_click_on_the_lightbox_closes_it ... ok
+test profile::collection_ssr_tests::a_ward_without_an_emblem_path_shows_its_monogram_and_asks_for_the_emblem ... ok
+test profile::collection_ssr_tests::the_lightbox_names_a_nameless_skin_by_its_champion_and_an_unowned_one_as_such ... ok
+test profile::collection_tests::a_catalog_that_fails_is_an_empty_list_and_the_toggle_does_not_ask_again ... ok
+test profile::collection_tests::a_catalog_that_is_already_cached_arrives_as_a_content_refresh_only ... ok
+test profile::collection_tests::a_full_render_refreshes_both_subtrees_and_so_do_the_search_and_the_champion_pick ... ok
+test profile::collection_tests::a_late_catalog_answer_reaches_only_the_page_that_asked ... ok
+test profile::collection_ssr_tests::every_render_of_the_content_asks_for_the_ward_emblems_again_with_new_cards ... ok
+test profile::collection_tests::a_late_success_never_replaces_a_newer_failure ... ok
+test profile::collection_tests::a_ward_answer_that_arrives_after_its_card_left_is_dropped ... ok
+test profile::collection_tests::an_answer_asked_before_the_client_connected_reaches_its_page_but_not_the_cache ... ok
+test profile::collection_ssr_tests::a_catalog_that_arrives_late_moves_no_image_until_the_page_renders_again ... ok
+test profile::collection_tests::an_answer_for_a_page_that_left_is_cached_and_shown_to_nobody ... ok
+test profile::collection_tests::an_older_answer_never_replaces_a_newer_one_ok_or_err ... ok
+test profile::collection_tests::each_card_asks_for_itself_and_an_answer_never_lands_on_another_card ... ok
+test profile::collection_tests::an_answer_for_a_replaced_page_reaches_the_new_one_only_through_its_own_request ... ok
+test profile::collection_tests::an_emblem_answer_for_a_card_that_is_gone_is_dropped_ok_and_err ... ok
+test profile::collection_tests::every_render_takes_the_catalog_of_that_moment_and_nothing_else_does ... ok
+test profile::collection_tests::only_a_data_uri_is_an_emblem ... ok
+test profile::collection_tests::the_answer_is_not_an_object_or_an_empty_one_is_the_empty_state ... ok
+test profile::collection_tests::the_answer_of_a_closed_client_is_asked_again_once_the_client_connected ... ok
+test profile::collection_tests::the_catalog_is_fetched_once_per_session_and_served_from_the_cache_afterwards ... ok
+test profile::collection_ssr_tests::the_pool_lists_the_champions_with_games_as_buttons_in_the_order_the_backend_sent ... ok
+test profile::collection_tests::the_reset_of_the_empty_state_builds_the_search_input_anew ... ok
+test profile::collection_tests::the_catalog_toggle_and_its_answer_refresh_the_content_and_not_the_champion_picker ... ok
+test profile::collection_ssr_tests::a_splash_that_gave_up_loads_again_after_a_content_rebuild_and_not_after_an_incidental_render ... ok
+test profile::collection_tests::the_controls_of_a_page_that_left_change_nothing ... ok
+test profile::collection_tests::the_ward_chain_asks_for_the_cdn_path_of_the_ward_and_delivers_to_its_card ... ok
+test profile::history::chain_tests::a_fill_for_a_host_that_left_the_page_renders_nothing ... ok
+test profile::history::chain_tests::a_game_without_a_timeline_is_cached_as_not_available ... ok
+test profile::history::chain_tests::a_host_starts_empty_until_its_first_fill ... ok
+test profile::collection_ssr_tests::a_control_of_a_page_that_left_changes_nothing_on_the_page_that_replaced_it ... ok
+test profile::history::chain_tests::a_late_first_timeline_never_replaces_the_panel_of_the_second_request ... ok
+test profile::history::chain_tests::a_rebuilt_bar_has_fresh_buttons_while_the_run_goes_on ... ok
+test profile::history::chain_tests::a_second_run_is_ignored_while_one_holds_the_flag ... ok
+test profile::history::chain_tests::a_stale_detail_success_or_error_never_reaches_a_panel_opened_later ... ok
+test profile::history::chain_tests::a_stale_success_still_fills_the_cache_but_not_a_panel_that_is_still_loading ... ok
+test profile::history::chain_tests::a_superseded_fill_never_renders ... ok
+test profile::history::chain_tests::after_the_event_a_queue_change_still_updates_the_list ... ok
+test profile::history::chain_tests::after_the_event_sync_and_backfill_still_reload_list_note_and_source ... ok
+test profile::history::chain_tests::an_empty_or_failed_store_falls_back_to_the_client_window ... ok
+test pet::tests::a_capped_walk_poses_on_the_pocket_not_the_start ... ok
+test profile::history::chain_tests::a_failed_timeline_leaves_no_entry_and_the_next_panel_asks_again ... ok
+test profile::history::chain_tests::a_failed_riot_timeline_is_cached_as_not_available ... ok
+test profile::history::chain_tests::a_cached_detail_opens_without_a_request_and_the_cache_keeps_fifty ... ok
+test profile::history::chain_tests::concurrent_panels_of_one_game_ask_for_its_timeline_once ... ok
+test profile::history::chain_tests::evicting_a_game_from_the_cache_never_empties_a_finished_panel ... ok
+test profile::history::chain_tests::evicting_a_pending_game_still_delivers_to_its_panel ... ok
+test profile::history::chain_tests::nothing_anywhere_shows_the_empty_state_and_clears_the_note ... ok
+test profile::history::chain_tests::the_late_unmount_of_an_older_component_leaves_a_newer_one_standing ... ok
+test profile::history::chain_tests::the_queue_filter_reaches_the_store_and_the_client_window ... ok
+test profile::history::chain_tests::the_riot_key_stays_out_of_every_command ... ok
+test profile::history::chain_tests::the_store_wins_over_the_client_window ... ok
+test profile::history::chain_tests::the_timeline_caches_keep_fifty_games_in_insertion_order ... ok
+test profile::history::chain_tests::the_unmount_after_an_event_still_leaves_the_page ... ok
+test profile::history::chain_tests::the_match_history_event_rebuilds_the_list_of_the_own_overview_only ... ok
+test profile::history::chain_tests::the_note_of_a_finished_run_needs_a_page ... ok
+test profile::collection_ssr_tests::the_cards_carry_the_tier_the_splash_the_badge_and_the_preview_button ... ok
+test profile::history::chain_tests::every_recorded_detail_outcome_ends_the_same_way ... ok
+test profile::collection_ssr_tests::the_pool_texts_follow_the_language ... ok
+test profile::history::chain_tests::every_recorded_sync_run_ends_the_same_way ... ok
+test profile::history::ssr_tests::a_new_host_is_empty_and_nothing_anywhere_shows_the_empty_state ... ok
+test profile::history::ssr_tests::a_foreign_profile_without_games_has_no_list ... ok
+test profile::history::ssr_tests::a_row_lays_out_its_columns_in_the_order_of_the_grid ... ok
+test profile::history::ssr_tests::a_row_without_a_game_id_is_display_only ... ok
+test profile::history::ssr_tests::a_detail_without_runes_applies_the_no_runes_class ... ok
+test profile::history::ssr_tests::a_missing_board_in_a_rune_mode_says_so ... ok
+test profile::history::ssr_tests::the_chosen_queue_is_selected_and_a_busy_button_says_so ... ok
+test profile::collection_ssr_tests::the_reset_builds_the_search_input_anew_and_nothing_else_does ... ok
+test profile::history::ssr_tests::the_chart_has_the_old_dom_and_one_line_per_series ... ok
+test profile::history::ssr_tests::the_detail_panel_says_what_it_is_waiting_for ... ok
+test profile::history::ssr_tests::an_opened_detail_matches_the_counts_of_the_old_contract_spec ... ok
+test profile::history::ssr_tests::the_body_holds_chart_recap_and_list_in_the_old_order ... ok
+test profile::history::ssr_tests::a_catalog_without_the_trees_draws_the_compact_board ... ok
+test profile::history::state::tests::an_unparsable_detail_answer_is_no_detail_not_an_empty_one ... ok
+test profile::collection_ssr_tests::late_meta_and_then_a_catalog_toggle_change_the_content_and_not_the_champion_rail ... ok
+test profile::identity::tests::a_new_background_waits_for_its_own_load ... ok
+test profile::identity::tests::a_known_zone_shows_the_stripe_of_its_own_year ... ok
+test profile::history::ssr_tests::the_bar_keeps_the_old_ids_and_offers_the_backfill_only_with_a_key ... ok
+test profile::history::ssr_tests::the_detail_keeps_the_ids_and_roles_the_old_contract_scans ... ok
+test profile::identity::tests::a_splash_that_fails_once_shows_after_its_retry_loads ... ok
+test profile::identity::tests::the_stripe_waits_for_the_zone_instead_of_showing_a_utc_year ... ok
+test profile::identity::tests::a_splash_that_fails_after_loading_takes_the_background_away ... ok
+test profile::late_assets_tests::a_catalog_that_arrives_late_does_not_replace_the_fallback_icon ... ok
+test profile::history::ssr_tests::the_recap_describes_the_selection_the_list_shows ... ok
+test profile::late_assets_tests::a_genuinely_new_identity_still_changes_the_icon ... ok
+test profile::late_assets_tests::a_profile_icon_that_loaded_keeps_its_source_when_the_patch_changes ... ok
+test profile::late_assets_tests::a_row_built_without_the_catalog_gains_no_runes_spells_or_icon_later ... ok
+test profile::late_assets_tests::an_icon_on_its_fallback_stays_there_when_the_patch_changes ... ok
+test profile::late_assets_tests::a_row_keeps_the_sources_of_its_images_when_the_patch_changes ... ok
+test profile::history::ssr_tests::the_list_section_is_a_plain_component ... ok
+test profile::collection_tests::the_phases_and_requests_of_every_recorded_session_match_the_running_js ... ok
+test profile::late_assets_tests::a_new_selection_builds_its_rows_closed_and_a_late_catalog_leaves_them_open ... ok
+test profile::late_assets_tests::an_icon_waiting_for_its_retry_keeps_the_source_it_retries ... ok
+test profile::late_assets_tests::a_rebuilt_selection_reads_the_catalog_again_in_the_chart_the_recap_and_the_rows ... ok
+test profile::late_assets_tests::the_rail_chip_builds_its_source_once_per_icon ... ok
+test profile::late_assets_tests::a_rune_strip_is_built_from_the_catalog_of_its_first_expansion ... ok
+test profile::late_assets_tests::the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload_failed ... ok
+test profile::late_assets_tests::the_teammate_avatars_keep_their_sources_too ... ok
+test profile::late_assets_tests::an_opened_detail_gains_no_blocks_and_changes_no_source_when_meta_arrives ... ok
+test profile::late_assets_tests::an_opened_detail_built_with_trees_keeps_the_full_board_when_the_catalog_changes ... ok
+test profile::late_assets_tests::an_opened_detail_keeps_every_source_when_the_patch_changes ... ok
+test profile::late_assets_tests::an_opened_detail_built_without_trees_stays_compact_when_the_trees_arrive ... ok
+test profile::lifecycle_tests::a_language_change_starts_the_detail_chains_of_the_new_render ... ok
+test profile::lifecycle_tests::a_click_on_the_active_sub_tab_builds_the_sub_view_anew ... ok
+test profile::history::ssr_tests::the_real_catalog_draws_both_selectors_and_every_slot_in_the_order_of_the_document ... ok
+test profile::lifecycle_tests::a_language_change_without_a_profile_on_display_renders_nothing ... ok
+test profile::lifecycle_tests::the_aggregates_render_the_sub_view_when_they_arrive_ok_or_failed_and_not_when_overtaken ... ok
+test profile::lightbox::tests::only_the_close_message_closes_and_the_focus_goes_back_to_the_trigger ... ok
+test profile::lifecycle_tests::a_language_change_on_the_overview_builds_the_hero_and_the_overview_anew ... ok
+test profile::lifecycle_tests::the_arrival_of_the_aggregates_builds_the_overview_anew ... ok
+test profile::lightbox::tests::tab_is_applied_inside_the_keydown_and_escape_is_the_only_round_trip ... ok
+test profile::lightbox::tests::the_listener_runs_before_the_page_and_goes_away_with_the_dialog ... ok
+test profile::lightbox::tests::the_script_reads_the_table_of_the_model_and_holds_no_rule_of_its_own ... ok
+test profile::lifecycle_tests::a_language_change_that_names_no_other_language_does_not_render_the_profile_again ... ok
+test profile::lifecycle_tests::a_language_change_replaces_the_whole_profile_and_returns_to_the_overview ... ok
+test profile::local_time::tests::the_year_is_unknown_until_the_document_has_answered ... ok
+test profile::local_time::tests::an_answer_that_is_no_offset_falls_back_to_utc ... ok
+test profile::local_time::tests::the_document_answer_is_a_whole_number_of_minutes ... ok
+test profile::history::ssr_tests::the_note_names_where_the_numbers_come_from ... ok
+test profile::lifecycle_tests::a_language_change_rebuilds_the_overview_and_the_pool_like_the_old_render ... ok
+test profile::ssr_tests::a_failed_search_isolates_the_raw_diagnostic_in_every_language ... ok
+test profile::ssr_tests::a_new_tab_state_is_an_empty_body ... ok
+test profile::ssr_tests::a_null_answer_shows_the_welcome_card_with_the_search_and_the_accounts ... ok
+test profile::lifecycle_tests::the_arrival_of_the_aggregates_also_replaces_the_pool_and_the_overview ... ok
+test profile::lifecycle_tests::the_arrival_of_the_aggregates_replaces_the_open_collection_with_a_new_one ... ok
+test profile::ssr_tests::a_profile_without_finished_seasons_hides_the_stripe ... ok
+test profile::ssr_tests::the_name_line_is_the_accessible_search_trigger ... ok
+test profile::ssr_tests::a_foreign_profile_is_one_column_with_a_back_row ... ok
+test profile::ssr_tests::the_overview_renders_the_header_before_the_ranks_and_the_tabs ... ok
+test profile::ssr_tests::the_rail_entry_shows_the_displayed_account ... ok
+test profile::ssr_tests::the_pool_and_collection_render_into_the_subview_in_place_of_the_overview ... ok
+test profile::ssr_tests::the_rail_icon_requests_nothing_before_the_patch_is_known ... ok
+test profile::ssr_tests::a_stored_snapshot_announces_itself_above_everything ... ok
+test profile::ssr_tests::the_tab_states_render_their_cards ... ok
+test remount::tests::a_string_epoch_rebuilds_only_on_a_new_value ... ok
+test profile::ssr_tests::the_aggregates_load_into_the_sidebar ... ok
+test profile::ssr_tests::the_sidebar_counts_match_the_preview_fixture ... ok
+test remount::tests::an_image_that_gave_up_gets_a_fresh_attempt_when_the_epoch_changes_and_not_before ... ok
+test remount::tests::a_plain_key_only_counts_in_a_fragment_and_not_at_the_root_or_as_a_child ... ok
+test settings::overlay::preview::tests::the_builds_context_follows_the_mode_and_the_pick ... ok
+test settings::appearance::tests::settings_json_escapes_quotes_in_the_string_fields ... ok
+test settings::overlay::preview::tests::the_contexts_are_pinned_to_the_patch_of_the_table_in_use ... ok
+test profile::ssr_tests::the_subtabs_keep_the_old_ids_and_the_roving_tablist ... ok
+test settings::overlay::speech::tests::only_a_plain_yes_counts ... ok
+test state::tests::a_failed_write_rolls_back_and_the_chain_goes_on ... ok
+test settings::overlay::speech::tests::the_cards_assume_no_speech_until_the_probe_answers ... ok
+test state::tests::a_failed_boot_keeps_the_store_empty_usable_and_honest ... ok
+test settings::overlay::speech::tests::the_probe_checks_the_synthesis_and_the_utterance_like_the_old_page ... ok
+test remount::tests::the_helper_mounts_anew_wherever_it_stands ... ok
+test remount::tests::any_other_render_keeps_the_state_below_the_helper ... ok
+test state::tests::a_failed_write_shows_the_storage_alert_until_a_later_write_succeeds ... ok
+test state::tests::a_flush_reports_only_the_writes_its_own_caller_issued ... ok
+test state::tests::a_newer_snapshot_never_overtakes_an_older_one ... ok
+test state::tests::a_snapshot_that_is_no_string_map_is_an_error_not_an_empty_store ... ok
+test profile::ssr_tests::the_season_stripe_lists_one_badge_per_finished_year ... ok
+test state::tests::flush_waits_for_the_writes_issued_before_it_and_reports_their_failures_once ... ok
+test state::tests::a_storage_change_of_a_card_switch_reaches_its_card_whoever_wrote_it ... ok
+test state::tests::a_write_after_an_idle_chain_starts_it_again ... ok
+test state::tests::the_first_failed_write_downgrades_the_store_to_memory ... ok
+test state::tests::the_fullscreen_hint_shows_the_badge_and_modal ... ok
+test profile::ssr_tests::the_favorite_toggle_follows_the_stored_favorites ... ok
+test state::tests::the_verdict_label_claims_ready_only_for_an_initialised_store ... ok
+test state::tests::only_a_visible_change_wakes_the_readers_of_the_store ... ok
+test state::tests::a_live_snapshot_gives_the_preview_its_gold_context_and_champion ... ok
+test state::tests::the_writes_of_different_surfaces_share_one_chain ... ok
+test state::tests::writes_leave_one_at_a_time_in_issue_order_whatever_the_answer_order ... ok
+test state::tests::the_last_inventory_stays_after_the_game_like_the_old_page ... ok
+test state::tests::the_master_switching_off_expires_the_proposal_through_the_event ... ok
+test state::tests::the_carried_items_follow_the_in_game_snapshots ... ok
+test state::tests::the_overlay_events_reach_the_overlay_model_in_the_order_they_arrive ... ok
+test write_queue::tests::a_drain_dropped_before_its_first_poll_frees_the_queue_for_the_next_push ... ok
+test profile::collection_ssr_tests::the_page_has_the_controls_of_the_old_contract_with_exact_counts ... ok
+test write_queue::tests::a_panic_in_the_settlement_settles_that_write_once_and_the_waiting_ones_follow ... ok
+test write_queue::tests::a_drain_dropped_while_a_write_is_on_the_way_settles_it_and_keeps_the_order ... ok
+test write_queue::tests::a_panic_in_the_host_call_lets_the_waiting_ones_follow_without_another_push ... ok
+test write_queue::tests::a_push_made_by_the_settlement_of_an_abandoned_write_only_queues ... ok
+test write_queue::tests::a_panic_while_the_host_future_runs_lets_the_waiting_ones_follow_without_another_push ... ok
+test write_queue::tests::a_rejected_write_lets_the_waiting_ones_follow_without_another_push ... ok
+test write_queue::tests::settled_is_ready_at_once_while_nothing_is_queued ... ok
+test write_queue::tests::settled_follows_an_abandoned_write_too ... ok
+test write_queue::tests::settled_waits_for_the_writes_issued_before_the_call_and_for_no_later_one ... ok
+test write_queue::tests::settled_counts_a_rejected_write_as_answered ... ok
+test write_queue::tests::settled_wakes_the_task_that_waits_for_it ... ok
+test topbar::tests::a_refresh_of_the_same_matchup_gives_its_chips_a_fresh_image_attempt ... ok
+test write_queue::tests::writes_pushed_while_a_drain_runs_join_it_and_a_finished_drain_restarts ... ok
+test profile::ssr_tests::the_season_stripe_counts_the_years_before_the_local_year ... ok
+test topbar::tests::withdrawing_the_fullscreen_hint_closes_its_warning ... ok
+test topbar::tests::a_refresh_retries_a_failed_portrait_and_leaves_a_loaded_one ... ok
+test topbar::tests::the_fullscreen_warning_closes_while_the_hint_stands ... ok
+test state::tests::a_live_context_that_changed_expires_the_proposal_for_good_even_while_nothing_renders ... ok
+test profile::history::ssr_tests::a_foreign_profile_lists_the_clients_window_up_to_100_games ... ok
+test profile::collection_ssr_tests::the_loading_unavailable_and_empty_states_are_state_cards_without_controls ... ok
+test profile::collection_ssr_tests::the_pool_without_games_or_stats_is_the_empty_state_and_loading_is_a_card ... ok
+test profile::collection_ssr_tests::the_categories_the_grouping_and_the_empty_search_follow_the_controls ... ok
+test profile::collection_ssr_tests::every_data_i18n_attribute_of_the_page_is_translated_in_every_language ... ok
+
+test result: ok. 487 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+
+     Running unittests src\main.rs (../../target\debug\deps\lol_companion-a714331fa0d1a0ee.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\builds_ssr.rs (../../target\debug\deps\builds_ssr-08626da7adffbab5.exe)
+
+running 33 tests
+test a_row_shows_result_player_kda_opponent_items_and_the_favorite_button ... ok
+test an_empty_shard_slot_shows_the_fallback_text_of_the_old_ui ... ok
+test an_empty_keystone_slot_does_not_promote_the_next_rune ... ok
+test item_titles_use_the_catalog_name_and_fall_back_to_the_id ... ok
+test every_text_key_of_the_tab_exists_in_the_four_languages ... ok
+test a_memoised_card_counts_the_age_from_the_time_of_each_render ... ok
+test a_loss_is_marked_n_and_an_empty_list_says_so ... ok
+test the_open_row_expands_its_detail ... ok
+test the_header_carries_the_champion_search_wiring ... ok
+test the_pro_card_has_the_old_markup_and_stays_hidden_until_loaded ... ok
+test an_empty_build_shows_a_dash_total ... ok
+test the_build_order_renders_rows_with_state_gold_and_controls ... ok
+test an_unavailable_item_is_marked_and_not_counted ... ok
+test the_list_shows_six_rows_at_first_and_all_when_expanded ... ok
+test the_import_box_has_the_old_markup ... ok
+test the_other_image_titles_have_no_id_fallback ... ok
+test the_age_of_a_match_follows_the_language_of_the_ui ... ok
+test the_language_switches_the_visible_texts ... ok
+test before_the_catalogs_load_the_panels_wait ... ok
+test the_saved_summary_keeps_the_empty_slots_in_place ... ok
+test the_saved_pro_summary_keeps_the_keys_the_live_tab_reads ... ok
+test chips_show_name_count_source_patch_tags_and_the_favorite ... ok
+test the_quick_pick_hides_until_a_recommendation_is_there ... ok
+test the_search_lists_finished_items_for_an_empty_query ... ok
+test the_skill_matrix_has_four_rows_of_eighteen_levels ... ok
+test the_search_field_and_the_clear_button_keep_their_markup ... ok
+test the_tag_row_lists_presets_custom_tags_and_the_add_chip ... ok
+test the_tab_keeps_the_reference_split_layout ... ok
+test the_total_counts_only_active_legal_rows ... ok
+test without_a_champion_only_the_hint_shows ... ok
+test the_set_live_button_marks_when_the_active_build_is_the_favorite ... ok
+test with_a_champion_the_manager_shows_and_the_hint_hides ... ok
+test the_target_mode_radios_follow_the_stored_mode_and_target ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests\champs_detail_ssr.rs (../../target\debug\deps\champs_detail_ssr-7e7141ec814febd0.exe)
+
+running 8 tests
+test the_mayhem_champion_state_texts_speak_every_language ... ok
+test ssr_rejected_candidates_show_the_unavailable_card ... ok
+test ssr_a_failed_answer_shows_the_error_card_with_its_diagnostic ... ok
+test ssr_the_alternate_modes_swap_the_runes_for_the_variants ... ok
+test ssr_renders_a_loaded_page_from_the_chain ... ok
+test ssr_renders_the_empty_column_like_the_old_start ... ok
+test ssr_renders_every_id_of_the_old_right_column_once ... ok
+test ssr_translates_every_i18n_marked_text_and_attribute_for_each_language ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests\champs_events.rs (../../target\debug\deps\champs_events-72e6c9d8238917ac.exe)
+
+running 3 tests
+test the_escape_listener_is_removed_when_the_tab_surface_goes_away ... ok
+test escape_pressed_in_the_drawer_closes_it_on_any_renderer ... ok
+test other_keys_and_a_hidden_drawer_leave_the_drawer_alone ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\champs_ssr.rs (../../target\debug\deps\champs_ssr-c57db0b263d770d5.exe)
+
+running 25 tests
+test every_new_ui_text_of_the_central_list_exists_in_the_four_languages ... ok
+test every_text_key_of_the_champs_tab_exists_in_the_four_languages ... ok
+test ssr_renders_the_quick_pick_tiles_with_stars ... ok
+test ssr_hides_the_quick_pick_without_tiles ... ok
+test ssr_renders_the_expanded_quick_pick_with_all_champions ... ok
+test ssr_renders_a_disabled_role_row_without_stealing_the_tab_stop ... ok
+test ssr_renders_the_deep_dive_content ... ok
+test ssr_renders_the_hub_cards_with_tier_badges_and_the_scope_note ... ok
+test ssr_marks_the_card_that_opened_the_drawer ... ok
+test ssr_renders_the_hub_state_cards ... ok
+test ssr_renders_the_tier_table_with_its_source_line_and_stale_marker ... ok
+test ssr_renders_the_segmented_row_as_a_roving_radiogroup ... ok
+test ssr_renders_the_tier_state_cards_like_the_old_status_cards ... ok
+test ssr_renders_the_expand_toggle_of_a_long_list ... ok
+test ssr_renders_the_whole_tab_from_a_seeded_state ... ok
+test ssr_a_search_during_a_refetch_draws_the_held_list_not_the_loading_card ... ok
+test ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_failed ... ok
+test ssr_a_failed_meta_shows_the_error_card_while_the_fetch_is_still_out ... ok
+test ssr_translates_every_i18n_marked_attribute_for_each_language ... ok
+test ssr_renders_the_rank_dropdown_collapsed_on_emerald ... ok
+test ssr_renders_the_search_as_an_aria_combobox ... ok
+test ssr_renders_the_eight_position_tabs_with_auto_active ... ok
+test ssr_renders_the_two_hosts_for_the_selected_mode ... ok
+test ssr_renders_the_customize_switches_hidden ... ok
+test ssr_renders_the_left_column_ids_of_the_old_markup ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\champs_trends_ssr.rs (../../target\debug\deps\champs_trends_ssr-d3dc527fac1fb685.exe)
+
+running 9 tests
+test a_state_box_keeps_its_roles_and_its_retry ... ok
+test the_chart_is_a_named_svg_with_a_list_of_the_same_values ... ok
+test the_colours_come_from_tokens_and_equal_the_old_canvas ... ok
+test a_gap_draws_no_point_and_no_rank_is_invented ... ok
+test every_point_has_a_title_that_names_its_values ... ok
+test the_y_axis_shows_the_recorded_bounds ... ok
+test the_body_paints_in_the_language_it_is_handed ... ok
+test the_axes_carry_the_ticks_the_library_computed ... ok
+test the_markup_has_what_the_recorded_page_has ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests\desktop_assets.rs (../../target\debug\deps\desktop_assets-3da023134c6baff4.exe)
+
+running 4 tests
+test lookup_rejects_traversal_unknown_files_and_invalid_encoding ... ok
+test lookup_accepts_raw_uri_paths_and_cache_queries ... ok
+test embedded_table_preserves_every_asset_byte_and_its_mime_type ... ok
+test every_rust_and_css_asset_url_resolves_without_filesystem_serving ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\desktop_quit.rs (../../target\debug\deps\desktop_quit-a45cd3a7b9936626.exe)
+
+running 3 tests
+test boot_failure_dialog_explains_the_failure_even_without_error_details ... ok
+test boot_failure_dialog_includes_the_error ... ok
+test quit_hides_the_window_and_ends_the_tray_and_overlay_before_flushing ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\desktop_shell.rs (../../target\debug\deps\desktop_shell-e75b766deede4fa5.exe)
+
+running 21 tests
+test a_failed_registry_write_keeps_the_stored_switch_value ... ok
+test a_failed_show_pipe_open_keeps_its_win32_code ... ok
+test a_lifetime_shorter_than_a_minute_does_not_reset_overlay_backoff ... ok
+test a_minute_lived_overlay_child_resets_both_crash_counters ... ok
+test a_second_start_retries_a_missing_or_busy_show_pipe ... ok
+test a_ten_second_lifetime_breaks_the_quick_death_streak_without_resetting_backoff ... ok
+test closing_quits_unless_the_tray_switch_is_exactly_on ... ok
+test five_consecutive_quick_overlay_deaths_stop_restarts ... ok
+test only_an_explicit_environment_off_disables_the_overlay_process ... ok
+test overlay_child_restarts_use_the_existing_one_two_five_second_ladder ... ok
+test only_the_app_origin_may_navigate ... ok
+test showing_the_window_unminimizes_before_it_focuses ... ok
+test shutdown_blocks_overlay_restarts_without_advancing_crash_counters ... ok
+test the_autostart_value_is_the_executable_path_as_one_string ... ok
+test the_desktop_index_carries_the_shipped_csp ... ok
+test the_shipped_csp_admits_the_dioxus_desktop_loader ... ok
+test the_show_request_is_the_fixed_pipe_message ... ok
+test the_tray_menu_only_shows_and_quits ... ok
+test the_window_fits_a_1080p_desktop ... ok
+test a_webview_path_that_is_a_file_is_a_start_error ... ok
+test the_webview_profile_lives_under_the_data_root ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\live_board_ssr.rs (../../target\debug\deps\live_board_ssr-605a0b01d9a866cf.exe)
+
+running 1 test
+test the_live_board_renders_the_dom_of_the_old_page_after_every_step ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.41s
+
+     Running tests\live_draft_ssr.rs (../../target\debug\deps\live_draft_ssr-bdc139ae0c8455ca.exe)
+
+running 3 tests
+test every_label_of_the_board_is_translated_in_every_language ... ok
+test the_topbar_renders_the_banner_of_the_old_page_after_every_step ... ok
+test the_board_renders_the_dom_of_the_old_page_after_every_step ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+     Running tests\live_match_context.rs (../../target\debug\deps\live_match_context-399abd43d0911653.exe)
+
+running 3 tests
+test a_running_game_writes_the_match_and_its_end_takes_it ... ok
+test an_arena_champion_select_gives_the_preview_the_arena_target_while_browsing_rift ... ok
+test a_gameflow_outside_the_match_ends_it_and_an_older_snapshot_cannot_bring_it_back ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\overlay_card_disclosure.rs (../../target\debug\deps\overlay_card_disclosure-26dc7e7e5a760d6c.exe)
+
+running 2 tests
+test the_disclosure_hands_its_focus_back_on_escape_and_on_its_button ... ok
+test the_language_switch_keeps_the_search_hits_and_a_hidden_card_keeps_its_markup ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests\overlay_chains.rs (../../target\debug\deps\overlay_chains-e4d68a9c9e333edd.exe)
+
+running 20 tests
+test the_augment_switch_hands_over_after_the_flush_and_takes_a_refusal_back ... ok
+test the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with ... ok
+test an_augment_click_waits_for_the_startup_hand_over_and_its_failure_cannot_mark_the_newer_write ... ok
+test a_tracker_patch_the_controller_refuses_sends_nothing ... ok
+test an_opacity_write_that_fails_marks_the_global_line_and_a_good_one_clears_it ... ok
+test a_hold_row_change_writes_the_document_and_a_failed_flush_marks_its_card ... ok
+test a_tracker_save_shows_the_pending_config_and_a_late_failure_after_a_newer_save_is_dropped ... ok
+test a_detection_that_the_game_outlived_is_dropped ... ok
+test a_master_reply_that_a_newer_event_overtook_changes_nothing_whether_it_succeeds_or_fails ... ok
+test a_corrupt_hold_document_is_removed_and_a_primitive_one_takes_no_row ... ok
+test changing_the_jungle_minute_limit_writes_and_clears_the_field ... ok
+test a_hotkey_change_writes_the_pair_and_says_whether_it_cleared_the_other_one ... ok
+test a_storage_switch_confirms_after_the_flush_and_never_before ... ok
+test a_storage_switch_whose_flush_fails_stays_confirmed_and_shows_the_failure ... ok
+test a_calibration_is_proposed_read_only_and_written_only_when_the_user_confirms ... ok
+test the_master_switch_shows_the_confirmed_state_while_it_saves_and_after_a_refusal ... ok
+test the_polled_keys_go_out_when_they_change_and_come_again_after_a_failure ... ok
+test the_tracker_snapshot_is_asked_for_again_every_five_seconds_until_it_arrives ... ok
+test the_loading_screen_chains_reproduce_the_js_golden ... ok
+test the_master_and_action_chains_reproduce_the_js_golden ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests\overlay_preview.rs (../../target\debug\deps\overlay_preview-12b719bd4ad48125.exe)
+
+running 2 tests
+test a_live_snapshot_of_a_running_game_replaces_a_preview_only_target_even_when_nothing_changed ... ok
+test the_preview_follows_the_shared_state_the_live_lifecycle_writes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\overlay_ssr.rs (../../target\debug\deps\overlay_ssr-95fe5bb5965f3cf3.exe)
+
+running 20 tests
+test every_w2_key_exists_in_the_four_languages ... ok
+test every_preview_grammar_key_exists_in_the_four_languages ... ok
+test the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker ... ok
+test stored_details_decide_the_rows_the_slider_and_the_radios ... ok
+test stored_switch_values_decide_each_switch_with_the_getters_of_the_old_page ... ok
+test the_search_hides_cards_by_their_position_and_keeps_the_markup ... ok
+test a_card_in_the_middle_of_a_write_shows_the_confirmed_state_busy_and_locked ... ok
+test the_master_state_decides_the_status_the_buttons_and_the_checklist ... ok
+test the_fullscreen_card_is_information_only_and_its_buttons_wait_for_the_binding ... ok
+test every_illustration_node_has_one_preview_class_and_no_colour_attribute ... ok
+test the_spoken_callouts_are_unavailable_until_the_webview_says_it_can_speak ... ok
+test the_bound_panel_renders_the_tree_of_the_old_page ... ok
+test the_timers_entry_opens_and_closes_only_the_companion_move_mode ... ok
+test the_unbound_panel_renders_the_tree_of_the_old_page ... ok
+test a_language_switch_repaints_the_cards_without_rebuilding_them ... ok
+test the_jungle_minute_control_is_localized_and_follows_config_availability ... ok
+test retired_renderer_values_do_not_change_overlay_settings ... ok
+test every_card_says_what_the_old_page_says_in_every_language ... ok
+test the_populated_preview_renders_the_dom_of_the_old_page ... ok
+test the_jungle_settings_match_the_extended_golden_in_every_language ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+     Running tests\settings_backup.rs (../../target\debug\deps\settings_backup-78128726f063fec0.exe)
+
+running 7 tests
+test a_lone_action_shows_its_status ... ok
+test a_late_failure_of_an_older_action_stays_off_the_status_line_too ... ok
+test a_slow_export_still_downloads_but_leaves_the_newer_import_status_alone ... ok
+test every_import_that_wrote_hands_the_stored_settings_to_the_page ... ok
+test actions_that_finish_one_after_the_other_each_show_their_status ... ok
+test an_older_answer_is_dropped_even_while_the_newer_one_is_still_pending ... ok
+test a_slow_older_import_cannot_overwrite_the_status_of_the_newer_one ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\settings_game_config.rs (../../target\debug\deps\settings_game_config-02c14bf1ce24d3dc.exe)
+
+running 3 tests
+test a_write_never_starts_without_its_click ... ok
+test restore_asks_before_it_takes_the_gate_and_cancel_sends_nothing ... ok
+test the_click_flow_reproduces_the_main_js_golden ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\settings_ssr.rs (../../target\debug\deps\settings_ssr-269382f554322a93.exe)
+
+running 16 tests
+test text_of_decodes_entities_in_a_single_pass ... ok
+test the_desktop_switches_default_off_and_the_start_switch_is_disabled_on_the_web ... ok
+test the_search_bar_shows_the_query_the_clear_button_and_the_status ... ok
+test a_language_change_retranslates_the_whole_dialog ... ok
+test the_motion_card_switches_read_the_stored_defaults ... ok
+test the_about_card_shows_the_real_version_and_an_optional_build_number ... ok
+test the_onboarding_dialog_is_a_modal_with_two_labelled_selects_and_two_exits ... ok
+test the_app_section_has_the_controls_of_the_old_markup ... ok
+test the_search_hides_exactly_the_flagged_cards ... ok
+test the_stored_region_and_language_are_selected ... ok
+test the_onboarding_region_choices_are_the_settings_regions_in_one_source ... ok
+test the_autoscale_switch_follows_the_effective_value_not_the_stored_one ... ok
+test the_search_text_of_every_card_is_what_the_card_renders ... ok
+test the_dialog_stays_closed_until_the_storage_snapshot_arrived ... ok
+test the_settings_tab_renders_search_subtabs_and_three_panels ... ok
+test the_saved_sub_tab_is_the_selected_one ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests\ssr.rs (../../target\debug\deps\ssr-fab672d05932819e.exe)
+
+running 6 tests
+test ssr_renders_the_state_card ... ok
+test ssr_renders_the_window_chrome_ids ... ok
+test ssr_binds_the_wrapper_height_chain ... ok
+test the_titlebar_is_the_first_shell_element_and_owns_every_window_control ... ok
+test ssr_renders_the_topbar_ids ... ok
+test ssr_renders_the_shell_hulls ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\theme_tokens.rs (../../target\debug\deps\theme_tokens-c5e4fb287e41f70b.exe)
+
+running 6 tests
+test every_theme_that_overrides_the_state_bases_supplies_all_of_them ... ok
+test the_terminal_theme_keeps_the_parser_flat_red_palette ... ok
+test muted_meets_wcag_aa_on_every_surface_in_every_theme ... ok
+test off_meets_wcag_aa_on_every_surface_in_every_theme ... ok
+test prefers_reduced_motion_switches_durations_off_globally ... ok
+test tokens_css_defines_the_state_tokens_that_components_consume ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests companion_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,8 @@
+npm notice run standalone
+npm notice run node scripts/build-standalone.mjs
+{
+  "file": "lolcompanion_app.html",
+  "hash": "6ff03a4c9afc0e1d",
+  "bytes": 189132999,
+  "wasmBytes": 141280967
+}

@@ -1,0 +1,144 @@
+npm notice run next:build
+npm notice run node scripts/next-build.mjs
+  0.00s  INFO Building project...
+  2.33s  INFO Compiled [  1/155]: cfg_if
+  2.36s  INFO Compiled [  2/155]: pin_project_lite
+  2.40s  INFO Compiled [  3/155]: unicode_ident
+  2.44s  INFO Compiled [  4/155]: unicode_ident
+  2.50s  INFO Compiled [  5/155]: slab
+  2.51s  INFO Compiled [  6/155]: futures_io
+  2.54s  INFO Compiled [  7/155]: futures_sink
+  2.55s  INFO Compiled [  8/155]: futures_core
+  2.59s  INFO Compiled [  9/155]: futures_task
+  2.62s  INFO Compiled [ 10/155]: bumpalo
+  2.68s  INFO Compiled [ 11/155]: scopeguard
+  2.72s  INFO Compiled [ 12/155]: unicode_xid
+  2.73s  INFO Compiled [ 13/155]: once_cell
+  2.79s  INFO Compiled [ 14/155]: smallvec
+  2.83s  INFO Compiled [ 15/155]: version_check
+  2.88s  INFO Compiled [ 16/155]: build-script-build
+  2.89s  INFO Compiled [ 17/155]: build-script-build
+  2.89s  INFO Compiled [ 18/155]: build-script-build
+  2.89s  INFO Compiled [ 19/155]: build-script-build
+  2.89s  INFO Compiled [ 20/155]: build-script-build
+  2.89s  INFO Compiled [ 21/155]: build-script-build
+  2.89s  INFO Compiled [ 22/155]: rustc_hash
+  2.90s  INFO Compiled [ 23/155]: build-script-build
+  2.96s  INFO Compiled [ 24/155]: konst_macro_rules
+  2.98s  INFO Compiled [ 26/155]: memchr
+  3.01s  INFO Compiled [ 28/155]: lock_api
+  3.06s  INFO Compiled [ 30/155]: build-script-build
+  3.07s  INFO Compiled [ 31/155]: build-script-build
+  3.08s  INFO Compiled [ 32/155]: futures_channel
+  3.12s  INFO Compiled [ 35/155]: build-script-build
+  3.29s  INFO Compiled [ 38/155]: longest_increasing_subsequence
+  3.33s  INFO Compiled [ 40/155]: tracing_core
+  3.34s  INFO Compiled [ 41/155]: dioxus_core_types
+  3.52s  INFO Compiled [ 45/155]: ident_case
+  3.52s  INFO Compiled [ 46/155]: fnv
+  3.54s  INFO Compiled [ 47/155]: equivalent
+  3.55s  INFO Compiled [ 48/155]: parking_lot_core
+  3.60s  INFO Compiled [ 49/155]: lazy_js_bundle
+  3.69s  INFO Compiled [ 50/155]: build-script-build
+  3.72s  INFO Compiled [ 51/155]: wasm_bindgen_shared
+  3.77s  INFO Compiled [ 52/155]: wasm_bindgen_shared
+  3.79s  INFO Compiled [ 53/155]: build-script-build
+  3.80s  INFO Compiled [ 54/155]: konst
+  3.81s  INFO Compiled [ 55/155]: foldhash
+  3.85s  INFO Compiled [ 57/155]: itoa
+  3.88s  INFO Compiled [ 58/155]: unicode_segmentation
+  3.92s  INFO Compiled [ 60/155]: build-script-build
+  3.97s  INFO Compiled [ 61/155]: anyhow
+  4.02s  INFO Compiled [ 63/155]: rustc_hash
+  4.04s  INFO Compiled [ 64/155]: bitflags
+  4.14s  INFO Compiled [ 65/155]: parking_lot
+  4.18s  INFO Compiled [ 66/155]: build-script-build
+  4.21s  INFO Compiled [ 67/155]: build-script-build
+  4.21s  INFO Compiled [ 68/155]: build-script-build
+  4.29s  INFO Compiled [ 69/155]: autocfg
+  4.30s  INFO Compiled [ 70/155]: sledgehammer_utils
+  4.34s  INFO Compiled [ 71/155]: send_wrapper
+  4.37s  INFO Compiled [ 72/155]: hashbrown
+  4.38s  INFO Compiled [ 73/155]: zmij
+  4.38s  INFO Compiled [ 74/155]: rustversion
+  4.39s  INFO Compiled [ 76/155]: quote
+  4.43s  INFO Compiled [ 77/155]: convert_case
+  4.56s  INFO Compiled [ 80/155]: dioxus_config_macros
+  4.56s  INFO Compiled [ 81/155]: build-script-build
+  4.58s  INFO Compiled [ 82/155]: keyboard_types
+  4.61s  INFO Compiled [ 83/155]: winresource
+  4.63s  INFO Compiled [ 84/155]: proc_macro2
+  4.64s  INFO Compiled [ 85/155]: bytes
+  4.81s  INFO Compiled [ 87/155]: build-script-build
+  4.91s  INFO Compiled [ 89/155]: build-script-build
+  4.94s  INFO Compiled [ 90/155]: dioxus_config_macro
+  5.00s  INFO Compiled [ 92/155]: indexmap
+  5.27s  INFO Compiled [ 93/155]: serde_core
+  5.35s  INFO Compiled [ 94/155]: const_format_proc_macros
+  5.45s  INFO Compiled [ 95/155]: num_traits
+  5.81s  INFO Compiled [ 96/155]: const_format
+  5.87s  INFO Compiled [ 97/155]: euclid
+  6.03s  INFO Compiled [ 98/155]: serde_json
+  7.07s  INFO Compiled [ 99/155]: proc_macro2_diagnostics
+  7.82s  INFO Compiled [100/155]: syn
+  7.92s  INFO Compiled [101/155]: syn
+  8.29s  INFO Compiled [102/155]: dioxus_rsx
+  8.36s  INFO Compiled [103/155]: dioxus_html_internal_macro
+  8.43s  INFO Compiled [104/155]: warnings_macro
+  8.85s  INFO Compiled [105/155]: dioxus_stores_macro
+  8.96s  INFO Compiled [106/155]: futures_macro
+  9.30s  INFO Compiled [107/155]: async_trait
+  9.36s  INFO Compiled [108/155]: pin_project_internal
+  9.63s  INFO Compiled [109/155]: pin_project
+  9.69s  INFO Compiled [110/155]: tracing_attributes
+  9.74s  INFO Compiled [111/155]: thiserror_impl
+  9.85s  INFO Compiled [112/155]: sledgehammer_bindgen_macro
+  9.99s  INFO Compiled [113/155]: thiserror
+ 10.05s  INFO Compiled [114/155]: dioxus_core_macro
+ 10.07s  INFO Compiled [115/155]: darling_core
+ 10.09s  INFO Compiled [116/155]: tracing
+ 10.27s  INFO Compiled [117/155]: warnings
+ 10.38s  INFO Compiled [118/155]: generational_box
+ 10.57s  INFO Compiled [119/155]: darling_macro
+ 10.71s  INFO Compiled [120/155]: serde_derive
+ 10.79s  INFO Compiled [121/155]: darling
+ 11.29s  INFO Compiled [122/155]: serde
+ 11.31s  INFO Compiled [123/155]: subsecond_types
+ 11.62s  INFO Compiled [124/155]: slotmap
+ 11.71s  INFO Compiled [125/155]: futures_util
+ 11.74s  INFO Compiled [126/155]: enumset_derive
+ 11.77s  INFO Compiled [127/155]: wasm_bindgen_macro_support
+ 12.18s  INFO Compiled [128/155]: enumset
+ 12.18s  INFO Compiled [129/155]: wasm_bindgen_macro
+ 13.43s  INFO Compiled [130/155]: wasm_bindgen
+ 13.44s  INFO Compiled [131/155]: dioxus_cli_config
+ 13.45s  INFO Compiled [132/155]: sledgehammer_bindgen
+ 18.45s  INFO Compiled [133/155]: wasm_bindgen_futures
+ 18.59s  INFO Compiled [134/155]: web_time
+ 18.75s  INFO Compiled [135/155]: serde_wasm_bindgen
+ 18.95s  INFO Compiled [136/155]: js_sys
+ 20.59s  INFO Compiled [137/155]: companion_ipc
+ 21.42s  INFO Compiled [138/155]: companion_core
+ 24.46s  INFO Compiled [139/155]: subsecond
+ 24.57s  INFO Compiled [140/155]: dioxus_interpreter_js
+ 24.63s  INFO Compiled [141/155]: web_sys
+ 25.49s  INFO Compiled [142/155]: dioxus_devtools_types
+ 25.49s  INFO Compiled [143/155]: dioxus_history
+ 25.52s  INFO Compiled [144/155]: wasm_streams
+ 25.74s  INFO Compiled [145/155]: dioxus_signals
+ 25.87s  INFO Compiled [146/155]: dioxus_core
+ 25.87s  INFO Compiled [147/155]: dioxus_devtools
+ 25.99s  INFO Compiled [148/155]: dioxus_hooks
+ 26.11s  INFO Compiled [149/155]: dioxus_stores
+ 27.12s  INFO Compiled [150/155]: dioxus_html
+ 27.51s  INFO Compiled [151/155]: dioxus_document
+ 28.10s  INFO Compiled [152/155]: dioxus
+ 28.28s  INFO Compiled [153/155]: dioxus_web
+ 48.78s  INFO Compiled [154/155]: companion_app
+ 50.07s  INFO Compiled [155/155]: lol-companion
+ 50.11s  INFO Bundling app...
+ 50.72s  INFO Running wasm-bindgen...
+ 60.17s  INFO Client build completed successfully! 🚀 path="C:\\Users\\miche\\Desktop\\companion-cleanup-base\\crates\\companion-app\\../../target\\dx\\lol-companion\\debug\\web\\public"
+next:build staged C:\Users\miche\Desktop\companion-cleanup-base\target\dx\lol-companion\debug\web\public -> C:\Users\miche\Desktop\companion-cleanup-base\dist-next
+(node:26400) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
