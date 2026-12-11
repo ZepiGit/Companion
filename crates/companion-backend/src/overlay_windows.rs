@@ -10,7 +10,7 @@
 //! re-asserts its hardening and the topmost band each time, so no anchor
 //! window has to be mirrored.
 
-use crate::host::{LoadingTarget, LoadingTargetProbe, LoadscreenWindow};
+use crate::host::{Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow};
 use crate::lock_ext::LockExt;
 use companion_ipc::protocol::{Message, WindowRect, WindowTarget};
 use futures_util::future::Either;
@@ -480,12 +480,14 @@ impl NativeWindows {
 }
 
 /// The overlay window the window logic acts on: the shell's window while the
-/// webview renderer is active, the overlay process's window once it paints.
-/// The choice is made when the switch is built, so one batch of calls never
-/// splits between the two.
+/// native windows are not handed over yet, the overlay process's window once
+/// they are. The choice is made when the switch is built, so one batch of
+/// calls never splits between the two. The primary monitor comes from the
+/// host ([`Host::primary_monitor`]), not from either window.
 pub(crate) struct OverlaySwitch<'a> {
     pub(crate) shell: &'a dyn OverlayWindows,
     pub(crate) native: Option<&'a NativeWindow>,
+    pub(crate) host: &'a dyn Host,
 }
 
 impl OverlaySwitch<'_> {
@@ -538,22 +540,21 @@ impl OverlayWindows for OverlaySwitch<'_> {
         self.active().hwnd(target)
     }
     fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
-        self.shell
-            .primary_monitor()
-            .or_else(|| self.native.and_then(|native| native.primary_monitor()))
+        self.host.primary_monitor()
     }
 }
 
 /// The loading-screen window counterpart of [`OverlaySwitch`]. The probe looks
-/// for the game's window, not one of ours, so it always stays with the shell.
+/// for the game's window, not one of ours, so it always stays with the host.
 pub(crate) struct LoadscreenSwitch<'a> {
     pub(crate) shell: &'a dyn LoadscreenWindow,
     pub(crate) native: Option<&'a NativeWindow>,
+    pub(crate) host: &'a dyn Host,
 }
 
 impl LoadscreenWindow for LoadscreenSwitch<'_> {
     fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe {
-        self.shell.probe_loading_target(previous)
+        self.host.probe_loading_target(previous)
     }
     fn exists(&self) -> bool {
         match self.native {
@@ -1114,7 +1115,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_loading_screen_follows_the_switch_and_the_probe_stays_with_the_shell() {
+    async fn the_loading_screen_follows_the_switch_and_the_probe_stays_with_the_host() {
         for native in [false, true] {
             let log = Log::default();
             let (host, _) = FakeHost::new(FakeWindow {
@@ -1172,7 +1173,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_the_shell_windows_have_handles_and_the_monitor_comes_from_the_shell() {
+    async fn only_the_shell_windows_have_handles_and_the_monitor_comes_from_the_host() {
         let webview = shell(false);
         let windows = webview.app.overlay_windows();
         assert_eq!(windows.hwnd(WindowTarget::Overlay), Some(1));

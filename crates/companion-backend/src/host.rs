@@ -90,14 +90,24 @@ pub trait LoadscreenWindow: Send + Sync {
 pub trait Host: Send + Sync + 'static {
     /// Borrowed view over the backend state and the event bus.
     fn backend(&self) -> Backend<'_>;
-    /// The shell's own loading-screen window, used while the webview renderer
-    /// paints. [`Handle::loadscreen_window`] picks between it and the overlay
-    /// process's window.
+    /// The shell's own loading-screen window, acted on while the native
+    /// windows are not handed over yet. [`Handle::loadscreen_window`] picks
+    /// between it and the overlay process's window. The probe does not go
+    /// through it; see [`Host::probe_loading_target`].
     fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow;
-    /// The shell's own overlay window, used while the webview renderer paints.
-    /// [`Handle::overlay_windows`] picks between it and the overlay process's
-    /// window.
+    /// The shell's own overlay window, acted on while the native windows are
+    /// not handed over yet. [`Handle::overlay_windows`] picks between it and
+    /// the overlay process's window.
     fn shell_overlay_window(&self) -> &dyn OverlayWindows;
+    /// Looks for the game window for the loading screen; `previous` keeps a
+    /// bound target pinned to its process. This is a host probe, not a
+    /// window call: the loading-screen switch asks the host even while the
+    /// overlay process's window is active.
+    fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe;
+    /// Bounds (x, y, width, height in physical px) of the primary monitor,
+    /// the overlay's place while League is not found. A property of the
+    /// machine, not of either window, so the overlay switch asks the host.
+    fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)>;
     /// Runs `job` on the thread that owns the windows. `Err` when that thread
     /// is gone. [`Handle::run_on_main_thread`] gives every job its own turn, so
     /// a host without such a thread may run them on a pool.
@@ -212,12 +222,14 @@ impl Handle {
     }
 
     /// The overlay window the window logic acts on: the shell's while the
-    /// webview renderer paints, the overlay process's once it does.
+    /// native windows are not handed over yet, the overlay process's once
+    /// they are.
     pub fn overlay_windows(&self) -> Box<dyn OverlayWindows + '_> {
         let native = self.backend().native_windows;
         Box::new(OverlaySwitch {
             shell: self.host.shell_overlay_window(),
             native: native.is_active().then_some(&native.overlay),
+            host: &*self.host,
         })
     }
 
@@ -234,6 +246,7 @@ impl Handle {
         Box::new(LoadscreenSwitch {
             shell: self.host.shell_loadscreen_window(),
             native: native.is_active().then_some(&native.loadscreen),
+            host: &*self.host,
         })
     }
 
@@ -662,6 +675,21 @@ pub(crate) mod fake {
         }
         fn shell_overlay_window(&self) -> &dyn OverlayWindows {
             &self.overlay
+        }
+        fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+            note(&self.log, "probe_loading_target");
+            LoadingTargetProbe::Unknown
+        }
+        fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+            if let Some(primary) = self.overlay.primary_monitor() {
+                return Some(primary);
+            }
+            let native = self.parts.backend().native_windows;
+            if native.is_active() {
+                OverlayWindows::primary_monitor(&native.overlay)
+            } else {
+                None
+            }
         }
         fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
             note(&self.log, "run_on_main_thread");

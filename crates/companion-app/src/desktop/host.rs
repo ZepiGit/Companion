@@ -116,6 +116,38 @@ impl Host for DesktopHost {
         &NO_WINDOW
     }
 
+    fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+        let previous = previous.map(|target| companion_win::win_overlay::LoadingTarget {
+            hwnd: target.hwnd,
+            pid: target.pid,
+        });
+        match companion_win::win_overlay::probe_loading_target(previous) {
+            companion_win::win_overlay::LoadingTargetProbe::Present {
+                target,
+                bounds,
+                foreground,
+            } => LoadingTargetProbe::Present {
+                target: LoadingTarget {
+                    hwnd: target.hwnd,
+                    pid: target.pid,
+                },
+                bounds: bounds.map(host_rect),
+                foreground,
+            },
+            companion_win::win_overlay::LoadingTargetProbe::Absent => LoadingTargetProbe::Absent,
+            companion_win::win_overlay::LoadingTargetProbe::Unknown => LoadingTargetProbe::Unknown,
+        }
+    }
+
+    fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+        let native = self.parts.backend().native_windows;
+        if native.is_active() {
+            OverlayWindows::primary_monitor(&native.overlay)
+        } else {
+            None
+        }
+    }
+
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.runtime.spawn_blocking(job);
         Ok(())
@@ -218,27 +250,8 @@ impl OverlayWindows for NoShellWindow {
 }
 
 impl LoadscreenWindow for NoShellWindow {
-    fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe {
-        let previous = previous.map(|target| companion_win::win_overlay::LoadingTarget {
-            hwnd: target.hwnd,
-            pid: target.pid,
-        });
-        match companion_win::win_overlay::probe_loading_target(previous) {
-            companion_win::win_overlay::LoadingTargetProbe::Present {
-                target,
-                bounds,
-                foreground,
-            } => LoadingTargetProbe::Present {
-                target: LoadingTarget {
-                    hwnd: target.hwnd,
-                    pid: target.pid,
-                },
-                bounds: bounds.map(host_rect),
-                foreground,
-            },
-            companion_win::win_overlay::LoadingTargetProbe::Absent => LoadingTargetProbe::Absent,
-            companion_win::win_overlay::LoadingTargetProbe::Unknown => LoadingTargetProbe::Unknown,
-        }
+    fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+        LoadingTargetProbe::Unknown
     }
     fn exists(&self) -> bool {
         false

@@ -178,6 +178,19 @@ impl Host for HeadlessHost {
         &self.window
     }
 
+    fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+        LoadingTargetProbe::Unknown
+    }
+
+    fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+        let native = self.parts.backend().native_windows;
+        if native.is_active() {
+            OverlayWindows::primary_monitor(&native.overlay)
+        } else {
+            None
+        }
+    }
+
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.runtime.spawn_blocking(job);
         Ok(())
@@ -771,6 +784,20 @@ mod tests {
             "0.0.0-test",
             tokio::runtime::Handle::current(),
         )
+    }
+
+    /// The headless host has no game window to find and, before the native
+    /// windows are handed over, no primary-monitor fallback either: the
+    /// switches asked the shell window for both and got exactly this.
+    #[tokio::test]
+    async fn the_headless_host_probes_no_game_window_and_no_primary_monitor() {
+        let backend = headless("probe-monitor");
+        let handle = backend.handle();
+        assert_eq!(
+            handle.probe_loading_target(None),
+            LoadingTargetProbe::Unknown
+        );
+        assert_eq!(handle.primary_monitor(), None);
     }
 
     fn store_start_state(app: &InProcBackend) {
