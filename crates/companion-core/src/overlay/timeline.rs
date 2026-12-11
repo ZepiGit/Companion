@@ -407,15 +407,7 @@ fn strict_equals(a: Option<&Value>, b: Option<&Value>) -> bool {
 }
 
 /// JS truthiness of a parsed payload value.
-pub(crate) fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
+pub(crate) use crate::js_value::truthy as js_truthy;
 
 /// JS `Math.round`: halves go up, also at the last bit below a half.
 fn js_round(value: f64) -> f64 {

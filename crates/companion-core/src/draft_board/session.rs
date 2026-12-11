@@ -271,17 +271,10 @@ fn position_key(role: &str) -> Option<&'static str> {
 }
 
 /// JS truthiness.
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Number(number)) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(text)) => !text.is_empty(),
-        Some(_) => true,
-    }
-}
+use crate::js_value::truthy_opt as truthy;
 
 /// JS `Number(value)` (`undefined` is NaN, `null` is 0).
+// Unlike js_value::number_simple_opt, [] is 0 and [x] recurses instead of NaN.
 fn js_num(value: Option<&Value>) -> f64 {
     match value {
         None => f64::NAN,
@@ -303,24 +296,7 @@ fn js_num(value: Option<&Value>) -> f64 {
 }
 
 /// JS `String(value)` in a template literal (`undefined` and `null` spelled out).
-fn template(value: Option<&Value>) -> String {
-    match value {
-        None => "undefined".to_owned(),
-        Some(Value::Null) => "null".to_owned(),
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(number)) => js_number_string(number.as_f64().unwrap_or(f64::NAN)),
-        Some(Value::Bool(flag)) => flag.to_string(),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| match item {
-                Value::Null => String::new(),
-                other => template(Some(other)),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Some(Value::Object(_)) => "[object Object]".to_owned(),
-    }
-}
+use crate::js_value::js_string_opt as template;
 
 /// `Array.prototype.join` of one member: `null` and `undefined` are empty.
 fn joined(value: Option<&Value>) -> String {

@@ -16,6 +16,7 @@
 
 use crate::context::normalize_role;
 use crate::format::js_number_string;
+use crate::js_value::{js_string, number, truthy};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -23,92 +24,6 @@ use std::collections::BTreeMap;
 pub mod live_matchup;
 
 // ---- JS coercion helpers ----------------------------------------------------
-
-/// The ECMAScript whitespace set that `Number("  5 ")` trims: `char::is_whitespace`
-/// plus U+FEFF, minus U+0085 (which the Rust predicate counts and JS does not).
-fn is_js_space(c: char) -> bool {
-    (c.is_whitespace() && c != '\u{85}') || c == '\u{FEFF}'
-}
-
-/// JS `Number(string)` (StringToNumber): empty is 0, `0x`/`0o`/`0b` literals,
-/// `Infinity`, decimal literals, everything else NaN. Rust's own parser also
-/// accepts `inf` and `nan`, which JS rejects, so the character set is checked
-/// first.
-fn string_to_number(text: &str) -> f64 {
-    let t = text.trim_matches(is_js_space);
-    if t.is_empty() {
-        return 0.0;
-    }
-    for (prefixes, radix) in [(["0x", "0X"], 16u32), (["0o", "0O"], 8), (["0b", "0B"], 2)] {
-        for prefix in prefixes {
-            if let Some(digits) = t.strip_prefix(prefix) {
-                if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-                    return f64::NAN;
-                }
-                return digits.chars().fold(0.0, |acc, c| {
-                    acc * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0))
-                });
-            }
-        }
-    }
-    if t.strip_prefix(['+', '-']).unwrap_or(t) == "Infinity" {
-        return if t.starts_with('-') {
-            f64::NEG_INFINITY
-        } else {
-            f64::INFINITY
-        };
-    }
-    if !t
-        .chars()
-        .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E'))
-    {
-        return f64::NAN;
-    }
-    t.parse().unwrap_or(f64::NAN)
-}
-
-/// JS `Number(value)` for a JSON value.
-fn js_number(value: &Value) -> f64 {
-    match value {
-        Value::Null => 0.0,
-        Value::Bool(b) => f64::from(u8::from(*b)),
-        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-        Value::String(s) => string_to_number(s),
-        // ToPrimitive on an array is its join, so [] is 0 and [5] is 5.
-        Value::Array(_) => string_to_number(&js_string(value)),
-        Value::Object(_) => f64::NAN,
-    }
-}
-
-/// JS truthiness of a JSON value.
-fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|v| v != 0.0 && !v.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
-
-/// JS `String(value)` for a JSON value.
-fn js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_owned(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => js_number_string(n.as_f64().unwrap_or(f64::NAN)),
-        Value::String(s) => s.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| match item {
-                Value::Null => String::new(),
-                other => js_string(other),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_owned(),
-    }
-}
 
 /// `Number(x) || 0`: NaN falls back to 0, anything else (Infinity included) stays.
 fn nan_to_zero(n: f64) -> f64 {
@@ -121,14 +36,14 @@ fn nan_to_zero(n: f64) -> f64 {
 
 /// `Number(field) || 0` over an optional JSON field (a missing field is `undefined`).
 fn count(field: Option<&Value>) -> f64 {
-    field.map_or(0.0, |v| nan_to_zero(js_number(v)))
+    field.map_or(0.0, |v| nan_to_zero(number(v)))
 }
 
 /// `normalizeRole(value)` where the value may be missing or any JSON type:
 /// `String(value || "")` first, then the shared alias table.
 fn norm_role(value: Option<&Value>) -> String {
     match value {
-        Some(v) if js_truthy(v) => normalize_role(&js_string(v)),
+        Some(v) if truthy(v) => normalize_role(&js_string(v)),
         _ => String::new(),
     }
 }
@@ -204,7 +119,7 @@ pub struct ScopedMatchups {
 /// synergies come only from real support entries. A falsy `data` gives the
 /// empty view; an empty `active_role` falls back to `data.position`.
 pub fn scope_matchups(data: &Value, active_role: &str) -> ScopedMatchups {
-    if !js_truthy(data) {
+    if !truthy(data) {
         return ScopedMatchups {
             role: String::new(),
             synergies: Vec::new(),
@@ -220,10 +135,7 @@ pub fn scope_matchups(data: &Value, active_role: &str) -> ScopedMatchups {
         normalize_role(active_role)
     };
     let role_matches = |item: &Value| {
-        let position = item
-            .get("position")
-            .filter(|v| js_truthy(v))
-            .or(data_position);
+        let position = item.get("position").filter(|v| truthy(v)).or(data_position);
         role.is_empty() || role == "ARAM" || role == "ARENA" || norm_role(position) == role
     };
     let list = |key: &str| -> Vec<Value> {
@@ -275,12 +187,16 @@ pub fn matchup_win_rates(data: &Value, active_role: &str) -> BTreeMap<String, Wi
     let mut out = BTreeMap::new();
     for list in [&scoped.matchups, &scoped.favored, &scoped.counters] {
         for entry in list {
-            let id = entry.get("championId").map_or(f64::NAN, js_number);
+            let id = entry
+                .get("championId")
+                .map_or(f64::NAN, crate::js_value::number);
             if id.is_nan() || id == 0.0 {
                 continue;
             }
             let key = js_number_string(id);
-            let win_rate = entry.get("winRate").map_or(f64::NAN, js_number);
+            let win_rate = entry
+                .get("winRate")
+                .map_or(f64::NAN, crate::js_value::number);
             if out.contains_key(&key) || !win_rate.is_finite() {
                 continue;
             }
@@ -323,7 +239,9 @@ pub fn lane_opponents(role: &str, enemy_positions: &Value) -> Vec<LaneOpponent> 
     let mut out = Vec::new();
     for want in wanted {
         for entry in entries {
-            let id = entry.get("championId").map_or(f64::NAN, js_number);
+            let id = entry
+                .get("championId")
+                .map_or(f64::NAN, crate::js_value::number);
             if id.is_nan() || id == 0.0 || norm_role(entry.get("position")) != want {
                 continue;
             }
@@ -331,7 +249,7 @@ pub fn lane_opponents(role: &str, enemy_positions: &Value) -> Vec<LaneOpponent> 
                 champion_id: id,
                 name: entry
                     .get("name")
-                    .filter(|v| js_truthy(v))
+                    .filter(|v| truthy(v))
                     .cloned()
                     .unwrap_or_else(|| Value::String(String::new())),
                 role: want.to_owned(),
@@ -492,7 +410,7 @@ pub fn normalize_draft_intel(intel: &Value) -> Option<DraftIntel> {
         return None;
     }
     Some(DraftIntel {
-        heuristic: intel.get("heuristic").is_some_and(js_truthy),
+        heuristic: intel.get("heuristic").is_some_and(truthy),
         ally,
         enemy,
         matchups,

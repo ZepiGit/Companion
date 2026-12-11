@@ -18,6 +18,7 @@ pub mod format;
 pub mod i18n;
 pub mod item_status;
 pub mod items;
+pub(crate) mod js_value;
 pub mod layout;
 pub mod live_board;
 pub mod meta_chain;

@@ -25,6 +25,7 @@ use crate::build::{
 use crate::context::normalize_context;
 use crate::i18n::{t as tr, ui_lang, Lang};
 use crate::items::{Item, ItemContext, ItemDb, Purpose};
+use crate::js_value::truthy;
 use crate::prefs::{keys, BuildHotkeys, Mutation, PrefStore};
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
@@ -372,7 +373,7 @@ fn picked_build(
     let container = builds["perChamp"].get(&id)?;
     let list = container["builds"].as_array();
     // A favourite takes priority over the active build.
-    let favourite = list.and_then(|list| list.iter().find(|build| js_truthy(&build["fav"])));
+    let favourite = list.and_then(|list| list.iter().find(|build| truthy(&build["fav"])));
     let active = container["active"]
         .as_u64()
         .and_then(|index| list.and_then(|list| list.get(index as usize)));
@@ -413,16 +414,6 @@ pub fn active_build_champion(prefs: &PrefStore, live_champion: Option<&str>) -> 
     let builds: Value = prefs.get_json(keys::BUILDS_V2).unwrap_or(Value::Null);
     let current: Value = prefs.get_json(keys::CURRENT_CHAMP).unwrap_or(Value::Null);
     picked_build(&builds, &current, live_champion).map(|(id, _, _)| id)
-}
-
-fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 /// `getBuild` (ui/shared.js:1156): the active build without the deselected

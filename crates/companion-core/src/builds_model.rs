@@ -634,15 +634,7 @@ fn as_index(value: &Value) -> Option<usize> {
 }
 
 /// JS truthiness of a JSON value (`if (b.src)`, `b.off || []`).
-pub(crate) fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
+pub(crate) use crate::js_value::truthy;
 
 /// Whether a key is a canonical array index, which JS objects enumerate first
 /// (ascending) before all other keys.

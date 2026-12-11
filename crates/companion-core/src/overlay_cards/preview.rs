@@ -19,6 +19,7 @@ use crate::build::{
 };
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb, Purpose};
+use crate::js_value::truthy;
 use crate::overlay::next_buy::{active_build, flex_target, manual_mode, resolve_target};
 use crate::prefs::keys as K;
 use crate::prefs::PrefStore;
@@ -394,16 +395,6 @@ fn favorite_name(store: &PrefStore, champion: Option<i64>) -> Option<String> {
         .as_str()
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
-}
-
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 /// `LolData.iconUrl(id) || LolData.itemIconUrl(id)`.

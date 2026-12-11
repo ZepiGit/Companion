@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::assets_url::Assets;
 use crate::context::normalize_context;
 use crate::i18n::{t, Lang};
+use crate::js_value::number_simple_opt;
 use crate::overlay::augments::Controller;
 
 /// One row of the card's list.
@@ -171,7 +172,7 @@ pub struct OfferInputs<'a> {
 /// `renderLiveMayhem(p)` for a running game: the offer of this game.
 pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Shown {
     let mut payload = live.clone();
-    let id = number(live.get("championId"));
+    let id = number_simple_opt(live.get("championId"));
     let champion_id = if id != 0.0 && !id.is_nan() {
         Some(if id.fract() == 0.0 && id.abs() < 9e15 {
             Value::from(id as i64)
@@ -189,7 +190,7 @@ pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Sh
     }
     let context = normalize_context(&payload);
     let snapshot = input.selection.get(input.now_ms);
-    let game_id = number(live.get("gameId"));
+    let game_id = number_simple_opt(live.get("gameId"));
     let safe = game_id.fract() == 0.0 && game_id.abs() <= 9_007_199_254_740_991.0;
     let same = safe
         && game_id > 0.0
@@ -284,25 +285,6 @@ pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Sh
         view.rows_epoch += 1;
     }
     Shown::Visible
-}
-
-/// JS `Number(value)`.
-fn number(value: Option<&Value>) -> f64 {
-    match value {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(flag)) => f64::from(u8::from(*flag)),
-        Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(text)) => {
-            let text = text.trim();
-            if text.is_empty() {
-                0.0
-            } else {
-                text.parse().unwrap_or(f64::NAN)
-            }
-        }
-        Some(_) => f64::NAN,
-    }
 }
 
 #[cfg(test)]

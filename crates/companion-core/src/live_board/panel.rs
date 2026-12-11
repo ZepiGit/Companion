@@ -172,9 +172,7 @@ impl Default for PanelView {
 }
 
 /// JS truthiness.
-pub(crate) fn truthy(value: Option<&Value>) -> bool {
-    value.is_some_and(crate::builds_model::truthy)
-}
+pub(crate) use crate::js_value::truthy_opt as truthy;
 
 fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value

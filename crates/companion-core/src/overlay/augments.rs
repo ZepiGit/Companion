@@ -15,6 +15,7 @@
 use serde_json::{Map, Value};
 
 use crate::i18n::Lang;
+use crate::js_value::{js_trim, truthy_opt};
 
 const RESOLUTION_W: f64 = 3840.0;
 const RESOLUTION_H: f64 = 2400.0;
@@ -304,17 +305,6 @@ fn non_empty(value: Option<&Value>) -> bool {
     text(value).is_some_and(|s| !s.is_empty())
 }
 
-/// JS truthiness of a JSON value.
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
-}
-
 /// `a === b` for values read off a snapshot. A missing field is `undefined`,
 /// `null` is its own value, numbers compare by value and an array or object is
 /// only equal to itself, which `same_object` says.
@@ -384,7 +374,7 @@ fn source_matches(value: Option<&Value>, context: &Value, now_s: f64) -> bool {
     let Some(value) = value.and_then(Value::as_object) else {
         return false;
     };
-    let provider = if truthy(value.get("provider")) {
+    let provider = if truthy_opt(value.get("provider")) {
         value.get("provider")
     } else {
         value.get("source")
@@ -454,7 +444,7 @@ fn source_matches(value: Option<&Value>, context: &Value, now_s: f64) -> bool {
     .map(|key| value.get(key));
     if !(population
         && source_patch.is_some()
-        && (!truthy(live_patch) || patch_of(live_patch) == source_patch)
+        && (!truthy_opt(live_patch) || patch_of(live_patch) == source_patch)
         && scale.as_deref() == Some(TIERS.join("/").as_str())
         && non_empty(value.get("dataVersion"))
         && text(value.get("sourceUrl")) == Some(source_url.as_str())
@@ -673,7 +663,7 @@ impl Controller {
         let held = self
             .current
             .as_ref()
-            .filter(|current| truthy(current.get("matchSessionId")));
+            .filter(|current| truthy_opt(current.get("matchSessionId")));
         if let (true, Some(held), Some("pending_visible" | "pending_hidden")) =
             (same_generation, held, phase)
         {
@@ -759,7 +749,7 @@ impl Controller {
             .filter(|phase| matches!(*phase, "idle" | "resolved" | "unknown"))
             .unwrap_or("unknown");
         let reason = match object.get("uncertaintyReason") {
-            Some(reason) if truthy(Some(reason)) => reason.clone(),
+            Some(reason) if truthy_opt(Some(reason)) => reason.clone(),
             _ => "invalid_snapshot".into(),
         };
         json_map(&[
@@ -1010,24 +1000,6 @@ fn to_fixed_2(value: f64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 
-/// `String.prototype.trim`, which strips the ECMAScript white space and line
-/// terminators (not exactly the Unicode `White_Space` Rust trims).
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    })
-}
-
 /// `template.replace("{champion}", name)`: the name is a replacement string,
 /// so `$$`, `$&`, `` $` `` and `$'` in it are patterns, as in the script.
 fn replace_champion(template: &str, name: &str) -> String {
@@ -1085,7 +1057,9 @@ fn badge_of(
     // valid S/A/B/C/D no plate is made and no placeholder is drawn.
     let tier = controller.rating(controller.choice(slot)?, env.wall_now_s)?;
     let choice = snapshot.get("choices")?.get(slot)?;
-    let rating = choice.get("rating").filter(|rating| truthy(Some(rating)))?;
+    let rating = choice
+        .get("rating")
+        .filter(|rating| truthy_opt(Some(rating)))?;
     let layout = layout(snapshot, choice, origin, viewport)?;
     let t = |key: &str| crate::i18n::t(key, env.lang).into_owned();
     let champion = text(snapshot.get("championName")).map_or("", js_trim);

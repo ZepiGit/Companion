@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::chart::{y_bounds, ChartSpec, MetricStyle, Tooltip, LENGTH_STYLE, METRICS};
 use super::{ordinal, percent, rank_tone, tier_label, TrendsContext};
 use crate::format::js_number_string;
+use crate::js_value::{number_simple_opt, truthy};
 
 /// `I18N.t`.
 pub type Translate<'a> = &'a dyn Fn(&str) -> String;
@@ -20,41 +21,13 @@ fn member<'a>(value: &'a Value, name: &str) -> &'a Value {
     value.get(name).unwrap_or(&Value::Null)
 }
 
-/// JS truthiness of a JSON value.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
-        Value::String(text) => !text.is_empty(),
-        _ => true,
-    }
-}
-
 /// `number(value)`: a JSON number is always finite.
 fn number(value: &Value) -> Option<f64> {
     value.as_f64()
 }
 
-/// `Number(value)` of a JSON member (`None` when the member is missing).
-fn js_number(value: Option<&Value>) -> f64 {
-    match value {
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(text)) => {
-            let text = text.trim();
-            if text.is_empty() {
-                0.0
-            } else {
-                text.parse::<f64>().unwrap_or(f64::NAN)
-            }
-        }
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(flag)) => f64::from(u8::from(*flag)),
-        _ => f64::NAN,
-    }
-}
-
 /// `String(value)` for a member the label template prints.
+// Unlike js_value::js_string_opt, arrays and objects also read as "undefined" here.
 fn js_string(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
@@ -81,7 +54,7 @@ fn rank_of(point: &Value) -> Option<f64> {
 /// The labels of the game-length buckets (`0-25`, `25-30`, … `40+`).
 fn length_label(point: &Value) -> String {
     let raw = point.get("game_length");
-    let length = js_number(raw);
+    let length = number_simple_opt(raw);
     if length == 0.0 {
         "0-25".to_owned()
     } else if length >= 40.0 {
@@ -222,7 +195,7 @@ fn summary_card(metric: &MetricStyle, data: &Value, t: Translate<'_>) -> Summary
 /// `Number(data.population || 0)`.
 fn length_population(data: &Value) -> f64 {
     let population = member(data, "population");
-    js_number(Some(if truthy(population) {
+    number_simple_opt(Some(if truthy(population) {
         population
     } else {
         &Value::Null

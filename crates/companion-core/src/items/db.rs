@@ -1,7 +1,8 @@
 //! Item table types and `normalizeItemData` (ui/shared.js:287).
 
-use super::{js_integer, js_number, js_truthy, non_empty_str};
+use super::{js_integer, js_number, non_empty_str};
 use crate::context::normalize;
+use crate::js_value::truthy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -236,7 +237,7 @@ impl ItemDb {
     ) -> Result<Self, ItemDataError> {
         let table = data["data"].as_object().filter(|table| !table.is_empty());
         let version_conflicts =
-            js_truthy(&data["version"]) && data["version"].as_str() != Some(version);
+            truthy(&data["version"]) && data["version"].as_str() != Some(version);
         let Some(table) = table.filter(|_| !version_conflicts) else {
             return Err(ItemDataError::NoMatchingData);
         };
@@ -323,7 +324,7 @@ impl ItemDb {
             // Data Dragon covers normal Rift and ARAM purchases itself. A missing optional
             // catalog is not counter-evidence; an existing ItemData restriction still applies.
             let required_level = &bin["mRequiredLevel"];
-            let below_level_99 = js_number(if js_truthy(required_level) {
+            let below_level_99 = js_number(if truthy(required_level) {
                 required_level
             } else {
                 &Value::Null

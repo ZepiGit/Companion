@@ -46,25 +46,9 @@ impl AccountIdentity {
     }
 }
 
-/// The ECMAScript whitespace set (`String.prototype.trim`), which is not
-/// `char::is_whitespace` (U+FEFF in, U+0085 out).
-fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
 /// JS `String.prototype.trim`.
 pub fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
+    crate::js_value::js_trim(text)
 }
 
 /// `validPuuid` (ui/profile-view.js:148): the trimmed id when it is 1 to 128

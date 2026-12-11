@@ -23,19 +23,7 @@ pub fn normalize(s: &str) -> String {
 }
 
 /// The ECMAScript `\s` character class (WhiteSpace plus U+FEFF, per spec).
-pub(crate) fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
+pub(crate) use crate::js_value::is_js_whitespace;
 
 /// ui/shared.js:25 — trim, fold to upper case, then the provider aliases:
 /// BOT/BOTTOM = ADC, UTILITY = SUPPORT, MIDDLE = MID. Unknown values pass

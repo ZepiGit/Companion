@@ -3,8 +3,9 @@
 
 use super::availability::{ItemContext, Purpose};
 use super::db::{Acquisition, ItemDb};
-use super::{js_number, js_truthy};
+use super::js_number;
 use crate::context::normalize;
+use crate::js_value::truthy;
 use serde::Serialize;
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -134,7 +135,7 @@ impl ItemDb {
                 continue;
             };
             // `title ??= set.title || null`: the first truthy title wins.
-            if !title_taken && js_truthy(&set["title"]) {
+            if !title_taken && truthy(&set["title"]) {
                 title_taken = true;
                 title = set["title"].as_str().map(str::to_owned);
             }
@@ -167,7 +168,7 @@ impl ItemDb {
                 }
                 // JS `for (i = 0; i < (entry.count || 1); i++)`: a fractional
                 // count rounds up, a negative or non-numeric one adds nothing.
-                let count = if js_truthy(&entry["count"]) {
+                let count = if truthy(&entry["count"]) {
                     js_number(&entry["count"])
                 } else {
                     1.0

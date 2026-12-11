@@ -7,7 +7,7 @@
 //! In ARAM, Arena and custom games the players carry no `position`, so the
 //! whole enemy team is the choice.
 
-use super::{js_string, js_truthy};
+use crate::js_value::{js_string, truthy};
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -65,7 +65,7 @@ impl Serialize for LiveMatch {
 
 /// `value[key]` when it is truthy in JS terms (the `pl && pl.team` pattern).
 fn truthy_field<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
-    value.get(key).filter(|v| js_truthy(v))
+    value.get(key).filter(|v| truthy(v))
 }
 
 /// The own partner role in the bot lane; `None` outside it. The comparison is
@@ -88,7 +88,7 @@ fn is_bot_role(role: &str) -> bool {
 /// (`LolData.champId` in the UI); players it cannot resolve are skipped.
 /// Returns `None` when no game is running or the own champion is unknown.
 pub fn resolve(live: &Value, resolve_champ_id: &dyn Fn(&str) -> Option<i64>) -> Option<LiveMatch> {
-    if !live.get("inGame").is_some_and(js_truthy) {
+    if !live.get("inGame").is_some_and(truthy) {
         return None;
     }
     let champion = truthy_field(live, "champion")?;

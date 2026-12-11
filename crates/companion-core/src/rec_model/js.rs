@@ -8,9 +8,7 @@ use crate::format::js_number_string;
 use crate::i18n::{t, Lang};
 
 /// JS truthiness of a JSON value.
-pub(crate) fn truthy(value: &Value) -> bool {
-    crate::builds_model::truthy(value)
-}
+pub(crate) use crate::js_value::truthy;
 
 /// `typeof x === "number" && isFinite(x)`.
 pub fn finite(value: &Value) -> Option<f64> {

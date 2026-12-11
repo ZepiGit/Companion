@@ -82,6 +82,7 @@ pub struct BannerInputs<'a> {
 
 const SR_ROLES: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 
+// Unlike js_value::number_simple_opt, a boolean and ""/" " are NaN here, not 1/0.
 fn js_number(value: Option<&Value>) -> f64 {
     match value {
         Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),

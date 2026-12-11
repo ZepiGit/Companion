@@ -484,15 +484,7 @@ fn truthy_str<'a>(data: &'a Value, name: &str) -> Option<&'a str> {
 /// The identity checks of `load`: the answer is for this champion, this mode
 /// and, in Rift, this lane.
 fn answers_the_request(data: &Value, next: &TrendsContext) -> bool {
-    let set = |name: &str| {
-        data.get(name).is_some_and(|value| match value {
-            Value::Null => false,
-            Value::Bool(flag) => *flag,
-            Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
-            Value::String(text) => !text.is_empty(),
-            _ => true,
-        })
-    };
+    let set = |name: &str| data.get(name).is_some_and(crate::js_value::truthy);
     let same =
         |name: &str, expected: &str| data.get(name).and_then(Value::as_str) == Some(expected);
     let wrong_champion = match data.get("championId") {

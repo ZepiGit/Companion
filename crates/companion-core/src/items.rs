@@ -25,21 +25,11 @@ pub use import::{ItemSet, SearchHit, DEFAULT_SEARCH_LIMIT, MAX_ENTRY_COUNT};
 
 use serde_json::Value;
 
-/// JS truthiness of a JSON value, for the `a || b` fallbacks of the source.
-fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
-
 /// JS `Number(value)` for the shapes Data Dragon and the item-set exports
 /// produce: numbers, decimal strings, null and booleans. Everything else
 /// (objects, hex strings, `Infinity`) is NaN here; none of them occurs in the
 /// documents this crate reads.
+// Unlike js_value::number, rejects "Infinity"/"inf" (the charset has no letters) and arrays as NaN.
 fn js_number(value: &Value) -> f64 {
     match value {
         Value::Number(number) => number.as_f64().unwrap_or(f64::NAN),

@@ -25,6 +25,7 @@ use serde_json::Value;
 use crate::context::{normalize, normalize_context, GameContext};
 use crate::format::js_number_string;
 use crate::i18n::{t as tr, ui_lang, Lang};
+use crate::js_value::truthy;
 use crate::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
 use crate::prefs::{keys, PrefStore};
 
@@ -149,9 +150,9 @@ fn skills_of(
     prefs: &PrefStore,
     lang: Lang,
 ) -> Option<Skills> {
-    let live = live.filter(|live| js_truthy(&live["inGame"]))?;
+    let live = live.filter(|live| truthy(&live["inGame"]))?;
     let abilities = &live["abilities"];
-    if !js_truthy(abilities) {
+    if !truthy(abilities) {
         return None;
     }
     let champion = champions?.champion_id(&champion_name(&live["champion"])?)?;
@@ -252,7 +253,7 @@ fn saved_order(prefs: &PrefStore, champion: i64, context: &GameContext) -> Optio
         Value::Array(list) => usize::try_from(champion).ok().and_then(|at| list.get(at)),
         _ => None,
     }?;
-    if !js_truthy(entry) {
+    if !truthy(entry) {
         return None;
     }
     let saved = &entry["context"];
@@ -268,16 +269,5 @@ fn saved_order(prefs: &PrefStore, champion: i64, context: &GameContext) -> Optio
         Value::Array(list) if !list.is_empty() => Some(Order::List(list.clone())),
         Value::String(text) if !text.is_empty() => Some(Order::Text(text.encode_utf16().collect())),
         _ => None,
-    }
-}
-
-/// JS truthiness of a JSON value.
-fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
     }
 }

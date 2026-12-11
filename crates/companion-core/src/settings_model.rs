@@ -13,7 +13,6 @@ use std::cell::Cell;
 
 use serde_json::{json, Value};
 
-use crate::format::js_number_string;
 use crate::i18n::{baguettify, t, Lang};
 use crate::shell::{roving_next, RovingKey};
 
@@ -129,9 +128,7 @@ pub struct SearchOutcome {
 
 /// `String.prototype.trim`: white space per ECMAScript, which differs from
 /// Rust at U+0085 (not trimmed by JS) and U+FEFF (trimmed by JS).
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
-}
+use crate::js_value::js_trim;
 
 /// The card filter of the settings search: the trimmed, lower-cased query
 /// must occur in the lower-cased text of a card. Nothing is persisted.
@@ -241,24 +238,7 @@ impl ConfigStatus {
 /// UI did not expect (JS arrays join with commas, null and undefined inside
 /// them read empty, objects are `[object Object]`).
 pub fn js_string(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Null => "null".to_owned(),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Number(number) => number
-            .as_f64()
-            .map(js_number_string)
-            .unwrap_or_else(|| number.to_string()),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| match item {
-                Value::Null => String::new(),
-                other => js_string(other),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_owned(),
-    }
+    crate::js_value::js_string(value)
 }
 
 /// Riot's WindowMode: only exactly the numbers 0, 1 and 2 are known; null,

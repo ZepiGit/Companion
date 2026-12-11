@@ -178,11 +178,6 @@ impl Default for LiveBoard {
     }
 }
 
-/// JS truthiness.
-fn truthy(value: Option<&Value>) -> bool {
-    panel::truthy(value)
-}
-
 impl LiveBoard {
     pub fn new() -> Self {
         let dash = "\u{2013}".to_owned();
@@ -354,9 +349,12 @@ impl LiveBoard {
         };
         let builds: Option<Value> = store.get_json(keys::BUILDS_V2);
         let favourite = panel::favorite_build(builds.as_ref(), champion_id);
-        let pro = favourite
-            .as_ref()
-            .and_then(|(build, _)| build.get("pro").filter(|pro| truthy(Some(pro))).cloned());
+        let pro = favourite.as_ref().and_then(|(build, _)| {
+            build
+                .get("pro")
+                .filter(|pro| panel::truthy(Some(pro)))
+                .cloned()
+        });
         let has_pro = mode == "RIFT" && pro.is_some();
         let fav_name = favourite
             .as_ref()
@@ -641,7 +639,7 @@ impl LiveBoard {
         out: &mut Outcome,
     ) {
         self.mayhem_calls += 1;
-        let shown = match live.filter(|live| truthy(live.get("inGame"))) {
+        let shown = match live.filter(|live| panel::truthy(live.get("inGame"))) {
             None => match self.picks.clone() {
                 Some(picks) => {
                     mayhem::picked(&mut self.mayhem, &picks, self.observed_game, env.lang)
@@ -916,7 +914,7 @@ pub fn live_event(
 ) -> LiveEvent {
     let mut event = LiveEvent::default();
     let before = TickStamp::of(board);
-    let in_game = truthy(payload.get("inGame"));
+    let in_game = panel::truthy(payload.get("inGame"));
     // `lastLive = p`, and the banner of the snapshot.
     session.live_snapshot(payload, draft_env);
     if env.live_tab_visible {

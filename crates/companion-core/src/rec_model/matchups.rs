@@ -12,6 +12,7 @@ use crate::assets_url::Assets;
 use crate::draft::scope_matchups;
 use crate::format::pct;
 use crate::i18n::{t, Lang};
+use crate::js_value::number_simple_opt;
 
 /// Opponents a side shows at most.
 pub const SIDE_ROWS: usize = 4;
@@ -41,31 +42,12 @@ pub struct MatchupsView {
     pub have_data: bool,
 }
 
-/// `Number(x)` of a JSON value, `NaN` for what is no number.
-fn number(value: Option<&Value>) -> f64 {
-    match value {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(flag)) => f64::from(u8::from(*flag)),
-        Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(text)) => {
-            let text = text.trim();
-            if text.is_empty() {
-                0.0
-            } else {
-                text.parse().unwrap_or(f64::NAN)
-            }
-        }
-        Some(_) => f64::NAN,
-    }
-}
-
 fn side(entries: &[&Value], assets: &Assets, lang: Lang) -> MatchupSide {
     let rows = entries
         .iter()
         .take(SIDE_ROWS)
         .map(|entry| {
-            let id = number(entry.get("championId"));
+            let id = number_simple_opt(entry.get("championId"));
             let integer = (id.is_finite() && id.fract() == 0.0).then_some(id as i64);
             let champion = integer.and_then(|id| assets.champ_by_id(id));
             let shown_id = crate::format::js_number_string(id);
@@ -139,10 +121,13 @@ pub fn matchups_view_for_role(
         let mut rows: Vec<&Value> = scoped
             .counters
             .iter()
-            .filter(|entry| number(entry.get("winRate")) >= 0.5)
+            .filter(|entry| number_simple_opt(entry.get("winRate")) >= 0.5)
             .collect();
         rows.sort_by(|a, b| {
-            let (a, b) = (number(a.get("winRate")), number(b.get("winRate")));
+            let (a, b) = (
+                number_simple_opt(a.get("winRate")),
+                number_simple_opt(b.get("winRate")),
+            );
             b.partial_cmp(&a).unwrap_or(std::cmp::Ordering::Equal)
         });
         rows
