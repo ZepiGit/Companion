@@ -1,0 +1,9 @@
+[app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:63:5 › Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts 
+[app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:154:5 › the champion page is one continuous page; the anchors scroll and only Trends swaps the panel 
+[app:next/trends.spec.js] › tests\preview\next\trends.spec.js:728:5 › the charts keep their drawing 
+[app:preview.spec.js] › tests\preview\preview.spec.js:15:5 › main preview boots without Tauri and exposes navigation 
+[app:preview.spec.js] › tests\preview\preview.spec.js:267:5 › champion-select fixtures render Ahri and Jinx recommendations 
+[app:preview.spec.js] › tests\preview\preview.spec.js:358:5 › in-game Jinx fixture renders the live tab in the tight Terminal look 
+[app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:75:5 › match detail v2 renders board, skill panel, and both teams 
+[app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080 
+[app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568 

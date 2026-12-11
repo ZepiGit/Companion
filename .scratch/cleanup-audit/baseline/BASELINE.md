@@ -1,0 +1,18 @@
+# Baseline (commit ec8b485, Windows MSVC, 2026-12-11)
+- cargo fmt --check (root, app): ok
+- clippy -D warnings (root workspace all targets/features, app all targets): ok
+- cargo test root (core, ipc, backend, win): 1570 passed, 0 failed, 19 ignored
+- cargo test companion-overlay (1 thread): 924 passed, 0 failed
+- cargo test companion-app: 678 passed, 0 failed
+- npm test (node contracts): ok
+- coverage (cargo-llvm-cov 0.9.4): root workspace lines 84.78 % (75 512 / 89 073), functions 83.49 %; app workspace lines 74.66 % (14 220 / 19 046), functions 73.76 %
+- Playwright on Windows (Linux reference snapshots): test:next 409 passed, 8 failed, 1 flaky of 418; test:standalone 4 passed. Baseline failures (present before any change):
+  - [app:champ-detail.spec.js] › tests\preview\champ-detail.spec.js:63:5 › Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts 
+  - [app:next/champs-detail.spec.js] › tests\preview\next\champs-detail.spec.js:154:5 › the champion page is one continuous page; the anchors scroll and only Trends swaps the panel 
+  - [app:next/trends.spec.js] › tests\preview\next\trends.spec.js:728:5 › the charts keep their drawing 
+  - [app:preview.spec.js] › tests\preview\preview.spec.js:15:5 › main preview boots without Tauri and exposes navigation 
+  - [app:preview.spec.js] › tests\preview\preview.spec.js:267:5 › champion-select fixtures render Ahri and Jinx recommendations 
+  - [app:preview.spec.js] › tests\preview\preview.spec.js:358:5 › in-game Jinx fixture renders the live tab in the tight Terminal look 
+  - [app:profile-v2-contract.spec.js] › tests\preview\profile-v2-contract.spec.js:75:5 › match detail v2 renders board, skill panel, and both teams 
+  - [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1080 
+  - [app:settings-previews.spec.js] › tests\preview\settings-previews.spec.js:29:7 › Settings graphics fit and retain toggle behavior at 1568 
