@@ -286,8 +286,8 @@ impl Storage {
         Ok(())
     }
 
-    /// Legacy import. `pub` because `storage_initialize` (the command wrapper in
-    /// the Tauri shell) is its other caller.
+    /// Legacy import. `pub` because `storage_initialize` (the in-process
+    /// backend's command) is its other caller.
     pub fn import_legacy(
         &self,
         legacy_entries: &BTreeMap<String, String>,
@@ -339,12 +339,12 @@ impl Storage {
     }
 
     /// Write plus one ordered mirror event on the bus. Backend-owned writes
-    /// ([`Self::set_owned`]) and the Tauri command wrappers share this single
-    /// path, so every `app-storage-changed` leaves through one channel and
-    /// reaches its receivers in SQLite commit order: the publish runs while
-    /// the storage lock is held (see `set_and_notify`), and the forwarder in
-    /// the Tauri shell emits bus events in bus order. Returns `Err` only if
-    /// the write failed; a failed publish is only logged.
+    /// ([`Self::set_owned`]) and the command path share this single path, so
+    /// every `app-storage-changed` leaves through one channel and reaches its
+    /// receivers in SQLite commit order: the publish runs while the storage
+    /// lock is held (see `set_and_notify`), and receivers read the bus in
+    /// publish order. Returns `Err` only if the write failed; a failed
+    /// publish is only logged.
     pub fn set_and_publish(
         &self,
         events: &EventBus,
@@ -474,26 +474,37 @@ impl Storage {
     /// the UI. `cached_at` is a monotonic sequence value, not wall-clock time. Access
     /// order stays unambiguous even for several clicks within the same second.
     pub fn cache_match_timeline(&self, game_id: i64, timeline: &Value) -> Result<(), String> {
+        self.cache_timeline("match_timelines", game_id, timeline)
+    }
+
+    /// Stores a timeline snapshot in the given cache table: the same upsert
+    /// plus the 200-entry rotation for both tables. The table name is an
+    /// internal constant, never user input.
+    fn cache_timeline(&self, table: &str, game_id: i64, timeline: &Value) -> Result<(), String> {
         let timeline = serde_json::to_string(timeline).map_err(|e| e.to_string())?;
         self.with_connection(|connection| {
             connection
                 .execute(
-                    "INSERT INTO match_timelines (game_id, timeline, cached_at)
-                     VALUES (?1, ?2, COALESCE((SELECT MAX(cached_at) + 1 FROM match_timelines), 1))
-                     ON CONFLICT(game_id) DO UPDATE SET
-                         timeline = excluded.timeline,
-                         cached_at = (SELECT COALESCE(MAX(cached_at), 0) + 1 FROM match_timelines)",
+                    &format!(
+                        "INSERT INTO {table} (game_id, timeline, cached_at)
+                         VALUES (?1, ?2, COALESCE((SELECT MAX(cached_at) + 1 FROM {table}), 1))
+                         ON CONFLICT(game_id) DO UPDATE SET
+                             timeline = excluded.timeline,
+                             cached_at = (SELECT COALESCE(MAX(cached_at), 0) + 1 FROM {table})"
+                    ),
                     params![game_id, timeline],
                 )
                 .map_err(|e| e.to_string())?;
             connection
                 .execute(
-                    "DELETE FROM match_timelines
-                     WHERE game_id NOT IN (
-                         SELECT game_id FROM match_timelines
-                         ORDER BY cached_at DESC, game_id DESC
-                         LIMIT 200
-                     )",
+                    &format!(
+                        "DELETE FROM {table}
+                         WHERE game_id NOT IN (
+                             SELECT game_id FROM {table}
+                             ORDER BY cached_at DESC, game_id DESC
+                             LIMIT 200
+                         )"
+                    ),
                     [],
                 )
                 .map_err(|e| e.to_string())?;
@@ -503,10 +514,16 @@ impl Storage {
 
     /// Loads the most recently saved timeline snapshot. An unreadable cache entry counts as a miss.
     pub fn cached_match_timeline(&self, game_id: i64) -> Result<Option<Value>, String> {
+        self.cached_timeline("match_timelines", game_id)
+    }
+
+    /// Reads a timeline snapshot from the given cache table; an unreadable
+    /// entry counts as a cache miss.
+    fn cached_timeline(&self, table: &str, game_id: i64) -> Result<Option<Value>, String> {
         self.with_connection(|connection| {
             let timeline: Option<String> = connection
                 .query_row(
-                    "SELECT timeline FROM match_timelines WHERE game_id = ?1",
+                    &format!("SELECT timeline FROM {table} WHERE game_id = ?1"),
                     params![game_id],
                     |row| row.get(0),
                 )
@@ -519,31 +536,7 @@ impl Storage {
     /// Caches a V5 timeline (Riot web API). Same rules as the LCU timeline cache: only the
     /// reduced frontend contract, capped at 200 entries. Public for riot_api.
     pub fn cache_v5_timeline(&self, game_id: i64, timeline: &Value) -> Result<(), String> {
-        let timeline = serde_json::to_string(timeline).map_err(|e| e.to_string())?;
-        self.with_connection(|connection| {
-            connection
-                .execute(
-                    "INSERT INTO match_timelines_v5 (game_id, timeline, cached_at)
-                     VALUES (?1, ?2, COALESCE((SELECT MAX(cached_at) + 1 FROM match_timelines_v5), 1))
-                     ON CONFLICT(game_id) DO UPDATE SET
-                         timeline = excluded.timeline,
-                         cached_at = (SELECT COALESCE(MAX(cached_at), 0) + 1 FROM match_timelines_v5)",
-                    params![game_id, timeline],
-                )
-                .map_err(|e| e.to_string())?;
-            connection
-                .execute(
-                    "DELETE FROM match_timelines_v5
-                     WHERE game_id NOT IN (
-                         SELECT game_id FROM match_timelines_v5
-                         ORDER BY cached_at DESC, game_id DESC
-                         LIMIT 200
-                     )",
-                    [],
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(())
-        })
+        self.cache_timeline("match_timelines_v5", game_id, timeline)
     }
 
     /// Writes settings-import pairs in ONE transaction. With `replace`, the table is
@@ -642,17 +635,7 @@ impl Storage {
 
     /// Reads the cached V5 timeline; an unreadable entry counts as a cache miss.
     pub fn cached_v5_timeline(&self, game_id: i64) -> Result<Option<Value>, String> {
-        self.with_connection(|connection| {
-            let timeline: Option<String> = connection
-                .query_row(
-                    "SELECT timeline FROM match_timelines_v5 WHERE game_id = ?1",
-                    params![game_id],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(|e| e.to_string())?;
-            Ok(timeline.and_then(|value| serde_json::from_str(&value).ok()))
-        })
+        self.cached_timeline("match_timelines_v5", game_id)
     }
 }
 
@@ -758,14 +741,11 @@ fn snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String>
     Ok(values)
 }
 
-/// Export snapshot without secrets, using the same path as export_settings. It is a
-/// separate function rather than an inline filter in the command. That lets the
-/// redaction contract be tested on the real path, not on a copy of the filter logic
-/// that could drift apart.
-/// Export snapshot without secrets, using the same path as export_settings. It is a
-/// separate function rather than an inline filter in the command. That lets the
-/// redaction contract be tested on the real path, not on a copy of the filter logic
-/// that could drift apart. `pub` because `export_settings` (Tauri shell) is its caller.
+/// Export snapshot without secrets, using the same path as `export_settings`.
+/// It is a separate function rather than an inline filter in the command.
+/// That lets the redaction contract be tested on the real path, not on a copy
+/// of the filter logic that could drift apart. `pub` because the in-process
+/// backend's `export_settings` command is its caller.
 pub fn redacted_snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String> {
     let mut keys = snapshot(connection)?;
     for key in SECRET_STORAGE_KEYS {
@@ -775,8 +755,8 @@ pub fn redacted_snapshot(connection: &Connection) -> Result<BTreeMap<String, Str
 }
 
 /// Current format version of the settings export. Unknown versions are rejected on
-/// import rather than misread silently. `pub` because the `export_settings` command
-/// wrapper in the Tauri shell stamps it into the payload.
+/// import rather than misread silently. `pub` because the `export_settings`
+/// command stamps it into the payload.
 pub const EXPORT_VERSION: i64 = 1;
 
 /// Keys that must NEVER go into a settings export. The export is a shareable backup
@@ -789,7 +769,7 @@ const SECRET_STORAGE_KEYS: [&str; 2] = ["riotApiKey_v1", "parsebotApiKey_v1"];
 
 /// Pure parser for the export format. It checks the version and the keys object, then
 /// returns the validated pairs. No I/O, so it can be tested on its own. `pub` because
-/// `import_settings` (Tauri shell) is its other caller.
+/// the `import_settings` command is its other caller.
 pub fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, String> {
     let parsed: Value =
         serde_json::from_str(json_str).map_err(|e| format!("Import: kein gültiges JSON ({e})"))?;
@@ -1014,8 +994,8 @@ mod tests {
         // A file created earlier is accepted when it is reopened and stays on the currently
         // supported version. Newer migrations bring it up to date. The expected value comes
         // from MIGRATIONS, so the test does not break when a new migration is appended.
-        let path = std::env::temp_dir().join("lolcompanion-schema-reopen.sqlite3");
-        let _ = std::fs::remove_file(&path);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lolcompanion-schema-reopen.sqlite3");
         {
             let storage = Storage::default();
             storage.initialize(&path).unwrap();
@@ -1024,7 +1004,6 @@ mod tests {
         let storage = Storage::default();
         storage.initialize(&path).unwrap();
         assert_eq!(storage.schema_version().unwrap(), MIGRATIONS.len() as i64);
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

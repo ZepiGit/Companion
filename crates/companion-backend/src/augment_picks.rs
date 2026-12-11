@@ -59,6 +59,23 @@ fn player_name(player: &Value) -> String {
         .to_string()
 }
 
+fn player_picks(player: &Value, ids: Vec<i64>) -> PlayerPicks {
+    PlayerPicks {
+        name: player_name(player),
+        champion: player
+            .get("championName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        champion_id: player
+            .get("championId")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+        local: player.get("isLocalPlayer") == Some(&Value::Bool(true)),
+        ids,
+    }
+}
+
 /// Mayhem reads `PLAYER_AUGMENT_1..6` from `/lol-end-of-game/v1/eog-stats-block`.
 /// Arena reads `augmentPlatformIds` from `/lol-end-of-game/v1/gameclient-eog-stats-block`.
 /// Zero slots are dropped. Returns `None` when nothing matches; no IDs are invented.
@@ -79,20 +96,7 @@ pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
                 if ids.is_empty() {
                     return None;
                 }
-                Some(PlayerPicks {
-                    name: player_name(player),
-                    champion: player
-                        .get("championName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string(),
-                    champion_id: player
-                        .get("championId")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0),
-                    local: player.get("isLocalPlayer") == Some(&Value::Bool(true)),
-                    ids,
-                })
+                Some(player_picks(player, ids))
             })
             .collect();
         if !parsed.is_empty() {
@@ -117,20 +121,7 @@ pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
             if ids.is_empty() {
                 continue;
             }
-            parsed.push(PlayerPicks {
-                name: player_name(player),
-                champion: player
-                    .get("championName")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                champion_id: player
-                    .get("championId")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0),
-                local: player.get("isLocalPlayer") == Some(&Value::Bool(true)),
-                ids,
-            });
+            parsed.push(player_picks(player, ids));
         }
     }
     if parsed.is_empty() {
@@ -151,7 +142,7 @@ pub async fn with_catalog_names(mut picks: Value) -> Value {
     picks
 }
 
-pub fn attach_names(picks: &mut Value, names: &HashMap<i64, String>) {
+fn attach_names(picks: &mut Value, names: &HashMap<i64, String>) {
     let Some(players) = picks.get_mut("players").and_then(Value::as_array_mut) else {
         return;
     };

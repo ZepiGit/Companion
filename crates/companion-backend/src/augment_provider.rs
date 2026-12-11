@@ -312,12 +312,14 @@ pub fn generated_at(value: &str) -> Option<u64> {
     {
         return None;
     }
-    let leap_before = |year: u32| year / 4 - year / 100 + year / 400;
-    let elapsed = (year - 1970) * 365 + leap_before(year - 1) - leap_before(1969)
-        + days[..(month - 1) as usize].iter().sum::<u32>()
-        + day
-        - 1;
-    Some(u64::from(elapsed) * 86400 + u64::from(time[0] * 3600 + time[1] * 60 + time[2]))
+    // The year range above keeps the day count non-negative, so the shared
+    // civil-date core (also used for HTTP dates) yields the same epoch day
+    // the hand-rolled leap-year sum did.
+    let epoch_days = crate::fetch::days_from_civil(year as i32, month, day)?;
+    Some(
+        u64::try_from(epoch_days).ok()? * 86400
+            + u64::from(time[0] * 3600 + time[1] * 60 + time[2]),
+    )
 }
 
 fn source_id(value: &Value) -> Option<i64> {

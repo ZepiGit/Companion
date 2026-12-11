@@ -6,7 +6,7 @@
 
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
-use crate::recommendations::now_secs;
+use crate::recommendations::{now_secs, tier_rank};
 use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
@@ -473,20 +473,10 @@ fn parse_svelte_cards(html: &str) -> Vec<Value> {
     augments
 }
 
-fn tier_rank(tier: &str) -> u8 {
-    match tier {
-        "S" => 0,
-        "A" => 1,
-        "B" => 2,
-        "C" => 3,
-        "D" => 4,
-        _ => 9,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recommendations::test_support::wait_until;
     use std::collections::HashSet;
 
     const SVELTE_FIXTURE: &str = r#"
@@ -669,16 +659,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         write_file(path, contents)
-    }
-
-    async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
-        for _ in 0..1000 {
-            if condition() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        panic!("timed out waiting for {what}");
     }
 
     /// A write is already running on the blocking pool and its caller is gone

@@ -46,7 +46,7 @@ impl Default for OverlayControl {
 
 /// LCU credentials: port and auth token from the League client lockfile. Kept
 /// here rather than in `game_watcher` so that `state` depends on no other module.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lcu {
     pub port: u16,
     pub token: String,
@@ -92,46 +92,11 @@ pub struct RuntimeSnapshot {
     pub champ_select: Option<Value>,
 }
 
-/// Authoritative state of ONE loading screen session. All emits go through the
-/// single commit path in `loadscreen_manager`: hold the lock briefly, clone,
-/// drop, then emit. Receivers compare generation and revision and ignore late
-/// payloads. No emit needs a held lock.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LoadingLifecycle {
-    #[default]
-    Idle,
-    Armed,
-    AwaitTarget,
-    Loading,
-    Reconnecting,
-    Started,
-    Ended,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LoadingPresentation {
-    #[default]
-    Hidden,
-    Visible,
-    LoadingSuppressed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LoadingReason {
-    Disabled,
-    LiveOnly,
-    AlreadyStarted,
-    UnsupportedLayout,
-    AwaitTarget,
-    NotForeground,
-    IdentityPending,
-    RosterPending,
-    Reconnecting,
-    SessionEnded,
-}
+/// The loading-screen wire enums live in `companion-ipc`; the backend state
+/// uses the same types, so the serialized payload bytes cannot drift apart.
+/// Their defaults are `Idle`/`Hidden`, spelled out in
+/// `LoadingState`'s manual `Default` below.
+pub use companion_ipc::{LoadingLifecycle, LoadingPresentation, LoadingReason};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadingStartCause {
@@ -164,7 +129,11 @@ pub struct LoadingDraftIdentity {
     pub gameflow: Option<Value>,
 }
 
-#[derive(Clone, Debug, Default)]
+/// Authoritative state of ONE loading screen session. All emits go through the
+/// single commit path in `loadscreen_manager`: hold the lock briefly, clone,
+/// drop, then emit. Receivers compare generation and revision and ignore late
+/// payloads. No emit needs a held lock.
+#[derive(Clone, Debug)]
 pub struct LoadingState {
     pub lifecycle: LoadingLifecycle,
     pub presentation: LoadingPresentation,
@@ -174,7 +143,6 @@ pub struct LoadingState {
     pub own_puuid: Option<String>,
     pub roster_puuids: Vec<Option<String>>,
     pub late_attach: bool,
-    pub start_cause: Option<LoadingStartCause>,
     pub end_cause: Option<LoadingEndCause>,
     pub target_pid: Option<u32>,
     pub target_hwnd: Option<isize>,
@@ -205,6 +173,40 @@ pub struct LoadingState {
     /// Full player state: roster plus stats already enriched. Team 1 comes first
     /// in LCU order, then team 2.
     pub players: Vec<Value>,
+}
+
+/// Manual because the lifecycle/presentation types are `companion-ipc`'s and
+/// carry no `Default`: a fresh session is `Idle`/`Hidden`, everything else
+/// empty or zero, exactly as the derived default read before.
+impl Default for LoadingState {
+    fn default() -> Self {
+        Self {
+            lifecycle: LoadingLifecycle::Idle,
+            presentation: LoadingPresentation::Hidden,
+            reason: None,
+            queue_generation: 0,
+            connection_revision: 0,
+            own_puuid: None,
+            roster_puuids: Vec::new(),
+            late_attach: false,
+            end_cause: None,
+            target_pid: None,
+            target_hwnd: None,
+            target_foreground: false,
+            missing_process_checks: 0,
+            pulse_epoch: 0,
+            generation: 0,
+            revision: 0,
+            active: false,
+            game_id: 0,
+            lcu_port: 0,
+            lcu_token: String::new(),
+            started_game_id: 0,
+            mode: None,
+            map_id: None,
+            players: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

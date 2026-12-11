@@ -73,12 +73,12 @@ impl WindowState {
     /// The child takes input only while the window may take focus and lets no
     /// click through. The window logic sets both together (move mode), and the
     /// loading screen always passes clicks through.
-    pub fn interactive(&self) -> bool {
+    pub(crate) fn interactive(&self) -> bool {
         self.focusable && !self.ignore_cursor_events
     }
 
     /// The `Window` message that puts the child's window into this state.
-    pub fn message(&self, target: WindowTarget) -> Message {
+    pub(crate) fn message(&self, target: WindowTarget) -> Message {
         Message::Window {
             target,
             visible: self.visible,
@@ -93,7 +93,7 @@ impl WindowState {
     }
 
     /// Hidden, unfocusable, at the size the shell configures for the window
-    /// (`tauri.conf.json`), until the window logic first places it.
+    /// (`crates/companion-app/src/desktop`), until the window logic first places it.
     fn hidden(width: u32, height: u32) -> Self {
         Self {
             visible: false,
@@ -198,7 +198,7 @@ impl NativeWindow {
     }
 
     /// The state the window logic last left the window in.
-    pub fn state(&self) -> WindowState {
+    pub(crate) fn state(&self) -> WindowState {
         *self.state.borrow()
     }
 

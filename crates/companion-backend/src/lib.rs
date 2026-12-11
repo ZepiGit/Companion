@@ -1,5 +1,6 @@
-//! Backend services that do not need Tauri: the static-data loader (Data
-//! Dragon and CommunityDragon) and the image cache, state, settings and
+//! Backend services for the in-process backend and its hosts: the
+//! static-data loader (Data Dragon and CommunityDragon), the image cache,
+//! state, settings and
 //! storage, the LCU and live client with the game watcher, the trackers with
 //! their vision and capture modules, `game.cfg`, the hold-key poller, the
 //! update check, the native overlay bridge and the overlay window logic.

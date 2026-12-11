@@ -1,12 +1,10 @@
-//! The backend handle the command logic works on, plus the owned parts the
-//! shell builds at startup.
+//! The backend handle the command logic works on, plus the owned parts a
+//! host builds at startup.
 //!
-//! Tauri keeps every managed state under its own type, and modules that have
-//! not moved yet still look their state up per type (`State<'_, AppState>`).
-//! `Backend` therefore borrows the parts instead of owning them: the shell
-//! assembles one per call from the managed states, a standalone backend
-//! assembles it from parts it owns. Command logic takes
-//! `&Backend` and never learns where the parts live.
+//! `Backend` borrows the parts instead of owning them: a shell host
+//! assembles one per call from the states it owns, a standalone backend
+//! assembles it from parts it owns. Command logic takes `&Backend` and
+//! never learns where the parts live.
 
 use crate::augment_provider::AugmentTierCache;
 use crate::data_dragon::ChampMap;
@@ -26,14 +24,13 @@ use crate::storage::Storage;
 /// groups them. `Copy`, because it is nothing but references.
 #[derive(Clone, Copy)]
 pub struct Backend<'a> {
-    /// Runtime state, managed as `State<'_, AppState>`.
+    /// Runtime state.
     pub state: &'a AppState,
-    /// Persisted overlay settings, managed as `State<'_, Settings>`.
+    /// Persisted overlay settings.
     pub settings: &'a Settings,
-    /// SQLite persistence, managed as `State<'_, Storage>`.
+    /// SQLite persistence.
     pub storage: &'a Storage,
-    /// Event bus for backend-owned events; the shell forwards these to the
-    /// webviews.
+    /// Event bus for backend-owned events; subscribers forward these on.
     pub events: &'a EventBus,
     /// Champion id to name and tags, filled once from Data Dragon.
     pub champions: &'a ChampMap,
@@ -59,9 +56,8 @@ pub struct Backend<'a> {
     pub native_overlay: &'a crate::native_overlay_bridge::NativeOverlayBridge,
 }
 
-/// The parts the shell builds in the setup hook and registers with `manage()`
-/// one by one. The champion map and the provider
-/// caches keep their own `manage()` calls in the builder chain.
+/// The core parts a host builds in its setup and owns for its lifetime:
+/// runtime state, settings, storage and the event bus.
 pub struct BackendParts {
     pub state: AppState,
     pub settings: Settings,

@@ -1,25 +1,25 @@
 //! Filesystem locations for the persisted state.
 //!
-//! Under Tauri the shell resolves the directories itself and passes them into
-//! `settings` and `storage`. These helpers exist for the standalone backend
-//! (ticket 44) and for tests and smoke runs. On Windows they return exactly the
-//! locations Tauri derives from the bundle identifier `dev.miche.lolcompanion`
+//! The shell resolves the directories itself and passes them into
+//! `settings` and `storage`. These helpers provide the default locations
+//! for the standalone backend and for tests and smoke runs. On Windows they
+//! return the locations under the bundle identifier `dev.miche.lolcompanion`
 //! (`%APPDATA%` for data, `%LOCALAPPDATA%\<id>\logs` for logs); on the other
-//! targets they follow the XDG convention Tauri uses there.
+//! targets they follow the XDG convention.
 //!
 //! `COMPANION_DATA_DIR` overrides both: data lands directly under it and logs
 //! in `<root>/logs`, so one directory holds every persisted file.
 
 use std::path::PathBuf;
 
-/// Bundle identifier of the Tauri app; the directory name under the OS base.
+/// Bundle identifier of the app; the directory name under the OS base.
 const APP_ID: &str = "dev.miche.lolcompanion";
 
 /// Override for tests and smoke runs: both directories live under this root.
 const OVERRIDE_ENV: &str = "COMPANION_DATA_DIR";
 
 /// The app data directory (`settings.json`, `state.sqlite3`, disk caches).
-/// Created on demand, like the `app_config_dir` callers in the Tauri shell.
+/// Created on demand.
 pub fn data_dir() -> Result<PathBuf, String> {
     if let Ok(root) = std::env::var(OVERRIDE_ENV) {
         return ensure(PathBuf::from(root));
@@ -38,7 +38,7 @@ pub fn log_dir() -> Result<PathBuf, String> {
 }
 
 /// Windows `%APPDATA%` / `%LOCALAPPDATA%`; on the other targets the XDG base
-/// (`$XDG_*_HOME` or its `$HOME` default), matching Tauri's directories there.
+/// (`$XDG_*_HOME` or its `$HOME` default).
 fn base_dir(windows_var: &str, xdg_var: &str, xdg_default: &str) -> Result<PathBuf, String> {
     if cfg!(windows) {
         return std::env::var(windows_var)

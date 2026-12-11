@@ -755,7 +755,7 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
             .current_lcu
             .lock_recover()
             .as_ref()
-            .is_some_and(|current| current.port == lcu.port && current.token == lcu.token)
+            .is_some_and(|current| *current == lcu)
         {
             return Ok(());
         }
@@ -885,7 +885,7 @@ async fn startup_patch(
         .ok_or_else(|| "Augment-Patch nicht belegt".into())
 }
 
-fn reported_game_patch(value: &Value) -> Option<String> {
+pub(crate) fn reported_game_patch(value: &Value) -> Option<String> {
     let version = value.as_str()?;
     let (version, branch) = version
         .split_once('+')

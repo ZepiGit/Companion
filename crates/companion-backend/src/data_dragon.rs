@@ -31,6 +31,17 @@ pub struct ChampInfo {
 
 pub type ChampMap = Arc<RwLock<HashMap<i64, ChampInfo>>>;
 
+/// Publishes one failed load attempt and waits out the retry pause. Both
+/// failure paths in the loader (client build and champion fetch) report and
+/// retry identically, so they share this one exit.
+async fn load_failed(backend: &Backend<'_>, error: &(dyn std::fmt::Display + Sync)) {
+    let _ = backend.events.publish(
+        EventName::Status,
+        serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({error}), Retry in 15s") }),
+    );
+    tokio::time::sleep(Duration::from_secs(15)).await;
+}
+
 pub async fn load(backend: &Backend<'_>) {
     loop {
         // No expect() here: the task must never panic. A panic during client
@@ -40,11 +51,7 @@ pub async fn load(backend: &Backend<'_>) {
         let http = match crate::http::anonymous(Duration::from_secs(10)) {
             Ok(http) => http,
             Err(e) => {
-                let _ = backend.events.publish(
-                    EventName::Status,
-                    serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({e}), Retry in 15s") }),
-                );
-                tokio::time::sleep(Duration::from_secs(15)).await;
+                load_failed(backend, &e).await;
                 continue;
             }
         };
@@ -64,11 +71,7 @@ pub async fn load(backend: &Backend<'_>) {
                 return;
             }
             Err(e) => {
-                let _ = backend.events.publish(
-                    EventName::Status,
-                    serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({e}), Retry in 15s") }),
-                );
-                tokio::time::sleep(Duration::from_secs(15)).await;
+                load_failed(backend, &e).await;
             }
         }
     }

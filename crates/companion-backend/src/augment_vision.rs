@@ -1,9 +1,9 @@
 //! Pure image analysis of the augment selection (Arena and Mayhem). No game
 //! access: it takes finished BGRA pixels and returns card frames, name bands and
 //! catalog matches. The runtime overlay and the diagnostic probe share this code.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rect {
     pub x: i32,
@@ -15,6 +15,15 @@ pub struct Rect {
 impl Rect {
     fn center_x(&self) -> i64 {
         i64::from(self.x) + i64::from(self.width) / 2
+    }
+
+    pub(crate) fn inside(&self, width: u32, height: u32) -> bool {
+        self.x >= 0
+            && self.y >= 0
+            && self.width > 0
+            && self.height > 0
+            && i64::from(self.x) + i64::from(self.width) <= i64::from(width)
+            && i64::from(self.y) + i64::from(self.height) <= i64::from(height)
     }
 }
 
@@ -41,6 +50,7 @@ pub fn analysis_crop(frame: Rect, client: Rect) -> Option<Rect> {
     })
 }
 
+#[cfg(test)]
 pub fn packed_bgra(bytes: &[u8], width: usize, height: usize, stride: usize) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     packed_bgra_into(&mut out, bytes, width, height, stride)?;
@@ -263,6 +273,7 @@ impl CardScanner {
     }
 }
 
+#[cfg(test)]
 pub fn card_frames(
     bytes: &[u8],
     width: usize,
@@ -363,6 +374,7 @@ pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
 /// CommunityDragon catalog at the time. It is not a current mode definition:
 /// Arena now also uses IDs from 1000 on. The runtime therefore uses only
 /// `catalog_from_mode_metadata` with an explicit mode and patch.
+#[cfg(test)]
 pub fn augment_in_mode(id: i64, arena: bool) -> bool {
     if arena {
         (1..1000).contains(&id)
@@ -394,6 +406,7 @@ pub fn catalog_from_mode_metadata(
         .collect()
 }
 
+#[cfg(test)]
 pub fn catalog_for_mode(
     entries: impl IntoIterator<Item = (i64, String)>,
     arena: bool,

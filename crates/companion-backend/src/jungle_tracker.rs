@@ -378,7 +378,7 @@ fn unix_ms() -> u64 {
         .map(|time| time.as_millis().min(u128::from(u64::MAX)) as u64)
         .unwrap_or(0)
 }
-fn read_value(storage: &Storage, key: &str) -> Result<Option<Value>, String> {
+pub(crate) fn read_value(storage: &Storage, key: &str) -> Result<Option<Value>, String> {
     let text: Option<String> = storage.with_connection(|connection| {
         connection
             .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {

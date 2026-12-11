@@ -211,12 +211,11 @@ fn loading_start_decision(
 }
 
 fn apply_loading_start(loading: &mut LoadingState, evidence: &LoadingStartEvidence<'_>) -> bool {
-    let Some(cause) = loading_start_decision(loading, evidence) else {
+    let Some(_cause) = loading_start_decision(loading, evidence) else {
         return false;
     };
     loading.game_id = evidence.bound_game_id.unwrap_or(loading.game_id);
     loading.started_game_id = loading.game_id;
-    loading.start_cause = Some(cause);
     loading.lifecycle = LoadingLifecycle::Started;
     loading.active = false;
     loading.presentation = LoadingPresentation::Hidden;
@@ -525,20 +524,30 @@ pub fn start_loading(app: &Handle, lcu: &Lcu) {
     }
 }
 
+fn loading_is_current(loading: &LoadingState, generation: u64, queue_generation: u64) -> bool {
+    loading.active
+        && loading.generation == generation
+        && loading.queue_generation == queue_generation
+}
+
 fn current(app: &Handle, generation: u64) -> bool {
     let state = app.backend().state;
     let loading = state.loading.lock_recover();
-    loading.active
-        && loading.generation == generation
-        && loading.queue_generation == state.queue_generation.load(Ordering::SeqCst)
+    loading_is_current(
+        &loading,
+        generation,
+        state.queue_generation.load(Ordering::SeqCst),
+    )
 }
 
 fn request_context(app: &Handle, generation: u64) -> Option<(Lcu, LoadingRequestTicket)> {
     let state = app.backend().state;
     let loading = state.loading.lock_recover();
-    (loading.active
-        && loading.generation == generation
-        && loading.queue_generation == state.queue_generation.load(Ordering::SeqCst))
+    loading_is_current(
+        &loading,
+        generation,
+        state.queue_generation.load(Ordering::SeqCst),
+    )
     .then(|| {
         (
             Lcu {
@@ -1727,7 +1736,7 @@ fn show_at_bounds(app: &Handle, bounds: RectPx) -> Result<bool, String> {
     Ok(position_changed || size_changed || shown)
 }
 
-pub fn hide_loadscreen(app: &Handle) {
+fn hide_loadscreen(app: &Handle) {
     let w = app.loadscreen_window();
     if w.exists() && w.is_visible().unwrap_or(true) {
         w.hide();

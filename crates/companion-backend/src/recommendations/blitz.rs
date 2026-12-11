@@ -14,17 +14,6 @@ use std::collections::HashMap;
 // src=.../tier-{s,a,b,c,d}.svg> and <span class=name>. Win and pick rates are
 // not served there, only the tier per augment.
 
-fn mm_tier_rank(tier: &str) -> u8 {
-    match tier {
-        "S" => 0,
-        "A" => 1,
-        "B" => 2,
-        "C" => 3,
-        "D" => 4,
-        _ => 9,
-    }
-}
-
 /// Parses the same bounded, decoy-safe cards as the augment provider. Names with
 /// conflicting tiers stay explicitly unknown.
 fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
@@ -49,8 +38,8 @@ fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
         entry["tier"] = json!(seen.get(&key).and_then(Option::as_deref));
     }
     entries.sort_by(|a, b| {
-        mm_tier_rank(a["tier"].as_str().unwrap_or(""))
-            .cmp(&mm_tier_rank(b["tier"].as_str().unwrap_or("")))
+        tier_rank(a["tier"].as_str().unwrap_or(""))
+            .cmp(&tier_rank(b["tier"].as_str().unwrap_or("")))
             .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
     });
     entries.dedup_by(|a, b| a["name"] == b["name"]);
@@ -679,7 +668,7 @@ mod tests {
         let parsed = parse_mayhem_champion_cards(MAYHEM_CHAMP_FIXTURE);
         let ranks: Vec<u8> = parsed
             .iter()
-            .map(|a| mm_tier_rank(a["tier"].as_str().unwrap_or("")))
+            .map(|a| tier_rank(a["tier"].as_str().unwrap_or("")))
             .collect();
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
     }

@@ -6,21 +6,14 @@ use std::f64::consts::PI;
 
 pub const RELIC_IDS: [&str; 4] = ["heal:1", "heal:2", "heal:3", "heal:4"];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point {
-    pub x: f64,
-    pub y: f64,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FloatRect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
+pub use companion_core::minimap::Point;
+pub use companion_core::minimap::Rect as FloatRect;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RelicGeometry {
     pub layout_key: String,
+    /// Part of the geometry's identity through `PartialEq`: the tracker resets
+    /// its binding when the source changes, even if the numbers are equal.
     pub source: GeometrySource,
     pub rect: FloatRect,
     pub anchors: [Option<Point>; 4],
@@ -139,39 +132,25 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
         }
         return Some(geometry);
     }
-    if layout_key != "12:Default:2560:1440:1470:550:0" {
+    let profile = companion_core::minimap::MAP12_MEASURED_PROFILE;
+    if layout_key != profile.key {
         return None;
     }
-    // Measured profile from the existing b25 captures (ui/minimap-timers.js:125-133,
-    // MAP12_MEASURED_PROFILE). No new image verification, world coordinates, or
-    // blue/red/front/back mapping here.
+    // Measured profile from the existing b25 captures. No new image
+    // verification, world coordinates, or blue/red/front/back mapping here.
+    let anchors = std::array::from_fn(|index| {
+        profile
+            .anchors
+            .iter()
+            .find(|(id, _)| *id == RELIC_IDS[index])
+            .map(|&(_, point)| Some(point))
+            .unwrap_or(None)
+    });
     Some(RelicGeometry {
         layout_key,
         source: GeometrySource::Measured,
-        rect: FloatRect {
-            x: 2164.0,
-            y: 1042.0,
-            width: 381.0,
-            height: 383.0,
-        },
-        anchors: [
-            Some(Point {
-                x: 142.0 / 381.0,
-                y: 262.0 / 383.0,
-            }),
-            Some(Point {
-                x: 175.0 / 381.0,
-                y: 225.5 / 383.0,
-            }),
-            Some(Point {
-                x: 224.0 / 381.0,
-                y: 177.0 / 383.0,
-            }),
-            Some(Point {
-                x: 262.0 / 381.0,
-                y: 145.0 / 383.0,
-            }),
-        ],
+        rect: profile.rect,
+        anchors,
     })
 }
 
@@ -684,6 +663,16 @@ mod tests {
         assert!(capture_bounds(&invalid).is_none());
         invalid.rect.x = f64::MAX;
         assert!(capture_bounds(&invalid).is_none());
+    }
+    #[test]
+    fn relic_geometry_source_is_part_of_identity() {
+        let user = geometry();
+        let mut measured = user.clone();
+        measured.source = GeometrySource::Measured;
+        assert_eq!(measured.layout_key, user.layout_key);
+        assert_eq!(measured.rect, user.rect);
+        assert_eq!(measured.anchors, user.anchors);
+        assert_ne!(measured, user);
     }
     #[test]
     fn relic_vision_present() {

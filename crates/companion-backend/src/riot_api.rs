@@ -258,7 +258,7 @@ pub(crate) fn parse_match_v5_row(match_detail: &Value) -> Value {
 /// contract: one gold curve per participantId (`gold: [{t, g}]`, seconds to gold
 /// total) plus kill events with killer, victim, and assists. It is kept minimal and
 /// includes only what the gold curve view draws.
-pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
+fn parse_v5_timeline(timeline: &Value) -> Value {
     use std::collections::BTreeMap;
 
     let frames = timeline["info"]["frames"]

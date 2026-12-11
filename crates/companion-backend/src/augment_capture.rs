@@ -578,13 +578,8 @@ impl Ocr {
         Ok(Self { engine })
     }
 
-    pub fn max_dimension() -> u32 {
+    fn max_dimension() -> u32 {
         OcrEngine::MaxImageDimension().unwrap_or(0)
-    }
-
-    /// Recognized text lines of a BGRA region. Aborts after three seconds.
-    pub fn lines(&self, bgra: &[u8], width: u32, height: u32) -> CaptureResult<Vec<String>> {
-        self.lines_cancellable(bgra, width, height, &|| false)
     }
 
     /// The existing 5 ms wait loop also checks the cancel flag, so no second

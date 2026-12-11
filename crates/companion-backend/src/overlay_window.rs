@@ -290,16 +290,22 @@ fn on_ui_thread(app: &Handle, work: impl FnOnce(&Handle) + Send + 'static) {
 /// in borderless and windowed modes, not in exclusive fullscreen.
 pub fn show_overlay(app: &Handle) {
     on_ui_thread(app, |app| {
-        let state = app.backend().state;
-        let foreground = app.league_game_is_foreground();
-        let visible = state.overlay_visible(foreground);
-        log_visibility(app, visible, visibility_reason(state, foreground));
-        if visible {
+        if logged_overlay_visible(app) {
             if let Some(w) = app.overlay_window() {
                 place_and_show_overlay(app, &*w);
             }
         }
     });
+}
+
+/// Whether the overlay may be visible, logged the way every show/hide
+/// decision is.
+fn logged_overlay_visible(app: &Handle) -> bool {
+    let state = app.backend().state;
+    let foreground = app.league_game_is_foreground();
+    let visible = state.overlay_visible(foreground);
+    log_visibility(app, visible, visibility_reason(state, foreground));
+    visible
 }
 
 /// Both the foreground hook and the live poll use this full-monitor placement.
@@ -316,11 +322,7 @@ pub fn place_and_show_overlay(app: &Handle, w: &dyn OverlayWindows) {
 
 pub fn hide_overlay(app: &Handle) {
     on_ui_thread(app, |app| {
-        let state = app.backend().state;
-        let foreground = app.league_game_is_foreground();
-        let visible = state.overlay_visible(foreground);
-        log_visibility(app, visible, visibility_reason(state, foreground));
-        if visible {
+        if logged_overlay_visible(app) {
             return;
         }
         if let Some(w) = app.overlay_window() {

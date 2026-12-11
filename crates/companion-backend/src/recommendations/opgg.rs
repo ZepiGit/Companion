@@ -291,7 +291,7 @@ pub(super) async fn opgg_mayhem_page(
 /// Merges item orders into builds, then prefers the most distinct alternatives.
 /// A later relaxed pass still returns up to four useful variants when Mayhem
 /// data is thin.
-pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
+fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
     let Some(entries) = arr.as_array() else {
         return Vec::new();
     };

@@ -48,8 +48,8 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
 
-/// Every state the backend owns when no shell manages it. The shell builds the
-/// same states one by one and registers them with Tauri; this is the owned form.
+/// Every state the backend owns when no shell manages it. A shell with its
+/// own windows builds the same states one by one; this is the owned form.
 #[derive(Default)]
 pub struct StandaloneParts {
     pub core: BackendParts,
@@ -541,32 +541,8 @@ impl InProcBackend {
                 Ok(json!({ "imported": imported, "mode": a.mode }))
             }
             // Static catalogs
-            Call::GetItemDb(a) => {
-                let locale = self.locale_of(a.locale);
-                static_data::item_db_answer(
-                    http(),
-                    &self.data_dir()?,
-                    &locale,
-                    std::time::Instant::now,
-                    a.with_status == Some(true),
-                    a.allow_fallback != Some(false),
-                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
-                )
-                .await
-            }
-            Call::GetStaticMeta(a) => {
-                let locale = self.locale_of(a.locale);
-                static_data::static_meta_answer(
-                    http(),
-                    &self.data_dir()?,
-                    &locale,
-                    std::time::Instant::now,
-                    a.with_status == Some(true),
-                    a.allow_fallback != Some(false),
-                    static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref()),
-                )
-                .await
-            }
+            Call::GetItemDb(a) => self.catalog_answer(a, true).await,
+            Call::GetStaticMeta(a) => self.catalog_answer(a, false).await,
             Call::GetDataDragonVersion => {
                 static_data::manifest_answer(http(), std::time::Instant::now).await
             }
@@ -653,6 +629,43 @@ impl InProcBackend {
             }
         }
         storage.import_legacy(&legacy_entries, legacy_read_succeeded)
+    }
+
+    /// The two catalog answers share their argument handling; only the
+    /// loader differs.
+    async fn catalog_answer(
+        &self,
+        a: command_args::CatalogArgs,
+        item_db: bool,
+    ) -> Result<Value, String> {
+        let locale = self.locale_of(a.locale);
+        let cache_dir = self.data_dir()?;
+        let patch = static_data::LoadPatch::of(a.version.as_deref(), a.fallback_version.as_deref());
+        let with_status = a.with_status == Some(true);
+        let allow_fallback = a.allow_fallback != Some(false);
+        if item_db {
+            static_data::item_db_answer(
+                http(),
+                &cache_dir,
+                &locale,
+                std::time::Instant::now,
+                with_status,
+                allow_fallback,
+                patch,
+            )
+            .await
+        } else {
+            static_data::static_meta_answer(
+                http(),
+                &cache_dir,
+                &locale,
+                std::time::Instant::now,
+                with_status,
+                allow_fallback,
+                patch,
+            )
+            .await
+        }
     }
 
     fn data_dir(&self) -> Result<PathBuf, String> {

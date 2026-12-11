@@ -217,17 +217,6 @@ fn normalized_stats<'a>(champion: &'a Value, queue: &str, role: Option<&str>) ->
         .filter(|stats| stats.is_object())
 }
 
-pub(crate) fn normalized_tier_rank(tier: &Value) -> u8 {
-    match tier.as_str().unwrap_or("") {
-        "S" => 0,
-        "A" => 1,
-        "B" => 2,
-        "C" => 3,
-        "D" => 4,
-        _ => 9,
-    }
-}
-
 fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::Result<Value> {
     let champions = raw["data"]
         .as_array()
@@ -242,8 +231,8 @@ fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::
         })
         .collect();
     entries.sort_by(|a, b| {
-        normalized_tier_rank(&a["tier"])
-            .cmp(&normalized_tier_rank(&b["tier"]))
+        tier_rank(a["tier"].as_str().unwrap_or(""))
+            .cmp(&tier_rank(b["tier"].as_str().unwrap_or("")))
             .then_with(|| {
                 let a_rank = a["rank"]
                     .as_i64()

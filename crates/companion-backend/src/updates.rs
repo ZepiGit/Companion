@@ -98,7 +98,7 @@ async fn latest_release(version: &str) -> anyhow::Result<Value> {
         });
         // Direct installer link. The UI can offer a ready Windows artifact
         // instead of only the release page. An in-app updater
-        // (tauri-plugin-updater with minisign signatures and latest.json in CI)
+        // (this check only queries the GitHub Releases API and links the installer)
         // is deliberately not used. Signing infrastructure only pays off with a
         // larger user base. See README (Distribution).
         if let Some(asset) = first_windows_asset(&v) {

@@ -4,7 +4,7 @@ use super::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-pub const OPGG_REGIONS: [&str; 13] = [
+const OPGG_REGIONS: [&str; 13] = [
     "GLOBAL", "EUW", "NA", "KR", "EUNE", "JP", "BR", "LAN", "LAS", "OCE", "TR", "RU", "SG",
 ];
 
@@ -432,6 +432,19 @@ pub(crate) fn skill_letter(n: i64) -> &'static str {
         3 => "E",
         4 => "R",
         _ => "?",
+    }
+}
+
+/// Tier letter → sort rank (S < A < B < C < D). Unknown tiers sort last, so
+/// an unrated row never outranks a rated one.
+pub(crate) fn tier_rank(tier: &str) -> u8 {
+    match tier {
+        "S" => 0,
+        "A" => 1,
+        "B" => 2,
+        "C" => 3,
+        "D" => 4,
+        _ => 9,
     }
 }
 

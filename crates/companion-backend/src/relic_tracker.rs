@@ -2,12 +2,11 @@
 //! API and does not start itself.
 use crate::augment_vision::Rect;
 use crate::host::{Handle, RelicReset};
+use crate::jungle_tracker::read_value;
 use crate::lock_ext::LockExt;
 use crate::relic_vision::{self, Observation, RelicGeometry, RELIC_IDS};
 use crate::state::OverlayControl;
-use crate::storage::Storage;
 use companion_ipc::EventName;
-use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -385,18 +384,6 @@ impl Default for RelicTracker {
             spawned: AtomicBool::new(false),
         }
     }
-}
-fn read_value(storage: &Storage, key: &str) -> Result<Option<Value>, String> {
-    let text: Option<String> = storage.with_connection(|connection| {
-        connection
-            .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
-                row.get(0)
-            })
-            .optional()
-            .map_err(|error| error.to_string())
-    })?;
-    text.map(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
-        .transpose()
 }
 fn parse_config(value: Option<Value>) -> Result<Config, String> {
     value
@@ -971,6 +958,7 @@ pub(crate) fn observe_relics(app: &Handle, raw: &Arc<Value>, context: &Value, ti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::Storage;
     use serde_json::json;
 
     fn master() -> OverlayControl {

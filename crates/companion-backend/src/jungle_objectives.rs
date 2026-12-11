@@ -2,7 +2,7 @@
 //!
 //! Port of the objective subset of Scoutr's `coach_core.derived_state`
 //! (`derive_objective_states`, `_dragon_state`, `_herald_state`, `_grubs_state`,
-//! `_repeatable_state`, `ObjectiveTimings`) as the engine feeds it into
+//! `_repeatable_state`) as the engine feeds it into
 //! `JunglerFacts`: from the Live Client `allgamedata` event list and the game
 //! clock it yields, per objective, `{status, respawn_in}` where
 //! `status` is `alive | dead | not_spawned | gone`.
@@ -25,37 +25,17 @@ pub const STATUS_DEAD: &str = "dead";
 pub const STATUS_NOT_SPAWNED: &str = "not_spawned";
 pub const STATUS_GONE: &str = "gone";
 
-/// Spawn/respawn rules in seconds (`ObjectiveTimings` defaults).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ObjectiveTimings {
-    pub baron_first_spawn_s: f64,
-    pub baron_respawn_s: f64,
-    pub dragon_first_spawn_s: f64,
-    pub dragon_respawn_s: f64,
-    pub elder_respawn_s: f64,
-    pub herald_spawn_s: f64,
-    pub herald_despawn_s: f64,
-    pub grubs_spawn_s: f64,
-    pub grubs_despawn_s: f64,
-    pub grubs_count: usize,
-}
-
-impl Default for ObjectiveTimings {
-    fn default() -> Self {
-        Self {
-            baron_first_spawn_s: 1200.0,
-            baron_respawn_s: 360.0,
-            dragon_first_spawn_s: 300.0,
-            dragon_respawn_s: 300.0,
-            elder_respawn_s: 360.0,
-            herald_spawn_s: 900.0,
-            herald_despawn_s: 1185.0,
-            grubs_spawn_s: 480.0,
-            grubs_despawn_s: 885.0,
-            grubs_count: 3,
-        }
-    }
-}
+// Spawn/respawn rules in seconds.
+const BARON_FIRST_SPAWN_S: f64 = 1200.0;
+const BARON_RESPAWN_S: f64 = 360.0;
+const DRAGON_FIRST_SPAWN_S: f64 = 300.0;
+const DRAGON_RESPAWN_S: f64 = 300.0;
+const ELDER_RESPAWN_S: f64 = 360.0;
+const HERALD_SPAWN_S: f64 = 900.0;
+const HERALD_DESPAWN_S: f64 = 1185.0;
+const GRUBS_SPAWN_S: f64 = 480.0;
+const GRUBS_DESPAWN_S: f64 = 885.0;
+const GRUBS_COUNT: usize = 3;
 
 /// The four objectives the estimator attracts the jungler towards.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -128,12 +108,9 @@ fn repeatable(
     }
 }
 
-fn dragon(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) -> ObjectiveFact {
-    if game_time < timings.dragon_first_spawn_s {
-        return fact(
-            STATUS_NOT_SPAWNED,
-            Some(timings.dragon_first_spawn_s - game_time),
-        );
+fn dragon(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
+    if game_time < DRAGON_FIRST_SPAWN_S {
+        return fact(STATUS_NOT_SPAWNED, Some(DRAGON_FIRST_SPAWN_S - game_time));
     }
     let Some(events) = events else {
         return ObjectiveFact::default();
@@ -149,9 +126,9 @@ fn dragon(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) 
     match last_kill {
         Some(last_kill) => {
             let respawn_s = if last_was_elder {
-                timings.elder_respawn_s
+                ELDER_RESPAWN_S
             } else {
-                timings.dragon_respawn_s
+                DRAGON_RESPAWN_S
             };
             if game_time < last_kill + respawn_s {
                 fact(STATUS_DEAD, Some(last_kill + respawn_s - game_time))
@@ -163,11 +140,11 @@ fn dragon(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) 
     }
 }
 
-fn herald(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) -> ObjectiveFact {
-    if game_time < timings.herald_spawn_s {
-        return fact(STATUS_NOT_SPAWNED, Some(timings.herald_spawn_s - game_time));
+fn herald(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
+    if game_time < HERALD_SPAWN_S {
+        return fact(STATUS_NOT_SPAWNED, Some(HERALD_SPAWN_S - game_time));
     }
-    if game_time >= timings.herald_despawn_s {
+    if game_time >= HERALD_DESPAWN_S {
         return fact(STATUS_GONE, None);
     }
     let Some(events) = events else {
@@ -180,17 +157,17 @@ fn herald(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) 
     }
 }
 
-fn grubs(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) -> ObjectiveFact {
-    if game_time < timings.grubs_spawn_s {
-        return fact(STATUS_NOT_SPAWNED, Some(timings.grubs_spawn_s - game_time));
+fn grubs(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
+    if game_time < GRUBS_SPAWN_S {
+        return fact(STATUS_NOT_SPAWNED, Some(GRUBS_SPAWN_S - game_time));
     }
-    if game_time >= timings.grubs_despawn_s {
+    if game_time >= GRUBS_DESPAWN_S {
         return fact(STATUS_GONE, None);
     }
     let Some(events) = events else {
         return ObjectiveFact::default();
     };
-    if kills(events, game_time, "HordeKill").count() >= timings.grubs_count {
+    if kills(events, game_time, "HordeKill").count() >= GRUBS_COUNT {
         fact(STATUS_GONE, None)
     } else {
         fact(STATUS_ALIVE, None)
@@ -202,15 +179,6 @@ fn grubs(events: Option<&[Value]>, game_time: f64, timings: &ObjectiveTimings) -
 /// `ObjectiveFact::default()`; a non-finite or negative clock yields all
 /// unknown.
 pub fn derive(all_game_data: &Value, game_time: f64) -> ObjectiveFacts {
-    derive_with(all_game_data, game_time, &ObjectiveTimings::default())
-}
-
-/// [`derive`] with explicit timings.
-pub fn derive_with(
-    all_game_data: &Value,
-    game_time: f64,
-    timings: &ObjectiveTimings,
-) -> ObjectiveFacts {
     if !game_time.is_finite() || game_time < 0.0 {
         return ObjectiveFacts::default();
     }
@@ -220,16 +188,16 @@ pub fn derive_with(
         .and_then(Value::as_array)
         .map(Vec::as_slice);
     ObjectiveFacts {
-        dragon: dragon(events, game_time, timings),
+        dragon: dragon(events, game_time),
         baron: repeatable(
             events,
             game_time,
             "BaronKill",
-            timings.baron_first_spawn_s,
-            timings.baron_respawn_s,
+            BARON_FIRST_SPAWN_S,
+            BARON_RESPAWN_S,
         ),
-        herald: herald(events, game_time, timings),
-        grubs: grubs(events, game_time, timings),
+        herald: herald(events, game_time),
+        grubs: grubs(events, game_time),
     }
 }
 

@@ -229,22 +229,16 @@ static CACHE: LazyLock<Mutex<ArchiveCache>> = LazyLock::new(|| Mutex::new(HashMa
 /// memory grow.
 const CACHE_CAP: usize = 64;
 
-/// In-flight coalescing with weak references, following the source_lock pattern
-/// in recommendations.rs. An entry disappears once the last waiter releases its
-/// lock, so the map does not grow with summoner keys.
+/// In-flight coalescing with weak references, through the same shared weak
+/// table the recommendation resolver uses for its source locks. An entry
+/// disappears once the last waiter releases its lock, so the map does not
+/// grow with summoner keys.
 static FETCH_LOCKS: LazyLock<
     Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
 > = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn fetch_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
-    let mut locks = FETCH_LOCKS.lock_recover();
-    locks.retain(|_, lock| lock.strong_count() > 0);
-    if let Some(lock) = locks.get(key).and_then(std::sync::Weak::upgrade) {
-        return lock;
-    }
-    let lock = std::sync::Arc::new(futures_util::lock::Mutex::new(()));
-    locks.insert(key.to_owned(), std::sync::Arc::downgrade(&lock));
-    lock
+    crate::recommendations::weak_keyed_lock(&FETCH_LOCKS, key)
 }
 
 /// Loads the archive for `gameName#tagLine` in `region`, cached for 6 hours.

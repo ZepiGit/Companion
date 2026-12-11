@@ -53,7 +53,7 @@ use std::collections::HashMap;
 
 use crate::data_dragon::ChampInfo;
 use crate::game_context::role as moba_role;
-use crate::recommendations::{http, provider_request};
+use crate::recommendations::{http, provider_request, tier_rank};
 
 const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
 
@@ -149,18 +149,6 @@ fn skill_priority(order: &[&'static str]) -> Vec<&'static str> {
     }
     maxed.truncate(3);
     maxed
-}
-
-/// Tier letter → sort rank (S < A < B < C < D). Unknown tiers sort last.
-fn tier_rank(tier: &Value) -> u8 {
-    match tier.as_str().unwrap_or("") {
-        "S" => 0,
-        "A" => 1,
-        "B" => 2,
-        "C" => 3,
-        "D" => 4,
-        _ => 9,
-    }
 }
 
 /// Validates the slug. Only [A-Za-z0-9] is valid in the widget (slugs such as
@@ -497,15 +485,7 @@ fn normalize_sr_tier(
         }
     }
     anyhow::ensure!(!entries.is_empty(), "keine Tier-Daten für diesen Filter");
-    // Data integrity: if the IDs do not match the champion map at all, that is a
-    // broken response format, not an "empty filter".
-    if !champions.is_empty() {
-        let known = entries
-            .iter()
-            .filter(|e| champions.contains_key(&e["championId"].as_i64().unwrap_or(0)))
-            .count();
-        anyhow::ensure!(known > 0, "Champion-IDs passen nicht zur Data-Dragon-Map");
-    }
+    ensure_known_champion_ids(&entries, champions)?;
     sort_and_rank(&mut entries);
     Ok(json!({
         "source": "mobalytics",
@@ -520,7 +500,7 @@ fn normalize_sr_tier(
 
 /// Arena tier list: field `items`, counter `totalMatches`. The real
 /// `firstPlaceRate` and `avgPlacement` are kept as extra data per entry. Pure and testable.
-pub(crate) fn normalize_arena_tier(
+fn normalize_arena_tier(
     data: &Value,
     region_actual: &str,
     champions: &HashMap<i64, ChampInfo>,
@@ -554,13 +534,7 @@ pub(crate) fn normalize_arena_tier(
         }));
     }
     anyhow::ensure!(!entries.is_empty(), "keine Arena-Tier-Daten");
-    if !champions.is_empty() {
-        let known = entries
-            .iter()
-            .filter(|e| champions.contains_key(&e["championId"].as_i64().unwrap_or(0)))
-            .count();
-        anyhow::ensure!(known > 0, "Champion-IDs passen nicht zur Data-Dragon-Map");
-    }
+    ensure_known_champion_ids(&entries, champions)?;
     sort_and_rank(&mut entries);
     Ok(json!({
         "source": "mobalytics",
@@ -573,12 +547,29 @@ pub(crate) fn normalize_arena_tier(
     }))
 }
 
+/// Data integrity, shared by both tier normalizers: if the IDs do not match
+/// the champion map at all, that is a broken response format, not an "empty
+/// filter". An empty map (no Data Dragon yet) checks nothing.
+fn ensure_known_champion_ids(
+    entries: &[Value],
+    champions: &HashMap<i64, ChampInfo>,
+) -> anyhow::Result<()> {
+    if !champions.is_empty() {
+        let known = entries
+            .iter()
+            .filter(|e| champions.contains_key(&e["championId"].as_i64().unwrap_or(0)))
+            .count();
+        anyhow::ensure!(known > 0, "Champion-IDs passen nicht zur Data-Dragon-Map");
+    }
+    Ok(())
+}
+
 /// Assigns the tier rank. Sorted by (tier letter S..D, win rate descending,
 /// games descending). `rank` = position + 1. Pure.
 fn sort_and_rank(entries: &mut [Value]) {
     entries.sort_by(|a, b| {
-        tier_rank(&a["tier"])
-            .cmp(&tier_rank(&b["tier"]))
+        tier_rank(a["tier"].as_str().unwrap_or(""))
+            .cmp(&tier_rank(b["tier"].as_str().unwrap_or("")))
             .then_with(|| {
                 b["winRate"]
                     .as_f64()

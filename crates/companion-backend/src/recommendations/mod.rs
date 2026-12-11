@@ -61,7 +61,7 @@ mod transport;
 mod trends;
 
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 use blitz::*;
 use cache::*;
@@ -75,10 +75,11 @@ use trends::*;
 pub use blitz::fetch_mayhem_augments;
 pub(crate) use cache::now_secs;
 pub use cache::RecCache;
-pub use normalize::{normalize_region, OPGG_REGIONS};
-pub(crate) use normalize::{skill_letter, strip_restricted_outcomes};
+pub use normalize::normalize_region;
+pub(crate) use normalize::{skill_letter, strip_restricted_outcomes, tier_rank};
 pub use probuilds::fetch_probuilds;
 pub use resolver::fetch_recommendations;
+pub(crate) use resolver::weak_keyed_lock;
 pub use synergies::fetch_synergies;
 pub(crate) use synergies::matchups_cached;
 pub use tier_list::fetch_tier_list;

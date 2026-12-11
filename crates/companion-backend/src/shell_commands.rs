@@ -1,14 +1,11 @@
-//! The overlay, loading-screen, game-config and relic-opt-in commands that were
-//! written inside the Tauri shell's `main.rs`. Both shells run them from here:
-//! the Tauri wrappers and the in-process backend only pass their own pieces in.
+//! The overlay, loading-screen, game-config and relic-opt-in commands, run
+//! by every host from here; the caller only passes its own pieces in.
 //!
-//! What differs between the shells is where the config directory is and how an
-//! event leaves. The directory is a parameter, as in `settings`, resolved only when a command
-//! saves (the Tauri shell asks its path resolver at that point). Events go
-//! through [`Emit`], which the caller supplies: the Tauri shell hands them to
-//! `app.emit` exactly as before, the in-process backend publishes them on its
-//! bus. The payload reaches `emit` already serialized, so both write the same
-//! bytes.
+//! What differs between hosts is where the config directory is and how an
+//! event leaves. The directory is a parameter, as in `settings`, resolved
+//! only when a command saves. Events go through [`Emit`], which the caller
+//! supplies: the in-process backend publishes them on its bus. The payload
+//! reaches `emit` already serialized, so every host writes the same bytes.
 
 use crate::game_config;
 use crate::game_watcher;

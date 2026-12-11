@@ -24,7 +24,7 @@
 //! client.
 
 use crate::backend::Backend;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -39,19 +39,12 @@ pub const SOURCE: &str = "blitz-junglePaths";
 /// Camp IDs used on Map 11. IDs 6 and 12 are not assigned.
 const CAMP_IDS: [u8; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum JungleRouteSide {
-    Blue,
-    Red,
-}
+pub use companion_ipc::JungleRouteSide;
 
-impl JungleRouteSide {
-    fn key(self) -> &'static str {
-        match self {
-            Self::Blue => "blue",
-            Self::Red => "red",
-        }
+fn side_key(side: JungleRouteSide) -> &'static str {
+    match side {
+        JungleRouteSide::Blue => "blue",
+        JungleRouteSide::Red => "red",
     }
 }
 
@@ -131,7 +124,7 @@ pub fn parse_jungle_route(
     let Some(entries) = root
         .as_object()
         .and_then(|champions| champions.get(champion_key))
-        .and_then(|champion| champion.get(side.key()))
+        .and_then(|champion| champion.get(side_key(side)))
         .and_then(Value::as_array)
         .filter(|entries| !entries.is_empty())
     else {

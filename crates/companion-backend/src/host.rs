@@ -1,12 +1,11 @@
 //! The seam between the backend modules and the shell that runs them.
 //!
 //! The LCU, live client, game watcher, loading-screen, tracker and overlay
-//! modules were written against Tauri's `AppHandle`: it looked up state,
-//! emitted events, spawned tasks, ran closures on the UI thread and reached the
-//! overlay windows. The backend must not depend on Tauri, so those modules
-//! take a [`Handle`] instead. State and events come from [`Backend`];
-//! everything that only the shell can do (its windows, the Win32 layer, its
-//! directories) is a method of [`Host`], which the shell implements once.
+//! modules look up state, emit events, spawn tasks, run closures on the UI
+//! thread and reach the overlay windows through a [`Handle`]. State and
+//! events come from [`Backend`]; everything that only the shell can do (its
+//! windows, the Win32 layer, its directories) is a method of [`Host`], which
+//! the shell implements once.
 //!
 //! The calls into modules that live in this crate are methods of [`Handle`]
 //! itself. They keep the names the hooks had, so their callers did not change
@@ -386,14 +385,14 @@ impl Handle {
 /// A [`Handle`] that does not keep the host alive. The bus's sink lives inside
 /// the host's own state; if it held a strong handle, the host would own itself.
 #[derive(Clone)]
-pub struct WeakHandle {
+pub(crate) struct WeakHandle {
     host: Weak<dyn Host>,
     runtime: tokio::runtime::Handle,
 }
 
 impl WeakHandle {
     /// The handle, unless the host is gone.
-    pub fn upgrade(&self) -> Option<Handle> {
+    pub(crate) fn upgrade(&self) -> Option<Handle> {
         Some(Handle {
             host: self.host.upgrade()?,
             runtime: self.runtime.clone(),
@@ -402,7 +401,7 @@ impl WeakHandle {
 }
 
 impl Handle {
-    pub fn downgrade(&self) -> WeakHandle {
+    pub(crate) fn downgrade(&self) -> WeakHandle {
         WeakHandle {
             host: Arc::downgrade(&self.host),
             runtime: self.runtime.clone(),
@@ -456,9 +455,8 @@ pub fn replay_runtime_snapshot(app: &Handle) -> Result<(), String> {
 #[cfg(test)]
 pub(crate) mod fake {
     use super::*;
-    use crate::backend::BackendParts;
-    use crate::data_dragon::ChampMap;
     use crate::events::spawn_forwarder;
+    use crate::inproc::StandaloneParts;
     use companion_ipc::AppEvent;
     use std::sync::{Mutex, TryLockError};
 
@@ -622,19 +620,7 @@ pub(crate) mod fake {
     }
 
     pub(crate) struct FakeHost {
-        parts: BackendParts,
-        champions: ChampMap,
-        rec_cache: crate::recommendations::RecCache,
-        mayhem_tiers: crate::mayhem::MayhemTiers,
-        augment_tiers: crate::augment_provider::AugmentTierCache,
-        jungle_route: crate::jungle_route::JungleRouteCache,
-        jungle_tracker: crate::jungle_tracker::JungleTracker,
-        relic_tracker: crate::relic_tracker::RelicTracker,
-        native_windows: crate::overlay_windows::NativeWindows,
-        #[cfg(windows)]
-        augment_overlay: crate::augment_overlay::AugmentOverlay,
-        #[cfg(windows)]
-        native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
+        parts: StandaloneParts,
         pub(crate) window: FakeWindow,
         pub(crate) overlay: FakeOverlay,
         /// What the Win32 probes answer; shared, so a test can change them
@@ -648,19 +634,7 @@ pub(crate) mod fake {
         pub(crate) fn new(window: FakeWindow) -> (Self, Log) {
             let log = window.log.clone();
             let host = Self {
-                parts: BackendParts::default(),
-                champions: ChampMap::default(),
-                rec_cache: Default::default(),
-                mayhem_tiers: Default::default(),
-                augment_tiers: Default::default(),
-                jungle_route: Default::default(),
-                jungle_tracker: Default::default(),
-                relic_tracker: Default::default(),
-                native_windows: Default::default(),
-                #[cfg(windows)]
-                augment_overlay: Default::default(),
-                #[cfg(windows)]
-                native_overlay: Default::default(),
+                parts: StandaloneParts::default(),
                 window,
                 overlay: FakeOverlay::default(),
                 foreground: Default::default(),
@@ -677,24 +651,7 @@ pub(crate) mod fake {
 
     impl Host for FakeHost {
         fn backend(&self) -> Backend<'_> {
-            Backend {
-                state: &self.parts.state,
-                settings: &self.parts.settings,
-                storage: &self.parts.storage,
-                events: &self.parts.events,
-                champions: &self.champions,
-                rec_cache: &self.rec_cache,
-                mayhem_tiers: &self.mayhem_tiers,
-                augment_tiers: &self.augment_tiers,
-                jungle_route: &self.jungle_route,
-                jungle_tracker: &self.jungle_tracker,
-                relic_tracker: &self.relic_tracker,
-                native_windows: &self.native_windows,
-                #[cfg(windows)]
-                augment_overlay: &self.augment_overlay,
-                #[cfg(windows)]
-                native_overlay: &self.native_overlay,
-            }
+            self.parts.backend()
         }
         fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow {
             &self.window
@@ -864,7 +821,7 @@ mod tests {
         );
     }
 
-    /// The shell's emit can fail (a closed webview, a payload Tauri refuses).
+    /// The shell's emit can fail (a closed webview, an unserializable payload).
     /// The replay command used to end with that error; it must still do so, and
     /// stop at the failed event instead of replaying the rest of the state.
     async fn replay_with_a_sink_that_fails_on(

@@ -40,7 +40,7 @@ const SUGGESTION_LIMIT: usize = 10;
 ///     available) counts as neutral 0.5.
 ///
 /// Pure and testable: no I/O.
-pub(crate) fn score_candidate(
+fn score_candidate(
     own_wr: Option<f64>,
     own_games: i64,
     heuristic: Option<f64>,
@@ -56,7 +56,7 @@ pub(crate) fn score_candidate(
 }
 
 /// Verdict label for the UI chip, derived from the heuristic matchup score.
-pub(crate) fn heuristic_label(score: Option<f64>) -> &'static str {
+fn heuristic_label(score: Option<f64>) -> &'static str {
     match score {
         Some(s) if s > 0.0 => "FAVORED",
         Some(s) if s < 0.0 => "UNFAVORED",

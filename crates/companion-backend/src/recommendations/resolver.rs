@@ -5,7 +5,7 @@ use crate::backend::Backend;
 use crate::lock_ext::{LockExt, RwLockExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 /// Versioned namespace. Old manually chosen responses are not reused as
@@ -218,14 +218,20 @@ pub(super) fn auto_cached(
 }
 
 // Requests for the same identity share one fetch, coalesced behind the cache check.
-static SOURCE_LOCKS: std::sync::OnceLock<
+static SOURCE_LOCKS: LazyLock<
     Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
-> = std::sync::OnceLock::new();
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(super) fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
-    let mut locks = SOURCE_LOCKS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock_recover();
+/// The one weak table behind every keyed single-flight lock in this crate:
+/// concurrent callers for a key share one lock, and the entry disappears once
+/// the last waiter releases it, so the map does not grow with caller keys.
+/// The table itself stays with the caller (its own static), only the
+/// retain/upgrade/insert step is shared.
+pub(crate) fn weak_keyed_lock(
+    table: &Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
+    key: &str,
+) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
+    let mut locks = table.lock_recover();
     locks.retain(|_, lock| lock.strong_count() > 0);
     if let Some(lock) = locks.get(key).and_then(std::sync::Weak::upgrade) {
         return lock;
@@ -233,6 +239,10 @@ pub(super) fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex
     let lock = std::sync::Arc::new(futures_util::lock::Mutex::new(()));
     locks.insert(key.to_owned(), std::sync::Arc::downgrade(&lock));
     lock
+}
+
+pub(super) fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
+    weak_keyed_lock(&SOURCE_LOCKS, key)
 }
 
 pub(super) fn recommendation_cache_key(source: Option<&str>, requested: &Value) -> String {

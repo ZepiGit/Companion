@@ -442,14 +442,7 @@ impl Template {
         Ok(())
     }
 
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    pub fn icon_size(&self) -> usize {
-        self.icon_size
-    }
-
+    #[cfg(test)]
     pub fn variant_count(&self) -> usize {
         self.variants.len()
     }
@@ -685,10 +678,6 @@ impl Detector {
             bound_skip: true,
             scales,
         })
-    }
-
-    pub fn icon_size(&self) -> usize {
-        self.n
     }
 
     /// Analyzes a BGRA image (`width * height * 4` bytes, no gaps). A wrong length

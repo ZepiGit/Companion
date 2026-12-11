@@ -7,7 +7,6 @@
 //! nothing was executed. The result of [`detect_calibration`] is a suggestion that
 //! the user confirms. `confidence` measures edge evidence, not accuracy.
 use crate::augment_vision::Rect;
-use serde::Serialize;
 
 const ICON_SIZE_RATIO: f64 = 0.088;
 const ICON_SIZE_MIN: i64 = 16;
@@ -22,7 +21,6 @@ const DEFAULT_SCALE: f64 = 1.3;
 const CANNY_LO: i32 = 40;
 const CANNY_HI: i32 = 120;
 const LINE_FRAC: f64 = 0.55;
-const NO_PRIOR_SIZE_FRAC: f64 = 0.85;
 const MIN_SIZE_FRAC: f64 = 0.12;
 const LINE_REF_FRAC: f64 = 0.9;
 const ROI_EXPAND_FRAC: f64 = 2.2;
@@ -101,8 +99,7 @@ pub fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Re
 }
 
 /// Result of the edge search. `confidence` is an edge score in 0..1.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Calibration {
     pub rect: Rect,
     pub confidence: f64,
@@ -164,7 +161,6 @@ pub fn detect_calibration(
         }
     }
     let size_ref = (MIN_SIZE_FRAC * sub_min).max((size_prior as f64).min(sub_min));
-    let _ = NO_PRIOR_SIZE_FRAC; // The original runs without a prior. Here a prior always exists.
     let row_peak = row_mass.iter().copied().fold(0.0, f64::max);
     let col_peak = col_mass.iter().copied().fold(0.0, f64::max);
 

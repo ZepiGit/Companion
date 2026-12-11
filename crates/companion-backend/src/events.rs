@@ -1,36 +1,34 @@
 //! In-process event bus for the backend modules.
 //!
-//! The moved modules no longer call `app.emit`: they publish here, and the Tauri
-//! shell forwards every bus event to the webviews (adapter in `main.rs`). The
-//! event tap (`event_tap.rs`) skips those re-emits, so each consumer — webview,
-//! pipe, later the `InProcBackend` — receives an event exactly once.
+//! The backend modules publish here; consumers (the in-process backend's
+//! event stream, the hosting shell's listeners) subscribe here, so each event
+//! reaches a consumer exactly once through the path it chose.
 //!
-//! The channel mirrors the event tap (ticket 21): `broadcast` clones once per
-//! subscriber, `AppEvent` is not `Clone`, so it carries `Arc<AppEvent>`; a full
-//! channel drops the oldest event and a publish without subscribers is harmless.
-//! It is the best-effort path, like the pipe: a shell's forwarder task reads it.
+//! The queued channel carries `Arc<AppEvent>`, because `AppEvent` is not
+//! `Clone` and `broadcast` clones once per subscriber; a full channel drops
+//! the oldest event and a publish without subscribers is harmless. It is the
+//! best-effort path: a forwarder task reads it.
 //!
 //! A consumer that must not miss an event takes [`EventBus::subscribe_lossless`]
 //! instead: every event of both publish paths is put on that subscriber's own
-//! unbounded queue inside the publishing call, in publish order, the way the
-//! Tauri shell's `app.emit` reaches its windows without a lossy hop. The
-//! in-process backend's event stream is such a subscriber.
+//! unbounded queue inside the publishing call, in publish order, so nothing is
+//! lost to a lagging receiver. The in-process backend's event stream is such
+//! a subscriber.
 //!
 //! Two paths leave the bus. [`EventBus::publish`] is the queued one: the event
 //! reaches a forwarder task later, in publish order, and a lagging receiver
 //! loses the oldest events. It suits events nobody reacts to in the same step
 //! (storage changes, which are published under the storage lock).
 //! [`EventBus::publish_sync`] is the direct one for the runtime events of the
-//! LCU, live client, game watcher and loading screen. The shell's sink runs
-//! inside the call, on the publishing thread, so Rust listeners and the webview
-//! queue see the event before the publisher continues, in call order, and no
-//! channel sits in between that could drop it.
+//! LCU, live client, game watcher and loading screen. The installed sink runs
+//! inside the call, on the publishing thread, so listeners see the event
+//! before the publisher continues, in call order, and no channel sits in
+//! between that could drop it.
 
 use companion_ipc::{AppEvent, EventName};
 use serde::Serialize;
 use serde_json::value::RawValue;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::{broadcast, mpsc};
 
@@ -51,7 +49,7 @@ thread_local! {
 }
 
 /// Publishes backend events in-process. `Send + Sync` through the `broadcast`
-/// sender, so the Tauri shell can `manage()` it.
+/// sender, so it can be shared across tasks and threads.
 pub struct EventBus {
     tx: broadcast::Sender<Arc<AppEvent>>,
     sink: OnceLock<Sink>,
@@ -118,9 +116,9 @@ impl EventBus {
     /// publishes) is delivered right there, as a nested emit would have been.
     /// The channel is not involved, so nothing is dropped under load.
     ///
-    /// The sink's error is the result of this call, as the error of the direct
-    /// `app.emit` was; callers that never looked at it (the runtime events of
-    /// the watchers) discard it, the replay passes it on.
+    /// The sink's error is the result of this call; callers that never looked
+    /// at it (the runtime events of the watchers) discard it, the replay
+    /// passes it on.
     ///
     /// The sink runs while this call holds the bus's serialization gate: the
     /// caller must hold no lock that the sink or a listener reached through it
@@ -195,79 +193,21 @@ impl Drop for Delivering {
     }
 }
 
-/// Recognizes bus re-emits by event identity, not by thread.
-///
-/// The forwarder registers the exact (event name, payload bytes) pair before
-/// it re-emits a bus event through the Tauri event system; the tap consumes
-/// the registration when the delivery reaches it. The mark therefore travels
-/// WITH the event — inline under Tauri's handler lock or later through its
-/// pending queue (`flush_pending` runs inside the emitting call and can
-/// deliver other events' pending entries in the same window).
-///
-/// The guarantee is per identity: a foreign event with a different identity
-/// never matches a registration and is never dropped. A byte-identical
-/// foreign event DOES match — a delivery carries no sender — so if it arrives
-/// before the re-emit, it consumes the registration and is dropped at the tap
-/// while the re-emit itself passes through; a consumer fed both directly and
-/// through the tap then sees that event twice instead of once.
-///
-/// A plain set would not do: two bus events with byte-identical payloads can
-/// be in flight at once (the first parked in the pending queue while the
-/// second is delivered inline), so registrations count per identity.
-#[derive(Clone, Default)]
-pub struct ReemitFilter {
-    in_flight: Arc<Mutex<InFlight>>,
-}
-
-/// Registration table: identity -> deliveries currently in flight.
-type InFlight = HashMap<(EventName, Box<str>), usize>;
-
-impl ReemitFilter {
-    /// Registers one delivery of this identity. Called by the forwarder
-    /// before it emits; consumed by the tap when the event arrives.
-    pub fn register(&self, name: EventName, payload: &str) {
-        *self
-            .in_flight
-            .lock_recover()
-            .entry((name, Box::from(payload)))
-            .or_insert(0) += 1;
-    }
-
-    /// `true` when this delivery is a registered bus re-emit; consumes the
-    /// registration. A foreign identity never matches.
-    pub fn take(&self, name: EventName, payload: &str) -> bool {
-        let mut in_flight = self.in_flight.lock_recover();
-        let key = (name, Box::from(payload));
-        match in_flight.get_mut(&key) {
-            Some(count) if *count > 0 => {
-                *count -= 1;
-                if *count == 0 {
-                    in_flight.remove(&key);
-                }
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Drops a registration whose delivery will never arrive (the emit
-    /// failed), so a later identical event is treated as ordinary.
-    pub fn unregister(&self, name: EventName, payload: &str) {
-        self.take(name, payload);
-    }
-}
-
 /// One delivered bus event: the channel's `Arc`, handed to the closure as-is,
 /// so the forwarder never copies a payload and the channel format is kept.
 pub type DeliveredEvent = Arc<AppEvent>;
 
 /// Handle of a spawned forwarder. The subscription exists from the moment
 /// [`spawn_forwarder`] returns; dropping the `EventBus` closes the channel
-/// and ends the task, which [`BusReceiver::join`] awaits.
+/// and ends the task, which [`BusReceiver::join`] awaits. Test-only: the
+/// production paths subscribe losslessly, so the forwarder exists only to
+/// exercise the queued path in tests.
+#[cfg(test)]
 pub struct BusReceiver {
     handle: tokio::task::JoinHandle<()>,
 }
 
+#[cfg(test)]
 impl BusReceiver {
     /// Awaits the end of the forwarder task. The task ends once the channel
     /// closes (the bus was dropped); one that only ever receives runs forever.
@@ -286,8 +226,9 @@ impl BusReceiver {
 /// a receiver created inside the task would open exactly that window. The
 /// oracle `a_forwarder_publish_to_before_its_first_scheduling_receives_the_event`
 /// fails if the subscription moves back into the task. Callers must run this
-/// inside a tokio runtime context (`tokio::spawn`); the Tauri shell enters one
-/// with `async_runtime::block_on` from its setup hook.
+/// inside a tokio runtime context (`tokio::spawn`). Test-only: the production
+/// paths subscribe losslessly; the forwarder serves the queued path in tests.
+#[cfg(test)]
 pub fn spawn_forwarder<F>(bus: &EventBus, on_event: F) -> BusReceiver
 where
     F: Fn(DeliveredEvent) + Send + 'static,
@@ -339,29 +280,6 @@ mod tests {
                 json!({ "source": "lcu", "state": "connected" })
             )
             .is_ok());
-    }
-
-    /// The startup guarantee the forwarder relies on:
-    /// the receiver exists before the first publish, so the very first
-    /// storage event is received. `main.rs` therefore creates the receiver
-    /// synchronously before it spawns the forwarder task.
-    #[test]
-    fn a_publish_right_after_subscribing_is_received() {
-        let bus = EventBus::new();
-        let mut rx = bus.subscribe();
-        bus.publish(
-            EventName::AppStorageChanged,
-            json!({ "key": "uiTheme_v1", "value": "oled", "sourceId": "backend" }),
-        )
-        .unwrap();
-        let event = rx
-            .try_recv()
-            .expect("der erste Publish hat einen Subscriber");
-        assert_eq!(event.name, EventName::AppStorageChanged);
-        assert_eq!(
-            event.payload.get(),
-            r#"{"key":"uiTheme_v1","value":"oled","sourceId":"backend"}"#
-        );
     }
 
     /// The lost-event window the forwarder must not open: a publish with no
@@ -495,52 +413,6 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap().payload.get(), r#"{"n":1}"#);
     }
 
-    /// The review's blocker case: while a bus re-emit is in flight (its
-    /// identity stays registered until the delivery happens — Tauri may
-    /// deliver it late through the pending queue), a direct emit from another
-    /// task must never be filtered.
-    #[test]
-    fn a_foreign_event_is_never_filtered_while_a_reemit_is_in_flight() {
-        let filter = ReemitFilter::default();
-        let reemit = r#"{"key":"jungleTracker_v1","value":"{}","sourceId":"backend"}"#;
-        filter.register(EventName::AppStorageChanged, reemit);
-
-        // A direct emit from another task, delivered in the same window:
-        assert!(!filter.take(EventName::GlobalKey, r#"{"key":"Tab","down":true}"#));
-        // Same name, different payload bytes: still foreign.
-        assert!(!filter.take(
-            EventName::AppStorageChanged,
-            r#"{"key":"other","sourceId":"main"}"#
-        ));
-
-        // The pending flush finally delivers the re-emit itself: recognized
-        // exactly once, on whichever thread the flush runs.
-        assert!(filter.take(EventName::AppStorageChanged, reemit));
-        assert!(!filter.take(EventName::AppStorageChanged, reemit));
-    }
-
-    #[test]
-    fn identical_payloads_in_flight_are_counted_per_delivery() {
-        let filter = ReemitFilter::default();
-        let payload = r#"{"n":1}"#;
-        // Two bus events with byte-identical payloads: the first can sit in
-        // Tauri's pending queue while the second is delivered inline. Both
-        // deliveries must be recognized, a third identical one must not.
-        filter.register(EventName::Live, payload);
-        filter.register(EventName::Live, payload);
-        assert!(filter.take(EventName::Live, payload));
-        assert!(filter.take(EventName::Live, payload));
-        assert!(!filter.take(EventName::Live, payload));
-    }
-
-    #[test]
-    fn unregister_drops_a_registration_that_will_never_be_delivered() {
-        let filter = ReemitFilter::default();
-        filter.register(EventName::Status, r#""x""#);
-        filter.unregister(EventName::Status, r#""x""#);
-        assert!(!filter.take(EventName::Status, r#""x""#));
-    }
-
     type Seen = Arc<Mutex<Vec<(EventName, String)>>>;
 
     fn recording_sink(bus: &EventBus) -> Seen {
@@ -602,8 +474,8 @@ mod tests {
         );
     }
 
-    /// The old `app.emit` contract: when the call returns, the listener has
-    /// already seen the event.
+    /// The direct contract: when the call returns, the listener has already
+    /// seen the event.
     #[test]
     fn publish_sync_reaches_the_sink_before_it_returns_and_in_call_order() {
         let bus = EventBus::new();

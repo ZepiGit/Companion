@@ -610,7 +610,7 @@ const EDGES: [(usize, usize, f64); 88] = [
 
 /// Index of the location nearest to a minimap fraction. Brute force with a
 /// strict `<` on squared distance, so the lowest index wins exact ties.
-pub fn nearest_index(x: f64, y: f64) -> usize {
+pub(crate) fn nearest_index(x: f64, y: f64) -> usize {
     let mut best = 0;
     let mut best_dist = f64::INFINITY;
     for (index, location) in LOCATIONS.iter().enumerate() {
@@ -631,6 +631,7 @@ pub fn nearest(x: f64, y: f64) -> &'static Location {
 }
 
 /// Index of a location by exact name.
+#[cfg(test)]
 pub fn index_by_name(name: &str) -> Option<usize> {
     LOCATIONS.iter().position(|location| location.name == name)
 }
@@ -650,8 +651,6 @@ pub struct NodeInfo {
     pub is_river: bool,
     /// `Some(side)` when the region is one of the four side jungles.
     pub jungle_side: Option<Side>,
-    /// Region is a lane region (`TOP_LANE`/`MID_LANE`/`BOT_LANE`).
-    pub is_lane: bool,
     /// The location name contains `Turret`.
     pub is_turret: bool,
 }
@@ -769,7 +768,6 @@ fn build_graph() -> Graph {
         is_scuttle: false,
         is_river: false,
         jungle_side: None,
-        is_lane: false,
         is_turret: false,
     }; LOCATION_COUNT];
     let mut lane_indices = Vec::new();
@@ -790,7 +788,6 @@ fn build_graph() -> Graph {
                 "RED_JUNGLE_TOP" | "RED_JUNGLE_BOT" => Some(Side::Red),
                 _ => None,
             },
-            is_lane,
             is_turret: location.name.contains("Turret"),
         };
         if is_lane {

@@ -24,10 +24,7 @@ pub async fn fetch_probuilds(
     let res = match probuildstats(&slug, champion_id).await {
         Ok(v) => v,
         Err(e) => {
-            if let Some(mut stale) = cache_get_stale(cache, &key) {
-                if let Some(obj) = stale.as_object_mut() {
-                    obj.insert("stale".into(), json!(true));
-                }
+            if let Some(stale) = cache_get_stale_marked(cache, &key) {
                 return Ok(stale);
             }
             return Err(format!("probuildstats: {e}"));

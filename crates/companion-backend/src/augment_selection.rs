@@ -59,23 +59,7 @@ pub struct Session {
     pub game_patch: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct Rect {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
-impl Rect {
-    fn inside(&self, width: u32, height: u32) -> bool {
-        self.x >= 0
-            && self.y >= 0
-            && self.width > 0
-            && self.height > 0
-            && i64::from(self.x) + i64::from(self.width) <= i64::from(width)
-            && i64::from(self.y) + i64::from(self.height) <= i64::from(height)
-    }
-}
+pub use crate::augment_vision::Rect;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

@@ -88,10 +88,9 @@ impl RecCache {
                 let mut map = self.map.lock_recover();
                 // Merge into existing (possibly newer) entries instead of overwriting
                 // them. Otherwise a fetch that landed in memory before init_persistence
-                // would be lost (cold-start race). Entries are kept up to MAX_TTL_SECS.
-                // op.gg entries are only a stale fallback after 1 h, since cache_get
-                // checks freshness. Parse.bot entries stay fresh for their 12 h TTL,
-                // so a restart must not cost credits there.
+                // would be lost (cold-start race). Entries are kept up to MAX_TTL_SECS;
+                // cache_get still applies each caller's own TTL, so a restart does not
+                // resurrect entries that are already stale.
                 for (k, (t, v)) in loaded {
                     if now.saturating_sub(t) < MAX_TTL_SECS {
                         map.entry(k).or_insert((t, v));
@@ -259,7 +258,8 @@ pub(super) fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
     cache_get_ttl(cache, key, TTL_SECS)
 }
 
-/// Reads the cache with the freshness each caller asks for (Parse.bot: 12 h instead of 1 h).
+/// Reads the cache with the freshness each caller asks for; the TTL is capped
+/// at MAX_TTL_SECS either way.
 pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
     cache.maybe_flush();
     let map = cache.map.lock_recover();
@@ -272,6 +272,17 @@ pub(crate) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
     cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key).map(|(_, v)| v.clone())
+}
+
+/// The stale entry under `key`, marked `"stale": true`. The mark only lands
+/// on a JSON object; a non-object entry comes back unmarked, exactly as the
+/// inline insert in the providers behaved.
+pub(super) fn cache_get_stale_marked(cache: &RecCache, key: &str) -> Option<Value> {
+    let mut stale = cache_get_stale(cache, key)?;
+    if let Some(obj) = stale.as_object_mut() {
+        obj.insert("stale".into(), Value::Bool(true));
+    }
+    Some(stale)
 }
 
 pub(crate) fn cache_put(cache: &RecCache, key: String, v: Value) {
@@ -331,6 +342,7 @@ pub(super) fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
 mod tests {
     use super::*;
     use crate::lock_ext::LockExt;
+    use crate::recommendations::test_support::wait_until;
     use crate::recommendations::*;
     use serde_json::{json, Value};
     use std::collections::HashMap;
@@ -558,16 +570,6 @@ mod tests {
             let _ = done.send(());
         });
         returned.recv_timeout(Duration::from_secs(2)).is_ok()
-    }
-
-    async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
-        for _ in 0..1000 {
-            if condition() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        panic!("timed out waiting for {what}");
     }
 
     /// The disk write runs on a blocking thread. A cache access on an async worker

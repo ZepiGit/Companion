@@ -133,7 +133,7 @@ fn prune_image_cache(cache_dir: &Path) {
 
 /// `cache/img/<sha256(url)>`, hex. The URL is the cache key, not a path, so a
 /// `../` in the URL cannot escape the cache directory.
-pub fn cache_path(cache_dir: &Path, url: &str) -> PathBuf {
+fn cache_path(cache_dir: &Path, url: &str) -> PathBuf {
     let digest = Sha256::digest(url.as_bytes());
     let name = hex_encode(&digest);
     cache_dir.join("cache").join("img").join(name)

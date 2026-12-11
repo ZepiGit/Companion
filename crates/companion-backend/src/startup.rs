@@ -1,6 +1,5 @@
-//! Starts the backend's background tasks without Tauri, in the order the
-//! shell's `setup` hook starts them, and holds the startup steps both shells
-//! share.
+//! Starts the backend's background tasks in launch order, and holds the
+//! startup steps both shells share.
 //!
 //! The order is data ([`plan`]) and [`start`] runs exactly that plan, so what
 //! is started and in which order can be checked without launching a watcher.
@@ -22,7 +21,6 @@ use crate::settings;
 use crate::{jungle_tracker, mayhem, relic_tracker};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
-use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -147,7 +145,7 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
 /// rule), so the reset's own snapshot does not wait for itself. The sink runs
 /// with the bus's serialization gate held: it takes the runtime and relic
 /// locks, so no publisher may hold either while it publishes.
-pub fn install_lifecycle_sink(handle: &Handle) -> Result<(), String> {
+fn install_lifecycle_sink(handle: &Handle) -> Result<(), String> {
     let weak = handle.downgrade();
     handle.backend().events.set_sink(move |event| {
         let Some(handle) = weak.upgrade() else {
@@ -186,7 +184,7 @@ fn init_storage_in(handle: &Handle, config_dir: &Path) -> Result<(), String> {
 /// Loads the jungle and relic configs after the SQLite initialization and
 /// publishes the relic snapshot that was actually loaded. The worker starts on a
 /// valid live path, never here.
-pub fn load_trackers(handle: &Handle) {
+fn load_trackers(handle: &Handle) {
     if let Some(relic) = load_tracker_configs(
         || jungle_tracker::load_config(handle),
         || relic_tracker::load_config(handle),
@@ -198,7 +196,7 @@ pub fn load_trackers(handle: &Handle) {
 /// Loads the jungle and relic configs after SQLite initialization. Each load is
 /// independent, so a jungle failure does not skip the relic load. Returns only a
 /// relic snapshot that was actually loaded, for publishing.
-pub fn load_tracker_configs(
+fn load_tracker_configs(
     jungle: impl FnOnce() -> Result<(), String>,
     relic: impl FnOnce() -> Result<RelicTimersSnapshot, String>,
 ) -> Option<RelicTimersSnapshot> {
@@ -211,7 +209,7 @@ pub fn load_tracker_configs(
 }
 
 /// Loads `settings.json` into the runtime state.
-pub fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
+fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
     let backend = handle.backend();
     let mut loaded = settings::load(config_dir);
     if loaded.loadscreen_live_only && !loaded.loadscreen_live {
@@ -236,7 +234,7 @@ pub fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
 }
 
 /// Loads the recommendation cache and the Mayhem augment tiers from disk.
-pub fn init_caches(handle: &Handle) {
+fn init_caches(handle: &Handle) {
     if let Ok(dir) = handle.app_cache_dir() {
         let _ = std::fs::create_dir_all(&dir);
         let backend = handle.backend();
@@ -248,9 +246,9 @@ pub fn init_caches(handle: &Handle) {
 }
 
 /// Longest [`flush_caches`] waits before the caller quits anyway. A disk write
-/// takes milliseconds; the bound only keeps the process from lingering (invisibly,
-/// see [`quit_sequence`]) on a stuck disk.
-pub const FLUSH_BOUND: Duration = Duration::from_secs(3);
+/// takes milliseconds; the bound only keeps the process from lingering
+/// invisibly on a stuck disk.
+const FLUSH_BOUND: Duration = Duration::from_secs(3);
 
 /// Gets the recommendation cache and the Mayhem tiers onto the disk before the
 /// process exits. Their writes run on the blocking pool, which the process does
@@ -279,27 +277,11 @@ pub fn hide_overlays_for_exit(handle: &Handle) {
     handle.loadscreen_window().hide();
 }
 
-/// What a quit request does, in this order, for every shell: everything
-/// visible disappears at once (the app looks closed, as it did when the exit
-/// was immediate), the caches are flushed while the process is still alive,
-/// and only then the process exits. The exit happens even if the flush ran out
-/// of time. Returns whether the flush finished within its bound.
-pub async fn quit_sequence(
-    hide_windows: impl FnOnce(),
-    flush: impl Future<Output = bool>,
-    exit: impl FnOnce(),
-) -> bool {
-    hide_windows();
-    let flushed = flush.await;
-    exit();
-    flushed
-}
-
 /// A confirmed game end closes the relic session. The payload is checked
 /// against the current runtime state, the lock is held only for that, and the
 /// reset happens afterwards. A late terminal event after a new gameflow started
 /// must not clear the new session.
-pub fn on_gameflow(handle: &Handle, payload: &str) {
+fn on_gameflow(handle: &Handle, payload: &str) {
     let Ok(payload) = serde_json::from_str::<Value>(payload) else {
         return;
     };
@@ -316,7 +298,7 @@ pub fn on_gameflow(handle: &Handle, payload: &str) {
 /// `AppState.runtime.gameflow` ends the relic session. The LCU source stores the
 /// state before it emits. A delayed or replayed old terminal event, arriving after
 /// a new gameflow became active, must not clear the new session.
-pub fn confirmed_terminal_gameflow(payload: &Value, current: Option<&Value>) -> bool {
+fn confirmed_terminal_gameflow(payload: &Value, current: Option<&Value>) -> bool {
     let phase = payload["phase"].as_str();
     matches!(
         phase,
@@ -385,54 +367,6 @@ mod tests {
         stuck.join().unwrap();
         assert!(flush_caches_within(&backend.handle().backend(), Duration::from_secs(5)).await);
         assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
-    }
-
-    /// The order of a quit request: hide first, then flush, then exit. The flush
-    /// is held, so a window that only disappeared after it would be caught.
-    #[tokio::test]
-    async fn quit_hides_the_windows_before_the_flush_and_exits_after_it() {
-        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<&'static str>::new()));
-        let note = |entry: &'static str| {
-            let log = std::sync::Arc::clone(&log);
-            move || log.lock().unwrap().push(entry)
-        };
-        let (release, released) = tokio::sync::oneshot::channel::<()>();
-        let flush = {
-            let started = note("flush-started");
-            let done = note("flush-done");
-            async move {
-                started();
-                let _ = released.await;
-                done();
-                true
-            }
-        };
-        let quit = tokio::spawn(quit_sequence(note("hide"), flush, note("exit")));
-
-        // The flush is waiting: the windows are already gone, the process is not.
-        for _ in 0..200 {
-            if log.lock().unwrap().contains(&"flush-started") {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        assert_eq!(*log.lock().unwrap(), ["hide", "flush-started"]);
-
-        release.send(()).unwrap();
-        assert!(quit.await.unwrap());
-        assert_eq!(
-            *log.lock().unwrap(),
-            ["hide", "flush-started", "flush-done", "exit"]
-        );
-    }
-
-    /// A flush that ran out of time still ends in the exit, and reports it.
-    #[tokio::test]
-    async fn quit_exits_even_when_the_flush_gave_up() {
-        let exited = std::cell::Cell::new(false);
-        let flushed = quit_sequence(|| {}, async { false }, || exited.set(true)).await;
-        assert!(!flushed);
-        assert!(exited.get());
     }
 
     #[test]

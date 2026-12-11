@@ -10,10 +10,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 /// Per-attempt timeout. `ui/shared.js:180` aborts the fetch after 10 s.
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many times `fetchJson` tries one URL (`attempts = 3`).
-pub const MAX_ATTEMPTS: u32 = 3;
+pub(crate) const MAX_ATTEMPTS: u32 = 3;
 
 /// A `Retry-After` further out than this is not waited on; the call fails
 /// instead (`ui/shared.js:171`, `wait > 10000`).
@@ -185,7 +185,7 @@ fn parse_http_date(value: &str) -> Option<SystemTime> {
 /// Days since 1970-01-01 for a civil date. Howard Hinnant's algorithm; invalid
 /// dates (31 April) come back as `None` because the day-of-month is checked
 /// against the month length.
-fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
+pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
     let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let max = lengths.get(month as usize - 1).copied()? + u32::from(month == 2 && leap);

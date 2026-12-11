@@ -223,6 +223,7 @@ impl Estimator {
         Some(self.frame(Vec::new(), 0.0, false, None, self.last_timestamp))
     }
 
+    #[cfg(test)]
     pub fn posterior(&self) -> &Mass {
         &self.p
     }
