@@ -105,7 +105,7 @@ impl Inputs {
             rec_pos: state.data.champs.rec_pos.peek().clone(),
             region: rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
             tier: rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
-            live_tab_visible: active && !state.live.document_hidden(),
+            live_tab_visible: super::draft::live_tab_shown(state),
             live_tab_active: active,
             browse_rec,
             browse_champion,
@@ -410,8 +410,19 @@ impl LiveBoardHandle {
     /// The `live` event: the whole listener over the session and the board.
     /// An identical snapshot writes the board and the store without waking
     /// their readers; a snapshot that moves what the board paints, or a
-    /// storage write, publishes after those silent guards are gone.
+    /// storage write, publishes after those silent guards are gone. The
+    /// wide form exists for the match-context integration test only.
+    #[cfg(not(any(test, feature = "test-support")))]
     pub(crate) fn live(&self, state: &AppState, payload: &Value) {
+        self.live_inner(state, payload)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn live(&self, state: &AppState, payload: &Value) {
+        self.live_inner(state, payload)
+    }
+
+    fn live_inner(&self, state: &AppState, payload: &Value) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
         // `write_silent` is the only guard that mutates without subscribing
@@ -464,10 +475,13 @@ impl LiveBoardHandle {
         if event.switched {
             // The board caught the tab up already; the tab and the draft
             // clock follow.
-            state.activate_tab(TabId::Live);
+            // Activation without the switchTab catch-up: the board caught
+            // the tab up above, so only the signal moves here.
+            let mut active_tab = state.active_tab;
+            active_tab.set(TabId::Live);
             state.live.tick(state);
         }
-        state.live.carry_out_outcome(state, event.draft);
+        state.live.carry_out(state, event.draft);
     }
 
     /// What the session asked the board for inside one of its calls, and the
@@ -749,7 +763,7 @@ impl LiveBoardHandle {
             }),
             CardAction::Save => crate::champs::detail::actions::save_live_as_build(state),
             CardAction::Overlay => {
-                state.set_pref(PrefKeys::SETTINGS_SUBTAB_V3, "overlay");
+                state.store_set(PrefKeys::SETTINGS_SUBTAB_V3, "overlay");
                 state.switch_tab(TabId::Settings);
             }
             CardAction::BrowseChampions => state.switch_tab(TabId::Recs),

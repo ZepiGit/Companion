@@ -38,8 +38,6 @@ use crate::state::AppState;
 pub struct Facts {
     pub fullscreen_hint: bool,
     pub live: Option<LiveContext>,
-    /// Bumped by every live snapshot.
-    pub ticks: u64,
     /// Speech output exists in this window.
     pub speech: bool,
     /// Counts the live snapshots of a running game: the old page ran
@@ -902,9 +900,4 @@ pub async fn confirm_calibration<H: OverlayHost>(host: &H) {
     with_model(host, |model, _, _| {
         model.settings.finish_confirm(lang, &chosen, result)
     });
-}
-
-/// Opens the minimap tool: the same move action as the minimap button.
-pub async fn open_minimap<H: OverlayHost>(host: &H) {
-    change_action(host, ActionKind::Move).await;
 }

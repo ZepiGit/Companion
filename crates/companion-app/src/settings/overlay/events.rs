@@ -38,9 +38,9 @@ fn live_context(live: &Value) -> LiveContext {
     }
 }
 
-/// A `live` event: the game facts the calibration reads, the tick that ages
-/// the relic status, and the end of the fullscreen hint of the last match when
-/// a new game starts. The match context the preview reads is the live tab's
+/// A `live` event: the game facts the calibration reads and the end of the
+/// fullscreen hint of the last match when a new game starts. The match
+/// context the preview reads is the live tab's
 /// (`updateMatchContext`, written before this runs).
 pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
     let overlay: &OverlayHandle = &state.overlay;
@@ -49,7 +49,6 @@ pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
     let gold = in_game.then(|| value["gold"].as_f64().unwrap_or(0.0));
     overlay.set_facts(|facts| {
         facts.live = in_game.then(|| live_context(&value));
-        facts.ticks += 1;
         if in_game && !was_in_game {
             facts.fullscreen_hint = false;
         }

@@ -5,6 +5,7 @@
 //! ui/main.js; the persisted JSON stays byte-equal to what the old UI writes
 //! (`JSON.stringify({ id, name })`, a plain number array).
 
+use companion_core::champs_model::ChampRef;
 use companion_core::prefs::keys as PrefKeys;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -12,19 +13,22 @@ use serde_json::{json, Value};
 use crate::data::{JsonRead, StoreAccess};
 use crate::state::AppState;
 
-/// The champion the user picked: the `{ id, name }` pair both stored keys
-/// carry.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChampionPick {
-    pub id: i64,
-    pub name: String,
+/// The stored form of a pick: id first, then name, like the JS object
+/// literal. The pick itself is core's [`ChampRef`]; only its persisted
+/// shape lives here.
+fn pick_json(pick: &ChampRef) -> Value {
+    json!({ "id": pick.id, "name": pick.name })
 }
 
-impl ChampionPick {
-    /// The stored form: id first, then name, like the JS object literal.
-    fn to_json(&self) -> Value {
-        json!({ "id": self.id, "name": self.name })
+/// The `currentChamp` record of a draft pick: the id always, the name only
+/// when the session produced one. One builder for the stored key.
+pub(crate) fn current_champ_json(id: &Value, name: Option<&Value>) -> Value {
+    let mut stored = serde_json::Map::new();
+    stored.insert("id".to_owned(), id.clone());
+    if let Some(name) = name {
+        stored.insert("name".to_owned(), name.clone());
     }
+    Value::Object(stored)
 }
 
 /// The two switches of `selectChampion(id, name, { persist })` that touch the
@@ -69,23 +73,23 @@ pub(crate) fn select_champion(
     id: i64,
     name: &str,
     options: SelectOptions,
-) -> ChampionPick {
-    let pick = ChampionPick {
+) -> ChampRef {
+    let pick = ChampRef {
         id,
         name: name.to_owned(),
     };
     if !options.match_active {
-        store.write_json(PrefKeys::CURRENT_CHAMP, &pick.to_json());
+        store.write_json(PrefKeys::CURRENT_CHAMP, &pick_json(&pick));
     }
     if options.persist {
-        store.write_json(PrefKeys::LAST_CHAMP_V1, &pick.to_json());
+        store.write_json(PrefKeys::LAST_CHAMP_V1, &pick_json(&pick));
     }
     pick
 }
 
-fn pick_of(value: &Value) -> Option<ChampionPick> {
+fn pick_of(value: &Value) -> Option<ChampRef> {
     let object = value.as_object()?;
-    Some(ChampionPick {
+    Some(ChampRef {
         id: id_of(object.get("id")?)?,
         name: object
             .get("name")
@@ -96,18 +100,18 @@ fn pick_of(value: &Value) -> Option<ChampionPick> {
 }
 
 /// `getLastChamp`.
-pub(crate) fn last_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn last_champ(store: &mut impl JsonRead) -> Option<ChampRef> {
     pick_of(&store.read_json(PrefKeys::LAST_CHAMP_V1)?)
 }
 
 /// `LolData.getCurrentChamp`.
-pub(crate) fn current_champ(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn current_champ(store: &mut impl JsonRead) -> Option<ChampRef> {
     pick_of(&store.read_json(PrefKeys::CURRENT_CHAMP)?)
 }
 
 /// The champion the start restores: `getLastChamp() || getCurrentChamp()`
 /// (the latter covers users with only a champ-select pick so far).
-pub(crate) fn restore_pick(store: &mut impl JsonRead) -> Option<ChampionPick> {
+pub(crate) fn restore_pick(store: &mut impl JsonRead) -> Option<ChampRef> {
     last_champ(store).or_else(|| current_champ(store))
 }
 
@@ -136,19 +140,17 @@ pub(crate) fn toggle_fav_champ(store: &mut StoreAccess<'_>, id: i64) {
 /// the app state's storage.
 #[derive(Clone, Copy)]
 pub struct ChampionSelection {
-    pub current: Signal<Option<ChampionPick>>,
+    pub current: Signal<Option<ChampRef>>,
     /// Counts the selections, and whether the last one was a pick (which
     /// shows the build view) rather than the start restore. Every selection
     /// loads the champion page, also one of the champion already shown.
     pub picks: Signal<(u64, bool)>,
     /// A champion another tab hands to the builds tab (`uiScope`), like the
     /// champion page's "Save as build" does.
-    pub scope_request: Signal<Option<ChampionPick>>,
+    pub scope_request: Signal<Option<ChampRef>>,
     /// The running match (`activeMatchContext`, written by the live tab's
     /// session): `None` without one, `Some(None)` before the own pick.
     pub match_context: Signal<Option<Option<i64>>>,
-    /// The champion name of the last draft snapshot with a team list.
-    pub draft_name: Signal<Option<String>>,
 }
 
 impl ChampionSelection {
@@ -158,7 +160,6 @@ impl ChampionSelection {
             picks: Signal::new((0, false)),
             scope_request: Signal::new(None),
             match_context: Signal::new(None),
-            draft_name: Signal::new(None),
         }
     }
 
@@ -181,7 +182,7 @@ impl ChampionSelection {
         self.pick(state, id, name, SelectOptions::default(), false);
     }
 
-    fn publish(&self, state: &AppState, pick: ChampionPick, show_build: bool) {
+    fn publish(&self, state: &AppState, pick: ChampRef, show_build: bool) {
         // `updateBanner(id, name)`: the topbar names the pick.
         state.live.select_banner(state, pick.id, &pick.name);
         let mut current = self.current;
@@ -264,7 +265,7 @@ mod tests {
         );
         assert_eq!(
             pick,
-            ChampionPick {
+            ChampRef {
                 id: 131,
                 name: "Diana".to_owned()
             }
@@ -363,7 +364,7 @@ mod tests {
             let mut store = store_with(&[("lastChamp_v1", raw)]);
             last_champ(&mut StoreAccess::new(&mut store))
         };
-        let diana = Some(ChampionPick {
+        let diana = Some(ChampRef {
             id: 131,
             name: "Diana".to_owned(),
         });

@@ -6,17 +6,8 @@
 use dioxus::prelude::*;
 
 use super::remount_tests::{seeded_page, static_meta};
+use crate::builds::image_tests::img_tag;
 use crate::data::static_data::CatalogState;
-
-/// The `<img ...>` tag that carries `needle`.
-fn img_tag<'a>(html: &'a str, needle: &str) -> &'a str {
-    let at = html
-        .find(needle)
-        .unwrap_or_else(|| panic!("{needle} is missing in the output: {html}"));
-    let open = html[..at].rfind("<img").expect("an img tag in front");
-    let close = at + html[at..].find('>').expect("a closing bracket");
-    &html[open..=close]
-}
 
 /// The markup of the pro list.
 fn pro_list(html: &str) -> &str {

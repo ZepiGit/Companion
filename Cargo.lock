@@ -695,6 +695,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
+ "companion-backend",
  "companion-core",
  "companion-ipc",
  "futures-util",

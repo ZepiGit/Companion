@@ -260,8 +260,12 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
 
 /// The action of the timers card's entry: the Companion's own move mode, so the
 /// entry moves and saves the Companion overlay and never a control of the
-/// game's minimap.
+/// game's minimap. Crate-internal in the shipped build; the integration
+/// test that pins its wire form reaches it through `test-support`.
+#[cfg(any(test, feature = "test-support"))]
 pub const TIMER_ENTRY: ActionKind = ActionKind::Move;
+#[cfg(not(any(test, feature = "test-support")))]
+pub(crate) const TIMER_ENTRY: ActionKind = ActionKind::Move;
 
 #[component]
 fn TimersDetails(lang: Lang, bound: bool) -> Element {

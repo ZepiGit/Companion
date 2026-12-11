@@ -213,41 +213,6 @@ pub fn clear_skips(store: &mut StoreAccess<'_>) {
     store.remove_item(PrefKeys::SKIPS_V1);
 }
 
-/// The mode context a saved skill order belongs to: the entry only applies
-/// while `mode` and `modeVariant` match (`getSkillOrder`'s `context`).
-/// `None` fields are absent keys — JS `undefined`, which differs from a
-/// stored `null`.
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SkillContext<'a> {
-    pub mode: Option<&'a Value>,
-    pub mode_variant: Option<&'a Value>,
-}
-
-/// `getSkillOrder`: the saved entry of a champion, filtered by the context
-/// when one is given.
-#[cfg(test)]
-pub fn skill_order(
-    store: &mut impl JsonRead,
-    champion_id: Option<i64>,
-    context: Option<SkillContext<'_>>,
-) -> Option<Value> {
-    let champion_id = champion_id?;
-    let all = store.read_json(PrefKeys::SKILL_ORDER_V1)?;
-    let entry = all
-        .get(champion_id.to_string())
-        .filter(|entry| truthy(entry))?;
-    if let Some(context) = context {
-        let saved = entry.get("context");
-        let saved_mode = saved.and_then(|saved| saved.get("mode"));
-        let saved_variant = saved.and_then(|saved| saved.get("modeVariant"));
-        if saved_mode != context.mode || saved_variant != context.mode_variant {
-            return None;
-        }
-    }
-    Some(entry.clone())
-}
-
 /// `setSkillOrder`: stores the entry for one champion, keeping the others.
 pub(crate) fn set_skill_order(
     store: &mut StoreAccess<'_>,
@@ -544,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn skill_order_is_keyed_by_champion_and_filtered_by_context() {
+    fn set_skill_order_is_keyed_by_champion_and_js_ordered() {
         let entry = json!({
             "order": ["Q", "W"],
             "priority": ["Q"],
@@ -562,39 +527,6 @@ mod tests {
                 r#"{"15":{"order":[]},"131":{"order":["Q","W"],"priority":["Q"],"context":{"mode":"RIFT","modeVariant":null}}}"#
             )
         );
-
-        let mut access = StoreAccess::new(&mut store);
-        let rift = json!("RIFT");
-        let null = Value::Null;
-        // No context: the entry as saved.
-        assert_eq!(
-            skill_order(&mut access, Some(131), None),
-            Some(entry.clone())
-        );
-        // Matching context (the stored `modeVariant: null` equals null, not
-        // undefined).
-        let same = SkillContext {
-            mode: Some(&rift),
-            mode_variant: Some(&null),
-        };
-        assert_eq!(skill_order(&mut access, Some(131), Some(same)), Some(entry));
-        let undefined_variant = SkillContext {
-            mode: Some(&rift),
-            mode_variant: None,
-        };
-        assert_eq!(
-            skill_order(&mut access, Some(131), Some(undefined_variant)),
-            None,
-            "null !== undefined"
-        );
-        let other_mode = json!("ARAM");
-        let other = SkillContext {
-            mode: Some(&other_mode),
-            mode_variant: Some(&null),
-        };
-        assert_eq!(skill_order(&mut access, Some(131), Some(other)), None);
-        assert_eq!(skill_order(&mut access, None, None), None);
-        assert_eq!(skill_order(&mut access, Some(999), None), None);
     }
 
     #[test]

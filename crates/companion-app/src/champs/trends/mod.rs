@@ -489,12 +489,3 @@ pub(crate) fn TrendsContent() -> Element {
         }
     }
 }
-
-/// The label of the panel's busy state for the section attribute.
-pub(crate) fn busy_attribute(busy: bool) -> &'static str {
-    if busy {
-        "true"
-    } else {
-        "false"
-    }
-}

@@ -204,14 +204,15 @@ fn use_tray_handlers() {
 
 /// Smoke shell: same UI, but the process exits 0 five seconds after the first
 /// render. This is the window the CDP smoke run has before the app must be
-/// gone.
+/// gone: long enough for a CDP client to attach and read the page, short
+/// enough that the job does not wait on a stuck process.
 #[cfg(windows)]
 #[allow(non_snake_case)]
 fn SmokeShell() -> Element {
     use_effect(move || {
         // use_effect runs after the first render has been applied.
         std::thread::spawn(|| {
-            std::thread::sleep(companion_app::desktop::smoke_exit_after());
+            std::thread::sleep(std::time::Duration::from_secs(5));
             std::process::exit(0);
         });
     });

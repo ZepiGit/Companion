@@ -24,7 +24,7 @@ pub enum Node {
     Text(String),
 }
 
-fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(start) = rest.find('&') {

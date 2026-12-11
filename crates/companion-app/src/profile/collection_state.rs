@@ -34,13 +34,13 @@ use crate::profile::state::ProfileHost;
 
 /// The key of the session cache (`${validPuuid(puuid) || "me"}|${catalog}`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct FetchKey {
+pub(crate) struct FetchKey {
     pub account: String,
     pub catalog: bool,
 }
 
 impl FetchKey {
-    pub fn new(puuid: Option<&str>, catalog: bool) -> Self {
+    pub(crate) fn new(puuid: Option<&str>, catalog: bool) -> Self {
         Self {
             account: puuid
                 .and_then(valid_puuid)
@@ -85,7 +85,7 @@ pub enum Phase {
 
 /// A request the caller must run.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Fetch {
+pub(crate) struct Fetch {
     pub request: u64,
     pub key: FetchKey,
     /// The argument: the valid puuid of the page, or `null` for the own account.
@@ -161,7 +161,7 @@ impl CollectionState {
 
     /// The cached answer of a key.
     #[cfg(test)]
-    pub fn cached(&self, key: &FetchKey) -> Option<&Answer> {
+    pub(crate) fn cached(&self, key: &FetchKey) -> Option<&Answer> {
         self.cache.get(key)
     }
 
@@ -174,7 +174,11 @@ impl CollectionState {
     /// The sub-tab opened: a fresh page over the account `puuid`. The data
     /// comes from the session cache when it is there; otherwise the returned
     /// request is the caller's to run.
-    pub fn begin_page(&mut self, puuid: Option<&str>, assets: Rc<Assets>) -> (u64, Option<Fetch>) {
+    pub(crate) fn begin_page(
+        &mut self,
+        puuid: Option<&str>,
+        assets: Rc<Assets>,
+    ) -> (u64, Option<Fetch>) {
         let id = self.pages.begin();
         let key = FetchKey::new(puuid, false);
         let mut page = Page {
@@ -231,7 +235,7 @@ impl CollectionState {
     /// and delivered; the page receives it only while it is the page that asked.
     /// `assets` is the champion catalog of this moment (the data arrival is a
     /// render).
-    pub fn finish(
+    pub(crate) fn finish(
         &mut self,
         page: u64,
         fetch: &Fetch,
@@ -322,7 +326,7 @@ impl CollectionState {
     /// `toggleShowAll`: the catalog is fetched on the first switch and served
     /// from the session cache afterwards. The returned request is the caller's
     /// to run.
-    pub fn toggle_show_all(&mut self, id: u64, assets: Rc<Assets>) -> Option<Fetch> {
+    pub(crate) fn toggle_show_all(&mut self, id: u64, assets: Rc<Assets>) -> Option<Fetch> {
         let (key, action) = {
             let page = self.page.as_mut().filter(|page| page.id == id)?;
             let key = FetchKey::new(page.puuid.as_deref(), true);
@@ -354,7 +358,7 @@ impl CollectionState {
 
 /// What became of an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Finished {
+pub(crate) enum Finished {
     /// The request was overtaken by a newer one of the same key, or by a
     /// connect of the client, and no page waited for it: dropped.
     Stale,
@@ -390,7 +394,12 @@ fn apply_catalog(page: &mut Page, answer: &Answer, assets: Rc<Assets>) {
 /// The request of the open page: `get_collection` with the account and
 /// whether the catalog is wanted. The chain outlives the component that
 /// started it.
-pub async fn run_fetch(host: &impl ProfileHost, backend: &impl Backend, page: u64, fetch: Fetch) {
+pub(crate) async fn run_fetch(
+    host: &impl ProfileHost,
+    backend: &impl Backend,
+    page: u64,
+    fetch: Fetch,
+) {
     let args = serde_json::to_value(GetCollectionArgs {
         puuid: fetch.puuid.clone(),
         catalog: fetch.key.catalog.then_some(true),

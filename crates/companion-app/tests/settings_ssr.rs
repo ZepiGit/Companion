@@ -5,6 +5,9 @@
 //! specs that key on them. The card-text test pins the search: what a card's
 //! searchable text says must be what the card renders.
 
+#[path = "common/dom_lines.rs"]
+mod dom_lines;
+
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
@@ -64,18 +67,17 @@ fn text_of(html: &str) -> String {
             _ => {}
         }
     }
-    // dioxus-ssr writes the numeric forms (&#38; &#39;); the named ones stay
-    // for the day it changes.
-    text.replace("&#38;", "&")
-        .replace("&amp;", "&")
-        .replace("&#60;", "<")
-        .replace("&lt;", "<")
-        .replace("&#62;", ">")
-        .replace("&gt;", ">")
-        .replace("&#34;", "\"")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
+    // One pass only: a chained replace would decode the `&` it just produced
+    // a second time (`&amp;lt;` must stay `&lt;`, not become `<`).
+    dom_lines::decode(&text)
+}
+
+#[test]
+fn text_of_decodes_entities_in_a_single_pass() {
+    assert_eq!(text_of("&amp;lt;"), "&lt;");
+    assert_eq!(text_of("&#38;#60;"), "&#60;");
+    assert_eq!(text_of("&lt;"), "<");
+    assert_eq!(text_of("a &amp; b"), "a & b");
 }
 
 fn squash(text: &str) -> String {
@@ -318,8 +320,10 @@ fn the_search_text_of_every_card_is_what_the_card_renders() {
         let appear_html = with_context(entries, || rsx! { AppearancePanel { hidden: vec![] } });
         let rendered = cards(&appear_html);
         let expected = appearance::card_texts(&ctx);
+        // The pet card is a plain div after the motion section, not a
+        // `section.card`: the section count plus the pet card is the card count.
         assert_eq!(
-            rendered.len(),
+            rendered.len() + 1,
             expected.len(),
             "{code}: card count of Appearance"
         );
@@ -330,6 +334,19 @@ fn the_search_text_of_every_card_is_what_the_card_renders() {
                 "{code}: card {index} of Appearance renders other text than the search sees"
             );
         }
+        let pet_start = appear_html
+            .find("id=\"pet-settings-card\"")
+            .expect("the pet card renders");
+        let pet_open_end = appear_html[pet_start..]
+            .find('>')
+            .expect("the pet card tag closes")
+            + pet_start
+            + 1;
+        assert_eq!(
+            squash(&text_of(&appear_html[pet_open_end..])),
+            squash(&expected[1]),
+            "{code}: the pet card renders other text than the search sees"
+        );
     }
 }
 

@@ -18,10 +18,10 @@ pub use autostart::{registry_value, stored_after_click, AutostartChange, RUN_KEY
 pub use embedded_assets::{embedded_asset, EMBEDDED_ASSETS};
 pub use navigation::{navigation_allowed, APP_ORIGIN};
 pub use overlay_child::{overlay_process_wanted, respawn_pause};
-pub use paths::{cache_dir, data_root, webview_data_dir};
+pub use paths::{cache_dir, webview_data_dir};
 pub use single_instance::{
-    is_show_request, pipe_missing_or_busy, retry_show, second_start, win32_error_code,
-    win32_io_error, InstanceRole, SHOW_ATTEMPTS, SHOW_MESSAGE,
+    is_show_request, pipe_missing_or_busy, retry_show, win32_error_code, win32_io_error,
+    InstanceRole, SHOW_ATTEMPTS, SHOW_MESSAGE,
 };
 pub use window::{
     boot_failure_text, close_action, quit_steps, restore_steps, CloseAction, QuitStep, ShowStep,
@@ -35,10 +35,6 @@ pub mod chrome;
 #[cfg(windows)]
 pub mod host;
 pub mod index;
-#[cfg(windows)]
-mod smoke;
 mod tray;
 
-#[cfg(windows)]
-pub use smoke::smoke_exit_after;
 pub use tray::{tray_action, TrayAction, MENU_QUIT, MENU_SHOW};

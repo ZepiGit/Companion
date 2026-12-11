@@ -359,7 +359,6 @@
 .md-team + .md-team { margin-top: 10px; }
 .md-team-head { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
 .md-team-name.mine { color: var(--state-success); }
-.md-team-name.theirs { color: var(--state-danger); }
 .md-team-head .md-team-result { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 10px; }
 .md-team-head .result.win { color: var(--state-success); }
 .md-team-head .result.loss { color: var(--state-danger); }

@@ -65,6 +65,13 @@ impl StorageVerdict {
     }
 }
 
+/// The entries of a `storage_initialize` snapshot. A snapshot that is not a
+/// string map is an error, never an empty store: boot and reload must agree
+/// on it, or the boot would claim durability for a store it never loaded.
+fn snapshot_entries(snapshot: Value) -> Result<BTreeMap<String, String>, String> {
+    serde_json::from_value(snapshot).map_err(|error| error.to_string())
+}
+
 /// Everything the shell components read. The struct is the single context; the
 /// signals make every reader re-render when its input moves.
 #[derive(Clone)]
@@ -104,7 +111,7 @@ pub struct AppState {
     /// Static catalogs and the champion selection; shares the backend.
     pub data: DataLayer,
     /// The profile tab: its state, activation counter and backend handle.
-    pub profile: ProfileHandle,
+    pub(crate) profile: ProfileHandle,
     /// The overlay cards of the settings tab: the model every overlay event
     /// and switch feeds, and the facts the cards read.
     pub overlay: OverlayHandle,
@@ -308,13 +315,6 @@ impl AppState {
         *self.boot_ready.read()
     }
 
-    /// Makes `tab` the active tab without the catch-up of `switchTab`: the
-    /// caller ran it already.
-    pub(crate) fn activate_tab(&self, tab: TabId) {
-        let mut active_tab = self.active_tab;
-        active_tab.set(tab);
-    }
-
     /// `switchTab`: activates a rail tab for the session. Signals are Copy
     /// handles; the mutation goes through a `mut` copy of the handle.
     pub fn switch_tab(&self, tab: TabId) {
@@ -341,12 +341,6 @@ impl AppState {
     /// re-derivation update the selector.
     pub fn set_mode(&self, mode: Mode) {
         self.store_set(PrefKeys::MODE_V1, mode.as_str());
-    }
-
-    /// `AppStorage.setItem` for the tab surfaces: the same optimistic write
-    /// the mode switch uses.
-    pub fn set_pref(&self, key: &str, value: &str) {
-        self.store_set(key, value);
     }
 
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
@@ -440,10 +434,8 @@ impl AppState {
     /// main.js: fill the store from `storage_initialize`, then forward the
     /// event stream into the signals.
     pub async fn boot_and_pump(mut self) {
-        match self.storage_snapshot().await {
-            Ok(snapshot) => {
-                let entries: BTreeMap<String, String> =
-                    serde_json::from_value(snapshot).unwrap_or_default();
+        match self.storage_snapshot().await.and_then(snapshot_entries) {
+            Ok(entries) => {
                 self.prefs.set(PrefStore::with_snapshot(SOURCE_ID, entries));
                 self.storage_verdict.set(StorageVerdict::Initialised);
             }
@@ -498,10 +490,7 @@ impl AppState {
     /// ([`crate::data::adopt_snapshot`]), and the overlay cards hear about
     /// every key that moved.
     pub(crate) async fn reload_storage(&self) {
-        let snapshot = self.storage_snapshot().await.and_then(|snapshot| {
-            serde_json::from_value::<BTreeMap<String, String>>(snapshot)
-                .map_err(|error| error.to_string())
-        });
+        let snapshot = self.storage_snapshot().await.and_then(snapshot_entries);
         let snapshot = match snapshot {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -1375,6 +1364,14 @@ mod tests {
     /// The verdict label is the word the pet machine's degraded probe reads
     /// (`window.__companionPetStorage`): only an initialised store claims
     /// durability.
+    #[test]
+    fn a_snapshot_that_is_no_string_map_is_an_error_not_an_empty_store() {
+        assert!(snapshot_entries(json!({ "uiLang_v1": "de" })).is_ok());
+        assert!(snapshot_entries(json!(42)).is_err());
+        assert!(snapshot_entries(json!({ "uiLang_v1": 1 })).is_err());
+        assert!(snapshot_entries(Value::Null).is_err());
+    }
+
     #[test]
     fn the_verdict_label_claims_ready_only_for_an_initialised_store() {
         assert_eq!(StorageVerdict::Initialised.label(), "ready");

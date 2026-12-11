@@ -80,7 +80,7 @@ fn an_arena_champion_select_gives_the_preview_the_arena_target_while_browsing_ri
     assert_eq!(context.map_id, Some(30));
 
     // A "no game" marker without a game before it ends nothing.
-    page.run(|state| state.live.live(state, &json!({ "inGame": false })));
+    page.run(|state| state.board.live(state, &json!({ "inGame": false })));
     assert_eq!(page.shown().as_deref(), Some("Ravenous Hydra"));
 
     // The end of the champ select ends the match.
@@ -131,9 +131,9 @@ fn a_running_game_writes_the_match_and_its_end_takes_it() {
         "inGame": true, "mode": "ARENA", "gameMode": "CHERRY", "queueId": 1700, "mapId": 30,
         "championId": 131, "champion": "Diana", "gold": 500.0, "items": [], "sessionKey": "s1",
     });
-    page.run(|state| state.live.live(state, &live));
+    page.run(|state| state.board.live(state, &live));
     assert_eq!(page.shown().as_deref(), Some("Ravenous Hydra"));
-    page.run(|state| state.live.live(state, &json!({ "inGame": false })));
+    page.run(|state| state.board.live(state, &json!({ "inGame": false })));
     assert!(page.state.overlay.facts_peek().match_context.is_none());
     assert_eq!(page.shown(), None);
 }

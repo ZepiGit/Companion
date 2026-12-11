@@ -151,6 +151,7 @@
 #overlay-card-grid .overlay-card-illustration .preview-frame { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 #overlay-card-grid .overlay-card-illustration .preview-outline { fill: none; stroke: var(--off); stroke-width: 1; }
 #overlay-card-grid .overlay-card-illustration .preview-guide { fill: none; stroke: var(--off); stroke-width: 0.75; }
+#overlay-card-grid .overlay-card-illustration .preview-muted { fill: none; stroke: var(--muted); stroke-width: 1; }
 #overlay-card-grid .overlay-card-illustration .preview-estimate { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 #overlay-card-grid .overlay-card-illustration .preview-accent { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #overlay-card-grid .overlay-card-illustration .preview-muted-fill { fill: var(--muted); stroke: none; }

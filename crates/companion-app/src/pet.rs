@@ -762,18 +762,9 @@ pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override};
 
 #[cfg(test)]
 pub fn settings_store(settings: &pet::Settings) -> String {
-    format!(
-        r#"{{"on":{},"freq":"{}","bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":"{}"}}"#,
-        settings.on,
-        settings.freq,
-        settings.bubbles,
-        settings.e1,
-        settings.e4,
-        settings.e5,
-        settings.e6,
-        settings.horizon,
-        settings.reduce
-    )
+    // The one writer of the stored form lives with the settings card that
+    // toggles the pet; this test seam only forwards to it.
+    crate::settings::appearance::settings_json(settings)
 }
 
 #[cfg(test)]

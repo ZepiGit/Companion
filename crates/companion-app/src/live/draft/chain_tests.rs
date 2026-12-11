@@ -71,17 +71,9 @@ fn ready_boots() -> crate::data::static_data::ItemReply {
         tags: vec![],
         asset_version: None,
     };
-    crate::data::static_data::ItemReply {
-        table: BTreeMap::from([(1001, boots)]),
-        rows: json!({ "1001": { "name": "Boots", "gold": 300 } }),
-        report: companion_core::item_status::ItemReport {
-            version: None,
-            manifest: None,
-            evidence_complete: true,
-            retry_after_ms: None,
-            evidence_recheck_after_ms: None,
-        },
-    }
+    let mut reply = crate::data::static_data::reply_of(BTreeMap::from([(1001, boots)]));
+    reply.rows = json!({ "1001": { "name": "Boots", "gold": 300 } });
+    reply
 }
 
 /// The item load `complete_joined_meta`'s `start("")` already began, left

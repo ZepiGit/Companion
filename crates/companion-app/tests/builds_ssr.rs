@@ -1069,6 +1069,9 @@ fn the_saved_pro_summary_keeps_the_keys_the_live_tab_reads() {
 fn every_text_key_of_the_tab_exists_in_the_four_languages() {
     // feature-regressions.test.mjs "Neue UI-Texte sind in allen regulaeren
     // Sprachen vorhanden", for the keys of this tab.
+    let catalog: serde_json::Value =
+        serde_json::from_str(include_str!("../../companion-core/assets/i18n.json"))
+            .expect("the embedded catalog parses");
     for key in [
         "builds.empty",
         "builds.champSearch",
@@ -1125,10 +1128,11 @@ fn every_text_key_of_the_tab_exists_in_the_four_languages() {
         "state.error",
         "state.needsContext",
     ] {
-        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
-            let text = t(key, lang);
-            assert_ne!(text, key, "{key} is missing for {lang:?}");
-            assert!(!text.is_empty(), "{key} is empty for {lang:?}");
+        // The raw catalog, not `t()`: the lookup falls back to English, so a
+        // missing de/es/ko text would pass through it unnoticed.
+        for lang in ["en", "de", "es", "ko"] {
+            let text = catalog[key][lang].as_str().unwrap_or_default().trim();
+            assert!(!text.is_empty(), "{key}:{lang} has no text of its own");
         }
     }
 }

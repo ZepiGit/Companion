@@ -86,6 +86,13 @@ fn the_live_board_renders_the_dom_of_the_old_page_after_every_step() {
         let id = case["id"].as_str().expect("an id");
         let steps = run(&case["args"][0], &assets, &db);
         let recorded = case["result"].as_array().expect("steps");
+        // A zip would silently compare a prefix if the golden file lost its
+        // last recorded step; the lengths must agree before pairing.
+        assert_eq!(
+            steps.len(),
+            recorded.len(),
+            "{id}: recorded steps match the replayed steps"
+        );
         for (step, record) in steps.iter().zip(recorded) {
             let label = record["step"].as_str().expect("a label");
             let html = board_html(step);

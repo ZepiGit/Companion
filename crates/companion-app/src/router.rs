@@ -114,6 +114,9 @@ fn TabButton(
     rsx! {
         button {
             class: if active { "tab active" } else { "tab" },
+            // The panel's `aria-labelledby` names this id; without it the
+            // accessible name of every tabpanel dangles.
+            id: "tab-{name}-btn",
             "data-tab": "{name}",
             "data-mode": "both",
             title,
@@ -287,9 +290,7 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             class: "{class}",
             id: "tab-{name}",
             role: "tabpanel",
-            // The old markup labels the panels through `tab-<id>-btn`, which
-            // does not exist as an element id there either — reproduced
-            // byte-equal, since the specs key on the current attributes.
+            // The rail button carries the `tab-<id>-btn` id this names.
             aria_labelledby: "tab-{name}-btn",
             // Every panel hosts its tab's surface below.
             if tab == TabId::Live {

@@ -18,16 +18,6 @@ pub enum InstanceRole {
 /// different payload is ignored.
 pub const SHOW_MESSAGE: &str = "show";
 
-/// `mutex_created` is what `CreateMutex` reports: `true` when this call
-/// created it, `false` when it already existed.
-pub fn second_start(mutex_created: bool) -> InstanceRole {
-    if mutex_created {
-        InstanceRole::Primary
-    } else {
-        InstanceRole::Secondary
-    }
-}
-
 /// Whether `bytes` are the show request, with or without the trailing newline
 /// a pipe writer appends.
 pub fn is_show_request(bytes: &[u8]) -> bool {

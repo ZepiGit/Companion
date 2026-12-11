@@ -88,6 +88,8 @@ pub struct CardCtx {
 
 impl CardCtx {
     /// A context without any status or log line, the state after boot.
+    /// Test scaffolding: production builds its context from the signals.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn quiet(lang: Lang) -> Self {
         Self {
             lang,

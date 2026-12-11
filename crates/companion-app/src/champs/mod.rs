@@ -194,7 +194,7 @@ impl ChampsState {
     /// handler runs `syncChampionTrends()` before `loadRecommendations` empties
     /// the recommendation — and the champion page loads for it.
     pub fn choose_rank(&self, state: &AppState, tier: &str) {
-        state.set_pref(PrefKeys::REC_TIER_V1, tier);
+        state.store_set(PrefKeys::REC_TIER_V1, tier);
         self.trends.sync(state);
         self.detail.reload(state);
     }
@@ -376,7 +376,7 @@ impl ChampsState {
         }
         let this = self.clone();
         spawn(async move {
-            sleep_ms(360).await;
+            crate::image::sleep_ms(360).await;
             this.drawer
                 .with_state(|drawer| drawer.finish_close(step.phase));
         });
@@ -495,15 +495,6 @@ pub(crate) async fn run_champion_fetch(
     cell.with_state(|hub| hub.apply_champion(seq, result));
 }
 
-/// Waits `ms` milliseconds on the document's timers (the shell has no timer
-/// crate of its own).
-pub(crate) async fn sleep_ms(ms: u32) {
-    let _ = dioxus::document::eval(&format!(
-        "await new Promise((resolve) => setTimeout(resolve, {ms})); return null;"
-    ))
-    .await;
-}
-
 /// Moves the DOM focus to the first element matching `selector`.
 pub(crate) fn focus_selector(selector: &str) {
     let script = format!(
@@ -573,7 +564,7 @@ pub(crate) fn GameImg(url: Option<String>, class: String, title: Option<String>)
         if next == ImgPhase::Waiting {
             let failed_url = failed_url.clone();
             spawn(async move {
-                sleep_ms(700).await;
+                crate::image::sleep_ms(700).await;
                 // A newer source replaced the image meanwhile: nothing to do.
                 let still_waiting = {
                     let stored = phase.peek();

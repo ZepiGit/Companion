@@ -19,20 +19,17 @@ pub enum AutostartChange {
     Remove,
 }
 
-/// The registry value for `executable`, or `None` when the switch is off.
-/// The path is quoted when it contains a space, which `cmd` and the Run key
-/// both need so the path stays one argument.
-pub fn registry_value(enabled: bool, executable: &Path) -> Option<String> {
-    if !enabled {
-        return None;
-    }
+/// The registry value for `executable`: the only caller writes it under the
+/// switch-on change; switch-off removes the name instead. The path is quoted
+/// when it contains a space, which `cmd` and the Run key both need so the
+/// path stays one argument.
+pub fn registry_value(executable: &Path) -> String {
     let path = executable.display().to_string();
-    let quoted = if path.contains(' ') {
+    if path.contains(' ') {
         format!("\"{path}\"")
     } else {
         path
-    };
-    Some(quoted)
+    }
 }
 
 /// The value `autoStart_v1` holds once the registry write succeeded. It is

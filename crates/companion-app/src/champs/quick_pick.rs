@@ -200,7 +200,7 @@ pub(crate) fn QuickPick() -> Element {
             open,
             lang,
             on_toggle: move |_| {
-                toggle_state.set_pref(PrefKeys::QUICK_PICK_OPEN_V1, if open { "0" } else { "1" });
+                toggle_state.store_set(PrefKeys::QUICK_PICK_OPEN_V1, if open { "0" } else { "1" });
             },
             on_select: move |id: i64| {
                 let champion = ctx.champs.peek().iter().find(|champ| champ.id == id).cloned();

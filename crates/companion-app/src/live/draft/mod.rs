@@ -303,11 +303,6 @@ impl DraftHandle {
         self.document_hidden.get()
     }
 
-    /// Carries out a session outcome the caller produced.
-    pub(crate) fn carry_out_outcome(&self, state: &AppState, outcome: Outcome) {
-        self.carry_out(state, outcome);
-    }
-
     /// Runs one session call with the inputs of this moment and carries out
     /// what it asked for.
     fn call(&self, state: &AppState, apply: impl FnOnce(&mut DraftSession, &Env) -> Outcome) {
@@ -364,12 +359,6 @@ impl DraftHandle {
         self.call(state, |session, env| session.champ_select(payload, env));
     }
 
-    /// The `live` event: the banner's snapshot and the match lifecycle.
-    pub fn live(&self, state: &AppState, payload: &Value) {
-        // The whole listener runs over the session and the live board.
-        state.board.live(state, payload);
-    }
-
     /// A language switch (`onI18nApply`).
     fn language_changed(&self, state: &AppState) {
         self.call_unit(state, |session, env| session.apply_lang(env));
@@ -402,7 +391,7 @@ impl DraftHandle {
         }
     }
 
-    fn carry_out(&self, state: &AppState, outcome: Outcome) {
+    pub(crate) fn carry_out(&self, state: &AppState, outcome: Outcome) {
         // The live board's renderers of the same calls, then the draft
         // board's visibility hides the no-game hint.
         state.board.after_draft(state, &outcome.live);
@@ -412,14 +401,8 @@ impl DraftHandle {
                 Effect::SwitchToLive => state.switch_tab(TabId::Live),
                 Effect::Pick { id, name } => {
                     // `updateBanner` and `LolData.setCurrentChamp({ id, name })`.
-                    let mut stored = serde_json::Map::new();
-                    stored.insert("id".to_owned(), id.clone());
-                    if let Some(name) = &name {
-                        stored.insert("name".to_owned(), name.clone());
-                    }
-                    state.with_store(|store| {
-                        store.write_json(PrefKeys::CURRENT_CHAMP, &Value::Object(stored))
-                    });
+                    let record = crate::data::champion::current_champ_json(&id, name.as_ref());
+                    state.with_store(|store| store.write_json(PrefKeys::CURRENT_CHAMP, &record));
                 }
                 Effect::SkillOrder { champion_id, data } => {
                     state.with_store(|store| {
@@ -450,24 +433,18 @@ impl DraftHandle {
             .set_facts(|facts| facts.match_context = context);
     }
 
-    /// The champion selection's view of the champ select (`match_context`,
-    /// the draft name), moved only when it changed.
+    /// The champion selection's view of the champ select (`match_context`),
+    /// moved only when it changed.
     fn sync_selection(&self, state: &AppState) {
-        let (context, name) = {
-            let session = self.session.peek();
-            (
-                session.context().map(|context| context.champion_id()),
-                session.draft_name().map(str::to_owned),
-            )
-        };
+        let context = self
+            .session
+            .peek()
+            .context()
+            .map(|context| context.champion_id());
         let selection = &state.data.champion;
         if *selection.match_context.peek() != context {
             let mut signal = selection.match_context;
             signal.set(context);
-        }
-        if *selection.draft_name.peek() != name {
-            let mut signal = selection.draft_name;
-            signal.set(name);
         }
     }
 

@@ -6,9 +6,9 @@
 
 use super::overlay_child;
 use super::{
-    cache_dir, data_root, is_show_request, navigation_allowed, pipe_missing_or_busy,
-    registry_value, second_start, tray_action, webview_data_dir, win32_io_error, AutostartChange,
-    InstanceRole, TrayAction, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
+    cache_dir, is_show_request, navigation_allowed, pipe_missing_or_busy, registry_value,
+    tray_action, webview_data_dir, win32_io_error, AutostartChange, InstanceRole, TrayAction,
+    MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_backend::host::{
     Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx,
@@ -48,7 +48,7 @@ where
 /// Data directory, logging, the single-instance check, then the backend.
 /// A second start sends the show request and exits before any of that.
 pub fn boot() -> Result<(Arc<InProcBackend>, PathBuf), String> {
-    let data = data_root()?;
+    let data = paths::data_dir()?;
     // A file where the profile directory must be is a start error. Dioxus
     // would otherwise fall back to %LOCALAPPDATA%/<exe name>. The resolved
     // path travels to `window_config`, so the check exists once.
@@ -363,8 +363,8 @@ mod logging {
 
 mod instance {
     use super::{
-        is_show_request, pipe_missing_or_busy, second_start, wide_nul_terminated, win32_io_error,
-        InstanceRole, SHOW_MESSAGE,
+        is_show_request, pipe_missing_or_busy, wide_nul_terminated, win32_io_error, InstanceRole,
+        SHOW_MESSAGE,
     };
     use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
     use std::sync::Mutex;
@@ -404,7 +404,13 @@ mod instance {
     }
 
     pub fn claim() -> InstanceRole {
-        second_start(create_mutex())
+        // `CreateMutex` reports whether this call created the mutex; only
+        // the creator is the primary instance.
+        if create_mutex() {
+            InstanceRole::Primary
+        } else {
+            InstanceRole::Secondary
+        }
     }
 
     fn create_mutex() -> bool {
@@ -557,7 +563,7 @@ mod autostart {
                 let exe = executable
                     .as_deref()
                     .expect("Set has read the executable path");
-                let value = registry_value(true, exe).unwrap_or_default();
+                let value = registry_value(exe);
                 let wide = wide_nul_terminated(&value);
                 unsafe {
                     RegSetValueExW(

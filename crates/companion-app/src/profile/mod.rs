@@ -133,7 +133,7 @@ pub(crate) fn wr_class_with(base: &str, direction: &str) -> String {
 /// The profile tab's handle on the app state: the tab state, the activation
 /// counter and the backend the chains talk to.
 #[derive(Clone)]
-pub struct ProfileHandle {
+pub(crate) struct ProfileHandle {
     pub state: Signal<ProfileState>,
     /// The match history of the overview: its list, note and caches. A
     /// signal of its own, so a history answer never re-renders the tab.
@@ -191,7 +191,7 @@ pub(crate) fn now_ms() -> i64 {
 /// The shell's implementation of the chains' host: the tab state lives in a
 /// signal, the storage is the window's mirror.
 #[derive(Clone)]
-pub struct LiveHost {
+pub(crate) struct LiveHost {
     app: AppState,
 }
 

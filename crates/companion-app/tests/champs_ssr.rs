@@ -966,8 +966,9 @@ fn ssr_renders_the_whole_tab_from_a_seeded_state() {
 /// has a text in all four regular languages instead of falling back to its key.
 #[test]
 fn every_text_key_of_the_champs_tab_exists_in_the_four_languages() {
-    use companion_core::i18n::t;
-
+    // The raw catalog, not `t()`: the lookup falls back to English, so a
+    // missing de/es/ko text would pass through it unnoticed.
+    let catalog = translation_catalog();
     for key in [
         "champions.customize",
         "champions.detailNav",
@@ -1008,10 +1009,9 @@ fn every_text_key_of_the_champs_tab_exists_in_the_four_languages() {
         "mayhem.title",
         "mayhem.topChampions",
     ] {
-        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
-            let text = t(key, lang);
-            assert_ne!(text, key, "{key} is missing for {lang:?}");
-            assert!(!text.is_empty(), "{key} is empty for {lang:?}");
+        for lang in ["en", "de", "es", "ko"] {
+            let text = catalog[key][lang].as_str().unwrap_or_default().trim();
+            assert!(!text.is_empty(), "{key}:{lang} has no text of its own");
         }
     }
 }

@@ -33,4 +33,7 @@ pub(crate) mod write_queue;
 
 pub use app::{App, AppWithState, SharedState};
 pub use state::AppState;
+// Test scaffolding: the SSR oracle renders cards through the re-export;
+// the shipped build reaches the component through the crate module.
+#[cfg(any(test, feature = "test-support"))]
 pub use state_card::StateCard;

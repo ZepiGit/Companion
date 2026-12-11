@@ -518,12 +518,14 @@ pub async fn fill_history(host: &impl ProfileHost, backend: &impl Backend, build
     host.with_history(|history| history.apply_fill(seq, build, stored));
 }
 
-/// A detail answer: `null` means the match is not available.
+/// A detail answer: `null` means the match is not available, and an answer
+/// that does not parse is no detail either — the mirror gets its turn and
+/// no empty default is cached as if it were the match.
 fn read_detail(value: Value) -> Option<MatchDetail> {
     if value.is_null() {
         return None;
     }
-    Some(serde_json::from_value(value).unwrap_or_default())
+    serde_json::from_value(value).ok()
 }
 
 /// `loadMatchDetail`: the client first, then the local mirror — since the
@@ -592,4 +594,19 @@ pub async fn ensure_timeline_v5(host: &impl ProfileHost, backend: &impl Backend,
         .await
         .map(read_timeline_v5);
     host.with_history(|history| history.finish_timeline_v5(game_id, request, result));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_detail;
+
+    #[test]
+    fn an_unparsable_detail_answer_is_no_detail_not_an_empty_one() {
+        // A non-object answer cannot be a detail: `load_detail` must fall
+        // through to the mirror instead of caching an empty default.
+        assert_eq!(read_detail(serde_json::json!(42)), None);
+        assert_eq!(read_detail(serde_json::json!("x")), None);
+        assert_eq!(read_detail(serde_json::Value::Null), None);
+        assert!(read_detail(serde_json::json!({})).is_some());
+    }
 }

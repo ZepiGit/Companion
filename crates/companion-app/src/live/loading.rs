@@ -185,7 +185,13 @@ fn mastery_text(points: i64) -> String {
     if points >= 1_000_000 {
         format!("{:.1} M", points as f64 / 1_000_000.0)
     } else if points >= 1_000 {
-        format!("{} k", (points as f64 / 1000.0).round() as i64)
+        let thousands = (points as f64 / 1000.0).round() as i64;
+        // Rounding can reach 1000 k just below a million; that reads as 1.0 M.
+        if thousands >= 1_000 {
+            format!("{:.1} M", points as f64 / 1_000_000.0)
+        } else {
+            format!("{thousands} k")
+        }
     } else {
         points.to_string()
     }
@@ -326,6 +332,15 @@ mod tests {
             .find(|stat| stat.field == "champwr")
             .map(|stat| stat.text);
         assert_eq!(wr.as_deref(), Some("67% · 3"));
+    }
+
+    #[test]
+    fn mastery_points_just_below_a_million_promote_to_millions() {
+        assert_eq!(mastery_text(999_499), "999 k");
+        assert_eq!(mastery_text(999_500), "1.0 M");
+        assert_eq!(mastery_text(999_999), "1.0 M");
+        assert_eq!(mastery_text(1_500), "2 k");
+        assert_eq!(mastery_text(1_000_000), "1.0 M");
     }
 
     #[test]

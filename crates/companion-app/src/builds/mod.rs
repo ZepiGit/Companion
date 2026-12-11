@@ -28,12 +28,12 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use crate::data::builds as store_builds;
-use crate::data::champion::ChampionPick;
 use crate::data::static_data::CatalogState;
 use crate::data::Peek;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state::AppState;
+use companion_core::champs_model::ChampRef;
 
 pub mod escape;
 pub mod import_export;
@@ -109,9 +109,10 @@ pub(crate) fn seed_test_catalogs(state: &AppState, version: &str) {
 
 /// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
 /// swallows a panic inside a component, so the outcome is carried out and
-/// re-raised: a failing assertion must fail the test.
-#[cfg(test)]
-pub(crate) fn in_runtime(check: impl Fn() + Clone + 'static) {
+/// re-raised: a failing assertion must fail the test. Test scaffolding: the
+/// overlay chain integration tests reach it through `test-support`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn in_runtime(check: impl Fn() + Clone + 'static) {
     let outcome = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot = outcome.clone();
     let mut dom = VirtualDom::new_with_props(
@@ -173,7 +174,7 @@ pub struct QuickRequest {
 pub struct BuildsCtx {
     pub state: AppState,
     /// The champion whose builds are edited (`uiScope`).
-    pub scope: Signal<Option<ChampionPick>>,
+    pub scope: Signal<Option<ChampRef>>,
     /// The item table with the shop rules, once both catalogs are loaded.
     pub db: Memo<Option<Shared<ItemDb>>>,
     /// The URL builders over the loaded catalogs.
@@ -693,7 +694,7 @@ fn ChampionSearch() -> Element {
                     if scope.peek().as_ref().is_some_and(|pick| pick.id == found.id) {
                         return;
                     }
-                    scope.set(Some(ChampionPick { id: found.id, name: found.name }));
+                    scope.set(Some(ChampRef { id: found.id, name: found.name }));
                 },
                 onkeydown: move |event| {
                     if event.data().is_auto_repeating() {
@@ -722,7 +723,7 @@ fn ChampionSearch() -> Element {
                                     event.prevent_default();
                                     text.set(hit.name.clone());
                                     open.set(false);
-                                    scope.set(Some(ChampionPick { id: hit.id, name: hit.name.clone() }));
+                                    scope.set(Some(ChampRef { id: hit.id, name: hit.name.clone() }));
                                 }
                             }
                         }
@@ -745,7 +746,7 @@ fn ChampionSearch() -> Element {
                         // mousedown instead of click: the click must not
                         // trigger blur and close the list before the pick.
                         onmousedown: {
-                            let pick = ChampionPick { id: hit.id, name: hit.name.clone() };
+                            let pick = ChampRef { id: hit.id, name: hit.name.clone() };
                             move |event| {
                                 event.prevent_default();
                                 text.set(pick.name.clone());

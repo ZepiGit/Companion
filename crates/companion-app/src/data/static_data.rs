@@ -375,7 +375,9 @@ impl StaticDataState {
     }
 
     /// Applies the answer of the meta load `chain`, which arrived at
-    /// `now_ms`, with a plain result.
+    /// `now_ms`, with a plain result. Test comfort only: the product path
+    /// is [`Self::apply_meta_answer`].
+    #[cfg(any(test, feature = "test-support"))]
     pub fn apply_meta(
         &mut self,
         chain: u64,
@@ -630,6 +632,23 @@ pub fn meta_reply_of(result: Result<Value, String>) -> MetaReply {
         Err(text) => MetaReply {
             result: Err(failure_of(text)),
             status: MetaStatus::default(),
+        },
+    }
+}
+
+/// The answer of an item load with `table`, from a host that names no
+/// manifest. Test scaffolding shared by the catalog and draft chain tests.
+#[cfg(test)]
+pub(crate) fn reply_of(table: BTreeMap<i64, ItemEntry>) -> ItemReply {
+    ItemReply {
+        table,
+        rows: serde_json::json!({}),
+        report: ItemReport {
+            version: None,
+            manifest: None,
+            evidence_complete: true,
+            retry_after_ms: None,
+            evidence_recheck_after_ms: None,
         },
     }
 }
@@ -1773,22 +1792,6 @@ mod tests {
             status: MetaStatus::default(),
         };
         state.apply_meta_answer(chain, reply, now)
-    }
-
-    /// The answer of an item load with `table`, from a host that names no
-    /// manifest.
-    fn reply_of(table: BTreeMap<i64, ItemEntry>) -> ItemReply {
-        ItemReply {
-            table,
-            rows: serde_json::json!({}),
-            report: ItemReport {
-                version: None,
-                manifest: None,
-                evidence_complete: true,
-                retry_after_ms: None,
-                evidence_recheck_after_ms: None,
-            },
-        }
     }
 
     #[test]

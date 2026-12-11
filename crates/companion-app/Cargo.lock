@@ -1061,6 +1061,7 @@ dependencies = [
 name = "companion-app"
 version = "0.2.0"
 dependencies = [
+ "companion-app",
  "companion-backend",
  "companion-core",
  "companion-ipc",

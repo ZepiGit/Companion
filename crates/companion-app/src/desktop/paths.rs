@@ -11,12 +11,6 @@
 
 use std::path::PathBuf;
 
-/// The persisted-data root. `COMPANION_DATA_DIR` overrides it, exactly as the
-/// backend's path helpers do, so a test or a smoke run holds every file.
-pub fn data_root() -> Result<PathBuf, String> {
-    companion_backend::paths::data_dir()
-}
-
 /// Where the recommendation cache and the Mayhem tiers live.
 ///
 /// Tauri reads them from `app_cache_dir()`, which on Windows is
@@ -25,7 +19,7 @@ pub fn data_root() -> Result<PathBuf, String> {
 /// smoke run still holds every file under one directory.
 pub fn cache_dir() -> Result<PathBuf, String> {
     if std::env::var_os("COMPANION_DATA_DIR").is_some() {
-        return Ok(data_root()?.join("cache"));
+        return Ok(companion_backend::paths::data_dir()?.join("cache"));
     }
     if cfg!(windows) {
         let base = std::env::var("LOCALAPPDATA")
@@ -33,7 +27,7 @@ pub fn cache_dir() -> Result<PathBuf, String> {
             .map_err(|_| "LOCALAPPDATA ist nicht gesetzt".to_owned())?;
         return Ok(base.join("dev.miche.lolcompanion"));
     }
-    Ok(data_root()?.join("cache"))
+    Ok(companion_backend::paths::data_dir()?.join("cache"))
 }
 
 /// The WebView2 user-data directory: `<data root>/webview2`.
@@ -41,7 +35,7 @@ pub fn cache_dir() -> Result<PathBuf, String> {
 /// A path that cannot be created is an error. Dioxus otherwise falls back to
 /// `%LOCALAPPDATA%/<exe name>`, which ignores `COMPANION_DATA_DIR`.
 pub fn webview_data_dir() -> Result<PathBuf, String> {
-    let root = data_root()?;
+    let root = companion_backend::paths::data_dir()?;
     let dir = root.join("webview2");
     if dir.exists() && !dir.is_dir() {
         return Err(format!("{} is not a directory", dir.display()));

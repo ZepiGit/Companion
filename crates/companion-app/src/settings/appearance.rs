@@ -17,13 +17,34 @@ use crate::theme::ScaleOverride;
 /// The searchable text of each card of this section, in DOM order.
 pub fn card_texts(ctx: &CardCtx) -> Vec<String> {
     let t = |key| text(ctx.lang, key);
-    vec![join_card_text(&[
-        &t("settings.motion"),
-        &t("settings.motionHint"),
-        &t("settings.animations"),
-        &t("settings.autoscale"),
-        &t("settings.autoscaleHint"),
-    ])]
+    vec![
+        join_card_text(&[
+            &t("settings.motion"),
+            &t("settings.motionHint"),
+            &t("settings.animations"),
+            &t("settings.autoscale"),
+            &t("settings.autoscaleHint"),
+        ]),
+        // The pet card is the second card of the section: its texts take the
+        // second entry, or `hidden_at(&hidden, 1)` stays forever false and
+        // the card escapes the search (and its match count).
+        join_card_text(&[
+            &t("pet.title"),
+            &t("pet.hint"),
+            &t("pet.on"),
+            &t("pet.freq"),
+            &t("pet.freq.rare"),
+            &t("pet.freq.normal"),
+            &t("pet.freq.often"),
+            &t("pet.bubbles"),
+            &t("pet.e1"),
+            &t("pet.e4"),
+            &t("pet.e5"),
+            &t("pet.e6"),
+            &t("pet.horizon"),
+            &reduce_label(ctx.lang),
+        ]),
+    ]
 }
 
 #[component]
@@ -193,17 +214,36 @@ fn reduce_label(lang: companion_core::i18n::Lang) -> String {
         .to_owned()
 }
 
-fn settings_json(settings: &companion_core::pet::Settings) -> String {
+pub(crate) fn settings_json(settings: &companion_core::pet::Settings) -> String {
+    // The string fields are serialized, not interpolated: a stored value
+    // carrying a quote must not turn the written record into invalid JSON
+    // that the next read would reset to the defaults.
     format!(
-        r#"{{"on":{},"freq":"{}","bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":"{}"}}"#,
+        r#"{{"on":{},"freq":{},"bubbles":{},"e1":{},"e4":{},"e5":{},"e6":{},"horizon":{},"reduce":{}}}"#,
         settings.on,
-        settings.freq,
+        serde_json::to_string(&settings.freq).expect("a string serializes"),
         settings.bubbles,
         settings.e1,
         settings.e4,
         settings.e5,
         settings.e6,
         settings.horizon,
-        settings.reduce
+        serde_json::to_string(&settings.reduce).expect("a string serializes")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settings_json;
+
+    #[test]
+    fn settings_json_escapes_quotes_in_the_string_fields() {
+        let mut settings = companion_core::pet::Settings::read(None);
+        settings.freq = "rare\"x\\y".to_owned();
+        settings.reduce = "o\"n".to_owned();
+        let written = settings_json(&settings);
+        let reread = companion_core::pet::Settings::read(Some(&written));
+        assert_eq!(reread.freq, settings.freq);
+        assert_eq!(reread.reduce, settings.reduce);
+    }
 }

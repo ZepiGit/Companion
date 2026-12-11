@@ -47,7 +47,9 @@ impl ScaleOverride {
         }
     }
 
-    /// An override that has already been read from the page.
+    /// An override that has already been read from the page. Test
+    /// scaffolding: production reads the flag from the page itself.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn read(flag: Option<bool>) -> Self {
         Self {
             flag: Signal::new(Some(flag)),

@@ -32,12 +32,6 @@ fn ssr_renders_the_window_chrome_ids() {
         html.contains(r#"id="window-close""#),
         "missing #window-close in SSR output"
     );
-    // The patch pill sits in the titlebar until a patch is known (main.js
-    // refreshPatchPill fills it from the loaded meta).
-    assert!(
-        html.contains(r#"id="patch-pill""#),
-        "missing #patch-pill in SSR output"
-    );
 }
 
 #[test]
@@ -289,8 +283,8 @@ fn the_titlebar_is_the_first_shell_element_and_owns_every_window_control() {
 
     let bar = &html[titlebar..];
     assert!(
-        bar.contains(r#"data-tauri-drag-region"#),
-        "the titlebar starts the native window drag"
+        !bar.contains(r#"data-tauri-drag-region"#),
+        "no Tauri drag attribute survives into the Dioxus titlebar"
     );
     assert_eq!(
         bar.matches(r#"class="window-control""#).count(),

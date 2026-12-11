@@ -14,15 +14,16 @@ use companion_core::shell::{roving_next, RovingKey};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
-use super::{current_rank, focus_selector, select_champion, sleep_ms, ChampsCtx, GameImg};
+use super::{current_rank, focus_selector, select_champion, ChampsCtx, GameImg};
 use crate::i18n_ctx;
+use crate::image::sleep_ms;
 use crate::state::AppState;
 
 /// Suggestions of the autocomplete lists.
 const AUTOCOMPLETE_HITS: usize = 8;
 /// The pause before a blur closes the list, so a click on an option wins
 /// against the blur of the input.
-const BLUR_CLOSE_MS: u32 = 120;
+const BLUR_CLOSE_MS: u64 = 120;
 
 /// The magnifier of the champion search; the builds search draws the same icon.
 #[component]
@@ -529,7 +530,7 @@ fn CustomizeToggles() -> Element {
                                 "data-elem": "{elem}",
                                 checked,
                                 onchange: move |event| {
-                                    write_state.set_pref(&storage_key, if event.checked() { "1" } else { "0" });
+                                    write_state.store_set(&storage_key, if event.checked() { "1" } else { "0" });
                                     write_state.data.champs.detail.apply_visibility(&write_state);
                                 },
                             }

@@ -50,7 +50,7 @@ use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::Value;
 
-use super::trends::{busy_attribute, TrendsContent};
+use super::trends::TrendsContent;
 use super::StateCell;
 use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
@@ -625,7 +625,11 @@ pub fn DetailColumn() -> Element {
     drop(page);
     let tab = *detail.tab.read();
     let trends = tab == DetailTab::Trends;
-    let busy = busy_attribute(state.data.champs.trends.page.read().busy);
+    let busy = if state.data.champs.trends.page.read().busy {
+        "true"
+    } else {
+        "false"
+    };
 
     let live_state = state.clone();
     let save_state = state.clone();
@@ -871,7 +875,7 @@ pub(crate) fn HideButton(elem: &'static str, lang: Lang) -> Element {
                 if !*state.data.champs.editing.peek() {
                     return;
                 }
-                state.set_pref(&element_key(elem), "0");
+                state.store_set(&element_key(elem), "0");
                 state.data.champs.detail.apply_visibility(&state);
                 log_info(&format!("Anzeige {elem}: aus"));
             },

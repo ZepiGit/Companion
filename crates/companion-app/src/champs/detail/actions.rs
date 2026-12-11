@@ -24,9 +24,9 @@ use super::{asset_version, item_db};
 use crate::builds::probuilds_card::{pro_favorite_name, pro_favorite_removing, pro_summary};
 use crate::builds::{item_version, show_toast};
 use crate::data::builds as store_builds;
-use crate::data::champion::ChampionPick;
 use crate::i18n_ctx;
 use crate::state::{log_info, AppState};
+use companion_core::champs_model::ChampRef;
 
 /// The buttons of the action row.
 #[component]
@@ -161,7 +161,7 @@ fn edit_in_builds_tab(state: &AppState, champion: i64) {
         .and_then(|champs| champs.get(&champion).map(|champ| champ.name.clone()))
         .unwrap_or_default();
     let mut request = state.data.champion.scope_request;
-    request.set(Some(ChampionPick { id: champion, name }));
+    request.set(Some(ChampRef { id: champion, name }));
 }
 
 /// "Save as build": the rendered recommendation with the chosen variant

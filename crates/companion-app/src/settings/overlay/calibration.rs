@@ -384,7 +384,9 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                 disabled: view.as_ref().is_none_or(|view| view.open_disabled),
                 onclick: move |_| {
                     let host = open_host.clone();
-                    spawn(async move { runtime::open_minimap(&host).await });
+                    spawn(async move {
+                        runtime::change_action(&host, companion_core::overlay_cards::control::ActionKind::Move).await
+                    });
                 },
                 {text(lang, "jungle.calibration.open").into_owned()}
             }

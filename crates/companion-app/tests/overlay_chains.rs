@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
+use companion_app::builds::in_runtime;
 use companion_app::settings::overlay::runtime::{self, OverlayHandle, OverlayHost};
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay_cards::control::ActionKind;
@@ -301,31 +302,6 @@ impl Tasks {
             self.0
                 .retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
         }
-    }
-}
-
-/// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
-/// swallows a panic inside a component, so the outcome is carried out and
-/// re-raised here.
-fn in_runtime(check: impl Fn() + Clone + 'static) {
-    type Outcome = std::thread::Result<()>;
-    let outcome: Rc<RefCell<Option<Outcome>>> = Rc::new(RefCell::new(None));
-    let slot = outcome.clone();
-    let mut dom = VirtualDom::new_with_props(
-        move |_| {
-            *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                &check,
-            )));
-            rsx! {}
-        },
-        (),
-    );
-    dom.rebuild_in_place();
-    let outcome = outcome.borrow_mut().take();
-    match outcome {
-        Some(Ok(())) => {}
-        Some(Err(panic)) => std::panic::resume_unwind(panic),
-        None => panic!("the check never ran"),
     }
 }
 

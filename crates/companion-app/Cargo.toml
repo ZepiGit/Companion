@@ -93,7 +93,14 @@ tracing-appender = "0.2"
 [build-dependencies]
 winresource = { version = "=0.1.23", default-features = false }
 
+[features]
+# Test-only production API: the integration tests of this crate reach these
+# items from outside, so they exist when this feature (or cfg(test)) is on
+# and stay out of the shipped build.
+test-support = []
+
 [dev-dependencies]
+companion-app = { path = ".", features = ["test-support"] }
 dioxus-ssr = "0.7"
 # The app tests replay the golden script harnesses and test-only projections
 # of companion-core; tests only, never the shipped build.

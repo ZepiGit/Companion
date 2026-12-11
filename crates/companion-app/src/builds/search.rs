@@ -36,6 +36,13 @@ fn add_item(ctx: &BuildsCtx, id: i64) {
     }
 }
 
+/// The item Enter in the search field adds: the best hit the results grid
+/// shows, skipping the hits the quick pick already highlights — the grid
+/// hides those, so Enter must not add one behind the grid's back.
+fn enter_target(hit_ids: &[i64], highlighted: &[i64]) -> Option<i64> {
+    hit_ids.iter().find(|id| !highlighted.contains(id)).copied()
+}
+
 /// The popularity quick pick of the card: what the recommendation offers
 /// for the active build.
 #[derive(Clone, PartialEq)]
@@ -119,6 +126,7 @@ pub fn ItemSearch() -> Element {
     let icon_of = |id: i64| icon_fallback(&assets.0, id);
     let placeholder = i18n_ctx::tr(lang, "builds.itemSearch").into_owned();
     let enter_ctx = ctx.clone();
+    let enter_highlighted = highlighted.clone();
     let tile_ctx = ctx.clone();
     let cell_ctx = ctx.clone();
     let hit_count = hits.len();
@@ -144,7 +152,8 @@ pub fn ItemSearch() -> Element {
                             return;
                         }
                         let top = enter_ctx.db.read().as_ref().and_then(|db| {
-                            db.0.search_items(&query.read(), 1, &enter_ctx.item_context()).first().map(|hit| hit.id)
+                            let ids: Vec<i64> = db.0.search_items(&query.read(), DEFAULT_SEARCH_LIMIT, &enter_ctx.item_context()).iter().map(|hit| hit.id).collect();
+                            enter_target(&ids, &enter_highlighted)
                         });
                         if let Some(id) = top {
                             add_item(&enter_ctx, id);
@@ -299,4 +308,17 @@ async fn load_quick_pick(ctx: BuildsCtx, request: QuickRequest) {
     quick
         .write()
         .arrive(seq, &request.context, &current.context, result, now);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::enter_target;
+
+    #[test]
+    fn enter_skips_a_top_hit_the_quick_pick_already_shows() {
+        assert_eq!(enter_target(&[10, 20, 30], &[10]), Some(20));
+        assert_eq!(enter_target(&[10, 20], &[10, 20]), None);
+        assert_eq!(enter_target(&[10], &[]), Some(10));
+        assert_eq!(enter_target(&[], &[10]), None);
+    }
 }

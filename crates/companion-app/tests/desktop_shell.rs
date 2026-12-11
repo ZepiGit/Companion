@@ -5,11 +5,11 @@
 //! second start is, what closing does, and the exact string the Run key gets.
 
 use companion_app::desktop::{
-    close_action, data_root, is_show_request, navigation_allowed, overlay_process_wanted,
-    pipe_missing_or_busy, registry_value, respawn_pause, restore_steps, retry_show, second_start,
+    close_action, is_show_request, navigation_allowed, overlay_process_wanted,
+    pipe_missing_or_busy, registry_value, respawn_pause, restore_steps, retry_show,
     stored_after_click, tray_action, webview_data_dir, win32_error_code, win32_io_error,
-    CloseAction, InstanceRole, ShowStep, TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW,
-    MINIMIZE_TRAY_ON, RUN_KEY_NAME, SHOW_MESSAGE,
+    CloseAction, ShowStep, TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, MINIMIZE_TRAY_ON,
+    RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_app::settings::app;
 use std::path::Path;
@@ -204,15 +204,13 @@ fn only_the_app_origin_may_navigate() {
 }
 
 #[test]
-fn companion_data_dir_is_the_data_root_and_holds_the_webview_profile() {
+fn the_webview_profile_lives_under_the_data_root() {
     let _env = lock_env();
     let root = temp_root("desktop-paths");
     std::env::set_var("COMPANION_DATA_DIR", &root);
 
-    let data = data_root().expect("Datenverzeichnis");
     let webview = webview_data_dir().expect("WebView2-Verzeichnis");
 
-    assert_eq!(data, root, "Daten liegen direkt unter COMPANION_DATA_DIR");
     assert_eq!(webview, root.join("webview2"));
     assert!(webview.is_dir(), "das Profilverzeichnis wird angelegt");
 
@@ -253,23 +251,19 @@ fn the_autostart_value_is_the_executable_path_as_one_string() {
     assert_eq!(RUN_KEY_NAME, "LoL Companion");
     let plain = Path::new(r"C:\Companion\lol-companion-next.exe");
     assert_eq!(
-        registry_value(true, plain).as_deref(),
-        Some(r"C:\Companion\lol-companion-next.exe")
+        registry_value(plain),
+        r"C:\Companion\lol-companion-next.exe"
     );
     // A space would split the Run key's command line, so the path is quoted.
     let spaced = Path::new(r"C:\Program Files\LoL Companion\lol-companion-next.exe");
     assert_eq!(
-        registry_value(true, spaced).as_deref(),
-        Some(r#""C:\Program Files\LoL Companion\lol-companion-next.exe""#)
+        registry_value(spaced),
+        r#""C:\Program Files\LoL Companion\lol-companion-next.exe""#
     );
-    // Off writes nothing. The caller removes the name instead.
-    assert_eq!(registry_value(false, plain), None);
 }
 
 #[test]
-fn a_second_start_is_the_process_that_did_not_create_the_mutex() {
-    assert_eq!(second_start(true), InstanceRole::Primary);
-    assert_eq!(second_start(false), InstanceRole::Secondary);
+fn the_show_request_is_the_fixed_pipe_message() {
     assert!(is_show_request(SHOW_MESSAGE.as_bytes()));
     assert!(is_show_request(b"show\n"));
     assert!(!is_show_request(b"quit"));
@@ -359,19 +353,27 @@ fn the_desktop_index_carries_the_shipped_csp() {
     ] {
         assert!(csp.contains(required), "CSP misses {required}: {csp}");
     }
-    // Exactly the five hosts of the image-cache allowlist, nothing wider.
-    for host in [
-        "ddragon.leagueoflegends.com",
-        "raw.communitydragon.org",
-        "blitz-cdn.blitz.gg",
-        "blitz-cdn-plain.blitz.gg",
-        "cdn.communitydragon.org",
-    ] {
-        assert!(
-            csp.contains(host),
-            "CSP misses the image host {host}: {csp}"
-        );
-    }
+    // Exactly the five hosts of the image-cache allowlist, nothing wider:
+    // the whole `img-src` token list is compared, so an extra host anywhere
+    // in it fails here instead of passing a `contains` check.
+    let img_src = csp
+        .split(';')
+        .find(|directive| directive.trim_start().starts_with("img-src"))
+        .expect("img-src directive present");
+    let img_tokens: Vec<&str> = img_src.split_whitespace().skip(1).collect();
+    assert_eq!(
+        img_tokens,
+        [
+            "'self'",
+            "data:",
+            "https://ddragon.leagueoflegends.com",
+            "https://raw.communitydragon.org",
+            "https://blitz-cdn.blitz.gg",
+            "https://blitz-cdn-plain.blitz.gg",
+            "https://cdn.communitydragon.org",
+        ],
+        "img-src carries exactly the image-cache allowlist: {csp}"
+    );
     // No remote scripts and no remote fonts: both are local files.
     assert!(csp.contains("font-src 'self'"), "fonts are local: {csp}");
     assert!(
