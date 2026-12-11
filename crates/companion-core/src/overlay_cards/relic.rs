@@ -65,7 +65,7 @@ fn safe_revision(value: Option<&Value>) -> Option<i64> {
 /// `validRelicSnapshot`: schema 1, a safe revision, a known status, string or
 /// `null` session and reason, and exactly four relic rows `heal:1` to
 /// `heal:4`.
-pub fn valid_snapshot(snapshot: &Value) -> bool {
+fn valid_snapshot(snapshot: &Value) -> bool {
     let Some(object) = snapshot.as_object() else {
         return false;
     };

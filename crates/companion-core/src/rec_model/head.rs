@@ -22,7 +22,7 @@ pub struct HeadView {
     pub context: String,
 }
 
-fn role_key(position: &str) -> Option<&'static str> {
+pub(super) fn role_key(position: &str) -> Option<&'static str> {
     match position.to_uppercase().as_str() {
         "TOP" => Some("pos.top"),
         "JUNGLE" => Some("pos.jungle"),

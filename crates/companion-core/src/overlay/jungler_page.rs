@@ -1310,7 +1310,7 @@ impl Page {
     }
 
     /// `jungleHeat.render()`.
-    pub fn render_heat(&mut self, env: &Env, clocks: Clocks) {
+    fn render_heat(&mut self, env: &Env, clocks: Clocks) {
         let now = clocks.mono_ms;
         self.timers.heat = None;
         let held = self.tracker.current.as_ref();

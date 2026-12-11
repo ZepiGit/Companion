@@ -24,8 +24,6 @@ use std::collections::{BTreeMap, VecDeque};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::minimap::Calibration;
-
 /// Message of the `AggregateError` that `AppStorage.flush` rejects with
 /// after at least one failed write (ui/storage.js).
 pub const WRITE_FAILURE_MESSAGE: &str = "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen";
@@ -588,20 +586,6 @@ impl BuildHotkeys {
             next,
         }
     }
-
-    /// `LolData.setBuildHotkeys`: the shape that gets written back — a next
-    /// key equal to the previous one is stored unbound.
-    pub fn sanitized_for_write(&self) -> Self {
-        let next = if self.next.is_empty() || self.next == self.previous {
-            String::new()
-        } else {
-            self.next.clone()
-        };
-        Self {
-            previous: self.previous.clone(),
-            next,
-        }
-    }
 }
 
 /// One `overlayHold_v1` entry: `{ mode, key }` as written by overlay-cards.js.
@@ -661,16 +645,6 @@ fn default_hold_config() -> HoldConfig {
     }
 }
 
-/// One `overlayPanelPos_v1` entry: client-local position of a movable panel.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct PanelPos {
-    pub x: f64,
-    pub y: f64,
-}
-
-/// The full `overlayPanelPos_v1` value: position per panel id.
-pub type OverlayPanelPositions = BTreeMap<String, PanelPos>;
-
 /// Value of `loadingCalibration_v1`: the switch plus scale, x and y in
 /// percent. One definition with the loadscreen's reader.
 pub use crate::overlay::loadscreen::Calibration as LoadingCalibration;
@@ -681,8 +655,3 @@ pub struct RelicTrackerSettings {
     #[serde(default)]
     pub enabled: bool,
 }
-
-/// The full `minimapCalibration_v1` value: a user-measured frame per layout
-/// key. The entry type is the calibration of `crate::minimap` — same storage
-/// shape, one definition.
-pub type MinimapCalibrations = BTreeMap<String, Calibration>;

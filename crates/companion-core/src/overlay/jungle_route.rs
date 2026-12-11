@@ -184,7 +184,7 @@ fn valid_fetched_at(value: &Value) -> Option<f64> {
 /// which needs the source time for its intake ledger, and false for the
 /// renderer, which has no clock of its own. Returns the admitted identity or
 /// `None`. An unknown team is not red: only exactly `ORDER` or `CHAOS`.
-pub fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
+fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
     let live = live.as_object()?;
     if live.get("inGame") != Some(&Value::Bool(true)) {
         return None;
@@ -322,7 +322,7 @@ fn copy_steps(steps: &Value) -> Option<Vec<Step>> {
 
 /// ui/jungle-route.js `validateResponse`. Anything unclear becomes `unavailable`
 /// with no substitute route. An explicit `unavailable` keeps its valid source time.
-pub fn validate_response(response: &Value) -> Value {
+fn validate_response(response: &Value) -> Value {
     let checked = validate(response);
     json_map(&[
         ("status", Value::String(checked.status.as_str().to_string())),
@@ -380,7 +380,7 @@ fn step_json(step: &Step) -> Value {
 }
 
 /// The twelve camp locators as the JS object, keyed by camp id in row order.
-pub fn camp_locators() -> Value {
+fn camp_locators() -> Value {
     let mut out = Map::new();
     for (id, camp) in CAMPS {
         out.insert(
@@ -416,7 +416,7 @@ fn valid_geometry(geometry: &Value) -> Option<&Map<String, Value>> {
 /// `None` (the layer then stays empty). The flip is already in the geometry
 /// rect, and u/v are never mirrored. DPI is applied exactly once. One invalid
 /// anchor empties the whole layer instead of drawing a partial route.
-pub fn compute_points(
+fn compute_points(
     steps: &Value,
     geometry: &Value,
     live: &Value,
@@ -496,7 +496,7 @@ fn compute_points_owned(
 }
 
 /// ui/jungle-route.js `formatClock`: ceil to whole seconds, then `m:ss`.
-pub fn format_clock(seconds: f64) -> String {
+fn format_clock(seconds: f64) -> String {
     let total = seconds.ceil() as i64;
     let minutes = total.div_euclid(60);
     let rest = total.rem_euclid(60);
@@ -549,7 +549,7 @@ pub fn metrics(step_count: usize, scale_base: f64) -> Metrics {
 }
 
 /// [`metrics`] as the oracle records it, with the colours of the steps.
-pub fn marker_metrics(step_count: usize, scale_base: f64) -> Value {
+fn marker_metrics(step_count: usize, scale_base: f64) -> Value {
     let m = metrics(step_count, scale_base);
     let colors: Vec<Value> = (0..step_count)
         .map(|i| Value::String(Tone::of_step(i).css().to_string()))

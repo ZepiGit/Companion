@@ -427,31 +427,12 @@ pub fn pose_along(grid: &Grid, path: &[usize], steps: usize, off: f64) -> Pose {
     Pose { x, y, off }
 }
 
-/// The sprite and the two targets, as `translate` values. Unchanged numbers
-/// stay the previous strings, so a quiet frame writes nothing.
-pub fn transforms(
-    pose: Pose,
-    previous: Option<&(String, String, String)>,
-) -> (String, String, String) {
+/// The sprite and the two targets, as `translate` values.
+pub fn transforms(pose: Pose) -> (String, String, String) {
     let sprite = format!("translate({:.1}px, {:.1}px)", pose.x - 12.0, pose.y - 14.0);
     let touch = format!("translate({:.1}px, {:.1}px)", pose.x - 16.0, pose.y - 23.0);
     let grass = format!("translate({:.1}px, {:.1}px)", pose.x + 20.0, pose.y - 8.0);
-    match previous {
-        Some((old_sprite, old_touch, old_grass)) => (
-            keep(&sprite, old_sprite),
-            keep(&touch, old_touch),
-            keep(&grass, old_grass),
-        ),
-        None => (sprite, touch, grass),
-    }
-}
-
-fn keep(next: &str, previous: &str) -> String {
-    if next == previous {
-        previous.to_owned()
-    } else {
-        next.to_owned()
-    }
+    (sprite, touch, grass)
 }
 
 /// The sprite compositor of `ui/pet.js:66-120`: 24 × 14 px, anchored at the
@@ -889,6 +870,7 @@ impl GestureDraw {
 /// One draw over a fresh cycle: the pool split at its weights, and never the
 /// gesture of the previous stand. Kept as the shorthand for callers that do not
 /// keep a cycle.
+#[cfg(test)]
 pub fn next_gesture(random: f64, last: Option<Gesture>) -> Gesture {
     GestureDraw::new().next(random, last)
 }

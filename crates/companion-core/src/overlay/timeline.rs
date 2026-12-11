@@ -41,7 +41,7 @@ const HORIZON_S: f64 = 360.0;
 /// A row opens for an objective at 30 s and below.
 const EVENT_S: f64 = 30.0;
 /// `.tmx { width: 250px }`.
-pub const AXIS_WIDTH: f64 = 250.0;
+const AXIS_WIDTH: f64 = 250.0;
 
 /// How a row is tinted: `""`, `soon`, `ally` or `enemy` in the JS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

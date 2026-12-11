@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, assets_of, case, lang_of, load_golden, GoldenCase};
 use companion_core::assets_url::Assets;
 use companion_core::i18n::{t, Lang};
 use companion_core::profile_collection::view::{allowed_image_url, ShowAll};
@@ -22,42 +22,8 @@ use companion_core::profile_collection::{
     SkinEntry, ViewState,
 };
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 const DATA_URI: &str = "data:image/png;base64,iVBORw0KGgo=";
-
-fn case<'a>(cases: &'a [GoldenCase], id: &str) -> &'a GoldenCase {
-    cases
-        .iter()
-        .find(|case| case.id == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
-}
-
-fn assets_of(catalog: &Value, champs: Option<&Value>) -> Assets {
-    let version = catalog["version"].as_str().expect("a version").to_owned();
-    let table: BTreeMap<i64, _> = champs
-        .unwrap_or(&catalog["champs"])
-        .as_object()
-        .expect("a table")
-        .iter()
-        .map(|(id, row)| {
-            (
-                id.parse().expect("an id"),
-                serde_json::from_value(row.clone()).expect("a champion row"),
-            )
-        })
-        .collect();
-    Assets {
-        version: Some(version.clone()),
-        meta_version: Some(version),
-        champs: Some(table),
-        ..Assets::default()
-    }
-}
-
-fn lang_of(spec: &Value) -> Lang {
-    Lang::from_code(spec["lang"].as_str().unwrap_or("en")).expect("a language")
-}
 
 #[test]
 fn the_rarity_of_a_skin_reproduces_the_js_golden() {

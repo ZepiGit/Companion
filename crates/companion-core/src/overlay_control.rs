@@ -186,8 +186,4 @@ impl OverlayControl {
     pub fn emissions(&self) -> u64 {
         self.emissions
     }
-
-    pub fn is_disposed(&self) -> bool {
-        self.disposed
-    }
 }

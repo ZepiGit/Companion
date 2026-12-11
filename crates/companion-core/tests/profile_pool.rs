@@ -8,50 +8,14 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, GoldenCase};
-use companion_core::assets_url::Assets;
-use companion_core::i18n::{t, Lang};
+use common::{assert_json_close, assets_of, case, lang_of, load_golden, GoldenCase};
+use companion_core::i18n::t;
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_pool::{
     pool_detail, pool_rows, row_key_toggles, ChampionPerformance, Mastery, PoolDetailView, PoolEnv,
     PoolRowView,
 };
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
-
-fn case<'a>(cases: &'a [GoldenCase], id: &str) -> &'a GoldenCase {
-    cases
-        .iter()
-        .find(|case| case.id == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
-}
-
-/// The catalog the recorded JS ran against.
-fn assets_of(catalog: &Value, champs: Option<&Value>) -> Assets {
-    let version = catalog["version"].as_str().expect("a version").to_owned();
-    let table: BTreeMap<i64, _> = champs
-        .unwrap_or(&catalog["champs"])
-        .as_object()
-        .expect("a table")
-        .iter()
-        .map(|(id, row)| {
-            (
-                id.parse().expect("an id"),
-                serde_json::from_value(row.clone()).expect("a champion row"),
-            )
-        })
-        .collect();
-    Assets {
-        version: Some(version.clone()),
-        meta_version: Some(version),
-        champs: Some(table),
-        ..Assets::default()
-    }
-}
-
-fn lang_of(spec: &Value) -> Lang {
-    Lang::from_code(spec["lang"].as_str().unwrap_or("en")).expect("a language")
-}
 
 fn rows_of(spec: &Value) -> Vec<ChampionPerformance> {
     spec["stats"]["championPerformance"]

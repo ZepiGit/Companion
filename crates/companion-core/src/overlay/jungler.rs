@@ -48,7 +48,7 @@ const STRIP_EXPIRE_MS: f64 = 180_000.0;
 const STRIP_FRESH_MS: f64 = 5_000.0;
 
 pub const ACTIVE_UNTIL_RANGE: std::ops::RangeInclusive<u16> = 5..=60;
-pub const ACTIVE_UNTIL_OPTIONS: [u16; 9] = [5, 8, 10, 12, 14, 15, 20, 25, 30];
+const ACTIVE_UNTIL_OPTIONS: [u16; 9] = [5, 8, 10, 12, 14, 15, 20, 25, 30];
 
 /// Preset minutes plus an existing custom value, in display order.
 pub fn active_until_options(selected: Option<u16>) -> impl Iterator<Item = u16> {
@@ -346,7 +346,7 @@ pub fn derive_jungler_status(jungler: &Value) -> Value {
 
 /// ui/jungle-tracker.js `describeJungler`. `translate` stands in for `t`: the
 /// golden cases record either the bare key or the key plus its variables.
-pub fn describe_jungler(status: &Value, echo_vars: bool) -> Value {
+fn describe_jungler(status: &Value, echo_vars: bool) -> Value {
     let status = obj(status).cloned().unwrap_or_default();
     let kind = status.get("kind").and_then(Value::as_str).unwrap_or("");
     let t = |key: &str, vars: Option<&Value>| -> String {
@@ -445,7 +445,7 @@ pub(crate) fn clock_text(seconds: f64) -> String {
 }
 
 /// ui/jungle-tracker.js `spreadFactor`. A non-positive spread keeps full intensity.
-pub fn spread_factor(spread: f64) -> f64 {
+fn spread_factor(spread: f64) -> f64 {
     if spread <= 0.0 {
         return 1.0;
     }
@@ -456,7 +456,7 @@ pub fn spread_factor(spread: f64) -> f64 {
 }
 
 /// ui/jungle-tracker.js `unseenFactor`. A non-positive unseen time is the floor.
-pub fn unseen_factor(unseen_s: f64) -> f64 {
+fn unseen_factor(unseen_s: f64) -> f64 {
     if unseen_s <= 0.0 {
         return HEAT_UNSEEN_FLOOR;
     }
@@ -475,7 +475,7 @@ pub(crate) fn frame_factor(frame: &Value) -> f64 {
 
 /// ui/jungle-tracker.js `heatColor`. Colour follows the raw probability, not the
 /// probability normalised to the strongest cell.
-pub fn heat_color(probability: f64) -> [i64; 3] {
+fn heat_color(probability: f64) -> [i64; 3] {
     let t = clamp01(probability);
     [0, 1, 2].map(|i| js_round(COLOR_LOW[i] + (COLOR_HIGH[i] - COLOR_LOW[i]) * t) as i64)
 }
@@ -486,6 +486,11 @@ fn max_probability(cells: &[Value]) -> f64 {
         .filter_map(|c| obj(c).and_then(|o| o.get("p")).and_then(Value::as_f64))
         .map(clamp01)
         .fold(0.0, f64::max)
+}
+
+/// The centre share of the canvas maximum for one probability.
+fn center_base(probability: f64, max_p: f64) -> f64 {
+    (clamp01(probability) / max_p) * (HEAT_CENTER_MAX / HEAT_CANVAS_MAX)
 }
 
 fn blob_alpha(base: f64, factor: f64) -> f64 {
@@ -517,7 +522,7 @@ pub fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
         ) else {
             continue;
         };
-        let base = (clamp01(p) / max_p) * (HEAT_CENTER_MAX / HEAT_CANVAS_MAX);
+        let base = center_base(p, max_p);
         let alpha = blob_alpha(base, factor);
         if alpha <= 0.0 {
             continue;
@@ -529,19 +534,16 @@ pub fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
 }
 
 /// ui/jungle-tracker.js `centerAlpha`.
-pub fn center_alpha(probability: f64, max_p: f64, factor: f64) -> f64 {
+fn center_alpha(probability: f64, max_p: f64, factor: f64) -> f64 {
     if max_p <= 0.0 {
         return 0.0;
     }
-    blob_alpha(
-        (clamp01(probability) / max_p) * (HEAT_CENTER_MAX / HEAT_CANVAS_MAX),
-        factor,
-    )
+    blob_alpha(center_base(probability, max_p), factor)
 }
 
 /// A frame counts as fresh for `frameTtlMs` after its local receipt. No receipt
 /// means expired. A clock step back of up to one second stays tolerated.
-pub fn probability_fresh(received_at: Option<f64>, now_ms: f64) -> bool {
+fn probability_fresh(received_at: Option<f64>, now_ms: f64) -> bool {
     let Some(received_at) = received_at else {
         return false;
     };
@@ -704,7 +706,7 @@ pub fn sighting_strip(
 /// In between, only the first callback at or after each `k * (1000/30)` ms
 /// deadline draws. The deadline is phase-locked to the fade start, not to the
 /// previous draw.
-pub fn fade_plan(start_ms: f64, callbacks_ms: &[f64]) -> Value {
+fn fade_plan(start_ms: f64, callbacks_ms: &[f64]) -> Value {
     let interval = 1000.0 / HEAT_DRAW_HZ;
     let mut next_due = f64::NEG_INFINITY;
     let mut frames = Vec::new();

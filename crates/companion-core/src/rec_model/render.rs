@@ -270,9 +270,6 @@ pub struct Sticky {
     pub spell_rows: bool,
 }
 
-/// The order of [`Sticky::data_state`].
-pub const HOSTS: [&str; 5] = ["variants", "starter", "completed", "spells", "skills"];
-
 /// What a render reads besides the recommendation.
 pub struct RenderCtx<'a> {
     pub assets: &'a Assets,

@@ -603,11 +603,6 @@ impl Dashboard {
         true
     }
 
-    /// Whether a drag runs.
-    pub fn dragging_now(&self) -> bool {
-        self.drag.is_some()
-    }
-
     /// `pointermove`: past four pixels the card follows the pointer; the
     /// closest visible card decides the place, its upper or lower half before
     /// or after it. `rects` are the boxes of the cards as laid out now.

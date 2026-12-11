@@ -14,9 +14,8 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
+use common::{diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
 use companion_core::i18n::{ui_lang, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::AssetVersions;
@@ -26,13 +25,6 @@ use companion_core::overlay::wards::{self, Cell, WardState, WardTick, WardsModel
 use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
-
-fn fixture() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
-        .expect("preview catalog is JSON")
-}
 
 /// `{ path, set } | { path, delete: true } | { path, copy }` on dotted paths,
 /// the edit list of the oracle cases. `copy` names a sibling of the last path
@@ -81,7 +73,7 @@ fn catalog_of(spec: &Value) -> Catalog {
         };
     }
     let items = (kind != "meta-only").then(|| {
-        let fixture = fixture();
+        let fixture = preview_fixture();
         let normalized = ItemDb::from_data_dragon(
             &fixture["dataDragon"],
             Some(&fixture["evidence"]),
@@ -203,21 +195,15 @@ fn the_ward_panel_model_reproduces_the_js_golden() {
         cases.len()
     );
     // Every divergence is named, not just the first.
-    let diverging: Vec<&str> = cases
-        .iter()
-        .filter(|case| {
-            let actual = run(case);
-            let mut expected = case.result.clone();
-            if case.id == "portrait-slug-in-another-case" {
-                // ASCII casing differs in Live Client; the URL uses the table's spelling.
-                expected["rows"][0]["portrait"] = json!(
-                    "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png"
-                );
-            }
-            std::panic::catch_unwind(|| assert_json_close(&actual, &expected)).is_err()
-        })
-        .map(|case| case.id.as_str())
-        .collect();
+    let diverging = diverging_cases(&cases, run, |case| {
+        let mut expected = case.result.clone();
+        if case.id == "portrait-slug-in-another-case" {
+            // ASCII casing differs in Live Client; the URL uses the table's spelling.
+            expected["rows"][0]["portrait"] =
+                json!("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png");
+        }
+        Some(expected)
+    });
     assert!(
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"

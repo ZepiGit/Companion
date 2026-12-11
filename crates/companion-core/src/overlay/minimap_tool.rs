@@ -175,7 +175,7 @@ pub struct ToolView {
 
 /// The value of an `<input type=number>`: the text when it is a valid
 /// floating-point number, else empty (the HTML value sanitization).
-pub fn number_input_value(text: &str) -> &str {
+fn number_input_value(text: &str) -> &str {
     let bytes = text.as_bytes();
     let mut i = 0;
     let digits = |i: &mut usize| {

@@ -300,11 +300,13 @@ impl ChartSpec {
     }
 
     /// What the library lays out for this chart before its container is measured.
+    #[cfg(test)]
     pub fn layout(&self) -> super::layout::Layout {
         self.layout_at(VIEW_WIDTH)
     }
 
     /// The coordinates of this chart before its container is measured.
+    #[cfg(test)]
     pub fn geometry(&self) -> Geometry {
         self.geometry_at(VIEW_WIDTH)
     }

@@ -22,20 +22,17 @@ pub fn fmt_time(seconds: f64) -> String {
     format!("{m}:{:02}", s as i64)
 }
 
-/// ui/dom.js `timeAgo(ts)` with `Date.now()` replaced by `now`. Buckets are
-/// seconds/minutes/hours/days by the floored elapsed time; the English
-/// `numeric: "auto"` strings are "now", "yesterday"/"tomorrow", the singular
-/// forms and the "{n} {unit}s ago" / "in {n} {unit}s" patterns, with the en
-/// thousands separator (`in 3,600 seconds`).
-pub fn time_ago(ts: f64, now: f64) -> String {
+/// The elapsed bucket of `timeAgo`: the signed floored value in its unit
+/// ("second", "minute", "hour" or "day"). The buckets keep the JS order: a
+/// negative (future) diff always lands in the seconds bucket because it is
+/// always < 60.
+pub(crate) fn elapsed_bucket(ts: f64, now: f64) -> (f64, &'static str) {
     let diff = now - ts;
     let sec = (diff / 1000.0).floor();
     let min = (sec / 60.0).floor();
     let hour = (min / 60.0).floor();
     let days = (hour / 24.0).floor();
-    // The buckets keep the JS order: a negative (future) diff always lands in
-    // the seconds bucket because it is always < 60.
-    let (value, unit) = if sec < 60.0 {
+    if sec < 60.0 {
         (-sec, "second")
     } else if min < 60.0 {
         (-min, "minute")
@@ -43,7 +40,16 @@ pub fn time_ago(ts: f64, now: f64) -> String {
         (-hour, "hour")
     } else {
         (-days, "day")
-    };
+    }
+}
+
+/// ui/dom.js `timeAgo(ts)` with `Date.now()` replaced by `now`. Buckets are
+/// seconds/minutes/hours/days by the floored elapsed time; the English
+/// `numeric: "auto"` strings are "now", "yesterday"/"tomorrow", the singular
+/// forms and the "{n} {unit}s ago" / "in {n} {unit}s" patterns, with the en
+/// thousands separator (`in 3,600 seconds`).
+pub fn time_ago(ts: f64, now: f64) -> String {
+    let (value, unit) = elapsed_bucket(ts, now);
     let n = value as i64;
     let magnitude = n.unsigned_abs();
     if n == 0 {

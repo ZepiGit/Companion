@@ -313,10 +313,6 @@ pub fn item_db_from_replies(items: &Value, meta: Option<&Value>) -> Option<ItemD
 /// or incomplete load no live tick asks again.
 pub const REVALIDATE_BACKOFF: Duration = Duration::from_secs(60);
 
-/// `LolData.VERSION_TTL_MS` (ui/shared.js:159): how long a complete load
-/// stands.
-pub const VERSION_TTL: Duration = Duration::from_secs(6 * 60 * 60);
-
 /// `LolData.itemStatus.state`; the rules that set it live in
 /// [`crate::item_status`].
 pub use crate::item_status::CatalogStatus;
@@ -356,38 +352,43 @@ pub struct BuildSource {
     pub off: Vec<i64>,
 }
 
+/// The picked champion's own build (favourite over active, with items):
+/// its `perChamp` key, item list and deselected positions.
+fn picked_build(
+    builds: &Value,
+    current: &Value,
+    live_champion: Option<&str>,
+) -> Option<(String, Vec<i64>, Vec<i64>)> {
+    let live_champion = live_champion.filter(|name| !name.is_empty());
+    let picked_is_live = live_champion.is_none_or(|name| current["name"].as_str() == Some(name));
+    if !current.is_object() || !picked_is_live {
+        return None;
+    }
+    let id = match &current["id"] {
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        _ => return None,
+    };
+    let container = builds["perChamp"].get(&id)?;
+    let list = container["builds"].as_array();
+    // A favourite takes priority over the active build.
+    let favourite = list.and_then(|list| list.iter().find(|build| js_truthy(&build["fav"])));
+    let active = container["active"]
+        .as_u64()
+        .and_then(|index| list.and_then(|list| list.get(index as usize)));
+    let build = favourite.or(active)?;
+    let items = ids_of(&build["items"]);
+    (!items.is_empty()).then(|| (id, items, ids_of(&build["off"])))
+}
+
 /// `activeBuildSource` (ui/shared.js:1134): the champion's favourite (or
 /// active) build while the picked champion is the live one, else the default
 /// build.
-pub fn active_build_source(prefs: &PrefStore, live_champion: Option<&str>) -> BuildSource {
+fn active_build_source(prefs: &PrefStore, live_champion: Option<&str>) -> BuildSource {
     let builds: Value = prefs.get_json(keys::BUILDS_V2).unwrap_or(Value::Null);
     let current: Value = prefs.get_json(keys::CURRENT_CHAMP).unwrap_or(Value::Null);
-    let live_champion = live_champion.filter(|name| !name.is_empty());
-    let picked_is_live = live_champion.is_none_or(|name| current["name"].as_str() == Some(name));
-    if current.is_object() && picked_is_live {
-        let id = match &current["id"] {
-            Value::Number(number) => Some(number.to_string()),
-            Value::String(text) => Some(text.clone()),
-            _ => None,
-        };
-        if let Some(container) = id.and_then(|id| builds["perChamp"].get(&id)) {
-            let list = container["builds"].as_array();
-            // A favourite takes priority over the active build.
-            let favourite =
-                list.and_then(|list| list.iter().find(|build| js_truthy(&build["fav"])));
-            let active = container["active"]
-                .as_u64()
-                .and_then(|index| list.and_then(|list| list.get(index as usize)));
-            if let Some(build) = favourite.or(active) {
-                let items = ids_of(&build["items"]);
-                if !items.is_empty() {
-                    return BuildSource {
-                        list: items,
-                        off: ids_of(&build["off"]),
-                    };
-                }
-            }
-        }
+    if let Some((_, list, off)) = picked_build(&builds, &current, live_champion) {
+        return BuildSource { list, off };
     }
     let default = &builds["default"];
     let build = default["active"]
@@ -411,24 +412,7 @@ pub fn active_build_source(prefs: &PrefStore, live_champion: Option<&str>) -> Bu
 pub fn active_build_champion(prefs: &PrefStore, live_champion: Option<&str>) -> Option<String> {
     let builds: Value = prefs.get_json(keys::BUILDS_V2).unwrap_or(Value::Null);
     let current: Value = prefs.get_json(keys::CURRENT_CHAMP).unwrap_or(Value::Null);
-    let live_champion = live_champion.filter(|name| !name.is_empty());
-    let picked_is_live = live_champion.is_none_or(|name| current["name"].as_str() == Some(name));
-    if !current.is_object() || !picked_is_live {
-        return None;
-    }
-    let id = match &current["id"] {
-        Value::Number(number) => number.to_string(),
-        Value::String(text) => text.clone(),
-        _ => return None,
-    };
-    let container = builds["perChamp"].get(&id)?;
-    let list = container["builds"].as_array();
-    let favourite = list.and_then(|list| list.iter().find(|build| js_truthy(&build["fav"])));
-    let active = container["active"]
-        .as_u64()
-        .and_then(|index| list.and_then(|list| list.get(index as usize)));
-    let build = favourite.or(active)?;
-    (!ids_of(&build["items"]).is_empty()).then_some(id)
+    picked_build(&builds, &current, live_champion).map(|(id, _, _)| id)
 }
 
 fn js_truthy(value: &Value) -> bool {

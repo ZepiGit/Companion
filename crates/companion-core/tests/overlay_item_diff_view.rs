@@ -12,9 +12,7 @@
 
 mod common;
 
-use std::path::PathBuf;
-
-use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
+use common::{apply_edits, diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::{
@@ -26,42 +24,12 @@ use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
 
-fn fixture() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
-        .expect("preview catalog is JSON")
-}
-
-/// `{ path, set } | { path, delete: true }` on dotted paths, the edit list of
-/// the oracle cases.
-fn apply_edits(root: &mut Value, edits: &Value) {
-    for edit in edits.as_array().into_iter().flatten() {
-        let path = edit["path"].as_str().expect("edit path");
-        let (parent_path, last) = path.rsplit_once('.').expect("a dotted edit path");
-        let mut parent = &mut *root;
-        for key in parent_path.split('.') {
-            parent = &mut parent[key];
-        }
-        let map = parent.as_object_mut().expect("an object to edit");
-        match edit.get("set") {
-            Some(value) => {
-                map.insert(last.to_owned(), value.clone());
-            }
-            None => {
-                assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
-                map.remove(last);
-            }
-        }
-    }
-}
-
 /// The table the host serves for the case, `None` before the first load.
 fn catalog_of(spec: &Value) -> Option<ItemDb> {
     if spec["noItems"] == json!(true) || spec["noItemTable"] == json!(true) {
         return None;
     }
-    let fixture = fixture();
+    let fixture = preview_fixture();
     let normalized = ItemDb::from_data_dragon(
         &fixture["dataDragon"],
         Some(&fixture["evidence"]),
@@ -238,21 +206,15 @@ fn the_item_diff_view_reproduces_the_js_golden() {
         cases.len()
     );
     // Every divergence is named, not just the first.
-    let diverging: Vec<&str> = cases
-        .iter()
-        .filter(|case| {
-            let actual = run(case);
-            let mut expected = case.result.clone();
-            if case.id == "portrait-exact-slug-only" {
-                // The lowercase Live Client slug now uses the canonical table spelling.
-                expected["rows"][1]["left"]["portrait"] = json!(
-                    "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png"
-                );
-            }
-            std::panic::catch_unwind(|| assert_json_close(&actual, &expected)).is_err()
-        })
-        .map(|case| case.id.as_str())
-        .collect();
+    let diverging = diverging_cases(&cases, run, |case| {
+        let mut expected = case.result.clone();
+        if case.id == "portrait-exact-slug-only" {
+            // The lowercase Live Client slug now uses the canonical table spelling.
+            expected["rows"][1]["left"]["portrait"] =
+                json!("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png");
+        }
+        Some(expected)
+    });
     assert!(
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"

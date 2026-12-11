@@ -42,18 +42,12 @@ enum Elapsed {
 }
 
 fn elapsed(ts: f64, now: f64) -> Elapsed {
-    let sec = ((now - ts) / 1000.0).floor();
-    let min = (sec / 60.0).floor();
-    let hour = (min / 60.0).floor();
-    let days = (hour / 24.0).floor();
-    let (value, unit) = if sec < 60.0 {
-        (-sec, Unit::Second)
-    } else if min < 60.0 {
-        (-min, Unit::Minute)
-    } else if hour < 24.0 {
-        (-hour, Unit::Hour)
-    } else {
-        (-days, Unit::Day)
+    let (value, unit) = format::elapsed_bucket(ts, now);
+    let unit = match unit {
+        "second" => Unit::Second,
+        "minute" => Unit::Minute,
+        "hour" => Unit::Hour,
+        _ => Unit::Day,
     };
     let value = value as i64;
     match value {

@@ -5,7 +5,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::head::rank_label;
+use super::head::{rank_label, role_key};
 use super::js::{finite, games_text, js_text};
 use super::render::Img;
 use crate::assets_url::Assets;
@@ -39,17 +39,6 @@ pub struct MatchupsView {
     pub counters: MatchupSide,
     /// `matchupsHaveData`.
     pub have_data: bool,
-}
-
-fn role_key(role: &str) -> Option<&'static str> {
-    match role.to_uppercase().as_str() {
-        "TOP" => Some("pos.top"),
-        "JUNGLE" => Some("pos.jungle"),
-        "MID" | "MIDDLE" => Some("pos.mid"),
-        "ADC" | "BOTTOM" => Some("pos.adc"),
-        "SUPPORT" | "UTILITY" => Some("pos.sup"),
-        _ => None,
-    }
 }
 
 /// `Number(x)` of a JSON value, `NaN` for what is no number.

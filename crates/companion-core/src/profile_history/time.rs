@@ -8,7 +8,7 @@ use crate::i18n::Lang;
 use crate::relative_time::time_ago_in;
 
 /// The largest instant a JS `Date` can hold (ms since the epoch).
-const MAX_DATE_MS: f64 = 8.64e15;
+pub(crate) const MAX_DATE_MS: f64 = 8.64e15;
 
 /// `timeAgo(ts)` for the language code of the UI; an unknown code reads as
 /// English, like the language selector.

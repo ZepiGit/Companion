@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{assert_case, assert_json_close, load_golden};
+use common::{assert_case, assert_json_close, load_golden, parse};
 use companion_core::assets_url::{Assets, StaticMeta};
 use companion_core::profile::ProfileAccount;
 use companion_core::profile_history::cache::InsertionCache;
@@ -41,10 +41,6 @@ use std::collections::BTreeMap;
 const FULL_RUNES_JSON: &str = r#"{"keystone":8005,"primary":[8005,8009,9104,8014],"secondary":[8126,8137],"primaryStyle":8000,"secondaryStyle":8100,"shards":[5008,5010,5011]}"#;
 
 const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
-
-fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
-    serde_json::from_value(value.clone()).expect("typed argument")
-}
 
 /// Everything the cases of one op share: the recorded catalog and the
 /// translator the recorded JS used.

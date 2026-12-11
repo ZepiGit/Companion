@@ -5,12 +5,14 @@
 //! is dead in the binaries that do not use it even though the tree uses it.
 #![allow(dead_code)]
 
+use companion_core::assets_url::Assets;
+use companion_core::i18n::Lang;
 use companion_core::prefs::PrefStore;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// One recorded case from `tests/golden/<module>.json`
 /// (`node tools/oracle/run.mjs` writes id, fn, args, result in this order).
@@ -35,7 +37,7 @@ pub fn load_golden(module: &str) -> Vec<GoldenCase> {
         .join("tests")
         .join("golden")
         .join(format!("{module}.json"));
-    let text = fs::read_to_string(path).expect("golden file exists (node tools/oracle/run.mjs)");
+    let text = fs::read_to_string(path).expect("golden file exists (recorded golden)");
     let file: GoldenFile =
         serde_json::from_str(&text).expect("golden file matches the oracle schema");
     assert_eq!(
@@ -124,4 +126,108 @@ pub fn prefs_of(spec: &Value) -> PrefStore {
         })
         .unwrap_or_default();
     PrefStore::with_snapshot("overlay", store)
+}
+
+/// The recorded case with `id`; a golden file that lost it fails by name.
+pub fn case<'a>(cases: &'a [GoldenCase], id: &str) -> &'a GoldenCase {
+    cases
+        .iter()
+        .find(|case| case.id == id)
+        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
+}
+
+/// The champion catalog of a recorded profile case: the version and table of
+/// the oracle, or the `champs` override a case names instead.
+pub fn assets_of(catalog: &Value, champs: Option<&Value>) -> Assets {
+    let version = catalog["version"].as_str().expect("a version").to_owned();
+    let table: BTreeMap<i64, _> = champs
+        .unwrap_or(&catalog["champs"])
+        .as_object()
+        .expect("a table")
+        .iter()
+        .map(|(id, row)| {
+            (
+                id.parse().expect("an id"),
+                serde_json::from_value(row.clone()).expect("a champion row"),
+            )
+        })
+        .collect();
+    Assets {
+        version: Some(version.clone()),
+        meta_version: Some(version),
+        champs: Some(table),
+        ..Assets::default()
+    }
+}
+
+/// The language a spec names; the recorded profile cases carry only known
+/// codes, so an unknown one is a broken golden file, not English.
+pub fn lang_of(spec: &Value) -> Lang {
+    Lang::from_code(spec["lang"].as_str().unwrap_or("en")).expect("a language")
+}
+
+/// The language a spec names, leniently: a missing or unknown code reads as
+/// English, the way the shell's `uiLang` fallback does.
+pub fn lang_of_or_en(spec: &Value) -> Lang {
+    spec["lang"]
+        .as_str()
+        .and_then(Lang::from_code)
+        .unwrap_or(Lang::En)
+}
+
+/// Deserialises one golden argument into its typed form.
+pub fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).expect("typed argument")
+}
+
+/// The preview item catalog the overlay oracle cases run against.
+pub fn preview_fixture() -> Value {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
+    serde_json::from_str(&fs::read_to_string(path).expect("preview catalog exists"))
+        .expect("preview catalog is JSON")
+}
+
+/// `{ path, set } | { path, delete: true }` on dotted paths, the edit list of
+/// the oracle cases. Every parent along the path is an object.
+pub fn apply_edits(root: &mut Value, edits: &Value) {
+    for edit in edits.as_array().into_iter().flatten() {
+        let path = edit["path"].as_str().expect("edit path");
+        let (parent_path, last) = path.rsplit_once('.').expect("a dotted edit path");
+        let mut parent = &mut *root;
+        for key in parent_path.split('.') {
+            parent = &mut parent[key];
+        }
+        let map = parent.as_object_mut().expect("an object to edit");
+        match edit.get("set") {
+            Some(value) => {
+                map.insert(last.to_owned(), value.clone());
+            }
+            None => {
+                assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
+                map.remove(last);
+            }
+        }
+    }
+}
+
+/// The ids of the cases whose run diverges from `expected`, all of them, so
+/// one red run names every offender. `expected` returning `None` skips the
+/// case without running it (cases another binary replays). A panic from
+/// `run` itself is not caught: only the comparison may diverge.
+pub fn diverging_cases(
+    cases: &[GoldenCase],
+    run: impl Fn(&GoldenCase) -> Value,
+    expected: impl Fn(&GoldenCase) -> Option<Value>,
+) -> Vec<&str> {
+    cases
+        .iter()
+        .filter_map(|case| {
+            let expected = expected(case)?;
+            let actual = run(case);
+            std::panic::catch_unwind(|| assert_json_close(&actual, &expected))
+                .is_err()
+                .then_some(case.id.as_str())
+        })
+        .collect()
 }

@@ -775,6 +775,12 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
 
     // The content: the header with the hit count, then the groups.
     let unit_key = state.category.unit_key();
+    let owned_hits = |n: usize| {
+        replace_tokens(
+            &t("profile.col.hits.owned"),
+            &[("n", n.to_string()), ("total", list_total.to_string())],
+        )
+    };
     let (hits_text, groups) = match state.category {
         Category::Skins => {
             let rows = rows.unwrap_or_default();
@@ -868,13 +874,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                     env,
                 )]
             };
-            let hits_text = replace_tokens(
-                &t("profile.col.hits.owned"),
-                &[
-                    ("n", icons.len().to_string()),
-                    ("total", list_total.to_string()),
-                ],
-            );
+            let hits_text = owned_hits(icons.len());
             (hits_text, groups)
         }
         Category::Wards => {
@@ -902,13 +902,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                         .collect(),
                 })
                 .collect();
-            let hits_text = replace_tokens(
-                &t("profile.col.hits.owned"),
-                &[
-                    ("n", wards.len().to_string()),
-                    ("total", list_total.to_string()),
-                ],
-            );
+            let hits_text = owned_hits(wards.len());
             (hits_text, groups)
         }
         Category::Emotes => {
@@ -927,13 +921,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                     env,
                 )]
             };
-            let hits_text = replace_tokens(
-                &t("profile.col.hits.owned"),
-                &[
-                    ("n", emotes.len().to_string()),
-                    ("total", list_total.to_string()),
-                ],
-            );
+            let hits_text = owned_hits(emotes.len());
             (hits_text, groups)
         }
     };

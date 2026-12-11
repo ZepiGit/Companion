@@ -162,10 +162,6 @@ impl PreviewState {
         self.dataset_target
     }
 
-    pub fn page(&self) -> &Page {
-        &self.page
-    }
-
     /// Replaces what the page knows. Nothing is redrawn: the callers run the
     /// pass the old page ran at that moment.
     pub fn set_page(&mut self, page: Page) {
@@ -467,7 +463,6 @@ pub struct PaintedPreview {
     pub scale: String,
     pub components: Vec<PaintedComponent>,
     pub note: String,
-    pub sample: bool,
 }
 
 impl PaintedPreview {
@@ -511,7 +506,6 @@ impl Frame {
                 scale: "scaleX(0.6)".to_owned(),
                 components: Vec::new(),
                 note: format!("★ {sample} · {alpha}%"),
-                sample: true,
             },
             Body::Target(target) => PaintedPreview {
                 background,
@@ -531,7 +525,6 @@ impl Frame {
                     "★ {} · {alpha}% · hold {}",
                     target.note_name, target.hold_key
                 ),
-                sample: false,
             },
         }
     }

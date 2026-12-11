@@ -112,10 +112,6 @@ impl ControlModel {
         self.move_on
     }
 
-    pub fn preview_on(&self) -> bool {
-        self.preview_on
-    }
-
     /// `bind()`: the page starts listening to the master state; the listener
     /// runs once at registration with what is known.
     pub fn bind(&mut self) {

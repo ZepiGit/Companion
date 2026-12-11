@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
+use common::{diverging_cases, load_golden, prefs_of, GoldenCase};
 use companion_core::overlay::skills::{ChampionTable, Line, SkillsModel, View};
 use serde_json::{json, Value};
 
@@ -119,15 +119,9 @@ fn the_skills_model_reproduces_the_js_golden() {
         cases.len()
     );
     // Every divergence is named, not just the first.
-    let diverging: Vec<&str> = cases
-        .iter()
-        .filter(|case| {
-            let actual = run(case);
-            let expected = deviation(&case.id, &cases).unwrap_or_else(|| case.result.clone());
-            std::panic::catch_unwind(|| assert_json_close(&actual, &expected)).is_err()
-        })
-        .map(|case| case.id.as_str())
-        .collect();
+    let diverging = diverging_cases(&cases, run, |case| {
+        Some(deviation(&case.id, &cases).unwrap_or_else(|| case.result.clone()))
+    });
     assert!(
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"

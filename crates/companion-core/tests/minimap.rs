@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{assert_json_close, load_golden, parse};
 use companion_core::minimap::{
     self, Anchor280, Calibration, Geometry, GeometrySource, Hud, Live, MinimapRectOptions, Point,
     Rect, WorldPoint, MAP12_MEASURED_PROFILE, OPGG_ARAM_HEAL_ANCHORS_280,
@@ -82,11 +82,6 @@ fn dispatch(case: &common::GoldenCase) -> Value {
         }
         other => panic!("case {}: no Rust port dispatches {other}", case.id),
     }
-}
-
-/// Deserialises one golden argument into its typed form.
-fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
-    serde_json::from_value(value.clone()).expect("typed argument")
 }
 
 // ---- Rust-native fail-closed matrix (NaN/Infinity are not JSON values) ----

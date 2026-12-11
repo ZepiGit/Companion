@@ -8,14 +8,14 @@
 //! (css px, client local, flip/DPI/GlobalScale already applied). Turning the
 //! spans into elements is the renderer's job.
 
-use super::{anchor_map, lenient, lenient_list, unit_point, valid_rect};
+use super::{anchor_map, anchor_values, lenient, lenient_list, unit_point, valid_rect};
 use crate::minimap::{project_anchor280, Anchor280, Geometry, Rect, INHIBITOR_ANCHORS_280};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Every deadline is the Riot event time plus 300 s on both maps.
-pub const DURATION_S: f64 = 300.0;
+const DURATION_S: f64 = 300.0;
 const TEAMS: [&str; 2] = ["ORDER", "CHAOS"];
 const LANES: [&str; 3] = ["top", "mid", "bot"];
 /// Stable output order: ORDER top/mid/bot, then CHAOS top/mid/bot.
@@ -28,7 +28,7 @@ pub const KEYS: [&str; 6] = [
     "CHAOS:bot",
 ];
 /// OP.GG text outline: eight directions, blur 0.
-pub const SHADOW_DIRS: [[f64; 2]; 8] = [
+const SHADOW_DIRS: [[f64; 2]; 8] = [
     [-1.0, -1.0],
     [0.0, -1.0],
     [1.0, -1.0],
@@ -246,13 +246,7 @@ impl From<&Geometry> for PlacementGeometry {
     fn from(geometry: &Geometry) -> Self {
         Self {
             css: Some(geometry.css),
-            anchors: Some(
-                geometry
-                    .anchors
-                    .iter()
-                    .map(|(key, point)| (key.clone(), serde_json::to_value(point).unwrap()))
-                    .collect(),
-            ),
+            anchors: Some(anchor_values(geometry)),
         }
     }
 }

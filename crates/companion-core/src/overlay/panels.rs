@@ -81,7 +81,7 @@ pub fn hold_config_for(all: Option<&Map<String, Value>>, panel_id: &str) -> Hold
 }
 
 /// ui/shared.js `panelHoldVisible`. `"always"` ignores the held keys.
-pub fn panel_hold_visible(cfg: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
+fn panel_hold_visible(cfg: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
     cfg.mode == "always" || down_keys.contains(&cfg.key)
 }
 

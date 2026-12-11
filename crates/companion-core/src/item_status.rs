@@ -415,11 +415,6 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         }
     }
 
-    /// Whether a table is in use (`LolData.itemVersion` is set).
-    pub fn has_table(&self) -> bool {
-        self.table.is_some()
-    }
-
     /// The patch of the table in use, as its load reported it.
     pub fn table_version(&self) -> Option<&str> {
         self.table.as_ref()?.version.as_deref()

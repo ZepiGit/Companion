@@ -11,17 +11,17 @@
 //! Blitz legacy number style (spec-aram-heal.md 7/9): ceil, plain seconds
 //! under 60, four diagonal physical 1 px shadows.
 
-use super::{anchor_map, lenient, lenient_list, unit_point, valid_rect};
+use super::{anchor_map, anchor_values, lenient, lenient_list, unit_point, valid_rect};
 use crate::minimap::{Geometry, GeometrySource, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-pub const IDS: [&str; 4] = ["heal:1", "heal:2", "heal:3", "heal:4"];
+const IDS: [&str; 4] = ["heal:1", "heal:2", "heal:3", "heal:4"];
 pub const ASSUMPTION: &str = "wiki-beam-2.5s";
 /// 2.5 s beam phase (wiki assumption) plus 90 s respawn from pickup. Used
 /// only to check the backend value; the UI never creates a deadline.
-pub const SPAWN_OFFSET: f64 = 92.5;
+const SPAWN_OFFSET: f64 = 92.5;
 const TOLERANCE: f64 = 1e-9;
 /// Blitz legacy colours: normal, gold below 30 s.
 pub const COLOR_NORMAL: &str = "#E2E4E9";
@@ -284,13 +284,7 @@ impl From<&Geometry> for RelicGeometry {
             ),
             physical: Some(geometry.physical),
             css: Some(geometry.css),
-            anchors: Some(
-                geometry
-                    .anchors
-                    .iter()
-                    .map(|(key, point)| (key.clone(), serde_json::to_value(point).unwrap()))
-                    .collect(),
-            ),
+            anchors: Some(anchor_values(geometry)),
         }
     }
 }
@@ -308,7 +302,7 @@ pub struct HealView {
 
 /// Geometry to draw measures, or `None`. Only measured or user sources
 /// qualify; formula or missing geometry never yields relic positions.
-pub fn view_from(geometry: &RelicGeometry) -> Option<HealView> {
+fn view_from(geometry: &RelicGeometry) -> Option<HealView> {
     if !matches!(geometry.source.as_deref(), Some("user" | "measured")) {
         return None;
     }
@@ -360,7 +354,7 @@ pub struct HealSpan {
 
 /// Four diagonal shadows, each 1 physical pixel (css offset 1/dpi). No text
 /// stroke and no eight-way shadow.
-pub fn outline_shadow(outline: f64) -> [[f64; 2]; 4] {
+fn outline_shadow(outline: f64) -> [[f64; 2]; 4] {
     let (n, p) = (-outline, outline);
     [[n, n], [p, n], [n, p], [p, p]]
 }
@@ -368,7 +362,7 @@ pub fn outline_shadow(outline: f64) -> [[f64; 2]; 4] {
 /// The drawable timers: valid rows in the fixed id order, with an anchor in
 /// the view. A duplicate id drops every row of that id. Without a view
 /// nothing is drawn.
-pub fn drawables(timers: &[HealTimerRow], view: Option<&HealView>) -> Vec<HealSpan> {
+fn drawables(timers: &[HealTimerRow], view: Option<&HealView>) -> Vec<HealSpan> {
     let Some(view) = view else {
         return Vec::new();
     };

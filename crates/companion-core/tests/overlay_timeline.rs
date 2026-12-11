@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
+use common::{diverging_cases, load_golden, prefs_of, GoldenCase};
 use companion_core::i18n::ui_lang;
 use companion_core::overlay::timeline::{
     build, clock_ran_backwards, Timeline, TimelineInput, Tone,
@@ -89,14 +89,7 @@ fn the_timeline_model_reproduces_the_js_golden() {
         cases.len()
     );
     // Every divergence is named, not just the first.
-    let diverging: Vec<&str> = cases
-        .iter()
-        .filter(|case| {
-            let actual = run(case);
-            std::panic::catch_unwind(|| assert_json_close(&actual, &case.result)).is_err()
-        })
-        .map(|case| case.id.as_str())
-        .collect();
+    let diverging = diverging_cases(&cases, run, |case| Some(case.result.clone()));
     assert!(
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"

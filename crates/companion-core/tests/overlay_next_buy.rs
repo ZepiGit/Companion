@@ -12,9 +12,7 @@
 
 mod common;
 
-use std::path::PathBuf;
-
-use common::{assert_json_close, load_golden, prefs_of, GoldenCase};
+use common::{apply_edits, diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
 use companion_core::i18n::ui_lang;
 use companion_core::item_status::next_check_ms;
 use companion_core::items::ItemDb;
@@ -27,38 +25,8 @@ use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
 
-fn fixture() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("preview catalog exists"))
-        .expect("preview catalog is JSON")
-}
-
-/// `{ path, set } | { path, delete: true }` on dotted paths, the edit list of
-/// the oracle cases.
-fn apply_edits(root: &mut Value, edits: &Value) {
-    for edit in edits.as_array().into_iter().flatten() {
-        let path = edit["path"].as_str().expect("edit path");
-        let (parent_path, last) = path.rsplit_once('.').expect("a dotted edit path");
-        let mut parent = &mut *root;
-        for key in parent_path.split('.') {
-            parent = &mut parent[key];
-        }
-        let map = parent.as_object_mut().expect("an object to edit");
-        match edit.get("set") {
-            Some(value) => {
-                map.insert(last.to_owned(), value.clone());
-            }
-            None => {
-                assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
-                map.remove(last);
-            }
-        }
-    }
-}
-
 fn catalog_of(spec: &Value) -> ItemDb {
-    let fixture = fixture();
+    let fixture = preview_fixture();
     let normalized = ItemDb::from_data_dragon(
         &fixture["dataDragon"],
         Some(&fixture["evidence"]),
@@ -83,7 +51,7 @@ fn catalog_of(spec: &Value) -> ItemDb {
 /// one thin row. `evidence_doc` of the backend leaves the slot empty for a
 /// 404 in the same way.
 fn evidence_catalog_of(spec: &Value) -> ItemDb {
-    let fixture = fixture();
+    let fixture = preview_fixture();
     let mut evidence = fixture["evidence"].clone();
     evidence["plugin"] = match spec["plugin"].as_str().expect("plugin kind") {
         "full" => evidence["plugin"].clone(),
@@ -224,16 +192,9 @@ fn the_next_buy_model_reproduces_the_js_golden() {
     // The `itemLoad` scripts need the loader of the host and replay there:
     // crates/companion-backend/tests/item_freshness.rs runs each of them
     // through the real loader and `companion_core::item_status`.
-    let diverging: Vec<&str> = cases
-        .iter()
-        .filter(|case| case.args[0] != json!("itemLoad"))
-        .filter(|case| {
-            let actual = run(case);
-            let expected = comparable(case);
-            std::panic::catch_unwind(|| assert_json_close(&actual, &expected)).is_err()
-        })
-        .map(|case| case.id.as_str())
-        .collect();
+    let diverging = diverging_cases(&cases, run, |case| {
+        (case.args[0] != json!("itemLoad")).then(|| comparable(case))
+    });
     assert!(
         diverging.is_empty(),
         "cases diverge from the golden: {diverging:?}"

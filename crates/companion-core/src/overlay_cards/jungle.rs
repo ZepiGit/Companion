@@ -132,8 +132,6 @@ pub struct Controller {
     pending: Option<(Config, u64)>,
     sequence: u64,
     clock: Option<Clock>,
-    /// Counts the moments the controller notified its listeners.
-    emissions: u64,
 }
 
 fn message_of(cause: &str) -> String {
@@ -163,12 +161,6 @@ impl Controller {
             .as_ref()
             .map(|(config, _)| *config)
             .or_else(|| self.current.as_ref().map(|snapshot| snapshot.config))
-    }
-
-    /// How often the controller notified its listeners; a caller compares two
-    /// readings to know whether to refresh what listens.
-    pub fn emissions(&self) -> u64 {
-        self.emissions
     }
 
     /// What the settings paint of the controller: equal before and after an
@@ -221,7 +213,6 @@ impl Controller {
             });
         }
         self.current = Some(snapshot);
-        self.emissions += 1;
         true
     }
 
@@ -233,13 +224,11 @@ impl Controller {
                 self.accept(raw, now_ms);
                 if self.current.is_none() {
                     self.error = Some("Invalid jungle tracker snapshot".to_owned());
-                    self.emissions += 1;
                 }
             }
             Err(cause) => {
                 if self.current.is_none() {
                     self.error = Some(message_of(cause));
-                    self.emissions += 1;
                 }
             }
         }
@@ -264,7 +253,6 @@ impl Controller {
         self.sequence += 1;
         self.pending = Some((desired, self.sequence));
         self.config_error = None;
-        self.emissions += 1;
         Ok(SetTicket {
             config: desired,
             sequence: self.sequence,
@@ -292,7 +280,6 @@ impl Controller {
             if let Err(cause) = &outcome {
                 self.config_error = Some(cause.clone());
             }
-            self.emissions += 1;
         }
         outcome
     }

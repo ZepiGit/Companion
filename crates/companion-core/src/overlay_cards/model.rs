@@ -91,13 +91,6 @@ pub const ITEMS: usize = 0;
 /// The index of the augment card in [`CARDS`].
 pub const AUGMENTS: usize = 5;
 
-/// What a storage change asks of the page.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StorageEffects {
-    /// The hold or hotkey values changed: the polled keys may have too.
-    pub poll_keys: bool,
-}
-
 impl OverlayModel {
     pub fn new() -> Self {
         Self::default()
@@ -142,7 +135,7 @@ impl OverlayModel {
     /// `AppStorage` changed `key`. Storage-backed cards refresh; a change of
     /// the display values re-renders the inline preview, which is what resets
     /// the hotkey line to "no target" (there is no build target here).
-    pub fn storage_changed(&mut self, key: &str, store: &PrefStore) -> StorageEffects {
+    pub fn storage_changed(&mut self, key: &str, store: &PrefStore) {
         for (index, card) in CARDS.iter().enumerate() {
             if matches!(card.source, Source::Storage { key: owned, .. } if owned == key) {
                 self.confirmed_update(index, store);
@@ -159,9 +152,6 @@ impl OverlayModel {
         .contains(&key)
         {
             self.render_preview(store);
-        }
-        StorageEffects {
-            poll_keys: key == K::OVERLAY_HOLD_V1 || key == K::BUILD_HOTKEYS_V1,
         }
     }
 
@@ -253,12 +243,14 @@ impl OverlayModel {
         taken
     }
 
-    /// The jungle settings binder's inputs.
-    fn inputs<'a>(&'a self, ctx: &'a ViewCtx) -> Inputs<'a> {
+    /// The jungle settings binder's inputs. The controller and the
+    /// move-action gate go in separately so a caller can hold the inputs
+    /// while it mutates the settings (disjoint fields of `self`).
+    fn inputs<'a>(controller: &'a Controller, can_open: bool, ctx: &'a ViewCtx) -> Inputs<'a> {
         Inputs {
-            controller: &self.jungle,
+            controller,
             in_game: ctx.in_game,
-            can_open: self.control.can_change(ActionKind::Move, ctx.in_game),
+            can_open,
             live: ctx.live,
             speech: ctx.speech,
             now_ms: ctx.now_ms,
@@ -268,36 +260,23 @@ impl OverlayModel {
 
     /// `render()` of the jungle settings binder.
     pub fn render_settings(&mut self, ctx: &ViewCtx) -> SettingsView {
-        let inputs = Inputs {
-            controller: &self.jungle,
-            in_game: ctx.in_game,
-            can_open: self.control.can_change(ActionKind::Move, ctx.in_game),
-            live: ctx.live,
-            speech: ctx.speech,
-            now_ms: ctx.now_ms,
-            lang: ctx.lang,
-        };
+        let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
+        let inputs = Self::inputs(&self.jungle, can_open, ctx);
         self.settings.render(&inputs)
     }
 
     /// The binder's current view.
     pub fn settings_view(&self, ctx: &ViewCtx) -> SettingsView {
-        self.settings.view(&self.inputs(ctx))
+        let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
+        self.settings
+            .view(&Self::inputs(&self.jungle, can_open, ctx))
     }
 
     /// The detect button: the context the detection runs in, or `None` when
     /// the click does nothing.
     pub fn begin_detect(&mut self, ctx: &ViewCtx) -> Option<CalContext> {
         let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
-        let inputs = Inputs {
-            controller: &self.jungle,
-            in_game: ctx.in_game,
-            can_open,
-            live: ctx.live,
-            speech: ctx.speech,
-            now_ms: ctx.now_ms,
-            lang: ctx.lang,
-        };
+        let inputs = Self::inputs(&self.jungle, can_open, ctx);
         self.settings.begin_detect(&inputs)
     }
 
@@ -309,37 +288,21 @@ impl OverlayModel {
         reply: Result<&serde_json::Value, String>,
     ) {
         let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
-        let inputs = Inputs {
-            controller: &self.jungle,
-            in_game: ctx.in_game,
-            can_open,
-            live: ctx.live,
-            speech: ctx.speech,
-            now_ms: ctx.now_ms,
-            lang: ctx.lang,
-        };
+        let inputs = Self::inputs(&self.jungle, can_open, ctx);
         self.settings.finish_detect(&inputs, context, reply);
     }
 
     /// The confirm button: the proposal to write, or `None`.
     pub fn begin_confirm(&mut self, ctx: &ViewCtx) -> Option<Proposal> {
         let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
-        let inputs = Inputs {
-            controller: &self.jungle,
-            in_game: ctx.in_game,
-            can_open,
-            live: ctx.live,
-            speech: ctx.speech,
-            now_ms: ctx.now_ms,
-            lang: ctx.lang,
-        };
+        let inputs = Self::inputs(&self.jungle, can_open, ctx);
         self.settings.begin_confirm(&inputs)
     }
 
     /// The enabled-module count of the checklist: a card in the middle of a
     /// write or with a pending failure counts as it last confirmed, the rest
     /// as their owner says now; an unknown card is not counted.
-    pub fn modules_on(&self, store: &PrefStore) -> usize {
+    fn modules_on(&self, store: &PrefStore) -> usize {
         CARDS
             .iter()
             .enumerate()
@@ -367,7 +330,7 @@ impl OverlayModel {
 
     /// The keys the backend polls: the held keys of the panels and the two
     /// hotkeys.
-    pub fn polled_keys(store: &PrefStore) -> Vec<String> {
+    fn polled_keys(store: &PrefStore) -> Vec<String> {
         let (doc, _) = HoldDoc::read(store.get(K::OVERLAY_HOLD_V1));
         monitored_keys(&doc, &build_hotkeys(store.get(K::BUILD_HOTKEYS_V1)))
     }
@@ -668,7 +631,7 @@ fn build_key_labels(lang: Lang) -> String {
 }
 
 /// The text of an illustration's SVG.
-pub fn svg_text(kind: super::illustration::Kind, lang: Lang) -> String {
+fn svg_text(kind: super::illustration::Kind, lang: Lang) -> String {
     illustration(kind)
         .shapes
         .iter()
@@ -746,22 +709,9 @@ mod tests {
         let mut model = bound(&values);
         assert_eq!(model.records[3].confirmed, Some(true));
         values.set_item(K::TIMERS_V1, "0");
-        let effects = model.storage_changed(K::TIMERS_V1, &values);
-        assert_eq!(effects, StorageEffects { poll_keys: false });
+        model.storage_changed(K::TIMERS_V1, &values);
         assert_eq!(model.records[3].confirmed, Some(false));
         assert_eq!(model.records[1].confirmed, Some(true));
-    }
-
-    #[test]
-    fn hold_and_hotkey_changes_ask_for_the_polled_keys_and_nothing_else_does() {
-        let values = store(&[]);
-        let mut model = bound(&values);
-        for key in [K::OVERLAY_HOLD_V1, K::BUILD_HOTKEYS_V1] {
-            assert!(model.storage_changed(key, &values).poll_keys, "{key}");
-        }
-        for key in [K::OVERLAY_OPACITY_V1, K::TIMERS_V1, K::MAYHEM_TIER_V1] {
-            assert!(!model.storage_changed(key, &values).poll_keys, "{key}");
-        }
     }
 
     #[test]

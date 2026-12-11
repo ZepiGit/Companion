@@ -3,8 +3,7 @@
 //! calendar year (the season stripe) and a fallback date text (the offline
 //! notice, until the platform formats it for the language).
 
-/// A JS `Date` holds at most this many milliseconds from the epoch.
-const MAX_DATE_MS: f64 = 8.64e15;
+use crate::profile_history::time::MAX_DATE_MS;
 
 /// `new Date(Number(timestamp))` is valid: a finite number inside the Date
 /// range. `None` reads as an unknown age.

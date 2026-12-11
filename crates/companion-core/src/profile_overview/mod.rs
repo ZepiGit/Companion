@@ -108,11 +108,11 @@ pub fn profile_display_name(game_name: Option<&str>, tag_line: Option<&str>) -> 
 /// `replaceTokens` (ui/profile-view.js:330): every `{key}` of the template is
 /// replaced, in the order of `values`.
 pub fn replace_tokens(template: &str, values: &[(&str, String)]) -> String {
-    values
+    let borrowed: Vec<(&str, &str)> = values
         .iter()
-        .fold(template.to_owned(), |out, (key, value)| {
-            out.replace(&format!("{{{key}}}"), value)
-        })
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+    crate::champs_model::replace_tokens(template, &borrowed)
 }
 
 #[cfg(test)]

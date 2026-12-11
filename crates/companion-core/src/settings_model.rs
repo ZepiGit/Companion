@@ -562,9 +562,9 @@ pub fn push_log_line(current: &str, time_label: &str, line: &str) -> String {
     String::from_utf16_lossy(&units[..LOG_KEEP])
 }
 
-/// Texts of the settings tab that the shared dictionary (exported from
-/// `ui/i18n.js`, which this migration does not touch) has no key for: the two
-/// desktop-shell switches. Same fallback as the dictionary: the language,
+/// Texts of the settings tab that the shared dictionary (the embedded
+/// `assets/i18n.json` catalog) has no key for: the desktop-shell texts
+/// around the two switches. Same fallback as the dictionary: the language,
 /// then English; French is the Baguette Easter Egg over English.
 pub fn extra_text(key: &str, lang: Lang) -> Option<Cow<'static, str>> {
     let [en, de, es, ko] = match key {

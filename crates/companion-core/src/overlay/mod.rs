@@ -23,7 +23,7 @@ pub mod relics;
 pub mod timers;
 pub mod wards;
 
-use crate::minimap::{Point, Rect};
+use crate::minimap::{Geometry, Point, Rect};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -83,6 +83,15 @@ where
         Value::Object(map) => Some(map.into_iter().collect()),
         _ => None,
     })
+}
+
+/// The anchors of a geometry as raw values, the shape the timer views store.
+pub(crate) fn anchor_values(geometry: &Geometry) -> BTreeMap<String, Value> {
+    geometry
+        .anchors
+        .iter()
+        .map(|(key, point)| (key.clone(), serde_json::to_value(point).unwrap()))
+        .collect()
 }
 
 /// `Number.isInteger` for a raw JSON value.

@@ -70,16 +70,6 @@ impl BuildData {
     pub fn to_json(&self) -> String {
         serde_json::to_string(&Value::Object(self.object.clone())).expect("map serializes")
     }
-
-    /// The default scope.
-    pub fn default_container(&self) -> &Value {
-        &self.object["default"]
-    }
-
-    /// One champion's container, if the document has one.
-    pub fn champion<'a>(&'a self, id: &str) -> Option<&'a Value> {
-        self.object["perChamp"].get(id)
-    }
 }
 
 /// A container is `{ builds: [build], active: integer }`.

@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{assert_case, load_golden};
+use common::{assert_case, load_golden, parse};
 use companion_core::profile::{LpPoint, MatchRow, Teammate};
 use companion_core::profile_overview::accounts::{self, StringRead, StringStore};
 use companion_core::profile_overview::lp_chart::{lp_sparkline, SparkShape};
@@ -24,10 +24,6 @@ use std::collections::BTreeMap;
 
 /// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS).
 const ORACLE_NOW_MS: i64 = 1_700_000_000_000;
-
-fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
-    serde_json::from_value(value.clone()).expect("typed argument")
-}
 
 /// The translator of the oracle: the recorded JS stubs `I18N.t` as the
 /// identity, so a recorded text carries the key the port passes through.

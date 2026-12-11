@@ -55,6 +55,23 @@ fn read_array(store: &impl StringRead, key: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// The rows with a valid puuid, first occurrence of each puuid kept.
+fn valid_unique_puuid_rows(rows: Vec<Value>) -> Vec<Value> {
+    let mut seen = Vec::new();
+    rows.into_iter()
+        .filter(|row| {
+            let Some(id) = row.get("puuid").and_then(valid_puuid_value) else {
+                return false;
+            };
+            if seen.contains(&id) {
+                return false;
+            }
+            seen.push(id);
+            true
+        })
+        .collect()
+}
+
 fn write_json<T: Serialize>(store: &mut impl StringStore, key: &str, value: &T) {
     let raw = serde_json::to_string(value).expect("account rows serialize");
     store.set(key, &raw);
@@ -115,19 +132,8 @@ pub struct FavoriteAccount {
 
 /// `favoriteProfileAccounts`: the stored rows with a valid, unique puuid.
 pub fn favorite_accounts(store: &impl StringRead) -> Vec<FavoriteAccount> {
-    let mut seen = Vec::new();
-    read_array(store, PrefKeys::PROFILE_FAVORITES_V1)
+    valid_unique_puuid_rows(read_array(store, PrefKeys::PROFILE_FAVORITES_V1))
         .into_iter()
-        .filter(|row| {
-            let Some(id) = row.get("puuid").and_then(valid_puuid_value) else {
-                return false;
-            };
-            if seen.contains(&id) {
-                return false;
-            }
-            seen.push(id);
-            true
-        })
         .filter_map(|row| serde_json::from_value(row).ok())
         .collect()
 }
@@ -182,19 +188,8 @@ pub struct RecentAccount {
 
 /// `recentProfileAccounts`: valid, unique accounts, at most 12.
 pub fn recent_accounts(store: &impl StringRead) -> Vec<RecentAccount> {
-    let mut seen = Vec::new();
-    read_array(store, PrefKeys::PROFILE_RECENT_ACCOUNTS_V1)
+    valid_unique_puuid_rows(read_array(store, PrefKeys::PROFILE_RECENT_ACCOUNTS_V1))
         .into_iter()
-        .filter(|row| {
-            let Some(id) = row.get("puuid").and_then(valid_puuid_value) else {
-                return false;
-            };
-            if seen.contains(&id) {
-                return false;
-            }
-            seen.push(id);
-            true
-        })
         .filter_map(|row| serde_json::from_value(row).ok())
         .take(MAX_RECENT_PROFILE_ACCOUNTS)
         .collect()

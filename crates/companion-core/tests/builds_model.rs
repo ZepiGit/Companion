@@ -9,14 +9,14 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, lang_of_or_en, load_golden, GoldenCase};
 use companion_core::build::BuildData;
 use companion_core::builds_model::{
     apply, champion_by_name, chip_views, default_new_name, filter_champions, grouped_number,
     origin_key, popular_items, popularity_rows, pro_import_ids, provider_diagnostic_text,
     row_views, tag_chips, total_label, BuildAction, BuildList, RowState, StepDirection, TagChip,
 };
-use companion_core::i18n::{t, Lang};
+use companion_core::i18n::t;
 use companion_core::items::{ItemContext, ItemDb, ItemMode, Purpose};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -48,13 +48,6 @@ fn context(champion: Option<i64>) -> ItemContext {
         mode_variant: None,
         champion_id: champion,
     }
-}
-
-fn lang_of(spec: &Value) -> Lang {
-    spec["lang"]
-        .as_str()
-        .and_then(Lang::from_code)
-        .unwrap_or(Lang::En)
 }
 
 fn champion_of(spec: &Value) -> i64 {
@@ -107,7 +100,7 @@ fn index(value: i64) -> usize {
 }
 
 fn prompted(spec: &Value, key: &str, default: &str) -> (String, Value) {
-    let args = json!([t(key, lang_of(spec)), default]);
+    let args = json!([t(key, lang_of_or_en(spec)), default]);
     (spec["prompt"].as_str().unwrap_or("").to_owned(), args)
 }
 
@@ -351,17 +344,17 @@ fn dispatch(case: &GoldenCase) -> Value {
         }
         "champByName" => champion_by_name(&champs_of(spec), rest[0].as_str().expect("query"))
             .map_or(Value::Null, |hit| json!({ "id": hit.id, "name": hit.name })),
-        "grouped" => json!(grouped_number(usize_at(0), lang_of(spec))),
+        "grouped" => json!(grouped_number(usize_at(0), lang_of_or_en(spec))),
         "providerText" => json!(provider_diagnostic_text(
             rest[0].as_str().expect("text"),
-            &t("builds.origin.meta", lang_of(spec))
+            &t("builds.origin.meta", lang_of_or_en(spec))
         )),
         other => panic!("case {}: unknown op {other}", case.id),
     }
 }
 
 fn rows_projection(spec: &Value) -> Value {
-    let lang = lang_of(spec);
+    let lang = lang_of_or_en(spec);
     let champion = champion_of(spec);
     let db = fixture_db();
     let ctx = context(Some(champion));
@@ -434,7 +427,7 @@ fn rows_projection(spec: &Value) -> Value {
 }
 
 fn chips_projection(spec: &Value) -> Value {
-    let lang = lang_of(spec);
+    let lang = lang_of_or_en(spec);
     let data = start(spec);
     let list = BuildList::of(&data, champion_of(spec));
     Value::Array(

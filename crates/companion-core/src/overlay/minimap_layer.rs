@@ -95,7 +95,7 @@ fn valid_unit(point: &Point) -> bool {
 /// leniently as the JS reads the fields: a field of the wrong type is
 /// missing. A minimap side that is no boolean leaves the HUD out, which is
 /// what the JS concludes from it too (no layout key, no formula).
-pub fn geometry_live(raw: Option<&Value>) -> Option<minimap::Live> {
+fn geometry_live(raw: Option<&Value>) -> Option<minimap::Live> {
     let raw = raw?.as_object()?;
     let map_id = number(raw.get("mapId"))?;
     if map_id != 11.0 && map_id != 12.0 {
@@ -470,18 +470,8 @@ impl MinimapController {
         self.live = valid.cloned();
     }
 
-    /// The payload `observe` last accepted.
-    pub fn live(&self) -> Option<&Value> {
-        self.live.as_ref()
-    }
-
     fn game_time(&self) -> Option<f64> {
         number(self.live.as_ref()?.get("gameTime"))
-    }
-
-    /// The manual camps in their start order.
-    pub fn manual(&self) -> &[ManualTimer] {
-        &self.manual
     }
 
     /// `start(id, duration, calibrations)`: a manual camp needs fresh

@@ -12,7 +12,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, lang_of_or_en, load_golden, GoldenCase};
 use companion_core::catalog_loads::{CatalogLoads, MetaStep};
 use companion_core::champs_model::{
     augment_source, champ_by_name, deep_dive_content, filter_champs, quick_pick_all_ids,
@@ -61,13 +61,6 @@ fn op_of(case: &GoldenCase) -> &str {
 
 fn ref_json(champ: &ChampRef) -> Value {
     json!({ "id": champ.id, "name": champ.name })
-}
-
-fn lang_of(spec: &Value) -> Lang {
-    spec["lang"]
-        .as_str()
-        .and_then(Lang::from_code)
-        .unwrap_or(Lang::En)
 }
 
 /// The favorites the oracle seeds through `favChamps_v1`: the stored JSON text
@@ -294,7 +287,7 @@ fn state_with(data: &Value, error: Option<&str>, expanded: bool) -> TierListStat
 }
 
 fn run_tier_render(spec: &Value) -> Value {
-    let lang = lang_of(spec);
+    let lang = lang_of_or_en(spec);
     let champs = roster(spec);
     let error = spec["error"].as_str().filter(|text| !text.is_empty());
     let state = state_with(
@@ -443,7 +436,7 @@ fn hub_projection(hub: &MayhemHub, search: &str, lang: Lang) -> Value {
 }
 
 fn run_hub_render(spec: &Value) -> Value {
-    let lang = lang_of(spec);
+    let lang = lang_of_or_en(spec);
     let mut hub = MayhemHub::new();
     match spec["poolLoad"].as_str().unwrap_or("idle") {
         "idle" => {}
@@ -483,7 +476,7 @@ fn run_hub_render(spec: &Value) -> Value {
 }
 
 fn run_dive(spec: &Value) -> Value {
-    let lang = lang_of(spec);
+    let lang = lang_of_or_en(spec);
     let entry = augment_of(&spec["entry"]);
     let fallback = t("mayhem.augment", lang).into_owned();
     let content = deep_dive_content(&entry, &fallback);

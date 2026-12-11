@@ -36,16 +36,9 @@ const VALID_TIERS: [&str; 8] = [
 ];
 
 /// ui/shared.js:25 `normalizeRole`: BOT/BOTTOM = ADC, UTILITY = SUPPORT,
-/// MIDDLE = MID. (The full port lives with the `context` module; trends needs
-/// only this pure rename.)
+/// MIDDLE = MID. (The full port lives with the `context` module.)
 pub fn normalize_role(value: &str) -> String {
-    let role = value.trim().to_uppercase();
-    match role.as_str() {
-        "BOT" | "BOTTOM" => "ADC".to_string(),
-        "UTILITY" => "SUPPORT".to_string(),
-        "MIDDLE" => "MID".to_string(),
-        _ => role,
-    }
+    crate::context::normalize_role(value)
 }
 
 /// The input of ui/trends.js:95 `normalizeContext`. Only the fields the UI

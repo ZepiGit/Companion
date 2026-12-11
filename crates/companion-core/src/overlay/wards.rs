@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CONTROL_WARD_ID: f64 = 2055.0;
+const CONTROL_WARD_ID: f64 = 2055.0;
 /// The eight support items of the OP.GG list. 3868 is deliberately not
 /// included.
 pub const SUPPORT_ITEM_IDS: [f64; 8] = [

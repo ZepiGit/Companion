@@ -73,12 +73,4 @@ impl<K: PartialEq + Clone, V> InsertionCache<K, V> {
     pub fn keys(&self) -> Vec<K> {
         self.entries.iter().map(|(key, _)| key.clone()).collect()
     }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
 }

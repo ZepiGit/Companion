@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{assert_case, assert_json_close, load_golden};
+use common::{assert_case, assert_json_close, load_golden, parse};
 use companion_core::format;
 use companion_core::layout;
 use companion_core::overlay_control::OverlayControl;
@@ -19,11 +19,6 @@ use std::collections::{BTreeMap, HashMap};
 /// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS): every
 /// clock read in the recorded JS saw this instant.
 const ORACLE_NOW_MS: i64 = 1_700_000_000_000;
-
-/// Deserialises one golden argument into its typed form.
-fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
-    serde_json::from_value(value.clone()).expect("typed argument")
-}
 
 // ---- format ----------------------------------------------------------------
 

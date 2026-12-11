@@ -39,12 +39,6 @@ pub struct CatalogEntry {
     gold: Option<f64>,
 }
 
-impl CatalogEntry {
-    pub fn new(gold: Option<f64>) -> Self {
-        Self { gold }
-    }
-}
-
 impl From<Value> for CatalogEntry {
     fn from(value: Value) -> Self {
         Self {

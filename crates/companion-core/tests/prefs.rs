@@ -442,7 +442,6 @@ fn hold_and_hotkey_defaults_match_the_ui_helpers() {
         next: "Tab".to_owned(),
     };
     assert_eq!(hotkeys.normalized().next, "");
-    assert_eq!(hotkeys.sanitized_for_write().next, "");
     let hotkeys = BuildHotkeys {
         previous: "Tab".to_owned(),
         next: "F2".to_owned(),

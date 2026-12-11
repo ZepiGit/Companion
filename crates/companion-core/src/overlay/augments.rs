@@ -145,7 +145,7 @@ fn metrics_json(m: &Metrics) -> Value {
 
 /// ui/augment-selection.js `cardAnchor`. The card centre and top, mapped from
 /// capture pixels through the client rect and the overlay origin.
-pub fn card_anchor(snapshot: &Value, choice: &Value, origin: &Value) -> Option<Value> {
+fn card_anchor(snapshot: &Value, choice: &Value, origin: &Value) -> Option<Value> {
     let geometry = snapshot.as_object()?.get("geometry")?;
     let g = geometry.as_object()?;
     let client = rect(g.get("gameClientRectPx"))?;
@@ -179,7 +179,7 @@ pub struct Layout {
 
 /// ui/augment-selection.js `badgeLayout`. `None` when the plate cannot fit: the
 /// caller draws nothing rather than guessing a position.
-pub fn badge_layout(
+fn badge_layout(
     snapshot: &Value,
     choice: &Value,
     origin: &Value,
