@@ -4,7 +4,7 @@
 //! the JS reads every field through `typeof` guards, so a malformed field
 //! must read as unknown instead of failing the whole profile.
 
-use serde::{Deserialize, Deserializer, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 /// A JSON number as `f64`; every other JSON type reads as unknown.
@@ -43,10 +43,7 @@ pub fn serialize_number<S: Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     match value {
-        Some(number) if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 => {
-            serializer.serialize_i64(*number as i64)
-        }
-        Some(number) => serializer.serialize_f64(*number),
+        Some(number) => crate::js_value::JsNumber(*number).serialize(serializer),
         None => serializer.serialize_none(),
     }
 }

@@ -91,7 +91,7 @@ impl Stat {
 
 /// `statTag(r, opts)`; `ignore_win_rate` reads the row as if its win rate
 /// were nulled (the Arena rows), without copying the row.
-fn stat_tag(row: &Value, rich: bool, lang: Lang, ignore_win_rate: bool) -> Stat {
+pub fn stat_tag(row: &Value, rich: bool, lang: Lang, ignore_win_rate: bool) -> Stat {
     let wr = (!ignore_win_rate)
         .then(|| row.get("winRate").and_then(finite))
         .flatten()
@@ -109,7 +109,7 @@ fn stat_tag(row: &Value, rich: bool, lang: Lang, ignore_win_rate: bool) -> Stat 
 }
 
 /// A row with the win rate taken out (`{ ...row, winRate: null }`).
-pub(super) fn without_win_rate(row: &Value) -> Value {
+pub(crate) fn without_win_rate(row: &Value) -> Value {
     let mut row = row.clone();
     if let Some(object) = row.as_object_mut() {
         object.insert("winRate".to_owned(), Value::Null);
@@ -365,7 +365,7 @@ pub(crate) fn icon_row(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> 
     parts
 }
 
-fn list<'a>(rec: &'a Value, key: &str) -> &'a [Value] {
+pub(crate) fn list<'a>(rec: &'a Value, key: &str) -> &'a [Value] {
     rec.get(key)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -377,7 +377,7 @@ fn status_of<'a>(rec: &'a Value, section: &str) -> Option<&'a str> {
 }
 
 /// `renderItemOptions(host, options, rec)`.
-fn item_options(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<OptionRow> {
+pub fn item_options(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<OptionRow> {
     options
         .iter()
         .filter_map(|option| {
@@ -397,22 +397,6 @@ fn item_options(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<Opti
             })
         })
         .collect()
-}
-
-/// `renderItemOptions(host, options, rec)` for the other hosts of the page
-/// (the live board's item groups); `arena` drops the win rates.
-pub fn item_options_for(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<OptionRow> {
-    item_options(ctx, options, arena)
-}
-
-/// `statTag(row, { rich })`.
-pub fn stat_tag_of(row: &Value, rich: bool, lang: Lang) -> Stat {
-    stat_tag(row, rich, lang, false)
-}
-
-/// `itemIconRow(ids, withArrow)`.
-pub fn icon_row_of(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> Vec<IconPart> {
-    icon_row(ctx, ids, with_arrow)
 }
 
 /// `renderSpellsInto(container, rec)`.

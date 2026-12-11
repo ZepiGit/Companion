@@ -39,7 +39,7 @@ pub(crate) fn js_trim(text: &str) -> &str {
 /// (JSON has no NaN), so the `is_nan` guard changes nothing for a parsed
 /// value; it keeps the JS reading (`NaN` is falsy) explicit, as the copies
 /// that spelled it out did.
-pub(crate) fn truthy(value: &Value) -> bool {
+pub fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(flag) => *flag,
@@ -159,6 +159,46 @@ pub(crate) fn js_string_opt(value: Option<&Value>) -> String {
     match value {
         None => "undefined".to_owned(),
         Some(value) => js_string(value),
+    }
+}
+
+/// JS `String.length`: the number of UTF-16 code units.
+pub(crate) fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// A finite JSON number, or `None` for every other value.
+pub fn finite(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|number| number.is_finite())
+}
+
+/// A finite `f64` as a JSON number; non-finite becomes `null`, as in JS.
+pub(crate) fn json_num(value: f64) -> Value {
+    serde_json::Number::from_f64(value)
+        .map(Value::Number)
+        .unwrap_or(Value::Null)
+}
+
+/// An object value from ordered key/value pairs.
+pub(crate) fn json_map(entries: &[(&str, Value)]) -> Value {
+    let mut map = serde_json::Map::new();
+    for (key, value) in entries {
+        map.insert((*key).to_owned(), value.clone());
+    }
+    Value::Object(map)
+}
+
+/// A JS number as JSON: integral values below 2^53 serialize as integers,
+/// everything else as `f64` (non-finite becomes `null` under serde_json).
+pub(crate) struct JsNumber(pub(crate) f64);
+
+impl serde::Serialize for JsNumber {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.0.fract() == 0.0 && self.0.abs() < 9_007_199_254_740_992.0 {
+            serializer.serialize_i64(self.0 as i64)
+        } else {
+            serializer.serialize_f64(self.0)
+        }
     }
 }
 

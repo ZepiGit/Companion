@@ -12,11 +12,11 @@
 //! `origin.scale` exactly once. All rounding is `Math.round(x * 100) / 100`,
 //! the same order as the JS, so the golden numbers hit exactly.
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::format::js_fixed;
 use crate::i18n::Lang;
-use crate::js_value::{js_round, js_trim, truthy_opt};
+use crate::js_value::{js_round, js_trim, json_map, json_num, truthy_opt};
 
 const RESOLUTION_W: f64 = 3840.0;
 const RESOLUTION_H: f64 = 2400.0;
@@ -32,7 +32,7 @@ const GAP_RATIO: f64 = 0.5;
 const MIN_TEXT_CSS: f64 = 10.0;
 
 /// `Math.round(value * 100) / 100`, the rounding every metric goes through.
-fn round2(value: f64) -> f64 {
+pub fn round2(value: f64) -> f64 {
     js_round(value * 100.0) / 100.0
 }
 
@@ -286,20 +286,6 @@ pub fn layout(
     let view = viewport.as_object()?;
     let viewport = (view.get("width")?.as_f64()?, view.get("height")?.as_f64()?);
     layout_typed(snapshot, choice, origin, viewport)
-}
-
-fn json_num(value: f64) -> Value {
-    serde_json::Number::from_f64(value)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
-}
-
-fn json_map(entries: &[(&str, Value)]) -> Value {
-    let mut map = Map::new();
-    for (key, value) in entries {
-        map.insert((*key).to_string(), value.clone());
-    }
-    Value::Object(map)
 }
 
 /// The tier labels of the Blitz scale, best first.

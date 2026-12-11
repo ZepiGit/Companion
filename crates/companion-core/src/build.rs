@@ -18,6 +18,7 @@
 //! document.
 
 use crate::items::{ItemContext, ItemDb};
+use crate::js_value::JsNumber;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -182,21 +183,6 @@ pub struct GoldRow {
     pub affordable: bool,
     pub missing: f64,
     pub gold_before: f64,
-}
-
-/// A double that serializes the way `JSON.stringify` prints a JS number: a
-/// whole value without the `.0`, so a row built from a whole purse is the same
-/// bytes the JS writes.
-struct JsNumber(f64);
-
-impl Serialize for JsNumber {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.0.fract() == 0.0 && self.0.abs() < 9_007_199_254_740_992.0 {
-            serializer.serialize_i64(self.0 as i64)
-        } else {
-            serializer.serialize_f64(self.0)
-        }
-    }
 }
 
 impl Serialize for GoldRow {
@@ -523,7 +509,7 @@ pub fn component_gold_rows(
 
 /// The progress view of an inventory: the owned ids plus every component their
 /// recipes consumed.
-fn progress_counts(db: &ItemDb, owned_ids: &[i64]) -> BTreeMap<i64, i64> {
+pub(crate) fn progress_counts(db: &ItemDb, owned_ids: &[i64]) -> BTreeMap<i64, i64> {
     let mut counts = owned_counts(owned_ids);
     for id in owned_ids {
         credit_tree(db, *id, &mut counts);

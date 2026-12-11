@@ -68,7 +68,7 @@ pub fn champion_by_name(champs: &BTreeMap<i64, ChampionAsset>, input: &str) -> O
             return Some(hit(id, champ));
         }
         // JS `length` counts UTF-16 code units.
-        let length = name.encode_utf16().count();
+        let length = crate::js_value::utf16_len(&name);
         if name.contains(&wanted) && best.as_ref().is_none_or(|(shortest, _)| length < *shortest) {
             best = Some((length, hit(id, champ)));
         }

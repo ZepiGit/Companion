@@ -218,7 +218,7 @@ impl ItemDb {
                 matches.push(Candidate {
                     id: *id,
                     exact: name == wanted,
-                    length: name.encode_utf16().count(),
+                    length: crate::js_value::utf16_len(&name),
                 });
             }
         }

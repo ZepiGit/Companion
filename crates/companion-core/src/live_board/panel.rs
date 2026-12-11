@@ -13,8 +13,8 @@ use crate::i18n::{t, Lang};
 use crate::items::ItemDb;
 use crate::live_board::next_buy::item_icon;
 use crate::rec_model::{
-    finite, recommendation_mode, runes_view, skills_view, CardView, IconPart, Img, OptionRow,
-    RenderCtx, RunesView, SkillsView, Stat,
+    finite, games_text, js_text, list, recommendation_mode, skills_view, without_win_rate,
+    CardView, IconPart, Img, OptionRow, RenderCtx, RunesView, SkillsView, Stat,
 };
 use crate::shell::Mode;
 
@@ -175,24 +175,6 @@ impl Default for PanelView {
 /// JS truthiness.
 pub(crate) use crate::js_value::truthy_opt as truthy;
 
-fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
-    value
-        .get(key)
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
-}
-
-/// `String(x)` of an id.
-fn text_of(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Number(number) => number
-            .as_f64()
-            .map_or_else(|| number.to_string(), crate::format::js_number_string),
-        other => other.to_string(),
-    }
-}
-
 /// `LolData.getFavoriteBuild(champId)`: the favourite build of a champion and
 /// its index.
 pub(crate) fn favorite_build(
@@ -200,12 +182,12 @@ pub(crate) fn favorite_build(
     champion: Option<i64>,
 ) -> Option<(Value, usize)> {
     let champion = champion?;
-    let list = builds?
+    let container = builds?
         .get("perChamp")?
         .get(champion.to_string())?
-        .get("builds")?
-        .as_array()?;
-    let index = list.iter().position(|build| truthy(build.get("fav")))?;
+        .as_object()?;
+    let index = crate::builds_model::favorite_index(container)?;
+    let list = container.get("builds")?.as_array()?;
     Some((list[index].clone(), index))
 }
 
@@ -219,7 +201,7 @@ pub(crate) fn rec_from_pro(pro: &Value) -> Value {
     let mut counts: std::collections::BTreeMap<String, u32> = Default::default();
     let mut priority: Vec<String> = Vec::new();
     for key in &order {
-        let key = text_of(key);
+        let key = js_text(key);
         if key == "R" {
             continue;
         }
@@ -277,7 +259,7 @@ pub(crate) fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<Spel
                         .as_i64()
                         .and_then(|id| assets.spells.as_ref()?.get(&id))
                         .filter(|spell| !spell.name.is_empty());
-                    let name = spell.map_or_else(|| text_of(id), |spell| spell.name.clone());
+                    let name = spell.map_or_else(|| js_text(id), |spell| spell.name.clone());
                     names.push(name.clone());
                     Img::new(
                         id.as_i64().and_then(|id| assets.spell_icon_url(id)),
@@ -318,7 +300,7 @@ pub(crate) fn power_spikes(
             if !truthy(Some(id)) {
                 return false;
             }
-            let key = text_of(id);
+            let key = js_text(id);
             if seen.contains(&key) {
                 return false;
             }
@@ -341,12 +323,8 @@ pub(crate) fn power_spikes(
                     parts.push(pct(wr));
                 }
             }
-            if let Some(games) = games.and_then(Value::as_f64) {
-                parts.push(format!(
-                    "{} {}",
-                    crate::rec_model::locale_number(games, lang),
-                    t("stat.games", lang)
-                ));
+            if let Some(text) = games.and_then(|games| games_text(games, lang)) {
+                parts.push(text);
             }
             meta = parts.join(" \u{b7} ");
         }
@@ -357,7 +335,7 @@ pub(crate) fn power_spikes(
         .map(|(index, id)| {
             let number = id.as_i64();
             let item = number.and_then(|id| db?.item(id));
-            let fallback = format!("Item {}", text_of(id));
+            let fallback = format!("Item {}", js_text(id));
             let name = item
                 .map(|item| item.name.clone())
                 .filter(|name| !name.is_empty())
@@ -397,7 +375,7 @@ pub(crate) fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
     .filter(|(_, rows)| !rows.is_empty())
     .map(|(label, rows)| ItemGroup {
         label: t(label, ctx.lang).into_owned(),
-        rows: crate::rec_model::item_options_for(ctx, &rows, arena),
+        rows: crate::rec_model::item_options(ctx, &rows, arena),
     })
     .collect()
 }
@@ -421,19 +399,16 @@ pub(crate) fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<Live
                 let has_stats =
                     core.get("winRate").and_then(finite).is_some() || truthy(core.get("games"));
                 let stats = if arena {
-                    let mut copy = (*core).clone();
-                    if let Some(object) = copy.as_object_mut() {
-                        object.insert("winRate".to_owned(), Value::Null);
-                    }
-                    copy
+                    without_win_rate(core)
                 } else {
                     (*core).clone()
                 };
                 LiveVariant {
                     primary: index == 0,
                     name: t("live.variantN", ctx.lang).replacen("{n}", &(index + 1).to_string(), 1),
-                    stat: has_stats.then(|| crate::rec_model::stat_tag_of(&stats, true, ctx.lang)),
-                    icons: crate::rec_model::icon_row_of(ctx, list(core, "ids"), with_arrow),
+                    stat: has_stats
+                        .then(|| crate::rec_model::stat_tag(&stats, true, ctx.lang, false)),
+                    icons: crate::rec_model::icon_row(ctx, list(core, "ids"), with_arrow),
                 }
             })
             .collect(),
@@ -450,9 +425,9 @@ pub(crate) fn source_text(rec: &Value, section: &str, lang: Lang) -> String {
     let context = rec.get("context").cloned().unwrap_or(Value::Null);
     let pick = |own: Option<&Value>, fallback: Option<&Value>| -> Option<String> {
         if truthy(own) {
-            own.map(text_of)
+            own.map(js_text)
         } else if truthy(fallback) {
-            fallback.map(text_of)
+            fallback.map(js_text)
         } else {
             None
         }
@@ -484,7 +459,7 @@ pub(crate) fn meta_line(champ: &ChampionAsset, rec: &Value) -> String {
     let position = rec
         .get("position")
         .filter(|position| truthy(Some(position)))
-        .map(text_of)
+        .map(js_text)
         .unwrap_or_default();
     format!("{} {position}", champ.name).trim().to_owned()
 }
@@ -500,11 +475,6 @@ pub(crate) fn skills_host(
         Some(view) => SkillsHost::Grid(view),
         None => SkillsHost::Card(CardView::section_unavailable()),
     }
-}
-
-/// `renderRunesInto($("live-runes"), rec, head)`.
-pub(crate) fn runes_of(assets: &Assets, rec: &Value, lang: Lang) -> RunesView {
-    runes_view(assets, rec, lang)
 }
 
 #[cfg(test)]

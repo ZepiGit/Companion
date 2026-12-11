@@ -22,9 +22,12 @@ use serde_json::{Map, Value};
 use super::minimap_layer::{self, Calibrations, Origin};
 use super::timeline;
 use crate::i18n::{t, Lang};
+use crate::js_value::finite;
+#[cfg(any(test, feature = "test-support"))]
+use crate::js_value::{json_map, json_num as num};
 use crate::minimap::MAP11_WORLD_SIZE;
 
-const SOURCE: &str = "blitz-junglePaths";
+pub const SOURCE: &str = "blitz-junglePaths";
 /// How old the live evidence may be on either clock (`TTL_MS`).
 const TTL_MS: f64 = 1200.0;
 /// How long after its last step a route stays (`TIMEOUT_GRACE_S`).
@@ -154,6 +157,9 @@ const CAMPS: &[(i32, Camp)] = &[
     ),
 ];
 
+/// The numeric camp ids of [`CAMPS`], in table order.
+pub const CAMP_IDS: [i32; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
+
 fn camp(id: i32) -> Option<&'static Camp> {
     CAMPS
         .iter()
@@ -161,12 +167,8 @@ fn camp(id: i32) -> Option<&'static Camp> {
         .map(|(_, camp)| camp)
 }
 
-fn finite(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|n| n.is_finite())
-}
-
 /// A champion key the live client would actually send: 1 to 64 ASCII letters or digits.
-fn valid_champion(value: &str) -> bool {
+pub fn valid_champion(value: &str) -> bool {
     !value.is_empty() && value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
@@ -676,22 +678,6 @@ fn marker_metrics(step_count: usize, scale_base: f64) -> Value {
     ])
 }
 
-#[cfg(any(test, feature = "test-support"))]
-fn num(value: f64) -> Value {
-    serde_json::Number::from_f64(value)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-fn json_map(entries: &[(&str, Value)]) -> Value {
-    let mut map = Map::new();
-    for (key, value) in entries {
-        map.insert((*key).to_string(), value.clone());
-    }
-    Value::Object(map)
-}
-
 /// Which team the own player is on: the side a route is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -701,7 +687,6 @@ pub enum Side {
 
 impl Side {
     /// The word of the `get_jungle_route` argument and of the snapshot.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Blue => "blue",

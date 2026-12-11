@@ -5,13 +5,13 @@
 
 use serde_json::Value;
 
-use crate::assets_url::Assets;
+use crate::assets_url::{champ_id, Assets};
 use crate::draft::live_matchup::{self, LaneKind, LiveMatch, Slot};
 use crate::format::{fmt_time, pct};
 use crate::i18n::{t, Lang};
 use crate::shell::Mode;
 
-use super::session::{champ_id, DraftSession};
+use super::session::{DraftSession, Env};
 use super::view::{ImgView, Tagged};
 
 /// One `champChip` of the matchup.
@@ -48,21 +48,6 @@ pub struct BannerView {
     pub phase: String,
 }
 
-/// What `refreshBannerMatchup` reads besides the session.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct BannerInputs<'a> {
-    pub(crate) assets: &'a Assets,
-    pub(crate) lang: Lang,
-    /// `resolveBannerChampion()?.id`.
-    pub(crate) own_id: Option<i64>,
-    /// The lane tab of the Champs page (`recPos`).
-    pub(crate) rec_pos: &'a str,
-    /// The Champs page's last synergies and the lane of its recommendation
-    /// (`lastSyn`, `lastRec?.position`).
-    pub(crate) browse_synergies: Option<&'a Value>,
-    pub(crate) browse_position: Option<&'a str>,
-}
-
 const SR_ROLES: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 
 // Unlike js_value::number_simple_opt, a boolean and ""/" " are NaN here, not 1/0.
@@ -91,9 +76,7 @@ fn enemy_slots<'a>(entries: impl Iterator<Item = &'a Value>, role: &str) -> Vec<
 /// `LolData.champs?.[id]?.name`.
 fn catalog_name(assets: &Assets, id: i64) -> Option<String> {
     assets
-        .champs
-        .as_ref()?
-        .get(&id)
+        .champ_by_id(id)
         .map(|champ| champ.name.clone())
         .filter(|name| !name.is_empty())
 }
@@ -103,7 +86,7 @@ fn role_label(role: &str, lang: Lang) -> String {
     let key = match role {
         "TOP" => Some("pos.top"),
         "JUNGLE" => Some("pos.jungle"),
-        "MID" => Some("pos.mid"),
+        "MID" | "MIDDLE" => Some("pos.mid"),
         "ADC" | "BOTTOM" => Some("pos.adc"),
         "SUPPORT" | "UTILITY" => Some("pos.sup"),
         _ => None,
@@ -135,10 +118,12 @@ fn chip(assets: &Assets, lang: Lang, slot: &Slot, with_role: bool, wr: Option<f6
 /// `refreshBannerMatchup()`: the lane line and the chips.
 pub(crate) fn banner_matchup(
     session: &DraftSession,
-    inputs: &BannerInputs,
+    env: &Env,
+    own_id: Option<i64>,
 ) -> (Option<String>, Option<MatchupView>) {
-    let assets = inputs.assets;
-    let lang = inputs.lang;
+    let assets = env.assets;
+    let lang = env.lang;
+    let rec_pos = env.banner.rec_pos;
     let mut spec: Option<LiveMatch> = None;
     let live = session.live().filter(|live| {
         live.get("inGame")
@@ -149,8 +134,7 @@ pub(crate) fn banner_matchup(
         let resolve = |name: &str| champ_id(assets, name);
         spec = live_matchup::resolve(live, &resolve);
     } else if !session.enemies().is_empty() {
-        if let Some(own_id) = inputs.own_id {
-            let rec_pos = inputs.rec_pos;
+        if let Some(own_id) = own_id {
             let lane_position = match rec_pos {
                 "MID" => "MIDDLE",
                 "ADC" => "BOTTOM",
@@ -212,7 +196,7 @@ pub(crate) fn banner_matchup(
         let label = if role.is_empty() {
             String::new()
         } else {
-            t(&format!("pos.{}", role.to_lowercase()), lang).into_owned()
+            role_label(role, lang)
         };
         format!(
             "· {}{} {opponent_name}",
@@ -232,9 +216,9 @@ pub(crate) fn banner_matchup(
     }
     // The win rates of the Champs page's counters, last entry per champion.
     let mut rates: std::collections::BTreeMap<i64, Value> = Default::default();
-    if let Some(syn) = inputs.browse_synergies.filter(|syn| !syn.is_null()) {
-        let role = if inputs.rec_pos == "AUTO" {
-            inputs
+    if let Some(syn) = env.banner.browse_synergies.filter(|syn| !syn.is_null()) {
+        let role = if rec_pos == "AUTO" {
+            env.banner
                 .browse_position
                 .filter(|position| !position.is_empty())
                 .map(str::to_owned)
@@ -245,7 +229,7 @@ pub(crate) fn banner_matchup(
                 })
                 .unwrap_or_default()
         } else {
-            inputs.rec_pos.to_owned()
+            rec_pos.to_owned()
         };
         let scoped = crate::draft::scope_matchups(syn, &role);
         for counter in &scoped.counters {
@@ -405,4 +389,45 @@ pub(crate) fn resolve_champion(
         recent: banner.recent,
     };
     crate::shell::banner_champion(&sources, |id| catalog_name(assets, id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets_url::ChampionAsset;
+    use std::collections::BTreeMap;
+
+    fn assets_with_sivir() -> Assets {
+        Assets {
+            champs: Some(BTreeMap::from([(
+                15,
+                ChampionAsset {
+                    slug: "Sivir".to_owned(),
+                    name: "Sivir".to_owned(),
+                    title: String::new(),
+                    abilities: BTreeMap::new(),
+                },
+            )])),
+            ..Assets::default()
+        }
+    }
+
+    #[test]
+    fn a_jade_id_resolves_to_its_base_champion_name() {
+        let assets = assets_with_sivir();
+        assert_eq!(catalog_name(&assets, 60015).as_deref(), Some("Sivir"));
+    }
+
+    #[test]
+    fn every_lane_role_has_a_translation_not_a_raw_key() {
+        for (role, label) in [
+            ("SUPPORT", "Sup"),
+            ("UTILITY", "Sup"),
+            ("BOTTOM", "ADC"),
+            ("MIDDLE", "Mid"),
+            ("MID", "Mid"),
+        ] {
+            assert_eq!(role_label(role, Lang::En), label, "{role}");
+        }
+    }
 }

@@ -19,8 +19,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::build::{
-    component_gold_rows, credit_tree, cycle_build_target, effective_build, net_cost, next_targets,
-    owned_counts,
+    component_gold_rows, cycle_build_target, effective_build, net_cost, next_targets,
+    progress_counts,
 };
 use crate::context::normalize_context;
 use crate::i18n::{t as tr, ui_lang, Lang};
@@ -439,10 +439,7 @@ pub fn resolve_target(
     if manual_mode(prefs) {
         if let Some(target) = flex_target(prefs).filter(|id| db.can_price_item(*id, Some(context)))
         {
-            let mut counts = owned_counts(owned);
-            for id in owned {
-                credit_tree(db, *id, &mut counts);
-            }
+            let counts = progress_counts(db, owned);
             if counts.get(&target).copied().unwrap_or(0) <= 0 {
                 return Some(target);
             }

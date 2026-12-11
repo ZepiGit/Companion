@@ -452,19 +452,15 @@ pub fn rank_tone(rank: Option<f64>, population: Option<f64>) -> &'static str {
 /// ui/trends.js:40 `tierLabel`: the i18n key for "all", the tier label
 /// otherwise, emerald as the fallback.
 pub fn tier_label(tier: &str) -> &'static str {
+    // The `all` row carries no label: its text is an i18n key, not a name.
     if tier == "all" {
         return "champions.tier.all";
     }
-    match tier {
-        "gold" => "Gold+",
-        "platinum" => "Platinum+",
-        "emerald" => "Emerald+",
-        "diamond" => "Diamond+",
-        "master" => "Master+",
-        "grandmaster" => "Grandmaster",
-        "challenger" => "Challenger",
-        _ => "Emerald+",
-    }
+    crate::champs_model::RANK_OPTIONS
+        .iter()
+        .find(|option| option.value == tier)
+        .and_then(|option| option.label)
+        .unwrap_or("Emerald+")
 }
 
 /// The game-length bucket labels of makeTrendChart (ui/trends.js:254).

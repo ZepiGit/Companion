@@ -23,7 +23,7 @@ use crate::builds_model::js_ordered;
 use crate::i18n::{t, Lang};
 use crate::minimap::{self, Calibration, Geometry, GeometrySource, Hud, Point, Rect};
 use serde::Deserialize;
-use serde_json::{json, Map, Number, Value};
+use serde_json::{json, Map, Value};
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
@@ -43,12 +43,7 @@ fn number(value: Option<&Value>) -> Option<f64> {
 /// fraction ("1750", not "1750.0"). The backend reads `remainingSeconds` as
 /// an integer and would refuse "100.0".
 pub(crate) fn js_number(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        // `-0` prints as "0" in JS as well.
-        Value::Number(Number::from(value as i64))
-    } else {
-        Number::from_f64(value).map_or(Value::Null, Value::Number)
-    }
+    serde_json::to_value(crate::js_value::JsNumber(value)).unwrap_or(Value::Null)
 }
 
 /// `JSON.stringify(JSON.parse(text))` for the numbers the stored values

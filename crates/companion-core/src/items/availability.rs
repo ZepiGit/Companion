@@ -100,7 +100,7 @@ pub enum ItemMode {
 }
 
 impl ItemMode {
-    fn known(name: &str) -> Option<Self> {
+    pub(crate) fn known(name: &str) -> Option<Self> {
         match name {
             "RIFT" => Some(Self::Rift),
             "ARAM" => Some(Self::Aram),

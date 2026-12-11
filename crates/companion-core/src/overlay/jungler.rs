@@ -13,7 +13,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::js_value::js_round;
+use crate::js_value::{finite, js_round, json_num as num};
 
 const SCHEMA_VERSION: i64 = 1;
 const STATUSES: [&str; 8] = [
@@ -26,7 +26,7 @@ const STATUSES: [&str; 8] = [
     "tracking",
     "unavailable",
 ];
-const MIA_DANGER_SECONDS: f64 = 45.0;
+pub const MIA_DANGER_SECONDS: f64 = 45.0;
 
 /// Heat constants from `HEAT` in ui/jungle-tracker.js. The fade runs 350 ms and
 /// its intermediate frames are drawn at 30 Hz at most, phase-locked to the fade
@@ -67,16 +67,8 @@ pub fn active_until_options(selected: Option<u16>) -> impl Iterator<Item = u16> 
 
 const LOST_AFTER_MIN: f64 = 10.0;
 const LOST_AFTER_MAX: f64 = 300.0;
-
-fn finite(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|n| n.is_finite())
-}
-
-fn num(value: f64) -> Value {
-    serde_json::Number::from_f64(value)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
-}
+/// The accepted `lostAfterSeconds` range as integers, for the backend config.
+pub const LOST_AFTER_RANGE: std::ops::RangeInclusive<u16> = 10..=300;
 
 fn obj(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()

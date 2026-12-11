@@ -18,8 +18,18 @@ use std::collections::BTreeMap;
 
 use crate::rune_trees::{parse_rune_trees, RuneTree};
 
-const DDRAGON_CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
-const CDRAGON_LATEST: &str = "https://raw.communitydragon.org/latest";
+pub(crate) const DDRAGON_CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
+pub(crate) const CDRAGON_LATEST: &str = "https://raw.communitydragon.org/latest";
+
+/// The Data Dragon item icon for a resolved patch and item id.
+pub(crate) fn item_icon_url_at(version: &str, id: i64) -> String {
+    format!("{DDRAGON_CDN}/{version}/img/item/{id}.png")
+}
+
+/// The Data Dragon champion portrait for a resolved patch and slug.
+pub(crate) fn champion_icon_url_at(version: &str, slug: &str) -> String {
+    format!("{DDRAGON_CDN}/{version}/img/champion/{slug}.png")
+}
 
 /// One item of the database as the URL builders and later tabs read it. The
 /// JSON is the union both producers emit; the full provenance fields the
@@ -206,7 +216,7 @@ pub struct Assets {
 
 /// JS `||` over the version strings: an empty string is falsy, so a later
 /// fallback wins over an empty earlier one.
-fn fallback<'a>(first: Option<&'a str>, second: Option<&'a str>) -> Option<&'a str> {
+pub(crate) fn fallback<'a>(first: Option<&'a str>, second: Option<&'a str>) -> Option<&'a str> {
     first
         .filter(|value| !value.is_empty())
         .or_else(|| second.filter(|value| !value.is_empty()))
@@ -259,6 +269,12 @@ impl Assets {
         None
     }
 
+    /// `itemVersion || version`: the patch an item image is served under
+    /// when the row itself carries no patch.
+    pub fn asset_version(&self) -> Option<&str> {
+        fallback(self.item_version.as_deref(), self.version.as_deref())
+    }
+
     /// `metaVersion || version`: the patch the champion and spell images
     /// of the meta catalog are served under.
     fn portrait_version(&self) -> Option<&str> {
@@ -278,10 +294,7 @@ impl Assets {
     pub fn champ_icon_url(&self, champion_id: i64) -> Option<String> {
         let champ = self.champ_by_id(champion_id)?;
         let version = self.portrait_version()?;
-        Some(format!(
-            "{DDRAGON_CDN}/{version}/img/champion/{}.png",
-            champ.slug
-        ))
+        Some(champion_icon_url_at(version, &champ.slug))
     }
 
     /// `abilityIconUrl` by champion id (ui/shared.js:654).
@@ -326,7 +339,7 @@ impl Assets {
             .and_then(|items| items.get(&id))
             .and_then(|entry| entry.asset_version.as_deref());
         let version = self.item_asset_version(asset_version)?;
-        Some(format!("{DDRAGON_CDN}/{version}/img/item/{id}.png"))
+        Some(item_icon_url_at(version, id))
     }
 
     /// `runeIconUrl` (ui/shared.js:665): the icon path is versionless —
@@ -372,6 +385,15 @@ impl Assets {
         })
     }
 
+    /// The profile icon pair every surface builds by hand: the Data Dragon
+    /// primary and the CDragon fallback.
+    pub fn profile_icon_pair(&self, id: i64) -> (Option<String>, Option<String>) {
+        (
+            self.profile_icon_url(id),
+            self.profile_icon_fallback_url(id),
+        )
+    }
+
     /// `profileBackgroundUrl` (ui/profile-view.js:318): the splash of the
     /// champion `backgroundSkinId` encodes (`championId * 1000 + skinNum`).
     /// The file name uses the slug (MonkeyKing), never the display name.
@@ -387,4 +409,20 @@ impl Assets {
             champ.slug
         ))
     }
+}
+
+/// `LolData.champId(key)`: the champion id of a name or slug. Exact match
+/// after normalization; the last matching row wins.
+pub fn champ_id(assets: &Assets, key: &str) -> Option<i64> {
+    let champs = assets.champs.as_ref()?;
+    let wanted = crate::context::normalize(key);
+    let mut found = None;
+    for (id, champ) in champs {
+        if crate::context::normalize(&champ.name) == wanted
+            || crate::context::normalize(&champ.slug) == wanted
+        {
+            found = Some(*id);
+        }
+    }
+    found
 }

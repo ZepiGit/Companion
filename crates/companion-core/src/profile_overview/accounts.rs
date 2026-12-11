@@ -286,7 +286,7 @@ pub fn cache_profile(store: &mut impl StringStore, data: &Value, now: i64) -> bo
     snapshot.insert("cachedAt".to_owned(), Value::from(now));
     let serialized =
         serde_json::to_string(&Value::Object(snapshot)).expect("a JSON object serializes");
-    if serialized.encode_utf16().count() > MAX_CACHED_PROFILE_UNITS {
+    if crate::js_value::utf16_len(&serialized) > MAX_CACHED_PROFILE_UNITS {
         remember_profile_account(store, &identity, None, now);
         return false;
     }

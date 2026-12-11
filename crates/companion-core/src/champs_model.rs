@@ -208,11 +208,6 @@ pub fn filter_champs(
         .collect()
 }
 
-/// JS string length: UTF-16 code units, which is what `.length` compares.
-fn js_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
 /// `champByName` (ui/main.js): the exact name under the normalized key, else
 /// the shortest partial match (the first one on equal length). `champs` must
 /// be in ascending id order, the iteration order of `LolData.champs`.
@@ -227,8 +222,10 @@ pub fn champ_by_name(champs: &[ChampRef], input: &str) -> Option<ChampRef> {
     let mut best: Option<(&ChampRef, usize)> = None;
     for champ in champs {
         let name = normalize(&champ.name);
-        if name.contains(&wanted) && best.is_none_or(|(_, length)| js_len(&name) < length) {
-            best = Some((champ, js_len(&name)));
+        if name.contains(&wanted)
+            && best.is_none_or(|(_, length)| crate::js_value::utf16_len(&name) < length)
+        {
+            best = Some((champ, crate::js_value::utf16_len(&name)));
         }
     }
     best.map(|(champ, _)| champ.clone())

@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 
 use crate::assets_url::{Assets, ChampionAsset};
-use crate::build::{credit_tree, owned_counts};
+use crate::build::progress_counts;
 use crate::draft_board::{self, DraftSession, LiveSignal};
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb};
@@ -16,7 +16,7 @@ use crate::overlay::augments::Controller;
 use crate::overlay::next_buy::{active_build, resolve_target};
 use crate::prefs::{keys, Mutation, PrefStore};
 use crate::rec_model::{
-    browse_context, item_context, matchups_view_for_role, MatchupsView, RenderCtx,
+    browse_context, item_context, matchups_view_for_role, runes_view, MatchupsView, RenderCtx,
 };
 use crate::shell::Mode;
 
@@ -54,14 +54,6 @@ pub struct Env<'a> {
 }
 
 impl Env<'_> {
-    fn asset_version(&self) -> Option<&str> {
-        self.assets
-            .item_version
-            .as_deref()
-            .filter(|version| !version.is_empty())
-            .or_else(|| self.assets.version.as_deref().filter(|v| !v.is_empty()))
-    }
-
     /// `buildsDataContext()`.
     fn builds_context(&self) -> ItemContext {
         item_context(&browse_context(
@@ -70,7 +62,7 @@ impl Env<'_> {
             self.rec_pos,
             self.region,
             self.tier,
-            self.asset_version(),
+            self.assets.asset_version(),
         ))
     }
 
@@ -417,7 +409,7 @@ impl LiveBoard {
         if mode != "RIFT" {
             self.set_runtime(store, "live-runes-card", false, out);
         } else {
-            self.panel.runes = panel::runes_of(env.assets, &effective, lang);
+            self.panel.runes = runes_view(env.assets, &effective, lang);
             self.panel.runes_renders += 1;
             let has_pages = effective
                 .get("runePages")
@@ -987,10 +979,7 @@ pub fn live_event(
         if store.get(keys::TARGET_MODE_V1) == Some("manual") {
             let flex: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
             if let (Some(flex), Some(db)) = (flex, env.db) {
-                let mut counts = owned_counts(&board.owned);
-                for id in &board.owned {
-                    credit_tree(db, *id, &mut counts);
-                }
+                let counts = progress_counts(db, &board.owned);
                 if counts.get(&flex).copied().unwrap_or(0) > 0 {
                     event.board.mutations.extend(back_to_build_order(store));
                     board.hotkey_target_active = false;

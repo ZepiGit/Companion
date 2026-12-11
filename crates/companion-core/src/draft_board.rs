@@ -20,6 +20,7 @@ pub mod script;
 pub mod session;
 pub mod view;
 
+pub use crate::assets_url::champ_id;
 pub use banner::BannerEnv;
 pub use context::recommendation_matches;
-pub use session::{champ_id, DraftSession, Effect, Env, LiveSignal, Outcome, Request};
+pub use session::{DraftSession, Effect, Env, LiveSignal, Outcome, Request};

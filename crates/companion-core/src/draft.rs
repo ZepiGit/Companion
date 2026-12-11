@@ -62,12 +62,12 @@ fn sign(n: f64) -> i8 {
 /// Serialises a JS number the way `JSON.stringify` prints it: integral values
 /// without a fraction (`238`, not `238.0`), NaN and Infinity as null.
 fn ser_js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    // Non-finite reads as an absent value here; the finite reading is the
+    // shared JS-number serializer.
     if !value.is_finite() {
         serializer.serialize_none()
-    } else if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        serializer.serialize_i64(*value as i64)
     } else {
-        serializer.serialize_f64(*value)
+        crate::js_value::JsNumber(*value).serialize(serializer)
     }
 }
 

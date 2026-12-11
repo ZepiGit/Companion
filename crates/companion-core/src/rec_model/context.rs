@@ -35,13 +35,7 @@ pub fn browse_context(
 /// The item context of `{ ...context, assetVersion }`: a browse context names
 /// one of the four modes, so its map is not pinned and no variant is set.
 pub fn item_context(context: &BrowseContext) -> ItemContext {
-    let mode = match context.mode.as_str() {
-        "RIFT" => ItemMode::Rift,
-        "ARAM" => ItemMode::Aram,
-        "MAYHEM" => ItemMode::Mayhem,
-        "ARENA" => ItemMode::Arena,
-        _ => ItemMode::Unknown,
-    };
+    let mode = ItemMode::known(context.mode.as_str()).unwrap_or_default();
     ItemContext {
         mode,
         map_id: None,
@@ -59,18 +53,14 @@ const ROW_SECTIONS: [&str; 4] = ["core", "starter", "boots", "prism"];
 /// lose their win rate (`winRate: null`). The late items and the item tiers
 /// keep their legal entries.
 pub fn compatible_recommendation(rec: &Value, context: &BrowseContext, db: &ItemDb) -> Value {
-    compatible_recommendation_in(rec, &item_context(context), context.mode == "ARENA", db)
+    compatible_recommendation_in(rec, &item_context(context), db)
 }
 
 /// `compatibleRecommendation` under explicit item rules: the running match
 /// pins its map and variant, a browse context does not. `arena` drops the
 /// win rates of the kept rows.
-pub fn compatible_recommendation_in(
-    rec: &Value,
-    items: &ItemContext,
-    arena: bool,
-    db: &ItemDb,
-) -> Value {
+pub fn compatible_recommendation_in(rec: &Value, items: &ItemContext, db: &ItemDb) -> Value {
+    let arena = items.mode == ItemMode::Arena;
     let legal = |id: &Value| {
         id.as_i64()
             .is_some_and(|id| db.item_allowed(id, items, Purpose::Recommendation))

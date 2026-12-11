@@ -142,7 +142,9 @@ impl BuildAction {
     /// redraw (`(prompt(…) || "").trim(); if (!name) return;`).
     pub fn redraws_manager(&self) -> bool {
         match self {
-            Self::New { name, .. } | Self::Rename { name, .. } => !name.trim().is_empty(),
+            Self::New { name, .. } | Self::Rename { name, .. } => !name
+                .trim_matches(crate::context::is_js_whitespace)
+                .is_empty(),
             Self::Delete { .. }
             | Self::Select { .. }
             | Self::SetLive { .. }
@@ -558,7 +560,7 @@ fn set_favorite(container: &mut Map<String, Value>, index: Option<usize>) {
     }
 }
 
-fn favorite_index(container: &Map<String, Value>) -> Option<usize> {
+pub(crate) fn favorite_index(container: &Map<String, Value>) -> Option<usize> {
     container
         .get("builds")?
         .as_array()?
@@ -727,7 +729,7 @@ mod tests {
     /// `renderManager()`; a valid name redraws even when nothing changes.
     #[test]
     fn a_blank_name_redraws_nothing() {
-        for name in ["", "   ", "\t"] {
+        for name in ["", "   ", "\t", "\u{feff}"] {
             for action in [
                 BuildAction::New {
                     champion: 1,
@@ -744,6 +746,12 @@ mod tests {
         assert!(BuildAction::Rename {
             champion: 1,
             name: " Same ".to_owned()
+        }
+        .redraws_manager());
+        // U+0085 is not ECMAScript whitespace, so the handler keeps it.
+        assert!(BuildAction::New {
+            champion: 1,
+            name: "\u{85}".to_owned()
         }
         .redraws_manager());
     }

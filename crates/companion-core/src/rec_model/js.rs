@@ -11,9 +11,7 @@ use crate::i18n::{t, Lang};
 pub(crate) use crate::js_value::truthy;
 
 /// `typeof x === "number" && isFinite(x)`.
-pub(crate) fn finite(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|number| number.is_finite())
-}
+pub use crate::js_value::finite;
 
 /// `String(value)` of a JSON value the old UI joins into a text.
 pub(crate) fn js_text(value: &Value) -> String {

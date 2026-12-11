@@ -406,18 +406,14 @@ pub(crate) fn item_icon_url(
         .and_then(|db| db.item(id))
         .map(|item| item.asset_version.as_str());
     let version = versions.item_icon(own)?;
-    Some(format!(
-        "https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{id}.png"
-    ))
+    Some(crate::assets_url::item_icon_url_at(version, id))
 }
 
 /// The champion portrait URL for a slug, at the `metaVersion || version`
 /// patch.
 fn champion_png(slug: &str, versions: &AssetVersions) -> Option<String> {
     let version = versions.portrait()?;
-    Some(format!(
-        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
-    ))
+    Some(crate::assets_url::champion_icon_url_at(version, slug))
 }
 
 /// `champIconUrl(championId)` (ui/shared.js:643): the portrait of a champion by

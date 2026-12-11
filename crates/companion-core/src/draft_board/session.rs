@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
-use crate::assets_url::Assets;
+use crate::assets_url::{champ_id, Assets};
 use crate::context::canonical_role;
 use crate::draft::{
     aggregate_matchup_adv, derive_bot_duo, draft_team_known, draft_team_unknown,
@@ -27,9 +27,7 @@ use crate::i18n::{has_key, t, Lang};
 use crate::items::ItemDb;
 use crate::js_value::js_round;
 
-use super::banner::{
-    banner_matchup, resolve_champion, second_line, BannerEnv, BannerInputs, BannerView,
-};
+use super::banner::{banner_matchup, resolve_champion, second_line, BannerEnv, BannerView};
 use super::context::{recommendation_matches, MatchContext};
 use super::view::*;
 
@@ -51,15 +49,6 @@ pub struct Env<'a> {
 }
 
 impl Env<'_> {
-    /// `LolData.itemVersion || LolData.version`.
-    fn asset_version(&self) -> Option<&str> {
-        self.assets
-            .item_version
-            .as_deref()
-            .filter(|version| !version.is_empty())
-            .or_else(|| self.assets.version.as_deref().filter(|v| !v.is_empty()))
-    }
-
     fn tr(&self, key: &str) -> String {
         t(key, self.lang).into_owned()
     }
@@ -754,15 +743,7 @@ impl DraftSession {
     }
 
     fn refresh_banner_matchup_for(&mut self, env: &Env, own_id: Option<i64>) {
-        let inputs = BannerInputs {
-            assets: env.assets,
-            lang: env.lang,
-            own_id,
-            rec_pos: env.banner.rec_pos,
-            browse_synergies: env.banner.browse_synergies,
-            browse_position: env.banner.browse_position,
-        };
-        let (vs, matchup) = banner_matchup(self, &inputs);
+        let (vs, matchup) = banner_matchup(self, env, own_id);
         self.banner.vs = vs;
         self.banner.matchup = matchup;
         self.matchup_renders += 1;
@@ -1060,7 +1041,7 @@ impl DraftSession {
             &champ_id_of,
             env.region,
             env.tier,
-            env.asset_version(),
+            env.assets.asset_version(),
         );
         // The old page knows its asset version from the first snapshot on.
         // Here the catalogs can still be loading then: the first version that
@@ -1163,9 +1144,7 @@ impl DraftSession {
         };
         let Some(slug) = env
             .assets
-            .champs
-            .as_ref()
-            .and_then(|champs| champs.get(&champion))
+            .champ_by_id(champion)
             .map(|champ| champ.slug.clone())
         else {
             return out;
@@ -1255,12 +1234,9 @@ impl DraftSession {
         let Some(context) = self.context.clone() else {
             return out;
         };
-        let items = context.item_context_with(env.asset_version());
+        let items = context.item_context_with(env.assets.asset_version());
         self.rec.rec = Some(crate::rec_model::compatible_recommendation_in(
-            rec,
-            &items,
-            context.mode() == "ARENA",
-            db,
+            rec, &items, db,
         ));
         let priority = rec.pointer("/skills/priority");
         if has_length(priority) && priority.is_some_and(Value::is_array) {
@@ -1292,7 +1268,7 @@ impl DraftSession {
         if context.mode() == "RIFT" {
             let slug = context
                 .champion_id()
-                .and_then(|id| env.assets.champs.as_ref()?.get(&id))
+                .and_then(|id| env.assets.champ_by_id(id))
                 .map(|champ| champ.slug.clone())
                 .unwrap_or_default();
             let position = if truthy(rec.get("position")) {
@@ -2208,7 +2184,6 @@ impl DraftSession {
             self.render_trinket(&position, intel.enemy.as_ref(), env);
             self.maybe_render_level_plan(self.rec.seq, env.lang);
         }
-        self.refresh_banner_matchup(env);
         self.refresh_banner(env);
     }
 
@@ -2357,21 +2332,6 @@ fn draw_scout_row(row: &mut ScoutRow, assets: &Assets) {
             mastery: None,
         },
     };
-}
-
-/// `LolData.champId(key)`: the champion id of a name or slug.
-pub fn champ_id(assets: &Assets, key: &str) -> Option<i64> {
-    let champs = assets.champs.as_ref()?;
-    let wanted = crate::context::normalize(key);
-    let mut found = None;
-    for (id, champ) in champs {
-        if crate::context::normalize(&champ.name) == wanted
-            || crate::context::normalize(&champ.slug) == wanted
-        {
-            found = Some(*id);
-        }
-    }
-    found
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ pub mod i18n;
 pub mod item_status;
 pub mod items;
 pub(crate) mod js_value;
-pub use js_value::js_round;
+pub use js_value::{js_round, truthy};
 pub mod layout;
 pub mod live_board;
 pub mod meta_chain;
