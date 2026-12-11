@@ -1,0 +1,111 @@
+1	ALREADY	src/assets_url.rs:291 ability_icon_url already behind #[cfg(any(test, feature = "test-support"))]; zero product callers confirmed, _of variant is the used one
+2	DUP	see #3
+3	DONE	assets_url.rs: champs table closure replaced by existing champ_row() in same file; identical field defaults
+4	DUP	see #5
+5	ALREADY	src/build.rs:224 BuildStore already behind test-support cfg; sole user is build_store_keeps_bytes in tests/build.rs
+6	RULE	rule 3 provenance exception: build.rs header cites deleted ui/ and tools/oracle paths as provenance only; no false product statement
+7	RULE	rule 6: named_types_serialize_like_js overlaps goldens but uniquely pins key order and whole-number printing; different assertion stays
+8	RULE	rule 3 DUPLICATE differing copies: builds_model fixture_db (with_versions only) vs items install (edits+champs) vs rec_model (+meta_version, slugs) differ
+9	DONE	catalog_loads.rs: waiting_items/waiting_meta helpers replace 13 Waiting destructure blocks; Some/None call assertions preserved
+10	DONE	catalog_loads.rs: identical items+meta setup in two tests now goes through waiting_items/waiting_meta
+11	RULE	rule 3 provenance exception: tools/oracle header cite is provenance; StaticData::open_meta exists (companion-app/src/data/static_data.rs:1108)
+12	DONE	common::lang_of_code added; overlay_cards local lang_of (code->Lang, expect) deleted and aliased; relative_time copy is not owned (see Cross)
+13	RULE	rule 3 DUPLICATE differing copies: js_id rejects hex/bool/array and empty strings unlike js_value::number; also pub(crate) unreachable from integration tests
+14	RULE	rule 6: TIER_COLLAPSED_ROWS pin test asserts the constant directly; golden window cases pin behavior, different assertion stays
+15	DUP	see #14
+16	DONE	champs_model_rules.rs header rewritten to describe actual contents (locale/ranks, selection, tier state machine, Mayhem hub, deep dive, augment source)
+17	FALSE	profile_overview::replace_tokens (src/profile_overview/mod.rs:94) delegates to champs_model::replace_tokens at :99; no twin implementation, distinct signatures
+18	RULE	rule 6: TierListState/MayhemHub hand tests overlap chain-* goldens but assert state-machine steps the goldens do not name
+19	RULE	rule 6: augment-source hand tests overlap source-* goldens with different envelope inputs/assertions
+20	DUP	see #18
+21	DUP	see #19
+22	DUP	see #18
+23	RULE	rule 6: rank-table sort test (115-136) overlaps collation goldens but pins root-order fallback and favorites grouping directly
+24	RULE	rule 6: the_deep_dive_never_invents_a_statistic asserts name/tier/pick_rate fields with inputs the dive-* goldens do not carry
+25	DUP	see #24
+26	DUP	see #16
+27	CROSS	crates/companion-ipc/tests/common/mod.rs:59 assert_json_close is token-identical to core common; share via a test-support crate or path-include (ipc file not owned)
+28	DUP	see #27
+29	CROSS	crates/companion-core/tests/profile_pool.rs:202-211 catch_unwind panic extraction duplicates common::assert_case (common/mod.rs:90-96); profile_pool.rs not owned
+30	DONE	context.rs: ticket 10/11 references removed from porting-contract comment
+31	DUP	see #30
+32	RULE	rule 6: frontend_backend_share_mode_cases pins the mode-context fixture itself; golden cases pin full JS output, different assertion/source
+33	DUP	see #32
+34	DUP	see #35
+35	DONE	deleted draft.rs tests every_ported_js_test_has_a_golden_case and golden_case_ids_are_unique per rule 6c (assert only on golden fixture ids, no product code); BTreeMap import removed
+36	RULE	rule 6: advice_results_are_keys_not_sentences pins key prefixes for inputs the draft golden does not carry in that form
+37	DUP	see #36
+38	NOCHANGE	flag("hidden") lines are 13 distinct DOM constructions (different tags/attrs/children); a data-driven rewrite would restructure ~700 lines for no behavior gain
+39	CROSS	crates/companion-app/tests/live_draft_ssr.rs has its own golden()/lines_of/compare helpers vs core draft_board check_step; app file not owned, extract into app tests/common
+40	DONE	draft_board.rs: golden count guard >=45 replaced by exact ==54 (verified count in draft_board.json); companion-app copy at live_draft_ssr.rs:84 still >=45 (see Cross)
+41	DUP	see #40
+42	RULE	rule 6: core draft_board DOM reconstruction and app SSR test cover different layers (view lines vs rendered rsx); side-effect assertions are unique to core
+43	DUP	see #42
+44	CROSS	golden case monitor/failed-push-retries exists only in frozen overlay_cards.json:15924 and no replay reads it (bind- prefix misses it); golden files are never-touch per rule 5, central handling: replay it or drop the case
+45	RULE	rule 6: embedded_catalog_matches_the_recorded_dict_size uniquely compares raw i18n.json object length; key_count half overlaps golden keyCount case but the other half does not
+46	CROSS	crates/companion-core/src/item_status.rs:439 ItemLoads::is_running used only by tests/item_status.rs:396,434,453; gate behind test-support in src (not owned)
+47	ALREADY	has_table has zero occurrences repo-wide (rg over all crates); symbol already gone
+48	RULE	rule 3 provenance exception: item_status.rs header line references are provenance citations
+49	DONE	common::manifest_news(version, recheck) added; item_status news_after, catalog_loads news and champs_model news_of (recheck 0) all delegate to it
+50	DUP	see #49
+51	CROSS	crates/companion-core/src/items/availability.rs:59 Reason::ALL used only by tests/items.rs:256,263 completeness test; gate behind test-support in src (not owned)
+52	DONE	items.rs: ticket 12 and ticket 11 references removed from comments (:212, :268)
+53	RULE	rule 6: availability_serializes_with_the_js_names / missing-item tests assert typed fields and enum values the golden dispatch does not compare in that form
+54	DUP	see #53
+55	FALSE	Purpose::parse rejection cases (Shop, empty -> None) are not in the items golden (ops never call Purpose::parse); test not subsumed
+56	FALSE	the_db_survives_a_json_round_trip compares db.items() against a freshly round-tripped copy, not a value against itself
+57	ALREADY	src/live_board.rs:19 pub mod script already behind #[cfg(any(test, feature = "test-support"))]
+58	DONE	loadscreen.rs golden loop replaced by common::check (function-name assert kept in closure)
+59	RULE	rule 3 provenance exception: meta_chain.rs header cites deleted ui/shared.js as provenance only
+60	RULE	rule 6: four meta_chain core tests are overlapped by superset tests in the same file but each pins distinct steps (lock expiry, rebinding)
+61	RULE	rule 6: FAILURE_LOCK_MS==60_000 pin asserts the literal; golden cases use the constant symbolically, different assertion
+62	DUP	see #61
+63	ALREADY	src/minimap.rs:400 project_world already behind test-support cfg; product callers zero, only tests/minimap dispatch and unit test
+64	DONE	minimap.rs: ticket 15 reference removed from porting-contract comment
+65	DONE	minimap.rs: six one-line helpers replaced by live11_with/live12_with closure factories; all 11 call sites updated identically
+66	DONE	minimap.rs golden loop replaced by common::check (function-name assert kept)
+67	RULE	rule 6: resolve_geometry unit test pins physical rects/anchors/source the golden comparable does not assert field-wise
+68	RULE	rule 6: Rust-native matrix overlaps golden cases but carries NaN/Infinity and fail-closed branches JSON cannot record
+69	RULE	rule 6: layout_key test pins exact key strings and mutation sensitivity beyond the seven key-* golden cases
+70	DONE	overlay_a.rs: ticket 18 removed; heal doc corrected (ceil happens in relic model/clock_text, label_for itself does not round)
+71	RULE	rule 6: heal_labels_use_one_ceil calls label_for/color_for/clock_text directly; goldens replay model() pipelines, different entry points
+72	DUP	see #71
+73	DUP	see #80
+74	ALREADY	src/overlay/app_locale.rs:35 CLDR_COMMIT already behind test-support cfg; length assert at tests/overlay_app_locale.rs:147 is its only reader
+75	ALREADY	dispatchers already gated: jungle_route.rs:1362, jungler.rs:733, augments.rs:1141, panels.rs:148 all #[cfg(any(test, feature = "test-support"))]
+76	DONE	overlay_b.rs: four handmade golden loops replaced by common::check (function asserts kept in closures)
+77	DUP	see #76
+78	DONE	overlay_callouts.rs: hand-rolled golden loader replaced by common::load_golden via new mod common; pure_cases rewritten over GoldenCase
+79	RULE	rule 6: exactly-10s freshness edge test uses direct consider() calls at MAX_AGE_MS and MAX_AGE_MS+1ms, inputs the frozen golden does not carry
+80	RULE	rule 6: callouts app_locale tests exercise the callouts wrapper over application_locale(windows()); dedicated binary tests the matcher itself, different entry point
+81	DUP	see #80
+82	ALREADY	src/overlay_cards/registry.rs:277 storage_switch already behind test-support cfg; only tests/overlay_cards.rs reads it
+83	RULE	rule 3 provenance exception: overlay_cards.rs header cites deleted ui/overlay-cards.js and tools/oracle as provenance only
+84	DONE	overlay_cards.rs: seed_control helper replaces the duplicated control-seed match in controls and preflight tests
+85	RULE	rule 3 DUPLICATE differing copies: local json_close uses exact f64 equality and returns bool for diff reporting; common::assert_json_close uses 1e-9 tolerance and panics
+86	DONE	overlay_cards.rs:1331 inline default snapshot replaced by existing default_snapshot() in same file
+87	DONE	overlay_cards.rs: bool_or_null wrapper inlined at both callers and deleted; local ORACLE_NOW const replaced by ORACLE_NOW_MS
+88	DONE	overlay_cards.rs: 14 reach-through >= guards replaced by exact counts verified against overlay_cards.json (14/24/17/17/14/13/8/6/15/15/16/27/15/27)
+89	DONE	overlay_cards.rs: Build 34/35 and ticket 78/gap 46 references removed (:197, :1937-1939); banner/use placement left (cosmetic, see report)
+90	DUP	see #44
+91	RULE	rule 6: jungle_settings_text test is a subset of the_card_texts but asserts the jungler index path separately; bodies/assertions differ
+92	DUP	see #91
+93	DONE	overlay_cards.rs: literal registry count asserts (11/12/8/11) removed; golden counts compare in the same test pins the same numbers (verified registry/definitions counts)
+94	RULE	rule 5/6: disclosures are computed via has_details() (constant true, src registry.rs:91 test-support) for the golden counts shape; removing the field breaks the frozen golden compare
+95	RULE	rule 3 provenance exception: overlay_item_diff_view.rs header cites deleted ui/ and tools/oracle paths as provenance only
+96	DUP	see #105
+97	DUP	see #105
+98	DONE	common::assert_cases_present added; required-cases guard bodies in skills/item_diff_view/next_buy/timeline replaced (diverging_cases was already shared); wards_panel copy not owned (see Cross)
+99	RULE	rule 6: every_text_of_the_panel_exists_in_every_language asserts tr() != key per language directly; app SSR W2 test renders markup, different layer
+100	ALREADY	src/overlay/jungle_route.rs:677 Side::as_str already behind test-support cfg; product writes blue/red literals (preview.rs:316, cli.rs:594 match)
+101	RULE	rule 6: jungle controller hand tests assert snapshots/requests; panel golden in overlay crate asserts rendered output, different layer
+102	RULE	rule 6: jungler Page controller tests overlap the replay golden but pin accept/animating state the golden does not expose
+103	RULE	rule 6: glow/strip curve points pin exact times incl. negative and STRIP_PULSE_MS end; overlay Chromium samples use rendered alphas at other times
+104	DUP	see #103
+105	DONE	common::preview_item_db + champion_meta_of added; next_buy and item_diff_view catalog_of bodies replaced by them (wards_panel copy not owned, its apply_edits copy-edit variant differs, see Cross)
+106	DUP	see #105
+107	RULE	rule 3 provenance exception: overlay_skills.rs header cites deleted ui/oracle paths as provenance; no ticket number remains in the file (rg ticket|Ticket empty)
+108	DONE	overlay_skills.rs guard now uses common::assert_cases_present; divergence loop already common::diverging_cases shared with next_buy/item_diff/wards
+109	DUP	see #108
+110	RULE	rule 6: timeline add-on tests (missing payload, clock direction, DE labels) only partially overlap live-null/DE goldens and shell-clock tests
+111	DUP	see #110

@@ -1,0 +1,161 @@
+1	DONE	Row.count Option<usize> -> usize, undefined fallback deleted; fullscreen row count 0 (its keys carry no {n} in en/de/es/ko)
+2	DUP	see #1
+3	DUP	see #1
+4	DONE	Row.warn/Row.key/Preflight.will_show pub -> private; external code uses chip_class/chip_key/result_* and pub change_hidden only
+5	NOCHANGE	Component/Target -> Painted* chain serves core text() and app rsx painting; no merge preserves both APIs without touching non-owned consumers
+6	NOCHANGE	painted/page/frame/diagram fields all have cross-crate readers in companion-app (painted.background/icon/name/total/scale/components/note, can_cycle); no further narrowing verified safe
+7	CROSS	PaintedPreview::sample and PreviewState::page() already gone; remaining cycle()->bool is unused by sole caller overlay_cards/model.rs:181 - drop the bool there (model.rs not owned)
+8	DUP	see #7
+9	DUP	see #7
+10	DUP	see #7
+11	DUP	see #7
+12	DUP	see #7
+13	DUP	see #7
+14	DUP	see #7
+15	RULE	rule 3 COMMENT/DOC: header cites ui/main.js functions this module ports; provenance citations are not mass-edited
+16	DUP	see #19
+17	DUP	see #19
+18	DUP	see #19
+19	CROSS	preview icon_url equals Assets::icon_url||item_icon_url chain (ItemDb version/item_version filter empty) but ItemDb has no icon method and no Assets - add ItemDb::icon_url in items/db.rs with the preview body, then delete preview copy+CDN; overlay/next_buy copy differs (requires item+asset_version)
+20	DUP	see #19
+21	DUP	see #19
+22	CROSS	gold percent (gold/net*100).clamp also inline in live_board/next_buy.rs:186,233 - extract a pub(crate) percent helper in build.rs or live_board/next_buy (not owned); preview+next_buy call it
+23	CROSS	component row painting duplicated with live_board/next_buy ComponentRow (pct formula identical; now i64 here vs String there, grouped_number vs locale_number) - unify needs live_board/next_buy.rs and builders (not owned)
+24	ALREADY	preview.rs truthy already unified on crate::js_value::truthy in round 1 (local copy gone); the import became unused after #33 and was removed
+25	DUP	see #24
+26	DUP	see #24
+27	DUP	see #24
+28	DUP	see #24
+29	DUP	see #24
+30	DUP	see #33
+31	DONE	live_build/settings_build merged into build_for(store, champion); both wrappers keep their champion sources
+32	DUP	see #24
+33	DONE	favorite_name delegates to live_board::panel::favorite_build (pub) instead of copying the lookup; builds_model::favorite_index itself is private and stays
+34	DUP	see #33
+35	DUP	see #33
+36	DUP	see #33
+37	DUP	see #19
+38	DONE	target_of empty-key Tab branch deleted: HoldDoc::config via overlay/panels::hold_config_for already defaults missing/empty key to Tab, branch was unreachable
+39	CROSS	legal() is the identical one-liner to live_board/next_buy.rs:112 (private fn there) - make next_buy::legal pub(crate) and delete the preview copy
+40	DUP	see #39
+41	DUP	see #39
+42	DUP	see #19
+43	DUP	see #7
+44	DUP	see #7
+45	DUP	see #7
+46	ALREADY	CardDef::has_details already gated test-support; only core/tests/overlay_cards.rs:210,218 use it
+47	DUP	see #46
+48	DUP	see #46
+49	DONE	Proxy.target_id field + 3 literals deleted; zero readers (app fullscreen.rs uses id/key/class/described_by; golden test JSON omits target_id)
+50	DUP	see #49
+51	DUP	see #49
+52	DUP	see #49
+53	FALSE	tables not losslessly derivable: jungler title_key differs CARDS (jungle.settings.title) vs HOLD_ROWS/OVERLAY_PANELS (jungle.panel.title); items card id vs panel id; augments/loadscreen/aram-heal absent from panels
+54	ALREADY	overlay_cards/model.rs:106 and app settings runtime call registry::read_switch for storage cards; remaining Some(1) reads are other keys/helpers
+55	DUP	see #46
+56	DUP	see #46
+57	DUP	see #46
+58	DUP	see #46
+59	DUP	see #46
+60	DUP	see #46
+61	DUP	see #46
+62	DUP	see #46
+63	DUP	see #46
+64	DUP	see #46
+65	RULE	rule 3 DUPLICATE: core valid_snapshot vs companion-overlay accepted_relic_revision (store.rs:1613) differ - overlay requires exact top/row key sets, core allows extra keys; overlay nullable_number skips the finite check
+66	DUP	see #65
+67	DUP	see #65
+68	DUP	see #65
+69	DUP	see #65
+70	DONE	relic safe_revision delegates to overlay::js_safe_integer; MAX_SAFE const deleted (identical acceptance: finite, fract 0, 0..=2^53-1)
+71	DUP	see #70
+72	DUP	see #70
+73	CROSS	valid_snapshot already private; heal:1..4 / wiki-beam-2.5s literals also in companion-overlay/store.rs - export consts from core relic and use them there (overlay not owned)
+74	ALREADY	RelicState::highwater already gated test-support; only core/tests/overlay_cards.rs:683,692 read it
+75	DUP	see #74
+76	ALREADY	valid_snapshot is a private fn used only inside relic.rs (accept/write_result)
+77	DUP	see #76
+78	DUP	see #76
+79	DUP	see #76
+80	CROSS	three enabled/revision types: core OverlaySnapshot (i64), ipc OverlayControlPayload (u64), backend state.rs OverlayControl - unify centrally in ipc/backend against the core type (wire serde shapes, central handling)
+81	NOCHANGE	emissions() is the product change sensor (companion-overlay store.rs:679 and overlay_cards/control.rs:147 compare before/after); golden tests counting the same counter is the pinned contract - no behavior-preserving split without touching consumers
+82	ALREADY	dispose() already gated test-support (only golden replay core/tests/profile.rs:475,481); is_disposed has zero references repo-wide; disposed field is internally active in validate/hydrate/finish_save
+83	DUP	see #82
+84	DUP	see #82
+85	DUP	see #82
+86	DUP	see #82
+87	DUP	see #82
+88	DUP	see #82
+89	DUP	see #80
+90	DONE	overlay_control::is_safe_integer delegates to overlay::js_safe_integer via Value::Number; validate() outcome identical (sole caller also rejects revision < 0)
+91	DUP	see #90
+92	DUP	see #82
+93	RULE	rule 1 owned paths / no new files: splitting pet.rs needs new module files plus a lib.rs mod declaration, both outside owned paths
+94	ALREADY	grass_after/second_offer/hour_override/anim_restored_keeps_reduce already gated test-support; app re-exports them cfg(test) at app pet.rs:758
+95	DUP	see #94
+96	DUP	see #94
+97	CROSS	Grid.quiet is read by core/tests/pet.rs:113 (quiet.len() in the golden record); delete field+computation together with that line (test not owned); no production reader
+98	DONE	Gesture::name gated cfg(test) (only pet.rs unit tests call it); next_gesture already cfg(test); stands() also narrowed pub -> private (no external callers)
+99	DUP	see #94
+100	ALREADY	transforms(pose) has no previous parameter and no keep() helper - already gone (app pet.rs:677 passes Pose only)
+101	DUP	see #94
+102	DUP	see #100
+103	DUP	see #100
+104	DUP	see #100
+105	DUP	see #94
+106	DONE	astar/largest_region neighbor loops merged into for_each_neighbor: same row-major order, walkable + diagonal-corner rule, visitation order and seen-marking preserved
+107	DUP	see #106
+108	DUP	see #106
+109	DUP	see #100
+110	DUP	see #106
+111	CROSS	core/tests/pet.rs:264 local cell_of is identical to pet::cell_of - delete local, call the pub fn (test not owned); app test-local cell_of differs (usize return, no bounds check)
+112	DUP	see #106
+113	DONE	Grid::build footprint area queries unified via footprint_blocked(margin, height); hard height 14+HARD_M+1 kept distinct from soft/quiet 14+2*margin
+114	DUP	see #113
+115	DUP	see #111
+116	DUP	see #106
+117	DONE	hour_override/pet_off share query_pairs (split_once): name-only vs name+value==off preserved incl. pet=off=x and bare pethour
+118	DUP	see #117
+119	DONE	cell_range(start, end, limit) shared by Grid::build blocked marking and area(): identical floor/ceil/clamp expressions
+120	CROSS	Drawing bubbles/e1/e4/e6/horizon read only by tests (core/tests/pet.rs:156-187, app cfg(test) presentation); product reads .mode only (app pet.rs:229) - delete fields and update those tests (not owned)
+121	NOCHANGE	Walk1/Walk3 legs equal Stand legs in the legs() default arm, but pose_art gives them dy=1 (frames differ from Stand dy=0 poses); variants mirror the JS pose table, merging loses table fidelity with no verified local gain
+122	NOCHANGE	frame() rebuilds the pose list per call (~22 keys); app presence_frame already compares whole Frames before DOM writes - a cache inside the pure fn would add retained state/locking (performance trade-off, rule 4)
+123	DUP	see #94
+124	DUP	see #98
+125	DUP	see #98
+126	DUP	see #98
+127	DUP	see #94
+128	DUP	see #120
+129	DUP	see #98
+130	DUP	see #98
+131	DUP	see #98
+132	DUP	see #98
+133	DUP	see #98
+134	DUP	see #98
+135	CROSS	RemoteChange/WriteCommand (core) vs ipc payload types: unify centrally in companion-ipc/backend; core types cannot move into ipc (ipc depends on core) and wire shapes are contract
+136	DONE	WriteCommand::key() deleted - zero callers repo-wide (callers match Set/Remove variants directly)
+137	ALREADY	BuildHotkeys::sanitized_for_write has zero references repo-wide - already gone
+138	ALREADY	set_bool/set_json already gated test-support (only core/tests/prefs.rs uses them); WriteCommand::key see #136
+139	DUP	see #138
+140	RULE	rule 3 DUPLICATE: prefs HoldConfig (HoldMode enum, typed OverlayHold, no itemdiff exception) vs overlay/panels HoldConfig (String mode, Value map, itemdiff always-hold exception) - copies differ
+141	DUP	see #140
+142	DUP	see #140
+143	CROSS	overlay_cards/hold.rs:101 build_hotkeys (not owned) reimplements the equal-next rule - build BuildHotkeys{previous,next}.normalized() there; overlay/next_buy::build_hotkeys already calls normalized()
+144	DUP	see #140
+145	DUP	see #143
+146	DUP	see #143
+147	DUP	see #137
+148	DUP	see #143
+149	ALREADY	no PanelPos/OverlayPanelPositions type exists in prefs.rs; canonical PanelPos lives only in overlay/panels.rs
+150	DONE	RelicTrackerSettings gated cfg(test-support): only core/tests/prefs.rs:410 uses it, no product code
+151	DUP	see #150
+152	CROSS	overlay_cards/model.rs:610 opacity_percent inlines trim/parse/filter instead of prefs::get_number - use get_number with filter(!=0 and finite).unwrap_or(55) there (identical final values incl. empty/whitespace/inf; model.rs not owned)
+153	ALREADY	keys::rec_elem already gated test-support; body identical to rec_model::element_key (recElem_{elem}_v1)
+154	DUP	see #153
+155	DUP	see #153
+156	DUP	see #153
+157	FALSE	prefs.rs has no Some(1)/Some(0) switch reads outside get_bool/set_bool themselves (rg over prefs.rs) - the audited inline reads are gone
+158	DUP	see #136
+159	DUP	see #138
+160	DONE	LoadingCalibration re-export gated cfg(test-support) (only core/tests/prefs.rs:378ff uses it); RelicTrackerSettings see #150; PanelPos absent see #149
+161	DUP	see #160

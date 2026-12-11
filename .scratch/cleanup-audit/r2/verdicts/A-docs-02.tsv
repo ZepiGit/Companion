@@ -1,0 +1,133 @@
+1	RULE	Test distinct_item_builds_merges_permutations gone (successor distinct_item_builds_keep_observed_samples_instead_of_summing_overlaps in opgg.rs) but docs/archive/** historical never rewritten
+2	RULE	Aram-Mayhem handoff references removed Tauri/JS codebase and is consolidated in code/DECISIONS; docs/archive/** historical never rewritten
+3	FALSE	Handoff is complete but build-profile logic is not removed: build.profile.* keys still in i18n.json and pinned by champs_ssr.rs tests
+4	RULE	Collection-rarity handoff complete and decision lives in companion-core profile_collection/rarity.rs (COL_RARITY_ORDER); docs/archive/** historical
+5	RULE	Phase-2-5 handoff duplicates DECISIONS section D open points and references deleted src-tauri/ui paths; docs/archive/** historical
+6	RULE	Draft-board handoff complete; feature lives in companion-core draft_board.rs; docs/archive/** historical
+7	RULE	Elweather handoff superseded (terminal is default theme/variant per DECISIONS; elweather absent from crates); docs/archive/** historical
+8	RULE	Parse.bot handoff describes removed integration (only provenance string parse.bot in pro_load.rs remains; D-50 keyless providers); docs/archive/** historical
+9	RULE	parseresolve handoff (913 lines) superseded by implementation and D-50; only dpm/LoG rejection rationale remains unique; docs/archive/** historical never shortened
+10	DUP	see #9
+11	RULE	Offene-Ressourcenmassnahmen handoff complete; section 0 decides all nine IDs (implemented/simplified vs discarded); docs/archive/** historical, deletion not in ticket
+12	RULE	Self-contradiction verified: section 3 lists all nine IDs as open/released although section 0 decided them and anchors point to deleted ui/src-tauri paths; docs/archive/** historical
+13	DUP	see #12
+14	DUP	see #12
+15	DUP	see #12
+16	ALREADY	File carries archived/historical banner at top (Archived 2026-10-19; historical audit; current WCAG stand in DECISIONS)
+17	DUP	see #16
+18	RULE	DIRECTX frontmatter/banner superseded_by and blanket rejection predate D-65 (own-harness exception) and D-70 (native-overlay frozen); docs/archive/** historical never rewritten
+19	DUP	see #18
+20	DUP	see #18
+21	RULE	Archived fullscreen study outdated in plan and paths (deleted src-tauri paths in superseded_by); docs/archive/** historical
+22	DUP	see #21
+23	DONE	aram-heal-timers anchors corrected to actual fn lines (overlay_a relics/heal_labels, gate relics) and verified drift 0; mapping-check runs in npm test but does not check anchors (script extension CROSS)
+24	ALREADY	Panel refs in item-diff.md and overlay-w2-integration.md remapped in round 1 to existing tests (panel_item_diff.rs renderer_exposes_unknown_equal_and_incomplete_totals etc. verified name and line)
+25	DUP	see #24
+26	DONE	next-parity intro corrected: tests/preview/next-parity.spec.js exists and is in npm test; no Rust replacement because scripts/next-parity.cjs still used by playwright.config.js/next-test.mjs
+27	DUP	see #26
+28	DONE	overlay-cards dead test the_native_switch_writes_its_key_one_save_at_a_time replaced by a_storage_switch_confirms_after_the_flush_and_never_before:810 and all drifted line anchors corrected (verified drift 0); golden ids exist
+29	DONE	overlay-native-renderer dead renderer-switch test replaced by retired_renderer_values_do_not_change_overlay_settings:614 and overlay_windows anchors corrected to 1011/1259/549
+30	RULE	Binary mockup artifact with partly outdated UI texts; generated/binary artifacts are not edited
+31	DONE	INGAME_OVERLAYS status banner added (waves done, D-55/D-66/D-68/D-71 prevail) and jungle-route/ARAM-health matrix rows plus augment endpoint corrected to D-68/D-66/D-63
+32	FALSE	Architecture section already current (backend live_client event via pipe to egui overlay process, no deleted components) and Vanguard section matches shipped window product path (D-70); D-65 covers only own DX11 test harness
+33	ALREADY	File carries historical/superseded banner at top (deleted Tauri setup; current gates CLAUDE.md and scripts/gates.sh) and docs/README marks it history only
+34	DUP	see #33
+35	RULE	BRIEF-IST is a completed phase-1 brief naming deleted ui/src-tauri files; research notes in dated wave are historical/never rewritten (folder README marks wave completed)
+36	DUP	see #35
+37	RULE	BRIEF-RE lists completed Tauri-era assignment docs as working basis; dated research wave historical (folder README status completed)
+38	RULE	DECISION-LOG duplicates DECISIONS and cites non-repo RE paths (ReverseEngineering prepare/extract outside checkout); dated research decision log historical
+39	RULE	PLAN is completed assignment synthesis with dead ownership lists (deleted ui/src-tauri paths); dated research plan historical
+40	ALREADY	Folder README carries status completed (2026-10-16/17) note marking specs/tickets/VERIFY-LOG historical; line-19 area is snapshot provenance not current status
+41	RULE	VERIFY-LOG Build 34 / npm verify exit 0 entries are dated 2026-10-19 historical records; dated research logs never rewritten
+42	RULE	evidence-augment-parity Companion side cites deleted ui/augment-selection.js and src-tauri paths; dated research evidence historical (Blitz evidence remains citable)
+43	DUP	see #42
+44	RULE	ist-aram-heal open questions (lines 145-154) are historical record; feature implemented via D-66 visible present-to-absent; research ist never rewritten
+45	DUP	see #44
+46	RULE	ist-augments is superseded preliminary analysis of deleted Tauri stack; research ist historical
+47	RULE	ist-fullscreen describes discarded desktop/injector path; research ist historical
+48	RULE	ist-inhib outdated and references non-existent tests of deleted stack; research ist historical
+49	RULE	ist-item-diff describes deleted Tauri state; feature implemented in Rust (core item-diff view/panel); research ist historical
+50	DUP	see #49
+51	RULE	ist-jungle-route describes deleted Tauri state; static route implemented per D-68 in Rust; research ist historical
+52	DUP	see #51
+53	RULE	ist-loadscreen describes deleted Tauri stack (src-tauri loadscreen_manager, ui files); loadscreen implemented in Rust; research ist historical
+54	DUP	see #53
+55	RULE	graphify-out navigation anchors in ist files drifted (GRAPH_REPORT exists but cited lines now other content); research ist historical never rewritten
+56	RULE	ist-overlay-tab describes deleted Tauri stack; card UI built in Dioxus; research ist historical
+57	DUP	see #56
+58	RULE	ist-ult-timers feature discarded by decision (no ult timer product; D-69 proposed only); research ist historical
+59	DUP	see #58
+60	RULE	ist-wards claims no ward counter; counter built (companion-overlay panels/wards.rs and core overlay/wards.rs); research ist historical
+61	DUP	see #60
+62	RULE	spec-aram-heal still cited from product code (relics.rs spec reference); marking as RE evidence only would rewrite dated research spec - historical never rewritten
+63	RULE	spec-augments section 8 and inline anchors cite deleted ui/ and src-tauri/ files with line numbers; dated research spec historical
+64	DUP	see #63
+65	RULE	Source registers cite non-repo RE paths, dead session artifacts and REA evidence ids outside checkout; dated research spec historical
+66	RULE	Specs carry no historicity banner and present 2026-10-16 Tauri state as ist; folder README marks wave completed but spec bodies are historical research never rewritten
+67	RULE	DECISIONS line references in specs drifted (e.g. spec-fullscreen/jungle cite 499-510/284-292 while D-65 starts 521); dated research specs historical
+68	RULE	spec-augments deviation list reads as open backlog; per-AUG status differentiation would rewrite dated research spec historical
+69	RULE	Line references to continuing Rust files (without path prefix, spec-augments 153-174) drifted to other code; dated research spec historical
+70	DUP	see #69
+71	RULE	spec-fullscreen recommendation/acceptance superseded by D-70 (window plus borderless hint only, native frozen); dated research spec historical
+72	RULE	Spec-fullscreen DECISIONS anchors drifted (cites 488-509/D-64 area while D-65 now starts at 521); dated research spec historical
+73	RULE	spec-inhib section 9 and C1-C4 cite deleted ui/ and src-tauri/ files; dated research spec historical
+74	RULE	spec-inhib open 250s/300s and respawn questions decided by D-66 (300s map11/12, normalized event times); dated research spec historical
+75	RULE	spec-item-diff section 7.2 and C1 cite deleted Tauri frontend files (ui/overlay.js/html, src-tauri live_client); dated research spec historical
+76	DUP	see #75
+77	RULE	spec-jungle-route DECISIONS line references drifted (14-36/284-292/499-510 no longer the cited decisions); dated research spec historical
+78	RULE	Source registers in spec-jungle-route (and spec-loadscreen) name deleted src-tauri/ui companion paths (C1-C7); dated research specs historical
+79	RULE	Implementation status and open questions in specs superseded by implementation/D-68 etc. without note; dated research specs historical
+80	RULE	spec-loadscreen companion appendix contains deleted Tauri details (tauri.conf.json, set_ignore_cursor_events, focusable); dated research spec historical
+81	RULE	Spec claims D-51 expressly replaces D-29 but DECISIONS D-51 text does not expressly name D-29 supersession (only no minimum/maximum duration); dated research spec historical
+82	RULE	spec-ult-timers is the only spec without product implementation; its RE evidence is carried also by archived ult plan; dated research spec historical
+83	DUP	see #82
+84	RULE	T1.1 executed implementation ticket with ownership/file lists for deleted files; dated wave ticket historical
+85	DUP	see #84
+86	RULE	T1.2 (and the other completed JS/Tauri tickets of the wave) target deleted paths; dated wave tickets historical
+87	DUP	see #86
+88	RULE	T2.5-T2.8 implementation tickets target deleted Tauri paths and work is completed in Rust crates; dated wave tickets historical
+89	RULE	Ownership paths deleted src-tauri (historical ticket never rewritten); note Unknown sub-claim does not hold - backend relic_tracker implements unknown interruption (relic_tracker.rs:116)
+90	RULE	T2.6 ticket ui/aram-heal-timers.js deleted; content implemented in companion-core relics; dated wave ticket historical
+91	RULE	T2.7 ownership on deleted src-tauri; code and fixture now in companion-backend (relic_vision/relic_tracker); dated wave ticket historical
+92	RULE	T2.8 ui ownership files and preview spec absent; renderer in companion-core; dated wave ticket historical
+93	RULE	T2.9-HANDOVER notes refer to deleted boot/Tauri tree and its target ticket is outdated; dated wave ticket historical
+94	DUP	see #93
+95	RULE	Moving seven completed overlay tickets to docs/archive is archiving, expressly not part of this ticket; dated wave tickets historical
+96	DUP	see #95
+97	RULE	Tickets name non-existent preview spec files as acceptance targets of the deleted JS era; dated wave tickets historical (specs not restored here)
+98	RULE	Backend tickets T3.1 (and T5.1 outside owned paths) name deleted src-tauri paths although contracts live on in Rust crates; dated wave ticket historical
+99	CROSS	T4.1 body is historical; living link is outside owned paths - in README.md remove or mark historical the T4.1-Integrationsmatrix link (search T4.1-Integrationsmatrix)
+100	RULE	Completed T5.2 ticket refers throughout to deleted ui/ and src-tauri/ paths; dated wave ticket historical
+101	DUP	see #100
+102	RULE	TEMPLATE describes deleted Vanilla-JS/Tauri conventions and contradicts current issue tracker (docs/agents/issue-tracker.md); template sits in closed dated wave tickets historical
+103	DUP	see #102
+104	DONE	Ult plan line anchors corrected in actively referenced plan: DECISIONS D-65 499-510 to 521-532 and README rejected-PRs 565-568 to 783-786 (CLAUDE/AGENTS anchors verified still correct)
+105	DUP	see #104
+106	RULE	PREVIEW-DESIGN is completed JS-era spec with dead ui/src-tauri paths formulated as open work order; dated research spec (2026-10-19) historical
+107	DUP	see #106
+108	DUP	see #106
+109	DUP	see #106
+110	RULE	augment-blitz-deep-dive snapshot of 2026-10-10 without status banner and incoming line refs drifted; dated research note historical
+111	RULE	Augment diagnosis superseded by its successor validation/implementation files and reproducer references non-existent artifacts; dated research note historical
+112	DUP	see #111
+113	DUP	see #111
+114	RULE	Augment implementation validation cites deleted src-tauri and archive/repair-evidence paths but is active decision evidence; dated research note historical
+115	RULE	OP.GG deep-dive section 8 cites deleted recommendation path src-tauri/src/recommendations.rs with outdated line numbers; dated research note historical
+116	DUP	see #115
+117	RULE	Blitz snapshot 3.0.7 in blitz.md superseded by 3.0.9 snapshot of 2026-10-16 follow-up wave without superseded notice in file; dated research note historical
+118	RULE	Companion-audit describes deleted Tauri/JS state as current stock; P0/P1 implemented, P2 remains in later plans; dated research audit historical
+119	DUP	see #118
+120	RULE	Feature-matrix marks proven Build-25 acceptance as PENDING (table and closing sentence) although sibling validation notes record it; companion column partly outdated; dated research note historical
+121	DUP	see #120
+122	RULE	Implementation-plan describes completed plan as future (P0/P1/P3 and architecture in future tense); dated research note historical
+123	DUP	see #122
+124	DUP	see #122
+125	DUP	see #122
+126	RULE	Technical-findings marks Build-25 retest/gates PENDING although later recorded passed and describes companion as Tauri/WebView2 (now Dioxus+egui); dated research note historical
+127	DUP	see #126
+128	DUP	see #126
+129	DUP	see #126
+130	RULE	Validation presents Build-23/Tauri/JS verification as current evidence link and mixes done/open native scenarios; cited proof artifacts lie outside repo; dated research note historical
+131	DUP	see #130
+132	DUP	see #130
+133	DUP	see #130

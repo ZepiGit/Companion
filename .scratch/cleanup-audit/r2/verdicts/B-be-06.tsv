@@ -1,0 +1,150 @@
+1	NOCHANGE	observe_loop (windows) is still ~370 lines; splitting it is a large refactor of the capture lifecycle, not a concrete behavior-preserving simplification safe without a build/test run
+2	CROSS	Exact: extract a shared foreground/geometry revalidation helper in augment_capture.rs and use it in jungle_tracker calibrate_once/observe_loop, augment_overlay and relic_tracker observers (files not owned)
+3	NOCHANGE	Live and CalibrationContext share fields but their consumers differ (roster/epoch vs flip/scale, manual identity comparisons in on_live); a shared sub-struct is a churn-heavy restructure, no small safe merge
+4	CROSS	Exact: move download_assets/fetch_* from jungle_tracker.rs into a new jungle_assets module (new file/other files not owned in this ticket)
+5	DONE	Identity.asset deleted; sole production construction sets name==asset (slug clone) and the test helper likewise, all asset uses now use name; PartialEq roster comparisons unchanged for every reachable value
+6	DONE	load_config now peeks initialized, reads+validates config before taking the tracker lock, then rechecks under the lock; SQLite/JSON no longer runs under the mutex
+7	DONE	Dead store removed: calibration snapshot.game_time was unconditionally overwritten by clock_time in the on_live error branch
+8	DONE	prepare_live/prepare_calibration now share rift_header (mode/session/clock/GameEnd) and hud_geometry (client/terrain/scales/flip/layout); live error precedence preserved, calibration success set identical (its errors are discarded via .ok())
+9	DUP	see #8
+10	DUP	see #8
+11	CROSS	Exact: expose a pinned-version item-price load in static_data.rs (load_items is private there, with Fetch/cache/merge semantics) and use ItemDb gold in jungle_tracker; tracker currently pins version==asset version and errors on mismatch/empty
+12	DUP	see #8
+13	DUP	see #8
+14	DUP	see #8
+15	DONE	cache_digest + store_cache helpers now serve fetch_item_prices and fetch_optional_png (one SERIAL, same digest/temp/rename scheme)
+16	DUP	see #8
+17	DUP	see #8
+18	DUP	see #15
+19	ALREADY	relic_tracker.rs already uses crate::jungle_tracker::read_value (line 5); the only fn read_value definition is in jungle_tracker.rs
+20	CROSS	Exact: add a patch-pinned version resolver to static_data.rs using its manifest cache (parse_versions/versions_cache are private there) and call it from download_assets; first-version helpers in data_dragon/deeplol pick differently
+21	DUP	see #15
+22	DUP	see #15
+23	DUP	see #15
+24	DONE	current() now delegates the LIVE_TTL/CLOCK_TTL/tracker_active freshness checks to current_without_lock, keeping its enabled/generation/master-revision gates
+25	DUP	see #75
+26	RULE	parse_rect exists only in jungle_tracker; valid_minimap is integer/checked-add while core valid_reference is f64 without ties-even rounding — copies differ (duplicate rule)
+27	DUP	see #24
+28	RULE	companion_core::minimap::layout_key takes core Live/f64 rects, accepts map 12 and i64 scales; tracker uses integer client + u64 scales — differs for map 12 and scales above i64::MAX
+29	DUP	see #28
+30	RULE	image_cache::get differs: sync store, cache/img naming, pruning/retry, no PNG validation or corrupt-entry discard — not identical to the jungle icon fetch
+31	DUP	see #15
+32	DUP	see #19
+33	DONE	idle_status(enabled) helper replaces the four inline waiting_game/disabled computations (load_config, set_jungle_tracker_config, stop, on_game_end)
+34	DUP	see #11
+35	DUP	see #19
+36	DUP	see #20
+37	CROSS	Exact: add a generic spawn-once helper outside owned paths (e.g. host.rs) taking thread name, loop closure and failure callback — jungle logs the spawn error, relic calls fail_worker, augment has no guard at all
+38	RULE	Not identical: augment FrameWatchdog is always-armed with 3s TTL and different error text; jungle observe_frame is Option-based with 3.5s TTL and foreground-grace interplay in CaptureLifecycle::step
+39	DUP	see #75
+40	DUP	see #19
+41	DUP	see #15
+42	DUP	see #19
+43	DUP	see #75
+44	DUP	see #19
+45	DUP	see #19
+46	DUP	see #74
+47	DUP	see #33
+48	DONE	Tracker sighting filter now uses jungle_vision::MIN_CLASSIFICATION_CONFIDENCE instead of the 0.35 literal (same value, shared const)
+49	DUP	see #33
+50	DUP	see #38
+51	DUP	see #37
+52	DUP	see #33
+53	DUP	see #20
+54	DONE	Minimum client size is now single-sited as MIN_CLIENT_WIDTH/MIN_CLIENT_HEIGHT in hud_geometry (core's 640.0/480.0 f64 literals are a different type/domain)
+55	DUP	see #24
+56	CROSS	Exact: delete native_overlay_bridge::unix_ms and use pub(crate) jungle_tracker::unix_ms (identical clamp/0 semantics); bridge file is never-touch rule 5, central handling
+57	DONE	Storage key now uses companion_core::prefs::keys::MINIMAP_CALIBRATION_V1 and the layout format is built once in hud_geometry; core layout_key divergence is #28
+58	DUP	see #15
+59	DUP	see #24
+60	DUP	see #24
+61	RULE	unix_ms variants differ at the edges: relic returns Option filtered to <=MAX_SAFE_INTEGER, jungle_route has clock-trait/test impls, jungle/bridge clamp to u64 with 0 on error
+62	DUP	see #61
+63	DUP	see #61
+64	DUP	see #37
+65	RULE	Rect/number rules intentionally differ: tracker parse_rect does ties-even rounding with i32/u32 range gates (pinned by fractional_user_calibration test), core helpers are f64
+66	RULE	Side::parse also accepts blue/red; tracker and JunglerFacts.enemy_side (estimator, not owned) contract on ORDER/CHAOS strings only
+67	DUP	see #5
+68	DUP	see #24
+69	DUP	see #20
+70	DUP	see #48
+71	CROSS	Exact: add pub const LOST_AFTER_RANGE: RangeInclusive<u16> = 10..=300 to companion_core::overlay::jungler next to ACTIVE_UNTIL_RANGE (LOST_AFTER_MIN/MAX there are private f64) and use it in Config::validate
+72	DUP	see #48
+73	RULE	Rule 4: caching the find_game result would change window/geometry revalidation behavior per tick — performance trade-off, not implemented
+74	RULE	Rule 4: caching the minimap calibration would change freshness after a user calibration edit — performance trade-off, not implemented
+75	DONE	reset_pipeline helper (estimator.clear + observations/probability/frame_at reset) now serves the inactive, stale-frame, paused and error sites in observe_loop
+76	DUP	see #78
+77	DUP	see #24
+78	DONE	set_status clear parameter removed (every caller passed true, including the non-windows stub); the clear block is now unconditional
+79	DUP	see #33
+80	DUP	see #92
+81	DUP	see #7
+82	DONE	fetch_png wrapper inlined at its single caller in download_assets and deleted; required-reference error text unchanged
+83	DONE	Repeated literals consolidated: MIN_CLIENT_WIDTH/HEIGHT, ITEM_CATALOG_MAX_BYTES, PNG_MAX_BYTES, HUD_LISTING_MAX_BYTES, ASSET_RETRY_DELAY, REF_TOO_LARGE; map 11 single-sited in rift_header
+84	DONE	AssetSet deleted (detector was Option only for take()); download_assets returns (item_prices, Detector) and the observer stores prices separately
+85	RULE	Rule 4: eight publish_sync results are discarded (true), but logging them would add log lines, which this ticket forbids; failures are recoverable on the next publish and the command-response site does log
+86	DONE	Added item_price_and_hud_listing_parsers_keep_only_valid_entries covering parse_item_prices happy path and hud_listing_names (previously only the version-mismatch error was asserted)
+87	NOCHANGE	estimator.clear() return value is discarded by design at the reset sites (now consolidated in reset_pipeline); publishing its last frame would change observable probability behavior
+88	DUP	see #85
+89	NOCHANGE	CaptureLifecycle::step's two bools are orthogonal (wanted gate first, foreground second, outcome third); an enum cross-product would churn lifecycle and tests with no behavior gain
+90	RULE	Rule 6: the backoff tests differ in input and assertion (step ladder vs finish_tick post-frame failures) — overlapping but not identical, both stay
+91	DUP	see #92
+92	DONE	spawn_observer narrowed pub -> private; repo-wide search shows only same-file callers (load_config, set_jungle_tracker_config)
+93	FALSE	Overstated: JungleTracker is in pub fields of Backend (backend.rs) and StandaloneParts (inproc.rs), and Config/Snapshot flow through inproc Call payloads; narrowing the module would trip private_bounds
+94	FALSE	Same proof as #93: the pub surface is reachable through pub structs in other pub modules, so a blanket narrowing is not consumer-free
+95	DUP	see #92
+96	DONE	MIN_ICON_SIZE/MAX_ICON_SIZE/MAX_FRAME_DIM narrowed pub -> private; only jungle_vision and its in-file tests use them
+97	NOCHANGE	Double decode is the validation gate: png_decodes keeps undecodable PNGs out of the cache and extra variants are skipped, while from_png builds the variant; removing either decode changes cache/error behavior
+98	DONE	Constants narrowed (#96) and Template::variant_count removed (#102); Template::name/icon_size and Detector::icon_size getters do not exist (grep fn name/icon_size: none, fields are module-private)
+99	DUP	see #98
+100	DUP	see #98
+101	DUP	see #98
+102	DONE	#[cfg(test)] Template::variant_count deleted; its single test now reads template.variants.len() directly (same assertion, field visible to the in-file test module)
+103	DUP	see #102
+104	RULE	PNG decoders differ: vision EXPAND->BGR with float alpha vs overlay normalize_to_color8->RGBA ColorImage with different limits; overlay crate also cannot depend on backend
+105	CROSS	Exact: add PartialEq to jungle_estimator::Sighting (jungle_estimator.rs:87, not owned), then jungle_vision deletes its Sighting and re-exports the estimator type and jungle_tracker's field-by-field copy mapping is removed
+106	RULE	Same as #104: differing PNG semantics (transformations, bit depth, limits, output type)
+107	DUP	see #105
+108	DUP	see #105
+109	DUP	see #105
+110	DUP	see #105
+111	DUP	see #104
+112	DUP	see #105
+113	RULE	Rule 5 + semantics: vision round2 is exact Python mantissa ties-even (1.125->1.12) vs (v*100).round()/100 (1.13) elsewhere — variants differ
+114	CROSS	Exact: in jungle_estimator.rs replace CONF_FLOOR with crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE (now pub(crate)); estimator file not owned
+115	DUP	see #48
+116	NOCHANGE	Per-frame allocations in annulus_centers/score_and_assign are bounded (at most 64 candidates); optimizing the hot numeric path blind, without running the frozen-reference oracle here, risks equivalence
+117	NOCHANGE	annulus_centers is ~180 lines (true), but splitting its five phases blind risks the response-grid equivalence pinned by the frozen-reference tests; no concrete safe extraction described
+118	DUP	see #117
+119	NOCHANGE	The odd-edge test asserts detect() with a wrong-length frame is empty and exercises score_and_assign edges for panic-freedom; the expected return value cannot be derived without running the pipeline in this no-build ticket
+120	DONE	Added a_valid_second_variant_is_stored_alongside_the_primary: valid add_variant_png succeeds, stores a second variant with the expected alpha-composited face (best-variant selection loop itself is unchanged)
+121	RULE	Rule 6: the frozen reference implementation in tests is the documented equivalence oracle for the optimized ring search; deleting it would weaken regression coverage
+122	DUP	see #98
+123	DUP	see #98
+124	DUP	see #98
+125	DUP	see #98
+126	DUP	see #96
+127	DUP	see #96
+128	DONE	pub(crate) mod lolalytics_direct: build/trends/tier_list are already pub(crate) and no code outside the crate (incl. integration tests) references the module
+129	FALSE	Several pub mods have outside-crate consumers: inproc (companion-app), startup/command_args/paths/fetch/static_data/events/storage/relic_tracker (backend integration tests)
+130	FALSE	Count and consumer claim wrong per #129 proof; Backend's pub fields also require several modules to stay pub (private_bounds)
+131	DONE	pub(crate) mod updates and pub(crate) mod url: only crate-internal callers (inproc, local_http re-export, match_history/riot_api/season_archive); no external or integration-test consumers
+132	ALREADY	lib.rs crate doc contains no Tauri mention (grep Tauri in lib.rs: no hits)
+133	ALREADY	Same as #132
+134	FALSE	No stale Tauri/shell claim in the crate doc; the LOG_DIRECTIVE comment's shell reference accurately explains why the filter keeps its historical value
+135	DONE	Root re-export pub use inproc::InProcBackend deleted: zero companion_backend::InProcBackend uses repo-wide, all consumers use companion_backend::inproc::InProcBackend
+136	DUP	see #131
+137	NOCHANGE	The not(windows) allow(dead_code) on jungle_tracker/relic_tracker covers windows-only observer helpers in the non-test build; removing it breaks the Linux clippy -D warnings gate
+138	DUP	see #135
+139	DUP	see #135
+140	DUP	see #135
+141	DUP	see #135
+142	DUP	see #135
+143	FALSE	Overstated per #129/#130 (pub surface has external consumers); the unused re-export part is done in #135
+144	RULE	Narrowing augment_selection would break pub fn augment_overlay::snapshot_typed() -> selection::Snapshot under private_bounds (augment_overlay is a pub module)
+145	FALSE	augment_selection is used by product code (augment_overlay, native_overlay_bridge, inproc), not only by integration tests
+146	DUP	see #130
+147	DUP	see #131
+148	DONE	pub(crate) mod jungle_objectives: derive/ObjectiveFacts are already pub(crate) and the sole caller is jungle_tracker in the same crate
+149	DUP	see #130
+150	DUP	see #131

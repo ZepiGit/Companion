@@ -1,0 +1,148 @@
+1	RULE	Rule 3: provenance comments citing deleted ui/ files are not mass-edited; the golden-file statements are true (overlay_skills.json in companion-core tests/golden)
+2	DUP	see #1
+3	CROSS	Shared labelled-galley helper must live in panels/mod.rs or panels/text.rs (not owned): one helper for painter.galley + interact(Sense::hover) + WidgetInfo::labeled(Role::Label) covering skills paint_text, timers place, jungle_route text_at, jungler text_at, with per-caller id, tint and empty-name/selected handling
+4	DONE	timers text() no longer resolves mono_bold per call; paint() resolves bold_family once and passes FontFamily into text/paint_event, skills plan() already resolved it once, theme::mono_bold is the canonical helper
+5	DUP	see #3
+6	DUP	see #4
+7	DUP	see #4
+8	DUP	see #4
+9	DUP	see #4
+10	DUP	see #4
+11	DUP	see #3
+12	DUP	see #3
+13	DUP	see #4
+14	DUP	see #3
+15	DUP	see #39
+16	DUP	see #3
+17	DUP	see #3
+18	CROSS	plan() runs in plate_size and again in paint (skills, and wards analogously); app.rs shell calls plate_size then paint per frame, so plan-once needs a signature/cache change in app.rs (not owned)
+19	DUP	see #18
+20	DONE	skills css_colors() LazyLock cache replaces per-frame Colors::css() hex parsing in plate_size/paint, and the Maxed line no longer clones its text (only the Next line still formats its owned string)
+21	DUP	see #1
+22	DUP	see #4
+23	DUP	see #3
+24	DONE	is_urgent() helper in timers.rs now backs mark_of, value_of and the event mark width (single Soon|Enemy grouping)
+25	NOCHANGE	Claim true but the four 1px rects differ in position, width and colour with no shared call shape; a helper would not remove a concrete duplicate
+26	DONE	Removed the per-frame row.label.clone()/row.value.clone() in paint_event; place() now borrows &row.label/&row.value directly and clones only inside its WidgetInfo closure as before
+27	DUP	see #26
+28	DUP	see #26
+29	ALREADY	wards paint_image is the single texture helper used by paint_portrait and paint_field; no other full-rect image painting remains in wards.rs
+30	DUP	see #4
+31	DUP	see #29
+32	NOCHANGE	Badge width needs the measurement galley and the Label widget lays the text out again; painting the measured galley directly is not provably identical in placement/tint, so no behaviour-preserving simplification exists here
+33	DUP	see #18
+34	ALREADY	child_at in panels/mod.rs is the single child-Ui helper and wards.rs uses it at every site; no local child_ui/child/row_ui redefinition remains in the three panels
+35	DUP	see #34
+36	DUP	see #34
+37	DUP	see #34
+38	DUP	see #32
+39	BUG	Wards regular text uses FontFamily::Monospace (mono()) and the bold title uses theme mono_bold (JetBrainsMono-Bold), but the frozen CSS .ward-counter requires var(--font-mono) (the css_mono/css_mono_bold Consolas stack); trigger: any wards panel paint with fonts installed, prompt shows the wrong face
+40	DUP	see #32
+41	DUP	see #32
+42	DUP	see #32
+43	CROSS	Wards WIDTH/PADDING/TITLE_*/HINT_*/LIST_*/ROW_GAP/SQUARE/PORTRAIT_GAP/BADGE_* constants and Colors fields/from_theme are used by integration tests (panel_wards.rs colour and measure tests); in this crate they stay pub until companion-overlay test-support gating exists
+44	DUP	see #43
+45	DUP	see #43
+46	FALSE	PendingKind::File is a live fallback: preview_app_at loads the scenario file when the runtime has no such scenario, exercised by Scenario::load tests and the cli preview path
+47	CROSS	PreviewScenario getters visible/loadscreen_tracks/storage/overlay_control (and events, used by cli.rs) are consumed by integration tests (scenarios.rs, hydration.rs); narrowing needs companion-overlay test-support gating
+48	CROSS	fixtures_dir only forwards its arguments and the default scenarios path is duplicated in cli.rs preview_app and preview_window_size (not owned); add a default-path constructor in preview.rs and use it at both cli.rs call sites
+49	CROSS	Asks no-op save_panel_pos/finish_move_mode overrides exist because the Shell trait in app.rs (not owned) has no defaults for them; add default empty impls in app.rs and delete the overrides in preview.rs
+50	DONE	Deleted pub preview_app wrapper in preview.rs: repo-wide search found no caller (cli.rs has its own unrelated local preview_app fn, production and tests call preview_app_at); doc link in preview_app_at reworded
+51	DUP	see #50
+52	DUP	see #50
+53	DUP	see #50
+54	DUP	see #50
+55	DONE	RUNTIME_FILE doc no longer cites the deleted tools/oracle/export-preview-runtime.mjs generator; it now names the frozen fixture in companion-core/tests/fixtures
+56	CROSS	The unavailable jungle-route answer is hand-built as JSON in preview.rs and duplicated by the backend typed response and tools/preview mock; add one shared unavailable constructor in companion-ipc/core (not owned) and use it from preview, backend and mock
+57	ALREADY	system_wall_ms no longer exists; preview_app_at already uses crate::store::unix_now_ms for the scenario-file path
+58	DUP	see #57
+59	DUP	see #57
+60	DUP	see #57
+61	DUP	see #56
+62	CROSS	preview.rs hand-maps Side to "blue"/"red" duplicating core Side::as_str, but as_str is #[cfg(any(test, feature = "test-support"))] in companion-core (not owned) and the JungleRouteSide-to-Side conversions in preview.rs/cli.rs have no shared From; ungate Side::as_str in core, add the conversion, then call them
+63	DUP	see #62
+64	DUP	see #62
+65	DUP	see #76
+66	CROSS	answer_jungle_route is used only by the scenarios.rs integration test; in this crate it stays pub until companion-overlay test-support gating (needs test-support feature)
+67	DUP	see #76
+68	DUP	see #66
+69	DUP	see #66
+70	DUP	see #50
+71	DUP	see #66
+72	DUP	see #66
+73	DUP	see #50
+74	DUP	see #66
+75	DUP	see #76
+76	DONE	Narrowed file-internal preview items: RUNTIME_FILE and ITEM_DB_FILE to private consts, FixturesDir::scenario_path and PreviewRuntime::parse to private fns, fixtures_dir to pub(crate) (only cli.rs in-crate callers, no integration-test use); system_wall_ms already gone
+77	DUP	see #76
+78	DUP	see #76
+79	DUP	see #66
+80	NOCHANGE	Non-Windows StartProbe is documented and keeps selftest::run linkable on Linux; removing it changes the non-Windows diagnostic output and is not a behaviour-preserving simplification
+81	NOCHANGE	Placeholder SecondViewport phase checks a deferred viewport of its own, distinct from the later real LoadscreenWindow phases; removal would change the JSON report (second_viewport) and the all_ok gate
+82	NOCHANGE	Arc<Mutex<Checks>>/Evidence are the sharing mechanism for the cli.rs run_native_with_fallback creator closure and the post-run report; removing them needs a cli.rs creator-API change (not owned)
+83	NOCHANGE	toolwindow/noactivate are hand-set then checked by design (comment in step_init: winit owns and rewrites the ex-style, the checked final window state is the point); removing them would change the JSON styles report and all_ok gate
+84	CROSS	apply_pending_window in cli.rs (not owned) is used only by selftest.rs while production uses apply_live_window; inline the pending-apply logic in selftest.rs (hwnd_by_title + window::apply + take) and delete/gate the cli.rs helper centrally
+85	DUP	see #95
+86	NOCHANGE	Checks fields are maintained in the struct, all_ok and the JSON report; consolidating them needs a registry/macro redesign of the report construction with no identified behaviour-preserving simplification in owned paths
+87	DUP	see #86
+88	DONE	Removed ticket/step references from selftest.rs module doc and the Checks/all_ok comments (ticket 08/27 and steps 3a-3g wording gone)
+89	DUP	see #88
+90	DUP	see #88
+91	DUP	see #88
+92	CROSS	window_rect and ex_style in selftest.rs duplicate Win32 reads that have no public canonical helper in window.rs (not owned; RECT-to-WindowRect mapping lives privately in window::apply); add pub fn ex_style and pub fn window_rect in window.rs, re-export, then delete the selftest locals (hwnd_by_title/is_visible already switched in this ticket)
+93	DUP	see #92
+94	DUP	see #99
+95	DONE	Replaced the two cfg-gated pub fn run wrappers with one unconditional run delegating to the cfg-selected imp module, and hoisted OVERLAY_TITLE_NAME to file scope used by both imp modules
+96	DUP	see #95
+97	DUP	see #95
+98	DUP	see #95
+99	DONE	Extracted SelftestApp::hardened_click_through (TRANSPARENT+NOACTIVATE+TOOLWINDOW+TOPMOST) now shared by the window_hardened check and all loadscreen click-through checks, replacing the duplicated four-bit conjunction
+100	DUP	see #92
+101	DONE	Added SelftestApp::lock_checks/lock_evidence helpers and replaced all self.checks/self.evidence lock().expect("... mutex poisoned") sites in SelftestApp methods with them (run() creator/final sites keep their explicit expects)
+102	DUP	see #104
+103	DONE	Deleted selftest find_by_title (FindWindowW wrapper) and its OVERLAY_TITLE PCWSTR constant; step_init now calls window::hwnd_by_title(OVERLAY_TITLE_NAME), identical None-on-missing behaviour for the fixed non-empty title
+104	DONE	SHOW_RECT const (120,120,280,180) replaces the identical WindowRect literals in step_window_show and step_window_interactive
+105	DUP	see #95
+106	DUP	see #103
+107	DUP	see #103
+108	DUP	see #99
+109	DUP	see #103
+110	DUP	see #92
+111	DUP	see #103
+112	DUP	see #104
+113	DUP	see #104
+114	DUP	see #99
+115	DUP	see #104
+116	DUP	see #95
+117	DUP	see #92
+118	DUP	see #119
+119	DONE	Replaced all eight raw unsafe IsWindowVisible(hwnd).as_bool() sites in selftest.rs (including negations and the run() creator closure) with window::is_visible(hwnd) and dropped the import
+120	DUP	see #101
+121	DUP	see #86
+122	DUP	see #101
+123	DUP	see #95
+124	DUP	see #101
+125	DUP	see #83
+126	DUP	see #84
+127	NOCHANGE	RATE/PITCH are the Web Speech defaults the page never overrides and sapi::speech is a pure function pinned by speech_queue tests with varied inputs; removing the parameters would change that pinned API/behaviour
+128	NOCHANGE	Utterance (core), playback::Job and Speaker::say repeat text/lang/volume, but lang differs in ownership (&'static str vs String) and the types live across core/overlay boundaries, so no identical-type merge exists in owned paths
+129	CROSS	Public speech API is consumed by cli.rs (selftest_output, system), store.rs (Silent, SpeakerHandle) and integration tests (speech_queue, callouts); narrowing beyond those users needs companion-overlay test-support gating
+130	RULE	Rule 3 field exception: Voice derives PartialEq and the speech_queue integration test the_voices_are_the_tokens_with_a_description_and_attributes compares token values, so the never-read-in-production token field takes part in test comparison and cannot be deleted under this ticket
+131	DUP	see #130
+132	DUP	see #130
+133	DUP	see #130
+134	RULE	Rule 3: speech.rs header/provenance comments citing ui/jungle-tracker.js and the WebView page are not mass-edited; the Silent doc matches its store.rs default-speaker use
+135	NOCHANGE	Full Engine/Probe merge and prepare() parameter bundling are not behaviour-preserving: Engine tolerates a failed/partial voice listing while the probe fails via complete() (see #139 for the extracted shared part); prepare has only the two in-file callers and bundling its borrows removes no duplicate logic
+136	DUP	see #135
+137	DUP	see #135
+138	DUP	see #139
+139	DONE	Extracted VoiceSet::from_pairs in speech.rs win module, shared by Engine::new and the selftest Probe: it unzips the (ISpObjectToken, Token) pairs and builds sapi::voices once, preserving Engine partial-list tolerance and Probe complete() failure (call sites unchanged in error handling)
+140	DONE	Extracted lcid_to_locale(lcid, flags) in speech.rs win module; locale_of (flags 0) and user_ui_language (LOCALE_ALLOW_NEUTRAL_NAMES) now share the single buffer + LCIDToLocaleName + locale_name sequence
+141	DUP	see #140
+142	DUP	see #140
+143	RULE	Copies differ: core Utterance.lang is &'static str while playback::Job.lang is an owned String built in Speaker::say, so Job is not an identical copy of Utterance for every input and cannot be replaced under the DUPLICATE rule
+144	DUP	see #140
+145	DUP	see #140
+146	DUP	see #139
+147	DUP	see #140
+148	BUG	Engine::new discards a total voice_tokens() failure via unwrap_or(empty Read) with no eprintln (a partial Next failure does print "speech voices listed in part"); trigger: both OneCore and SPCAT_VOICES categories fail to open, engine starts with empty voices silently and utterances fall back to the default SAPI voice

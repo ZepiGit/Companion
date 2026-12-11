@@ -1,0 +1,182 @@
+1	BUG	live loadscreen rows never carry prevTier: stream_player_stats patch maps tier/division/lp/wins/losses only, while LoadingPlayer.prev_tier (payloads.rs) and fixtures carry prevTier=GOLD; prod cards therefore never show previous-season tier (trigger: ranked player with previousSeasonEndTier in ranked-stats reply)
+2	NOCHANGE	botDifficulty clause unreachable for roster rows (roster_rows drops the field and sets bot), but stream_player_stats is a seam over arbitrary Value rows, so deleting it changes seam semantics for synthetic botDifficulty-only rows
+3	ALREADY	no start_cause field exists in LoadingState (state.rs); apply_loading_start discards the decision via let Some(_cause)
+4	DUP	see #5
+5	RULE	ranked/mastery patch filters differ from profile_parser::ranked_queue (keeps NONE/UNRANKED tier and NA division, numeric >=0 filter vs any i64, no prevSeasonEnd*), so copies are not behavior-identical (rule 3 DUPLICATE)
+6	DONE	loadscreen recentResults lookup now calls profile_parser::own_participant (identical puuid->participantId->participant resolution); parse_match_history already reused
+7	CROSS	extract mastery fallback fetch (new endpoint then collections fallback) into a helper in game_watcher/profile_parser taking a request closure; use at game_watcher.rs mastery sites and loadscreen_manager.rs stream_player_stats (owned site ready)
+8	FALSE	production callers publish_player_stats and enrich_roster use stream_player_stats/run_player_jobs with app closures; the seam is not test-only
+9	DUP	see #6
+10	NOCHANGE	ticket/generation checks differ by lock context: held-lock sites use matches_ticket on the locked state, lock-free sites use loading_is_current/request_is_current; helpers already shared where applicable
+11	DONE	arm_loading_draft now classifies via loading_phase(...) == LoadingPhase::Prepare instead of two hand-written ChampSelect string compares
+12	DUP	see #11
+13	DONE	new draft_own_puuid helper merged the byte-identical localPlayerCellId->myTeam puuid resolution in arm_loading_draft and collect_roster
+14	DUP	see #13
+15	DUP	see #10
+16	DUP	see #5
+17	CROSS	central (never-touch lcu_client.rs): extract pub(crate) positive_game_id(session) next to queue_mode in lcu_client.rs, delete loadscreen_manager::positive_game_id and switch its call sites to it
+18	DUP	see #10
+19	DUP	see #17
+20	DUP	see #7
+21	DUP	see #6
+22	NOCHANGE	rebind triples differ: rebind_loading sets Reconnecting and +=1, disabled arm uses saturating_add(1).max(1), terminal arms must not reactivate; not identical copies
+23	DUP	see #13
+24	DUP	see #28
+25	FALSE	current() and request_context() already share loading_is_current; the remaining lock+queue_generation load is not an identical call (request_context must read lcu fields under the same lock)
+26	NOCHANGE	overlay/live-only gate formulas differ per site and presentation_decision needs native and live_only separately to distinguish Disabled vs LiveOnly reasons
+27	DUP	see #13
+28	NOCHANGE	emit_and_sync already exists; replay_loading_screen (publish-only) and the old_terminal publish in start_loading (before the new envelope's emit_and_sync) deliberately avoid an extra sync_window/timing change
+29	DUP	see #11
+30	DUP	see #26
+31	NOCHANGE	terminal and apply_loading_start end blocks differ in reason source (cause vs AlreadyStarted), end_cause write, game_id binding and final lifecycle (Ended vs Started); a shared tail helper would need many parameters
+32	RULE	Name#Tag formatting differs from core profile_display_name: no trimming, leading # in tag kept, no space before #, no en-dash empty-name fallback (rule 3 DUPLICATE edge cases)
+33	CROSS	add a Storage app_state reader in storage.rs (e.g. get_app_state(key) -> Option<String>) and use it in loadscreen_manager::initialize_calibration and the other app_state SQL readers
+34	DUP	see #26
+35	DONE	calibration_value now delegates to companion_core::prefs::LoadingCalibration::from_pref(raw).enabled, identical enabled semantics (non-bool/missing/unparsable -> false)
+36	RULE	bot detection rules differ: roster_rows uses botDifficulty non-empty and != NONE, player_key uses the bot bool only; not identical copies
+37	DUP	see #26
+38	DUP	see #35
+39	DUP	see #17
+40	DUP	see #26
+41	DUP	see #25
+42	DUP	see #43
+43	CROSS	make MODES in companion-core/src/overlay/loadscreen.rs pub and reachable (e.g. re-export), then layout_reason in loadscreen_manager.rs uses it instead of the inline CLASSIC/ARAM/ARURF/URF/ONEFORALL/JADE list; widening visibility is central-only here
+44	DUP	see #43
+45	DUP	see #11
+46	DUP	see #26
+47	DONE	hand-rolled insertion sort in merge_roster replaced by stable sort_by_key on zipped (row,id) pairs keyed by (team,slot); equal keys keep prior order as the insertion sort did
+48	DONE	commit() no longer returns bool; every caller in the file already ignored the value (statement position)
+49	CROSS	drop the bool return of observe_loading_start in loadscreen_manager.rs and discard the result at the live_client.rs call site (never-touch file, central handling)
+50	DONE	both loadingCalibration_v1 literals replaced by companion_core::prefs::keys::LOADING_CALIBRATION_V1 (listener compare and SQL in initialize_calibration)
+51	DONE	removed the tautological assert_eq!(payload(&loading), payload(&loading)) line from loadscreen_snapshot_envelope_is_complete; the test's real assertions stay
+52	ALREADY	sync_window/schedule_pulses block is multi-line formatted code now; the dense audit-time block no longer exists in that form
+53	DUP	see #52
+54	FALSE	loadscreen_activation_precedes_requests asserts the oneshot future is still pending (now_or_never is_none) plus payload revision/active/lifecycle, i.e. it does measure the no-request-before-envelope timing
+55	RULE	literal asserts pin LOADSCREEN_TOPMOST_PULSE_MS and PLAYER_JOB_LIMIT inside behavioral tests; rule 6 forbids weakening tests, and the pulse timings are the behavior under test
+56	FALSE	master_tests (loading state machine) and window_tests (FakeWindow geometry/show-hide order) have disjoint subjects and fixtures, not overlapping modules
+57	ALREADY	hide_loadscreen is a private fn now (only same-file callers and its window_tests)
+58	DUP	see #57
+59	DONE	narrowed enabled, replay_loading_screen, finish_loading and start_loading from pub to pub(crate) (only in-crate callers: shell_commands/host); sync_window stays pub for companion-win
+60	DUP	see #57
+61	DUP	see #57
+62	DUP	see #57
+63	CROSS	remove the url_encode re-export: point game_watcher.rs import at crate::url::url_encode (keep local_client from local_http), point loadscreen_manager.rs at crate::url::url_encode, delete local_http.rs lines 12-14 (re-export contradicts its own no-crate::dependency module doc)
+64	DUP	see #63
+65	DUP	see #63
+66	DUP	see #63
+67	DUP	see #63
+68	DUP	see #63
+69	DUP	see #63
+70	FALSE	local_http items are already pub(crate); LockExt/RwLockExt pub is required cross-crate by companion-win (win_overlay.rs use companion_backend::lock_ext::LockExt)
+71	CROSS	move LockExt/RwLockExt to companion-core (lowest crate both ipc and overlay can reach) and switch backend/ipc/overlay call sites (about 19 prod poison-recovery sites in overlay/ipc); the backend trait is unreachable from overlay/ipc due to dependency direction
+72	DONE	lock_ext comment corrected: the cross-crate consumer is companion-win via companion_backend::lock_ext, not unspecified app re-export modules
+73	DUP	see #71
+74	DUP	see #71
+75	DUP	see #71
+76	NOCHANGE	the two tests cover Mutex vs RwLock (different APIs and assertions); a shared poison-setup helper would save about three lines and obscure which lock is poisoned
+77	DUP	see #104
+78	NOCHANGE	parse_page expands BUILD_FIELDS for trends pages too, but narrowing the field set changes the response.valid gate and which malformed pages fail-closed; observable behavior would change (rule 4)
+79	DUP	see #78
+80	DUP	see #78
+81	NOCHANGE	arena pages are fetched per build/trends request with no shared page cache; adding cross-call caching changes timing/freshness behavior and no wrong result is shown
+82	NOCHANGE	Graph memoization would change the remaining-node budget semantics (budget is charged per resolve entry); no behavior-preserving version is evident
+83	NOCHANGE	User-Agent hardcodes LoLCompanion/0.2 matching the product version source (companion-app Cargo.toml 0.2.0); deriving from backend env! would send 0.1.0 and change the request (rule 4)
+84	DUP	see #83
+85	FALSE	skills() tries skill18 first then falls back to skill15/12/10/6; the comment describes current live delivery (levels 1-15), and the synthetic skill18 test proves the fallback path works either way
+86	DONE	removed champion and page from CONTEXT_FIELDS; context reads in the file are only path/cid/mode/lane/tier/region/patch/status (repo-wide grep of context[\"...\"] reads)
+87	DUP	see #86
+88	DUP	see #86
+89	DONE	module doc now says the recommendations module instead of the non-existent recommendations.rs file (the module is recommendations/mod.rs)
+90	DUP	see #89
+91	DUP	see #89
+92	CROSS	add a shared bounded-body reader (cap parameter) in http.rs or recommendations/transport.rs and migrate lolalytics_direct::fetch plus augment_catalog/augment_provider/jungle_tracker/mayhem chunk loops, preserving each site's cap and error mapping
+93	RULE	provider mappings differ in error policy: lolalytics rank() bails on unknown tier while normalize tier_rank falls back to emerald, region_code bails while normalize_region falls back to GLOBAL; not identical copies
+94	RULE	attribute() in lolalytics_direct (borrowed slice over the script-tag tail after <script) and attr() in augment_tiers (owned String over a whole tag starting at cursor 1) have different contracts and edge cases
+95	DUP	see #94
+96	DUP	see #92
+97	RULE	lane()/canonical_lane() differ from core canonical_role copies: unknown input bails vs None, and canonical MID/ADC inputs map in canonical_role but return None in canonical_lane
+98	DUP	see #97
+99	DUP	see #93
+100	DUP	see #93
+101	RULE	percentage() guards finite and >= 0 before /100 and win_rate adds <= 1.0, while mobalytics ratio(f64) divides unguarded; NaN/negative inputs differ
+102	FALSE	no get_text_bounded helper exists anywhere in crates (repo-wide grep: zero matches); the bounded readers are the chunk loops handled in #92
+103	DUP	see #93
+104	NOCHANGE	queue derivation sites classify different input vocabularies: build() maps an uppercased position (ARAM/ARENA/else SR), mode() maps a queue value (SR/RANKED/ARAM/ARENA, trimmed, case-insensitive, bails otherwise), metadata() matches the already-canonical queue exactly
+105	DUP	see #97
+106	RULE	region sets/policies differ: lolalytics accepts GLOBAL/WORLD/ALL/empty, no VN, bails unknown; OPGG_REGIONS includes GLOBAL, no VN, falls back to GLOBAL; mobalytics REGIONS includes VN, excludes GLOBAL, unknown -> None
+107	NOCHANGE	test Graph/Page construction sites differ in pool contents, remaining budget and mutability (arena Page mutated in one test); a helper would save a few lines in tests only
+108	DUP	see #92
+109	RULE	slug() filters to ASCII alphanumeric, validates length 1..=64 and replaces monkeyking with wukong, while slug_candidates keeps punctuation under unicode lowercase and tries monkeyking first (candidate semantics differ)
+110	DUP	see #93
+111	DUP	see #101
+112	DUP	see #101
+113	RULE	rune split semantics differ: lolalytics rejects unless primary/secondary/shards are exactly 4/2/3, deeplol takes sub[1..] when len >= 2
+114	DUP	see #109
+115	DUP	see #83
+116	NOCHANGE	lane() and canonical_lane() are inverse tables over different input vocabularies (provider lowercase vs canonical uppercase; canonical_lane returns None for MID/ADC inputs), so deriving one from the other changes those cases
+117	FALSE	boots are not a recomputation of starter: starter is rows(startItem,3,1) taken before filtering, boots is rows(startItem,MAX,1) filtered to Arena boot ids then take(3); reusing starter would drop boot rows beyond the first three
+118	DUP	see #104
+119	DUP	see #117
+120	CROSS	drop the queue parameter from lolalytics_direct::trends (hardcode ARENA for ensure/check_context inside) and update its callers: recommendations/trends.rs fetch_champion_trends (passes position after its own ARENA guard) and the resolver.rs test call passing "ARENA"
+121	NOCHANGE	parse_page expanding the full build field set for trends is the #78 issue (response.valid gate and malformed-page failure behavior); the CONTEXT_FIELDS part was done in #86
+122	DONE	introduced UNKNOWN_ITEM_ID const and replaced all four literal 9999 filters in ids()/item_popularity
+123	RULE	roleid_position(lane, role) is pair-derived with UTILITY/MIDDLE/BOTTOM vocabulary, while core canonical_role is single-input with SUPPORT/MID/ADC; inputs and outputs differ, so no identical copy exists
+124	DUP	see #123
+125	CROSS	expose queue-id/mode lists as pub consts in companion-core context.rs (currently inline match arms in mode()) and build the SQL IN lists in champion_performance_rows/recently_played_with from them instead of literals duplicating mode() classification
+126	NOCHANGE	DB mappers (match_json/participant_json) and LCU JSON parsers (parse_profile_matches/parse_match_detail) have different field sets and sources (profileIconId, damageDealt source column, #-substitute puuid handling)
+127	RULE	total_damage_dealt is persisted: DB columns from storage migrations (never-touch) are written by all three upserts; rule 3 persisted-field exception and rule 4 (persisted data unchanged) forbid deleting the writes
+128	DUP	see #127
+129	DONE	updated stale comments: INSERT OR REPLACE claims -> upsert ON CONFLICT wording (needs_damage_backfill, sync backfill, backfill test, detail_game doc), sync return shape now includes detailBackfilled/Err, count_for Err semantics, LcuReader shell sentence
+130	DUP	see #129
+131	NOCHANGE	generating the three upsert SQL lists is not provably identical here: the promotion ON CONFLICT clause deliberately reverses COALESCE priority vs the normal upsert, and the runes merge CASE differs per target table
+132	DUP	see #131
+133	NOCHANGE	DB row parsers and LCU JSON parsers extract stats from different sources (Value stats objects vs stored row columns, reverse identity lookup in parse_participant_rows); shared subteam/placement part merged in #154
+134	CROSS	central: delete match_history::DetailFetch, make LcuReader::fetch_detail return lcu_client::DetailFetch (already pub(crate)), delete the manual mapping match in game_watcher.rs, adapt FakeDetail test mappings in match_history tests
+135	DUP	see #134
+136	FALSE	parse_match_row delegates to profile_parser::own_participant and ordered_own_games/parse_profile_matches use the same helper; parse_participant_rows is the reverse participantId->identity lookup; the remaining inline copy was in loadscreen_manager (fixed in #6)
+137	DONE	new put_cs and put_runes helpers shared by match_json and participant_json (identical CS sum and runes_json parse blocks, called at the same insertion points)
+138	DUP	see #131
+139	DUP	see #136
+140	DUP	see #137
+141	DUP	see #154
+142	DUP	see #134
+143	DUP	see #134
+144	NOCHANGE	stats extraction in the DB parsers vs JSON parsers reads different sources (see #133); only the identical subteam/placement extraction was merged (#154)
+145	DUP	see #136
+146	DUP	see #123
+147	NOCHANGE	parse_match_row and parse_participant_rows share many stats extractions but write different row structs (MatchRow vs ParticipantRow field sets); a full merge needs an intermediate stats struct, while the identical subteam/placement extraction was merged in #154
+148	DUP	see #123
+149	DUP	see #137
+150	CROSS	add a shared bounded-map-with-oldest-eviction helper in companion-core or companion-ipc and migrate note_detail_failure (match_history), augment_provider cache and season_archive cache, whose value types differ (Instant vs cache ages)
+151	DUP	see #154
+152	DUP	see #131
+153	DUP	see #137
+154	DONE	new subteam_placement(participant, stats) helper used by both parse_match_row and parse_participant_rows (identical fallback chain and >0 filters; the profile_parser copy without the >0 filter is a different file and was left)
+155	DUP	see #137
+156	DUP	see #131
+157	DUP	see #175
+158	DUP	see #136
+159	DUP	see #147
+160	DUP	see #125
+161	CROSS	add a shared match-history path builder in url.rs (percent-encodes the puuid once, beg/end parameters) and use it in match_history::sync, the loadscreen_manager history fetch (begIndex=0&endIndex=19) and game_watcher.rs fetch (raw puuid interpolation today)
+162	DUP	see #137
+163	DUP	see #131
+164	DUP	see #125
+165	DONE	deleted the local i64 now_secs copy; the three call sites (matches upsert, rank snapshot, tests) now use crate::recommendations::now_secs() as i64 (u64 epoch seconds cast, broken-clock 0 preserved)
+166	DUP	see #165
+167	DUP	see #125
+168	DUP	see #131
+169	CROSS	move the identical 4-line memory_storage() test helper to a shared cfg(test) location (e.g. pub(crate) helper in storage.rs tests or a backend tests/common) used by match_history tests and storage.rs tests; storage.rs is outside owned paths
+170	DUP	see #165
+171	CROSS	promote companion-core overlay::augments::round2 to pub and re-export it (currently a private fn), then match_history::round2 delegates to it; jungle_vision round2 stays (different algorithm, see #174)
+172	DUP	see #171
+173	DUP	see #165
+174	RULE	jungle_vision round2 is an exact-bit Python-style rounding deliberately different from (v*100.0).round()/100.0, and rule 5 protects js_round variants; the several-crates claim overstates identity
+175	NOCHANGE	write_page_transaction_with is the seam the production wrapper write_page_transaction delegates through with a no-op closure; cfg(test)-gating it would duplicate the transaction body in the wrapper, and one test simulates a pre-commit rollback through the live path
+176	DUP	see #175
+177	DONE	list_game_only_self test fixture now derives from game() by keeping only the first identity/participant (byte-identical fixture values)
+178	RULE	upsert_is_idempotent_and_reports_novelty asserts the unique Inserted/Updated outcome novelty not covered by other upsert tests; rule 6 keeps overlapping tests with different assertions
+179	DUP	see #177
+180	DONE	history_account test now calls latest_puuid(&conn) directly instead of re-implementing its SQL; assertions unchanged, coverage now exercises the production function
+181	DUP	see #180
+182	DONE	narrowed all pub items to pub(crate) (DetailFetch, LcuReader, UpsertOutcome, upsert_game, sync, sync_match_history, get_match_history, get_match_details, get_profile_stats, record_rank_snapshot, get_rank_history); repo-wide search shows every caller is inside companion-backend

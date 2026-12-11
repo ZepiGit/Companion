@@ -1,0 +1,152 @@
+1	DONE	local in_runtime deleted; uses canonical crate::builds::in_runtime (identical body)
+2	DONE	local Answers stub deleted; test uses champs::test_support::Scripted (park_first=false) and asserts backend.calls
+3	DUP	see #1
+4	DONE	local wait() deleted; uses champs::test_support::wait_immediate as wait
+5	DONE	clock closure of both timer tests extracted to timer_clock() helper in chain_tests.rs
+6	DUP	see #1
+7	DUP	see #2
+8	DONE	shared setup of the two live-recommendation tests extracted to live_rec_parked()
+9	DUP	see #5
+10	DUP	see #8
+11	DUP	see #5
+12	DUP	see #5
+13	DUP	see #4
+14	CROSS	static_data.rs tests::reply_of is private to that test module; make it pub(crate) in crates/companion-app/src/data/static_data.rs and reuse in ready_boots() (rows literal still differs: reply_of rows={} vs ready_boots rows has the Boots row)
+15	DUP	see #8
+16	DONE	AdvisorHead deleted; PickAdvisor uses comp::BlockHead plus the hint paragraph (identical markup)
+17	DONE	lane.rs: WrCellView private, Lane/Enemies pub(crate); draft/mod.rs: catalog_changed/language_changed/answer/check_waits private, other handle methods pub(crate)
+18	NOCHANGE	change-detector blocks differ in type, sentinel and first-run firing (items block last=0 fires when ready at mount; version/mode blocks start None and stay silent) so no identical extraction exists
+19	NOCHANGE	items effect (use_memo on items state) vs first effect (direct read of catalog+waits signals): Dioxus scheduling not provably identical, removal would be a timing change
+20	NOCHANGE	document_hidden field is read directly only inside its owning module; the board uses the getter — normal encapsulation, no behaviour-preserving gain
+21	CROSS	deleting DraftHandle::live / carry_out_outcome needs edits in crates/companion-app/src/live/board/mod.rs (carry_out_outcome caller) and crates/companion-app/tests/live_match_context.rs (live caller); then carry_out can become pub(crate) and both wrappers deleted
+22	DUP	see #21
+23	DUP	see #21
+24	DUP	see #21
+25	DUP	see #21
+26	DUP	see #18
+27	DUP	see #18
+28	DUP	see #18
+29	DUP	see #18
+30	DUP	see #18
+31	DUP	see #18
+32	DUP	see #18
+33	DUP	see #19
+34	DUP	see #18
+35	CROSS	currentChamp JSON is built at five sites (draft/mod.rs Effect::Pick, data/champion.rs pick.to_json, core draft_board/live_board scripts); extract one pub(crate) helper in crates/companion-app/src/data/champion.rs and call it from draft/mod.rs
+36	CROSS	draft Inputs::of and board Inputs::of share asset-version/lang/mode/region/tier/live-visible reads but board adds db/browse_rec/browse_champion/builds_champion and board.now_ms(); merging needs crates/companion-app/src/live/board/mod.rs (outside owned)
+37	DONE	call_unit() helper added; refresh_banner/refresh_banner_matchup/select_banner/language_changed/catalog_changed/tick and the clock loop no longer repeat Outcome::default() boilerplate
+38	DUP	see #36
+39	NOCHANGE	Profile answer is intentionally unchecked (null = no data, pinned by the commands test); adding a typed check changes acceptance and error behaviour
+40	DUP	see #36
+41	DUP	see #18
+42	CROSS	same live-visible formula also exists in board Inputs::of (crates/companion-app/src/live/board/mod.rs); replace it with the new pub(crate) draft::live_tab_shown helper there
+43	DONE	live_tab_shown() helper in draft/mod.rs, used by Inputs::of and set_document_hidden, reading state.live.document_hidden() getter instead of the field
+44	CROSS	test now_override also implemented as board now_ms() in crates/companion-app/src/live/board/mod.rs; extract one shared test clock there / in draft and use from both
+45	DUP	see #19
+46	NOCHANGE	per-second BoardView rebuild is the Dioxus render model (session signal write re-renders DraftBoardHost); caching the view would change freshness/timing
+47	FALSE	StaticData::assets() returns Rc<Assets>; copying it is a refcount bump, a full copy happens only on version mismatch via Rc::make_mut which is required to retag the version
+48	DUP	see #37
+49	DUP	see #37
+50	DONE	removed redundant rec.clone() in the Items branch of DraftHandle::issue (rec is owned by the match and moved into the task)
+51	DUP	see #46
+52	NOCHANGE	checked! must clone to deserialize while returning the original Value; reference deserialization would change error strings (rule: runtime/error texts unchanged)
+53	CROSS	BoardLabels cloned into leaf components that read 1-3 fields; splitting the props needs signature changes in bans.rs/plan.rs/lobby_scout.rs (outside owned)
+54	DONE	visibility narrowed: fetch/settle pub(crate); DraftHandle test fields and take_item_wait private; refresh_banner/refresh_banner_matchup/select_banner/set_document_hidden/pick_suggestion/set_log/document_hidden/tick pub(crate); comp/lane/teams/pick_advisor components pub(crate) or private; bridges.rs constants themselves are outside owned (see Cross)
+55	DUP	see #54
+56	DUP	see #54
+57	DUP	see #54
+58	DUP	see #54
+59	DUP	see #54
+60	NOCHANGE	hidden placeholder divs differ per block (id/class: draft-comp, draft-lane, draft-enemies-wrap, sec-pick-advisor); a shared component saves one line per site and was not introduced
+61	DUP	see #16
+62	DUP	see #16
+63	DUP	see #16
+64	DUP	see #16
+65	DUP	see #16
+66	DUP	see #16
+67	DUP	see #16
+68	DONE	teams.rs: SquareView/PickCard/Team pub(crate), CardHead private; Img stays pub because draft/mod.rs re-exports it and topbar.rs uses crate::live::draft::Img
+69	DUP	see #60
+70	NOCHANGE	section frames are not uniform: CardHead (pick card/teams), BlockHead (comp) and plain rec-sub span (enemies) heads differ, so no single frame replaces them identically
+71	RULE	teams::Img (ImgView: title String, class Option) vs champs ViewImg (rec_model Img: title/cls Option, Img::new trims and drops empties) differ for empty/whitespace input; callers include topbar.rs outside owned
+72	DUP	see #71
+73	DUP	see #71
+74	DUP	see #71
+75	DUP	see #71
+76	DUP	see #71
+77	NOCHANGE	deep clones in render paths feed Dioxus components taking owned props (BoardLabels, views) across non-owned files; switching to references changes component signatures
+78	DUP	see #68
+79	DUP	see #68
+80	NOCHANGE	HeldBody is the documented port: while the Live tab is inactive the last painted class/text stay in the hidden DOM; removing it changes what the hidden card shows
+81	RULE	rule 8/4: ov-jungler--pulse has no CSS rule (pulse runs on .ov-jungler--danger::after plus the reduced-motion media query) but the class is pinned by the unit test in this file and markup output must not change
+82	RULE	MIA danger differs: core derive_jungler_status level danger requires isMia=true plus evidence (location/lastSeen/mia>0) and dead/spotted kinds win first; app danger_class uses raw mia>=45 regardless, so replacing it changes the danger class
+83	DUP	see #82
+84	DUP	see #82
+85	DUP	see #82
+86	DUP	see #82
+87	RULE	time_limit differs: core jungler_page::describe takes a status Value and has no time_limit branch; app card_body builds the line from snapshot.status plus snapshot.config.activeUntilMinute with app i18n_ctx — not the same input or mechanism
+88	DUP	see #87
+89	DUP	see #82
+90	DUP	see #91
+91	DONE	jungler_of() and is_time_limit() helpers added in jungle_card.rs and used by card_status/card_body/JungleCardHost; mia_seconds keeps its snapshot-level miaDuration fallback
+92	DUP	see #82
+93	DUP	see #82
+94	DUP	see #82
+95	DUP	see #82
+96	DUP	see #91
+97	RULE	pulse class part: rule 8 as in #81 (pinned by the in-file unit test); lv-state and lv-team--own parts are done in loading.rs (see #137)
+98	FALSE	the asked Cell lives in use_hook storage and persists across renders; set(true) on the first render makes the eval spawn exactly once
+99	NOCHANGE	the three jungler unwrap sites differ: mia_seconds falls back to a snapshot-level miaDuration when the wrapped jungler lacks one, card_status/card_body use the wrapped-or-bare object — a single unwrap changes the mixed-shape case
+100	NOCHANGE	HeldBody signal write in the render body is the timing of the port (the same render shows the fresh body); moving it to an effect changes which body the current render paints
+101	NOCHANGE	conditional use_effect behind the asked guard: restructuring hook calls cannot be proven timing-identical, and rule 4 forbids the resulting behaviour risk
+102	DUP	see #101
+103	RULE	test calls card_status (product code) and asserts the spotted kind; only the visibility predicate assert copies the component rule, so rule 6 forbids deleting the test
+104	DUP	see #103
+105	DUP	see #103
+106	DUP	see #103
+107	DONE	jungle_card.rs: danger_class/pulse_animates/card_status/mia_seconds private, JungleCardHost pub(crate); card_body and CardBody stay pub because crates/companion-app/tests/overlay_ssr.rs calls card_body
+108	DUP	see #107
+109	DUP	see #107
+110	DUP	see #107
+111	RULE	loading acceptance differs from core: app hides on snapshot-is-none or live switch off; core Controller carries snapshot/presentation/mode_supported/render decisions — no identical rule to reuse
+112	FALSE	every selector in assets/loading-view.css has markup: .lv-* in live/loading.rs and .loading-calibration/.calibration-controls/#ls-calibration-preview in settings/overlay/calibration.rs
+113	DONE	module doc no longer cites the removed ui/loading-view.js file
+114	RULE	app stats differ from core's private overlay Player helpers: champwr text adds the games count, form lacks core's take(10) and integer checks, mastery_points has no core counterpart, and core helpers are private fns on core's own Player type
+115	DUP	see #114
+116	DUP	see #114
+117	DUP	see #114
+118	DUP	see #114
+119	RULE	LoadingGate::receive vs core Controller::receive differ: app requires generation>=1 and clears the snapshot when !active; core accepts generation>=0 safe integers, keeps an (ended) snapshot and resets fly-in state
+120	DUP	see #119
+121	DUP	see #119
+122	DUP	see #114
+123	DUP	see #119
+124	DUP	see #114
+125	DUP	see #119
+126	DUP	see #119
+127	DUP	see #114
+128	RULE	mastery_text vs core fmt_compact differ: fmt_compact is language-banded Intl compact (999950 bumps to 1M), mastery_text is suffix-fixed ("{n} k" rounded, "{:.1} M" millions) — outputs differ for 999500+ and by language
+129	DUP	see #128
+130	DUP	see #128
+131	DUP	see #128
+132	RULE	team order: core render places tracks by grid coordinates from its Value snapshot; app orders its typed LoadingPlayer list own-team-first — no reachable identical core helper for the typed list
+133	RULE	KDA tie rounding: app format!("{:.1}") rounds ties to even (2.25 -> 2.2) while core to_fixed_1 follows JS (2.25 -> 2.3); changing it touches the rule-5 js_round area and changes displayed text
+134	DUP	see #133
+135	DONE	redundant match arms (Some(1) and wildcard both [1,2]) merged into if own == Some(2) { [2, 1] } else { [1, 2] } in LoadingHost
+136	DUP	see #135
+137	DONE	lv-state class removed from the empty-state div (no CSS rule, no Rust/JS/test/spec reference repo-wide); the hardcoded "loading" text is unchanged because localizing it would change UI output
+138	BUG	mastery_text with 999500..=999999 points renders "1000 k": the >=1000 branch rounds points/1000 to 1000 instead of promoting to the millions branch (trigger: mastery_points in that range)
+139	DONE	deleted test an_accepted_snapshot_stays_hidden_until_the_live_switch_is_on: its distinctive asserts are !accepted||!false / !accepted||!true on literals and never call LoadingHost; receive/snapshot acceptance is already asserted by a_newer_revision_wins_and_an_older_one_changes_nothing
+140	DUP	see #139
+141	DUP	see #139
+142	DUP	see #139
+143	DUP	see #139
+144	DUP	see #139
+145	DUP	see #139
+146	DUP	see #139
+147	DUP	see #139
+148	DUP	see #139
+149	FALSE	the loading gate test exercises the app LoadingGate (generation>=1, snapshot cleared on end), a different implementation from core Controller (generation>=0, snapshot kept) — not a repeat of the core tests
+150	CROSS	onboarding.rs pub items and live/mod.rs re-exports are outside owned paths; narrow them there (loading.rs part is done under #151)
+151	DONE	recent_chips made private (only caller is LoadingHost in the same file plus its unit tests); LoadingGate::receive/snapshot narrowed to pub(crate) for state.rs
+152	DUP	see #151

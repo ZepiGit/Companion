@@ -1,0 +1,176 @@
+1	DONE	generic mounted_trends_with/mounted_detail_with helpers; all inline Page::new mounts in this file now go through them
+2	ALREADY	image_tests/lane_tests have no meta() copy; both use shared builds::test_meta (builds/mod.rs)
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	DUP	see #8
+7	DUP	see #1
+8	DONE	icon_url() extracted; the champ_icon_url(266) block now exists once (show_page + 2 tests call it)
+9	CROSS	remote() also hand-written in profile tests and state.rs; extract one shared helper into dom_tests/test_support and import it in all three files (remount_tests already has a local copy)
+10	DUP	see #11
+11	DONE	mounted_column_state() collapses the 4-line mount/settle/extract prologue repeated in six tests
+12	RULE	series() differs: chain_tests version lacks the "average" field, and answer() takes champion/position params there; not identical copies
+13	CROSS	give_up image-error loop exists here as a helper; the same loop in builds image tests (not owned) should move to crate::dom_tests and be shared
+14	DUP	see #12
+15	DONE	sync_open() extracted; the resolved+sync+open sequence in two tests now calls it
+16	RULE	rule 6: the 464px assertion shares the mounted test with the 465px wiring checks; deleting it would weaken a test that is not token-identical to another
+17	DUP	see #18
+18	ALREADY	Scope/scope_container/favorite trio/add_skip/clear_skips/SkillContext/skill_order are already #[cfg(test)] in builds.rs; no product caller (repo-wide search)
+19	DUP	see #18
+20	DUP	see #18
+21	DUP	see #18
+22	DUP	see #18
+23	DUP	see #18
+24	DUP	see #26
+25	DUP	see #26
+26	ALREADY	skill_order reader and SkillContext already #[cfg(test)]; the live set_skill_order setter remains
+27	DUP	see #26
+28	DUP	see #26
+29	DUP	see #26
+30	DUP	see #18
+31	DUP	see #18
+32	DUP	see #26
+33	DUP	see #18
+34	DUP	see #26
+35	DUP	see #18
+36	DUP	see #18
+37	ALREADY	no builds::save wrapper exists; save_builds is live (used by dispatch); backend-stub Default impls live in backend_web.rs/desktop, not this file
+38	DUP	see #18
+39	DUP	see #18
+40	DUP	see #37
+41	DUP	see #37
+42	DUP	see #37
+43	DUP	see #18
+44	DUP	see #18
+45	DUP	see #18
+46	CROSS	companion_core::js_value::truthy is pub(crate) in companion-core and unreachable from companion-app; make it pub (or re-export from builds_model) in companion-core, then delete the local truthy in data/builds.rs and call the core one (identical except a NaN guard serde Numbers cannot carry)
+47	DUP	see #46
+48	DUP	see #46
+49	DUP	see #46
+50	DUP	see #46
+51	ALREADY	store_with has one shared #[cfg(test)] pub(crate) definition in data/mod.rs; builds.rs and champion.rs tests import it
+52	DUP	see #51
+53	DUP	see #51
+54	RULE	rule 4: dispatch re-parsing the builds_v2 document per edit is a performance trade-off; changing it is out of scope for this ticket
+55	DONE	BuildsSource/get_builds/save_builds/skips/set_skill_order/flex_target/set_flex_target/current*/dispatch narrowed pub -> pub(crate) (no use in companion-app/tests); SHELL_ROOT_CLASS lives outside owned paths
+56	DUP	see #55
+57	DUP	see #18
+58	RULE	rule 6: a_new_champion_container_lands_in_js_key_order asserts the app layer's stored bytes via get_builds/save_builds, a different assertion than core's js_ordered tests
+59	DUP	see #51
+60	RULE	rule 6: favorite tests here assert the app storage layer round-trip (StoreAccess writes, get_builds read-back), not solely core behavior
+61	DUP	see #18
+62	DUP	see #55
+63	CROSS	banner signal already gone; draft_name is still synced in live/draft/mod.rs sync_selection (lines ~472-474) with no output consumer: remove the field+init in champion.rs and those sync lines in live/draft/mod.rs
+64	FALSE	match_context is read by ChampionSelection::pick (peek().is_some() gates currentChamp) and written by live draft sync_selection
+65	CROSS	SelectOptions is constructed as ::default() by callers outside owned paths (champs/mod.rs, profile pool/recap, live/draft) and by the builds_ssr integration test; removing/replacing it needs those call sites changed
+66	DONE	select_champion/last_champ/current_champ/restore_pick/fav_champs/toggle_fav_champ narrowed pub -> pub(crate): only same-file and same-crate users, none in companion-app/tests
+67	DUP	see #63
+68	ALREADY	ChampionSelection has no banner field anymore (only current/picks/scope_request/match_context/draft_name)
+69	FALSE	restore() in champion.rs constructs SelectOptions { persist: false, ..default() }, so persist is not always the default
+70	DUP	see #63
+71	RULE	rule 6: match_active is exercised by an_active_match_keeps_the_current_champ via select_champion; deleting the field would weaken that test (no product caller sets it, pick() ORs the signal)
+72	DUP	see #68
+73	DUP	see #63
+74	RULE	id_of differs from core conversions: js_value::number is pub(crate) and handles hex/Infinity/array-join, while id_of is trim-parse + finite-integral-nonzero + Bool(true)=1; not identical and not reachable
+75	DONE	ChampionSelection::publish() extracted; pick() and restore() both call it (banner, current, count_pick in the same order)
+76	RULE	sets (Vec<(String,String)>, "<removed>") and writes (Vec<(String,Option<String>)>) differ in return type; merging would change the test assertions
+77	DUP	see #75
+78	DUP	see #75
+79	DUP	see #75
+80	DUP	see #75
+81	DUP	see #75
+82	CROSS	ChampionPick {id,name} is field-identical to core ChampRef/ChampMatch; replace it with companion_core::champs_model::ChampRef in champion.rs plus its constructors in builds/mod.rs and champs/detail/actions.rs, moving to_json along
+83	DUP	see #71
+84	DUP	see #66
+85	DUP	see #66
+86	DUP	see #66
+87	DUP	see #66
+88	DUP	see #66
+89	DUP	see #66
+90	DUP	see #66
+91	RULE	Peek (never repairs) and StoreAccess (removes corrupt values) differ by design and the core dashboard copy is a separate crate; unifying them would change read behavior (rule 4) - the app-internal parse is shared under #95
+92	DUP	see #51
+93	DUP	see #51
+94	DUP	see #51
+95	DONE	parse_json() shared by Peek and StoreAccess above the two JsonRead impls; corrupt-vs-null distinction preserved exactly
+96	DUP	see #51
+97	DUP	see #51
+98	DUP	see #51
+99	DONE	StoreAccess::write_json now delegates to set_item, removing the repeated serialize-and-record mutation pattern
+100	DONE	write_json delegates to set_item (serialize then set_item); PrefStore::set_json is #[cfg(any(test, feature="test-support"))] in core so it cannot be used from product code here
+101	DUP	see #95
+102	DUP	see #51
+103	NOCHANGE	app reload_with vs overlay CatalogSync::load is the conscious separation the finding itself notes; no behavior-preserving merge exists inside owned paths (overlay crate not owned)
+104	NOCHANGE	StaticDataState::assets() returns an owned Assets by design; the Rc-shared path is StaticData::assets/read_assets, so there is no second construction to remove in this file
+105	ALREADY	knowing_manifest/request_items/reload (and StaticData::gates) are already #[cfg(test)]
+106	NOCHANGE	owned catalog values are compared via matches_assets before any rebuild; avoiding the deep compare/clone is an architecture/perf change (rule 4)
+107	DUP	see #105
+108	DUP	see #105
+109	DUP	see #105
+110	DUP	see #105
+111	DUP	see #105
+112	ALREADY	MetaReply has no news field anymore (result + status only)
+113	DUP	see #112
+114	DUP	see #112
+115	DUP	see #112
+116	ALREADY	ItemWaiters has zero matches repo-wide; the alias is gone
+117	DUP	see #116
+118	DUP	see #116
+119	DUP	see #116
+120	DUP	see #116
+121	DUP	see #116
+122	DUP	see #105
+123	DUP	see #105
+124	DONE	meta_load doc no longer says "The same"; it now states patch + cold-start flag like item_load
+125	RULE	rule 3 COMMENT: ui/*.js provenance citations are explicitly not mass-edited in this ticket
+126	NOCHANGE	the seven fake backends differ in capability (queue answers, park-first-meta, call recording, scripted failures); a parametrized replacement is not token-identical and the corrected finding concedes it does not carry
+127	DUP	see #126
+128	DUP	see #126
+129	CROSS	in_runtime already shared as crate::builds::in_runtime (used by static_data tests); delete the local copies in state.rs and live/draft/chain_tests.rs (not owned) and import the shared one
+130	CROSS	wait_immediate/park_once also live in champs/test_support.rs and profile/test_support.rs (not owned); keep one shared test-support copy and delete the others
+131	NOCHANGE	MetaScript (parks first meta call) vs QueueBackend (queued answers) have different capabilities; not identical fakes
+132	DUP	see #130
+133	ALREADY	static_data re-exports crate::champs::StateCell (pub use); no second StateCell trait is defined here
+134	DUP	see #130
+135	ALREADY	SystemClock delegates to crate::builds::wall_clock_ms(); static_data has no wall_clock_ms copy
+136	DUP	see #135
+137	NOCHANGE	matches_assets mirrors the field list precisely to avoid cloning catalogs; building Assets::from_catalogs for the comparison would defeat its purpose (rule 4)
+138	DUP	see #133
+139	DUP	see #135
+140	DUP	see #135
+141	DUP	see #135
+142	DONE	failure_of() extracted; item_reply_of and meta_reply_of share the LoadError conversion (overlay/ipc copies are outside owned paths)
+143	DUP	see #126
+144	DUP	see #133
+145	NOCHANGE	run_item_load/run_meta_chain share only a skeleton; command and apply step differ and a generic async helper would save little (as the corrected finding notes)
+146	NOCHANGE	the chain-step sequence at reload_with/load_items_for/open_meta differs in pulse and hook publishing; no identical copy to merge
+147	DUP	see #145
+148	NOCHANGE	apply_meta (Result<_,String>, used by integration tests) and the test helper apply_meta_result (Result<_,LoadError>) convert errors differently; not mergeable as-is
+149	DUP	see #142
+150	CROSS	live surfaces calling state.peek().assets() clone both catalogs per event; switch those call sites (live/builds/champs, not owned) to StaticData::read_assets()/assets() Rc sharing
+151	FALSE	the desktop no-op is the documented #[cfg(not(wasm32))] arm of publish_loaded_hook; the hook is web-build-only by design
+152	DUP	see #137
+153	RULE	rule 4: unwrap_or defaults at load lookups (e.g. item_load fallback (None,false) for an overtaken load) are behavior; changing them is out of scope
+154	NOCHANGE	StateCell::with_state for Signal is implemented in champs/mod.rs (not owned); the write-guard read pattern cannot be changed from this file
+155	RULE	rule 4: bounding wait_immediate's poll loop changes test-executor termination for futures that park without a waker; no safe concrete bound exists
+156	NOCHANGE	let _ = eval(...) in publish_loaded_hook is the documented web-only best-effort hook; reporting it would add log output (behavior change)
+157	DUP	see #126
+158	DUP	see #126
+159	RULE	rule 6: the partial-table minute tests enter through different paths (reload, load_items_for, request_items) with different assertions; none is token-identical to another
+160	NOCHANGE	count() helpers on the different fake structs are one-liners over different fields; no shared trait exists to merge them into
+161	DUP	see #159
+162	DUP	see #159
+163	DUP	see #159
+164	NOCHANGE	meta_of/start_load are already single helpers in the test module; there is no second copy in this file to merge
+165	DUP	see #116
+166	CROSS	apply_meta is used by the champs_ssr integration test (companion-app/tests) and crate unit tests; gate it behind a new test-support feature on companion-app (enabled via dev-dependency) instead of plain #[cfg(test)]
+167	DUP	see #170
+168	DUP	see #116
+169	DUP	see #116
+170	DONE	desired_locale/Gates/Waiters/META_SETTLED/manifest_step/reload_with/load_items_for/run_item_load/run_meta_chain narrowed pub -> pub(crate); no matches in companion-app/tests
+171	DUP	see #170
+172	DUP	see #170
+173	FALSE	manifest_told has an integration-test consumer (champs_ssr.rs calls data.write().manifest_told(...)) and product-API symmetry with manifest_answered
+174	DUP	see #170
+175	DUP	see #166
+176	DUP	see #170

@@ -1,0 +1,125 @@
+1	DONE	Deleted the unused Ahri (103) entry from builds_ssr meta() champions; only Diana is ever selected and Jinx only as pro opponent
+2	RULE	Rule 3 provenance exception: header cites the deleted ui/index.html, ui/main.js and feature-regressions.test.mjs as the old UI contract origin
+3	CROSS	Make item_rows() and VERSION pub in crates/companion-app/tests/common/preview_support.rs (not owned) and include that module in builds_ssr.rs, deleting its local copies; meta() stays local because it also carries Jinx
+4	DONE	builds_ssr now renders through common/ssr_render.rs render() (render_tab, render_list_with, SkillMatrix test) and the two ProList mounts merged into render_list_with behind the existing render_list/render_list_in/render_list_over wrappers
+5	RULE	Copies differ: element_of/tag_with return byte slices (from the opening angle bracket) while common/dom_lines parses a node tree that drops hidden subtrees below the root and decodes entities
+6	DUP	see #3
+7	DUP	see #3
+8	DONE	render_list_in/render_list_over merged into render_list_with; age closure now calls first_age; SkillMatrix mount uses ssr_render render()
+9	DUP	see #3
+10	DONE	Added opening_tag() in builds_ssr and replaced all 13 inline x[..x.find('>').expect(a tag)] slices with it; section-end slices keep their distinct terminators
+11	CROSS	Add a pub fn assert_key_in_every_language(key) to crates/companion-app/tests/common/ssr_render.rs (not owned) and call it from builds_ssr, champs_ssr (tab list) and champs_detail_ssr (mayhem list), deleting the three identical t() loops
+12	DONE	Added active_diana_document() as the single place that rewrites active 0 to 1; the per-test json! skeletons differ in their items and stay
+13	DUP	see #8
+14	DUP	see #5
+15	DONE	Age extraction now goes through first_age and the active-build document through active_diana_document(); the no-op replace is #23
+16	DUP	see #4
+17	DUP	see #11
+18	DUP	see #19
+19	DONE	The age closure in the_age_of_a_match_follows_the_language_of_the_ui now calls first_age(&render_list_in(...)) instead of repeating its extraction
+20	DUP	see #10
+21	DONE	the_total_counts_only_active_legal_rows binds element_of(build-gold-total) once (total) instead of calling it for the assert and again for the message
+22	DUP	see #4
+23	DONE	Removed the identity .replace of the raw title string in the_search_lists_finished_items_for_an_empty_query
+24	BUG	every_text_key_of_the_tab_exists_in_the_four_languages checks t(key,lang) which falls back lang to en (companion-core i18n Dictionary::t), so deleting a de/es/ko text still passes; the raw-catalog check exists only in champs_ssr
+25	RULE	Rule 6: the builds_ssr age assertions verify the ProList wiring per language; the relative_time golden covers only the core function, so the inputs differ
+26	DUP	see #25
+27	DUP	see #25
+28	FALSE	docs/APP_TESTS.md contains no .rs:<number> line references at all (grep count 0); it cites tests by ::test_name
+29	DONE	Removed the Ticket 63 mention from the OLD_IDS doc comment in champs_detail_ssr.rs (wording now: frozen when the old page was deleted)
+30	RULE	Copies differ: champs_detail_ssr recommendation(position) adds pickRate fields, a second spell pair and ARAM core items, pro_builds builds 15 rows, and static_meta adds spell 12; remount_tests.rs (src, pub(super), unreachable from this test crate) has none of these
+31	DUP	see #30
+32	DUP	see #30
+33	DUP	see #35
+34	DUP	see #30
+35	DONE	count, attr_of and html_escaped (word-identical in champs_ssr.rs and champs_detail_ssr.rs) moved into crates/companion-app/tests/common/dom_lines.rs as pub fns; both files import them and their local copies are deleted
+36	RULE	The walks differ: champs_detail_ssr checks rendered data-i18n texts of the detail column per language, champs_ssr checks data-i18n-aria/-title/-ph attributes of the left column
+37	DUP	see #35
+38	DUP	see #35
+39	CROSS	Add pub fn hub_body(view, lang, drawer) to crates/companion-app/tests/common/ssr_render.rs (not owned) and use it from champs_ssr and champs_detail_ssr; the two local helpers differ today (lang parameter vs drawer parameter)
+40	FALSE	tag()/is_hidden() in champs_detail_ssr.rs search by id=, the site searches data-elem=probuilds, so the existing helpers do not cover it
+41	RULE	Rule 6: the mayhem key-existence loop sits inside a test that also renders the hub per language; overlapping differently-asserting tests stay
+42	DONE	Removed the tautological assert!(ids.len() >= 30) on the 39-element OLD_IDS constant array in ssr_renders_every_id_of_the_old_right_column_once
+43	ALREADY	champs_events.rs already includes common/event_fakes.rs (TestKey, RecordingDocument) via #[path]
+44	DUP	see #43
+45	DUP	see #43
+46	DUP	see #43
+47	CROSS	Move listeners_of (canonical copy overlay_card_disclosure.rs) into crates/companion-app/tests/common/event_fakes.rs (not owned) and call it from champs_events.rs instead of the inline listener filter
+48	RULE	Rule 3 provenance exception: header and the ui/shared.js:480-500 citation document the old page the oracle mirrors
+49	DONE	champs_ssr already renders via ssr_render::render_without_style; count/attr_of/html_escaped now come from common/dom_lines.rs (#35). The element_of/tag variants differ per file and stay (#5)
+50	DUP	see #64
+51	DUP	see #35
+52	DONE	Added load_tier_fixture(state, query) (seed_meta + fixture parse + request + apply) used by the three seeded tier tests, and tier_container(html) replacing the two identical container slices
+53	DONE	row() and tile() in champs_ssr now share one icon_url(name) builder; ChampionAsset construction already has a single site (seed_meta map closure) and there is no item_rows in this file
+54	DUP	see #52
+55	DUP	see #35
+56	DUP	see #35
+57	DUP	see #52
+58	DUP	see #52
+59	DONE	Added local tier_container() in champs_ssr.rs and use it at both container sites; between() exists only in champs_detail_ssr.rs, a different test crate, so it is not reachable here
+60	CROSS	companion-app/tests/overlay_ssr.rs catalog() (not owned) should include common/dom_lines.rs or a shared catalog loader and delete its copy; the champs_ssr translation_catalog() copy is canonical (sorts first) and stays
+61	DONE	Added const VERSION in champs_ssr.rs and replaced the four 16.18.1 literals (two icon URLs via icon_url, seed_meta version, ManifestNews version)
+62	NOCHANGE	Claim true, but dropping one disjunct requires knowing which escape form dioxus-ssr emits for the apostrophe; that cannot be verified without running the render
+63	NOCHANGE	Audit itself marks this optional; rendering App{} per test is the independence pattern of the file, merging tests is not allowed
+64	RULE	Rule 6: central list, champs-tab list and builds list pin different key sets (the central raw-catalog list is the strict one); overlapping keys are not identical tests
+65	BUG	every_text_key_of_the_champs_tab_exists_in_the_four_languages uses t() with its lang-to-en fallback, so a missing de/es/ko text passes; only the central-list test in the same file reads the raw catalog
+66	DUP	see #64
+67	RULE	Rule 3 provenance exception: header cites ui/trends.js and tools/oracle/cases/trends_view.mjs as the origin of the golden sequences
+68	CROSS	champs() (Ahri 103 / Aatrox 266) also exists in companion-app/src/champs/trends/chain_tests.rs:19 and companion-core/tests/trends_view.rs:29 (both not owned); consolidate as one pub fn behind cfg(any(test, feature=test-support)) in companion-core and call it from all three sites. The Env fields in champs_trends_ssr replay() differ per call site and stay
+69	DUP	see #68
+70	DONE	champs_trends_ssr render() now delegates to common/ssr_render.rs render() instead of mounting its own VirtualDom
+71	RULE	Copies differ: visible_text keeps a 1-separator per tag and texts_of/in_order work on raw slices; the dom_lines parser merges text nodes, drops hidden subtrees and decodes entities differently
+72	DUP	see #68
+73	DUP	see #68
+74	DONE	Added dom_lines::golden_cases(text) in common/dom_lines.rs; champs_trends_ssr, live_board_ssr and live_draft_ssr now call it and their local golden loaders are deleted
+75	DUP	see #71
+76	DONE	Added replayable(spec) in champs_trends_ssr and use it at both skip predicates (held/hash/answer/retry/hashchange) instead of spelling the condition twice
+77	ALREADY	live_draft_ssr.rs already includes common/dom_lines.rs via #[path] and uses parse/lines_of/compare from it; the overlay_ssr.rs parser copy differs (#92)
+78	DUP	see #77
+79	DONE	The owned render copies (builds_ssr render_tab/render_list_with/SkillMatrix, champs_trends_ssr render) now delegate to common/ssr_render.rs render(); remaining copies live in non-owned test files (overlay_ssr, overlay_chains, ssr)
+80	NOCHANGE	Finding is an observation outside the cleanup frame and names the protected seams itself; nothing to change
+81	NOCHANGE	The six respawn_pause tests assert different ladder transitions (reset at 60s, streak break at 10s, shutdown freeze); the sequences are the cases, not repeatable boilerplate
+82	DUP	see #85
+83	DUP	see #84
+84	CROSS	lock_env/temp_root/ENV_LOCK also exist in companion-backend/tests/paths.rs:14 (different crate, not owned); share them via a companion-core test-support helper or a backend tests/common module included by both crates
+85	DONE	Factored the duplicated CSP extraction in desktop_shell.rs into shipped_csp(html) used by both CSP tests; lock_env/temp_root part is #84
+86	DONE	Removed the two <= assertions in the_window_fits_a_1080p_desktop that the preceding assert_eq!((width,height),(1080.0,720.0)) already implies; the fit rationale stays as the comment
+87	BUG	the_desktop_index_carries_the_shipped_csp comments exactly the five image hosts, nothing wider, but checks img-src hosts only with contains(): adding any extra host to img-src still passes
+88	RULE	Rule 6: the two CSP tests parse the same policy but assert disjoint directives (required directives and image/font hosts vs loader keywords and exact connect-src hosts); bodies differ
+89	DUP	see #86
+90	RULE	Overlap at script-src self is partial only (audit agrees); the remaining assertions are disjoint, see #88
+91	RULE	Rule 6: desktop_shell pins the app-side CANONICAL_REPOSITORY_URL literal while the backend test pins valid_release_url acceptance of the same string; different product code, and the ui/index.html:803 comment is provenance
+92	RULE	Copies differ in edge cases: overlay_ssr.rs parser has VOID without img, no comment skipping and drops an unclosed element stack where common/dom_lines flushes it; not a behavior-identical copy
+93	ALREADY	live_board_ssr.rs already renders via common/ssr_render.rs render() and parses via common/dom_lines.rs
+94	DONE	live_board_ssr golden() deleted; the cases now come from dom_lines::golden_cases(...); same for live_draft_ssr and champs_trends_ssr (#74); overlay_ssr.rs golden(id) selects one case per file and overlay_chains.rs golden_cases(prefix) takes a prefix, both outside owned paths
+95	DONE	The six compare(...) blocks in the live_board replay loop are now one table over (what, source html, ids, recorded lines) calling compare identically per entry
+96	DUP	see #94
+97	DUP	see #95
+98	NOCHANGE	oracle_catalog is already the shared product function from companion-core; the three surrounding lines are per-crate glue (different fixture paths and case lookup), no identical copy exists to merge
+99	BUG	the_live_board_renders_the_dom_of_the_old_page_after_every_step zips steps with recorded lines per case without a length check: if a golden case loses its last recorded step, the zip silently compares a prefix and the test still passes (steps_checked only totals all cases)
+100	DUP	see #77
+101	DUP	see #77
+102	DUP	see #77
+103	DUP	see #77
+104	DUP	see #77
+105	DUP	see #77
+106	ALREADY	live_board_ssr.rs and live_draft_ssr.rs both already render via common/ssr_render.rs render()
+107	DUP	see #94
+108	ALREADY	live_match_context.rs already includes common/preview_support.rs page() shared with overlay_preview.rs; its champ_select()/page() Arena setup is file-specific
+109	DUP	see #108
+110	DUP	see #108
+111	DUP	see #108
+112	DONE	Removed the Ticket 78, gap 25 prefix from the module doc comment of overlay_card_disclosure.rs
+113	ALREADY	TestKey/RecordingDocument/TestMouse come from common/event_fakes.rs in both files; the remaining test_converter!/body! macros differ (overlay_card_disclosure also serves the mouse group)
+114	DUP	see #113
+115	DUP	see #113
+116	DUP	see #113
+117	ALREADY	overlay_card_disclosure.rs already renders via common/ssr_render.rs render()
+118	DUP	see #117
+119	NOCHANGE	hidden_flags() defines the search result by card position, which is the behavior under test; the CARDS index positions are the fixture, assertions already cross-check via def.root_id()
+120	FALSE	panel(code) seeds uiLang_v1=code before the render for each of the five languages, so the element-line equality is checked across five real language renders; an in-place signal switch would render the identical tree
+121	FALSE	the_disclosure_hands_its_focus_back asserts the recorded hand-back script (contains(document.activeElement) with both details and customize ids, .focus() on Escape) and that the flags closed afterwards
+122	RULE	Rule 6: overlay_ssr search test drives the real search text, the disclosure test seeds hidden flags directly and asserts focus scripts; partial overlap, different inputs
+123	RULE	Rule 6: audit itself says no deletion candidate; the language test pins node identity across languages which goldens do not
+124	DUP	see #123
+125	DONE	Removed the tautological assert!(hidden[3]) on the test's own hidden_flags() fixture in overlay_card_disclosure.rs; the rendered-card assertions below it stay

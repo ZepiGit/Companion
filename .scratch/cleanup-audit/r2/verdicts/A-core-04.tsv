@@ -1,0 +1,160 @@
+1	RULE	js_number in items.rs diverges from js_value::number (hex/Infinity/arrays/JS trim); truthy already canonical in js_value, no behavior-preserving merge
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	DUP	see #1
+7	DUP	see #1
+8	DUP	see #1
+9	DUP	see #1
+10	DUP	see #93
+11	CROSS	rec_model/context.rs match duplicates ItemMode::known; make ItemMode::known pub(crate) in availability.rs (central visibility decision), then call it from rec_model/context.rs
+12	DUP	see #11
+13	FALSE	Item (full normalized rules table) vs ItemEntry (narrow URL-builder row in assets_url.rs) are different live shapes with different fields
+14	FALSE	name_index is read by the golden serialization in tests/items.rs and app tests and takes part in PartialEq/from_parts; not dead
+15	CROSS	builds_model/catalog.rs narrow (not owned) duplicates tags/maps/has_tag/boots-900 logic; extract shared pub(crate) helpers in db.rs and adopt them in catalog.rs
+16	ALREADY	single majority_patch in db.rs; rules_patch and catalog.rs both call it
+17	CROSS	name index built unfiltered in db.rs, version-filtered in catalog.rs, and empty in overlay/next_buy.rs; add a shared builder in db.rs and adopt it at all sites
+18	DUP	see #15
+19	DUP	see #15
+20	DONE	present_version now lives in items.rs and is shared by availability.rs and the db.rs version/item_version/meta_version getters
+21	RULE	assets_url::patch_prefix validates digits and returns Option, db.rs split('.').take(2).join does not; semantics differ for non-digit/short versions (rule 3)
+22	DUP	see #21
+23	DUP	see #20
+24	CROSS	item.json URL also built in backend static_data.rs and jungle_tracker.rs; add a shared builder in core and adopt it in the backend (outside owned paths)
+25	DUP	see #21
+26	DONE	below_level_99 simplified: every falsy mRequiredLevel coerces to 0 under js_number, so the truthiness branch is identical-removing
+27	DUP	see #26
+28	DONE	900-gold boots threshold named FINISHED_BOOTS_GOLD in db.rs and used for is_final
+29	RULE	ItemSet.champions and SearchHit.acquisition are serialized into the frozen goldens (tests/golden/items.json via tests/items.rs); DEAD-field rule exception applies
+30	DONE	item_key Number branch delegates to js_integer; String branch keeps the canonical-decimal rule, which diverges for padded/signed/fractional strings
+31	DUP	see #30
+32	DONE	MAX_ENTRY_COUNT re-export from items.rs gated to cfg(any(test, feature = "test-support")); const stays for in-module product use
+33	ALREADY	flat_apply/FlatLayout already behind cfg(any(test, feature = "test-support")) in layout.rs; only integration tests use them
+34	DUP	see #33
+35	DUP	see #33
+36	DUP	see #43
+37	DUP	see #43
+38	DUP	see #33
+39	ALREADY	live_board::script already behind cfg(any(test, feature = "test-support")) in live_board.rs
+40	DUP	see #39
+41	DUP	see #39
+42	RULE	header cites ui/ and tools/oracle provenance; rule 3 COMMENT forbids mass-editing provenance comments
+43	DONE	TICK_CARDS in board.rs deleted; TickStamp now uses dashboard::CARDS (identical seven ids in the same order)
+44	DONE	eleven unused barrel re-exports removed from live_board.rs: LiveEvent, card_title, Widget, ComponentRow, TrackAria, ItemGroup, LiveVariant, PowerRow, SourceBar, SpellCombo, NOTE_CARDS
+45	DUP	see #44
+46	DUP	see #44
+47	DUP	see #44
+48	DUP	see #44
+49	DUP	see #44
+50	DUP	see #44
+51	CROSS	removing the LiveBoard-to-Dashboard wrappers and the Actions layer needs companion-app call sites (live/board/mod.rs) and Outcome handling changed together
+52	CROSS	unifying draft_board::Env and live_board::Env needs draft_board (not owned) plus the app-side Env construction sites
+53	DUP	see #51
+54	DUP	see #51
+55	BUG	hotkey_target_active is never assigned true anywhere (only false), so the game-end reset branch in live_event is unreachable when a manual hotkey target is active at game end
+56	DUP	see #52
+57	DONE	language_changed duplicate render_matchups calls removed; the repeats were sig-gated no-ops with unchanged inputs
+58	DUP	see #52
+59	NOCHANGE	splitting the ~700-line LiveBoard impl is pure churn; no concrete behavior-preserving step identified
+60	DUP	see #55
+61	DUP	see #55
+62	DUP	see #84
+63	DONE	board now calls crate::js_value::truthy_opt directly instead of the panel::truthy re-export (identical function)
+64	DUP	see #51
+65	RULE	gameId String() inline differs from the reachable js_string_opt for Array/Object values; the matching rec_model::js::js_text sits in a private module and widening is forbidden
+66	DUP	see #65
+67	DUP	see #51
+68	DONE	back_to_build_order helper in board.rs merges the three remove-flexTarget/set-targetMode=build sites (next_skip, bought-target, game-end)
+69	DUP	see #51
+70	DONE	TickStamp derives PartialEq and same() compares Self::of(board); the of/same field lists are merged into one
+71	DUP	see #65
+72	DUP	see #65
+73	DUP	see #68
+74	DUP	see #43
+75	DUP	see #43
+76	DUP	see #68
+77	DUP	see #68
+78	DUP	see #43
+79	DUP	see #68
+80	DUP	see #68
+81	DUP	see #57
+82	FALSE	board already calls the owned_counts/credit_tree helpers; no shared payload-owned extractor exists to reuse
+83	DUP	see #65
+84	DONE	Env::render_ctx in board.rs replaces both hand-built RenderCtx literals (empty-db fallback stays at the call sites)
+85	DUP	see #84
+86	DUP	see #57
+87	DUP	see #84
+88	DUP	see #84
+89	DUP	see #57
+90	DUP	see #84
+91	DUP	see #57
+92	DUP	see #84
+93	CROSS	Env::asset_version duplicates assets_url::fallback and the draft_board copy; make fallback pub(crate) (or add Assets::asset_version) centrally, then adopt it in board.rs and draft_board/session.rs
+94	DONE	item_name helper in board.rs replaces the next_skip closure and the live_event inline "undefined" fallback
+95	DUP	see #84
+96	RULE	next_skip manual read applies no legality filter; next_buy.rs manual read filters legal ids, so merging would change which manual targets reset
+97	DUP	see #63
+98	DUP	see #63
+99	DUP	see #63
+100	RULE	hosts gold paints the raw value ("NaN G" when gold is missing) while shown_gold guards NaN to 0 for paint equality; merging changes painted host text
+101	DUP	see #70
+102	DUP	see #70
+103	NOCHANGE	TickStamp still snapshots before the tick and compares after; avoiding the second snapshot needs a different change-detection design
+104	DUP	see #57
+105	FALSE	panel_calls/mayhem_calls are read by app chain_tests and by core golden test deltas (tests/live_board.rs)
+106	DUP	see #57
+107	DUP	see #57
+108	RULE	collapsing next_skip skip writes changes the observable Mutation sequence in Outcome (one set per built item up to the target); rule 4 forbids it
+109	DUP	see #108
+110	DUP	see #108
+111	NOCHANGE	missing gold/gameTime paints "NaN G"/"NaN:00" in the hosts (raw JS-faithful paint); fixing it changes UI text, forbidden in this ticket
+112	NOCHANGE	augment_state never changes during live_event (only app paths set it), so its omission from panel_paint has no tick effect; spells-by-length is the existing paint semantics
+113	DUP	see #112
+114	NOCHANGE	the picks clone in render_mayhem avoids holding &self.picks across the &mut mayhem borrow; performance-only, no copy-free form identified
+115	NOCHANGE	the CURRENT_CHAMP write per tick is the stored-output contract; skipping unchanged writes changes Mutation output (rule 4)
+116	NOCHANGE	the rec clones in render_panel are performance-only; removing them risks borrow/output changes beyond a safe local simplify
+117	NOCHANGE	splitting live_event/render_panel is architectural churn without a concrete behavior-preserving step
+118	DUP	see #117
+119	DUP	see #117
+120	DUP	see #112
+121	DUP	see #103
+122	DONE	render_mayhem/render_matchups narrowed pub to private; zero callers outside board.rs in app, overlay, core tests and script.rs
+123	DUP	see #122
+124	DUP	see #122
+125	DUP	see #122
+126	DONE	LiveBoard owned/last_gold/selection/hotkey_target_active narrowed pub to pub(crate); no readers outside companion-core
+127	DUP	see #122
+128	DUP	see #122
+129	DUP	see #122
+130	DUP	see #51
+131	NOCHANGE	user_hidden (String#includes) and id_list (array normalization) mirror two distinct JS readers; unifying changes drawer contents for a stored string
+132	DONE	dashboard-only pub items narrowed: show_toast/apply_runtime/apply_layout/runtime_visible private; sibling-only methods, read_json and Actions pub(crate)
+133	ALREADY	dragging_now has zero references repo-wide; already deleted
+134	DUP	see #133
+135	DUP	see #133
+136	DUP	see #133
+137	DUP	see #133
+138	DUP	see #133
+139	DUP	see #133
+140	DUP	see #133
+141	DONE	dead self.hidden.insert in apply_layout removed; apply_runtime recomputes every inserted id from the same store state right after
+142	DONE	setup() doc moved above setup(), relabel() doc stays with relabel(), ticket references removed in dashboard.rs and board.rs language_changed
+143	DUP	see #142
+144	DUP	see #142
+145	CROSS	read_json vs the app JsonRead trait and backend HoldDoc::read live in app/backend crates over different store types; unify there (outside owned paths)
+146	DUP	see #145
+147	DUP	see #43
+148	RULE	left_live_tab duplicates the close() body but deliberately skips sync_button and the focus effect; delegating to close() would change button state on tab switch
+149	DUP	see #141
+150	NOCHANGE	the read-modify-write hidden-list pattern mirrors per-action JS storage writes; merging the reads changes Mutation counts and order
+151	DONE	apply_runtime reads/parses LIVE_HIDDEN_V1 once via user_hidden_listed; the corrupt-entry removal mutation is identical (single first read)
+152	NOCHANGE	ordered() clones six ids per drag event; avoiding the clone is negligible and touches drag internals beyond a safe simplify
+153	NOCHANGE	set_runtime is a single-card path used from many sites; caching the parsed hidden list would add state with behavior risk
+154	CROSS	the store() test helper also exists in overlay_cards/model.rs (not owned); merging needs that file or a shared test module for in-src unit tests
+155	DUP	see #133
+156	DUP	see #132
+157	DUP	see #132
+158	DUP	see #132
+159	DUP	see #132
+160	DUP	see #132

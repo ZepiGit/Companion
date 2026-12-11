@@ -1,0 +1,155 @@
+1	CROSS	registry_value enabled=false branch only reached by host(true) and desktop_shell.rs test; removing param needs that integration test (outside owned) updated
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	DUP	see #1
+7	DUP	see #1
+8	DONE	stored_after_click now returns AUTOSTART_ON instead of the "1" literal in autostart.rs (settings/app.rs non-windows literals are outside owned paths)
+9	DUP	see #11
+10	DUP	see #11
+11	DONE	AUTOSTART_ON narrowed pub const to private const; repo search shows uses only inside autostart.rs and it is not re-exported in desktop/mod.rs
+12	DUP	see #11
+13	DUP	see #11
+14	DUP	see #11
+15	ALREADY	DesktopBackend::subscribe already delegates with Box::pin(inner.subscribe())/stub arm; no unfold rebuild remains
+16	DUP	see #15
+17	DUP	see #15
+18	DUP	see #15
+19	DUP	see #15
+20	DUP	see #15
+21	DUP	see #15
+22	DUP	see #15
+23	DUP	see #15
+24	RULE	replay_after_loading_listener copies differ: WebMock waits for the JS loading-screen listener then logs, Stub ignores the error, Desktop logs; rule 3 duplicate requires identical behavior and backend_web.rs is outside owned paths
+25	DUP	see #24
+26	DUP	see #15
+27	DUP	see #15
+28	DONE	deleted impl Default for DesktopBackend; repo search shows only DesktopBackend::new() callers (state.rs) and type alias AppBackend, no Default::default caller for this type
+29	DUP	see #28
+30	DUP	see #28
+31	RULE	chrome.rs ui/index.html mention is a provenance comment; rule 3 forbids mass-editing provenance comments that merely cite old ui/ sources
+32	DONE	chrome.rs on_control now uses MINIMIZE_TRAY_ON.to_owned() instead of the "1" literal, same value close_action matches
+33	DUP	see #32
+34	DUP	see #32
+35	DUP	see #32
+36	CROSS	percent-encoding is only a transitive lockfile entry, not a direct companion-app dependency; using it needs Cargo.toml change (rule 5 never-touch manifests)
+37	DUP	see #36
+38	CROSS	deriving MIME from extension needs EMBEDDED_ASSETS tuple shape change and desktop_assets.rs edits outside owned paths
+39	NOCHANGE	path name and include_bytes path repeat per entry; deduping via macro/concat is unverifiable here without compiling and the table shape is pinned by desktop_assets.rs
+40	RULE	decode_path is strict (None on malformed escape/invalid UTF-8, no plus handling) while core decode_form is lenient (plus to space, malformed kept, lossy UTF-8); behaviors differ
+41	DUP	see #40
+42	CROSS	host pass-through wrappers and one-constant smoke.rs have their caller in main.rs outside owned paths; inlining needs that edit
+43	DONE	host.rs index re-export narrowed from pub use to use; tests use desktop::index::{index_html,WINDOW_WIDTH,WINDOW_HEIGHT} directly and no desktop::host::index* caller exists (wrappers are #45)
+44	NOCHANGE	PROCESS_HANDLE is set in boot before startup, overlay BACKEND in overlay::start during boot, and INSTALLED by main after boot returns; merging them changes when each becomes visible
+45	CROSS	on_tray/menu_ids/apply_autostart/install_show_wake/take_show_request/end_overlay are pass-throughs whose callers are main.rs and settings/app.rs outside owned paths
+46	DUP	see #44
+47	DUP	see #44
+48	DUP	see #45
+49	DUP	see #45
+50	DUP	see #45
+51	FALSE	installed() panics when missing while booted() returns Option; chrome.rs uses the former and backend.rs the latter, so they are not interchangeable accessors
+52	CROSS	splitting host.rs inline modules into sibling files needs new files outside owned paths (rule 1: never create files)
+53	DONE	overlay dispatch allowlist is now [CommandName;16] parsed via FromStr instead of string literals; unknown and not-allowed names keep the exact "command not available to the overlay" refusal
+54	CROSS	WindowHides is also set in main.rs:132 outside owned paths; removing either site needs that edit
+55	RULE	set_jungle_tracker_config has no caller inside companion-overlay, but removing it from the pipe allowlist changes pipe behavior (rule 4) so it stays, now as the enum variant
+56	RULE	NoShellWindow/NO_WINDOW are on the rule 5 never-touch shell layer, HeadlessHost/NoWindow are private in companion-backend, and DesktopHost differs by probing win_overlay for real while the headless host answers none/false
+57	DUP	see #56
+58	DUP	see #56
+59	DUP	see #56
+60	DUP	see #56
+61	DUP	see #56
+62	DUP	see #56
+63	DUP	see #56
+64	DUP	see #56
+65	DUP	see #56
+66	CROSS	unifying RectPx/LoadingTarget twins needs edits in companion-backend host.rs and companion-win win_overlay.rs (rule 5 never-touch, handled centrally)
+67	NOCHANGE	events_of filters allowed events over its own unfold while InProcBackend::subscribe is unfiltered; replacing the source changes subscription construction and risks timing differences
+68	DUP	see #56
+69	DUP	see #56
+70	DUP	see #56
+71	DUP	see #53
+72	DUP	see #53
+73	DUP	see #44
+74	DUP	see #66
+75	DUP	see #67
+76	DUP	see #45
+77	DUP	see #45
+78	DONE	added wide_nul_terminated and replaced the four encode_utf16/encode_wide NUL copies in host.rs instance/autostart with it (OsStr encode_wide on the same &str PIPE_NAME is identical)
+79	FALSE	events_of does not reparse the payload; it returns event.payload.clone() untouched as its own comment states
+80	DUP	see #66
+81	DUP	see #53
+82	DUP	see #78
+83	DONE	bind_child now wraps the job in KillOnCloseJob immediately so early returns drop-close it, replacing three manual CloseHandle(job) sites; the process handle close is unchanged
+84	DUP	see #53
+85	DUP	see #51
+86	DUP	see #45
+87	DUP	see #43
+88	FALSE	use super::overlay_child is used through super::overlay_child::overlay_process_wanted/respawn_pause inside the overlay submodule of host.rs
+89	DUP	see #43
+90	CROSS	CSP img-src hosts duplicate backend image_cache ALLOWED_HOSTS, a private const in companion-backend; exposing it there (outside owned) would let index_html build the list from it
+91	DUP	see #90
+92	DUP	see #90
+93	FALSE	the desktop module is cfg(not(target_arch = "wasm32")) in lib.rs, so EMBEDDED_ASSETS is not compiled into the wasm binary; the handler use is cfg(windows) in app.rs
+94	DONE	removed the (ticket 62) citation from desktop/mod.rs module doc (rule 9: no ticket ids in code)
+95	CROSS	data_root is a pass-through to companion_backend::paths::data_dir, but desktop_shell.rs calls desktop::data_root outside owned paths; deleting it needs that test updated
+96	DUP	see #95
+97	CROSS	companion-backend paths has no cache_dir and APP_ID/OVERRIDE_ENV are private; dedup needs a pub cache helper there (outside owned), desktop cache_dir differs (LOCALAPPDATA/id on Windows, data_root/cache otherwise)
+98	DUP	see #97
+99	DUP	see #97
+100	DUP	see #97
+101	DUP	see #97
+102	DUP	see #97
+103	NOCHANGE	the second is_dir check after create_dir_all guards the error path if the just-created path is not a directory (file in the way/race); removing it changes that error case
+104	CROSS	second_start/InstanceRole removal needs desktop_shell.rs (outside owned) updated; only other caller is instance::claim in host.rs
+105	CROSS	pipe_missing_or_busy duplicates ipc pipe is_retryable, but that fn is private in companion-ipc pipe.rs; making it pub there (outside owned) then deleting the app copy and updating desktop_shell.rs is the fix
+106	DUP	see #105
+107	DUP	see #105
+108	CROSS	smoke.rs has one caller (main.rs:210) outside owned paths; inlining smoke_exit_after there and dropping mod smoke in desktop/mod.rs is the change
+109	RULE	window.rs tao/src-tauri lines are provenance/why comments (unminimize before focus); rule 3 forbids mass-editing provenance comments that merely cite old sources
+110	DUP	see #109
+111	DUP	see #109
+112	DUP	see #32
+113	CROSS	dom_tests is #[cfg(test)] private in lib.rs; letting integration tests use Page needs a test-support feature for companion-app (Cargo.toml outside owned/rule 5)
+114	CROSS	fail-every-image loops live in builds/image_tests.rs, champs detail/trends remount_tests.rs, topbar.rs and profile tests outside owned paths; adding a Page helper alone would be dead until those call sites migrate
+115	DONE	dom_tests gained listener_id and fire_image_at shared by fire_image/fire_latest_images/click; panic texts and click bubbles=true are preserved
+116	DUP	see #115
+117	DUP	see #115
+118	DUP	see #115
+119	DONE	ImageOutcome.load_error field removed (both constructions were false and no component reads load_error); HasImageData::load_error still returns false
+120	DUP	see #119
+121	DONE	i18n_ctx::lang_of body now delegates to companion_core::i18n::ui_lang (identical body in core); wrapper kept because callers in state.rs/live/champs are outside owned paths
+122	DUP	see #121
+123	DUP	see #121
+124	DUP	see #121
+125	DONE	image.rs RETRY_DELAY_MS, retry_url, Shown and Attempt narrowed pub to pub(crate); repo search shows no use of image::{Attempt,Shown,retry_url,RETRY_DELAY_MS} outside image.rs (FallbackImg/sleep_ms stay as widely used)
+126	RULE	image.rs ui/dom.js mentions are provenance comments (imgEl/setImgSrc/IMG_RETRY_DELAY_MS origins); rule 3 forbids mass-editing those
+127	DUP	see #126
+128	DUP	see #126
+129	DUP	see #126
+130	RULE	GameImg (champs/mod.rs, outside owned) differs from FallbackImg: single source, naive retry_url append that ignores existing params/fragment/bare host, no generation counter, no fallback/on_load/on_error props
+131	DUP	see #130
+132	DUP	see #130
+133	DUP	see #130
+134	DUP	see #130
+135	DUP	see #130
+136	DUP	see #130
+137	CROSS	champs/mod.rs sleep_ms(u32) is outside owned paths; replace it with crate::image::sleep_ms (u64) there and delete the copy (settings/overlay/host.rs already delegates to image::sleep_ms)
+138	DUP	see #137
+139	DUP	see #137
+140	DUP	see #137
+141	DUP	see #137
+142	DUP	see #137
+143	DUP	see #130
+144	DUP	see #137
+145	CROSS	FallbackImg style prop has exactly one caller (champs/detail/skills.rs border-color) outside owned paths; removing the prop needs that caller moved to CSS there
+146	NOCHANGE	stored.read().clone() subscribes the component to the Attempt signal in Dioxus; switching to peek/clone-free access risks losing re-renders, so no behavior-identical dedup is verified
+147	DUP	see #146
+148	DONE	removed the second identical assert_eq!(attempt.shown(), retry-url) in a_failed_first_attempt_waits_and_then_retries_with_the_cache_buster (no state change between the two asserts)
+149	DUP	see #125
+150	DUP	see #125
+151	DUP	see #125
+152	DUP	see #125
+153	DUP	see #125
+154	DUP	see #125
+155	DUP	see #125

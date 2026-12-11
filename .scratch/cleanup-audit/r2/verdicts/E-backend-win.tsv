@@ -1,0 +1,241 @@
+A-core-02#59	ALREADY	single backend queue table already exists: augment_selection::queue_matches + Mode::from_queue used by augment_overlay
+A-core-07#24	SKIP	(home is another crate; listed because the note names yours)
+A-core-07#122	SKIP	(home is another crate; listed because the note names yours)
+A-ipct-01#12	SKIP	(home is another crate; listed because the note names yours)
+A-ipct-01#15	SKIP	(home is another crate; listed because the note names yours)
+B-be-01#3	DONE	Capture::start deleted; jungle/relic/augment_overlay callers use start_with with caller geometry
+B-be-01#12	DONE	augment_capture::locate() added; adopted in jungle calibrate_once, relic observe_loop, scoreboard capture (sites with a foreground check in between left unchang
+B-be-01#19	DONE	borderless parameter removed from start_with/start_inner and all callers; request now always made
+B-be-01#79	DONE	get_augment_selection_snapshot deleted; inproc serializes snapshot_typed() directly
+B-be-01#99	DONE	mode_variant dropped from champion_tiers; wire field stays bound/validated at inproc
+B-be-01#103	SKIP	not reached in this run (fully owned; follow-up)
+B-be-01#111	DONE	fetch_champion_augment_tiers wrapper deleted; inproc calls champion_tiers directly
+B-be-01#172	SKIP	not reached in this run (fully owned; follow-up)
+B-be-02#61	SKIP	not reached in this run (fully owned; follow-up)
+B-be-02#80	DONE	resolved by deletion instead of gating (see B-bet-01#1): catalog_args/CatalogCall removed with their binder tests
+B-be-02#91	DONE	Storage::raw_app_value/read_app_state_string added; ui_locale+stored_locale switched; JSON readers keep their parse layer
+B-be-02#100	DONE	ui_locale delegates to shared read_app_state_string (empty maps to empty string as before)
+B-be-02#124	DONE	EventBus::subscribe gated behind test-support feature
+B-be-03#23	SKIP	not reached in this run (fully owned; follow-up)
+B-be-03#26	SKIP	delete game_context.rs: remove pub mod game_context from lib.rs and repoint callers in lcu_client.rs, live_client.rs, match_history.rs, mobalytics_direct.rs, pr
+B-be-03#36	SKIP	merge DetailFetch centrally: keep one enum in match_history (pub) and let lcu_client::lcu_detail_fetch return it directly, deleting the 1:1 bridge match in Watc
+B-be-03#39	DONE	13 profile_parser tests + game() helper moved game_watcher.rs -> profile_parser.rs; summoner_search tests stayed (fn lives in game_watcher)
+B-be-03#82	DONE	assert_ipc_fixture single copy in lib.rs cfg(test) test_support; both module copies deleted
+B-be-03#116	SKIP	core CDRAGON_LATEST is a private const in assets_url.rs holding only host+/latest; publish a pub const (or builder) there and reuse it in game_watcher. Locally 
+B-be-04#1	SKIP	DesktopHost shell_*_window = NO_WINDOW (app desktop/host.rs), only probe_loading_target delegates to the win probe; remove the webview shell seam (Host::shell_*
+B-be-04#2	SKIP	Handle 1:1 forwarders (show/hide/assert_overlay, minimap_hud, jungle/relic/native/augment hooks) have callers in live_client.rs, game_watcher.rs, shell_commands
+B-be-04#3	SKIP	switch_to_native_windows snapshot/hide is dead in product (both prod hosts' shell windows exists()=false: DesktopHost NO_WINDOW, HeadlessHost NoWindow); remove 
+B-be-04#4	SKIP	LoadscreenWindow/OverlayWindows share the window-op set; merging the traits touches the shell-window layer (OverlaySwitch/LoadscreenSwitch in overlay_windows.rs
+B-be-04#11	SKIP	jungle_on_game_end/jungle_on_live also drive scoreboard_probe::{on_game_end,on_live} (host.rs); move those two calls to the callers in live_client.rs (not owned
+B-be-04#12	SKIP	Host::reassert_hardening is empty in DesktopHost (app) and HeadlessHost (inproc.rs); delete the trait method (host.rs) plus impls in app desktop/host.rs, inproc
+B-be-04#18	SKIP	RectPx/LoadingTarget/LoadingTargetProbe twins in host.rs vs companion-win win_overlay.rs plus hand conversion in app desktop/host.rs host_rect/probe mapping; de
+B-be-04#24	SKIP	run_on_main_thread_boxed and on_app_storage_changed_boxed bodies are identical in inproc.rs HeadlessHost and app desktop/host.rs DesktopHost; add trait default 
+B-be-04#32	SKIP	LoadscreenWindow::inner_size/outer_size return the same size in every impl; removing one needs overlay_windows.rs LoadscreenSwitch (rule 5), the loadscreen_mana
+B-be-04#39	SKIP	cached-path-then-parse pattern (minimap_hud in host.rs and callers via game_config); add cached_game_config() in game_config.rs (security-sensitive, not owned) 
+B-be-04#49	DONE	test moved host.rs -> game_watcher.rs (tests emit_status)
+B-be-04#54	SKIP	not reached in this run (fully owned; follow-up)
+B-be-04#61	SKIP	not reached in this run (fully owned; follow-up)
+B-be-04#63	SKIP	image host allowlist is maintained in image_cache ALLOWED_HOSTS, the CSP string in companion-app desktop/index.rs, a host list in the app desktop_shell test and
+B-be-04#73	DONE	game_watcher collection encode uses image_cache::encode_base64
+B-be-04#82	DONE	HeadlessHost/NoWindow/InProcBackend::headless gated behind test-support feature
+B-be-04#84	SKIP	not reached in this run (fully owned; follow-up)
+B-be-04#85	SKIP	not reached in this run (fully owned; follow-up)
+B-be-04#88	SKIP	NoWindow/HeadlessHost (inproc.rs) duplicate the NoShellWindow/DesktopHost stub bodies (app desktop/host.rs); share the backend NoWindow from the app and delete 
+B-be-04#89	DONE	stored_locale delegates to shared read_app_state_string; ui_locale kept its empty-string-on-absent semantics on the same helper
+B-be-04#140	DONE	compute_bounds/compute_side take f64 scale; DEFAULT_SCALE fallback and None test case removed
+B-be-05#8	DONE	jungle_vision::Sighting deleted, re-exports estimator Sighting (now pub+PartialEq); tracker field copy removed
+B-be-05#34	DONE	one 0.35 source: jungle_vision::MIN_CLASSIFICATION_CONFIDENCE used by tracker filter and estimator collapse
+B-be-05#56	SKIP	not reached: narrowing blocked by pub Snapshot.probability used outside the estimator; needs tracker-wide visibility pass
+B-be-05#68	SKIP	61 location names duplicated in core callouts LOCATIONS (private, tuple with translations); needs core accessor and backend adoption, core not owned
+B-be-05#70	SKIP	Four Blue/Red types across map/core/ipc/backend-route; core cannot depend on ipc (dependency order), unification is a cross-crate redesign
+B-be-05#88	DONE	From<ObjectiveFacts> for JunglerFacts in estimator; tracker facts() spreads it
+B-be-05#90	SKIP	Respawn 300/360 also hardcoded as private consts in core overlay/timers.rs; backend adoption needs core pub consts, core not owned
+B-be-05#108	DONE	jungle_route SystemClock delegates to jungle_tracker::unix_ms (identical semantics); native_overlay_bridge copy stays (never-touch)
+B-be-05#109	SKIP	SOURCE tag and camp-id set duplicated with private consts in core overlay/jungle_route.rs; canonical core copies must become pub first, core not owned
+B-be-05#120	SKIP	valid_champion_key (backend) is input-identical to core valid_champion, but core fn is private; make it pub(crate) in core and call it from backend, core not ow
+B-be-06#2	SKIP	SKIP: per-site error contracts differ (jungle propagates geometry errors, relic maps to capture_error, augment_overlay gates on foreground); a shared helper would change error texts
+B-be-06#4	SKIP	not reached in this run (fully owned; follow-up)
+B-be-06#11	SKIP	not reached in this run (fully owned; follow-up)
+B-be-06#20	SKIP	not reached in this run (fully owned; follow-up)
+B-be-06#37	SKIP	SKIP: failure handling differs per observer (jungle logs, relic fail_worker, augment none); helper would change behavior
+B-be-06#56	SKIP	Exact: delete native_overlay_bridge::unix_ms and use pub(crate) jungle_tracker::unix_ms (identical clamp/0 semantics); bridge file is never-touch rule 5, centra
+B-be-06#71	SKIP	Exact: add pub const LOST_AFTER_RANGE: RangeInclusive<u16> = 10..=300 to companion_core::overlay::jungler next to ACTIVE_UNTIL_RANGE (LOST_AFTER_MIN/MAX there a
+B-be-06#105	DONE	same Sighting dedupe as B-be-05#8
+B-be-06#114	DONE	estimator CONF_FLOOR replaced by jungle_vision::MIN_CLASSIFICATION_CONFIDENCE
+B-be-07#7	SKIP	not reached in this run (fully owned; follow-up)
+B-be-07#17	SKIP	central (never-touch lcu_client.rs): extract pub(crate) positive_game_id(session) next to queue_mode in lcu_client.rs, delete loadscreen_manager::positive_game_
+B-be-07#33	DONE	loadscreen calibration read uses Storage::raw_app_value
+B-be-07#43	SKIP	make MODES in companion-core/src/overlay/loadscreen.rs pub and reachable (e.g. re-export), then layout_reason in loadscreen_manager.rs uses it instead of the in
+B-be-07#49	SKIP	drop the bool return of observe_loading_start in loadscreen_manager.rs and discard the result at the live_client.rs call site (never-touch file, central handlin
+B-be-07#63	DONE	local_http url_encode re-export deleted; game_watcher/loadscreen_manager import crate::url::url_encode
+B-be-07#71	SKIP	move LockExt/RwLockExt to companion-core (lowest crate both ipc and overlay can reach) and switch backend/ipc/overlay call sites (about 19 prod poison-recovery 
+B-be-07#92	SKIP	not reached in this run (fully owned; follow-up)
+B-be-07#120	SKIP	not reached in this run (fully owned; follow-up)
+B-be-07#125	SKIP	expose queue-id/mode lists as pub consts in companion-core context.rs (currently inline match arms in mode()) and build the SQL IN lists in champion_performance
+B-be-07#134	SKIP	central: delete match_history::DetailFetch, make LcuReader::fetch_detail return lcu_client::DetailFetch (already pub(crate)), delete the manual mapping match in
+B-be-07#150	SKIP	add a shared bounded-map-with-oldest-eviction helper in companion-core or companion-ipc and migrate note_detail_failure (match_history), augment_provider cache 
+B-be-07#161	SKIP	not reached in this run (fully owned; follow-up)
+B-be-07#169	DONE	memory_storage() shared once in storage.rs (cfg(test)); match_history copy deleted
+B-be-07#171	SKIP	promote companion-core overlay::augments::round2 to pub and re-export it (currently a private fn), then match_history::round2 delegates to it; jungle_vision rou
+B-be-08#3	SKIP	not reached in this run (fully owned; follow-up)
+B-be-08#6	SKIP	not reached in this run (fully owned; follow-up)
+B-be-08#25	SKIP	not reached in this run (fully owned; follow-up)
+B-be-08#27	SKIP	not reached in this run (fully owned; follow-up)
+B-be-08#30	SKIP	not reached in this run (fully owned; follow-up)
+B-be-08#75	SKIP	Regel 5: BOOTS_IDS ist Never-touch; die Listen (20 IDs hier, 9er-Teilmenge in blitz.rs) zentral abgleichen, wenn BOOTS_IDS angefasst wird
+B-be-08#112	SKIP	Regel 5: native_overlay_bridge.rs ist Never-touch; der Pipe-Server hat als Konsumenten nur das native-overlay-C++-Harness, Behalten/Entfernen ist eine zentrale 
+B-be-08#115	SKIP	Regel 5: der zweite Named-Pipe-Transport (ausgehend, NativeOverlay) neben der Overlay-Pipe ist eine Architekturentscheidung in der Never-touch-Datei
+B-be-08#116	SKIP	window_label-Parameter in publish_native_overlay_minimap entfernen und die Prüfung streichen; einziger Aufrufer übergibt "overlay" (inproc.rs:592), aber die Änd
+B-be-08#117	SKIP	connected-Parameter aus game_client_matches entfernen (Produktivaufrufe übergeben immer true; ein Test prüft false); Änderung in der Never-touch-Brücke
+B-be-08#119	SKIP	Zwei MinimapFrame-Formen mit JSON-Übersetzung zwischen Bridge, IPC-Typ und Core-Layer zusammenführen; Datei und IPC-Form sind Never-touch bzw. Regel 5
+B-be-08#120	SKIP	Die unix_ms-Kopien im Backend auf einen Helfer in einer geteilten Datei zusammenführen; die Overflow-Semantik differiert (Option/Filter bei relic_tracker, unwra
+B-be-08#121	SKIP	BoundRect gegen augment_selection::Rect und GameClientRectPx abgleichen; Typen haben verschiedene Felder, Validierung und Serde-Form, Änderung in Never-touch-Da
+B-be-08#123	SKIP	Die 1200-ms-Evidenz-TTL als eine Konstante in einer geteilten Rust-Stelle führen; C++-Renderer und Core/Overlay-Kopien sind ein Wire-Vertrag und bleiben zentral
+B-be-08#127	SKIP	create_server der Brücke durch companion_ipc::pipe ersetzen/entfernen; die Pipe-Konfiguration dort anpassen liegt außerhalb der Owned Paths und in der Never-tou
+B-be-08#136	SKIP	Literal 32 in der Brücke durch companion_core MARKER_CAP (minimap_layer.rs:32) ersetzen; Import-Änderung in der Never-touch-Datei
+B-be-08#137	SKIP	Stelle in publish_native_overlay_minimap auf state.overlay_snapshot() umstellen (state.rs:365); Ein-Zeilen-Änderung in der Never-touch-Brücke
+B-be-08#143	SKIP	pub-Sichtbarkeiten in native_overlay_bridge verengen (EvidenceBinding, MinimapFrame nur backend-intern genutzt; NativeOverlayBridge bleibt pub); Änderung in der
+B-be-08#145	SKIP	Sichtbarkeitsentscheidung zentralisieren: state.overlay_visible ist das Gate, visibility_reason spiegelt es nur fürs Log, und der Vordergrund-Hook in win_overla
+B-be-08#147	SKIP	Die Schichtinversion (companion-win hängt an companion-backend::overlay_window) ist das dokumentierte Leaf-Modul-Design; ein Verschieben ist ein Crate-Umbau auß
+B-be-08#155	SKIP	Die beiden matches!-Stellen in crates/companion-win/src/win_overlay.rs:621 und :645 durch keeps_game_foreground() ersetzen; win_overlay.rs ist Never-touch und n
+B-be-08#161	SKIP	Das Prädikat "Overlay-Prozess fehlt" als geteilte pub-Funktion in overlay_window anbieten und im Vordergrund-Hook in win_overlay.rs aufrufen; Hook-Datei ist Nev
+B-be-08#165	DONE	RectPx::bounds() added in host.rs; target_monitor_bounds uses it
+B-be-08#169	DONE	OnceLatch::is_set() added; publish_fullscreen_hint reads it instead of try_emit/reset inversion
+B-be-09#1	SKIP	Webview shell branch is a stub in production (shell windows are NoShellWindow/NoWindow, exists=false; host.rs:719 activates native), but switches/shell_state/ac
+B-be-09#21	SKIP	GetMonitorInfoW+rcMonitor conversion duplicated in backend native_window::primary_monitor and companion-win win_overlay::monitor_rect_for (protected file): extr
+B-be-09#33	DONE	WindowState::hidden pub(crate) const fn; FakeOverlay FRESH const replaced by hidden(1920,1080)
+B-be-09#40	SKIP	paths.rs sentence fixed under #41; remaining shell/Tauri doc sentences live in non-owned files (e.g. companion-app/src/desktop/paths.rs header) for a central do
+B-be-09#81	SKIP	not reached in this run (fully owned; follow-up)
+B-be-09#107	SKIP	not reached in this run (fully owned; follow-up)
+B-be-09#108	SKIP	not reached in this run (fully owned; follow-up)
+B-be-09#127	SKIP	BOOTS_IDS lists diverge (blitz 9 ids vs mobalytics_direct 20 ids) but the lists are rule-5 protected: central decision needed on one shared allowlist in recomme
+B-be-09#146	DONE	fetch_mayhem_augments narrowed to pub(crate) incl. mod.rs re-export
+B-be-10#11	DONE	augment_provider remaining inline now-pattern (test) uses recommendations::now_secs; production sites already did
+B-be-10#12	SKIP	not reached in this run (fully owned; follow-up)
+B-be-10#14	SKIP	not reached in this run (fully owned; follow-up)
+B-be-10#28	SKIP	versions.json fetched independently in data_dragon.rs:130, jungle_tracker.rs:1043, static_data.rs:34/831 and deeplol.rs:35 -> one shared fetch plus Major.Minor 
+B-be-10#74	SKIP	lolalytics_direct.rs:240 slug() monkeyking special case -> adopting slug_candidates first choice would also change RenataGlasc to renata; verify the lolalytics 
+B-be-10#78	DONE	normalize f renamed to rate_value; all callers (blitz/deeplol/opgg/tier_list) updated
+B-be-10#137	DONE	stale marking via cache_get_stale_marked at resolver/tier_list/trends (synergies keeps its !fresh logic)
+B-be-11#1	DONE	legacy auto:v3:ddg reader deleted from current_patch; deeplol freshness test seed/assert removed
+B-be-11#2	DONE	is_tier bool replaced by CandidateKind::{Build,TierList} in normalize/resolver/tier_list/trends + tests
+B-be-11#19	DONE	population_matches shared helper in normalize; same_population and donor_compatible delegate
+B-be-11#86	DONE	fetch_tier_list narrowed to pub(crate) incl. mod.rs re-export
+B-be-11#105	DONE	transport::http narrowed to pub(crate) (mod.rs re-export was already pub(crate))
+B-be-11#107	DONE	trends_tier/trends_slug moved trends.rs -> recommendations/mod.rs; callers via super::* unchanged
+B-be-11#110	SKIP	Rule 5 protected fallback; verified no product sender passes champion_id=None (core trends fetch_args requires an i64 id, app sends Some); removal needs central
+B-be-11#116	SKIP	json_array_at copy in season_archive.rs is not owned and the trends side is the rule-5 protected scanner; central extraction to normalize.rs needed
+B-be-11#120	SKIP	Slug-candidate loop copies live in opgg.rs (not owned) and the trends caller is rule-5 protected; centralize in opgg.rs
+B-be-11#125	SKIP	Rule 5: data_arrays/json_number belong to the protected OP.GG HTML fallback; central helper extraction only
+B-be-11#148	SKIP	Slug-candidate loops in five functions live mostly in opgg.rs/other files (not owned) plus the protected caller; centralize outside this ticket
+B-be-11#150	SKIP	Rule 5 protected parse_opgg_trends; removing the double array iteration is central handling
+B-be-12#11	SKIP	not reached in this run (fully owned; follow-up)
+B-be-12#13	SKIP	companion_core::overlay::js_safe_integer and MAX_SAFE_INTEGER are pub(crate) in core; make them pub (core owner) so relic_tracker::safe_integer can call the can
+B-be-12#33	SKIP	move canonical TTL Durations into live_client.rs or a shared module (live_client.rs is never-touch rule 5, central handling): define the clock TTL there and let
+B-be-12#39	SKIP	companion_core::rec_model::finite is pub(crate) in core with identical body; make it pub (core owner), then relic_vision::finite and relic_tracker::number are d
+B-be-12#71	SKIP	not reached in this run (fully owned; follow-up)
+B-be-12#86	SKIP	companion_core::overlay::relics::IDS is a private const with the identical [&str; 4] value; make it pub (core owner), then relic_vision::RELIC_IDS aliases it
+B-be-12#96	SKIP	total payload semantics: success path returns DB COUNT(*) while the error path returns match_ids.len(), and core backfill_outcome reads only synced/error; unify
+B-be-12#114	SKIP	not reached in this run (fully owned; follow-up)
+B-be-12#118	DONE	count_for pub(crate); riot_backfill total uses it
+B-be-12#122	DONE	patch_number pub(crate) (+mod re-export); v5_game_duration_secs uses it
+B-be-12#140	SKIP	German riot_get error texts are displayed raw (BackfillFailed/BackfillPartial); localize centrally via error codes + i18n keys in companion-core/app (owners) - 
+B-be-12#149	SKIP	board() fixture values are identical to the overlay geometry() fixture in panel_item_diff.rs; share one fixture via companion-core scoreboard test-support (core
+B-be-12#159	DONE	scoreboard stored() and jungle read_value query layer delegate to Storage::raw_app_value (JSON parse stays in read_value)
+B-be-12#170	DONE	cfg_attr(not(windows), allow(dead_code)) on scoreboard_probe in lib.rs
+B-be-13#5	SKIP	trends.rs: make json_array_at pub(crate); season_archive parse_archive calls it and maps Err to empty, delete inline bracket scanner
+B-be-13#7	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#33	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#41	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#48	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#59	DONE	startup::init_storage gated behind test-support feature
+B-be-13#64	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#65	SKIP	Define terminal-phase const (PreEndOfGame/EndOfGame/TerminatedInError) in companion-core context and use in startup::confirmed_terminal_gameflow, loadscreen_man
+B-be-13#81	SKIP	Gameflow phase triple store: keep queue_mode.phase (generation-bound) and runtime.gameflow (replay Value); derive gameflow_phase reads from queue/runtime in lcu
+B-be-13#82	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#85	SKIP	game_started is write-only in product code (reads only in tests): delete field in state.rs plus writes in lcu_client.rs (sensitive) and loadscreen_manager.rs an
+B-be-13#109	SKIP	Backend OverlayControl vs ipc OverlayControlPayload are field-identical: alias in state.rs needs Default{enabled:true,revision:0} impl in companion-ipc (not own
+B-be-13#112	SKIP	not reached in this run (fully owned; follow-up)
+B-be-13#125	SKIP	Add next_champ_select_seq/next_queue_generation/next_loadscreen_generation methods on AppState in state.rs preserving per-counter ordering (SeqCst queue, AcqRel
+B-be-13#126	SKIP	not reached in this run (fully owned; follow-up)
+B-be-14#7	DONE	item_db/static_meta/item_db_load/static_meta_load/VersionsCache::versions gated behind test-support
+B-be-14#12	SKIP	not reached in this run (fully owned; follow-up)
+B-be-14#25	DONE	FetchError::retry_at pub(crate); static_data retry_after_ms_of + manifest use it
+B-be-14#41	SKIP	add Option-to-Field helper (From<Option<T>> for Field<T>) in companion-ipc payloads.rs beside Field (inline map_or at payloads/catalog.rs:152), outside owned; t
+B-be-14#44	SKIP	not reached in this run (fully owned; follow-up)
+B-be-14#52	SKIP	not reached in this run (fully owned; follow-up)
+B-be-14#59	DONE	item_db_load/static_meta_load gated; item_db_reply/static_meta_reply/failure_text stay pub (production callers in answer_of)
+B-be-14#60	DONE	VersionsCache::versions gated behind test-support (manifest narrowing was already done in pass 1)
+B-be-14#61	DONE	clear_version_cache/clear_evidence_cache gated behind test-support
+B-be-14#64	SKIP	not reached in this run (fully owned; follow-up)
+B-be-14#65	SKIP	legacy import unreachable in production: app always sends legacyEntries={} legacyReadSucceeded=false (companion-app state.rs:432,495); removing import_legacy ne
+B-be-14#83	DONE	single app_state readers (riot_api, scoreboard stored, loadscreen) delegate to Storage::raw_app_value
+B-be-14#101	DONE	same shared memory_storage() in storage.rs
+B-be-14#135	SKIP	LOLCOMPANION_BUILD_NUMBER read with two semantics: backend parse u64>0 format version-build.N (updates.rs:51) vs app raw Option<&str> BUILD_NUMBER (settings/app
+B-be-14#136	SKIP	SKIP: publishing the const in backend alone leaves the app copy; needs companion-app edit (outside owned)
+B-be-14#139	SKIP	SKIP: lolalytics fetch has no app-version parameter; threading it through trends() callers is a plumbing change, not a local dedup
+B-be-14#152	DONE	same re-export deletion; local_http module narrowed to pub(crate)
+B-bet-01#1	DONE	CatalogCall/catalog_args deleted; four binder-only tests deleted; in-process test repointed at explicit error strings
+B-ov-02#13	SKIP	(home is another crate; listed because the note names yours)
+C-app-05#66	SKIP	(home is another crate; listed because the note names yours)
+C-app-05#66	SKIP	(home is another crate; listed because the note names yours)
+C-app-05#90	SKIP	(home is another crate; listed because the note names yours)
+C-app-05#95	SKIP	(home is another crate; listed because the note names yours)
+C-app-05#97	SKIP	(home is another crate; listed because the note names yours)
+C-appt-01#84	SKIP	(home is another crate; listed because the note names yours)
+B-sens-01#1	SKIP	game_context.rs shim (not owned): switch all callers (lcu_client, live_client, match_history, mobalytics_direct, profile_parser) to companion_core::context::{mo
+B-sens-01#6	SKIP	game_started is written in lcu_client.rs/loadscreen_manager.rs and only test-read (overlay_window.rs, overlay_windows.rs); delete field+Default in state.rs:252,
+B-sens-01#15	DONE	false lcu_get status comments fixed at the three sites present in current code (participants/frames guards + summoner-search doc)
+B-sens-01#17	SKIP	DetailFetch exists twice (lcu_client.rs:890 pub(crate), match_history.rs:35 pub) with a 1:1 mapping in game_watcher.rs:189-231; keep match_history::DetailFetch,
+B-sens-01#25	SKIP	same port+token transport check hand-written at ~10 sites; add Lcu::same_transport in state.rs (not owned, exact port+token equality) and switch the sites, pres
+B-sens-01#33	SKIP	positive_game_id (loadscreen_manager.rs:603) is byte-identical to queue_context_for_owner's gameId extraction; add pub(crate) session_game_id/session_map_id in 
+B-sens-01#42	SKIP	own-player draft search exists in lcu_client observe_draft_champion and twice in loadscreen_manager (arm_loading_draft/collect_roster); add one helper in lcu_cl
+B-sens-01#60	SKIP	RIFT role resolution duplicated at 5 sites; add role_for_mode(mode, raw) in companion-core/src/context.rs (not owned) and switch normalize_context plus the lcu_
+B-sens-01#64	SKIP	generation counters need AppState::{next_queue_generation,next_loadscreen_generation,next_champ_select_seq} in state.rs (not owned) preserving each counter's cu
+B-sens-01#76	SKIP	SKIP: url_encode re-export removed (see B-be-07#63); LockExt must stay pub because companion-win consumes it
+B-sens-01#79	SKIP	native_overlay_bridge.rs is never-touch (rule 5) and its future is a D-65 product decision for the orchestrator; no edit in owned paths
+B-sens-01#80	SKIP	host.rs Handle aliases (jungle_on_game_end/jungle_on_live also drive scoreboard_probe) live in host.rs (not owned): rename/split them there and call jungle_trac
+B-sens-01#82	SKIP	Live payload fields inventory/role are seam shape (rule 5, never-touch); inventory has preview/test readers (overlay panel_next_buy test, fixtures) — removal ne
+B-sens-01#83	SKIP	live_poll_backoff is defined in game_watcher.rs:862 with its test (not owned): move both to live_client.rs; game_watcher then imports it via its existing glob, 
+B-sens-01#84	SKIP	host.rs:310-318 jungle_on_game_end/jungle_on_live silently also drive scoreboard_probe (host.rs not owned): split into explicit scoreboard calls in host.rs/live
+B-sens-01#88	SKIP	docs/research/overlays/2026-10-16/ist-ult-timers.md is outside owned paths: move to docs/archive/ or add a header note that its ticket sketches are suspended by
+B-sens-01#115	SKIP	TTL constants live in relic_tracker.rs (not owned) as ms-u64 and duplicate the tracker clock TTL; convert relic_tracker constants to Duration (jungle_tracker pa
+B-sens-02#1	SKIP	backend lib.rs #[cfg(windows)] pub mod hold_keys is outside owned paths; exact: drop that gate in crates/companion-backend/src/lib.rs and gate only the Win32 pa
+B-sens-02#2	SKIP	move key_name_to_vk into companion-core overlay_cards registry beside NAMED_KEYS (core not owned; registry.rs:457 lists the same 6 names without VK codes); back
+B-sens-02#7	SKIP	Hud flip_minimap/minimap_scale_milli/global_scale_milli are required bool/i64 (payloads.rs:320ff) while host::minimap_hud writes null from Option config fields;
+B-sens-02#39	SKIP	twin types verified field-identical (host.rs:26-53 vs win_overlay RectPx/LoadingTarget/LoadingTargetProbe); exact: delete win types, import companion_backend::h
+B-sens-02#40	SKIP	visibility decision duplicated: backend overlay_window logged_overlay_visible/log_visibility/visibility_reason and win on_league_foreground manual missing check
+B-sens-02#47	SKIP	ist-loadscreen.md still a 2026-10-16 src-tauri map; exact: move to docs/archive/ or add superseded-by-tickets-38/42 header, update refs in research tickets T1.3
+B-sens-02#48	SKIP	stale tao/src-tauri doc claims verified in companion-overlay window.rs:11,19,27 and backend overlay_window.rs:265-268; exact: rewrite those module headers to th
+B-sens-02#61	SKIP	BoundRect (native_overlay_bridge.rs:37-58, x/y/width/height u32, serde deny_unknown_fields) is a different wire shape from RectPx (left/top/right/bottom); file 
+B-sens-02#62	SKIP	parallel Win32 primitives verified (win find_league_game_window/client_bounds/monitor_rect_for vs backend augment_capture::geometry Result form and overlay_wind
+B-sens-02#67	SKIP	monitor/client rect helpers differ in shape and error handling (backend primary_monitor Option<(i32,i32,u32,u32)> primary-only vs win monitor_rect_for Option<Re
+B-sens-02#69	SKIP	selftest.rs:605 window_rect and :1023 ex_style helpers verified (companion-overlay, not owned); exact: pub rect/ex_style in companion-overlay window.rs native m
+B-sens-02#72	SKIP	two-step cached-path-then-parse verified at host.rs:294-295, scoreboard_probe.rs:539-540, shell_commands.rs:268-269 (fresh-find variant), win_overlay.rs:470-472
+B-sens-02#74	SKIP	process-missing predicate verified identical in overlay_window log_visibility and win on_league_foreground (!w.exists() // (native.is_active() && native.child_p
+B-sens-02#78	SKIP	session tuple (queue_generation Acquire load, hwnd as isize) verified duplicated in win configured_fullscreen/check_exclusive_fullscreen; exact: FullscreenConfi
+B-sens-02#83	SKIP	WS_EX_*_BIT consts in companion-overlay window.rs:67-69 are file-local (grep: only that file) -> make private there; hardened_ex_style must stay pub (integratio
+B-be-01#47	SKIP	SKIP (BUG): no deterministic unit test possible - fixed external HTTPS endpoint, no injection seam for the size cap
+B-be-04#56	SKIP	SKIP (BUG): sync fs on async path is performance/concurrency design (rule 4c)
+B-be-04#78	DONE	image_cache get ignores cache-write failure, returns fetched bytes; test a_failed_cache_write_does_not_fail_the_fetch
+B-be-04#134	DONE	storage_initialize rechecks init_verdict after final sleep; test storage_init_verdict_distinguishes_pending_ready_and_failed
+B-be-07#1	DONE	prevTier produced in loadscreen patch (previousSeasonEndTier->prevTier, NONE/UNRANKED omitted); test loadscreen_player_patch_carries_the_previous_season_tier
+B-be-09#58	DONE	parse_match_detail emits profileIconId>0 from identity like DB path; test match_detail_carries_the_identity_profile_icon
+B-be-09#59	DONE	parse_mastery_top5 filters missing championId before take(5); test mastery_top5_filters_missing_champion_before_the_cap
+B-be-09#109	DONE	push_unique_ids uses blitz_ids (CSV+array); test late_items_accept_csv_and_array_item_ids
+B-be-09#147	SKIP	SKIP (BUG): AUTO role search needs live HTTP; no deterministic unit test without transport injection
+B-be-10#54	DONE	source_context carries numeric population as decimal text; test source_context_keeps_a_numeric_population
+B-be-11#93	DONE	failure_reason classifies http-error cooldowns; test cooldown_http_error_keeps_its_reason
+B-be-11#151	SKIP	SKIP (BUG): SR trends fetch needs live HTTP (opgg_fetch); no deterministic unit test without transport injection
+B-be-12#97	SKIP	SKIP (BUG): backfill start-phase error reporting is a payload/product decision; needs HTTP+DB harness
+B-be-12#99	SKIP	SKIP (BUG): pacing against dev-key budget is a design/rate-policy question, not a local correctness fix
+B-be-12#100	SKIP	SKIP (BUG): swallowing DB write errors needs an error-reporting decision in the answer payload
+B-be-12#101	SKIP	SKIP (BUG): Rejected-count reporting is an answer-semantics decision (core backfill_outcome)
+B-be-12#102	SKIP	SKIP (BUG): truncated flag changes the answer payload shape (rule 5)
+B-be-12#163	DONE	refresh_preferences reads itemdiff via core read_switch(default_on=true); test itemdiff_false_enables_the_probe_like_the_overlay_switch
+B-be-12#166	DONE	missing HUD resets once via key transition, no per-poll churn; test a_missing_hud_resets_once_and_then_stays_quiet
+B-be-12#174	SKIP	SKIP (BUG): DB-error default (fail-open vs fail-closed) is a product decision; publish discard is logging policy
+B-be-14#2	SKIP	SKIP (BUG): sync fs on async path is performance/concurrency design (rule 4c)
+B-be-14#5	SKIP	SKIP (BUG): serial fetches are a performance/timing question (rule 4c)
+B-be-14#48	SKIP	SKIP (BUG): temp-name race is a concurrency defect; no deterministic fail-first test without a race harness (rule 4a/c)
+B-sens-01#4	SKIP	SKIP (BUG): file lcu_client.rs is excluded by rule 4d

@@ -1,0 +1,31 @@
+1	CROSS	crates/companion-backend/src/command_args.rs: delete CatalogCall and catalog_args (only caller is tests/catalog_args.rs; overlay pipe uses Backend::invoke in backend_pipe.rs), then in tests/catalog_args.rs delete the four binder-only tests plus call()/imports and repoint the in-process test at explicit expected error strings
+2	NOCHANGE	InProcBackend::headless appears once inline in catalog_args.rs and via backend_in in contract.rs; the test files are separate binaries and a shared helper would need a new tests/common file (rule 1 forbids new files); the claim itself says a common helper brings little
+3	DUP	see #1
+4	DONE	contract.rs: COMMAND_COUNT doc and MOCK_ONLY no longer cite the deleted src-tauri shell, list test renamed to every_command_is_listed_exactly_once, fixture comment states the generator is gone
+5	DONE	buffered() now delegates to buffered_events() (single polling/filter loop remains)
+6	DONE	empty-arguments test now bind-checks the eight NOT_EXECUTED commands with {} and asserts their ACCEPTS_EMPTY_ARGUMENTS membership
+7	DUP	see #4
+8	RULE	rule 6: the invoke-order test drives StorageSet through invoke with payload assertions; the burst tests publish directly on the bus with 300 events — overlapping topic, different input and assertion, deletion barred
+9	RULE	rule 6: not token-identical to companion-ipc/tests/names.rs (that file pins ALL.len()==63 against contract.md/README tables; this test also pins distinctness), deletion barred; stale shell justification removed under #4
+10	DUP	see #9
+11	FALSE	fixture is used: contract.rs include_str!("fixtures/mock-command-args.json") in the_argument_names_of_the_preview_mock_bind_through_the_real_path and the_preview_mock_and_the_backend_serve_the_same_commands; only its generator is gone
+12	DONE	item_freshness.rs header no longer cites the deleted tools/oracle/cases/overlay_next_buy.mjs path
+13	DUP	see #14
+14	RULE	rule 6: the harness self-test drives stub branches (removed ids, 429 Retry-After priority patch:locale over patch, CommunityDragon thin/full) with inputs the golden cases do not all drive identically; kept
+15	DONE	log_filter.rs now tests the product LOG_DIRECTIVE directly; the fabricated shell-default string and its test are gone
+16	DUP	see #15
+17	DONE	paths.rs header ticket number removed
+18	NOCHANGE	temp_root is already the single helper used by both tests in paths.rs; sharing across test binaries needs a new common file (rule 1) and the shapes differ (directory root vs database file vs storage temp directories)
+19	DUP	see #18
+20	DONE	FakeFetch.count (write-only) removed with its increment and the now-unused atomic import; hits() already records every request
+21	DUP	see #20
+22	DONE	static_data.rs header rewritten to describe the coverage the file now has instead of four ticket cases
+23	DONE	static_data.rs ticket numbers removed from comments and item_db_from_the_fixture_matches_the_ticket_12_golden renamed to ..._matches_the_golden
+24	ALREADY	the_ttl_counts_from_the_completion_moment comment (line 712) already names completion as the reference point: request completed 2h after start, check at start+5h inside, recheck at completion+6h+1s
+25	DONE	early static_data tests now use the temp_dir() helper and VERSIONS_URL instead of hand-built directories and URL literals
+26	NOCHANGE	manual temp directories are centralized in temp_dir() (#25); converting ~20 call sites to tempfile TempDir guards changes lifetimes across awaits and cannot be verified without compiling (rules 10/11), so no safe concrete improvement
+27	DONE	two concurrency tests now share concurrent_manifest_calls(); both tests kept separate with their own assertions
+28	DONE	VERSIONS_URL moved to the top of static_data.rs; all versions.json literals replaced by it (one definition remains)
+29	DONE	missing_current_version_falls_back_to_the_previous_one now starts from rollout_files() instead of re-inserting the versions list and 404 item entry
+30	NOCHANGE	backend test binaries are separate crates with no tests/common module; a shared temp helper would need a new file (rule 1) and the copies differ (directory vs database file); within-file consolidation done under #25/#31
+31	DONE	storage.rs temp_db hand-built path replaced by tempfile::tempdir() (already a dev-dependency, used by contract.rs/catalog_args.rs)

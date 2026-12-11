@@ -1,0 +1,115 @@
+1	CROSS	app champs/detail/mod.rs:168,185 and trends/mod.rs:63 (outside owned) parse the typed payload then discard it and return the Value; central decision needed: consume typed downstream or drop the shape gate (behavior change)
+2	RULE	Rule 5 payload/serde shape plus Rule 3 field exception: structs derive PartialEq/Serialize and roundtrip fixtures (requestedContext in recommendations_*.json); ipc tests assert row fields
+3	RULE	Rule 5: merging the repeated rate groups into a shared flatten struct would change null-vs-absent Field semantics and the serde shape
+4	DUP	see #3
+5	RULE	Rule 5 plus Rule 3: TrendPoint.date is asserted in ipc tests/trends.rs and date/games/reason/source appear in fixtures; PartialEq+Serialize roundtrip keeps the named fields part of behavior
+6	DONE	pipe.rs module doc: stale ticket-22 reference removed; payload/session doc fixes under #48 and #71
+7	RULE	True wording flaw: failed_connects is only incremented, never reset, so cumulative counts are labelled "in a row"; Rule 4 freezes log and error texts, central fix only
+8	FALSE	rejected counts rejections within one accept wait and its two texts state exactly that; only the failed_connects "in a row" wording is wrong (see #7)
+9	DUP	see #6
+10	NOCHANGE	Retry loops in open_with_retry and create_instance differ in retry predicate, attempt counting and final error construction; a generic async helper would hide those differences
+11	NOCHANGE	The four two-arm forwards are the AsyncRead/AsyncWrite dispatch on PipeEnd; a dyn-trait or macro merge risks safety/applicability for no behavior gain
+12	DUP	see #30
+13	DONE	client_pid and server_pid now share pipe_pid in pipe.rs (only the Win32 call differs); both wrappers keep signatures and semantics
+14	CROSS	backend native_overlay_bridge.rs:284 create_server differs (access_inbound(false), out_buffer_size, first_pipe_instance(true) fixed) and that file is never-touch under Rule 5: parameterize the ipc create_server and call it there centrally
+15	NOCHANGE	The two budget-exhausted blocks in accept differ in error kind, message and error source; extracting them would parameterize every differing part
+16	DONE	PIPE_PREFIX is now the single literal source for pipe_name, listen and log_name in pipe.rs and the redundant log_name() method is gone (free log_name() builds the identical redacted string); ipc pipe_windows test still hardcodes the prefix (outside owned)
+17	DUP	see #13
+18	DUP	see #10
+19	DUP	see #14
+20	DUP	see #14
+21	DONE	held_instance/take_instance in pipe.rs replace four self.instance reads and three inline unreachable arms in accept and reset_instance with the same pivot invariant
+22	DUP	see #16
+23	DUP	see #16
+24	DUP	see #16
+25	DUP	see #16
+26	DUP	see #16
+27	DUP	see #13
+28	DUP	see #16
+29	CROSS	companion-app desktop/single_instance.rs duplicates the retryable-pipe check with literal 231 while is_retryable in pipe.rs is private and widening pub is forbidden: central decision to expose a shared predicate or keep the app-local copy
+30	NOCHANGE	The windows crate exports these codes as WIN32_ERROR wrappers needing a cast at every raw_os_error comparison; the local i32 constants document each code (single_instance.rs:81 uses the same literal style)
+31	DUP	see #21
+32	DUP	see #16
+33	BUG	One vanished client is double-counted: the transient-connect branch increments failed_connects and the observed-is-None branch increments again in the same iteration, so the 16 budget is spent at half its intended rate and the reported kind/message can name the wrong bound
+34	CROSS	pipe_name external use is only ipc tests/pipe_windows.rs:208 and security_sddl external use is only the test module in backend native_overlay_bridge.rs (never-touch file): repoint or move those tests centrally, then narrow both helpers to pub(crate)/private
+35	DUP	see #34
+36	DUP	see #34
+37	DUP	see #34
+38	DUP	see #34
+39	NOCHANGE	The six *Wire structs mirror the variants by design: a derived internally tagged Message would buffer fields and lose the RawValue passthrough (documented in codec.rs and message.rs), so no behavior-preserving merge exists
+40	DUP	see #39
+41	RULE	Rule 5 wire shape: handshake discards role/pid via Hello{protocol,..} but removing the fields breaks peer decoding and the golden-pinned lines in ipc tests/protocol.rs
+42	RULE	Rule 5 wire shape: hwnds is always sent empty and ignored by receivers, but it is pinned wire content including the hwnds [11,22] decode case in ipc tests/protocol.rs
+43	RULE	Rule 5 serde shape: Response ok/err both-null and both-set are wire-possible and the session reader defines precedence (err wins, otherwise ok or null)
+44	DUP	see #41
+45	DUP	see #42
+46	DUP	see #42
+47	RULE	Rule 5 wire shape: Bye{..} is ignored by both session receivers but reason is pinned wire content (ipc tests/protocol.rs Bye roundtrip and version-mismatch assert)
+48	DONE	message.rs hwnds doc: dangling spec.md reference replaced by a self-contained reserved-field explanation; no wire change
+49	CROSS	protocol types are reachable via the protocol barrel and via protocol::{codec,message,session} submodules and both paths are used across overlay/backend/app files: removing either path needs a central import migration outside owned paths
+50	CROSS	Codec barrel items decode/encode/CodecError/MAX_LINE_BYTES have no production outside-crate user (production uses protocol::codec directly); only ipc tests/pipe_windows.rs:225 uses barrel encode, so repoint that test centrally and drop the mod.rs re-export
+51	CROSS	Barrel re-exports are broader than production use except Queued (removed under #53) and mostly test-only INVOKE_TIMEOUT (see #111); the rest are production-used through barrel or session paths in overlay/backend, so each needs a central per-item decision
+52	DUP	see #51
+53	DONE	Queued merged into Ordered (identical variants/payloads/Debug) across channel, reader task, expire_ordered and EventStream, removed from the protocol barrel; poll_ordered is now the identity mapping and was already pub(crate)
+54	DUP	see #57
+55	DUP	see #57
+56	DUP	see #42
+57	CROSS	ServerSession::serve plus EmptyStream are production-unused (production uses serve_with_windows, companion-app desktop/host.rs) but used by ipc integration tests (protocol.rs, pipe_windows.rs) and overlay tests: gating needs an ipc test-support feature (Cargo.toml is Rule-5 frozen) plus test/dev-dep edits centrally
+58	DUP	see #57
+59	DONE	WindowStream::from_receiver was already gone; deleted the remaining dead EventStream::from_receiver (zero references repo-wide including tests and tools) and deduplicated terminal logic via terminal_poll; the bundled subclaim that the Stream impls have no consumer is false (overlay cli.rs uses windows.next and next_ordered in production)
+60	DUP	see #57
+61	ALREADY	WindowStream::from_receiver no longer exists in session.rs; only next() and the Stream impl remain
+62	DUP	see #61
+63	DUP	see #61
+64	DUP	see #61
+65	DUP	see #61
+66	DUP	see #61
+67	DUP	see #61
+68	DUP	see #61
+69	DUP	see #59
+70	DUP	see #57
+71	DONE	session.rs module doc: stale "arrives with ticket 23" sentence removed (the named pipe exists in pipe.rs)
+72	DUP	see #71
+73	DUP	see #71
+74	DONE	Handwritten NextEvent/NextWindow futures in session.rs replaced by std::future::poll_fn in serve_inner (the pattern EventStream already uses for next/next_ordered); adapter structs deleted
+75	DUP	see #74
+76	DONE	terminal_poll in session.rs now implements the error-once-then-end logic once for both EventStream and WindowStream
+77	DUP	see #53
+78	DUP	see #53
+79	DUP	see #53
+80	DUP	see #53
+81	DUP	see #74
+82	DUP	see #76
+83	DUP	see #76
+84	DUP	see #74
+85	DUP	see #76
+86	DUP	see #76
+87	DUP	see #53
+88	DONE	lock_recover helper in session.rs replaces all ten inline PoisonError::into_inner lock sites with identical panic-recovery semantics
+89	DUP	see #76
+90	NOCHANGE	finish(&pending,&closed_tx,None); return repeats in reader_task, but finish itself is already the shared helper and a macro would hide the loop exits
+91	DUP	see #74
+92	DUP	see #74
+93	DUP	see #74
+94	DUP	see #74
+95	DUP	see #88
+96	DUP	see #88
+97	DUP	see #110
+98	DUP	see #88
+99	DUP	see #57
+100	DUP	see #57
+101	DUP	see #57
+102	DUP	see #57
+103	DUP	see #61
+104	DUP	see #57
+105	DUP	see #110
+106	DUP	see #110
+107	DUP	see #110
+108	DUP	see #61
+109	CROSS	EventStream::next is production-unused (overlay production uses next_ordered and windows.next) but used by ipc and overlay integration tests: gating it needs an ipc test-support feature plus test edits outside owned paths
+110	ALREADY	poll_ordered is already pub(crate) in session.rs and its only caller is next_ordered in the same impl block
+111	CROSS	INVOKE_TIMEOUT is re-exported pub but its only outside-crate use is ipc tests/protocol.rs (asserts the 5s value): narrowing needs that test repointed or a test-support feature centrally; the Queued part is DONE under #53
+112	DUP	see #110
+113	DUP	see #110
+114	DUP	see #110
+115	DUP	see #110

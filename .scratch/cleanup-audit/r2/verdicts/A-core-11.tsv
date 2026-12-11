@@ -1,0 +1,151 @@
+1	ALREADY	pool_matches gated #[cfg(any(test, feature = "test-support"))] in profile.rs; only caller is core integration test tests/profile.rs:856, production filtering is profile_pool::pool_detail via shared pool_match_excluded
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	ALREADY	profile.rs strip_js_whitespace delegates to crate::js_value::is_js_whitespace (single ECMAScript set in js_value.rs:18); no spelled-out copy remains in owned files
+7	DUP	see #6
+8	RULE	grouping copies differ: profile group_integer is i128 with caller separator, format::grouped is u64/en-only, builds grouped_number and overlay locale_int are i64/Lang with es-min-digits and fr separator rules; no identical-for-all-inputs replacement for the owned copy
+9	DUP	see #8
+10	DUP	see #8
+11	DONE	added MatchRow::kda_triple() in profile.rs and replaced hand-built KdaTriple literals in profile.rs (4 sites), profile_history/perf.rs and row.rs; sidebar.rs literal remains outside owned paths
+12	DUP	see #6
+13	DUP	see #11
+14	DUP	see #11
+15	DUP	see #6
+16	DUP	see #11
+17	DUP	see #8
+18	DONE	removed discarded-value guards in profile_aggregate_kda and champion_summary_from_matches (now explicit is_none/is_some checks on profile_kda); aggregate ratio/winrate formulas over accumulated totals are not the per-row stats_winrate/profile_kda functions and stay
+19	DUP	see #18
+20	CROSS	backend match_history.rs:1140-1141 SQL NOT IN literals duplicate profile.rs pool_match_excluded queues/modes; lift EXCLUDED_QUEUES/EXCLUDED_MODES to pub consts in profile.rs and generate the SQL lists from them in match_history.rs (backend not owned)
+21	DONE	replaced `let _ = kda` guard hacks in profile_aggregate_kda and champion_summary_from_matches with explicit profile_kda(...).is_none()/is_some() checks, same admission condition
+22	DUP	see #21
+23	DUP	see #1
+24	RULE	two locale_compare implementations differ: builds_model weights() uses ASCII digits and a narrow accent fold (a-grave..a-ring etc.) while champs_model collation_key uses to_digit(10) and wider strip_accent (e.g. c-acute sorts as c there, behind b; as alphabetic codepoint in builds); collator fallback switching would change sort order
+25	DUP	see #24
+26	DUP	see #24
+27	DUP	see #24
+28	DONE	added collator::catalog_name(id, name) used by table_names and the view.rs champion picker for empty-name fallback to #<id>; champion_name keeps its different behavior (known champion with empty catalog name stays empty)
+29	DUP	see #28
+30	DUP	see #28
+31	DONE	gated Collator::root() with #[cfg(any(test, feature = "test-support"))]; repo-wide search shows only crates/companion-core/tests/profile_collection.rs callers, production uses Collator::for_names
+32	DUP	see #31
+33	NOCHANGE	the four Collection list accessors are the public field-naming API (one-line bodies over Field::value) and InventoryEntry name/group/img each filter a distinct field; a generic helper would need a signature of the same size, no net simplification
+34	DUP	see #33
+35	FALSE	profile_overview::replace_tokens is a thin wrapper delegating to champs_model::replace_tokens (profile_overview/mod.rs:94-100), not a second implementation; lightbox uses the String-valued wrapper signature
+36	DONE	removed champion_name from profile_collection/mod.rs pub use; no caller imports it via the module root (app and tests import other names), collator::champion_name remains reachable via pub mod collator and is used internally
+37	CROSS	backend game_watcher::rarity_class maps CDragon tokens to class strings while core Rarity::from_class is private; add pub fn Rarity::from_cdragon_token in rarity.rs and call it from game_watcher.rs:1484 (backend not owned)
+38	FALSE	js_trim is centralized: js_value::js_trim is the implementation and profile_overview::js_trim delegates to it; view.rs calls the wrapper, no fourth implementation exists in owned files
+39	DONE	skins hits text in its non-show-all arm now reuses the existing owned_hits closure (icons/wards/emotes already did); skins and wards group building extracted to grouped_cards helper in view.rs
+40	DUP	see #39
+41	DUP	see #39
+42	DUP	see #39
+43	DONE	ward_card and emote_card now share named_card() in view.rs (hydration condition entry.img().is_none() proven equivalent to the previous three-way match)
+44	DONE	extracted grouped_cards() in view.rs used by both the skins and wards arms of page_view (group_by + Group construction with per-category card wrapping)
+45	DUP	see #43
+46	DUP	see #44
+47	RULE	skin_splash_url resolves via assets.champs.get (no JADE +60000 fallback) while assets_url::profile_background_url uses champ_by_id with the JADE fallback and an encoded background id; lookup semantics differ intentionally
+48	RULE	image host lists differ by design: view IMAGE_HOSTS excludes cdn.communitydragon.org, backend image_cache ALLOWED_HOSTS and the CSP img-src include it for the SSRF-gated data-URI path; unifying changes which URLs the page may load directly
+49	DUP	see #44
+50	DUP	see #44
+51	FALSE	same as #35: one replace_tokens implementation in champs_model, profile_overview variant is a delegating wrapper
+52	DUP	see #43
+53	DUP	see #48
+54	DUP	see #47
+55	DONE	extracted the shared first SumBox (category total) as total_box in page_view rail instead of duplicating it in both skins/non-skins branches
+56	DUP	see #47
+57	RULE	monogram copies differ: view monogram takes the first char uppercased with ? for empty, sidebar trims JS whitespace first and yields empty string for empty; sidebar.rs is also outside owned paths
+58	DONE	narrowed InsertionCache surface in cache.rs: CACHE_CAP, contains() and reserve() are no longer pub (no external callers; get/insert/update/remove/keys keep app and integration-test callers)
+59	CROSS	backend season_archive cache is a HashMap TTL cache with cap 64 evicting by oldest Instant, unlike core InsertionCache (cap 50, insertion order, Vec); adopting the core cache in season_archive.rs is a backend change outside owned paths and changes eviction semantics
+60	DUP	see #59
+61	DUP	see #59
+62	DUP	see #58
+63	DUP	see #58
+64	DUP	see #58
+65	DONE	int/text/flag/ids/slots/records/object serialize shims in profile_history/data.rs now delegate to the new field::serialize_value (Field<T> blanket Serialize); num keeps its special integral-as-i64 writing via lenient::serialize_number because the blanket impl would write 73.0
+66	DUP	see #65
+67	DUP	see #65
+68	DUP	see #65
+69	CROSS	detail::find_self and detail::teams each serialize all participants to Value (detail.rs); the app calls them separately (companion-app history/detail.rs:112,124), so deduplication needs an API change outside owned paths: pass the precomputed Vec<Value> (or the self index plus parts) from find_self into teams
+70	DONE	centralized the unknown placeholder as profile_history::UNKNOWN in mod.rs and removed the duplicate consts in detail.rs/row.rs plus literals in perf.rs/runes.rs/skills.rs/time.rs; literals in modules outside profile_history remain
+71	DUP	see #70
+72	DUP	see #69
+73	DUP	see #69
+74	DONE	narrowed detail::loadout from pub to private (only caller is player_view in the same file; app and integration tests import the other detail items but never loadout)
+75	RULE	core Field is tolerant (mistyped value reads as Missing) while companion-ipc Field is strict (mistyped value is a serde error/Absent); ipc payloads.rs documents the intentional twin split, semantics differ
+76	CROSS	Field::is_some has no production caller; its only users are companion-ipc integration tests (history_roundtrip.rs:122,146) whose crate does not enable core test-support; add companion-core dev-dependency with features=["test-support"] in companion-ipc/Cargo.toml (manifest, not owned) and then gate is_some in field.rs with #[cfg(any(test, feature = "test-support"))]
+77	DUP	see #76
+78	NOCHANGE	gold.rs and perf.rs already share SvgShape::new/guide; the remaining shapes differ per chart (gold polyline has no data-series, perf circles carry result colors and data attributes), no identical builder exists to extract
+79	RULE	profile_history::js_to_number differs from js_value::number on strings and arrays: Rust parse accepts inf/nan and rejects 0x literals, arrays/objects are NaN instead of join-coercion (0/5); the other crate copies differ likewise, merging changes coercion results
+80	DUP	see #79
+81	RULE	app SHARD_LABELS are fixed German literals of the old UI while core shard_key/shard_label go through the caller translator t(); merging changes the displayed language (app file also not owned)
+82	DUP	see #79
+83	RULE	rune_name copies differ: profile_history filters empty names to None and returns &str, rec_model returns Option<String> with Some("") for empty, app closure unwrap_or_default; empty-name edge differs
+84	DUP	see #83
+85	CROSS	SHARD_ROWS is byte-identical in rec_model/runes.rs:23 (re-exported by rec_model.rs) and canonical profile_history/mod.rs:96; delete the rec_model copy and re-export crate::profile_history::SHARD_ROWS from rec_model/runes.rs (files not owned)
+86	DUP	see #85
+87	DUP	see #85
+88	DUP	see #85
+89	DUP	see #79
+90	DONE	perf_chart no longer recomputes KDA/damage axes via perf_axes: kmax/dmax are read off the already computed kdas/damages series (identical folds), and the KdaTriple literal uses the new MatchRow::kda_triple()
+91	RULE	lane-to-pos copies differ in translator signature and alias sets: row lane_label takes a t closure with ADC|BOTTOM and SUPPORT|UTILITY aliases plus raw-role fallback, draft session POSITION_KEYS has canonical roles only with None fallback, rec_model role_key uppercases and adds MIDDLE; merging changes inputs or requires Lang-based callers
+92	DUP	see #91
+93	DUP	see #91
+94	CROSS	mode_label exists as Lang-based copies in live_board/mayhem.rs and rec_model/head.rs and as t-closure row::mode_label; row::queue_label (taking t) is called from profile_pool.rs, so unifying requires changing queue_label to take Lang and editing profile_pool.rs plus the Lang copies (outside owned paths)
+95	DUP	see #94
+96	DUP	see #94
+97	DUP	see #94
+98	DUP	see #91
+99	NOCHANGE	champion_icon always returns an Icon, item_icon guards id==0 while spell_icon does not (catalog id 0 edge differs); a shared helper would need per-helper url/title closures with no net simplification
+100	DUP	see #99
+101	RULE	queue_label table covers 400/430/490 normal and 900/1900 urf in addition to the HISTORY_FILTERS dropdown subset (420/440/450/1700 plus None=all); the sets and purposes differ
+102	DUP	see #70
+103	DONE	gated RowView::expandable() with #[cfg(any(test, feature = "test-support"))]; only the core golden projection in tests/profile_history.rs calls it, the app checks game_id.is_some() itself
+104	DUP	see #103
+105	RULE	runes_preview and detail_strip loops differ: preview takes skip(1).take(3)/take(2), collects names and marks secondary, strip chains primary+secondary unlimited without names or flags; only the intra-preview pair is identical (see #108)
+106	DUP	see #85
+107	DUP	see #105
+108	DONE	merged the primary and secondary mini loops in runes_preview into one push_runes helper (same skip/take limits, separator placement and name collection)
+109	DUP	see #108
+110	DUP	see #85
+111	CROSS	core is_shard (5000..6000) is private in runes.rs and backend profile_parser.rs:241 inlines the range; make pub fn is_shard in profile_history/runes.rs and call it from profile_parser.rs (backend not owned)
+112	DUP	see #111
+113	DUP	see #85
+114	CROSS	core slot_letter is private in skills.rs; backend mobalytics_direct::skill_letter is the identical Option version, recommendations normalize::skill_letter returns ? for unknown instead; make core slot_letter pub and use it in mobalytics_direct.rs (backend not owned)
+115	DUP	see #114
+116	DUP	see #70
+117	DONE	extracted answer_error() in source.rs used by both sync_outcome and backfill_outcome for the error-text extraction (empty/absent/null read as finished); note and reload mapping remain per-endpoint as before
+118	DUP	see #117
+119	CROSS	stored_region (source.rs, &str), champs_model::rec_region (String), settings_model::region_or_default (&str) and the trends inline closure all implement non-empty-else-GLOBAL; canonicalize on source::stored_region: replace settings_model/champs/trends copies with it (rec_region callers take .to_owned()), files not owned
+120	DUP	see #117
+121	DUP	see #119
+122	DUP	see #117
+123	CROSS	Arena queue set [1700,1710,1740] is inlined in context.rs (not owned), source.rs ARENA_QUEUES, profile.rs EXCLUDED_QUEUES and backend match patterns/SQL; add pub const ARENA_QUEUES in context.rs and derive filter_queues and the profile.rs exclusion list from it, backend sites separately (SQL text cannot share the Rust const without generation)
+124	CROSS	stored_region returns &str while champs_model::rec_region returns String for the same rule; deleting stored_region for rec_region changes its signature and the app caller in history/backfill.rs:78, needs that edit outside owned paths
+125	DUP	see #123
+126	DUP	see #123
+127	DUP	see #101
+128	DONE	narrowed time_label to private (only caller profile_time_ago in time.rs; no external or test caller); MAX_DATE_MS is already shared between time.rs and clock.rs via the pub(crate) const, the jungle_route copy is outside owned paths (see report Cross)
+129	DUP	see #128
+130	DUP	see #128
+131	DUP	see #128
+132	DUP	see #128
+133	DUP	see #128
+134	DONE	added OwnAccount::from_identity and FavoriteAccount::from_identity in accounts.rs and used them in remember_own_profile/set_profile_favorite instead of hand-copying identity fields; the app-side identity_of_favorite/own_identity copies are outside owned paths
+135	ALREADY	valid_unique_puuid_rows in accounts.rs is already the shared dedup filter used by both favorite_accounts and recent_accounts
+136	DUP	see #135
+137	DUP	see #135
+138	DUP	see #135
+139	DONE	deleted the cache_key pass-through in accounts.rs (4 call sites now call PrefKeys::profile_cache directly; no external caller) and narrowed MAX_RECENT_PROFILE_ACCOUNTS/MAX_CACHED_PROFILE_UNITS from pub to private (no consumers outside the file)
+140	DONE	inlined the single-call-site utf16_len helper in accounts.rs as encode_utf16().count() at the cache size check and deleted the local copy; champs_model::js_len remains a private copy there (not owned, widening needed to share)
+141	DUP	see #140
+142	DUP	see #140
+143	DUP	see #139
+144	CROSS	Hinnant civil_from_days exists in core clock.rs (private), backend game_watcher::unix_year (seconds input), backend fetch::days_from_civil (inverse) and core jungle_route::iso_string (f64 ms, expanded years); expose clock::civil_from_days as pub(crate) for jungle_route and pub for backend (or add a shared calendar helper) and reimplement unix_year/iso_string on it, files not owned; note backend unix_year takes seconds, core year_of_ms takes ms (x1000 overflow edge)
+145	DUP	see #144
+146	DUP	see #144
+147	DUP	see #144
+148	DUP	see #144
+149	NOCHANGE	year_of_ms is used by the core unit tests in clock.rs, by the integration test tests/profile_overview.rs, and internally by production local_year_of_ms; it is not deletable and narrowing pub alone would break the integration test
+150	FALSE	no opt_number/opt_text/flag copies exist in companion-backend or companion-ipc sources (repo-wide search); the lenient helpers are used only by core ranks.rs/accounts.rs, ipc list_or_empty/entry_or_unknown are different helpers for different shapes
+151	CROSS	lenient::serialize_number(&Option<f64>) matches build::JsNumber(f64) for every input but draft::ser_js_number maps non-finite to null explicitly instead of serialize_f64; canonical JsNumber in build.rs is a private struct unreachable from lenient.rs, make it pub(crate) (or move the JS-number serializer to format.rs) and delegate from lenient.rs, keeping the draft non-finite branch (build.rs/draft.rs not owned)

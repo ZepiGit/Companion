@@ -1,0 +1,180 @@
+1	FALSE	companion-win depends on companion-backend (Cargo.toml), so moving find_game/geometry to companion-win would cycle; capture stays in backend.
+2	DONE	Dropped unused E generic from CaptureResult (Result<T,String>); Ocr::lines already gone and Ocr::max_dimension already private.
+3	CROSS	Delete Capture::start in augment_capture.rs; callers jungle_tracker.rs:546 and relic_tracker.rs:682 (not owned) plus augment_overlay.rs:1039 switch to start_with with a CaptureDevice; geometry for diagnostics then comes from the caller.
+4	DUP	see #3
+5	RULE	Rule 4: texture desc bounds vs ContentSize-validated self.size can differ on a malformed texture; swapping changes reject behavior.
+6	DUP	see #2
+7	DUP	see #2
+8	DUP	see #2
+9	DUP	see #2
+10	DUP	see #2
+11	DONE	Module doc now names the actual users: augment overlay, jungle and relic trackers, scoreboard probe.
+12	CROSS	Add a locate helper (find_game+geometry) in augment_capture.rs and adopt it in jungle_tracker.rs/relic_tracker.rs loops (not owned); overlay tick site is augment_overlay.rs.
+13	NOCHANGE	take_newest test setups differ in poll scripts and assertions; no token-identical copy exists to merge.
+14	DUP	see #3
+15	DUP	see #13
+16	NOCHANGE	Multi-buffer take_newest branches are documented pool semantics exercised by 2-buffer tests; POOL_BUFFERS=1 is a const that can be raised without redesign.
+17	NOCHANGE	64KB stack buffer in find_game is bounded per call; heap/static alternatives change allocation and thread-safety behavior.
+18	DUP	see #16
+19	CROSS	Remove borderless parameter from Capture::start/start_with/start_inner in augment_capture.rs and drop true at jungle_tracker.rs:546,1488, relic_tracker.rs:682, scoreboard_probe.rs:561 (not owned).
+20	FALSE	Limit 0 from unwrap_or(0) rejects every positive width with an Err; no incorrect OCR acceptance occurs.
+21	DUP	see #19
+22	RULE	Rule 4: ignored SetIsCursorCaptureEnabled/SetIsBorderRequired results feed only log/error text, which this ticket must not change.
+23	DUP	see #13
+24	DUP	see #13
+25	DUP	see #2
+26	DUP	see #2
+27	DUP	see #2
+28	DUP	see #2
+29	DONE	entries() locale parameter removed (only production caller passed None); folder(None) moved inside, augment_picks.rs caller updated.
+30	ALREADY	DOWNLOAD-guard comment in mode_entries accurately describes the shared static guard.
+31	RULE	Rule 3 exception: catalog maps chunk/too-large errors to None while provider fetch returns Err(String) with distinct texts and status handling; error behavior differs.
+32	DUP	see #31
+33	RULE	Rule 4: replacing the global DOWNLOAD lock in mode_entries with per-key gates changes request concurrency/timing.
+34	DUP	see #33
+35	RULE	Rule 3 exception: valid_patch requires exactly two 1-3 digit parts; patch_series accepts extra trailing digit parts and returns major.minor.
+36	DUP	see #33
+37	DUP	see #33
+38	DUP	see #33
+39	DUP	see #35
+40	DUP	see #33
+41	DUP	see #31
+42	DUP	see #31
+43	FALSE	Both catalog paths already produce the single CatalogEntry/Catalog type; vision CatalogName is a different layer type.
+44	DUP	see #43
+45	DUP	see #35
+46	DUP	see #29
+47	BUG	entries() reads via unbounded .json() with no size cap (mode_entries caps at 4MB); a huge CDN body is fully buffered before parse instead of rejected.
+48	NOCHANGE	Pub catalog items are consumed across backend modules; narrowing pub signatures in a pub module risks private-interface breakage for no gain.
+49	DONE	Removed _variant parameter from TierIndex::from_envelopes (cfg(test)) and updated all test call sites in augment_overlay.rs.
+50	DONE	Removed tier_supported field: begin() rejects queue/mode pairs failing Mode::from_queue before Active exists, so it was always true; gate and test helper updated.
+51	DUP	see #50
+52	DUP	see #49
+53	RULE	Rule 3 exception: TierIndex::scope validates a JSON envelope and builds ratings; apply_rating validates typed Rating values against a ticket; inputs and reject paths differ.
+54	RULE	Rule 3 exception: overlay champion() uses tier_key slug/name first-match; live_client::champion_id prefers championId, strips the exact prefix, and rejects ambiguous matches.
+55	NOCHANGE	Log-on-change sites carry different state (admission, startup error, source diagnostics, gate) and log fields; no identical helper covers them.
+56	DONE	Production UNIX_EPOCH sites in augment_overlay::rate, augment_provider (cache get, fetch) and augment_selection::apply_rating now use crate::recommendations::now_secs().
+57	DONE	Added Mode::name() in augment_selection; arena/mayhem literals in TierIndex::scope, begin, load_tiers and two test sites replaced.
+58	DUP	see #57
+59	DUP	see #56
+60	DUP	see #55
+61	DUP	see #56
+62	RULE	Rule 3 exception: TierIndex::rating freshness uses evaluated_at_unix_seconds; apply_rating uses retrieved_at_unix_seconds; fields differ for non-scope ratings.
+63	RULE	Test copies use .unwrap() on duration_since while now_secs() maps pre-epoch clocks to 0; semantics differ, tests keep their expression.
+64	DUP	see #54
+65	DUP	see #57
+66	DUP	see #35
+67	DUP	see #57
+68	RULE	Rule 3 exception: overlay FrameWatchdog errors after 3s frameless, jungle watchdog pauses in grace/foreground loss, relic frame_stale differs in threshold and purpose.
+69	DUP	see #57
+70	DUP	see #50
+71	RULE	Rule 3 exception: Vision::matches compares frame+client but not dpi; jungle compares full WindowGeometry equality.
+72	DUP	see #50
+73	DONE	Added publish() helper for the six publish_sync(EVENT, snapshot) sites in augment_overlay.rs.
+74	DONE	read_cards computes last_differs once; stable/rerolled derive from it with identical None/mixed-case semantics.
+75	NOCHANGE	Gate predicates run on different inputs (method params vs observation_allowed, start_is_current without cancelled); no single identical predicate exists.
+76	DUP	see #73
+77	DUP	see #50
+78	DONE	Added stop_and_publish() used by on_game_end and set_augment_overlay_enabled, preserving store-then-stop order.
+79	CROSS	Delete get_augment_selection_snapshot forwarder in augment_overlay.rs and call overlay.snapshot() at inproc.rs:560 (not owned).
+80	DUP	see #73
+81	DUP	see #49
+82	DONE	Renamed test to slots_complete_requires_exactly_three_rects; it only asserts the pure helper, not a first-tick hide.
+83	DUP	see #82
+84	RULE	Rule 6: the two reset tests differ in hide reason (GameNotForeground vs CaptureUnavailable) and card index; distinct assertions stay.
+85	RULE	Rule 6: slots_complete test varies counts 0,1,2,3,4 against the exact-three contract; distinct inputs stay.
+86	FALSE	All pub items have external consumers: stop (shell_commands), snapshot_typed (native_overlay_bridge), on_live/on_game_end (host), get/set snapshot (inproc), spawn_observer (startup).
+87	DONE	Added mayhem_eog_reads_camel_case_slots_without_uppercase_keys isolating the playerAugment{n} fallback.
+88	ALREADY	player_picks() helper already builds PlayerPicks for both Arena and Mayhem branches.
+89	DUP	see #88
+90	DUP	see #88
+91	DUP	see #88
+92	DUP	see #88
+93	DUP	see #88
+94	NOCHANGE	PlayerPicks/AugmentPicks are read across backend modules (lcu_client to_json); pub(crate) narrowing of pub signatures in a pub module is not a safe concrete gain.
+95	DUP	see #94
+96	DUP	see #98
+97	DUP	see #98
+98	DONE	Removed _variant parameter from private Context::new and all callers in augment_provider.rs (general/champion/normalize plus tests).
+99	CROSS	Drop mode_variant from champion_tiers/fetch_champion_augment_tiers in augment_provider.rs and stop passing it at inproc.rs:378 (not owned); IPC payload field unchanged.
+100	RULE	Rule 4: slug validation in Context::new is observable Err behavior of champion_tiers for invalid slugs (test pins ../Jinx rejection).
+101	RULE	Rule 4: schema != 3 freshness fallback is relied on by cache tests storing schema-less entries; pinning to schema 3 changes get() for non-3 values.
+102	DUP	see #31
+103	CROSS	Provider tier mapping now uses one tier_label; remaining numeric-to-label copies in recommendations/tier_list.rs and augment_tiers.rs plus core TIERS constants need central edits outside owned paths.
+104	ALREADY	generated_at already uses crate::fetch::days_from_civil; http_date_seconds uses the same core; core civil_from_days is the reverse conversion.
+105	DUP	see #104
+106	DUP	see #104
+107	DUP	see #104
+108	DUP	see #31
+109	DUP	see #152
+110	DUP	see #152
+111	CROSS	Delete fetch_champion_augment_tiers wrapper in augment_provider.rs and call champion_tiers directly at inproc.rs:378 (not owned).
+112	DUP	see #152
+113	DUP	see #152
+114	DUP	see #117
+115	DUP	see #56
+116	DUP	see #111
+117	DONE	Envelope computes tier_id once per row and derives label via tier_label; orphaned tier() helper removed.
+118	DUP	see #56
+119	DUP	see #98
+120	RULE	Rule 3 exception: provider Context accepts mayhem|aram-mayhem aliases; catalog expects normalized mayhem mapping to wire path segment mayham; sets and URL contract differ.
+121	NOCHANGE	Mode-scope Context uses placeholder id/slug then champion_id=0 because Context::new validates id>0/slug; a dedicated constructor would change validation.
+122	DUP	see #56
+123	DUP	see #120
+124	DUP	see #117
+125	DUP	see #56
+126	DUP	see #121
+127	DONE	Diagnostics insert clones FetchDiagnostic directly (Clone derive added) instead of field-by-field copy; logged fields unchanged.
+128	DUP	see #117
+129	DUP	see #121
+130	DONE	fingerprint parameter renamed html to serialized; the html-fnv1a64- prefix is a dataVersion contract and intentionally unchanged.
+131	DONE	Backend 172800 literals in apply_rating and TierIndex::scope now use crate::augment_provider::SOURCE_MAX_AGE; core validators keep their own literal (not owned).
+132	NOCHANGE	Overlay test setups differ per case (fixtures/patches/modes); envelope()/tiers() helpers already exist, remaining setup is not token-identical.
+133	RULE	Rule 6: invalid-tier tests differ in inputs and assertions (row retention vs pickRate-null triple and alias poisoning); both stay.
+134	DUP	see #133
+135	FALSE	Overlay tests call product normalize_sample and TierIndex::scope; test envelope() helper only assembles input JSON, it does not reimplement the provider join.
+136	RULE	Rule 3 exception: core JSON validators, overlay scope and selection apply_rating overlap with different strictness and reject paths (ticket/queue binding only in selection).
+137	DUP	see #180
+138	RULE	Rule 6: Evidence::Hidden/Resolved/Unknown arms are exercised by state-machine tests asserting live apply() behavior; deletion would remove live handlers and those tests.
+139	DUP	see #138
+140	RULE	Rule 5: Choice fields are serialized into Snapshot JSON sent over IPC and parsed by overlay tests; removing them changes payload shape.
+141	RULE	Rule 6: legacy context branch is exercised by synthetic-rating tests asserting live apply_rating acceptance; removal breaks those tests.
+142	RULE	RatingStatus derives Serialize/Deserialize and travels in Snapshot IPC payloads; never-constructed variants are part of that wire enum space.
+143	RULE	Deserialize on Rating is used by the legacy-ratings test asserting older payloads still deserialize; removing derives breaks that backward-compatibility test.
+144	DUP	see #136
+145	DUP	see #56
+146	DUP	see #35
+147	DUP	see #152
+148	DUP	see #53
+149	FALSE	augment_selection::Rect is a pub use re-export of augment_vision::Rect, not a second definition; BoundRect serves a different purpose.
+150	DUP	see #35
+151	DUP	see #62
+152	RULE	Rule 3 exception: provider Context url treats champion_id<=0 as mode scope; selection source_url(Some(negative)) builds a champion URL with the negative id.
+153	DUP	see #149
+154	DUP	see #152
+155	DUP	see #149
+156	DONE	Added queue_matches() table in augment_selection used by Mode::from_queue, begin_session and apply_rating base check; legacy queue subset kept intentionally.
+157	DUP	see #152
+158	DUP	see #156
+159	DUP	see #62
+160	DUP	see #35
+161	DUP	see #156
+162	DUP	see #156
+163	DUP	see #149
+164	RULE	Rule 3 exception: obscure() sets reason/foreground and leaves open_ms; Hidden arm refreshes open_ms and falls through to reason=None.
+165	DUP	see #35
+166	DUP	see #149
+167	DUP	see #156
+168	RULE	Rule 5: native_overlay_bridge TTL copy is a never-touch wire contract and gate.rs EVIDENCE_TTL is the overlay-process copy; 1200ms is defined per process by design (selection const narrowed under #180).
+169	DONE	Added TIER_SCALE const in augment_selection; apply_rating check and TierIndex::scope rating construction now use it.
+170	DUP	see #168
+171	DUP	see #168
+172	CROSS	Introduce one max-dimension constant in augment_selection::Geometry::valid and augment_vision::analysis_crop (not owned), plus central handling in native_overlay_bridge.rs (never-touch).
+173	DONE	begin_session/finish_session share advance_generation() (generation+=1, sequence=0, last_observation_ms=None).
+174	DUP	see #168
+175	FALSE	snapshot() and rating_ticket() call watchdog() which obscures state when stale, so &mut self is required; clear_rating writes choices/revisions.
+176	DONE	Renamed test to invalid_card_geometry_without_offer_closes; the body never constructs Hidden evidence.
+177	DUP	see #176
+178	RULE	Rule 6: nonfinite pick_rate tests assert different outcomes (pre-commit normalization vs clear-once revision); only INFINITY steps overlap, both stay.
+179	DUP	see #180
+180	DONE	watchdog is now private (internal callers plus same-file tests only) and EVIDENCE_TTL_MS narrowed to pub(crate) (no external Rust consumers).

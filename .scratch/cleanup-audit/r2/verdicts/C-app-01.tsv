@@ -1,0 +1,157 @@
+1	RULE	Provenance comments cite the old ui/ files; rule 3 forbids mass-editing provenance comments, they make no false claim about current code
+2	ALREADY	theme_tokens.rs already uses companion_app::app::SHELL_CSS; no second sheet list exists
+3	DUP	see #2
+4	DUP	see #2
+5	DUP	see #2
+6	DUP	see #2
+7	BUG	Skip links and the storage-error text are hardcoded en/de for every locale; a de/es/ko UI shows English skip links and a German storage error
+8	BUG	Digits 1-5 never switch tabs on desktop: install_document_shortcuts is a no-op off wasm (router.rs), no other desktop digit wiring exists
+9	DUP	see #7
+10	CROSS	Needs a Backend trait default in companion-ipc plus desktop/backend.rs (outside owned); the wasm wait-for-listener step and the stub's silent error differ from desktop logging
+11	DONE	Deleted Default impls of WebMockBackend/StubBackend; repo-wide search shows zero ::default callers (construction is via new()/unit struct)
+12	DUP	see #11
+13	DUP	see #11
+14	DUP	see #11
+15	DONE	Module doc and StubBackend doc rewritten: desktop uses DesktopBackend/InProcBackend, the stub is the headless fallback; the stub error text itself is kept per rule 4
+16	DUP	see #15
+17	DUP	see #15
+18	DUP	see #15
+19	DUP	see #10
+20	DUP	see #10
+21	DUP	see #10
+22	DUP	see #10
+23	DONE	Renamed stub test to stub_backend_ends_the_event_stream; the name no longer claims an unchecked command failure (body unchanged)
+24	RULE	Length test duplicates companion-ipc names.rs EventName::ALL assert, but rule 6(b) only permits deletion within the same crate and 6(c) does not apply (it asserts on the product constant)
+25	DUP	see #24
+26	DUP	see #24
+27	DUP	see #24
+28	DUP	see #24
+29	DUP	see #24
+30	DONE	Renamed length test to the_contract_event_list_has_19_entries so the name matches the body; redundancy itself stays RULE under #24
+31	DUP	see #24
+32	DONE	Narrowed SHELL_ROOT_CLASS, ProRowOpen/provide_pro_row_open, item_context_of, item_version, use_item_db and wall_clock_ms to pub(crate) (zero integration-test uses); escape items were already pub(crate), integration API stays pub
+33	CROSS	Owned builds files already share builds::in_runtime; the remaining copies in state.rs, live/draft/chain_tests.rs and tests/overlay_chains.rs are outside owned paths
+34	DUP	see #33
+35	DONE	builds/escape.rs now uses the generic frame live::draft::bridges::use_bridge; local frame/id/install/teardown deleted, same slot __companionProRowEscape, listener and release semantics
+36	DUP	see #33
+37	DUP	see #33
+38	DUP	see #33
+39	DUP	see #35
+40	DUP	see #35
+41	DUP	see #35
+42	DUP	see #35
+43	DUP	see #35
+44	DUP	see #35
+45	DUP	see #33
+46	CROSS	champs/escape.rs (outside owned) still has its own frame and near-identical script-string tests; migrate it to use_bridge there
+47	DUP	see #32
+48	DUP	see #32
+49	CROSS	Owned files already share test_meta/test_item_rows in builds/mod.rs; remaining meta()/item_rows() copies in tests/builds_ssr.rs and tests/common/preview_support.rs are outside owned paths
+50	DUP	see #49
+51	DUP	see #49
+52	DUP	see #49
+53	CROSS	img_tag is now the pub(crate) canonical copy in builds/image_tests.rs; delete the identical copy in champs/detail/pro_detail_tests.rs:18 (outside owned)
+54	CROSS	Catalog seeding extracted to builds::seed_test_catalogs and used by image_tests.rs; the probe in builds/lane_tests.rs (outside owned) should adopt it
+55	DUP	see #53
+56	DONE	Plain-img guard in image_tests.rs now also scans builds/escape.rs, the only builds product file missing from the list; no listed file contains "img {"
+57	NOCHANGE	Claim true but the source-scan guard intentionally covers components the DOM retry tests never render; a DOM-only check would weaken it
+58	CROSS	export_text/export_item_set live in companion-core builds_model/import.rs (outside owned) and are called only by core tests there; the import_export.rs doc sentence about their location is accurate
+59	BUG	Import placeholder "One item per line" is hardcoded English for every locale (also pinned by builds_ssr.rs:428)
+60	DUP	see #59
+61	ALREADY	list.rs rows already go through super::icon_fallback from builds/mod.rs; no inline icon_url().or_else(item_icon_url) chain remains
+62	BUG	Hardcoded titles in list.rs ("Nach oben"/"Nach unten"/"Aus dem Build entfernen"), the drag handle reusing the builds.modeBuild label as its tooltip, the import placeholder and app.rs texts show wrong-language text in other locales
+63	DUP	see #62
+64	DUP	see #62
+65	DUP	see #62
+66	DUP	see #62
+67	DUP	see #62
+68	ALREADY	show_toast now takes only the key; the lang parameter and all its callers are already gone
+69	DONE	Removed class builds-order-card from builds/mod.rs; repo-wide search found no CSS, JS, Rust test or Playwright mention (only the rsx occurrence)
+70	RULE	ChampionSearch and ChampAutocomplete differ (ChampsCtx-bound, 8 rank-filtered hits, 120ms blur close vs 6 hits and immediate close, different ids), so rule 3 identical-behavior dedup does not apply
+71	DUP	see #70
+72	DUP	see #70
+73	DUP	see #70
+74	RULE	Clock copies differ: builds::wall_clock_ms (wasm Date.now / std, u64), builds::now_ms async eval used for load timing in search.rs, profile::now_ms i64/web_time outside owned; unifying changes type or timing (rule 4)
+75	DUP	see #74
+76	DUP	see #74
+77	ALREADY	data/static_data.rs no longer copies the clock; SystemClock::now_ms calls builds::wall_clock_ms
+78	DUP	see #83
+79	DUP	see #74
+80	DUP	see #70
+81	CROSS	Magnifier SVG is identical in builds/mod.rs (canonical copy, sorts first, rule 3: do not widen) and champs/picker.rs (outside owned); picker should adopt a shared component
+82	DUP	see #77
+83	RULE	focus_element copies differ in await semantics (builds: spawn_forever awaiting eval; settings: fire-and-forget eval creation) and signature (&'static str vs &str); unifying changes focus timing
+84	DUP	see #83
+85	DUP	see #83
+86	DUP	see #83
+87	DUP	see #83
+88	DUP	see #70
+89	DUP	see #68
+90	DUP	see #68
+91	DUP	see #68
+92	RULE	Provenance comments cite ui/main.js line ranges; rule 3 forbids mass-editing provenance comments
+93	DUP	see #33
+94	DUP	see #33
+95	ALREADY	loaded_with() is the single two-patch load sequence and loaded() is loaded_with(rows(NEW,false)); the tests only vary the input rows
+96	DUP	see #95
+97	DUP	see #33
+98	DUP	see #95
+99	RULE	Patch tests assert app-level wiring (StaticDataState merge sequence, item_version, detail item_db/asset_version_of) beyond the core rules_patch tests; rule 6 keeps different-assertion tests
+100	ALREADY	ProDetail's signature is (m, assets); no lang prop exists anymore
+101	DUP	see #100
+102	DONE	Shared pro_favorite_name and pro_favorite_removing in probuilds_card.rs now used by both save paths; the context tails (dispatch source, logs, tab switch) intentionally stay separate because they differ
+103	DUP	see #102
+104	CROSS	scroll_list_top is already shared; the remaining toggle-button duplication needs champs/detail/probuilds.rs (outside owned) to adopt a shared toggle component with its parametrized state
+105	RULE	SHARD_LABELS German literals equal the de i18n values, but core shard_label plus i18n would render en/es/ko texts; copies differ per locale (rules 3 and 4)
+106	DUP	see #102
+107	DUP	see #102
+108	DUP	see #105
+109	DUP	see #104
+110	DUP	see #104
+111	DONE	ProDetail rune_name now calls core profile_history::rune_name (identical including empty/missing to ""); icon chains already use builds::icon_fallback; spell_name/item_title have no identical core helper (empty-name edge differs)
+112	DUP	see #105
+113	DUP	see #104
+114	DONE	slug_in helper in probuilds_card.rs is used by slug_of (tracked read), start_waiting (peek) and the quick_request memo in mod.rs (Assets map); read/peek call sites preserved
+115	DUP	see #105
+116	DUP	see #105
+117	DUP	see #102
+118	DUP	see #111
+119	DUP	see #114
+120	DUP	see #105
+121	DUP	see #105
+122	DUP	see #114
+123	DUP	see #111
+124	DUP	see #111
+125	DUP	see #114
+126	DUP	see #111
+127	DUP	see #104
+128	DUP	see #111
+129	DUP	see #114
+130	DUP	see #111
+131	DUP	see #114
+132	DUP	see #104
+133	DUP	see #111
+134	CROSS	Core ProToggle::row_hidden is gated #[cfg(any(test, feature = "test-support"))] in rec_model/chain.rs, unavailable in the production app build; ungating it in core (outside owned) would let builds call it
+135	DUP	see #111
+136	DUP	see #111
+137	NOCHANGE	True that the response/matches are cloned per render, but the clones (at most 15 rows) are ownership snapshots for 'static callbacks; removing them needs an ownership redesign, no local behavior-preserving simplification
+138	BUG	ProRow favorite button title is hardcoded German in every locale; the ProDetail German labels are documented old-UI literals and stay unchanged here
+139	DONE	rebuild_pro_list is now private (only used inside probuilds_card.rs) and use_pro_loader narrowed to pub(crate) (only builds/mod.rs calls it); pro_summary stays pub for integration tests
+140	DUP	see #139
+141	DUP	see #139
+142	RULE	Typed fetch_recommendations validates the RecommendationsPayload shape (malformed payload becomes Err) while load_quick_pick accepts any Value and checks the status string; using it changes the malformed-payload error path
+143	DUP	see #111
+144	DUP	see #111
+145	CROSS	Recommendation args are built inline in core rec_model/chain.rs and in search.rs; needs a shared args builder in core (outside owned), then search.rs calls it
+146	BUG	Enter in the item search takes the top hit without excluding quick-pick items (the results grid does), so Enter adds an item the grid hides as already shown
+147	BUG	search.rs hardcoded "Clear" title, "(Komponente)" in the item title and "Keine Treffer." show wrong-language text in every locale
+148	DUP	see #147
+149	DUP	see #147
+150	DUP	see #102
+151	DUP	see #102
+152	DUP	see #102
+153	DUP	see #102
+154	DONE	run_auto_import sends runes and spells through one send_import helper (same commands, args and log fns, join unchanged)
+155	NOCHANGE	Claim true, but the eval results in scroll_into_view/open_overlay_settings are fire-and-forget by the codebase pattern; logging them would change log lines (rule 4)
+156	BUG	save_pro_favorite returns silently when the stored builds JSON fails the BuildData parse (no toast, no log), unlike its other failure branches which log
+157	NOCHANGE	Guard returns in save_as_build/save_recommendation_as_build (no view/champion/db) are preconditions of the rendered buttons; adding logs would change log lines (rule 4)

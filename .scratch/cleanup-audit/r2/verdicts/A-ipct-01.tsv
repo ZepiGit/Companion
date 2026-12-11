@@ -1,0 +1,69 @@
+1	RULE	Claim true (catalog_status tests re-read item_db/static_meta fixtures for 1-3 extra asserts each) but merging them deletes test fns; rule 6 forbids.
+2	ALREADY	fixture()/roundtrip()/repo_root() local copies are gone; all ipc test binaries use common::{fixture_in, roundtrip, repo_root} (grep: no fn fixture/roundtrip definitions left in companion-ipc/tests).
+3	ALREADY	Golden-case lookup is the single common::golden_case used by collection_roundtrip (PROFILE_COLLECTION and PROFILE_PAYLOADS); no second copy remains.
+4	DUP	see #2
+5	DUP	see #6
+6	CROSS	assert_json_close bodies in companion-core/tests/common/mod.rs and companion-ipc/tests/common/mod.rs are token-identical, but test-local common modules cannot be imported across crates; exact change: move the canonical copy into companion-core behind cfg(any(test, feature="test-support")) (e.g. companion_core::test_support::assert_json_close), enable core's test-support feature in companion-ipc dev-dependencies (Cargo.toml edits outside owned paths), delete the ipc copy and call the core one.
+7	RULE	Overlap true (draft the_preview_snapshots_roundtrip_too and roundtrip.rs scenario_events both roundtrip scenario champ-select events) but the draft test adds a seen>=8 pin the other lacks; rule 6 (different assertion stays).
+8	DONE	Added pre-lock field pins to draft_roundtrip::the_snapshot_keeps_absent_null_and_values_apart: snapshot champion_id=84 (hover), own cell champion_id=0 with champion_pick_intent=84, single action completed=false/is_in_progress=true.
+9	DUP	see #8
+10	NOCHANGE	draft_intel_unknown.json could be inlined, but the inline copy would be the same size; the fixture is the recorded producer shape named in the module doc, so no concrete improvement exists.
+11	RULE	Trimming rune blocks from match_detail/history_rows fixtures would weaken the roundtrip pin (rule 6); history_rows_db.json and history_rows_live.json are also outside owned paths.
+12	CROSS	Deriving the envelope from the core preview catalog at runtime needs reworking the backend producer pin the_ipc_status_fixtures_are_what_the_loader_writes in crates/companion-backend/tests/static_data.rs (outside owned paths), which compares loader output against this 3139-line file; exact change: keep the file as the pin target, or move the pin to derive both sides at runtime in that backend test first.
+13	DUP	see #12
+14	NOCHANGE	Verified: jq shows mayhem_tiers aram==arena pools, but the metadata blocks differ (mode/sourceUrl) and tests assert both pools separately; the fixture is the producer record, deriving arena from aram at test time would mask the recorded shape.
+15	CROSS	No living producer pin for the mayhem/draft/recommendations fixture families (writer tests were removed); exact change: add a writer/pin test in companion-backend (like the_ipc_status_fixtures_are_what_the_loader_writes in tests/static_data.rs) that regenerates or compares these fixtures from the producers, outside owned paths.
+16	DONE	a_pool_error_marks_the_pools_as_partial now derives the partial snapshot from mayhem_tiers.json (arena=[], arenaUpdated=0, status.arena ready=false+error, metadata.arena removed); jq -S diff proved the derivation identical to the deleted mayhem_tiers_partial.json, whose only reader was this test.
+17	CROSS	probuilds_preview.json row 0 matches mock-bootstrap fetch_probuilds row 0 field-for-field except the deliberately fixed timestamp, but no mechanical sync pin exists; exact change: add a pin in companion-app tests (remount_tests.rs/champs_detail_ssr.rs already read this fixture) comparing row 0 against the mock answer, outside owned paths.
+18	RULE	Embedded trends tree and provenance entries in recommendations_aram.json are producer output; removing them weakens roundtrip coverage of those shapes (rule 6).
+19	DONE	Added the_aram_answer_carries_its_mode_specific_fields in recommendations.rs pinning champion 131, position/context queue ARAM, patchStatus unknown, core len 3, 9 provenance entries all queue ARAM, embedded trends available/op.gg.
+20	RULE	Arena fixture envelope/provenance duplication is producer-record redundancy; trimming weakens the roundtrip pin (rule 6).
+21	DUP	see #20
+22	DONE	every_recommendation_fixture_roundtrips now derives the older-patch answer from recommendations_rift.json (patchStatus=stale + one diagnostics entry); jq -S diff proved it identical to the deleted recommendations_rift_older_patch.json, whose only reader was this test.
+23	DUP	see #22
+24	ALREADY	Inside companion-ipc both readers (catalog_status.rs, and static_meta.rs which is not owned) already load static_meta_backend.json via common::fixture_in; remaining readers are other crates' tests outside this ticket.
+25	DUP	see #15
+26	DONE	Synergies fallback verified unproducible as recorded: fetch_synergies only sets fallbackSource=deeplol when matchups is non-empty (synergies.rs filter); fixture now carries one matchup/favored row and recommendations.rs asserts fallback_source and matchups len 1.
+27	DUP	see #26
+28	DUP	see #15
+29	DONE	Doc fixes: history_roundtrip header and ui/main.js:1353 comment no longer cite the removed tools/oracle/ or ui/ paths; pipe_windows header no longer claims "Three cases" (now describes the pipe cases plus name/codec checks) and drops the ticket/run numbers.
+30	DUP	see #2
+31	DUP	see #3
+32	RULE	Subsumption largely true for RiotBackfillArgs, but no_argument_carries_the_riot_key calls product code and is neither token-identical to the args test nor code-free; rule 6 forbids deletion.
+33	DUP	see #2
+34	DONE	Removed the "Ticket 63" parenthetical from names.rs header; comment now states the CommandName::ALL fact without a ticket number.
+35	DUP	see #36
+36	RULE	Not fully tautological: the set-equality tests dedupe via HashSet, so name_counts_match_the_contract_headings is the only guard against duplicate entries in CommandName::ALL/EventName::ALL; deleting it violates rule 6.
+37	DUP	see #50
+38	RULE	True that the_pipe_carries_the_session_codec_unchanged only weakly re-pins encode() already pinned byte-exact in protocol.rs, but it calls product code and is not token-identical to another test; rule 6 forbids deletion.
+39	DUP	see #38
+40	RULE	the_typed_fields_carry_the_values asserts typed accessor values (runes.primary Vec, timestamp, filtered final_build) that JSON roundtrip equality does not pin; rule 6.
+41	DONE	Removed the trailing re-serialize block from explicit_nulls_stay_where_the_backend_put_them (probuilds.rs) and the now-unused Value import; the_backend_shape_roundtrips already compares the full re-serialized JSON and the typed null asserts above it remain.
+42	DONE	profile_roundtrip header and common::golden_case doc no longer cite the removed tools/oracle generator paths.
+43	DUP	see #2
+44	DUP	see #2
+45	DUP	see #2
+46	DONE	Deleted a_disconnected_client_answers_null (profile_roundtrip.rs): it only asserted serde Option-from-Null on literals and called no product code (rule 6c); its body was two from_value::<Option<_>>(Value::Null) asserts.
+47	RULE	Same golden profile-stats case roundtripped in collection_roundtrip and profile_roundtrip, but with different assertions (pool row ids vs teammates/window); rule 6 keeps both.
+48	DONE	Removed the trailing re-serialize block from a_teammate_with_unknown_results_keeps_its_explicit_null; the roundtrip(&payload) call above already compares full JSON and the typed wins asserts remain.
+49	DONE	Removed ticket numbers from protocol.rs comments (header "from the ticket", Ticket 27, ticket-24) per the no-ticket-numbers comment convention.
+50	ALREADY	FixedEvents stub is consolidated: protocol.rs and pipe_windows.rs both use common::FixedEvents from companion-ipc/tests/common/mod.rs; no second copy remains.
+51	DONE	Replaced the duplicated event closure in peer_answering_between_two_events with the existing key_event() helper; read_line/read_line_from kept because their semantics differ (fresh buffer + None at EOF vs caller-owned persistent buffer + assert), so merging them is not behavior-preserving without churn.
+52	DONE	Both inline host Hello constructions in protocol.rs peer helpers now call the existing host_hello(); byte-identical encode(Hello{Host,pid:1,hwnds:[]}) replaced at both sites.
+53	DONE	invoke_gives_up_after_five_seconds now runs on the paused Tokio clock (#[tokio::test(start_paused = true)], tokio::time::Instant), like the neighboring timeout tests; same assertions, no 5 s real wait.
+54	RULE	Merging the three window tests would delete test fns; they cover distinct paths (raw wire form via manual peer, ClientSession window stream + liveness, host mirror channel wiring); rule 6.
+55	FALSE	mirrored_windows_arrive_as_window_messages pins the raw wire Window line through a manual peer and decode(), which the_client_yields_windows_and_stays_alive (full ClientSession) does not; its doc comment claiming only that division is accurate.
+56	DUP	see #53
+57	DUP	see #2
+58	DUP	see #2
+59	CROSS	Second copy of the preview-answer literal lives in companion-app tests (remount_tests.rs / champs_detail_ssr.rs, outside owned paths); exact change: sync or share it there the same way recommendations.rs was synced to the mock in #60.
+60	DONE	the_preview_answer_loads literal synced to the mock's actual Ahri answer in tools/preview/mock-bootstrap.js recommendation() (non-Jinx MID branch: 2 rune pages, 2 spell rows, 2 core rows, 4 itemPopularity entries, context position MID); patch remains a stand-in for the runtime Data Dragon version.
+61	DUP	see #62
+62	DONE	Fixed stale count in typed_payloads_without_recorded_scenarios_roundtrip doc: twelve typed events (not nine), five exercised only by inline shapes, mayhem-tiers covered by command_payloads fixtures.
+63	FALSE	Comments are correct: exactly nine scenarios carry live:null (jq over scenarios: jungle-route, jungle-route-red, overlay-w2-inhib-aram/-sr, overlay-w2-items, overlay-w2-relic, -relic-stale, -relic-unknown, overlay-w2-wards); {"inGame":false} appears in 12 other scenarios as the distinct idle marker.
+64	DONE	Replaced the silent _ => {} arm in scenario_events_with_typed_payloads_roundtrip with explicit arms for the seven remaining EventName variants (MatchHistory, AugmentPicks, RelicTimers, JungleTracker, ScoreboardGeometry, AugmentSelection, OverlayHint); match is now exhaustive, behavior unchanged.
+65	DONE	Removed the redundant roundtrip::<LivePayload>(payload) line at the end of live_idle_and_in_game_do_not_swallow_each_other; scenario_events_with_typed_payloads_roundtrip already roundtrips the same ingame-early payload as Option<LivePayload>, and the variant asserts in this test remain.
+66	DUP	see #2
+67	DUP	see #2
+68	NOCHANGE	#[allow(dead_code)] on mod common in trends.rs is the documented per-binary mechanism (common/mod.rs header): each test binary compiles the whole shared module but uses a subset, so removing it fails -D warnings; splitting common per binary is not a concrete improvement.
+69	RULE	a_null_member_is_not_a_missing_member overlaps the arena fixture population-null assert, but it alone pairs null-vs-absent for population and null members in gameLength in one test; removing asserts weakens it (rule 6).

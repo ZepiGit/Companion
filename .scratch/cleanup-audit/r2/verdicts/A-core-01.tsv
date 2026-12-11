@@ -1,0 +1,142 @@
+1	ALREADY	ability_icon_url already gated any(test,test-support) in assets_url.rs; only golden harness in tests/assets_url.rs calls it
+2	CROSS	overlay/item_diff/view.rs item_icon_url/champion_icon_url/portrait_url (f64 id, ItemDb, ChampionTable, AssetVersions) duplicate Assets fallback+format with different input types; needs shared free fn in assets_url.rs called from both sides (central)
+3	DUP	see #2
+4	DUP	see #2
+5	DONE	assets_url.rs: extracted parse_id_rows used by id_table and parse_item_db; error texts unchanged
+6	RULE	patch_prefix differs from champs_model patch and overlay patch_of, e.g. 16.18rc gives Some(16.18) vs None and 16.18.1-rc handling differs; merging changes behavior
+7	DUP	see #5
+8	DUP	see #5
+9	RULE	rec_model/skills.rs portrait uses version only while Assets::champ_icon_url uses meta_version || version; different fallback
+10	DUP	see #5
+11	DUP	see #6
+12	DONE	assets_url.rs: extracted item_asset_version shared by icon_url and item_icon_url
+13	RULE	profile_collection/view.rs skin_splash_url differs from Assets::profile_background_url: no JADE offset lookup, num unchecked, no skin-id decode
+14	DUP	see #6
+15	DUP	see #13
+16	DONE	assets_url.rs: extracted portrait_version used by champ_icon_url, ability_icon_url_of, spell_icon_url
+17	CROSS	DDRAGON_CDN/CDRAGON_LATEST private in assets_url.rs:21-22; literals duplicated in overlay/item_diff/view.rs, overlay/next_buy.rs, profile_collection/view.rs, rec_model/skills.rs, overlay_cards/preview.rs; make pub(crate) centrally and replace literals
+18	DUP	see #1
+19	DUP	see #1
+20	ALREADY	BuildData::parse already gated any(test,test-support) in build.rs
+21	DUP	see #20
+22	ALREADY	BuildStore with parse/check_container/check_build already gated any(test,test-support) in build.rs
+23	ALREADY	BuildData::default_container and BuildData::champion no longer exist in build.rs (repo-wide search finds no such methods)
+24	DUP	see #23
+25	DONE	gated BuildData::to_json any(test,test-support); only test code and gated BuildStore call it
+26	DUP	see #25
+27	DONE	build.rs module doc: removed broken BuildData::containers intra-doc link (method does not exist)
+28	DUP	see #27
+29	DONE	build.rs: extracted open_build_entries shared by next_targets and remaining_build_targets; counts are local so pre-walking changes no result
+30	CROSS	JsNumber in build.rs vs ser_js_number in draft.rs vs js_number to Value in overlay/minimap_layer.rs differ for non-finite at serializer level; add one pub(crate) serializer in js_value.rs centrally
+31	DUP	see #30
+32	DUP	see #29
+33	DONE	build.rs: extracted take_one used by effective_build, component_discount, open_build_entries, component_gold_rows and by row_views in view.rs
+34	DUP	see #29
+35	DUP	see #29
+36	CROSS	progress_counts pattern duplicated in live_board/board.rs:999-1002 and overlay/next_buy.rs:463-466; canonical fn private in build.rs, make pub(crate) centrally and call from both
+37	DUP	see #36
+38	DUP	see #22
+39	DUP	see #22
+40	DUP	see #22
+41	CROSS	builds_model.rs already uses canonical js_value::truthy; remaining copy companion-app/src/data/builds.rs:36 unreachable because js_value is pub(crate) in core, expose pub truthy centrally and delete app copy
+42	DUP	see #41
+43	DUP	see #41
+44	DUP	see #41
+45	DUP	see #41
+46	ALREADY	builds_model.rs already trims with context::is_js_whitespace (re-export of js_value) in new_build/rename
+47	DONE	builds_model.rs: extracted remap_off shared by remove_item, move_item, step_item; non-index entries pass through unchanged
+48	DONE	builds_model.rs: extracted pro_build_name, append_build, upsert_build used by adopt, new_build, import_pro, save_pro_favorite
+49	CROSS	app sites builds/probuilds_card.rs:393 + favorite prediction and champs/detail/actions.rs:252 duplicate pro-name formation and favorite prediction; needs pub core helper (pro_build_name is private) centrally
+50	DUP	see #48
+51	DUP	see #48
+52	CROSS	app data/builds.rs cfg(test) helpers favorite_index/set_favorite/toggle_favorite/scope_container duplicate core favorite/container logic on whole-document Value; replace via BuildAction dispatch in app (non-owned)
+53	CROSS	app data/builds.rs container helper and scope_container cfg(test) duplicate core container creation (Build 1 + js_ordered); core container_mut is private, centralize in core and call from app
+54	DUP	see #48
+55	DUP	see #47
+56	BUG	redraws_manager uses Rust trim (includes U+0085, excludes U+FEFF) while new_build/rename strip ECMAScript whitespace (includes U+FEFF, excludes U+0085): name FEFF redraws although New cancels, name U+0085 does not redraw although a build is created
+57	RULE	inline unit tests have different inputs/assertions than golden mutation cases; rule 6 forbids deletion, overlap alone is not identity
+58	DONE	removed gold_total and TAG_PRESETS from builds_model pub use and narrowed both in view.rs; BuildEntry re-export kept because pub fn signatures outside the module name the type
+59	RULE	provenance comments citing ui/*.js in catalog.rs; rule 3 forbids mass-editing provenance comments
+60	RULE	narrow() in catalog.rs vs from_data_dragon in items/db.rs differ: gold as_i64 vs js_integer+is_number check, from filter_map vs js_integer error, is_final via builds_into set vs into field
+61	DUP	see #60
+62	DUP	see #60
+63	DUP	see #60
+64	DUP	see #60
+65	DUP	see #60
+66	DUP	see #60
+67	CROSS	FINISHED_BOOTS_GOLD=900 const in catalog.rs:18 vs literal 900 in items/db.rs:362; canonical const is private, make pub(crate) centrally and use it in db.rs
+68	DONE	gated item_db_from_catalog any(test,test-support) plus split re-export in builds_model.rs; only same-file tests call it, production uses item_db_from_catalog_at
+69	DUP	see #68
+70	DUP	see #68
+71	DUP	see #68
+72	DUP	see #68
+73	DUP	see #68
+74	RULE	locale_compare copies differ (champions.rs limited fold ranges/accent codes vs champs_model strip_accent table incl. uppercase and wider ranges, e.g. a-macron) and autocomplete differs (NameRanks only in champs_model, ChampMatch/BTreeMap vs ChampRef/slice); merging changes ordering
+75	DUP	see #74
+76	DUP	see #74
+77	DUP	see #74
+78	DUP	see #74
+79	DUP	see #74
+80	DUP	see #74
+81	DUP	see #74
+82	DUP	see #74
+83	DUP	see #74
+84	DUP	see #74
+85	DUP	see #74
+86	DONE	champions.rs: locale_compare now compares char_weights iterators without per-comparison vectors, and champion_by_name normalizes once per champion in a single pass; ordering and match results identical (filter_champions normalize-per-call is inherent to its stateless signature)
+87	DUP	see #86
+88	RULE	champion tests in champions.rs have different inputs/assertions (limit, collation cases) than goldens and champs_model rule tests; rule 6 forbids deletion
+89	DONE	gated export_text and export_item_set any(test,test-support) plus split re-export in builds_model.rs; only same-file unit tests call them
+90	DUP	see #89
+91	DUP	see #89
+92	DUP	see #89
+93	DONE	deleted ImportOutcome fields source/title/unrecognized and enum ImportSource in import.rs; production reads only .ids (companion-app builds/import_export.rs:38), same-file test assertions on deleted fields removed, ids assertions kept
+94	DUP	see #93
+95	DUP	see #93
+96	DUP	see #89
+97	DUP	see #89
+98	RULE	ProLoad and QuickPick already share LoadSequence; their caches differ (champion memo vs context key plus expiry/failure memory), so no identical merge exists
+99	CROSS	LoadSequence bypassed in rec_model/chain.rs DetailPage (is_current is seq==self.seq, so 0 is current, unlike LoadSequence), trends/page.rs Page and overlay counters; adoption needs per-site 0-semantics check in non-owned files
+100	NOCHANGE	ProLoad sync/arrive clone is structural: memo and view both own T and the impl bound is only T: Clone (no PartialEq to skip a redundant clone); no behavior-preserving local improvement exists
+101	DUP	see #100
+102	RULE	recommendation_matches copies differ in three ways: builds version takes champion id only via as_i64 and requires modeVariant null, draft version parses f64/trimmed-string ids and requires variant equal to the context mode_variant; lane rule coincides but id/variant rules do not
+103	RULE	quick_pick.rs doc cites ui/main.js; rule 3 forbids mass-editing provenance comments
+104	DUP	see #102
+105	DUP	see #102
+106	DUP	see #102
+107	RULE	QuickPickContext::key vs MatchContext::key build different arrays (null position/variant/session/gameId/generation placement and members differ)
+108	RULE	app builds/search.rs raw itemPopularity reads differ from popularity_rows: has_rows uses the raw array and label uses raw row 0 metric, while popularity_rows drops unreadable-id rows; replacing changes empty-hint/label for such rows
+109	CROSS	overlay/next_buy.rs locale_int is identical to builds_model::grouped_number for every i64 and Lang (separator and Spanish 4-digit rule verified); replace its body or callers with grouped_number in that non-owned file
+110	DUP	see #109
+111	DUP	see #109
+112	DUP	see #109
+113	DUP	see #109
+114	RULE	item-id parsers differ: view.rs item_id (no trim, fallback 0) vs quick_pick popularity_rows (trim, drop row) vs rec_model adopt (trim); draft_board variant is f64-based
+115	DUP	see #114
+116	DONE	extracted DEFAULT_BUILD_NAME const shared by container_mut in builds_model.rs and BuildList::of fallback in view.rs; the app-side literal in data/builds.rs container() remains (see report Cross)
+117	CROSS	plan computation duplicated in overlay/next_buy.rs active_build (off as Vec of i64 plus item_allowed filter) vs view.rs row_views planned (off as Vec of usize, no allowed filter in plan); needs a shared helper in build.rs plus adopting it in the non-owned overlay file
+118	CROSS	gold label format "{} g" repeated at view.rs total_label, live_board/next_buy.rs:194, live_board/panel.rs:368, overlay/next_buy.rs:220, overlay_cards/preview.rs:506, companion-app builds/list.rs:407 and builds/search.rs:177; add a gold_label helper centrally (new pub API decision)
+119	DUP	see #114
+120	FALSE	text helpers are not identical: view.rs text_of returns Option of non-empty string, live_board/panel.rs text_of does String(x) conversion, overlay/jungler.rs str_of defaults to empty string and str_or_null returns a Value null; signatures and semantics differ
+121	DONE	added BuildData::per_champ_container pub(crate) borrowed accessor in build.rs; BuildList::of in view.rs no longer serializes and clones the whole builds_v2 document per call (the champion() method named by the finding no longer exists)
+122	RULE	row_views gold (only when available and gold>0) and gold_total (sums allowed items including zero/negative gold) are not summable into each other without changing totals for gold at or below zero
+123	DUP	see #121
+124	RULE	same semantic difference as #122 (gold zero/negative) plus the double call lives in companion-app builds/list.rs row_views+total_label, non-owned; merging there would change the total
+125	DUP	see #121
+126	CROSS	tag_chips German literals in view.rs need new i18n keys in assets/i18n.json (non-owned) and translation by companion-app builds/list.rs which renders TagChip text/title; TagChip fields carry literals today, change is central/UI behavior
+127	DUP	see #126
+128	NOCHANGE	no concrete behavior-preserving simplification named: grouped_number allocates its returned String by construction and tag_chips builds its returned Vec; nothing removable without API change
+129	DUP	see #126
+130	DUP	see #58
+131	DUP	see #58
+132	DUP	see #58
+133	DUP	see #58
+134	DUP	see #58
+135	CROSS	consumer protocol Waiting then manifest call then take_items/take_meta is repeated in companion-app data/static_data.rs and companion-overlay catalog.rs; extract a deciding helper in catalog_loads centrally (consumers non-owned)
+136	DONE	deleted Waiting::Meta.locale in catalog_loads.rs (written in ask_meta, never read; locale is kept by MetaChain attempt via start_attempt); variant is now Meta { attempt }
+137	DUP	see #136
+138	DUP	see #136
+139	DONE	catalog_loads.rs: extracted manifest_failure() shared by manifest_step and manifest_answered, and ManifestStep::call_order() shared by ask_items and ask_meta
+140	DUP	see #139
+141	DONE	gated MetaStep::began any(test,test-support); repo-wide search shows only app test code calls it (start/open_meta test helpers), production matches on MetaStep and reads MetaOpen.began field
+142	DUP	see #141

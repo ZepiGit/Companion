@@ -1,0 +1,180 @@
+1	DONE	build.mjs copies @font-face url(...) files (assets/fonts/*.ttf) into ds-bundle; missing source is [FONT_MISSING] error
+2	NOCHANGE	A11Y guard overlaps theme_tokens.rs but npm run design runs no Rust tests; FONT_REMOTE is not covered elsewhere (desktop_shell.rs pins the CSP, never scans tokens.css) - keep both guards
+3	DONE	[APP_COVERAGE] guard added in build.mjs; coverage count now counts sheets present in styles.css and on disk instead of appCss.length/appCss.length
+4	DUP	see #3
+5	CROSS	verify-grid.mjs is only node--check'd (gates.sh js stage); add a design:grid step to package.json verify after run design (package.json not owned; needs ds-bundle built first)
+6	DONE	merged the two node:url imports in verify-grid.mjs into one import
+7	NOCHANGE	PLAYWRIGHT_EXECUTABLE has no in-repo setter but is the documented manual Helium switch in playwright.config.js; removing it breaks out-of-repo manual use, default stays bundled Chromium either way
+8	DONE	playwright.config.js comments translated to English, ticket/build numbers removed
+9	DUP	see #8
+10	DONE	playwright.config.js imports projectName() from scripts/next-parity.cjs instead of inline app:${file}
+11	NOCHANGE	next-parity.json is read in two separate processes (playwright.config.js and scripts/next-test.mjs); each entry point must read the manifest itself
+12	CROSS	NEXT_DIST_DIR is read in scripts/build-standalone.mjs (owned) and vite.next.config.mjs (not owned), never set; remove both readers or set it in next-build.mjs which hardcodes dist-next
+13	NOCHANGE	statSync part already fixed (see #14); assetInventory .css/.md filter is live (shell CSS must not enter asset URIs), the script-tag split is harmless, VITE_PORT is in dev.mjs not this file
+14	ALREADY	statSync no longer appears in scripts/build-standalone.mjs (removed in round 1; grep finds no statSync there)
+15	DUP	see #14
+16	RULE	walkFiles (build-standalone, portable-sorted for the source hash) and walk (boundaries.spec) differ in ordering; merging needs a shared module/new file or exporting from an executable script
+17	DONE	scripts/dev.mjs WATCHED now includes crates/companion-core/assets (i18n.json is embedded via include_str! in i18n.rs)
+18	DONE	scripts/gates.sh SUPPLY_IGNORE aligned with deny.toml [advisories] ignore (added RUSTSEC-2025-0057, RUSTSEC-2024-0436, RUSTSEC-2024-0370)
+19	DONE	ticket references removed from scripts/gates.sh comments
+20	DONE	launch-latest.ps1 version fallback 0.2.0 removed; version now comes only from crates/companion-app/Cargo.toml or the sync throws
+21	RULE	rule 5 never-touch: -ResolveOnly/-RecreateShortcut are documented CLI switches of launch-latest.ps1 (manual use), even though no in-repo caller passes them
+22	DUP	see #21
+23	DONE	dx search root corrected from target/dx/companion-app/release/desktop to target/dx/lol-companion/release/desktop (bin target name, as in next-build.mjs)
+24	DONE	launch-latest.ps1 WebView2Loader.dll header/comment corrected (MSVC builds link it statically, copy only when present); dead version fallback removed as in #20
+25	DONE	launch-latest.ps1: extracted Ensure-Directory and Get-BuildDirNumber; build-number patterns and directory creation now have one definition each
+26	DUP	see #25
+27	RULE	spawnSync wrapper merge across live-build/next-build/next-test needs a new shared module file (new files forbidden for this ticket) and edits scripts/next-test.mjs (not owned)
+28	ALREADY	mapping-check.mjs runs in npm test (package.json test script ends with node scripts/mapping-check.mjs)
+29	ALREADY	current mapping-check.mjs is 47 lines with no legacy/ui-tests branch and no haystack (grep: no ui/tests in the file)
+30	DUP	see #29
+31	DUP	see #29
+32	DUP	see #29
+33	DUP	see #29
+34	DUP	see #29
+35	ALREADY	mapping-check.mjs header contains no ticket/build numbers
+36	FALSE	scripts/merge-mapping.mjs does not exist in the repo (ls scripts/ shows no such file), so there is no second copy of the fragment helpers
+37	NOCHANGE	repo-root resolve(import.meta.dirname,'..') repeats per self-contained script by design; sharing it needs a new module file
+38	ALREADY	fragment discovery exists only in mapping-check.mjs now and the statSync import is gone from build-standalone.mjs
+39	DUP	see #29
+40	DUP	see #27
+41	DUP	see #10
+42	DUP	see #10
+43	DUP	see #16
+44	CROSS	repo/read helpers also exist in tests/preview/runtime-contract.spec.js (not owned); merge by extracting them into a shared node helper both specs import
+45	RULE	rule 6: legacy champ-detail.spec.js and next/ overlap only partially - bodies, inputs and assertions differ (e.g. onboarding, draft-board outside champ select with extra assertions); no identical test bodies to delete
+46	DONE	expectStableScreenshot/expectInViewport moved to live-suite.fixture.js; both champ-detail specs import them, local copies deleted (identical apart from a CSS comment and a poll message)
+47	DUP	see #46
+48	DUP	see #46
+49	NOCHANGE	browseChampion/openChampsDetail/pick variants differ: legacy clicks the recs tab and asserts #rec-content visible, next pick() clicks .first() without the tab step - not identical
+50	DUP	see #46
+51	DUP	see #49
+52	DUP	see #45
+53	DUP	see #45
+54	DUP	see #45
+55	DUP	see #45
+56	DUP	see #45
+57	DUP	see #45
+58	DUP	see #45
+59	DUP	see #45
+60	DUP	see #45
+61	DUP	see #45
+62	ALREADY	live-suite.fixture.js already exports invokeCalls and owned specs import it; fullscreen-card configCalls is a distinct multi-command filter, not a copy
+63	ALREADY	owned specs use fixture invokeCalls/callsOf; the only remaining own copy is in tests/preview/next/trends.spec.js (not owned, see report Cross)
+64	CROSS	openOverlaySettings is near-identical in fullscreen-card.spec.js and tests/preview/settings-previews.spec.js (not owned); move it into live-suite.fixture.js parameterized by url and edit settings-previews to import it
+65	DUP	see #64
+66	ALREADY	interaction-contract.spec.js already centralizes the axe call in one axeViolations helper with a single WCAG tag list
+67	DONE	legacy champ-detail.spec.js: three inline AxeBuilder chains replaced by one local axeViolations(page, selector) helper
+68	ALREADY	interaction-contract.spec.js has no skipped tests left; its 3 tests are all registered in next-parity.json
+69	ALREADY	no /overlay.html or /loadscreen.html routes remain in interaction-contract.spec.js (file rewritten, 147 lines)
+70	DUP	see #68
+71	DONE	interaction-manifest.js preflight-change reason corrected: now states no automated test clicks the button (static classification) instead of implying verified behavior
+72	DONE	interaction-manifest.js: desktop-switches and quick-pick-favorites changed static -> automated (both are exercised in next/settings.spec.js and next/champs-left.spec.js)
+73	DONE	live-suite.fixture.js image stub route now covers all five CSP img-src hosts including cdn.communitydragon.org; comment corrected from three to five
+74	DUP	see #139
+75	DONE	PNG_1X1 exported from live-suite.fixture.js; collection.spec.js imports it instead of redefining the identical base64 literal
+76	DUP	see #75
+77	ALREADY	next-parity.json contains no omitted section (95 lines, specs map only)
+78	DONE	next-parity.spec.js: the repeated versions.spec.js title literal is now the single HIT_TITLE constant
+79	NOCHANGE	manifest reading happens in separate processes/contexts (playwright config, next-test runner, node:test spec); each must read the file itself
+80	DONE	escapeFilePath() exported from scripts/next-parity.cjs and used by titleRegExp() and by next-parity.spec.js collectTitles() filters
+81	DONE	builds.spec.js comments no longer cite nonexistent ui/main.js, probuilds.js or onboarding.js (behavior text kept)
+82	DONE	builds.spec.js inline invokeCalls filters, language-switch pairs and Electrocute routes now use fixture callsOf/setUiLang and local breakElectrocute; clock-skew variants differ and stay
+83	NOCHANGE	__TAURI__ interceptors in builds.spec.js differ semantically (hold/fail catalogs, answer patch, clock skew) - pattern copies, not identical implementations
+84	DUP	see #83
+85	DUP	see #83
+86	DUP	see #83
+87	NOCHANGE	helper bodies differ per spec (bootedApp polls itemCount only in builds; stored reads AppStorage in settings.spec.js vs storage_initialize in builds.spec.js) - the builds-only inline counts are fixed under #88
+88	DONE	builds.spec.js inline previewRuntime.invokeCalls.filter evaluators replaced by fixture callsOf (results identical: args arrays / lengths)
+89	NOCHANGE	keystone counter route unified in builds under #94, but collapse/reopen sequences assert different counts and surfaces per test (builds vs champs-detail renamed-opponent case)
+90	DONE	builds.spec.js language-switch pairs (4 sites incl. the local switchTo) now call fixture setUiLang(page, lang)
+91	NOCHANGE	the three Escape tests differ in setup and assertions (focus into search, blur + body-focus assert, stopPropagation bridge); folding them would need conditional assertions
+92	NOCHANGE	bootedApp/stored variants differ (see #87); no identical shared body to move into the fixture
+93	DUP	see #89
+94	DONE	two identical Electrocute.png broken-image routes in builds.spec.js replaced by the shared breakElectrocute(page, requests, headers?) helper
+95	DONE	createBuild(page, name) helper in builds.spec.js replaces 5 inline dialog-accept + #build-new sequences
+96	DUP	see #90
+97	DONE	openFirstProRow(page) helper replaces the identical open-first-pro-row setup in the three builds Escape tests
+98	DUP	see #97
+99	DONE	proFetches hoisted above its first use in builds.spec.js; inline fetch_probuilds counter evaluators replaced by proFetches/callsOf
+100	NOCHANGE	the 16.18.1 literal is the mock fixture version by construction (item-db-preview-16.18.1.json); replacing the pin with a regex would weaken the assertion
+101	DONE	import-failure toast assertion strengthened from /./ to the exact builds.importFailed text 'Import failed - no items recognized' (i18n en; em dash in test)
+102	NOCHANGE	pro-detail lazy-build assertions differ per surface (champs-detail also pins renamed opponent names); not identical bodies
+103	NOCHANGE	rule 6: champs-page Escape coverage has a document-order assertion the builds tests do not have; different input and assertion
+104	NOCHANGE	rule 6: the language-switch test asserts delete-button and placeholder texts the +Build test does not; shared steps but unique assertions
+105	NOCHANGE	rule 6: round-trip assertion kept - deleting an assertion is weakening; the exact-literal check next to it is a separate pin
+106	DONE	champs-detail.spec.js (next) comments no longer cite probuilds.js/main.js/ui/main.js; behavior text kept
+107	NOCHANGE	hold/settle harnesses differ: champs-detail installs a __TAURI__ setter before the bridge exists with settle patch/fail, champs-left monkeypatches after boot with window.__held - not identical, merge unverifiable without Playwright
+108	DUP	see #107
+109	DUP	see #107
+110	DUP	see #107
+111	NOCHANGE	renameOnLocale/partial-item-db interceptors have different transforms and timing from holdCommands; builds image-break twin unified under #94
+112	DUP	see #46
+113	NOCHANGE	openChamps/openPage/pick/setMode variants differ in assertions (overview panel vs tab-recs active vs aria-pressed + rift-close checks)
+114	DUP	see #113
+115	ALREADY	owned specs already import invokeCalls as callsOf from live-suite.fixture.js; remaining stored() variants differ (see #92)
+116	DUP	see #46
+117	DUP	see #46
+118	DUP	see #46
+119	DUP	see #107
+120	NOCHANGE	partial item-table tests in builds and champs-detail assert different surfaces (quick pick vs recommendation) with different patches
+121	DONE	champs-detail.spec.js (next): four inline locale emits replaced by emitGermanLocale(page); the uiLang pair now uses fixture setUiLang
+122	DONE	openPatchedPage(page, patch, mode?) gained the mode step; the spells-alone auto-import test now uses it instead of hand-copying hold/open/pick/settle
+123	DUP	see #121
+124	ALREADY	champs-detail.spec.js (next) already has the breakImage(page, pattern) helper; the builds equivalent was added under #94
+125	DONE	the two identical Escape halves in 'one Escape closes only the first...' now share the local escapeInOrder() sequence
+126	DUP	see #125
+127	ALREADY	DICTIONARY is imported from live-suite.fixture.js in champs-detail/draft/trends specs; no own i18n.json loader copies remain in owned files
+128	NOCHANGE	byte-identical snapshot baseline is an observation only; snapshot files are never-touch (rule 5)
+129	NOCHANGE	fixed waits in champs-detail.spec.js (next) are negative/settling assertions; no concrete poll target exists for proving absence (see #130)
+130	NOCHANGE	only partly replaceable: waits that assert something did NOT happen after a settle have no observable event to poll for
+131	DUP	see #45
+132	DUP	see #45
+133	DUP	see #45
+134	NOCHANGE	Escape-across-tabs in champs-detail tests document order between two lists; builds Escape tests cover the single Builds list - different subject, not a copy
+135	NOCHANGE	auto-import tests differ in patch and expected toast per case; a table would obscure which patch produces which toast, bodies are not identical
+136	DUP	see #45
+137	DUP	see #45
+138	NOCHANGE	rec-act-overlay case in next/champs-detail.spec.js starts from a picked champion with different preceding state than preview.spec.js (not owned); bodies differ
+139	NOCHANGE	champs-left.spec.js bypasses the fixture test (true, incl. its own console collector in one test) but switching activates the auto runtime-failure collector + image route for all tests incl. rejection-provoking ones; unverifiable without running Playwright (rule 11)
+140	DUP	see #107
+141	NOCHANGE	meta-lock sequences in champs-left differ in outcome (reject vs resolve vs partial pool); the shared skewClock helper already exists
+142	DUP	see #107
+143	NOCHANGE	inline core.invoke monkeypatches in champs-left happen after boot at different points than an init-script overrideCommands would; timing differs per site
+144	DUP	see #113
+145	ALREADY	owned specs import invokeCalls/callsOf from live-suite.fixture.js (champs-left included); only trends.spec.js (not owned) keeps its own copy
+146	ALREADY	see #145; storageWrites in champs-left is a distinct storage_set filter, not a callsOf copy
+147	DUP	see #113
+148	ALREADY	champs-left already has the skewClock(page) helper used by the three meta-lock tests; the __skewMs increments are per-test values, not copies of the snippet
+149	NOCHANGE	repeated navigation preludes in champs-left differ by scenario and mode assertions; no identical prelude block to extract
+150	NOCHANGE	the three inline invoke stubs in champs-left stub different commands with different answers; the two named helpers (holdRequests/skewClock) have no init-script equivalent
+151	NOCHANGE	the four mayhem-tiers emits carry different payloads (cached flags, arena error) that are the test data itself; a helper would need as many parameters as the literals
+152	NOCHANGE	fixed waits in champs-left include legitimate negative waits after held answers settle (see #130)
+153	DONE	test renamed to 'a pool error keeps the cards of the ready source' - the body never asserted a partial marker
+154	DONE	test renamed to 'the role filter of Summoner's Rift changes the table heading' - the request args are already asserted in the queue/role test above it
+155	DUP	see #152
+156	NOCHANGE	rule 6: drawer test in champs-left and Deep-Dive test in interaction-contract assert different things (pool data/escape focus vs geometry/close-button stacking)
+157	NOCHANGE	rule 6: the two meta-lock cases differ in outcome (late reject vs late resolve); setup already shares skewClock
+158	NOCHANGE	rule 6: role-filter test uses MID/ADC inputs the queue/role test (TOP) does not; deleting it would drop coverage
+159	DUP	see #45
+160	DUP	see #161
+161	CROSS	overrideCommands + openProfile are identical in collection.spec.js and tests/preview/next/history.spec.js (not owned); move both into live-suite.fixture.js and edit history.spec.js to import them
+162	ALREADY	owned specs import invokeCalls from the fixture; builds inline copies removed under #88
+163	DONE	collection.spec.js: overflowingElements(page, selectors) and axeViolations(page) helpers replace the duplicated overflow/axe blocks
+164	DUP	see #161
+165	DUP	see #163
+166	DUP	see #163
+167	NOCHANGE	inline profile navigation in collection.spec.js is required where openPool/openCollection assertions would fail (loading/empty states); the wasteful empty-pool site is fixed under #176
+168	DUP	see #163
+169	DONE	collection.spec.js language-switch pairs (3 sites) now call fixture setUiLang(page, 'de')
+170	DONE	collection.spec.js WCAG tag list/axe call centralized in axeViolations(page) (3 sites)
+171	DUP	see #169
+172	DUP	see #170
+173	DONE	catalogOnly(body) helper in collection.spec.js replaces the three inline get_collection overrides that only change catalog answers
+174	DONE	collection.spec.js imports PNG_1X1 from the fixture (no own copy); it defines no CSP host list - the fixture route handles the hosts
+175	DONE	VIEWPORTS constant in collection.spec.js replaces the two identical viewport-pair literals in that file
+176	DONE	empty-pool test no longer calls openPool(page).catch(()=>{}) (full expect timeout + double subtab click); it navigates manually like its sibling tests
+177	DUP	see #176
+178	DONE	test renamed to 'a slow answer shows the loading card first and then the collection' - the dropped-answer half was never asserted
+179	NOCHANGE	rule 6: the three language cases cover distinct states (pool+collection language, pool closes and resets, collection resets); only the switch steps were shared, now unified under #169
+180	NOCHANGE	rule 6: lightbox focus core overlaps profile-v2-contract but search/empty-state assertions differ; bodies are not identical

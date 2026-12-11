@@ -1,0 +1,155 @@
+1	DONE	narrowed state_card and write_queue to pub(crate) in lib.rs; backend_web stays pub for the pub AppBackend alias in state.rs (outside owned, see report Cross)
+2	DUP	see #1
+3	CROSS	board side already uses draft use_bridge (live/board/bridges.rs:20); migrate champs/escape.rs and builds/escape.rs onto crate::live::draft::bridges::use_bridge (owners of those files, outside owned)
+4	DUP	see #3
+5	DUP	see #15
+6	CROSS	add a shared focus-trap JS snippet const in live/draft/bridges.rs; board CUSTOMIZE (live/board/bridges.rs) interpolates it via concat!, owner of champs/escape.rs:43-56 replaces its identical block with the same const (canonical copy sits in that non-owned file as a private whole script)
+7	DUP	see #6
+8	DUP	see #6
+9	DUP	see #6
+10	DUP	see #6
+11	DUP	see #6
+12	DUP	see #6
+13	CROSS	pointermove boxes() sends all rects per move (live/board/bridges.rs); change companion-core dashboard::drag_move/board::drag_move (companion-core/src/live_board/dashboard.rs:629, board.rs:853) to take target card+column and JS to send only the hit card
+14	DUP	see #13
+15	DONE	CUSTOMIZE/Message/message now private, use_customize_bridge pub(crate), board mod bridges declaration private; zero references outside live/board/bridges.rs + mod.rs (repo search)
+16	NOCHANGE	Compat hosts are pinned by SSR test ids (tests/live_board_ssr.rs:110) and core golden live_board.json; the finding itself marks them outside the cleanup frame
+17	DUP	see #24
+18	DUP	see #24
+19	DUP	see #16
+20	DONE	removed the never-read lang prop (and its call argument) from cards::Compat; only call site is BoardView in the same file
+21	DUP	see #24
+22	DUP	see #24
+23	DUP	see #24
+24	DONE	Card note slot now looked up in companion_core::live_board::panel::NOTE_CARDS instead of magic indices 0-3 in cards.rs; static_id already resolves ids via core CARDS
+25	DUP	see #24
+26	CROSS	pass Rc<PanelView>/Rc<Dashboard> props through BoardView and the card components instead of owned clones per card; needs the BoardView prop-shape change in cards.rs plus the SSR test wiring in tests/live_board_ssr.rs (outside owned)
+27	DUP	see #24
+28	DUP	see #24
+29	DUP	see #26
+30	NOCHANGE	unknown-id fallback to power card (static_id/base_class/Card wildcard in cards.rs) is unreachable for core CARDS ids and needs the wildcard arm; removing it changes unknown-id output
+31	DONE	narrowed pub to pub(crate) on MatchupsCardView/MayhemCard/NextBuyCard/PowerCard/RunesCard/SkillsCard/SpellsCard (only caller cards.rs); BoardView/CardAction/LiveEmpty stay pub for tests/live_board_ssr.rs
+32	ALREADY	lifecycle_tests.rs now has a single item_db() loader (line 21); preview_item_db in companion-core/tests/common is a different fixture/API helper outside this file
+33	NOCHANGE	repeated mayhem sequences in lifecycle_tests.rs differ in timings and assertions; setup is already shared via with_state/mayhem()/envelope()
+34	CROSS	merge the with_state carrier in lifecycle_tests.rs with in_runtime in state.rs tests into one shared #[cfg(test)] helper module; state.rs is outside owned
+35	DUP	see #32
+36	CROSS	event(name,&Value) is token-identical in lifecycle_tests.rs:55 and state.rs:1046 (outside owned); state owner should keep one copy in a shared cfg(test) helper both test modules use
+37	DUP	see #31
+38	CROSS	extract a shared matchup grid in champs/detail/matchups.rs parameterized by column/list ids (live-col-*/live-* vs rec-col-*/rec-*); detail file is outside owned, live already shares its Side component
+39	DONE	factored the favored/counters columns of matchups.rs into one MatchupColumn component with identical ids, chip classes, label keys and Remount epochs
+40	DONE	matchups.rs clones each side once instead of the whole view plus the side; mayhem.rs iterates view.rows.iter() instead of cloning the rows vec
+41	BUG	mayhem.rs:29 renders span class tier-badge without t-{tier}; tokens.css colors tiers only via .tier-badge.t-S/t-A/... (tokens.css:211-220) and sister sites set t-{tier} (champs/detail/items.rs:107, mayhem_hub.rs:209), so offer badges never get tier colors
+42	NOCHANGE	cfg(test) seams augment_asks/now_override in LiveBoardHandle are exercised by lifecycle_tests.rs and inert in prod builds; removing them breaks those tests
+43	DONE	tab_switched Live branch now delegates to document_shown in board/mod.rs; both called live_tab_shown identically
+44	CROSS	move settle_champion_tiers (board/mod.rs) into companion-core champs_model::augment_source next to tier_label/source_matches and call it from mod.rs; companion-core is outside owned
+45	DUP	see #44
+46	DUP	see #87
+47	DUP	see #87
+48	NOCHANGE	recs/builds arms of Effect::OpenTab in board/mod.rs are unreachable from the sole core producer today (board.rs:140 pushes only live), but the payload is an open string contract (core script replay switches by name); deleting the arms would silently misroute a future recs/builds effect
+49	FALSE	current retry comments match the code: champion_tiers_failed leaves the ask-time deadline untouched and live() asks on session_changed or now >= augment_retry_at exactly as commented
+50	DONE	removed the false sentence The same counter the selection timer uses from the augment_seq field doc; selection_timer is a separate Cell in the same struct
+51	DONE	augment_retry_at field doc now states the f64::INFINITY init in new() instead of 0 means ask now
+52	CROSS	two source_matches exist in companion-core (champs_model.rs:1458 pub with &Value, overlay/augments.rs:400 private with Option<&Value>); core owner to unify signatures and bodies, app side already calls the champs_model one
+53	ALREADY	board and draft hosts both use the shared crate::live::use_language_changed (live/mod.rs:25); remaining hand-rolled copies sit in champs/mod.rs, champs/detail/mod.rs, profile/mod.rs outside owned (see report Cross)
+54	CROSS	extract the shared Inputs scaffold of board/mod.rs and draft/mod.rs (assets/lang/region/tier/mode/rec_pos/live_tab_visible, two now_ms sources) into live/mod.rs used by both; draft/mod.rs and live/mod.rs are outside owned
+55	DUP	see #53
+56	NOCHANGE	the twelve one-line LiveBoardHandle wrappers are the event entry points wiring Inputs::of/env/call for callers in state.rs and other modules outside owned; removing them is not a local change
+57	DONE	extracted champion_tier_matches and champion_context_key helpers in board/mod.rs, now used by settle_champion_tiers, champion_tiers_arrived and ask_champion_tiers with identical predicates and key format
+58	DUP	see #54
+59	DUP	see #53
+60	DUP	see #53
+61	DUP	see #53
+62	DUP	see #54
+63	CROSS	BoardView prop wiring is duplicated between LiveBoardHost (board/mod.rs) and tests/live_board_ssr.rs:37-55 (outside owned); add a BoardView props constructor in cards.rs/board mod.rs and let the SSR test call it
+64	DUP	see #53
+65	DUP	see #57
+66	DUP	see #63
+67	DUP	see #54
+68	DUP	see #54
+69	DUP	see #63
+70	DUP	see #53
+71	DUP	see #53
+72	DUP	see #57
+73	DUP	see #57
+74	DONE	added LiveBoardHandle::act_callback in board/mod.rs, now used by LiveBoardHost and CustomizeDrawer (live/customize.rs); the third copy in live/mod.rs LiveEmptyHost is outside owned (see report Cross)
+75	DUP	see #57
+76	DUP	see #43
+77	DUP	see #57
+78	DUP	see #57
+79	DUP	see #57
+80	CROSS	add augment_source::fresh_until_ms(value) -> f64 in companion-core champs_model (reusing its integer parsing of retrievedAt/ttl/sourceMaxAge) and call it from champion_tiers_arrived in board/mod.rs; core is outside owned and the as_f64-vs-integer rounding choice belongs there
+81	DONE	LiveBoardHost now clones dashboard/panel/matchups/next/mayhem/hosts once from the board read guard instead of cloning the whole LiveBoard and then every field again
+82	NOCHANGE	picks() validates via serde from_value on a cloned Value and Inputs::of clones browse JSONs by design of the peek/Env borrow; avoiding either changes error text or needs guard-lifetime restructuring beyond a local simplification
+83	DONE	drag_start on LiveBoardHandle now returns () (board/mod.rs); its only caller live/board/bridges.rs:164 discarded the bool
+84	DONE	CommandName import in board/mod.rs is now #[cfg(not(test))]-only and the cfg(test) dummy use in load_selection is removed; spawn paths were already cfg(not(test))
+85	NOCHANGE	session_paint builds the draft BoardView before and after the tick in live() because the before/after comparison is the notify guard; dropping the second build needs a core version counter on DraftSession
+86	NOCHANGE	selection timer sleepers are generation-guarded (selection_timer Cell), so superseded sleepers wake once and no-op; cancelling them needs a stored spawn/task handle the current spawn_forever plumbing does not keep
+87	DONE	narrowed in board/mod.rs: DomOp to pub(crate), ops_script to private, board/ops fields to pub(crate), and every LiveBoardHandle method except new to pub(crate); repo search shows all callers are inside the app crate and no integration test calls them
+88	FALSE	Inputs::of does not copy the catalog per call: static_data.assets() returns an Rc clone (data/static_data.rs:1016-1019) and Rc::make_mut copies only when the item version differs, as the comment in Inputs::of states
+89	CROSS	add a cheap visible accessor to DraftSession in companion-core (phase/in_game/shown logic of view() at session.rs:2224-2260) and use it in after_draft in board/mod.rs instead of building the full BoardView per tick; core is outside owned
+90	DUP	see #81
+91	RULE	rule 4: surfacing the swallowed document::eval error in LiveBoardHost (board/mod.rs) would add a log line, and log lines must not change in this ticket
+92	DUP	see #87
+93	DUP	see #87
+94	DUP	see #87
+95	NOCHANGE	TargetIcon observation is correct but it exists precisely because FallbackImg cannot retry a same-source re-set; no behavior-preserving removal exists in next_buy.rs alone
+96	RULE	rule 8: hidden hosts live-champ/live-time/live-gold in next_buy.rs are pinned by companion-core golden live_board.json (do not touch) and the SSR/live suites
+97	FALSE	FallbackImg restarts only when its sources change (image.rs:205-210 replaced check); TargetIcon handles the same-source re-set case via its Remount epoch, so the two are not identical copies
+98	DUP	see #99
+99	CROSS	settings/overlay/preview.rs:147,167 duplicates the next-buy card markup (outside owned); preview owner should render NextBuyCard from live/board/next_buy (now pub(crate)) instead, the in-file main/component progress bars differ in aria/style attrs and are not identical copies
+100	BUG	next_buy.rs:39 hardcodes the German title Schritt als erledigt markieren on #next-skip for every locale while the button text goes through tr(live.haveIt); no live.skipTitle-style key exists in i18n.json
+101	DUP	see #100
+102	DUP	see #100
+103	NOCHANGE	TargetIcon mutating its hook Cell during render is the same idiom FallbackImg uses for replaced sources (image.rs:207-210); moving it to an effect would apply the new epoch one render later
+104	DONE	replaced the unnamed (failed, sets, epoch) tuple in TargetIcon with a named IconState struct in next_buy.rs; values and transitions unchanged
+105	DUP	see #100
+106	FALSE	the only literal in power.rs:66 is the provider proper noun Blitz · ; the following scope text goes through tr(lang, row.scope_key), so there is no untranslated sentence to fix
+107	CROSS	parameterize RuneTabs in champs/detail/runes.rs:54 (private, onclick mutates detail page state) with an on_select EventHandler<usize> prop made pub(crate); live runes.rs passes CardAction::RunePage and detail passes its show() closure; detail file is outside owned
+108	DUP	see #107
+109	DUP	see #107
+110	DUP	see #107
+111	DUP	see #107
+112	DUP	see #107
+113	DUP	see #107
+114	DUP	see #107
+115	DUP	see #107
+116	DUP	see #107
+117	DUP	see #26
+118	CROSS	extract the chip+expl head markup (identical in champs/detail/skills.rs:34-44 and live/board/skills.rs) into a pub(crate) SkillHead component in champs/detail/skills.rs and call it from live/board/skills.rs; detail file is outside owned
+119	DUP	see #118
+120	DUP	see #118
+121	DUP	see #118
+122	DUP	see #118
+123	DUP	see #118
+124	DUP	see #118
+125	DUP	see #118
+126	DUP	see #118
+127	DUP	see #26
+128	DUP	see #74
+129	DUP	see #130
+130	BUG	live/customize.rs:66 aria-label Hidden dashboard widgets and :104-105 title/aria-label Customize dashboard layout(-...) are hardcoded English for every locale; DrawerView otherwise uses tr() and CustomizeButton takes a lang prop it does not use for these strings
+131	DUP	see #130
+132	CROSS	add a hidden_block(id) helper returning the rsx div.draft-block[hidden] placeholder in live/draft/bans.rs (pub(super)) and adopt it in bans.rs Bans/Spells plus the other draft components repeating the None let-else pattern (lane/comp/teams files outside owned)
+133	DUP	see #132
+134	DUP	see #132
+135	DUP	see #132
+136	DUP	see #132
+137	RULE	rule 3 COMMENT: the ui/main.js and ui/tab-router.js mentions in live/draft/bridges.rs are provenance comments citing the old sources, which the ticket explicitly exempts from mass edits
+138	DUP	see #137
+139	DUP	see #141
+140	DUP	see #141
+141	CROSS	migrate champs/escape.rs and builds/escape.rs onto the generalized live/draft/bridges.rs use_bridge (slot frame, id teardown) keeping their slot names and message handling; builds is a straight port, champs sends a plain escape string and leaves inside-drawer presses to Dioxus, so its owner must confirm the frame semantics; both files outside owned, board bridges already uses use_bridge
+142	DUP	see #141
+143	DUP	see #141
+144	DUP	see #141
+145	DUP	see #141
+146	DUP	see #141
+147	DUP	see #141
+148	NOCHANGE	advisor_row/document_hidden in live/draft/bridges.rs name the two bridge message semantics and are directly unit-tested there; inlining them would leave tests asserting only serde_json behavior, and advisor_row carries the u64-to-usize cast
+149	DUP	see #153
+150	DUP	see #153
+151	DUP	see #153
+152	RULE	rule 6: the draft bridge script test and the board bridge test differ in inputs and assertions (board pins the preventDefault count of 6, the input-field match and pointer capture; draft pins both keys and placeholder-freedom), so neither may be deleted
+153	DONE	narrowed live/draft/bridges.rs: ADVISOR_KEYS/VISIBILITY/advisor_row/document_hidden private, install_script/teardown_script/use_advisor_keys/use_document_visibility pub(crate); only same-crate callers remain (draft/mod.rs, live/board/bridges.rs tests)
+154	DUP	see #153
+155	DUP	see #153

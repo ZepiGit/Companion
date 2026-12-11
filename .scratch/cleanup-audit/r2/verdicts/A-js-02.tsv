@@ -1,0 +1,169 @@
+1	FALSE	Header names only existing files (next/champs-detail.spec.js exists); no missing-file reference remains
+2	CROSS	selectMode (context-repair) vs setMode in trends (extra rift-hidden assert) and champs-detail/champs-left (not owned): export one setMode(page,mode) from live-suite.fixture.js using the trends variant and replace all four locals
+3	DONE	Renamed cryptic SS10 title in context-repair.spec.js; title is parity-all and absent from interaction-manifest, so no contract changes
+4	BUG	Single evaluate for dianaAsked with no poll (context-repair late live reply): if the Diana request is not yet registered the release is skipped and the late-overwrite assertion is vacuous
+5	ALREADY	next-parity.json lists next/data.spec.js as all; no exclusion entry or reason remains
+6	CROSS	fixture exports no bootedApp/emit: add bootedApp(page,scenario) and emit(page,event,payload) to live-suite.fixture.js and replace locals in data/settings/shell/builds/draft/live
+7	ALREADY	callsOf/invokeCalls are fixture imports in all specs (grep shows no local definitions except trends calls, removed under #112)
+8	RULE	Extra rule (spec change only under rule 6): switching data.spec.js to the fixture test adds the auto RuntimeFailureCollector plus CDN image stub, changing pass/fail semantics
+9	DUP	see #8
+10	ALREADY	No ui/i18n.js reference remains in draft.spec.js (grep zero)
+11	CROSS	Hold harness duplicated in draft/trends/champs-detail: add holdCommands/settle/answer to live-suite.fixture.js preserving released-filter semantics per file (draft/trends differ, see #111)
+12	DUP	see #11
+13	DUP	see #11
+14	DUP	see #11
+15	FALSE	DICTIONARY is imported from live-suite.fixture.js (draft.spec.js line 1); only the one-line tr oracle remains local
+16	ALREADY	scenarioEvents helper exists in draft.spec.js and is used at all six former inline sites
+17	CROSS	emit bodies in draft.spec.js and live.spec.js are identical but the shared home is live-suite.fixture.js (not owned; importing one spec from the other would register its tests): export emit from the fixture
+18	CROSS	champ-detail.spec.js (not owned) draft-board tests duplicate draft.spec.js: remove the duplicate draft-board titles from champ-detail parity selection centrally after confirming unique lane/trinket/ward assertions already in draft.spec.js
+19	DUP	see #18
+20	RULE	Rule 6: draft scenario-boot assertions (pick squares, bans, spells, waiting text) differ from the preview control-panel loop assertions; deletion forbidden
+21	RULE	Rule 6: outside-champ-select invisibility differs (ingame-mid badge plus dashboard in draft.spec.js vs champ-detail variant); deletion forbidden
+22	CROSS	inside/separateChildren already come from the fixture; remaining profile()/overflow/axe gates differ per file: add openProfilePage(page,{waitMatchRow,settleAnimations}) plus overflow and axe helpers with selector/settle options to live-suite.fixture.js
+23	DUP	see #22
+24	CROSS	Small helpers (stored/bootedApp/emit/overrideCommands/SLOW) repeated across specs: export stored, bootedApp, emit and overrideCommands from live-suite.fixture.js and delete locals (SLOW stays a per-test source string)
+25	DUP	see #22
+26	DUP	see #24
+27	CROSS	overrideCommands is verbatim in history.spec.js and collection.spec.js (not owned) plus identical SLOW: export overrideCommands from live-suite.fixture.js and delete both locals
+28	DUP	see #27
+29	CROSS	Overflow gate loop copied in history/profile/profile-v2/collection(not owned): export overflowGate(page,selectors) from live-suite.fixture.js
+30	DONE	Extracted emitMatchHistoryReloads(page) in history.spec.js; replaces the identical event-plus-poll setup in three tests
+31	DUP	see #30
+32	CROSS	stored(page,key) page-mirror version identical in live/overlay/settings (plus builds/champs-detail not owned): export stored from live-suite.fixture.js; invokeCalls already exported there, pet fixed-key variants stay local under distinct names
+33	CROSS	WCAG tag lists and viewport arrays repeated as literals: export WCAG_TAGS and the two viewport constants from live-suite.fixture.js
+34	DONE	Removed never-passed scenario/query parameters from history.spec.js openProfile; all 15 callers used defaults (grep)
+35	BUG	Negative assertions after fixed waits in history.spec.js (200 ms before foreign-profile no-reload count, 150 ms wheel-edge): a late reload arriving after the wait false-passes the test
+36	RULE	Rule 6 / extra rule: strengthening weak substring assertions (8, 1 games) changes test strictness and is not a behavior-preserving cleanup
+37	RULE	Rule 6: item-icon retry (history, item 3153 URL and row) vs profile icon-29 retry differ in URL, flow and assertions; neither may be deleted
+38	RULE	Rule 6: history overflow gate (selector list plus document) differs from the long-values clipped check (participant nodes, scrollWidth per node)
+39	DONE	Removed the false ui/tests/customize.test.mjs sentence from the live.spec.js header (file does not exist)
+40	CROSS	Suite-wide stored/callsOf/emit/pet-harness duplication: export stored, emit and the pet open helpers from live-suite.fixture.js (see #55/#66 for pet variants)
+41	DONE	Replaced the inline previewRuntime.emit evaluate in live.spec.js with two emit() calls in the same order; scenarioLive was already a helper
+42	FALSE	native-smoke connects over CDP to the exe and receives no Playwright page fixture; the fixture collector attaches only to managed pages, so its own catcher is required
+43	NOCHANGE	Literal 0.2.0 matches mock get_app_version and the Cargo version (single source); reading the version from the running app would be circular and reading Cargo.toml from the smoke test is fragile
+44	DUP	see #43
+45	DUP	see #43
+46	RULE	Extra rule (spec change only under rule 6): overlay.spec.js imports the plain test; switching to the fixture adds the auto collector while expected storage_set failures are unwrapped
+47	CROSS	callsOf already a fixture import; stored page-mirror identical in live/overlay/settings plus builds/champs-detail (not owned): export stored from live-suite.fixture.js; backendStored is overlay-only and stays
+48	CROSS	Boot sequence goto plus loader-wait reimplemented in bootedApp variants, openOverlay and openChamps: export bootedApp(page,scenario) from live-suite.fixture.js keeping follow-up clicks in each spec
+49	CROSS	Export only the page-mirror stored(page,key) from live-suite.fixture.js; overlay backendStored (storage_initialize) is a distinct semantic and pet fixed-key parsed variants must keep distinct names (storedBond)
+50	DONE	Extracted feedToIdle(page) in pet-bond-store.spec.js; both refused-write tests now share the identical click-click-idle sequence
+51	DONE	Extracted openBond(page) in pet-bond-store.spec.js; bond literal, seed construction and openPet call now appear once (meals assertion split preserved)
+52	DONE	Deleted dead bond helper in pet-life.spec.js: grep bond( shows zero calls (only .bond property reads remain)
+53	DONE	Extracted settingsSeed(extra) in pet-life.spec.js replacing five inline petSettings_v1 seed strings; bond part see #52
+54	DONE	Base cover test in pet-life.spec.js now uses the existing coverPose(page) instead of its inline 120px cover build (same id, geometry and resize dispatch)
+55	CROSS	openPet/openProfile boot helpers across pet and profile specs: export openPet(page,{seedBody,wait}) from live-suite.fixture.js (pet-life waits for one pixel, others for grass/touch visibility)
+56	DUP	see #55
+57	DUP	see #54
+58	RULE	DUPLICATE exception: tuftPoint clamps the grass centre to viewport minus 4 while raw centres include the different touch element and unclamped points; identical behaviour does not hold at the bottom edge
+59	DUP	see #54
+60	CROSS	petSettings seed literal repeated with differing reduce values: export petSettingsSeed(extra) from live-suite.fixture.js for pet-bond-store/pet-notice/pet-bond/pet-life
+61	DUP	see #52
+62	RULE	Rule 6: base cover test (phase/op/touch hidden) vs cover-during-selection (input/reserved) assert different behaviour; deletion forbidden
+63	DONE	Extracted openPet(page,{width,height,scenario}) in pet-measure.spec.js replacing the boot ritual in eight tests; pet=off test keeps its own wait
+64	DUP	see #63
+65	DONE	Removed unused openPet options in pet-notice.spec.js (firstTouch/reduced/width/height hard-coded to the former defaults; callers pass only meals/bond) and the unused scenario parameter in profile.spec.js openProfile
+66	CROSS	openPet boot sequence in four pet specs plus pet-measure inline: export openPet from live-suite.fixture.js as described in #55 (pet-measure now has its local helper)
+67	DUP	see #66
+68	DUP	see #66
+69	DONE	Extracted storedBond(page) in pet-notice.spec.js replacing two identical inner stored definitions; saveSnapshot part see #70
+70	DONE	Removed the unused saveSnapshot return from pet-notice openPet (no caller uses the return value in that file) and made snapshot const
+71	DUP	see #65
+72	CROSS	profile.spec.js has no overrideCommands function, only two inline __TAURI__ wrappers (skin meta injection, search answers): export overrideCommands(page,sources) from live-suite.fixture.js (history/collection form) and migrate both wrappers plus the history/collection locals
+73	CROSS	Spec read helpers in nine files: invokeCalls already exported by the fixture; add stored(page,key) there and delete locals (see #32)
+74	DONE	Extracted routeImage(page,pattern,requests,abort) in profile.spec.js replacing the three ICON_29 route wirings with per-test abort predicates preserved
+75	CROSS	__TAURI__ interceptor scaffold repeated suite-wide: export overrideCommands/holdCommands from live-suite.fixture.js (see #11/#72)
+76	CROSS	Axe scan block and WCAG tags repeated: export axeScan(page,{settle}) from live-suite.fixture.js (settle behaviour differs per spec, see #83)
+77	CROSS	Overflow evaluate duplicated profile/history (both owned, but shared home fixture is not owned and importing a spec registers tests): export overflowGate(page,selectors) from live-suite.fixture.js
+78	DUP	see #74
+79	CROSS	openProfile/bootedApp variants in eight specs: export openProfilePage and bootedApp from live-suite.fixture.js (see #48/#55)
+80	RULE	DUPLICATE exception: overflow selector sets differ (profile overview selectors vs history detail selectors plus perf/matches); copies are not identical
+81	DUP	see #77
+82	DUP	see #74
+83	RULE	DUPLICATE exception: axe settle differs (profile/trends wait for fonts and finished animations inside scan; history/v2 scans do not settle), so blocks are not interchangeable
+84	RULE	Rule 6: overview overflow in profile.spec.js vs v2/history gates differ in selectors and page states (open detail, collection); deletion forbidden
+85	RULE	Rule 6: v2 overview counts use interaction-manifest expectCounts, next/profile.spec.js asserts subtab ids and flex/arrow-key flow; different assertions
+86	RULE	Rule 6: recap/sample-window test in profile.spec.js adds recap/window asserts, v2 adds foreign match-row count; different assertions
+87	RULE	Rule 6: years assertion lines repeat but the tests differ overall (standalone past-ranks vs v2 pool expansion flow); deletion forbidden
+88	CROSS	interaction-manifest.js lines 35-39 (not owned) claim wards/inhibitors/jungle-route/relic Bedienung in settings.spec.js, but grep shows none of those toggles operated there (relic in next/overlay.spec.js:273 and settings-previews; the other three only in overlay_ssr.rs registry tests): correct the manifest reasons/coverage and its drifted line refs
+89	CROSS	Export page-mirror stored(page,key) and bootedApp(page,scenario) from live-suite.fixture.js; overlay backendStored is a different semantic (storage_initialize) and stays local
+90	DUP	see #89
+91	DUP	see #89
+92	FALSE	Onboarding keyboard tests use real page.keyboard while the synthetic keydown test asserts cancelled flags from the data-focus-trap table; different layers, no duplicated bodies
+93	DONE	Extracted expectOnboardingClosed(page) in settings.spec.js replacing five identical overlay-gone plus onboarded_v1 poll assertion pairs
+94	RULE	Extra rule (spec change only under rule 6): settings and sister specs import plain test; fixture switch adds the auto collector and image stub while expected failures are unwrapped
+95	DUP	see #94
+96	DONE	Retitled log test to starts closed and empty: body asserts details has no open attribute and empty log; title is parity-all with no manifest reference
+97	RULE	Extra rule (spec change only under rule 6): mock storage is seeded per page load (onboarding scenario seeds empty onboarded_v1), so for-good persistence across restart cannot be proven without mock changes outside owned paths
+98	RULE	Rule 6: champ-detail onboarding (not owned) vs settings.spec.js onboarding differ (focus trap table, language, region reach); deletion forbidden
+99	RULE	Rule 6: two focus-behind-dialog click variants use different selectors and keys (Tab pull-back and Escape close per variant); different inputs stay
+100	RULE	Rule 6: scale=0 tail asserts the override alone after toggling, the ?scale test asserts stored-opposes-override switch state, and the titlebar-click test covers a distinct focus path
+101	CROSS	bootedApp copied in data/settings/shell/builds (builds not owned) and shell emits storage-changed inline: export bootedApp and emit from live-suite.fixture.js and replace shell inline emits
+102	DUP	see #101
+103	BUG	Shell layout test goto followed by immediate evaluate without the loader wait other tests use: the evaluate can run before the shell mounts and read a zero layout
+104	DONE	Removed the never-passed patch option from trends.spec.js answer() (all callers pass ok/err; answerWhere patch is a separate helper and stays)
+105	DONE	Removed the Ticket 63 id from the trends Chart.js comment (rule 9); ui/ provenance wording otherwise kept per the mass-edit ban
+106	CROSS	Hold/settle harness in draft/trends/champs-detail plus context-repair variant: export holdCommands/settle/answer/releaseAll from live-suite.fixture.js preserving each released-filter semantic
+107	DUP	see #106
+108	DUP	see #106
+109	DONE	Trends lane test now calls the existing pick() helper instead of repeating its fill-and-click sequence; remaining cross-file openChamps/pick/setMode unification is CROSS in the report (champs-detail not owned, setMode variants differ)
+110	DUP	see #106
+111	DUP	see #106
+112	DONE	Deleted trends local calls definition (body identical to fixture invokeCalls) and import invokeCalls as calls from live-suite.fixture.js; DICTIONARY already fixture-imported
+113	DUP	see #109
+114	DONE	Extracted openHeldModeTrends(page,mode) in trends.spec.js replacing the identical arena setup in both arena tests; remaining mode parameterisation is #116
+115	DUP	see #112
+116	DONE	Same openHeldModeTrends(page,mode) helper also replaces the aram alternate-mode test setup (identical hold/openPage/setMode/openTrends/poll sequence)
+117	RULE	DUPLICATE exception: trends inline screenshot stylesheet differs from expectStableScreenshot (no pet-layer/.trk rules, card-level shots vs fullPage) and the helper is not exported by the fixture
+118	DUP	see #114
+119	BUG	Negative/no-new-request assertions in trends.spec.js rely on fixed 300/500 ms waits (no extra ask, no state change): a duplicate request arriving after the wait false-passes
+120	RULE	Rule 6: overflow tests assert page/panel/clipped/heights while layout tests assert canvas width, 205px height and zoom at the same viewports; different assertions
+121	DUP	see #120
+122	ALREADY	overlay-control.spec.js contains no module-key list (33-line file); the key list lives in next/overlay.spec.js and interaction-manifest only
+123	ALREADY	All three overlay-control tests are present and parity-selected (failed-master plus two generated delayed-response titles)
+124	ALREADY	No skipped or omitted legacy blocks remain in overlay-control.spec.js (grep test.skip zero)
+125	RULE	COMMENT rule: do not mass-edit provenance comments; the pet.js citation and shadow-length rationale (3304/5634) are unverifiable without running and not proven false
+126	CROSS	openPet in pet-bond.spec.js vs next/pet-notice.spec.js near-identical (bond option and used vs unused saveSnapshot return differ): export openPet(page,{meals,firstTouch,reduced,width,height,bond}) from live-suite.fixture.js
+127	DUP	see #126
+128	DUP	see #126
+129	DUP	see #126
+130	CROSS	Pet state/grass/touch selectors and drag sequence duplicated across pet specs: export pet helpers (state/grass/touch/drag) from live-suite.fixture.js
+131	ALREADY	augmentMetrics/augmentExpected absent repo-wide (grep zero); dead helpers already deleted in round 1
+132	DUP	see #131
+133	DUP	see #131
+134	DUP	see #131
+135	CROSS	expectStableScreenshot defined in preview.spec.js, champ-detail.spec.js and next/champs-detail.spec.js (latter not owned) plus trends partial copy: export it from live-suite.fixture.js and delete the three definitions (trends CSS differs, see #117)
+136	DUP	see #135
+137	NOCHANGE	Repeated live-fixture lookup plus inGame:false emit bundles lookup and both emits in one evaluate per site; extracting across evaluate boundaries changes round trips, so no behaviour-identical merge exists
+138	ALREADY	No skipped/omitted tests in preview.spec.js; all 19 parity titles are produced by its loop-generated tests
+139	ALREADY	Omitted tests already gone from preview.spec.js; replacements exist (opacity/hotkeys in next/overlay.spec.js, degraded role in the control-panel loop)
+140	ALREADY	The three omitted tests (settings/terminal/degraded class) are already gone from preview.spec.js
+141	ALREADY	Omitted opacity/hotkey tests gone; coverage in next/overlay.spec.js (opacity slider and build hotkeys tests)
+142	ALREADY	Omitted companion test gone wholesale; no omitted blocks remain in the file
+143	ALREADY	Omitted settings test gone; #auto-start/#minimize-tray are the manifest desktop-switches entry, not preview.spec.js cases
+144	ALREADY	Omitted degraded test gone; degraded-backend asserted in the control-panel loop and draft.spec.js role cases
+145	ALREADY	Omitted every-main-tab test gone; overlay card count 12 asserted in preview.spec.js loop tests and next/overlay.spec.js openOverlay
+146	ALREADY	Omitted terminal/autoscale test gone; autoscale covered in shell.spec.js and settings.spec.js scale tests
+147	RULE	Rule 6: preview boots empty-state button flow (both buttons) vs live.spec.js no-game hint (adds live-rec hidden asserts); different assertions
+148	CROSS	profile() defined in both profile-repair.spec.js and next/history.spec.js (both owned, shared home fixture not owned; inside/separateChildren already fixture imports): export profile(page,scale,{waitMatchRow}) from live-suite.fixture.js
+149	DUP	see #148
+150	DUP	see #148
+151	DUP	see #148
+152	ALREADY	profile-repair.spec.js loop now generates six parity-selected tests (3 accounts by 2 rank cases); no skipped generators remain
+153	DUP	see #152
+154	DUP	see #152
+155	DUP	see #152
+156	RULE	Rule 6: v2 overview cases ported to next/profile.spec.js are not a superset (manifest counts vs subtab/arrow-key flow); file still runs parity-all and deletion is forbidden
+157	CROSS	Horizontal-overflow loops hand-copied with differing selector sets: export overflowGate(page,selectors,{document}) from live-suite.fixture.js (see #29)
+158	CROSS	Axe wrapper rebuilt per spec: export axeScan(page,{settle}) from live-suite.fixture.js; settle differs per spec (see #83)
+159	CROSS	openProfile family implemented four times (v2/history/profile/collection-not-owned): export openProfilePage(page,{waitMatchRow}) from live-suite.fixture.js
+160	DUP	see #159
+161	DUP	see #157
+162	RULE	Rule 6: profile-v2-contract still holds unique assertions (collection lightbox focus trap, pool builds jump, grid track counts, manifest counts); deleting the file is forbidden
+163	RULE	Rule 6: v2 overflow/axe gates include collection states absent from next/profile and history gates; different assertions
+164	RULE	Rule 6: 100/37-game window test differs (profile.spec.js recap asserts vs v2 foreign match-row count)
+165	RULE	Rule 6: v2 overview counts via interaction-manifest expectCounts vs direct counts plus segment arrow flow in next/profile.spec.js
+166	RULE	Rule 6: lightbox test in v2 (focus trap, restore, manifest counts) partially overlaps collection.spec.js but assertions differ
+167	RULE	Rule 6: one-strand years lines inside the v2 pool test repeat profile.spec.js past-ranks; removing assertion lines would weaken the v2 test
+168	RULE	Rule 6: skin-background tests differ (v2 LolData/profileBackgroundUrl URL only vs next/profile IPC meta injection, rendered src and invalid-skin plain case)
+169	RULE	Rule 6: champion-pool exact assertion groups sit inside the larger v2 pool flow (expansion, builds jump); other specs assert different subsets

@@ -1,0 +1,88 @@
+1	CROSS	backend lib.rs #[cfg(windows)] pub mod hold_keys is outside owned paths; exact: drop that gate in crates/companion-backend/src/lib.rs and gate only the Win32 parts of hold_keys.rs (GetAsyncKeyState import, key_is_down, poll_once, spawn_poll) with #[cfg(windows)]
+2	CROSS	move key_name_to_vk into companion-core overlay_cards registry beside NAMED_KEYS (core not owned; registry.rs:457 lists the same 6 names without VK codes); backend hold_keys.rs/scoreboard_probe.rs then call the core function so the VK map has one source
+3	RULE	claim true (grep build_keys|HOLD_KEYS in companion-backend = 0, no contract test) but adding a test is not an allowed change for sensitive files under the extra rules; central test ticket
+4	DUP	see #5
+5	DONE	narrowed hold_keys (key_name_to_vk/set_monitored_keys/spawn_poll to pub(crate), key_edges/poll_interval_ms to fn) and game_config (find_lol_config_path/restore_original_config to pub(crate)); set_borderless_windowed left pub per never-touch rule, parse_game_config/cached_lol_config_path stay pub for companion-win
+6	DUP	see #5
+7	CROSS	Hud flip_minimap/minimap_scale_milli/global_scale_milli are required bool/i64 (payloads.rs:320ff) while host::minimap_hud writes null from Option config fields; central: change the three fields to Option in companion-ipc payloads.rs (protected JSON shape) plus constructors/fixtures, or add a null hud ipc test
+8	DONE	deleted GameConfig.width/height fields, parser arms/locals and Serialize/Deserialize derives+import; proof: grep config.width|height across backend/win/app src hit only 3 test assertions in game_config.rs, no serde use of GameConfig anywhere (now 0); those 3 assertions removed, test bodies retained
+9	DUP	see #8
+10	DUP	see #8
+11	DUP	see #8
+12	DUP	see #8
+13	DUP	see #8
+14	RULE	CWD-file parser tests + lock_cache verified still present; converting 13 tests to parse_config_contents/TempDir is a test rewrite outside the allowed sensitive-file changes (extra rules); central test refactor
+15	DUP	see #14
+16	DUP	see #14
+17	DONE	extracted fn scale_milli(value:&str)->Option<u32> in game_config.rs; both HUD arms call it, chain copied byte-identical (parse f32, ok, finite, 0<v<=4.0, (v*1000.0).round() as u32)
+18	RULE	CONFIG_CACHE OnceLock + .lock().ok()?/if-let-Ok verified vs PATH_LOOKUP lock_recover; switching to Mutex::new + lock_recover changes poisoned-lock error handling, a forbidden error-path/runtime change here (rule 4 + extra rules)
+19	DUP	see #17
+20	DUP	see #17
+21	DUP	see #17
+22	DONE	lock_cache() body now CACHE_LOCK.lock_recover(); lock_ext.rs:21 impl is byte-identical (.lock().unwrap_or_else(|p| p.into_inner())), LockExt already imported at game_config.rs top
+23	DUP	see #22
+24	DONE	4 test sites now call backup_path(&path) instead of path.with_extension("cfg.backup"); helper body unchanged (config_path.with_extension same string), grep cfg.backup confirms definition intact and only the filename-list assertion keeps the literal
+25	RULE	poison-policy unification would change error handling (see #18), forbidden here; the lock_cache part is done under #22
+26	DUP	see #18
+27	DUP	see #18
+28	DUP	see #14
+29	RULE	test_find_config_returns_error_when_not_found is vacuous on the Ok branch and environment-dependent (verified), but it calls product code so no rule-6 deletion exception applies; keep it
+30	DUP	see #14
+31	DUP	see #14
+32	RULE	window-mode tests for 0/1/2 (plus borderless-2 with Width) verified; merging or deleting tests with different inputs is forbidden by rule 6
+33	DUP	see #32
+34	DUP	see #32
+35	RULE	test_parse_config_only_width asserts MissingWindowMode on width-only input, different from empty/wrong-case tests; rule 6 keeps it, and #8 does not affect it (Width line now ignored, still MissingWindowMode)
+36	DUP	see #35
+37	RULE	TempDir setup repeated in the write/restore tests verified; extracting a new helper and restructuring 8 tests is not an allowed sensitive-file change (extra rules); central test refactor
+38	DUP	see #5
+39	CROSS	twin types verified field-identical (host.rs:26-53 vs win_overlay RectPx/LoadingTarget/LoadingTargetProbe); exact: delete win types, import companion_backend::host::{RectPx,LoadingTarget,LoadingTargetProbe}, replace impl From<RECT> (orphan rule) with fn rect_px, delete host_rect + probe mapping in companion-app desktop/host.rs; windows-only compile check centrally
+40	CROSS	visibility decision duplicated: backend overlay_window logged_overlay_visible/log_visibility/visibility_reason and win on_league_foreground manual missing check + log_decision; exact: one decision fn in backend overlay_window.rs/state.rs (not owned) returning (visible, reason, process_missing), used by show/hide/log paths and both win paths
+41	RULE	hardening verified product-ineffective (desktop NoShellWindow hwnd None, native-active early return, may_host_harden_window PID guard) but harden_overlay_window/reassert_hardening have 2 internal call sites so no zero-reference deletion; removing calls changes the window-style path, forbidden as SIMPLIFY in sensitive files (extra rules)
+42	DUP	see #41
+43	ALREADY	grep reset_fullscreen_hint in crates/companion-win/src = 0 hits; the free function is already deleted (only the backend Host trait method and desktop/inproc impls of that name remain)
+44	DUP	see #43
+45	DUP	see #43
+46	DUP	see #43
+47	CROSS	ist-loadscreen.md still a 2026-10-16 src-tauri map; exact: move to docs/archive/ or add superseded-by-tickets-38/42 header, update refs in research tickets T1.3.md:5,20 and T4.1.md:70 (verified only referrers); docs outside owned paths
+48	CROSS	stale tao/src-tauri doc claims verified in companion-overlay window.rs:11,19,27 and backend overlay_window.rs:265-268; exact: rewrite those module headers to the winit/overlay-process state; those files are outside owned paths (win_overlay part done under #49)
+49	DONE	removed false tao/Tauri claims in win_overlay.rs (module doc, harden_overlay_window doc, reassert_hardening doc, on_league_foreground comment, install_foreground_hook doc); current shell is NoShellWindow + spawn_blocking run_on_main_thread, overlay process winit applier owns styles; grep tao|Tauri in companion-win/src now 0
+50	DUP	see #49
+51	DUP	see #39
+52	DUP	see #39
+53	DUP	see #39
+54	DUP	see #39
+55	DUP	see #39
+56	DUP	see #39
+57	DUP	see #39
+58	DUP	see #39
+59	DUP	see #40
+60	DUP	see #39
+61	CROSS	BoundRect (native_overlay_bridge.rs:37-58, x/y/width/height u32, serde deny_unknown_fields) is a different wire shape from RectPx (left/top/right/bottom); file is never-touch (rule 5), central handling only, do not unify shapes
+62	CROSS	parallel Win32 primitives verified (win find_league_game_window/client_bounds/monitor_rect_for vs backend augment_capture::geometry Result form and overlay_windows native_window matches/primary_monitor); exact: Option-returning helpers in backend overlay_windows native_window reused by win_overlay without weakening capture title/path checks; backend files outside owned paths, windows-only
+63	RULE	PID boilerplate at 6 sites with differing 0/return checks, matches!(Game|Overlay) written out at 2 sites vs keeps_game_foreground(), session tuple built twice (all verified); extracting helpers is SIMPLIFY in a sensitive file, forbidden by extra rules
+64	DUP	see #63
+65	DUP	see #63
+66	DUP	see #63
+67	CROSS	monitor/client rect helpers differ in shape and error handling (backend primary_monitor Option<(i32,i32,u32,u32)> primary-only vs win monitor_rect_for Option<RectPx> game monitor vs augment geometry Result); exact central change: helpers in backend native_window plus win mapping, windows-only check
+68	DUP	see #67
+69	CROSS	selftest.rs:605 window_rect and :1023 ex_style helpers verified (companion-overlay, not owned); exact: pub rect/ex_style in companion-overlay window.rs native module, used by apply/selftests/capture_pixel_checks
+70	DUP	see #67
+71	DUP	see #67
+72	CROSS	two-step cached-path-then-parse verified at host.rs:294-295, scoreboard_probe.rs:539-540, shell_commands.rs:268-269 (fresh-find variant), win_overlay.rs:470-472; exact: cached/fresh parse helpers in game_config.rs and switch those 4 callers (outside owned paths except win) centrally
+73	RULE	equivalence verified (state.rs:402-407 overlay_visible(false) == overlays_enabled && (move||preview), negation identical to the manual gate) but swapping the gate is SIMPLIFY in a sensitive file, forbidden by extra rules
+74	CROSS	process-missing predicate verified identical in overlay_window log_visibility and win on_league_foreground (!w.exists() || (native.is_active() && native.child_pid().is_none())); exact: pub(crate) fn overlay_process_missing in backend overlay_window.rs/overlay_windows.rs (not owned), call from both sites
+75	RULE	matches!(Game|Overlay) at league_game_is_foreground/reassert_and_check verified identical to keeps_game_foreground() (overlay_window.rs:26-28 definition); the swap is SIMPLIFY in a sensitive file, forbidden by extra rules
+76	DUP	see #74
+77	DUP	see #72
+78	CROSS	session tuple (queue_generation Acquire load, hwnd as isize) verified duplicated in win configured_fullscreen/check_exclusive_fullscreen; exact: FullscreenConfig::session helper in backend overlay_window.rs (not owned) with same Acquire read and tuple order, called from both win sites
+79	DUP	see #80
+80	DONE	narrowed rect_covers_monitor/is_league_game_window_class/overlay_above_target/harden_overlay_window/reassert_hardening pub->fn in win_overlay.rs; proof: grep of those names repo-wide hits only internal calls + child tests in the same file, companion-win has no tests/ dir, desktop host trait reassert_hardening is a separate no-op; LEAGUE_GAME_WINDOW_CLASS const already private
+81	DUP	see #80
+82	DUP	see #80
+83	CROSS	WS_EX_*_BIT consts in companion-overlay window.rs:67-69 are file-local (grep: only that file) -> make private there; hardened_ex_style must stay pub (integration test tests/window.rs uses it); client_area_animation_off sits in the overlay crate; all outside owned paths (win part done under #80)
+84	DUP	see #80
+85	DUP	see #87
+86	DUP	see #87
+87	DONE	removed #[cfg(windows)] pub use companion_backend::overlay_windows::OverlayWindows from companion-win lib.rs; proof: grep companion_win::OverlayWindows repo-wide = 0 (app imports it from companion_backend), doc link retargeted to the backend path
+88	DUP	see #87

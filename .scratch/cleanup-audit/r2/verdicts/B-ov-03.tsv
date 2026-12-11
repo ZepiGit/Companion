@@ -1,0 +1,156 @@
+1	CROSS	size_of (plate_size) and paint each build plan() in app.rs (outside owned); compute the plan once in app.rs and pass it to paint, or cache by view in ctx data
+2	RULE	rule 3: ui/ citations are provenance comments, not mass-edited
+3	ALREADY	lay_out already shared: super::text::lay_out in panels/text.rs used by jungle_route and jungler; heatmap text() wraps the same lay_out
+4	DUP	see #3
+5	DUP	see #3
+6	DUP	see #3
+7	DUP	see #3
+8	DUP	see #3
+9	DUP	see #3
+10	DUP	see #3
+11	DUP	see #3
+12	DUP	see #3
+13	CROSS	panels/timers.rs place() (not owned) should adopt panels::paint_labelled_text with a colour parameter (PLACEHOLDER vs WHITE today)
+14	DONE	text_at in jungle_route.rs and jungler.rs merged into panels::paint_labelled_text (mod.rs); empty name still yields no node, salts unchanged
+15	CROSS	add shared plate consts in panels/mod.rs and replace the copies in jungle_route/jungler/next_buy/skills; skills.rs and test pins are outside owned paths
+16	DUP	see #15
+17	DONE	capsule: one loop over both ends, same offset expressions for forward/backward caps
+18	DUP	see #1
+19	DONE	jungle_route plan() resolves css_mono/css_mono_bold families once per plan instead of per lay_out call
+20	DUP	see #1
+21	DONE	jungle_route MIN_WIDTH/MAX_WIDTH/PADDING narrowed pub to private; zero references outside the file (rg)
+22	DUP	see #21
+23	DUP	see #21
+24	DUP	see #21
+25	DUP	see #21
+26	DUP	see #21
+27	DUP	see #21
+28	DUP	see #21
+29	CROSS	delete jungler plate_size/paint/boxes pub wrappers after repointing tests/panel_jungler.rs:833-834,975 to plate_size_with/paint_with with MIN_WIDTH (tests outside owned; or overlay test-support feature)
+30	DUP	see #29
+31	FALSE	.op-title statement matches tests/fixtures/legacy-overlay.css:86-94 (10px, 0.08em, padding-bottom 5px, margin 6px); remaining ui/ refs are provenance (rule 3)
+32	DUP	see #3
+33	DUP	see #3
+34	DUP	see #3
+35	DUP	see #3
+36	DUP	see #3
+37	DUP	see #3
+38	DUP	see #3
+39	DUP	see #3
+40	DUP	see #3
+41	DUP	see #3
+42	ALREADY	jungler has no manual has_bold+BOLD_FAMILY left; it uses theme::mono_bold(ctx)
+43	DUP	see #42
+44	DUP	see #14
+45	CROSS	add one shared plate padding/geometry const in panels/mod.rs and replace the copies in jungle_route/jungler/next_buy/skills/wards/timers plus their test pins (outside owned)
+46	DUP	see #14
+47	DUP	see #29
+48	DUP	see #14
+49	RULE	gradient copies differ: jungler premultiplied 4-vertex top/bottom vs loadscreen straight-alpha stop grid; colour interpolation differs per edge case
+50	RULE	theme::mono_bold is the canonical helper and jungler/skills already use it; loadscreen manual gate differs (sets no family when bold missing vs Monospace fallback of mono_bold)
+51	DUP	see #49
+52	DUP	see #50
+53	DUP	see #50
+54	DUP	see #15
+55	DUP	see #15
+56	DUP	see #50
+57	DUP	see #15
+58	DUP	see #15
+59	DONE	HeadPlan stores wanted_width (icon+name+chip) computed in head(); card() reuses it instead of recomputing the same sum
+60	DONE	glow_image: gx precomputed per column and gy per row (separable Gaussian); same phi() values and same strength*gx*gy product per pixel
+61	CROSS	app.rs size_of calls plate_size_with and paint_jungler_at calls paint_with, each building plan(); compute once in app.rs (outside owned)
+62	DONE	head() resolves mono_bold(ctx) once and reuses it for chip and name (was twice)
+63	DUP	see #61
+64	DUP	see #29
+65	DUP	see #29
+66	DUP	see #29
+67	DUP	see #29
+68	DUP	see #29
+69	DUP	see #29
+70	DONE	jungler MAX_WIDTH/PADDING narrowed pub to private; MIN_WIDTH narrowed to pub(crate) (used by app.rs same crate)
+71	DONE	loadscreen::paint_with narrowed pub to private (no external refs, internal callers only); jungler MAX_WIDTH/PADDING see #70
+72	CROSS	remove LoadscreenWindow.reduced_motion field and with_motion_source, show() always uses OverlayState::system_reduced_motion, and repoint tests/panel_loadscreen.rs motion fixtures (outside owned)
+73	DUP	see #72
+74	DONE	header corrected: the test pins colours against the golden computed inks, it does not read the HTML directly
+75	RULE	cubic-bezier solvers differ: 24 vs 60 bisection iterations, core clamps x outside [0,1] while the overlay copies do not, different control points
+76	DUP	see #75
+77	DUP	see #75
+78	DUP	see #75
+79	DUP	see #75
+80	DUP	see #75
+81	DUP	see #49
+82	CROSS	delete loadscreen::env after repointing tests/panel_loadscreen.rs:73,150,169,362 to OverlayState::loadscreen_env(width,height) (tests outside owned)
+83	DONE	paint_run lays out the + and . glyphs once and clones their galleys instead of laying out per glyph
+84	DONE	has_bold computed once per frame in paint_with and passed into paint_track (was per track)
+85	DUP	see #82
+86	DUP	see #82
+87	DUP	see #72
+88	DUP	see #82
+89	DUP	see #71
+90	CROSS	companion-core InhibitorSpan.transform and MarkerBadge.source are stringly typed; change them to enums in core and update the overlay comparisons (core outside owned)
+91	RULE	rule 3: ui/ citations are provenance comments, not mass-edited
+92	DONE	minimap_layer: one text_galley() helper for all three label kinds, and each paint_* lays its text out once, serving both the box and the painting
+93	DUP	see #92
+94	DONE	centered_box() in minimap_layer shared with minimap_tool::target_rect; identical padding/border/line-height formula with per-caller parameters
+95	DONE	shadow_text() helper now serves paint_inhibitor and paint_heal (same offsets, order and per-caller colours)
+96	DUP	see #95
+97	DUP	see #94
+98	ALREADY	already one label() helper in minimap_layer serving paint_marker/paint_inhibitor/paint_heal
+99	DUP	see #95
+100	DUP	see #94
+101	DUP	see #95
+102	DUP	see #94
+103	DUP	see #95
+104	DUP	see #92
+105	DUP	see #92
+106	DONE	minimap_layer MARKER_LINE/MARKER_PAD_X/MARKER_PAD_Y and marker_rect narrowed to private (only in-file use; MARKER_FONT/MARKER_BORDER kept, imported by tests)
+107	DUP	see #90
+108	DUP	see #106
+109	DUP	see #106
+110	DUP	see #106
+111	DONE	minimap_tool TOOL_BORDER/HEADING_FONT/GAP/ACTIONS_TOP/LABEL_TOP/FRAME_BORDER/TARGET_* narrowed pub to private (TOOL_LEFT/TOP/WIDTH/PADDING/FONT and HANDLE_SIZE kept, used by tests)
+112	DONE	marker_rect (minimap_layer) and frame_rect/handle_rect (minimap_tool) narrowed pub to private; zero external references (rg)
+113	DUP	see #106
+114	DUP	see #106
+115	DUP	see #106
+116	DUP	see #106
+117	RULE	dashed-frame loops differ in colour source: app.rs paint_move_outline uses accent at 80% alpha, minimap_tool uses palette.frame_border (both 2px, 6/6 dash)
+118	CROSS	delete panels::paint and PanelModel after removing/repointing tests/snapshot.rs an_empty_panel_renders_on_lavapipe, its only caller (test outside owned)
+119	DUP	see #118
+120	DUP	see #118
+121	DUP	see #118
+122	DUP	see #118
+123	DUP	see #118
+124	DUP	see #118
+125	CROSS	delete PanelCtx.scale after removing the scale: initialiser from the constructions in app.rs (4 sites) and all overlay tests (outside owned); no reader exists (rg ctx.scale = 0)
+126	DUP	see #125
+127	DUP	see #125
+128	DUP	see #125
+129	DUP	see #118
+130	DUP	see #125
+131	DUP	see #125
+132	DUP	see #118
+133	DONE	mod.rs header rewritten: ticket-number reference removed, current shell contract stated
+134	CROSS	next_buy::plate_size is already gone (rg zero references); delete paint after repointing tests/panel_next_buy.rs:669 to paint_with(..., MIN_CONTENT_WIDTH) (test outside owned)
+135	DUP	see #134
+136	DUP	see #134
+137	DUP	see #134
+138	DUP	see #134
+139	DUP	see #134
+140	DUP	see #134
+141	CROSS	add pub(crate) mono(size) in panels/mod.rs and replace next_buy::font and wards::mono (wards.rs outside owned); child_at in mod.rs is already shared
+142	DUP	see #45
+143	DUP	see #45
+144	DUP	see #45
+145	DUP	see #45
+146	DUP	see #45
+147	RULE	paint_icon and wards paint_image differ: border stroke, BORDER shrink, Image-role interact and pre-resolved state vs cache lookup by url without border or a11y node
+148	CROSS	app.rs size_of calls plate_size_with and paint_next_buy_at calls paint_with, each building plan(); compute once in app.rs (outside owned)
+149	DONE	next_buy plan() measures the gold digit height once per row size (the two sizes) instead of once per row
+150	NOCHANGE	Colors::css() parsing is the single-spelling contract in theme.rs for the CSS_* hex strings; nine short parses once per paint, inlining literals would duplicate the spellings
+151	BUG	.orow .gold is var(--font-mono) in legacy-overlay.css:144, but next_buy font() is always FontFamily::Monospace; with CssMono installed the gold digits render in the wrong family (behaviour change, not done here)
+152	DUP	see #150
+153	DUP	see #134
+154	DUP	see #134
+155	DUP	see #134
+156	FALSE	MIN_CONTENT_WIDTH is used by app.rs:1554 and PLATE_PADDING plus Colors (fields and css()) by tests/panel_next_buy.rs:975,1008; pub is required

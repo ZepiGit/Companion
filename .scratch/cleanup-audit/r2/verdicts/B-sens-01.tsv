@@ -1,0 +1,150 @@
+1	CROSS	game_context.rs shim (not owned): switch all callers (lcu_client, live_client, match_history, mobalytics_direct, profile_parser) to companion_core::context::{mode,mode_with_map,canonical_role,normalize_context}, replace profile_parser Value-roundtrip with normalize_context().role, then delete game_context.rs and its lib.rs mod decl
+2	DUP	see #1
+3	RULE	verified: probe_lcu hits /riotclient/region-locale (lcu_client.rs:402) and run_lcu re-requests it (:456); merging changes requests — forbidden for sensitive files (extra rules)
+4	BUG	run_lcu phase GET (lcu_client.rs:437-446) has no error_for_status: a non-2xx reply with a JSON body parses via .json() and is emitted as {"phase":<error-object>} instead of a phase string (shape breach), and handle_phase then receives ""
+5	RULE	verified: handle_lcu_event calls arm_loading_draft before the snapshot dedupe; reordering/clone removal changes the loadscreen cache semantics — SIMPLIFY/perf change forbidden for sensitive files
+6	CROSS	game_started is written in lcu_client.rs/loadscreen_manager.rs and only test-read (overlay_window.rs, overlay_windows.rs); delete field+Default in state.rs:252,337, the 4 stores (lcu_client.rs:580, loadscreen_manager.rs:243,328,507) and strip the test asserts on it
+7	ALREADY	ChampSelectState now has only the snapshot field (lcu_client.rs:1030-1032); champ/mode fields and their writes are gone
+8	DUP	see #7
+9	DUP	see #7
+10	DUP	see #7
+11	DUP	see #7
+12	DUP	see #7
+13	DUP	see #7
+14	DUP	see #7
+15	CROSS	lcu_get does check status (error_for_status, lcu_client.rs:881); fix the four false comments instead in game_watcher.rs:425,577,606,736 (file not owned): "lcu_get returns None on non-2xx; a miss may still arrive as a 2xx RPC_ERROR object, hence the participants/frames/puuid guard"
+16	DUP	see #15
+17	CROSS	DetailFetch exists twice (lcu_client.rs:890 pub(crate), match_history.rs:35 pub) with a 1:1 mapping in game_watcher.rs:189-231; keep match_history::DetailFetch, make lcu_client::lcu_detail_fetch return it directly, delete the lcu_client enum and the game_watcher mapping (game_watcher.rs not owned)
+18	RULE	verified inline LCU GET/auth construction at probe_lcu/run_lcu/fetch_queue_mode/lcu_get/lcu_detail_fetch; a shared request helper is a request-path refactor — forbidden for sensitive files (extra rules), caller error semantics also differ
+19	DUP	see #18
+20	DUP	see #17
+21	DUP	see #17
+22	RULE	edge difference: parse_enemy_positions drops only championId==0 (negative ids kept) while draft_snapshot picked() requires >0, so deriving enemyPositions from their_team changes the payload for negative ids; SIMPLIFY also forbidden for sensitive files
+23	DUP	see #17
+24	DUP	see #17
+25	CROSS	same port+token transport check hand-written at ~10 sites; add Lcu::same_transport in state.rs (not owned, exact port+token equality) and switch the sites, preserving live_client's (None,None)=>true Option semantics in a local wrapper
+26	DUP	see #17
+27	DUP	see #17
+28	DUP	see #17
+29	DUP	see #18
+30	DUP	see #17
+31	DUP	see #17
+32	DUP	see #17
+33	CROSS	positive_game_id (loadscreen_manager.rs:603) is byte-identical to queue_context_for_owner's gameId extraction; add pub(crate) session_game_id/session_map_id in lcu_client.rs and switch loadscreen_manager positive_game_id/merge_roster plus queue_context_for_owner (loadscreen_manager.rs not owned)
+34	DUP	see #22
+35	RULE	phase literal sets are not uniform (Reconnect is separated in loadscreen_manager loading_phase and missing in shell_commands) and helper extraction is SIMPLIFY, forbidden for sensitive files
+36	DUP	see #17
+37	DUP	see #35
+38	DUP	see #18
+39	DUP	see #18
+40	RULE	phase-literal/seq/generation helpers in lcu_client.rs are SIMPLIFY, forbidden for sensitive files; phase sets differ per #35 and the generation helpers belong in state.rs
+41	DUP	see #18
+42	CROSS	own-player draft search exists in lcu_client observe_draft_champion and twice in loadscreen_manager (arm_loading_draft/collect_roster); add one helper in lcu_client.rs and switch the loadscreen_manager sites (not owned)
+43	DUP	see #18
+44	DUP	see #18
+45	DUP	see #33
+46	DUP	see #33
+47	DUP	see #18
+48	DUP	see #18
+49	DUP	see #17
+50	DUP	see #25
+51	DUP	see #18
+52	DUP	see #25
+53	DUP	see #25
+54	DUP	see #42
+55	DUP	see #18
+56	DUP	see #35
+57	DUP	see #35
+58	DUP	see #18
+59	DUP	see #22
+60	CROSS	RIFT role resolution duplicated at 5 sites; add role_for_mode(mode, raw) in companion-core/src/context.rs (not owned) and switch normalize_context plus the lcu_client/live_client sites
+61	DUP	see #35
+62	DUP	see #33
+63	DUP	see #25
+64	CROSS	generation counters need AppState::{next_queue_generation,next_loadscreen_generation,next_champ_select_seq} in state.rs (not owned) preserving each counter's current Ordering, then switch the 7 fetch_add sites
+65	RULE	the two idle branches in lcu_lifecycle differ (continue-loop vs loop-end had_live_connection handling); extracting idle_backoff is SIMPLIFY, forbidden for sensitive files
+66	DUP	see #3
+67	RULE	champ-select hot-path rework touches the frozen champ-select payload and the enemyPositions negative-id edge (#22); SIMPLIFY/perf refactor forbidden for sensitive files
+68	RULE	removing LcuCandidate/queue_context wrappers is SIMPLIFY, forbidden for sensitive files (LcuCandidate is prod-used; queue_context is already #[cfg(test)])
+69	RULE	thin-helper removal is SIMPLIFY, forbidden for sensitive files; queue_context is already #[cfg(test)]-only and invalidate_queue_session is used on the prod path in handle_phase
+70	RULE	seq-stamp helper and event-name consts are SIMPLIFY, forbidden for sensitive files; the subscribe strings are wire-format text
+71	DONE	lcu_client.rs: run_lcu, handle_phase, handle_lcu_event, emit_summoner, fetch_queue_mode, EnemyPos (+fields), ChampSelectState narrowed to private; lcu_get pub->pub(crate). Proof: rg 'crate::lcu_client::(run_lcu|handle_phase|handle_lcu_event|emit_summoner|fetch_queue_mode)' = 0 hits outside lcu_client.rs; lcu_get has only same-crate callers (game_watcher, loadscreen_manager, augment_overlay, scoreboard_probe); no external-crate hits in app/overlay/core/ipc/win/tests/tools
+72	RULE	adding warn logs at the publish_sync sites changes log lines and error paths — forbidden (rule 4 runtime behavior + sensitive-file extra rules)
+73	RULE	parse_lockfile(&PathBuf) -> &Path is a SIMPLIFY signature change, not in the sensitive-file allowed list (extra rules)
+74	RULE	removing the draft-replay envelope serialize/parse roundtrip is SIMPLIFY, forbidden for sensitive files
+75	DUP	see #71
+76	CROSS	local_http.rs:14 re-export and pub widths in local_http.rs/lock_ext.rs (not owned): drop the re-export, import crate::url::url_encode directly in loadscreen_manager.rs and game_watcher.rs, narrow the rest to pub(crate)
+77	DUP	see #71
+78	DUP	see #71
+79	CROSS	native_overlay_bridge.rs is never-touch (rule 5) and its future is a D-65 product decision for the orchestrator; no edit in owned paths
+80	CROSS	host.rs Handle aliases (jungle_on_game_end/jungle_on_live also drive scoreboard_probe) live in host.rs (not owned): rename/split them there and call jungle_tracker/scoreboard_probe directly from live_client.rs
+81	DUP	see #1
+82	CROSS	Live payload fields inventory/role are seam shape (rule 5, never-touch); inventory has preview/test readers (overlay panel_next_buy test, fixtures) — removal needs a central contract decision, not this shard
+83	CROSS	live_poll_backoff is defined in game_watcher.rs:862 with its test (not owned): move both to live_client.rs; game_watcher then imports it via its existing glob, breaking the live_client<->game_watcher cycle
+84	CROSS	host.rs:310-318 jungle_on_game_end/jungle_on_live silently also drive scoreboard_probe (host.rs not owned): split into explicit scoreboard calls in host.rs/live_client.rs or rename neutrally
+85	RULE	splitting the ~320-line poll_live_client is a refactor/SIMPLIFY with fencing+pacing order at risk and no unit coverage of the glue — forbidden for sensitive files (extra rules)
+86	DONE	live_client.rs: deleted context["championId"] and context["role"] writes. Proof: rg 'context\["(championId|role)"\]' on the context consumers shows no reader — jungle_tracker reads overlayRevision/jungleTicket/sessionKey/mode/mapId/hud/gamePatch, relic_tracker mapNumber/mapId/queueId/mapTerrain/gameId/sessionKey/hud, augment_overlay queueId/mapId/sessionKey/gameId/gamePatch/modeVariant, bridge gameId/sessionKey, scoreboard sessionKey/contextGeneration/gamePatch/hud; the Live payload still carries champion_id/my_position variables unchanged
+87	DUP	see #86
+88	CROSS	docs/research/overlays/2026-10-16/ist-ult-timers.md is outside owned paths: move to docs/archive/ or add a header note that its ticket sketches are suspended by D-69 (orchestrator timing)
+89	DONE	live_client.rs parse_barracks doc: replaced the nonexistent ui/minimap-timers.js path (ls ui fails; docs/mapping/minimap-timers.md exists) with "the former minimap timers module"; comment-only, no behavior change
+90	RULE	unix_ms copies differ in overflow semantics (jungle_tracker/native_overlay_bridge: u64 clamp-or-0; relic_tracker: Option + MAX_SAFE_INTEGER filter; live_client inline: None on overflow) — unification changes edge behavior; the bridge copy is also rule-5 never-touch
+91	DUP	see #25
+92	DUP	see #25
+93	RULE	champion resolution differs: live_client::champion_id rejects ambiguous matches, augment_overlay::champion takes the first tier_key-normalized match — not identical for every input
+94	RULE	identity search differs: active_player has the RiotId conflict guard and skips empty field values, killer_team early-returns None on empty name with no conflict guard
+95	RULE	local helper/const extractions in live_client.rs are SIMPLIFY, forbidden for sensitive files; several are not identical either (slug empty-filter differs between player_summary and champion_id; bind_lcu's >0 check is reachable with Some(0))
+96	DUP	see #35
+97	DUP	see #35
+98	DUP	see #25
+99	DUP	see #90
+100	DUP	see #95
+101	DUP	see #90
+102	RULE	merging the items/inventory loops is SIMPLIFY, forbidden for sensitive files; the projections differ (flat items keeps any parseable i64 incl. 0/negative/duplicates, inventory requires itemID and defaults count=1)
+103	DUP	see #93
+104	DUP	see #102
+105	DUP	see #94
+106	DUP	see #25
+107	DUP	see #102
+108	DUP	see #25
+109	DUP	see #95
+110	DUP	see #102
+111	DUP	see #102
+112	DUP	see #25
+113	DUP	see #25
+114	DUP	see #25
+115	CROSS	TTL constants live in relic_tracker.rs (not owned) as ms-u64 and duplicate the tracker clock TTL; convert relic_tracker constants to Duration (jungle_tracker pattern) and share one TRACKER_CLOCK_TTL from live_client.rs
+116	DUP	see #25
+117	DUP	see #94
+118	DUP	see #94
+119	DUP	see #95
+120	DUP	see #25
+121	DUP	see #95
+122	DUP	see #95
+123	DUP	see #60
+124	DUP	see #95
+125	DUP	see #95
+126	DUP	see #95
+127	DUP	see #90
+128	DUP	see #95
+129	DUP	see #95
+130	DUP	see #94
+131	DUP	see #95
+132	DUP	see #95
+133	DUP	see #95
+134	DUP	see #85
+135	DUP	see #95
+136	DUP	see #95
+137	ALREADY	live_context wrapper is already #[cfg(test)] (live_client.rs:545; 10 test call sites, no prod use)
+138	DONE	live_client.rs poll loop-head comment now states the stale-reply continue paths skip the pacing pause and repoll at once (bounded by the HTTP request); comment-only, timing unchanged — a pacing behavior change would need live evidence first
+139	RULE	rule 6 forbids the deletion: w2_relic_failure_never_reports_game_end is subsumed by the sister test's exact Some(Invalidate(..)) asserts, but the bodies are not token-identical and the test calls product code (relic_failure_reset)
+140	DUP	see #139
+141	RULE	rule 6: the overlapping mapNumber tests assert different shapes (direct live_map_number vs bind_raw_map context incl. mapId/mapTerrain); deleting the overlapping assertions would weaken a test with different inputs
+142	RULE	rule 6: removing the duplicate assertion blocks in champion_resolution/live_map_number would weaken tests whose inputs differ from the covering tests; forbidden outside the identical-body exception
+143	NOCHANGE	the repeated LiveSession::default()+observe/bind_lcu setups differ per test (different generations, queues and boundaries), so there is no identical helper pair to merge; a test-helper refactor in this sensitive file is not a concrete safe gain
+144	DUP	see #141
+145	DUP	see #137
+146	DUP	see #141
+147	DONE	live_client.rs: active_player and champion_id pub->pub(crate). Proof: rg 'live_client::(active_player|champion_id)' = only jungle_tracker.rs:798,832 (same crate) plus in-file uses/tests; zero hits in other crates, tests/, tools/, tests/preview
+148	DUP	see #147
+149	DUP	see #147
+150	DUP	see #147

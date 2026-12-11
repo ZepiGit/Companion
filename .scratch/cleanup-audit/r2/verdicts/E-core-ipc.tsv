@@ -1,0 +1,288 @@
+A-core-01#2	DONE	free item_icon_url_at/champion_icon_url_at in assets_url.rs; Assets methods and overlay/item_diff/view.rs call them
+A-core-01#17	DONE	DDRAGON_CDN/CDRAGON_LATEST pub(crate); item_diff/view.rs literals replaced by free helpers (remaining literals in next_buy/skills/preview unchanged)
+A-core-01#30	DONE	canonical JsNumber in js_value.rs; build.rs copy deleted, draft.rs delegates behind its non-finite guard, minimap_layer js_number delegates; lenient via A-core-11#151
+A-core-01#36	DONE	build::progress_counts pub(crate); live_board/board.rs and overlay/next_buy.rs loops replaced
+A-core-01#41	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#49	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#52	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#53	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#67	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#99	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#109	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#117	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#118	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#126	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#135	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-02#26	DONE	trends tier_label derives from champs_model::RANK_OPTIONS (VALID_TIERS was already gone, verified at trends.rs:170)
+A-core-02#40	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-02#41	DONE	js_value::utf16_len adopted in champs_model (js_len deleted), builds_model/champions.rs, profile_overview/accounts.rs, items/import.rs
+A-core-02#42	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-02#59	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-02#105	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-02#106	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#8	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#32	DONE	champ_id moved to assets_url.rs; draft_board.rs re-exports it from there; session/banner callers updated
+A-core-03#70	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#100	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#102	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#107	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#120	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#142	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#145	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#146	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#154	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-03#157	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#11	DONE	ItemMode::known pub(crate); rec_model/context.rs item_context uses it
+A-core-04#15	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#17	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#24	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#51	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#52	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#93	DONE	Assets::asset_version added via assets_url::fallback; both Env::asset_version copies deleted, callers updated
+A-core-04#145	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-04#154	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#21	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#31	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#32	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#50	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#58	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#69	DONE	builds_model::favorite_index pub(crate); panel::favorite_build delegates to it
+A-core-05#70	DONE	rec_model js_text re-exported pub(crate); panel text_of deleted, all call sites use js_text
+A-core-05#72	DONE	panel::runes_of deleted; live_board/board.rs calls rec_model::runes_view directly
+A-core-05#87	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#98	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#134	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#173	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#2	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#3	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#4	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#6	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#28	DONE	js_value::{json_num,json_map}; copies deleted in augments.rs and jungle_route.rs (jungler via A-core-07#17)
+A-core-06#38	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#50	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#58	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#73	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#74	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#104	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#110	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#111	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#121	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#129	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#146	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#154	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#167	DONE	provider: jungle_route::valid_champion made pub (backend adoption left, non-owned)
+A-core-06#169	DONE	provider: jungle_route::SOURCE pub and CAMP_IDS pub const added (backend adoption left, non-owned)
+A-core-07#17	DONE	jungle_route/jungler finite+num now import js_value::{finite,json_num as num}; local copies deleted
+A-core-07#24	DONE	provider: jungler::LOST_AFTER_RANGE pub const 10..=300 added (backend adoption left)
+A-core-07#35	DONE	provider: jungler::MIA_DANGER_SECONDS pub (app copy deletion left, non-owned)
+A-core-07#54	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-07#65	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-07#122	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-07#165	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#2	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#11	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#16	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#18	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#37	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#51	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#59	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#62	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#104	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#110	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#120	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#132	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#139	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#143	DONE	js_value::finite adopted in jungle_route.rs, jungler.rs, rec_model/js.rs (timers Option variant and other copies unchanged)
+A-core-08#155	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#9	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#12	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#22	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#54	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#55	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#89	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#96	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#101	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#105	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#128	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#136	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#138	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#165	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#7	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#19	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#22	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#23	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#39	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#73	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#80	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#97	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#111	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#120	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#135	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#143	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-10#152	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#20	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#37	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#59	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#69	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#76	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#85	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#94	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#111	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#114	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#119	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#123	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#124	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#144	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-11#151	DONE	lenient::serialize_number delegates to js_value::JsNumber for Some values
+A-core-12#19	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-12#67	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-12#72	DONE	same ItemMode::known adoption as A-core-04#11
+A-core-12#77	DONE	compatible_recommendation_in arena param dropped, derived from items.mode; session caller updated (mode()==ARENA iff Arena verified via ItemMode::known in from_json)
+A-core-12#96	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-12#97	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-12#111	DONE	panel local list deleted (render::list pub(crate) re-export), text_of deleted, inline games text now games_text
+A-core-12#114	DONE	same finite adoption as A-core-08#143
+A-core-12#116	DONE	games_text from panel inline format (see A-core-12#111)
+A-core-12#139	DONE	item_options/stat_tag pub, icon_row pub(crate) re-export; wrappers item_options_for/stat_tag_of/icon_row_of deleted, panel.rs callers updated
+A-core-12#145	DONE	render::without_win_rate pub(crate) re-exported; panel live_variants inline clone replaced
+A-core-13#19	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#27	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#31	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#36	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#40	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#44	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#49	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#53	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#56	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#67	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#70	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-13#71	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#27	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#29	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#39	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#44	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#46	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-01#51	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-02#15	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-02#28	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-02#61	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-02#76	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-coret-02#77	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#4	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#6	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#11	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#13	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#16	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#19	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#21	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-i18n-01#23	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#5	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#26	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#62	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#77	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#90	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#102	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#104	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#105	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#111	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#112	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#122	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#123	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-01#130	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#1	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#14	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#29	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#34	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#49	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#50	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#51	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#57	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#109	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#111	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipct-01#6	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipct-01#12	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipct-01#15	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipct-01#17	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipct-01#59	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-03#26	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-06#71	DONE	provider: LOST_AFTER_RANGE in jungler (same as A-core-07#24)
+B-be-07#43	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-07#71	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-07#125	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-07#150	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-07#150	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-07#171	DONE	provider: augments::round2 made pub (backend delegation left, non-owned; note backend copy uses Rust round)
+B-be-08#127	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-08#136	ALREADY	minimap_layer::MARKER_CAP is already pub const 32 (verified); bridge adoption is in never-touch native_overlay_bridge.rs
+B-be-12#13	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-12#39	DONE	provider: rec_model::finite pub (js_value::finite pub, re-exported pub)
+B-be-12#86	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-12#96	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-12#140	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-12#149	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-13#65	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-13#109	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-be-14#41	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-01#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-01#115	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-01#126	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-01#152	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-02#13	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-02#52	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-02#55	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-02#60	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-03#90	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-04#56	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-ov-04#62	DONE	provider: jungle_route::Side::as_str ungated (cfg removed)
+B-ov-05#36	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-01#10	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-01#58	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-02#126	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-03#73	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-03#129	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-04#46	DONE	provider: js_value::truthy pub + companion_core::truthy root re-export (app copy deletion left, non-owned)
+C-app-04#82	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-05#105	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-06#13	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-06#44	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-06#52	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-06#80	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-06#89	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-08#99	DONE	provider: Assets::profile_icon_pair added (call-site adoption left, non-owned)
+C-app-08#100	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-09#50	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-10#88	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-10#133	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#16	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#27	DONE	provider: same Assets::profile_icon_pair (see C-app-08#99)
+C-app-11#48	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#50	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#56	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#74	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#113	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#115	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-11#145	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-12#93	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-13#36	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-13#41	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-app-13#86	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-appt-01#68	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+C-appt-01#84	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-sens-01#1	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-sens-01#60	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-sens-02#2	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+B-sens-02#7	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-01#56	DONE	BUG redraws_manager now trims with is_js_whitespace; test a_blank_name_redraws_nothing extended (U+FEFF blank, U+0085 kept)
+A-core-02#143	DONE	BUG vs-label uses role_label (MIDDLE->pos.mid added); test every_lane_role_has_a_translation_not_a_raw_key
+A-core-03#57	DONE	BUG banner catalog_name and session settle_meta/settle_synergies slug lookups use Assets::champ_by_id (JADE 60000 offset); test a_jade_id_resolves_to_its_base_champion_name
+A-core-04#55	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-05#39	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-06#159	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#75	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-08#89	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-core-09#71	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups
+A-ipc-02#33	SKIP	not implemented in this run (wrap-up): needs non-owned/central edits, differs in an edge case, wire/golden-protected, or a product decision - see report Skipped groups

@@ -1,0 +1,162 @@
+1	RULE	arena branch has no prod caller (blitz.rs:21 passes only "mayhem") but deleting it changes pub parse_champion_tiers(html,"arena") from Ok to Err (rule 4); its tests also assert live find_tier/find_icon behavior
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	NOCHANGE	find_* tag scanners differ in tag/class/attribute and early-exit semantics (find_icon returns "" on first missing src, find_augment_alt continues on empty alt, find_tier scans all for conflicts); no identical copy exists to merge
+7	FALSE	no tier_rank in augment_tiers.rs; single pub(crate) tier_rank is recommendations/normalize.rs:440 re-exported at mod.rs:79 and shared by mayhem/blitz/mobalytics/tier_list
+8	RULE	lolalytics_direct attribute() is case-sensitive and returns &str slices; augment_tiers attr() is case-insensitive and returns String with different self-closing/unquoted edge handling
+9	FALSE	same proof as #7: no tier_rank copy in augment_tiers.rs, one canonical copy in recommendations/normalize.rs
+10	FALSE	same proof as #7: no tier_rank copy in augment_tiers.rs
+11	FALSE	find_tier maps tier-s.svg->"S" etc (filename to letter); augment_tiers.rs contains no S..D->0..4 rank mapping
+12	DUP	see #6
+13	DUP	see #6
+14	DONE	merged entry JSON into entry_json(content,id,name,scope) used by parse_mode_tiers (Some(id),"mode") and make_entry (Option id,"champion-base-only"); same fields, order and finder calls
+15	DUP	see #6
+16	DUP	see #6
+17	DUP	see #8
+18	RULE	parser dedupes on (name,tier) keeping first; blitz.rs adapter nulls tiers that conflict across same-name entries, then sorts and dedup_by name - different semantics
+19	DUP	see #14
+20	DUP	see #6
+21	RULE	mode normalization differs: augment_provider Context::new also validates slug/championId and its error text differs ("Unbekannter Augment-Modus"); core shell::normalize_mode falls back to Rift and accepts other modes
+22	DUP	see #14
+23	DUP	see #14
+24	DUP	see #6
+25	DUP	see #14
+26	DUP	see #18
+27	FALSE	"mayhem"|"aram-mayhem" is one match arm; aram-mayhem is an accepted caller spelling (provider context and blitz mode strings use it), there is no unused alias code
+28	DONE	parse_champion_tiers and parse_mode_tiers narrowed pub->pub(crate); only in-crate callers blitz.rs:21 and mayhem.rs:472, zero external/test references
+29	DONE	deleted impl Default for CardScanner; zero CardScanner::default references, every caller uses CardScanner::new()
+30	DUP	see #69
+31	ALREADY	packed_bgra, card_frames, augment_in_mode and catalog_for_mode are all #[cfg(test)] now; production uses packed_bgra_into/CardScanner/catalog_from_mode_metadata
+32	ALREADY	historical ID-1000 split is #[cfg(test)] only; prod uses catalog_from_mode_metadata (augment_overlay.rs:727, augment_catalog.rs:229)
+33	DUP	see #32
+34	DUP	see #32
+35	DUP	see #32
+36	DUP	see #32
+37	DUP	see #32
+38	ALREADY	packed_bgra/card_frames are #[cfg(test)]; the unused CardScanner Default was removed in this ticket (#29)
+39	DUP	see #38
+40	DUP	see #38
+41	DUP	see #38
+42	DUP	see #38
+43	DUP	see #38
+44	DONE	extracted three_card_pixels() test helper; both tests had token-identical 800x450 three-rectangle loops (only vec![0] vs vec![0u8] differed)
+45	DUP	see #44
+46	DUP	see #44
+47	DONE	catalog_for_mode now delegates to catalog_from_mode_metadata after the augment_in_mode filter (which implies id>0); same filtering, key and order
+48	FALSE	augment_selection.rs:62 is `pub use crate::augment_vision::Rect` - the same type re-exported, no second Rect and no conversion
+49	RULE	core Rects are f64 (minimap x/y/width/height, pet x/y/w/h, dashboard left/top/...) and host RectPx is left/top/right/bottom; vision Rect is i32/u32 serde camelCase - different types and semantics
+50	DUP	see #44
+51	NOCHANGE	luma formula merged via brightness() (#55); band() fills the title rect while three_card_pixels() draws frame outlines - different regions, both helpers stay
+52	DUP	see #44
+53	RULE	same as #49: the three similarly-shaped Rect types differ in field types (f64 vs i32/u32) and field names (x/y vs left/top vs w/h)
+54	RULE	tier_key drops all non-alphanumeric chars and lowercases (It's->its); text_key keeps punctuation and collapses whitespace (it's critical!) - different matching semantics
+55	DONE	extracted brightness() used by CardScanner::frames mask and title_signature; u32 arithmetic is identical (inputs are u8, max 255*1000 fits u32, former u64 form gave same values)
+56	DUP	see #55
+57	DUP	see #55
+58	DUP	see #55
+59	DUP	see #55
+60	DUP	see #55
+61	CROSS	CatalogName.key removal needs augment_overlay.rs literals (lines ~2525 and ~3170) plus match_card rework to text_key(&entry.name); exact change in report
+62	DUP	see #55
+63	DONE	added title_scale_grows_small_titles_more test (height 99->3, 100->2); title_scale is prod-used at augment_overlay.rs:1558 and had no direct test
+64	DUP	see #32
+65	DUP	see #44
+66	DUP	see #44
+67	DUP	see #38
+68	DUP	see #29
+69	DONE	text_key narrowed pub->private (only augment_vision.rs uses it); compute_side does not exist in this file (it is jungle_capture.rs:64)
+70	NOCHANGE	Backend (borrowed view), BackendParts (owned core four) and StandaloneParts (owned superset in inproc.rs) have distinct owners; merging touches inproc.rs/app host outside owned paths with no local behavior-preserving change
+71	ALREADY	ReemitFilter exists nowhere in src (only a CHANGELOG.md:18 history mention); backend.rs is now 77 lines with no such type
+72	ALREADY	backend.rs module doc was rewritten for the in-process backend; it contains no Tauri or deleted-shell claims
+73	DUP	see #72
+74	DUP	see #72
+75	DUP	see #72
+76	DUP	see #72
+77	FALSE	host.rs FakeHost composes `parts: StandaloneParts` and delegates backend() to parts.backend() (host.rs:622-654); it duplicates neither fields nor a Backend literal
+78	RULE	Item deserializer differs from serde_json::Value: missing key yields "command {command} missing required key {key}" and missing Option yields None; Value has neither behavior
+79	FALSE	Item/Binder::arg is the live production binding: command_args::bind is called by InProcBackend::invoke (inproc.rs:277) for every command
+80	CROSS	catalog_args/CatalogCall now used only by integration test tests/catalog_args.rs; gating needs a backend test-support feature (manifests are central), exact steps in report
+81	DUP	see #80
+82	DUP	see #80
+83	DUP	see #80
+84	DUP	see #80
+85	DUP	see #80
+86	FALSE	backend args! structs are input binding where field order is the first-error order; companion-ipc payloads are output DTOs - not interchangeable copies
+87	DUP	see #80
+88	DUP	see #80
+89	RULE	versions.json readers differ: data_dragon pick_version takes first non-empty string; static_data parse_versions filters is_patch (3 numeric parts) over all entries; jungle_tracker matches a patch prefix with digit/dot filter - merging changes accepted versions and errors
+90	RULE	same as #89 plus locale: ddragon_locale exact-codes with de_DE fallback vs static_data map_locale prefix matching with en_US fallback
+91	CROSS	single-value app_state reads are hand-rolled in data_dragon/inproc/jungle_tracker/riot_api/scoreboard_probe/loadscreen_manager/storage; a shared helper must be added in storage.rs (not owned), exact change in report
+92	DUP	see #91
+93	DUP	see #91
+94	RULE	locale maps differ in input and fallback: ddragon_locale exact en/es/ko else de_DE vs static_data map_locale prefix de/es/ko else en_US (en_GB->en_US there, ->de_DE here)
+95	RULE	version selection differs per reader (first-non-empty vs is_patch-filtered list vs prefix+digit filter), see #89
+96	RULE	DDragon URLs are also built in static_data.rs and jungle_tracker.rs with different validation, manifest cache and fallback semantics; no behavior-identical shared loader exists inside owned paths
+97	DUP	see #95
+98	DUP	see #89
+99	RULE	fetch::get_json/get_with_retry retries 3 times with backoff; data_dragon uses its own reqwest client inside the 15s loader loop - swapping changes request counts and timing (rule 4)
+100	CROSS	ui_locale duplicates inproc stored_locale (same SELECT, trim, trim_matches('"')); shared Storage helper in storage.rs (not owned) is the exact fix, see report
+101	DUP	see #100
+102	ALREADY	both failure paths in load() already share load_failed() (data_dragon.rs:37-43) publishing the identical status and sleeping 15s
+103	DUP	see #102
+104	DUP	see #102
+105	RULE	same locale difference as #94: exact-code/de_DE-fallback vs prefix/en_US-fallback are not identical copies
+106	DUP	see #102
+107	DUP	see #102
+108	DUP	see #102
+109	DUP	see #102
+110	DONE	data_dragon::load narrowed pub->pub(crate) (only caller game_watcher.rs:1880 in-crate); ChampInfo/ChampMap stay pub because pub Backend/StandaloneParts expose them; draft_intel part see #122
+111	RULE	backend DraftIntel/TeamTraits and IPC DraftIntelPayload/TeamTraits are not field-equal: IPC lacks physical/magic/hybrid (captured via extra flatten) and uses Field<T> absent-skipping; payload shapes are never-touch (rule 5)
+112	RULE	physical/magic/hybrid are serialized in TeamTraits and ally counts are read by compose_warnings; removing them changes wire JSON (IPC extra and goldens carry hybrid) - rule 5 payload shapes
+113	DONE	module doc now states comp.noAp/noAd require 0 hybrid in addition to 0 magic/0 physical, matching compose_warnings
+114	DONE	module doc now states tags decide first, info values decide only in the grey zone, and diff<2 there gives hybrid, matching derive_damage
+115	DUP	see #111
+116	DONE	extracted mage_burst() (Mage && info_magic>=8) used identically by derive_traits burst and derive_phase late
+117	DUP	see #116
+118	RULE	draft_intel verdict() compares an i8 sum; pick_advisor heuristic_label maps Option<f64> with UNKNOWN for None and NaN falling through to EVEN - different inputs and edges
+119	DUP	see #116
+120	DONE	advisor_matchup_score now averages directly over known enemies (same order, same per-matchup term); no Vec<Matchup> or cloned names built
+121	RULE	matchup_early_vs_late feeds Phase enums directly; build_matchups_skips_unknown_enemies goes through derive_phase/tags plus map lookup - different input path, rule 6 keeps both
+122	DONE	DraftIntel and get_draft_intel narrowed pub->pub(crate); only caller is inproc.rs:486 inside the crate (advisor_matchup_score was already pub(crate))
+123	DUP	see #122
+124	CROSS	spawn_forwarder/BusReceiver already #[cfg(test)]; EventBus::subscribe() remains pub because integration test tests/storage.rs:56 uses it - gating needs a backend test-support feature, exact steps in report
+125	DUP	see #124
+126	DUP	see #130
+127	DUP	see #124
+128	DONE	encode() now uses serde_json::value::to_raw_value(&payload) once instead of to_string + RawValue::from_string revalidation; same bytes and same error-text mapping
+129	DUP	see #124
+130	ALREADY	ReemitFilter is deleted: zero references in src/tests (only CHANGELOG.md:18 history), events.rs contains no such type
+131	DUP	see #130
+132	DUP	see #130
+133	DUP	see #130
+134	DUP	see #130
+135	DUP	see #130
+136	DUP	see #130
+137	DUP	see #130
+138	DUP	see #124
+139	DUP	see #124
+140	DUP	see #124
+141	DUP	see #124
+142	DUP	see #124
+143	DUP	see #124
+144	ALREADY	events.rs module doc already describes the current lossless/sink/test-forwarder wiring accurately; no Tauri shell or pipe-consumer claims remain
+145	DUP	see #144
+146	DUP	see #144
+147	DUP	see #144
+148	DUP	see #144
+149	DUP	see #144
+150	RULE	events tests repeat the payload literal but setups and assertions differ (subscribe-before vs publish-before, channel lag vs lossless); no two bodies are token-identical as rule 6(b) requires
+151	DUP	see #150
+152	DONE	extracted queue() (fan_out then tx.send) now used by publish() and the publish_sync no-sink fallback; sink paths keep fan_out-before-sink
+153	NOCHANGE	publish_sync cannot delegate to publish(): sink, gate and nested-delivery paths differ; the identical fallback part is now shared via queue() (#152)
+154	DUP	see #128
+155	DUP	see #144
+156	RULE	the publish tests cover different contracts (forwarder startup timing oracle, publish-without-subscriber drop, sink fallback, channel lag) with different inputs/assertions; rule 6 keeps them
+157	DUP	see #156
+158	DUP	see #156
+159	DUP	see #156
+160	DUP	see #156
+161	DUP	see #124
+162	FALSE	DeliveredEvent is the pub alias in set_sink/subscribe_lossless signatures consumed by companion-app and inproc.rs; narrowing it would break those public interfaces

@@ -1,0 +1,151 @@
+1	DONE	Removed window.profileView publishing from web_hooks.rs; repo-wide grep finds no executable reader (profile-repair.spec.js only assigns it, docs/TESTING_STRATEGY.md is prose)
+2	DONE	Extracted eval_detached() in web_hooks.rs for the two fire-and-forget eval spawns (publish effect, background answer); install hook keeps its recv channel
+3	NOCHANGE	LolData/LolData.champs ensure lines are two distinct guards in one install script; other copies live in independently executed install scripts of other hooks and cannot merge without changing install order
+4	DUP	see #1
+5	NOCHANGE	Publishing the full displayed profile is the purpose of the preview global specs read; narrowing it changes preview behavior (rule 4)
+6	NOCHANGE	Discarding eval results and cloning the published profile are the preview hook contract; logging errors would change log output (rule 4)
+7	NOCHANGE	Silent drop of malformed hook messages is the established preview-hook pattern; adding diagnostics changes behavior (rule 4)
+8	DONE	Narrowed Remount to pub(crate); grep shows only crate-internal callers (src/, no tests/ integration use)
+9	CROSS	CLAUDE.md:172-173 names remount.rs/image.rs as eval-script constant homes; neither holds one (only pet.rs machine_script exists) — fix CLAUDE.md there, file not owned
+10	DONE	Dropped unused Clone+PartialEq bounds on Remount (body only needs ToString); widening bounds cannot break existing callers
+11	DONE	Renamed test to a_string_epoch_rebuilds_only_on_a_new_value; old name claimed any printable value, body exercises only two &'static str values; no docs/spec references the old name
+12	NOCHANGE	One owned String for the list-of-one key is inherent to the rsx key interpolation; no allocation-free variant with identical key semantics exists
+13	DUP	see #11
+14	DUP	see #8
+15	DUP	see #8
+16	CROSS	TAB_META mirrors MAIN_TABS order/length in router.rs; unify by owning label keys/titles in companion-core shell (TabId metadata) and deriving TAB_META from MAIN_TABS — core not owned
+17	DONE	Deleted dead cfg(not(wasm32)) install_document_shortcuts stub; sole import/call site in app.rs is cfg(target_arch="wasm32") (app.rs:9,136)
+18	DUP	see #17
+19	DUP	see #17
+20	DUP	see #17
+21	DONE	Fixed false hull comments in router.rs TabPanel (all five panels render their tab surface now); ui/*.js provenance citations retained per rule 3 COMMENT/DOC
+22	DUP	see #21
+23	DUP	see #21
+24	DONE	Fixed TabPanels doc (no longer 'once that exists'); every panel hosts its surface
+25	RULE	Rail eval, champs focus_selector, settings/builds focus_element and the web_sys digit path differ in mechanism/timing (spawn-await vs fire-and-forget vs JS-callback); only the rail/champs pair merged (#31)
+26	DUP	see #16
+27	CROSS	(profile_icon_url, profile_icon_fallback_url) pair built in router.rs/accounts.rs/identity.rs/teammates.rs; add Assets::profile_icon_pair(id) in companion-core assets_url.rs and call it at all four sites — core not owned
+28	DUP	see #16
+29	DUP	see #27
+30	NOCHANGE	Digit-shortcut focus runs inside a web_sys JS closure; routing it through the async eval helper would change execution context/timing with no proven benefit
+31	DONE	Rail roving focus now calls crate::champs::focus_selector with the same selector string; identical target element and spawn-await eval (selector now JSON-escaped)
+32	RULE	Selector still constructed in the web_sys digit closure while the rail uses focus_selector; the two mechanisms cannot merge (see #25/#30)
+33	DUP	see #16
+34	DUP	see #25
+35	DONE	Extracted RailSvg shell component in router.rs; the four tab icons (Live/Recs/Builds/Settings) now supply only their shapes, svg attributes byte-identical; ProfileChipAvatar fallback svg kept (extra class, no aria-hidden)
+36	DUP	see #16
+37	DUP	see #35
+38	BUG	TabPanel sets aria-labelledby="tab-{name}-btn" (router.rs) but TabButton renders no id attribute, so every tabpanel has a dangling accessible-name reference; trigger: any screen-reader/axe name computation on the five panels
+39	DUP	see #38
+40	DUP	see #24
+41	DONE	Narrowed TabRail/TabPanels/install_document_shortcuts to pub(crate); grep shows only crate-internal callers (app.rs, src tests), no tests/ integration use; ProfileChipAvatar was already pub(crate)
+42	DUP	see #41
+43	CROSS	Router pub items narrowed under #41; remaining over-wide pub items live in onboarding.rs (not owned) — narrow its crate-internal pub items to pub(crate) there
+44	NOCHANGE	Search texts are hand-listed per section by design and pinned against rendered markup by the_search_text_of_every_card_is_what_the_card_renders (settings_ssr.rs); deriving them from DOM text is framework work, not a local simplification
+45	FALSE	Href ZepiGit/LoLCompanion is deliberate byte-equal old markup pinned by settings_ssr.rs:349 and explained in the app.rs comment (GitHub redirect; click path uses canonical URL)
+46	FALSE	No pet.js claim exists in settings/app.rs; its ui/index.html:803 citations are accurate provenance for markup the SSR test pins
+47	NOCHANGE	Non-Windows kept_autostart cannot call desktop::stored_after_click on wasm32 (desktop module is cfg(not(wasm32))); the duplicated 1/0 branch is the wasm fallback
+48	CROSS	Canonical repo URL defined separately in app.rs (CANONICAL_REPOSITORY_URL) and backend updates.rs (REPO); add one core constant (e.g. companion_core::shell::REPOSITORY_URL) and derive both from it — core/backend not owned
+49	DUP	see #48
+50	CROSS	LOLCOMPANION_BUILD_NUMBER read in app.rs BUILD_NUMBER and backend updates.rs installed_release; add pub const BUILD_NUMBER in companion-core and use it in both crates — core/backend not owned
+51	CROSS	Bool writes hand-encode "1"/"0" at six settings sites; canonical fix is AppState::store_set_bool in state.rs (not owned) backed by PrefStore::set_bool, then replace sites in app.rs/appearance.rs
+52	RULE	Display rule (trimmed non-empty, about_build_label) and updater rule (parse u64 > 0, installed_release) differ intentionally; unifying changes either the About label or update comparison (rule 4)
+53	DUP	see #51
+54	DONE	Narrowed ConfigGate/use_config_gate/start_config_action to pub(crate) and BUILD_NUMBER to private in settings/app.rs; VERSION stays pub (settings_ssr.rs:359 uses app::VERSION), CANONICAL_REPOSITORY_URL stays pub (desktop_shell.rs:299)
+55	DUP	see #54
+56	CROSS	Pet settings JSON hand-written twice byte-identically (appearance.rs settings_json, pet.rs settings_store which is #[cfg(test)]); add Settings::store_text in companion-core pet.rs (or ungate pet.rs settings_store, pet.rs not owned) and delete appearance copy — core/pet not owned
+57	DONE	pet_switch now takes a typed setter fn(&mut Settings, bool) instead of string-key match; all seven call sites in appearance.rs updated, unknown-key silent-ignore branch gone
+58	NOCHANGE	Inline switch rows (anim/autoscale/pet-on) differ from pet_switch in store target, log side-effect (anim), control-block class and inline style; a shared helper would need per-site handler plumbing with no markup gain
+59	DUP	see #56
+60	DUP	see #56
+61	DUP	see #56
+62	DUP	see #56
+63	DUP	see #56
+64	DUP	see #56
+65	DUP	see #58
+66	CROSS	See #51: PrefStore::set_bool exists in core but AppState exposes no bool setter (state.rs not owned); add AppState::store_set_bool there and use it in appearance.rs anim/autoscale handlers
+67	DUP	see #66
+68	DUP	see #66
+69	BUG	appearance card_texts returns one entry (motion card) while the pet card reads hidden_at(&hidden,1), always false (filter_cards yields one flag); trigger: any settings search — pet card is never searched, never hidden, and match totals exclude it
+70	DUP	see #69
+71	DUP	see #69
+72	BUG	settings_json interpolates freq/reduce unescaped via format!; a stored petSettings_v1 whose freq contains a quote (Settings::read accepts any string, e.g. from an imported backup) is rewritten as invalid JSON on the next pet toggle, after which read() falls back to defaults and all pet settings reset
+73	DUP	see #57
+74	CROSS	Hardcoded German log strings at appearance.rs:66 bypass i18n; add keys (e.g. settings.animationsOn/Off) in all languages in companion-core assets/i18n.json (not owned) and log text(lang, key) there
+75	DUP	see #74
+76	NOCHANGE	download() and DiagLog::push eval different scripts with different error contracts (Err string vs empty-time fallback); a shared eval_string helper would blur both
+77	DONE	Added js_string_literal() in settings/mod.rs and replaced the repeated serde_json::to_string(...).expect("a string serializes") idiom in mod.rs (4 sites), backup.rs download (2) and card.rs hand_focus_back (2); identical output bytes
+78	NOCHANGE	PickedFile is the seam the settings_backup integration test drives with a fake file; the single product adapter (DomFile) does not make the trait removable without editing tests outside owned paths
+79	DONE	use_storage_hook is now wasm32-only in hook.rs and its sole call site in settings/mod.rs is cfg-gated; desktop previously ran an empty let _ = state branch
+80	DONE	Removed dead window.__companionWriteInstalled assignment in hook.rs; repo-wide grep finds no reader (only the assignment itself)
+81	DUP	see #79
+82	FALSE	DiagLog::push already delegates line formation to push_with_time/push_log_line after async time lookup; no duplicated final line formation remains to merge
+83	DUP	see #82
+84	CROSS	CardCtx::quiet used only by tests/settings_ssr.rs:300, but that test asserts live card_texts behavior and integration tests sit outside the crate; gate it behind a new test-support feature in companion-app (Cargo.toml not owned, manifest edits forbidden here)
+85	DUP	see #84
+86	DONE	Fixed settings/mod.rs header: Overlay section is no longer described as an empty hull (overlay::OverlayPanel renders it)
+87	CROSS	settings focus_element (&str, fire-and-forget eval) vs builds focus_element (&'static str, spawn_forever awaited eval) in builds/mod.rs (not owned) differ in signature and timing; pick one timing contract there and delete the other, or move a shared helper to a crate-level module — builds/mod.rs not owned
+88	DUP	see #87
+89	DUP	see #87
+90	DUP	see #87
+91	DUP	see #77
+92	DUP	see #87
+93	DUP	see #87
+94	FALSE	Subtab resolution in SettingsTab body (read guard, render-time) and in the boot effect (peek, run-time re-read before conditional write) execute at different times; merging them would freeze the effect on render-time values
+95	DUP	see #94
+96	DUP	see #77
+97	DONE	Removed redundant CardCtx.autostart_available field (both construction sites set AUTOSTART_AVAILABLE); app::card_texts now reads the const directly — identical values at every existing call site (quiet cross item under #84)
+98	DUP	see #77
+99	DONE	Deleted unused impl Default for SettingsSignals (zero SettingsSignals::default()/default-bounds references repo-wide; all providers/tests use ::new)
+100	DUP	see #84
+101	DUP	see #84
+102	DUP	see #84
+103	DUP	see #99
+104	CROSS	Settings pub module surface is wide because integration tests import app/appearance/backup/log/overlay items (settings_ssr.rs, settings_backup.rs, overlay_ssr.rs); requires a companion-app test-support feature (Cargo.toml not owned) to narrow — hook submodule narrowed to pub(crate) under #79/#105 note
+105	DUP	see #104
+106	CROSS	JunglerDetails lives in calibration.rs; move it to a new settings/overlay/jungler.rs, declare the module in overlay/mod.rs (not owned) and repoint card.rs/live test imports — new files and overlay/mod.rs outside this ticket
+107	NOCHANGE	The two live-toggle blocks in LoadingDetails differ in wrapper div, described-by ids, title/i18n-title handling and view fields; a shared helper would take ~10 parameters for two call sites
+108	DUP	see #107
+109	DUP	see #107
+110	NOCHANGE	Jungler heatmap/callouts switches already share one handler (host_for); their markup differs in ids, hints and status paragraph, so no behavior-preserving merge beyond the existing handler exists
+111	FALSE	calibration.rs already parses switches via FieldSwitches::from_lookup (line 36); the manual Vec build only orders the struct fields for the FIELDS list
+112	NOCHANGE	settings-hint paragraphs vary in id/role/aria across calibration.rs and non-owned sibling files; a Hint component would need many optional parameters and edits outside owned paths to pay off
+113	CROSS	Loadscreen field list exists in app FIELDS (DOM order) and inside core FieldSwitches::from_lookup; expose pub const LOADSCREEN_FIELDS in DOM order plus a FieldSwitches::get(field) accessor in companion-core overlay/loadscreen.rs (not owned) and build the app list from it
+114	DUP	see #113
+115	CROSS	Jungle lost-after slider literals (10/30/5, default "15") in calibration.rs duplicate core constants that are private and split (overlay_cards jungle LOST_AFTER_MIN/MAX=10/30 vs overlay jungler accept max 300); publish pub slider consts (min/max/step/default) in companion-core overlay_cards::jungle and use them — core not owned
+116	DUP	see #115
+117	NOCHANGE	CardDetails match covers all eleven registry ids (items..jungle-route verified against core CARDS); unreachable! is the intended invariant guard, not a reachable panic
+118	DONE	Removed dead close_details clone + let _ = &close_details (Escape handler) and the thrown-away facts() read + let _ = facts in AramHealDetails; bound-path reactivity is already provided by read_overlay_with's facts() read in overlay/mod.rs
+119	DUP	see #118
+120	NOCHANGE	Empty mayhem-status paragraph is the augments card's designated status live-region (id pattern mirrors other cards); deleting it changes rendered DOM (rule 4/8 caution) with no proven dead-code benefit
+121	DUP	see #118
+122	DUP	see #118
+123	DUP	see #118
+124	DUP	see #118
+125	DUP	see #118
+126	DUP	see #118
+127	DUP	see #118
+128	DUP	see #118
+129	DUP	see #118
+130	NOCHANGE	OverlayCard and FullscreenCard section hulls differ (data-state/data-error/busy vs data-overlay-info, switch/disclosure vs proxy actions); only the preview figure was safely shareable (#133)
+131	FALSE	hand_focus_back focuses conditionally (only when focus is inside the closing details) unlike focus_element's unconditional getElementById focus; only the string-serialization idiom was shared (#77)
+132	DUP	see #133
+133	DONE	Extracted PreviewFigure component in overlay/card.rs (illustration + figcaption) used by OverlayCard and FullscreenCard; markup byte-identical, caption id/key now parameters
+134	NOCHANGE	Observation only: overlay sections build their own section element (unlike settings Card) because root ids/data attributes differ per card; merging risks DOM change
+135	NOCHANGE	settings_view is computed once per component (OverlayCard for the jungler switch, JunglerDetails for its details when open); deduplication needs prop threading through CardDetails and non-owned test callers
+136	DUP	see #118
+137	CROSS	TIMER_ENTRY is pub only for tests/overlay_ssr.rs:896-898; narrowing to pub(crate) breaks that integration test — needs companion-app test-support feature (Cargo.toml not owned), then cfg-gate/narrow it
+138	DUP	see #137
+139	DUP	see #137
+140	FALSE	Raw jungle Value (state.jungle) feeds live/jungle_card.rs drawing while the validated model.jungle struct feeds settings state; two forms serve different consumers by design
+141	CROSS	Facts.ticks is write-only (incremented in events.rs:52, defined false in overlay/runtime.rs:42,62 — runtime.rs not owned); delete the field+initializer in runtime.rs and the increment in events.rs — note Facts derives PartialEq, verify no equality use before removing
+142	DUP	see #141
+143	DUP	see #141
+144	CROSS	Epoch-ms clocks: profile::now_ms (sync i64), builds::now_ms (async JS Date.now) and builds::wall_clock_ms/static_data SystemClock (sync u64) in non-owned profile/builds/data modules; unify sync clocks behind one pub(crate) helper there — events.rs already uses profile::now_ms
+145	CROSS	live_context parses layout_key via strict serde minimap::Live while core geometry_live (minimap_layer.rs, private/pub(crate)) is lenient; expose a core LiveContext::from_live(&Value) constructor in companion-core overlay_cards::jungle (not owned) and call it from events.rs
+146	RULE	Reusing the deserialized Live rect for client_rect would change semantics: the manual pointer parse succeeds when strict Live deserialization fails (e.g. missing flipMinimap); ClientRect::new itself is already the shared core rule (rule 3 DUPLICATE)
+147	RULE	Cloning into serde_json::from_value is required (companion-app has no direct serde dependency to borrow-deserialize with, and manifests are untouchable); reusing the parsed Live as in #146 changes strictness behavior (rule 4)
+148	NOCHANGE	events::refresh_settings(state) and runtime::refresh_settings(host) operate on different seams (AppState with_ctx vs OverlayHost AppHost); AppState does not implement OverlayHost, so merging needs a host construction the event path does not have — name-only concern
+149	DONE	FullscreenCard proxy/action pairing written out explicitly [(proxies[0],Check),(proxies[1],Apply),(proxies[2],Restore)] instead of zipping FULLSCREEN.proxies with a parallel actions array; registry remains the source for id/key/class/described_by
+150	DONE	Inlined single-caller proxy_button (8 parameters) into the FullscreenCard loop and deleted it; button markup and click flow unchanged
+151	DUP	see #150

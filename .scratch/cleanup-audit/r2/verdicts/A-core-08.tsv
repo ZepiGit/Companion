@@ -1,0 +1,155 @@
+1	DONE	js_min/js_max now shared in overlay/mod.rs (js_min/js_max/js_min_all), used by panels.rs and minimap_tool.rs; local copies deleted
+2	CROSS	minimap_layer.rs unit_point/valid_unit copies remain (file not owned): switch minimap_layer to super::valid_unit and super::unit_point from mod.rs
+3	DUP	see #1
+4	DUP	see #1
+5	DONE	DraftRect deleted; the draft frame is crate::minimap::Rect (identical fields, only internal uses existed)
+6	DONE	choose() extracted for select()/click_target() (locating unchanged in click_target); view() validates the frame once via frame_of instead of valid_frame twice
+7	DUP	see #1
+8	DONE	valid_unit(&Point) added to mod.rs and used by minimap_tool; unit_point(&Value) in mod.rs now delegates to it
+9	DONE	Draft deleted; the draft is minimap_layer::Reference (anchor() reused, set_anchor added as inherent impl in minimap_tool)
+10	DONE	save()/start() narrowed to private (no external callers anywhere); number_input_value was already private
+11	CROSS	DURATION_KEY alias used by companion-overlay/src/minimap.rs:19,213 and store.rs:33,1083: point those at crate::prefs::keys::MINIMAP_DURATION_V1 and delete the const in minimap_tool.rs
+12	DONE	CalibrationTool::draft() gated #[cfg(any(test, feature = "test-support"))]; only companion-overlay/tests/minimap_tool.rs calls it, no production code
+13	DUP	see #9
+14	DONE	locating() gated test-support like draft(); save/start privatized; remaining pub items verified used by companion-overlay production code
+15	DONE	one valid_unit check in mod.rs serves unit_point(&Value) and minimap_tool's unit(&Point)
+16	CROSS	valid_rect duplicates Rect::is_valid, but Rect::is_valid is private in minimap.rs (not owned): make it pub(crate) there, delete valid_rect in mod.rs, switch relics.rs (owned) and inhibitors.rs (not owned) callers
+17	DONE	overlay/mod.rs module declarations merged into one alphabetical block at the top
+18	CROSS	live_board/next_buy.rs update_gold_target manual branch checks legality only, resolve_target also checks ownership via owned_counts+credit_tree: add the same ownership check there (file not owned)
+19	DUP	see #20
+20	DONE	REVALIDATE_BACKOFF now derived from item_status::REVALIDATE_BACKOFF_MS (Duration::from_millis), same 60s value, overlay re-export unchanged
+21	ALREADY	VERSION_TTL no longer exists in next_buy.rs; only item_status::VERSION_TTL_MS remains and is used
+22	DUP	see #21
+23	DUP	see #20
+24	RULE	rule 3: do not mass-edit provenance comments citing deleted ui/*.js sources; header refs in next_buy.rs are provenance only
+25	ALREADY	next_buy.rs, skills.rs and timeline.rs already use js_value::truthy (timeline re-exports it as js_truthy); no local truthy copies remain in owned files
+26	DONE	locale_int delegates to builds_model::grouped_number (identical for every i64/Lang incl. Es min-grouping, Fr U+202F, negative); pub fn kept for external tests
+27	DUP	see #26
+28	DUP	see #26
+29	DUP	see #25
+30	DONE	view_of reads active_build_source once and passes it to build_from_source (picked_build already shared by source/champion); active_build signature unchanged
+31	RULE	rule 5: js_round variants must not be touched/replaced; the three semantics differ at negative halves and at the largest double below .5
+32	DUP	see #30
+33	RULE	favourite lookups differ: live_board::live_build_label falls back by build name when a favourite has no name, picked_build requires non-empty items; preview/panel lookups are not identical either
+34	DUP	see #30
+35	DUP	see #55
+36	DUP	see #26
+37	CROSS	manual-target precheck rebuilt inline in live_board/board.rs:996, live_board/next_buy.rs:161 and overlay_cards/preview.rs:190: use next_buy::flex_target/manual_mode plus the resolve_target ownership check there (files not owned)
+38	DUP	see #30
+39	DUP	see #30
+40	DUP	see #31
+41	ALREADY	next_buy::build_hotkeys already delegates to prefs::BuildHotkeys::normalized (single unbound rule)
+42	RULE	truthy part already shared (see #25); js_round/rounded_text unification forbidden by rule 5
+43	DUP	see #30
+44	DUP	see #41
+45	RULE	icon_url fallbacks differ: preview falls back to db.item_version()/version() and allows a missing item with id>0, assets_url is Assets-based, item_diff always builds {id}.png with its own version chain
+46	DUP	see #45
+47	DONE	local champion_slugs deleted; item_db_from_replies now takes ChampionTable::from_meta(meta).slugs() (same id->slug map for every meta)
+48	DUP	see #45
+49	DUP	see #25
+50	DUP	see #25
+51	CROSS	overlay_cards/hold.rs:103 build_hotkeys re-implements the unbound rule inline: construct prefs::BuildHotkeys and call .normalized() there (file not owned)
+52	DUP	see #31
+53	DUP	see #45
+54	DUP	see #25
+55	RULE	majority_patch tie-break differs: first-seen patch wins vs item_db_from_replies largest version string (BTreeMap max_by_key on (count, version)); unification changes behavior on ties
+56	DUP	see #31
+57	DUP	see #20
+58	DUP	see #51
+59	CROSS	flex_target/manual_mode already exist pub(crate) in next_buy.rs; live_board and overlay_cards/preview rebuild them inline from TARGET_MODE_V1/FLEX_TARGET_V1 (files not owned)
+60	DUP	see #20
+61	DUP	see #20
+62	CROSS	CatalogStatus re-export in next_buy.rs is used by companion-overlay/src/catalog.rs:91 and overlay/core tests: repoint those imports to item_status::CatalogStatus, then delete the re-export
+63	DONE	BuildSource narrowed to private (only returned by the private active_build_source) and owned_ids narrowed to pub(crate) (no external callers)
+64	DUP	see #63
+65	DUP	see #63
+66	ALREADY	panels::dispatch/finite_or_null already gated #[cfg(any(test, feature = "test-support"))], not in the shipped build
+67	DUP	see #66
+68	DUP	see #66
+69	ALREADY	panel_hold_visible already private and test-support gated; production visibility is gate.rs PanelGate::hold_allows over the typed prefs HoldConfig
+70	DUP	see #69
+71	DUP	see #66
+72	DUP	see #31
+73	DUP	see #75
+74	DUP	see #31
+75	BUG	prefs::hold_config_for lacks the itemdiff exception panels::hold_config_for has: overlayHold_v1 {"itemdiff":{"mode":"always","key":"Tab"}} makes the gate show itemdiff without the key, JS forces hold (golden distinctHoldKeys expects Shift)
+76	DUP	see #75
+77	DUP	see #75
+78	DUP	see #75
+79	DONE	js_min/js_max deduplicated into mod.rs for panels.rs+minimap_tool.rs (slice form js_min_all); js_round semantics untouched per rule 5 (see #31)
+80	DUP	see #75
+81	DUP	see #31
+82	DONE	js_max identical copy removed from both files, shared mod.rs version used; js_min slice form kept as js_min_all with identical fold
+83	DUP	see #82
+84	DUP	see #82
+85	ALREADY	no PanelPos twin remains in prefs.rs (only the OVERLAY_PANEL_POS_V1 key); panels::PanelPos is the used definition
+86	DUP	see #85
+87	DUP	see #69
+88	DUP	see #66
+89	BUG	panels::js_round uses Rust round (half away from zero): place_panel anchor at a negative .5 (e.g. view*fx=-1.5) gives -2 where JS Math.round gives -1; doc comment corrected, behavior unchanged per rules 4/5
+90	DONE	panel_hold_visible private+gated already, relics view_from/drawables/outline_shadow/IDS/SPAWN_OFFSET already private, HealView narrowed to private; ASSUMPTION stays pub (internal production use plus core tests)
+91	DUP	see #69
+92	NOCHANGE	the two relics translation layers are the minimap_layer boundary: layout() takes JSON-shaped HealTimerRows validated in is_valid (also fed from payloads/golden), removing them needs minimap_layer and golden changes with no owned-only gain
+93	DUP	see #92
+94	RULE	m:ss formatters differ: ceil vs floor, negative clamp (timers) vs euclid (jungler/jungle_route) vs none (inhibitors), relics label_for has no minutes under 60 and f64 rest display
+95	DUP	see #94
+96	DONE	dedupe_ids helper in relics.rs now serves both model() and drawables() duplicate-id loops (rows by first id, duplicates map to None, identical outcome)
+97	DUP	see #94
+98	ALREADY	Geometry anchor conversion already shared via mod::anchor_values, used by both relics::RelicGeometry::from and inhibitors' geometry conversion
+99	DUP	see #98
+100	DUP	see #96
+101	DUP	see #98
+102	DUP	see #96
+103	DONE	MAX_SAFE_INTEGER const added to mod.rs and used by js_safe_integer and both inline checks in relics.rs (revision, seconds)
+104	CROSS	92.5 / wiki-beam-2.5s literals duplicated in backend relic_tracker.rs:144,499, overlay_cards/relic.rs:100 and overlay store.rs:1640: use relics::ASSUMPTION (already pub) there; SPAWN_OFFSET is private in relics.rs, exposing it needs a central visibility decision
+105	DONE	HealView narrowed to private (only view_from/drawables in relics.rs use it); other pub items in relics/skills verified to have production or integration-test consumers
+106	DUP	see #105
+107	DUP	see #105
+108	DUP	see #105
+109	DUP	see #105
+110	CROSS	companion-app data/builds.rs:230 skill_order reader is only called by its own tests (set_skill_order is the production path): delete the reader and adjust its test in companion-app; core saved_order in skills.rs stays production
+111	DUP	see #25
+112	DUP	see #25
+113	DUP	see #25
+114	NOCHANGE	draft_board::champ_id resolves over Assets, ChampionTable over a meta reply: different data source and signature, no identical copy exists in owned skills.rs to merge
+115	DUP	see #25
+116	DUP	see #25
+117	DUP	see #25
+118	DONE	opacity_percent(prefs) helper in next_buy used by NextBuyModel::build and SkillsModel::build; companion-overlay app already aliases the same DEFAULT const (its own reading is in that crate)
+119	RULE	champion_name differs from js_string at Null/Array/Object: it returns None (missing champion is no key) where js_string returns "null"/joined/"[object Object]"
+120	CROSS	Timeline one-field wrapper removal changes timeline::build to Option<Axis> and needs companion-overlay timeline callers updated (crate not owned)
+121	ALREADY	Tone::class already gated #[cfg(any(test, feature = "test-support"))]; only core tests call it
+122	RULE	rule 3: provenance comments citing deleted ui/*.js files are not mass-edited; timeline.rs header is provenance only
+123	DUP	see #25
+124	DUP	see #25
+125	DUP	see #31
+126	DUP	see #31
+127	DUP	see #25
+128	DUP	see #31
+129	DUP	see #31
+130	RULE	map/queue gates differ by representation and semantics: timers::timer_rows_data gates on mapId (+terrain only when strict), timeline::context_allowed requires mapNumber==mapId; shared map_matches core now used where identical
+131	DONE	strict_equals moved to mod.rs (identical body) and timeline uses it; augments::strict_eq keeps its same_object=true specialization for arrays/objects
+132	CROSS	heal_context_allowed in minimap_layer.rs:850 duplicates the Map12 branch of context_allowed: call timeline::bridge_context_allowed (now pub(crate) and used by context_allowed) from minimap_layer (file not owned)
+133	DUP	see #134
+134	ALREADY	AXIS_WIDTH is already a private const in timeline.rs, used only by Axis::size; no pub visibility remains
+135	DUP	see #134
+136	RULE	rule 5: TimerRow/ObjectiveRow/DeathRow Serialize shapes are payload shapes pinned by golden overlay_timers (serialized in core tests overlay_a.rs:155); dropping Separator/cls or typing cls changes the shape
+137	DUP	see #136
+138	DUP	see #136
+139	CROSS	SR camp locator table duplicated (12 coordinates verified identical between timers::SR_LOCATORS and jungle_route::CAMPS; timers adds Dragon/Baron eel camps, shapes differ in label/side fields): add one shared pub(crate) camp table in timers.rs and convert jungle_route::CAMPS to it (jungle_route.rs not owned)
+140	DUP	see #139
+141	DUP	see #94
+142	DUP	see #130
+143	CROSS	finite helpers copied in loadscreen/jungle_route/jungler/live_board/overlay_cards (files not owned): add one pub(crate) finite helper in mod.rs/js_value.rs and switch those callers; timers' Option<f64> copy kept as is
+144	FALSE	MapFields is needed: it avoids copying events/players when only map fields are read (documented on map_fields; test the_map_fields_alone_give_the_same_targets pins target equality)
+145	DUP	see #132
+146	DUP	see #94
+147	DUP	see #94
+148	DONE	map_matches(map_number, map_id, map) in mod.rs now backs timeline::map_allowed, timers::map_number_matches and the relics::model Map12 check; inhibitors' inline copy remains in a non-owned file
+149	DUP	see #130
+150	DUP	see #154
+151	DONE	map_number_matches now delegates to the same map_matches core as timeline::map_allowed (identical semantics verified)
+152	DUP	see #94
+153	DUP	see #154
+154	DONE	WORLD_SIZE const in timers.rs replaces both 14850 literals in world_point; crate::minimap::MAP11_WORLD_SIZE is cfg(test-support)-only so it cannot be used in the shipped build (full centralization see #139)
+155	CROSS	core respawn constants now named in timers.rs (DRAGON/ELDER/BARON_RESPAWN_S); backend jungle_objectives.rs:30-33 duplicates them privately: expose pub consts in core timers and switch the backend (visibility decision + backend edit, neither owned here)

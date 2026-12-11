@@ -1,0 +1,58 @@
+1	DONE	style.css .draft-lane-role deleted; draft.css .draft-lane-role (same specificity, later in SHELL_CSS) already overrides all three properties
+2	DUP	see #1
+3	ALREADY	all jungle-tracker.css selectors are produced (jungle_card.rs, settings calibration.rs); gank-sighting exists only as egui comments, not CSS
+4	DUP	see #3
+5	FALSE	.ov-jungler--pulse is a spec/test marker (jungle_card.rs tests); the pulse is gated by the .no-anim global rule (style.css) and the reduced-motion guard (tokens.css), as live.spec.js proves
+6	RULE	values intentionally differ from egui theme.rs (overlay paints pixels, not CSS); substituting tokens would change colors — rule 4
+7	ALREADY	every .lv-* selector is produced by live/loading.rs and calibration.rs; no dead selectors remain
+8	DUP	see #7
+9	BUG	preview-muted has no CSS rule and the SVG line renderer sets no stroke attribute, so the two ItemDiff divider lines render invisibly
+10	RULE	the three switch layers carry different values (30x16 global vs 40x24 host-scoped); the overlay-cards block is an intentional host override, not a copy
+11	DONE	deleted .profile-chart-wrap canvas rule + comment; PerfBlock renders SVG (.perf-svg), no canvas exists in profile markup
+12	DONE	deleted .md-player-detail .pd-rune.sq (Strip renders class pd-rune only); the .pd-item rule was already absent
+13	DUP	see #15
+14	DUP	see #22
+15	DONE	removed fully-shadowed declarations in profile.css: .profile-subtab padding, .match-entry.open .match-caret color, .perf-legend margin-bottom, .teammate-avatar background+color, redundant @media match-stats display
+16	DUP	see #22
+17	RULE	settings.css .btn block is partly effective (padding/weight/border/transition win over style.css; --primary defined in terminal.css); removal or token fixes would change rendering — rule 4
+18	DUP	see #17
+19	DUP	see #10
+20	ALREADY	.modal-content/-header/-body/-footer rules are gone; only .modal-backdrop remains and topbar.rs produces it
+21	DUP	see #20
+22	DONE	style.css history cluster deleted where profile.css redeclares every property: .history-bar, .history-filter-label, .history-queue base, .history-sync base+:disabled, .history-note; kept hover background and focus box-shadows profile.css does not redeclare
+23	DONE	deleted .row family and .live-rec rules (no producer of class row or live-rec anywhere); .onboarding-theme rule was already absent
+24	DONE	deleted .live-source class rules (element carries id live-source, never the class); .live-src-btn.on stays — it is the live rule, contrary to the finding
+25	ALREADY	no .state-chip--live or --stale rules exist in any stylesheet
+26	DONE	first .champion-inner-tabs block: deleted fully-shadowed container/:hover/.active rules and shadowed .inner-tab declarations; kept cursor, border-radius, transition from the first block
+27	DONE	removed .dashboard-grid > #live-card selector (the card sits inside .live-column, never a grid child); #live-rec selector kept
+28	NOCHANGE	duplicate blocks exist, but safe merging needs per-block cascade proof across @media/@container interleavings; verified instances were handled under #1/#22/#26/#31
+29	NOCHANGE	collection finding; same reason as #28 — partially shadowed declarations remain where the shadowing is context-conditional
+30	DUP	see #17
+31	DONE	merged the second .match-row block's transition into the first block and deleted the second block line
+32	BUG	--bg3 (style.css .hk-chip:disabled) and --bg-card (.mayhem-champ-summary) are defined nowhere, so both backgrounds fall back to transparent; --text-muted has a #9ca3af fallback and is harmless
+33	BUG	core session.rs generates state-chip--success for FAVORED, but the stylesheet defines --ok, not --success; the chip renders with base styling only
+34	DUP	see #32
+35	DUP	see #28
+36	NOCHANGE	the data-theme/data-tight/data-variant gating is the fixed-terminal mechanism itself; the shell always sets all three attributes (index.html, desktop/index.rs)
+37	DONE	deleted the two red rune/shard .on rules; the later Active block redeclares border-color and box-shadow with !important for every selector
+38	DONE	removed the shadowed border-color accent declaration from the early active group and the fully-shadowed .tab.active rule (later line-strong/refined blocks win)
+39	ALREADY	no .modal-footer selector exists in terminal.css
+40	ALREADY	no body.loading-stats-active rule exists in any stylesheet and nothing sets the class
+41	DUP	see #40
+42	DONE	deleted the three .champs-right .loadout-split lines inside the @container block; the only producer also carries .champion-loadout (flex in terminal.css), so grid placement is inert
+43	NOCHANGE	the repeated selector lists are intentional exceptions (modus ::before dot, later grey-frame wins); merging them is not provably identical
+44	NOCHANGE	mixed per-selector shadows; the !important instance is removed under #37, the rest needs selector-list restructuring without rendering proof
+45	DONE	deleted the bare .t-IRON…t-CHALLENGER block (and its false season-chips comment); the only producers always carry rank-tier, covered by .rank-tier.t-* with identical values
+46	DONE	extracted the identical 8-gradient corner background into one combined rule (rune options, shard options, live-buy-target, topbar-champ); positioning stays in the per-component rules
+47	DUP	see #46
+48	NOCHANGE	transition:none is not provably identical to the global reduced-motion duration clamp (transition-property and the visibility-delay component differ)
+49	DUP	see #42
+50	DONE	removed .card from the themes.css background list; terminal.css .card background transparent always wins (data-tight=1 is unconditional)
+51	DONE	deleted --tier-mS…--tier-mD tokens and the five body[data-mode=mayhem] .tier-badge rules from tokens.css; terminal.css redefines the tokens and wins background+color for every tier-badge
+52	RULE	the never-consumed tokens are design-sync vocabulary (.design-sync/conventions.md) and build.mjs copies tokens.css verbatim into the DS bundle; deletion changes the design gate output
+53	DUP	see #51
+54	DUP	see #52
+55	DONE	deleted image-rendering: pixelated from variants.css rune-icon rule; terminal.css sets image-rendering: auto with higher specificity
+56	FALSE	--card-border-width is defined in no stylesheet (searched all assets, src, tests, tools, .design-sync)
+57	DONE	removed the redundant http-equiv Content-Type meta from index.html; the charset=UTF-8 meta declares the same encoding
+58	DONE	comment no longer cites the deleted ui/index.html as mirror source; it now states the attributes carry the terminal markers

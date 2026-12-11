@@ -1,0 +1,181 @@
+1	DONE	Publish fn-pointer indirection removed: publish_checked/fail_worker/observe_loop/spawn_observer call publish_relic_snapshot directly, Publish type deleted (only caller was observe_relics in same file)
+2	DONE	Inner::frame fresh: bool parameter removed (production caller passed true; the two fresh=false assertion blocks removed with it)
+3	DUP	see #1
+4	DONE	Inner::apply_config takes Config directly; Err branch only fed by one test (load_config/set_enabled always passed Ok); Err assertion removed from relic_snapshot_contract
+5	FALSE	binding_matches checks stale_reason(live) and stale_reason(current) on different instants: binding_owned compares only identity fields while received/clock_changed of the worker copy and the renewed inner live can differ
+6	DUP	see #2
+7	DONE	View::start second client-rect check removed: sole caller already gated on capture_compatible(live.client, ..., capture_binding(window, geometry)) with the same geometry value
+8	NOCHANGE	admit stale_live check is unreachable only via on_live (same received/now pair pre-checked there); Inner::admit standalone contract is exercised directly by tests, removing the check would change that contract
+9	DONE	ticket numbers removed from comments (set_owned comment, setter_publishes doc) and w2_ test names renamed (relic_worker_requires_*, relic_reset_classification_*)
+10	RULE	window/capture pipelines in four modules differ in state machine (view retention, stale reasons, publish sinks, validity gates); no behavior-identical shared loop exists - rule 3
+11	CROSS	shared tracker scaffold: extract singleton observer spawn and shared TTL constants into a shared backend module (owner of jungle_tracker/live_client); also note read_value is already shared via jungle_tracker::read_value
+12	DONE	evidence-empty assertions folded into assert_unknown (#51); admission-pair helper assessed at #48
+13	CROSS	companion_core::overlay::js_safe_integer and MAX_SAFE_INTEGER are pub(crate) in core; make them pub (core owner) so relic_tracker::safe_integer can call the canonical copy
+14	ALREADY	relic_tracker already imports crate::jungle_tracker::read_value and uses the shared Storage::set_owned; no duplicate read_value/set_owned remains in this file
+15	DUP	see #14
+16	RULE	client-rect parsers differ: relic client_rect requires integral values and min 640x480, jungle parse_rect rounds ties-even with no minimum, vision resolve_geometry applies the u32 bound - rule 3 identical-behavior fails
+17	DUP	see #1
+18	DONE	capture_still_valid helper replaces the two identical foreground+find_game+geometry check pairs in observe_loop (same order, same error strings)
+19	DUP	see #16
+20	DUP	see #16
+21	RULE	FRAME_TTL_MS 1200 (relic) differs from jungle FRAME_TTL 3500ms; core MAX_SAFE_INTEGER is pub(crate) f64 while relic uses a u64 const - copies differ / unreachable, rule 3
+22	DUP	see #16
+23	DUP	see #14
+24	DUP	see #11
+25	RULE	unix_ms variants differ in error handling: relic returns Option filtered by MAX_SAFE_INTEGER, jungle_tracker saturates to u64 with 0 on error, jungle_route has a trait method - rule 3
+26	DUP	see #14
+27	DUP	see #25
+28	DUP	see #14
+29	DUP	see #25
+30	DUP	see #11
+31	NOCHANGE	stale/clock age checks guard different instant pairs in admit/on_live/stale_reason/frame_stale; no single shared form checks the same pair everywhere
+32	DUP	see #25
+33	CROSS	move canonical TTL Durations into live_client.rs or a shared module (live_client.rs is never-touch rule 5, central handling): define the clock TTL there and let relic_tracker and jungle_tracker consume it instead of local 15000ms/15s copies
+34	DONE	Inner::clear_clock_and_reset merges clock=None + reset_binding + advance; on_game_end/invalidate now delegate via reset_tracker; apply_config uses the same helper
+35	RULE	admit changed compares an Admission plus separate geometry against the old Live, binding_owned compares Live against Live plus the master gate - different operands, not identical copies, rule 3
+36	RULE	backend Config (deny_unknown_fields, required enabled) differs from core RelicTrackerSettings (serde default enabled, cfg(any(test, feature=test-support)) only) - rule 3/4
+37	DUP	see #34
+38	DONE	assumption string literal replaced by companion_core::overlay::relics::ASSUMPTION in apply_observation; spawn offset still literal 2.5+90.0/92.5 because core SPAWN_OFFSET is private (see report Cross)
+39	CROSS	companion_core::rec_model::finite is pub(crate) in core with identical body; make it pub (core owner), then relic_vision::finite and relic_tracker::number are deleted
+40	DONE	CONFIG_KEY/CALIBRATION_KEY initialized from companion_core::prefs::keys::RELIC_TRACKER_V1/MINIMAP_CALIBRATION_V1 (identical strings)
+41	DUP	see #34
+42	DUP	see #1
+43	DUP	see #18
+44	DUP	see #34
+45	DONE	redundant let snapshot bindings in load_config/set_enabled removed (tail expression returned directly)
+46	DUP	see #48
+47	RULE	TTL boundary tests overlap only partly: relic_freshness_boundaries pins stale_reason/frame_stale directly, delayed-commit tests pin admit/frame with different inputs - rule 6
+48	NOCHANGE	admission+geometry setup sites differ in raw time, context mutation, master revision, prepared/geometry reuse and ticket; no extraction is identical for every site without restructuring the tests
+49	RULE	clock_stalled is covered via admit in relic_freshness_boundaries and via clock-retention in relic_live_preparation_preserves_receipt_and_clock - different inputs and assertions, rule 6
+50	RULE	relic_capture_coordinates also asserts capture_roi rejection at wrong client width and binding_matches against a changed live client (live product code), not only anchor arithmetic - rule 6
+51	DONE	evidence-empty assertions folded into assert_unknown helper; three duplicate blocks in delayed-commit tests removed
+52	DONE	EVENT narrowed to private const, Publish type deleted, on_game_end narrowed to pub(crate); on_live and spawn_observer were already pub(crate)
+53	FALSE	RelicTimer/RelicState/RelicTimersSnapshot are the pub payload types returned by pub get_snapshot/set_enabled (backend integration tests read snapshot.status) and serialized over IPC; narrowing as claimed is wrong (EVENT part done at #52)
+54	DUP	see #52
+55	DONE	Config.enabled narrowed to pub(crate): Config is used only in relic_tracker.rs (no relic_tracker::Config reference outside the file)
+56	DUP	see #52
+57	FALSE	RelicGeometry derives PartialEq and admit compares old.geometry != geometry, so layout_key and source take part in binding identity (pinned by relic_geometry_source_is_part_of_identity)
+58	DUP	see #57
+59	DUP	see #57
+60	DUP	see #57
+61	ALREADY	current measured-profile comment contains no ui/ path (only the b25 provenance phrase, which rule 3 says not to mass-edit)
+62	RULE	backend resolve_geometry differs from core minimap::resolve_geometry: raw Value input with mapNumber==mapId==12 gate, no dpi division, no Map11 formula fallback, f64 LayoutNumber key (1e21), u32 capture bound, capture_bounds check for user entries - rule 3
+63	DUP	see #62
+64	DUP	see #62
+65	DUP	see #62
+66	DUP	see #62
+67	DUP	see #62
+68	DUP	see #62
+69	DUP	see #62
+70	FALSE	measured profile already shared: relic_vision uses companion_core::minimap::MAP12_MEASURED_PROFILE for key compare, rect and anchors
+71	CROSS	extract the largest-green-component search from augment_vision::CardScanner (owner file) into a reusable component API (mask, largest size, centroid), then Region::observe uses it for its disk BFS
+72	DONE	LumaStats::add shared by the disk and ring loops in Region::observe; low/high/dark/bright accumulation identical per pixel
+73	DUP	see #72
+74	DUP	see #72
+75	ALREADY	Point and FloatRect already re-export companion_core::minimap::{Point, Rect} in relic_vision.rs
+76	RULE	LayoutNumber prints exponent form with plus sign from 1e21 (JS String semantics, pinned by test); companion_core::format::js_number_string prints 1e21 without plus (its documented port limit) - rule 3
+77	DUP	see #72
+78	DUP	see #71
+79	DUP	see #72
+80	DUP	see #39
+81	FALSE	the two backend Rect types are different domains: FloatRect is the core float geometry rect, augment_vision::Rect is integer capture pixels; relic_vision needs both
+82	DUP	see #72
+83	DUP	see #72
+84	DUP	see #71
+85	DONE	valid_anchor helper shared by point() and Detector::new (finite + 0..=1 range, identical predicate)
+86	CROSS	companion_core::overlay::relics::IDS is a private const with the identical [&str; 4] value; make it pub (core owner), then relic_vision::RELIC_IDS aliases it
+87	DUP	see #72
+88	NOCHANGE	Region::observe phases are coupled through interrupt/reference/evidence state; splitting out the flood fill needs the augment_vision extraction at #71, an in-file split is not provably behavior-identical at acceptable risk
+89	DUP	see #88
+90	DONE	REFERENCE_FRAMES const replaces the magic 3 at both coupled sites (present_count compare and pending_ring averaging)
+91	RULE	backend geometry tests pin Value-input gates core tests do not cover (string/null mapNumber, mapId mismatch, 1e21 layout key, u32 bound, invalid user entry blocks fallback) - rule 6
+92	DUP	see #91
+93	DONE	entire relic_vision pub surface narrowed to pub(crate) (RELIC_IDS, RelicGeometry, GeometrySource, Observation, resolve_geometry, capture_bounds, Detector, Point/FloatRect re-exports); repo search shows no use outside companion-backend
+94	DUP	see #93
+95	DONE	parse_match_v5_row narrowed to private fn (only this file and its own tests call it); parse_v5_timeline was already private
+96	CROSS	total payload semantics: success path returns DB COUNT(*) while the error path returns match_ids.len(), and core backfill_outcome reads only synced/error; unify or drop total centrally (riot_api.rs + SyncAnswer in companion-core) - payload change, rule 5
+97	BUG	account by-riot-id failure falls back to the LCU puuid and match-list failure breaks into Ok(synced=0,total=0) with no error; core backfill_outcome then shows UpToDate (Already up to date) instead of the 403/429 failure
+98	DUP	see #97
+99	BUG	standard run issues 1 account + 1 list + 100 detail requests (102 in about 7 s at 60 ms pacing), exceeding the 100 req/120 s dev-key limit; only the 20 req/s limit is paced
+100	BUG	detail-loop storage errors from store_backfill_match are ignored (only Inserted increments synced); an all-fail run returns Ok with synced=0 and no error, which reads as UpToDate
+101	BUG	synced counts only Inserted outcomes; if every fetched game is Rejected (account puuid absent from participants) the run returns synced=0 with the DB total and no error, reading as UpToDate although nothing was stored
+102	BUG	match_ids is truncated to want and stoppedAt is reported as len(match_ids) with no truncated marker; a capped partial history is indistinguishable from a complete history in the answer
+103	DUP	see #99
+104	FALSE	legacy fallbacks damageDealtToChampions/minionsKilled are exercised by the embedded V5 fixture (participant carrying only the legacy fields); removing them changes parse output for historical payloads
+105	DONE	app_state_value helper unifies both app_state reads in riot_api.rs; RIOT_API_KEY_V1 and REC_REGION_V1 taken from companion_core::prefs::keys (identical strings)
+106	DUP	see #105
+107	DUP	see #122
+108	DUP	see #105
+109	DUP	see #105
+110	DUP	see #105
+111	DUP	see #122
+112	DONE	riot_routing single table returns (cluster host, platform code); riot_cluster_host/riot_platform_code delegate; every pinned region value unchanged
+113	DUP	see #105
+114	CROSS	store_backfill_match duplicates the match_history transaction wrapper, but write_page_transaction is private and returns a fresh count (losing Updated/Rejected); add a pub(crate) single-game outcome-returning transaction helper in match_history.rs (owner) and call it from store_backfill_match
+115	DUP	see #105
+116	DUP	see #112
+117	RULE	parse_v5_timeline groups kills by victim in a BTreeMap keyed by victim id string, which determines per-killer event order; keying directly by killer reorders interleaved kills - not behavior-identical, rule 3
+118	CROSS	match_history::count_for is private with the identical COUNT(*) query; make it pub(crate) (owner), then riot_backfill calls it with unwrap_or(0) as today
+119	DUP	see #118
+120	NOCHANGE	the two stats loops differ in legacy fallback handling and serde Map insertion order; merging them risks observable serialized key order, no provably identical merge taken
+121	DUP	see #117
+122	CROSS	recommendations::normalize::patch_number is pub(super) with logic identical to the inline parse in v5_game_duration_secs; make it pub(crate) (owner), then riot_api calls it (assets_url::patch_prefix and other variants differ and stay)
+123	RULE	game_watcher::riot_id_of is private and returns None unless both name parts are non-empty, while riot_backfill defaults empty parts, still attempts the lookup and falls back to the LCU puuid - semantics differ, rule 3
+124	DUP	see #112
+125	DUP	see #114
+126	DONE	parse_v5_timeline iterates frames/events by reference instead of cloning the whole frames and per-frame events arrays; victim map retained for ordering (#117)
+127	DUP	see #117
+128	DUP	see #117
+129	DUP	see #117
+130	DUP	see #117
+131	DUP	see #117
+132	RULE	storage-read/key-literal parts fixed at #105; the network functions riot_get/riot_backfill/get_match_v5_timeline still have no tests, and adding tests is outside the allowed change classes in this ticket (rules 3/6)
+133	NOCHANGE	kill timestamps truncate (ms/1000) while frame timestamps round (+500); aligning them changes observable output and no spec pins kill rounding - rule 4
+134	DUP	see #105
+135	DUP	see #95
+136	DUP	see #97
+137	DUP	see #126
+138	DUP	see #100
+139	DUP	see #97
+140	CROSS	German riot_get error texts are displayed raw (BackfillFailed/BackfillPartial); localize centrally via error codes + i18n keys in companion-core/app (owners) - error-text/payload change, rules 4/5
+141	FALSE	start advances by the requested page size (100), the correct offset for well-formed pages; an empty page is end-of-list and a short final page only costs one extra request before the break
+142	RULE	riot_api rollback test additionally pins the store_backfill_match wrapper, trigger-failure rollback and resume outcomes versus the match_history transaction tests - overlapping but different assertions, rule 6
+143	RULE	Rejected is asserted via direct upsert_game identity mismatch and via store_backfill_match with row equality - different entry points and inputs, rule 6
+144	DUP	see #95
+145	DUP	see #95
+146	FALSE	a storage read error does not overwrite the persisted cache: merge_geometry propagates the Err before any write, and refresh_geometry only drops the in-memory geometry
+147	NOCHANGE	refresh_geometry holds the state lock across the stored() DB read and map parse (verified); moving the read before the lock changes generation/key interleavings and is not provably behavior-identical - rule 4
+148	DONE	parse_geometry_map shared by refresh_geometry and merge_geometry; parse error still maps to cache miss there and replaced_unreadable=true here
+149	CROSS	board() fixture values are identical to the overlay geometry() fixture in panel_item_diff.rs; share one fixture via companion-core scoreboard test-support (core owner, plus backend dev-dependency test-support in manifests, central)
+150	DUP	see #149
+151	DUP	see #148
+152	DUP	see #148
+153	DUP	see #149
+154	DONE	ProbeState::restart merges the session-reset pattern in on_game_end/on_live (generation wrapping_add(1) + default state with optional session); parse dedup at #148
+155	DUP	see #148
+156	DUP	see #148
+157	RULE	normalized_patch differs from companion_core::assets_url::patch_prefix: u32 parse strips leading zeros and rejects trailing junk in the minor part, patch_prefix preserves zeros, accepts trailing junk after minor digits and rejects a leading plus - rule 3
+158	DUP	see #148
+159	CROSS	stored() raw-string app_state query is duplicated across backend modules; add a raw-value getter to storage.rs (owner) - jungle_tracker::read_value JSON-parses and is not a drop-in for raw readers
+160	RULE	capture wait loops differ: scoreboard_probe::capture revalidates generation/scale/enabled/overlays/held-key/client-size each iteration with a 1 s deadline, the jungle calibration loop applies different validity - rule 3
+161	DUP	see #148
+162	DUP	see #157
+163	BUG	itemdiff_v1="false": scoreboard_probe treats the panel as disabled (value != "0" && value != "false") while core read_switch with default_on=true treats anything other than "0" as enabled, so the probe refuses geometry learning for a panel the overlay shows as enabled
+164	DONE	refresh_preferences reads companion_core::prefs::keys::OVERLAY_HOLD_V1 and ITEMDIFF_V1 (identical strings)
+165	DUP	see #164
+166	BUG	with the HUD missing (gameClientRectPx absent) refresh_geometry takes its reset branch on every poll because the client.is_none() arm fires regardless of state, bumping generation and clearing geometry each time, so on_live publishes a cleared payload per poll inside a session
+167	DONE	finish flattened from Option&lt;Option&lt;...&gt;&gt; to (confirmed_entry, should_publish); store/publish outcomes per branch unchanged
+168	NOCHANGE	on_key calls refresh_preferences (two SQLite reads) on every key edge including release (verified); restricting it to key-down edges changes state.key/enabled refresh timing on release - not provably identical, rule 4
+169	NOCHANGE	per-poll session/patch String clones in on_live are bounded and small; avoiding them needs compare-before-clone restructuring of the generation-fallback session string - no concrete identical simplification taken, rule 4
+170	CROSS	scoreboard_probe lacks the not(windows) dead_code allowance relic_tracker has at lib.rs line 78; add #[cfg_attr(not(windows), allow(dead_code))] above pub mod scoreboard_probe in lib.rs (owner)
+171	DUP	see #164
+172	NOCHANGE	persistence merge paths have merge_geometry tests, but refresh_geometry/finish/store paths remain untested; adding fake-handle store tests is outside the allowed change classes here
+173	DUP	see #166
+174	BUG	refresh_preferences maps a DB read error to enabled=true (probe active) regardless of a stored itemdiff_v1="0", and publish() discards publish_sync errors via let _=; trigger: SQLite read failure activates the probe with the default key and silently drops geometry events
+175	DUP	see #149
+176	DUP	see #149
+177	RULE	scoreboard_unknown_payload_explicitly_clears_previous_geometry pins Payload serialization directly, repeated_game_ends_publish_only_one_cleared_geometry pins it through the bus with generation==1 - overlapping but different assertions, rule 6
+178	DUP	see #177
+179	DUP	see #177
+180	DONE	on_game_end/on_live/replay/on_key narrowed to pub(crate) (callers host.rs/hold_keys.rs are same-crate); ProbeState.key narrowed to private (only scoreboard_probe.rs accesses it)
+181	DUP	see #180

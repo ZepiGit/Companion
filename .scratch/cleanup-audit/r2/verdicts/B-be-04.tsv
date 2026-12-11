@@ -1,0 +1,162 @@
+1	CROSS	DesktopHost shell_*_window = NO_WINDOW (app desktop/host.rs), only probe_loading_target delegates to the win probe; remove the webview shell seam (Host::shell_*_window, OverlaySwitch/LoadscreenSwitch shell arm) across host.rs, overlay_windows.rs, inproc.rs and app desktop/host.rs centrally (rule 5 symbols)
+2	CROSS	Handle 1:1 forwarders (show/hide/assert_overlay, minimap_hud, jungle/relic/native/augment hooks) have callers in live_client.rs, game_watcher.rs, shell_commands.rs outside owned paths; migrate those callers to direct module functions and delete the forwarders centrally
+3	CROSS	switch_to_native_windows snapshot/hide is dead in product (both prod hosts' shell windows exists()=false: DesktopHost NO_WINDOW, HeadlessHost NoWindow); remove snapshot+hide in host.rs, keep native.activate_with with None states, centrally
+4	CROSS	LoadscreenWindow/OverlayWindows share the window-op set; merging the traits touches the shell-window layer (OverlaySwitch/LoadscreenSwitch in overlay_windows.rs, rule 5) - central handling
+5	DUP	see #2
+6	DUP	see #2
+7	RULE	rule 6: the IN_TURN inline branch is exercised by the pinned test a_job_queued_from_inside_a_job_runs_inline_without_waiting_for_the_turn via FakeHost; removing it would delete/weaken that test
+8	DUP	see #2
+9	DUP	see #12
+10	DUP	see #2
+11	CROSS	jungle_on_game_end/jungle_on_live also drive scoreboard_probe::{on_game_end,on_live} (host.rs); move those two calls to the callers in live_client.rs (not owned) so the Handle methods stay jungle-only
+12	CROSS	Host::reassert_hardening is empty in DesktopHost (app) and HeadlessHost (inproc.rs); delete the trait method (host.rs) plus impls in app desktop/host.rs, inproc.rs, fake mod and the caller overlay_window.rs:282 centrally (LoadscreenWindow::reassert_hardening stays)
+13	DONE	Deleted FakeWindow.probe (never set to Some anywhere in repo; probe_loading_target now plainly returns Unknown) and FakeOverlay.missing (never set true; exists()=true); FakeHost.window is live (shell_loadscreen_window returns it) and stays
+14	DUP	see #13
+15	DONE	host.rs module header rewritten: hooks/migration framing removed, states the Handle invariant instead
+16	DUP	see #15
+17	DONE	replay_runtime_snapshot doc now names the scoreboard geometry replay that the code performs (scoreboard_probe::replay)
+18	CROSS	RectPx/LoadingTarget/LoadingTargetProbe twins in host.rs vs companion-win win_overlay.rs plus hand conversion in app desktop/host.rs host_rect/probe mapping; dedupe needs a central home decision (win crate convention: no upward references) - outside owned paths
+19	DUP	see #18
+20	DUP	see #18
+21	DUP	see #18
+22	ALREADY	FakeHost already builds its Backend via StandaloneParts::default() (host.rs FakeHost::new)
+23	DUP	see #22
+24	CROSS	run_on_main_thread_boxed and on_app_storage_changed_boxed bodies are identical in inproc.rs HeadlessHost and app desktop/host.rs DesktopHost; add trait default methods in host.rs backed by new Host runtime/parts accessors and delete both copies centrally
+25	DUP	see #24
+26	DUP	see #18
+27	DUP	see #18
+28	DUP	see #2
+29	DUP	see #2
+30	DUP	see #2
+31	DONE	fake mod: Backend already via StandaloneParts; the three note() lock().unwrap() impls are gone - shared note() uses lock_recover, as do FakeOverlay::change/current and FakeHost::league_monitor_rect
+32	CROSS	LoadscreenWindow::inner_size/outer_size return the same size in every impl; removing one needs overlay_windows.rs LoadscreenSwitch (rule 5), the loadscreen_manager.rs caller and overlay-process NativeWindow impls - central
+33	DUP	see #32
+34	DUP	see #32
+35	DUP	see #24
+36	DONE	switch_to_native_windows: the two near-identical shell_state blocks merged into the exists-gated shell_window_state helper (same window calls, same order)
+37	DONE	Three identical fake note() methods merged into one free fn note(&Log, impl Into<String>) in the fake mod; all call sites updated
+38	NOCHANGE	loadscreen_window()/overlay_windows() selection blocks differ by trait type (LoadscreenSwitch vs OverlaySwitch); merging needs a generic switch in overlay_windows.rs (rule 5 layer), no local behavior-preserving dedupe exists
+39	CROSS	cached-path-then-parse pattern (minimap_hud in host.rs and callers via game_config); add cached_game_config() in game_config.rs (security-sensitive, not owned) centrally
+40	DUP	see #37
+41	DUP	see #37
+42	FALSE	ipc Hud fields are non-Option bool/i64 while GameConfig flip_minimap/minimap_scale_milli/global_scale_milli are Option and serialize as null when absent; hand-built JSON covers missing config values that Hud cannot represent
+43	DUP	see #39
+44	DUP	see #42
+45	NOCHANGE	Box<dyn> per loadscreen_window()/overlay_windows() call is required by the &dyn switch trait objects; returning switch structs by value needs an overlay_windows.rs API change (rule 5) and is a perf trade-off, not behavior-preserving here
+46	FALSE	serde_json::to_value(EvidenceBinding) cannot fail for that plain Serialize struct of primitives/strings (native_overlay_bridge.rs); the .ok() swallow is unreachable, no faulty behavior occurs
+47	DONE	Replay test: loading-screen payload was compared to itself; now parsed and asserted concretely (active=false, generation=0, revision=0 from LoadingState::default)
+48	NOCHANGE	settle() 64x yield_now and the 200ms recv_timeout are deliberate queued-path synchronization; a deterministic replacement needs a bus completion signal in events.rs (not owned) and dropping the bounds would weaken tests (rule 6)
+49	CROSS	move test the_idle_lcu_status_is_published_once_and_other_sources_every_time from host.rs tests to game_watcher.rs tests (emit_status lives there; file not owned)
+50	DUP	see #37
+51	ALREADY	WeakHandle and upgrade() are already pub(crate) (host.rs), sole user startup.rs in the same crate
+52	DONE	14 Handle delegations narrowed to pub(crate) (show/hide/assert_overlay, minimap_hud, jungle_*, relic_generation/reset/observe, native_overlay_*, augment_overlay_*); overlay_window stays pub (companion-win win_overlay.rs uses it) and on_app_storage_changed stays pub (backend integration test) - claim overstates by those two
+53	DUP	see #51
+54	CROSS	HTTP-client singleton pattern at augment_provider.rs:225, local_http.rs:19, mayhem.rs:412, recommendations/transport.rs:14 and inproc.rs http(); add a shared OnceLock helper in http.rs and migrate those files centrally (http.rs itself holds no singleton)
+55	DUP	see #54
+56	BUG	image_cache::get performs std::fs::read on a cache hit and store() writes synchronously inside the async fn (image_cache.rs): trigger = any get_image call, the tokio worker blocks on disk I/O
+57	DONE	image_cache header rewritten: allowlist mirrors the app shell CSP img-src (companion-app desktop/index.rs); the non-existent Tauri-config CSP reference is removed
+58	DUP	see #57
+59	DUP	see #57
+60	DUP	see #57
+61	CROSS	temp+rename writes duplicated in settings.rs, static_data.rs (fixed .json.tmp), recommendations/cache.rs write_atomic and jungle_tracker.rs; add one shared write_atomic helper in a backend-owned module outside these files, keeping image_cache's unique-temp cross-process safety, and migrate callers centrally
+62	DUP	see #61
+63	CROSS	image host allowlist is maintained in image_cache ALLOWED_HOSTS, the CSP string in companion-app desktop/index.rs, a host list in the app desktop_shell test and a core view subset; a single source needs a core constant plus CSP assembled from it - outside owned paths
+64	DUP	see #61
+65	DONE	hex_encode deleted; cache_path now uses format!("{:x}", Sha256::digest(url)) - identical lowercase hex output
+66	RULE	rule 3 DUPLICATE: copies differ - prune_image_cache drops oldest files down to 3/4 of the 512 cap in cache/img, prune_static_cache (static_data.rs) keeps the newest N patch directories and removes the rest with remove_dir_all
+67	DUP	see #61
+68	DUP	see #63
+69	DUP	see #65
+70	DUP	see #65
+71	DUP	see #63
+72	DUP	see #63
+73	CROSS	base64 copy in game_watcher.rs (STANDARD.encode of collection bytes) duplicates image_cache::encode_base64; replace it with crate::image_cache::encode_base64 there (file not owned) centrally
+74	DUP	see #65
+75	DONE	Concurrency test no longer expects cache_path(...) itself; expected file is cache/img/<format!("{:x}", Sha256::digest(URL))> computed independently in the test
+76	ALREADY	cache_path is already a private fn in image_cache.rs, no pub
+77	DUP	see #56
+78	BUG	store(&path, &bytes)? propagates disk write errors out of image_cache::get: trigger = full/read-only cache dir, get_image fails although the icon bytes were already fetched successfully
+79	DONE	encode_base64 narrowed to pub(crate) (only caller inproc.rs, same crate; no external caller); REQUEST_TIMEOUT is already private and MAX_ATTEMPTS pub(crate) in fetch.rs
+80	DUP	see #79
+81	DUP	see #79
+82	CROSS	InProcBackend::headless/HeadlessHost are used only by tests (unit tests plus backend integration tests in tests/ outside the crate); making them test-only needs a companion-backend test-support feature (Cargo.toml, central) per rule 3 TEST-ONLY
+83	FALSE	legacy import is implemented in storage.rs import_legacy and exercised by storage tests; inproc passes StorageInitialize legacy entries through to it - not a production-less no-op
+84	CROSS	storage_initialize waits via a 1200x50ms poll loop in inproc.rs; add an init-complete wait to Storage in storage.rs (set by startup initialization) and await it in inproc.rs - storage.rs not owned
+85	CROSS	export envelope is built in the inproc.rs ExportSettings arm while parse_settings_export lives in storage.rs; move envelope construction into storage.rs (e.g. settings_export_json) centrally
+86	DONE	ImportSettings mode is now matched via companion_core::settings_model::ImportMode::{Replace,Merge}.as_str(); unknown-mode error text unchanged
+87	DONE	inproc.rs header: Tauri references and the false "non-Windows build uses headless" claim removed (host/image headers fixed under #15/#57)
+88	CROSS	NoWindow/HeadlessHost (inproc.rs) duplicate the NoShellWindow/DesktopHost stub bodies (app desktop/host.rs); share the backend NoWindow from the app and delete NoShellWindow - shell-window layer, rule 5 central handling
+89	CROSS	stored_locale (inproc.rs) duplicates data_dragon::ui_locale (same SQL + quote trim); generalize ui_locale in data_dragon.rs to pub(crate) stored_text(storage,key)->Option<String> usable for both keys in one connection and call it from inproc locale_of - data_dragon.rs not owned and semantics differ today (ui_locale: uiLang_v1 only, empty-string sentinel)
+90	DUP	see #88
+91	DUP	see #88
+92	DUP	see #88
+93	DUP	see #88
+94	DUP	see #88
+95	DUP	see #88
+96	DUP	see #88
+97	DUP	see #89
+98	NOCHANGE	claim mixes already-fixed parts (DesktopBackend subscribe delegates, see #102) with rule-5/central parts (#24/#88); no additional behavior-preserving improvement exists in owned files
+99	DUP	see #88
+100	DUP	see #88
+101	DUP	see #88
+102	ALREADY	DesktopBackend::subscribe already delegates to inner.subscribe() and only boxes the two arms (companion-app desktop/backend.rs)
+103	DUP	see #89
+104	DUP	see #89
+105	DUP	see #24
+106	DUP	see #102
+107	DUP	see #24
+108	DUP	see #102
+109	DUP	see #24
+110	DUP	see #102
+111	DUP	see #89
+112	ALREADY	GetItemDb/GetStaticMeta arms already share catalog_answer in inproc.rs run()
+113	DUP	see #89
+114	DUP	see #112
+115	DUP	see #24
+116	DUP	see #89
+117	DUP	see #112
+118	DUP	see #112
+119	DUP	see #112
+120	DUP	see #24
+121	DUP	see #112
+122	DUP	see #24
+123	DUP	see #112
+124	DUP	see #102
+125	DUP	see #112
+126	DUP	see #112
+127	DONE	locale_of now reads storage via companion_core::prefs::keys::{LOCALE_V1, UI_LANG_V1} constants instead of string literals (the shared SQL helper itself is #89 CROSS)
+128	DUP	see #112
+129	DUP	see #84
+130	DUP	see #89
+131	DUP	see #84
+132	NOCHANGE	data_dir() create_dir_all on every catalog/image call is an idempotent ensure-exists; caching it changes behavior if the config dir is deleted mid-run, so no behavior-preserving improvement exists
+133	DUP	see #86
+134	BUG	storage_initialize checks is_initialized() at iteration top, sleeps 50ms, and at i==1199 returns the 60s timeout without rechecking: trigger = initialization completes during the final sleep, yielding a spurious timeout although storage is initialized
+135	FALSE	silent locale fallback is the documented design (locale_of doc; data_dragon ui_locale fails silently by design): a DB error reads as a missing key and falls through to the next key/en_US, no wrong-typed output
+136	NOCHANGE	the 50ms negative timeout in the inproc replay test asserts non-delivery; negative assertions inherently need a bound and removing it weakens the test (rule 6), no deterministic signal exists in owned paths
+137	DONE	StandaloneParts fields narrowed to pub(crate) except core, which stays pub (companion-app desktop/host.rs reads parts.core); construction everywhere is via ::default(), no other external field readers exist
+138	DUP	see #82
+139	DONE	InProcBackend::config_dir narrowed to pub(crate); only caller is startup.rs in the same crate, no external caller in app/win/overlay/tests
+140	CROSS	compute_bounds Option<f64> scale with DEFAULT_SCALE fallback is unreachable in production (jungle_tracker.rs always passes Some(context.scale)); drop the Option from compute_bounds/compute_side, update the jungle_tracker.rs caller and the None-case test assertions centrally (caller file not owned)
+141	ALREADY	NO_PRIOR_SIZE_FRAC exists nowhere in the repo (grep over crates: no matches)
+142	DONE	Calibration derives: Serialize already gone; removed unused Clone/Copy/PartialEq (no clone/copy/equality use of jungle_capture::Calibration repo-wide; jungle_tracker reads .rect/.confidence fields only); Debug kept (used by test formatting)
+143	DUP	see #141
+144	DUP	see #142
+145	DUP	see #141
+146	DUP	see #141
+147	DUP	see #141
+148	DUP	see #141
+149	DUP	see #141
+150	DUP	see #141
+151	DUP	see #142
+152	FALSE	no field-identical Rect triple exists: augment_vision::Rect is i32/u32 {x,y,width,height}; the core Rect types are f64 (minimap), f64 {w,h} (pet) or f64 {left,top,width,height} (dashboard/jungler_page)
+153	RULE	rule 3 DUPLICATE: copies differ - capture_roi checks the minimap rect inside client and result inside frame, analysis_crop (augment_vision.rs) only checks the client (>=100px) inside the frame and adds 1/5 + 12/100 insets; only the offset sub-expression coincides
+154	DUP	see #153
+155	FALSE	the two minimap formulas are different documented sources for different consumers: jungle_capture::compute_bounds (python-original calibration prior) vs companion-core minimap.rs live HUD geometry (scale/6+1/2)*(7/18)*h from the JS original; detect_calibration treats the first as a prior only
+156	DONE	canny lo/hi parameters and the swap branch removed; thresholds are now the CANNY_LO/CANNY_HI constants at both use sites, both callers (detect_calibration and the same-file test) updated
+157	DONE	compute_side made private (only compute_bounds in the same file calls it; no external caller repo-wide); jungle_capture's remaining pub API (derive_icon_size, capture_roi, compute_bounds, detect_calibration, Calibration) narrowed to pub(crate) - all callers are same-crate tracker/vision/relic modules
+158	DUP	see #157
+159	DUP	see #157
+160	DUP	see #157
+161	DUP	see #157
+162	DUP	see #157

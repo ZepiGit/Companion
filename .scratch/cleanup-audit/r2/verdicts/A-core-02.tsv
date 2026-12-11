@@ -1,0 +1,167 @@
+1	NOCHANGE	Dateisplitting braucht neue Dateien (Regel 1 verbietet sie); kein konkretes verhaltensgleiches Refactoring im Bestand benannt
+2	NOCHANGE	Marker spiegeln Backend-Fehlertexte woertlich (blitz.rs:84,97; mayhem.rs:451); typisierte Klassifikation aendert Fehlerbehandlung und braucht Backend-Aenderungen ausserhalb der Owned-Pfade
+3	DONE	pool_load/champ_load hinter cfg(any(test,feature=test-support)) gegatet; repo-weite Suche: nur cfg(test)-Modul in companion-app und Core-Integrationstests rufen sie
+4	ALREADY	MAYHEM_VISIBLE_CARDS bereits cfg(any(test,feature=test-support)); einziger Nutzer ist der Core-Integrationstest tests/champs_model_rules.rs:957
+5	DUP	see #4
+6	DUP	see #9
+7	DUP	see #9
+8	DUP	see #9
+9	RULE	Quellenbindungen divergieren bei der Provider-Wahl: champs_model nimmt nur nicht-leere String-Provider sonst source, overlay/augments nimmt jeden truthy Provider (auch Zahl/Bool/Array) sonst source und verlangt danach blitz.gg; z.B. provider=5 mit source=blitz.gg
+10	DUP	see #9
+11	DUP	see #9
+12	DUP	see #14
+13	DUP	see #14
+14	RULE	locale_compare-Kopien divergieren: champs strip_accent deckt Latin Extended-A ab mit binaerer Akzentstufe, builds fold() nur Latin-1 mit kodierten Akzentgewichten (a mit Makron gegen b kehrt die Ordnung um; a-grave gegen a-acute ist Gleichstand statt kleiner)
+15	DUP	see #14
+16	DUP	see #14
+17	DUP	see #14
+18	DUP	see #24
+19	DUP	see #24
+20	DUP	see #24
+21	DUP	see #24
+22	DUP	see #24
+23	DUP	see #14
+24	RULE	filter_champs/champ_by_name gegen builds filter_champions/champion_by_name divergieren: Eingabetypen Slice gegen BTreeMap und champs sortiert bei gedeckter NameRanks-Tabelle in WebView-Reihenfolge statt immer in der builds-Kollation
+25	RULE	Collator-Fallback ist builds_model::locale_compare, sort_by_name-Fallback ist champs_model::locale_compare (divergent, siehe #14); Collator entscheidet zudem paarweise per Rank-Zip statt Alles-oder-Nichts
+26	CROSS	trends.rs:27 VALID_TIERS und trends.rs:460 tier_label duplizieren RANK_OPTIONS-Werte/Labels; exakt: VALID_TIERS aus RANK_OPTIONS-Werten ableiten und tier_label aus RANK_OPTIONS-Label (all -> i18n-Schluessel) - Aenderung in trends.rs ausserhalb der Owned-Pfade, RANK_OPTIONS ist bereits pub
+27	DUP	see #26
+28	DUP	see #9
+29	DUP	see #38
+30	DUP	see #9
+31	DONE	TierSelection::new nutzt jetzt tier_role_disabled statt die SR-Regel ein zweites Mal zu formulieren; identisch, da tier_role_disabled(queue) exakt queue != Sr ist
+32	DUP	see #38
+33	DUP	see #38
+34	DUP	see #25
+35	DUP	see #38
+36	DUP	see #38
+37	RULE	trends-Defaults divergieren: Tier wird gegen VALID_TIERS geprueft mit emerald-Fallback (rec_tier reicht jeden nicht-leeren Wert durch), Region wird uppercase gemacht (rec_region behaelt die Schreibweise)
+38	ALREADY	replace_tokens hat genau eine Implementierung in champs_model; profile_overview/mod.rs:94 delegiert an champs_model::replace_tokens, es bleibt nur der Signatur-Adapter ausserhalb der Owned-Pfade
+39	DUP	see #37
+40	CROSS	settings_model::region_or_default ist wertgleich zu rec_region (nur &str statt String); exakt: settings_model-Kopie loeschen und Aufrufer in settings/app.rs und onboarding.rs auf champs_model::rec_region umstellen - ausserhalb der Owned-Pfade
+41	CROSS	Kein gemeinsamer UTF-16-Laengen-Helfer vorhanden; exakt: pub(crate) utf16_len in js_value.rs (ausserhalb) anlegen und in builds_model/champions.rs:71, profile_overview/accounts.rs:43, items/import.rs:225 und champs_model js_len verwenden
+42	CROSS	deep_dive_key ist Durchreicher auf augment_key; exakt: augment_key in champs_model pub machen, Aufrufer companion-app champs/mod.rs:330 auf augment_key umstellen und deep_dive_key loeschen - Aufrufer ausserhalb der Owned-Pfade
+43	DONE	tier_table behaelt den in der Filterphase nachgeschlagenen Namen fuer die Ansicht (Suche aktiv) statt pro Zeile zweitens nachzuschlagen; ohne Suche bleibt der Lookup fensterbeschraenkt wie zuvor
+44	DUP	see #43
+45	DUP	see #42
+46	DONE	locale_compare vergleicht Iteratoren statt Vecs pro Vergleich (gleiche lexikographische Ordnung, keine Allokation); das Normalisieren des Katalogs pro filter_champs-Aufruf ist zustandsloser API geschuldet und nicht cachebar
+47	DUP	see #49
+48	DUP	see #4
+49	DONE	QUICK_PICK_LIMIT ist private const; repo-weite Suche findet keine Referenz ausserhalb champs_model.rs (Definition und truncate in quick_pick_ids)
+50	DONE	Modulkopf: falsche Behauptung gestrichen, eine geloeschete src-tauri-Datei leite an dieses Modul weiter; reine Provenienz-Zitate (ui/shared.js) bleiben regelkonform stehen
+51	ALREADY	context.rs re-exportiert js_value::is_js_whitespace; einzige Definition ist js_value.rs:18, keine weitere ECMAScript-Whitespace-Menge in companion-core
+52	DUP	see #51
+53	RULE	pos-Zuordnungen divergieren: banner role_label (BOTTOM/UTILITY-Alias, unbekannt roh), session POSITION_KEYS (kanonische fuenf), rec_model role_key (zusaetzlich MIDDLE), profile_history-Zeile (Alias ohne MIDDLE); Zusammenfuehren aendert Ausgaben fuer BOTTOM/UTILITY/MIDDLE
+54	DUP	see #51
+55	RULE	trends::shared_mode divergiert bei PRACTICETOOL auf Karte 11: trends UNKNOWN gegen context::mode_with_map RIFT; alle anderen queue-losen Eingaben stimmen ueberein
+56	ALREADY	trends::normalize_role delegiert bereits an crate::context::normalize_role (trends.rs:40)
+57	FALSE	Alias-Tabelle steht genau einmal in context::normalize_role; trends delegiert, draft/session-Wrapper adaptieren nur Value-Eingaben (truthy/js_string) vor dem Aufruf
+58	DUP	see #56
+59	CROSS	Backend wiederholt Arena/Mayhem-Queue-IDs (augment_selection.rs:17-19,309-310,578; augment_overlay.rs:787) mit namensgated Semantik abweichend von context::mode; exakt: backend-lokaler Helfer in companion-backend - ausserhalb der Owned-Pfade
+60	FALSE	Serialize-Ableitungen pinnen die Golden-JSON-Formen (tests/golden/draft.json enthaelt pair/synergies/heuristic/allyKnown; Harness tests/draft.rs:74-94 serialisiert die Typen vollstaendig)
+61	FALSE	ScopedMatchups.synergies nimmt an Serialisierung und Gleichheit teil (Serialize+PartialEq, Golden-scopeMatchups-JSON enthaelt synergies) - Ausnahme der Feldregel in Regel 3
+62	DUP	see #61
+63	FALSE	BotDuo.pair und DraftIntel.heuristic/ally_known/enemy_known sind serialisiert und golden-gepinnt (pair/heuristic/allyKnown in draft.json) - Ausnahme der Feldregel in Regel 3
+64	DUP	see #63
+65	DUP	see #63
+66	RULE	ui/*-Verweise sind Provenienz-Kommentare (Regel 3: keine Massen-Edits an Provenienz); draft.rs-Kopf enthaelt keinen tools/oracle-Verweis
+67	DUP	see #66
+68	ALREADY	draft.rs nutzt die gemeinsamen Helfer js_value::{js_string,number,truthy}; lokal bleiben nur draft-spezifische Zusammensetzungen (count/sign/norm_role)
+69	DUP	see #68
+70	DUP	see #68
+71	DUP	see #68
+72	DUP	see #68
+73	DUP	see #68
+74	DUP	see #68
+75	DUP	see #68
+76	DUP	see #77
+77	DONE	draft_trait_compare nutzt sign(a.count-e.count) statt der inline Vergleichskette; identisch fuer jeden count-Wert, da count nie NaN liefert und Inf-Inf als NaN den Signum 0 wie den Gleichvergleich ergibt
+78	DONE	trinket_advice prueft jetzt context::canonical_role statt der lokalen DRAFT_POSITIONS-Liste (Konstante geloescht); nach normalize_role behaelt canonical_role exakt dieselben fuenf Rollen
+79	DUP	see #77
+80	DUP	see #77
+81	FALSE	draft_trait_count ist private fn mit drei internen Aufrufern (trinket_advice, ward_tips, game_prediction); die behauptete fehlende Sichtbarkeitsbegrenzung liegt nicht vor
+82	DUP	see #78
+83	RULE	count() ist volles JS Number||0 (Hex-String wird 16, [5] wird 5); number_simple_opt und number_or_zero parsen per Rust-Parser und liefern dort NaN/0 - divergente Semantik
+84	FALSE	sign/count/norm_role werden im Produkt ueber generate_level_plan/aggregate_matchup_adv/game_prediction/trinket_advice durch draft_board::session erreicht, nicht nur ueber die Goldens
+85	DUP	see #86
+86	DONE	DRAFT_TRAITS, PlanPhase und plan_action_key auf pub(crate) verengt; repo-weite Suche: null Referenzen ausserhalb draft.rs, die Goldens nutzen nur generate_level_plan-Serialisierung
+87	DUP	see #86
+88	DUP	see #86
+89	NOCHANGE	Aufgezaehlte pub-Flaeche: draft-Anteile unter #86 verengt, banner/context-Anteile unter #145/#159/#166/#167; verbleibende pub-Items in live_matchup/banner haben externe Produkt- oder Golden-Leser (resolve, Slot/LiveMatch-Literal, BannerView-Felder)
+90	DUP	see #86
+91	FALSE	LaneKind wird gelesen: LiveMatch-Serialisierung hasLane ueber kind.has_lane() (banner.rs), Banner-Matchup (kind.has_lane()) und der gegatete key-Helfer
+92	ALREADY	live_matchup::key ist bereits hinter cfg(any(test,feature=test-support)) gegatet; kein Produktaufrufer, einziger Leser ist der Golden-Harness
+93	DUP	see #92
+94	DUP	see #92
+95	DUP	see #92
+96	RULE	Bot-Logik in live_matchup::resolve (rohe Positions-Schreibweise auf Live-Spielern, Namensaufloesung) gegen draft::derive_bot_duo/lane_opponents (normalize_role-Aliase auf Champ-Select-Eintraegen mit championId) - divergente Eingaben und Lookup-Regeln
+97	DUP	see #92
+98	DUP	see #92
+99	ALREADY	draft_board::script ist bereits cfg(any(test,feature=test-support)) statt pub im Produktbuild
+100	ALREADY	Die genannten Root-Re-Exports existieren in draft_board.rs nicht mehr; verbleibend sind BannerEnv (companion-app nutzt draft_board::BannerEnv) und recommendation_matches (live_board nutzt draft_board::recommendation_matches)
+101	DUP	see #100
+102	DUP	see #100
+103	DUP	see #104
+104	DONE	Private Spec/Slot in banner.rs geloescht; banner_matchup nutzt live_matchup::LiveMatch/Slot direkt (has_lane ueber kind.has_lane(), SoloLane/NoLane-Abbildung fuer den Fallback-Aufbau identisch), der kopierende Conversion-Punkt entfaellt
+105	CROSS	BannerInputs spiegelt eine Env-Teilmenge (session.rs:47,741 baut sie aus Env); exakt: BannerInputs loeschen und banner_matchup die Env-Felder direkt geben lassen - Aenderung in draft_board/session.rs ausserhalb der Owned-Pfade
+106	CROSS	resolve_champion laeuft zweimal pro Refresh (session.rs:730 refresh_banner und :740 refresh_banner_matchup); exakt: session.rs loest einmal in refresh_banner auf und reicht own_id an refresh_banner_matchup durch - ausserhalb der Owned-Pfade
+107	DUP	see #112
+108	DUP	see #104
+109	DUP	see #112
+110	DUP	see #118
+111	DUP	see #112
+112	RULE	Rollen-zu-i18n-Abbildungen divergieren: banner role_label (BOTTOM/UTILITY-Alias, unbekannt roh) gegen second_line-inline (kanonisch/roh) gegen session POSITION_KEYS (kanonische fuenf) gegen rec_model role_key (zusaetzlich MIDDLE); die format!-Variante ist der Bug aus #143
+113	DUP	see #115
+114	DUP	see #112
+115	RULE	Gegnerlane im Banner-Fallback gegen draft::lane_opponents divergieren: Banner vergleicht die rohe uppercase-Position mit lane_position (MID wird MIDDLE, ein Eintrag MID trifft nicht), lane_opponents normalisiert per normalize_role und trifft MID; zudem verschiedene Quellen
+116	DUP	see #104
+117	DUP	see #115
+118	RULE	banner js_number divergiert von number_simple_opt: Bool und leerer String sind im Banner NaN statt 1/0 (in banner.rs:85 dokumentiert) und vom vollen JS Number (Hex/Array) - absichtliche Eigenlesart
+119	DUP	see #143
+120	DUP	see #118
+121	DUP	see #118
+122	DUP	see #112
+123	DUP	see #104
+124	DONE	enemy_slots-Helfer in banner.rs ersetzt die zwei identischen js_number-Filterketten (Lane-Eintraege und alle Gegner) in banner_matchup; Praedikat und Reihenfolge unveraendert
+125	DUP	see #104
+126	DUP	see #112
+127	DUP	see #104
+128	DUP	see #118
+129	DUP	see #118
+130	DUP	see #132
+131	DUP	see #112
+132	RULE	catalog_name (direkter Map-Zugriff) gegen Assets::champ_by_id (JADE-Fallback 60000-60999 auf id-60000, assets_url.rs:253): fuer JADE-IDs divergiert der Name (None/#id statt aufgeloest); Zusammenfuehren aendert Banner-Namen
+133	NOCHANGE	Kleinduplikate ohne identische-Semantik-Zusammenfuehrung: Winrate-Toene nutzen verschiedene Schwellen (Banner 0.5 gegen trends 0.33/0.67), Icon-Bau steht nur in chip()
+134	DUP	see #132
+135	DUP	see #112
+136	DUP	see #143
+137	DUP	see #104
+138	DUP	see #143
+139	DUP	see #118
+140	DUP	see #143
+141	DUP	see #143
+142	NOCHANGE	Banner liest nur die Counters waehrend scope_matchups alle Listen klont: Performance-Abwaegung nach Regel 4; der oeffentliche Rueckgabevertrag sind alle Listen und bleibt unveraendert
+143	BUG	format!("pos.{}", role.to_lowercase()) erzeugt pos.support/pos.bottom/pos.utility/pos.middle, die in i18n.json nicht existieren (nur pos.top/jungle/mid/adc/sup/auto), t() liefert den Rohschluessel; Ausloeser: SUPPORT-Lane-Gegner im Champ-Select oder Live-Rolle SUPPORT/UTILITY/BOTTOM/MIDDLE mit benanntem Gegner
+144	NOCHANGE	banner_matchup-Laenge: der Spec-Aufbau ist durch #104 bereits direkt; weiteres Extrahieren ist reine Kosmetik ohne verhaltensgleiche Verbesserung im Sinne von Regel 3
+145	DONE	banner_matchup/second_line/resolve_champion/BannerInputs (Struktur+Felder)/BannerView::initial auf pub(crate) verengt (nur draft_board::session und script im selben Crate; App liest BannerView/Matchup-Typen, die pub bleiben); context/script-Anteile unter #159/#166/#167/#99
+146	DUP	see #162
+147	DUP	see #159
+148	DUP	see #151
+149	DUP	see #151
+150	DUP	see #151
+151	RULE	recommendation_matches divergieren: draft_board parst die Champion-ID als f64-Number (String "5" und 5.0 treffen) und vergleicht die Variante mit der Kontext-Variante; builds quick_pick nutzt nur as_i64 und verlangt Variante null
+152	DUP	see #155
+153	DUP	see #118
+154	RULE	from_payloads number_or_zero faltet NaN/fehlend auf 0, sessions js_num (Mayhem-Pfad) erhaelt NaN; verschieden bei fehlender/nicht-numerischer championId
+155	DONE	item_context_with delegiert ueber Clone plus item_context statt die assetVersion-JSON-Edit aus to_json zu wiederholen; to_json fuegt dieselbe Version ein bzw. entfernt den Schluessel exakt wie die manuelle Editierung
+156	DONE	number_or_zero delegiert an js_value::number_simple_opt mit NaN-Faltung (fuer jede JSON-Form dieses id-artigen Mitglieds wertgleich zur frueheren Handimplementierung) und ist jetzt privat (siehe #166)
+157	DUP	see #155
+158	DUP	see #155
+159	DONE	from_payload und item_context_with auf pub(crate) verengt (einzige Aufrufer draft_board::session im selben Crate); item_context bleibt pub, companion-app ruft es in live/draft/mod.rs:451
+160	DUP	see #155
+161	DUP	see #151
+162	RULE	JSON-Roundtrip gegen ItemContext::from divergieren fuer handgebaute GameContext-Werte: Mode ausserhalb RIFT/ARAM/MAYHEM/ARENA (oder UNKNOWN mit nichtpositiver Champion-ID) normalisiert from_json im Fallback erneut, From uebernimmt Felder/Default direkt - nicht fuer jeden konstruierbaren Wert identisch
+163	DUP	see #155
+164	DUP	see #166
+165	DUP	see #166
+166	DONE	number_or_zero ist private fn; einzige Verwendung ist context.rs-eigene from_payload (repo-weite Suche)
+167	DONE	MatchContext-Felder session_key/generation/game_id/region/tier auf pub(crate) verengt; gelesen nur in draft_board::session (selbes Crate), companion-app liest game_patch/asset_version/key/item_context, die pub bleiben

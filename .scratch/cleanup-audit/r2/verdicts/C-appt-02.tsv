@@ -1,0 +1,102 @@
+1	RULE	scripts differ: champs closure/park-first, profile queue/park-once/default Err, this file queue/hold-until-settle/default Ok(Null); not identical (rule 3 DUPLICATE)
+2	FALSE	"dreifach identisch" is wrong: the three Script implementations differ in answer source, hold semantics and unscripted default; poll drivers differ (single future vs multi-task retain)
+3	CROSS	src/builds/mod.rs in_runtime is #[cfg(test)] pub(crate), unreachable from the integration-test crate; expose it via a test-support feature there (outside owned), then delete the copies in state.rs, live/draft/chain_tests.rs, overlay_chains.rs
+4	DUP	see #3
+5	DUP	see #11
+6	NOCHANGE	the two golden replays share only the host/lang/tasks/observe skeleton; backend answers, observe shapes and op handlers differ per replay, so extraction is a large unverifiable refactor
+7	NOCHANGE	37 Tasks::spawn sites each clone-and-deref a different runtime call; a generic helper would need a closure of the same length per site
+8	CROSS	default_jungle/relic builders span overlay_chains.rs and overlay_ssr.rs (separate test crates); add a builder to crates/companion-app/tests/common/ (outside owned) and call it from both; inline variants in overlay_ssr differ in status/config values
+9	DONE	op_reply() replaces 4 reply constructions and Script::settle_held() replaces 2 held-checks in overlay_chains.rs, fallback semantics preserved per site
+10	DUP	see #3
+11	DONE	generic Held<T> replaces Wait(Slot) and WaitFlush(Slot2) plus both await sites in overlay_chains.rs; poll(take) semantics identical
+12	DUP	see #8
+13	DUP	see #9
+14	CROSS	golden loaders differ by signature (prefix filter in overlay_chains, id lookup in overlay_ssr, full list elsewhere); add one loader to tests/common/ (outside owned), modelled on companion-overlay/tests/common/helpers.rs golden_cases
+15	DONE	deleted lang_of wrappers in overlay_chains.rs (4 sites) and settings_game_config.rs (2 sites); sites now call Lang::from_code(...).expect(...) directly
+16	DONE	accept_default_master() in overlay_chains.rs replaces 4 hand-written default-master accepts (bound_host, both controls branches, loadscreen replay); the snapshot branch keeps its second accept
+17	DUP	see #11
+18	CROSS	a shared poll driver must reconcile state.rs (outside owned) with overlay_chains Tasks::run multi-future retain semantics; put it in a test-support export in src/builds/mod.rs or tests/common/ (outside owned)
+19	DUP	see #6
+20	DUP	see #15
+21	DONE	heal-relic test: constant-expected loop unrolled; first reply asserted directly, remaining two spawns in a 0..2 loop, final 3-call assertion unchanged
+22	DUP	see #21
+23	FALSE	counter-proof exists: a_calibration_is_proposed_read_only_and_written_only_when_the_user_confirms asserts proposal.is_some() after settle with unchanged game id, same backend command as the dropped-detection test
+24	RULE	rule 6: golden controls/ cases (master-stale-reply-drops, master-event-during-save-then-reject) cover the scenarios, but the unit tests also assert log lines and view fields the golden observe does not carry; bodies not identical
+25	DUP	see #24
+26	RULE	rule 6: Ok-branch is golden-covered, but the log/error assertions are unique to the unit test; deleting or weakening it is forbidden
+27	ALREADY	item_rows()/meta()/catalog loading for the preview tests now live in tests/common/preview_support.rs, included by overlay_preview.rs
+28	ALREADY	Page harness (page/settle/shown) extracted to tests/common/preview_support.rs; overlay_preview.rs and live_match_context.rs both include it
+29	DUP	see #28
+30	DUP	see #27
+31	DUP	see #27
+32	DUP	see #27
+33	DUP	see #28
+34	DUP	see #28
+35	RULE	rule 3 provenance exemption: overlay_ssr.rs header cites ui/overlay-cards.js as the golden file origin; historical provenance, not a false claim about current code
+36	RULE	rule 3 DUPLICATE: local parser differs from common/dom_lines.rs in VOID (img), hidden-subtree cutoff, whitespace-only text, selected-on-option, comments and EOF flush; not identical
+37	DUP	see #36
+38	DUP	see #36
+39	DUP	see #36
+40	DUP	see #36
+41	DONE	find_first() generic depth-first search in overlay_ssr.rs now backs find_node/find_class/find_row/field_input with their original predicates; collect-style walks kept (different accumulator/early-exit semantics)
+42	DUP	see #41
+43	DUP	see #41
+44	NOCHANGE	panel() already centralizes the common mount (11 call sites); remaining manual mounts need Disclosures flags, hidden vectors or listener recording that panel() does not parameterize
+45	DUP	see #44
+46	DUP	see #44
+47	DUP	see #44
+48	DONE	dom_lines::strings() replaces local lines_of() and both golden-text collects in overlay_ssr.rs (token-identical); local compare() kept because its panic context differs (actual slice 3 back vs common expected slice 4 back)
+49	DONE	assert_translated() helper replaces the identical translated-loop at 4 sites in overlay_ssr.rs (w2 keys, preview keys, card keys, feature keys)
+50	CROSS	jungle/relic fixture builders across overlay_chains.rs and overlay_ssr.rs need a shared builder in tests/common/ (outside owned); see #8
+51	DONE	host_lines() inner find deleted in overlay_ssr.rs; it now uses find_node()
+52	DONE	golden_case() helper in overlay_ssr.rs; golden() delegates to it and preview_page() uses it instead of re-parsing and re-searching the golden file itself
+53	DUP	see #50
+54	DUP	see #52
+55	DONE	both golden text-list collects in overlay_ssr.rs replaced by dom_lines::strings(&golden(...))
+56	DONE	relic_fixture() in overlay_ssr.rs replaces both inline relic builders (off/waiting); redundant tracker revision assignment removed (literal already 5, binding de-mutated)
+57	NOCHANGE	text_of_node is a 3-line shorthand over text_content used at ~20 sites; inlining adds noise at every site and removes no semantic copy
+58	DUP	see #56
+59	ALREADY	render() comes from tests/common/ssr_render.rs, included by overlay_ssr.rs and 7 other SSR tests
+60	DONE	Lang::from_code(lang).unwrap_or(Lang::En) replaces the hand match in the overlay_ssr.rs jungle-minute test (identical for en/de/es/ko and unknown); golden-search part see #52
+61	DONE	preview_page() in overlay_ssr.rs now returns (); the always-empty Vec return is gone, its sole caller already discarded the value
+62	DUP	see #61
+63	RULE	rule 6: illustration test asserts preview-class count, forbidden colour attributes, aria-hidden/focusable per svg child; tree golden and core model test have different assertions, bodies not identical
+64	RULE	rule 6: card-text part is covered by every_card_says_what_the_old_page_says_in_every_language, but the en minute-control slice comparison is a different assertion; deletion forbidden
+65	DUP	see #64
+66	RULE	rule 6: state tests overlap only partly (search positions, timer entry); different inputs and assertions stay
+67	RULE	rule 6: w2/preview tests pin key presence in the catalog, the language-switch test pins exact catalog key sets; different assertions
+68	RULE	rule 6: search-hides test is only partly covered by the settings_ssr search test; positions 0/3/12 and markup preservation are its own assertions
+69	DUP	see #49
+70	CROSS	a shared settings harness would live in crates/companion-app/tests/common/ (outside owned); note Gate in settings_backup (released by flag) vs YieldOnce in settings_game_config (pending once) differ semantically
+71	NOCHANGE	the four sequence tests differ in release interleavings and assertions; parameterizing them hides the scenario each test names and saves only the short setup
+72	NOCHANGE	per-test setup is backend+page+file construction with different answers/confirms per test; no identical setup block exists to extract
+73	DUP	see #70
+74	DUP	see #72
+75	DONE	settings_game_config.rs header and golden expect message no longer cite the nonexistent tools/oracle/cases/settings.mjs and tools/oracle/run.mjs (verified absent); golden path unchanged
+76	DUP	see #75
+77	DUP	see #75
+78	DONE	settings_game_config.rs got_relang now uses Lang::code() instead of reverse-searching ["en","de","fr","ko","es"] through Lang::from_code; covers all five variants with identical output
+79	DUP	see #78
+80	RULE	rule 6: the special tests assert confirms/calls/alerts directly through replay(); the golden replay test asserts serialized fields per golden case; overlapping scenario, different assertions
+81	DUP	see #80
+82	FALSE	no onboarded_v1 mention exists in settings_ssr.rs (grep finds it only in src/onboarding.rs and companion-core prefs/settings_model); the closing test comment says only that no snapshot has arrived in SSR boot state
+83	CROSS	the settings context harness differs per file (with_context in settings_ssr.rs provides ScaleOverride; panel() in overlay_ssr.rs provides AppHost/bind setups); a common harness in tests/common/ (outside owned) must parameterize both
+84	BUG	settings_ssr.rs text_of() chained replaces double-decode: rendered literal "&lt;" arrives as "&amp;lt;" and becomes "<" (same for &#38;#60; forms); effect is a wrong expected string in card-text comparisons. Single-pass decoder exists as decode() in common/dom_lines.rs (private)
+85	RULE	rule 6: assert_eq!(app::VERSION, env!("CARGO_PKG_VERSION")) is near-tautological (settings/app.rs defines VERSION from the same env!), but removing the assertion weakens the test
+86	RULE	rule 6: subtab SSR cases only partly duplicate the core goldens; component wiring (aria-selected, hidden panels, stored subtab) is asserted only here
+87	ALREADY	ssr.rs render() now comes from tests/common/ssr_render.rs, also used by settings_ssr.rs, overlay_ssr.rs and five more SSR tests
+88	DUP	see #87
+89	DUP	see #87
+90	DUP	see #87
+91	DONE	ssr.rs tab-panel loop now expects the exact per-tab class scoped by panel id (live: "tab-panel active dashboard-grid" per src/router.rs TabPanel; others "tab-panel"); the old live marker class="tab-panel active" could never match the dashboard-grid class
+92	RULE	rule 6: ssr_renders_the_window_chrome_ids and the_titlebar_is_the_first_shell_element_and_owns_every_window_control overlap on min/max/close ids, but the latter also asserts element order, drag region, i18n aria keys and listener wiring
+93	DUP	see #92
+94	DONE	removed "Ticket 78, gaps 55-60:" from the theme_tokens.rs header (rule 9); the ui/tests provenance sentence retained per rule 3
+95	ALREADY	assert_token_meets_wcag_aa(token) helper with two one-line tests (off_meets_wcag_aa..., muted_meets_wcag_aa...) in theme_tokens.rs
+96	DUP	see #95
+97	DUP	see #95
+98	DUP	see #95
+99	ALREADY	SHELL in theme_tokens.rs is companion_app::app::SHELL_CSS directly (line 15); no copied stylesheet list remains
+100	DUP	see #99
+101	DUP	see #99
+102	DUP	see #99

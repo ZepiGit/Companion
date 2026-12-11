@@ -1,0 +1,119 @@
+1	ALREADY	header no longer cites nonexistent panel_item_diff tests; docs refs resolve to existing fns (renderer_exposes_unknown_equal_and_incomplete_totals)
+2	CROSS	board fixture identical to backend scoreboard_probe tests::board() at scoreboard_probe.rs:690 (private cfg(test), unreachable from overlay tests); add shared core test-support fixture and use it in both
+3	DUP	see #2
+4	FALSE	only compact_numbers_round_before_selecting_the_range calls number(); no test calls delta(); renderer test asserts ?/= texts via paint, not numeric values
+5	DONE	removed dead op["check"]==false continue in the_route_reproduces_the_js_golden; golden has 248 ops, zero with check:false
+6	DONE	header golden path corrected to crates/companion-core/tests/golden/overlay_jungle_route_panel.json (overlay tests/golden holds only overlay_theme.json)
+7	NOCHANGE	plate_snapshot/path_snapshot differ in preparation and painted call (paint vs paint_path+ring_pose); a shared runner needs an FnMut/enum parameter through build_ui
+8	DUP	see #9
+9	CROSS	GAME const and snapshot harness in panel_jungle_route.rs:509, panel_jungler.rs:955, heatmap.rs:363 (not owned) plus inline literal in panel_minimap_layer.rs:75; move GAME/harness builder to tests/common (outside owned) and import
+10	DONE	Korean test reuses its loaded golden case for the Rig instead of shell_after reloading it; blue/red row lists extracted to ROUTE_ROWS const
+11	RULE	rule 6: golden covers late resolve (a-late-answer...) and late reject (a-late-failure...), but hand test also commits stale unavailable-Ok and asserts rows==3 and id inequality; different inputs/asserts
+12	RULE	rule 6: language hand test is weaker than golden panel_json (full EN/DE titles), but bodies and assertions differ
+13	RULE	rule 6: Tone.css asserts duplicate golden stroke strings and key-list assert is implied by after==before plus exact before json; removing asserts would weaken
+14	DUP	see #12
+15	RULE	rule 6: session-change hand test asserts intermediate view None and host request count 2 mid-ops; golden replay asserts panel JSON per op
+16	RULE	rule 6: red-route campId asserts read fixture snapshots, but the test also paints rows through the shell; removing asserts would weaken
+17	NOCHANGE	painted_boxes (CardIcon::Pending, plate_size) vs card_panel_size (CardIcon::None, plate_size_with+min_width) differ in icon and measured call; unifying needs a parameterized FnMut runner
+18	DONE	the two still scenarios in the_card_asks_for_frames_only_while_something_moves now loop over both setups (storage {} and reducedMotion) instead of duplicating rig setup
+19	DONE	removed unused theme variable and let _ = theme; in the_card_is_as_wide_as_its_widest_element... and the no-op - 13.0 + 13.0 in relations()
+20	DUP	see #19
+21	NOCHANGE	run.draws_json() result is discarded deliberately: it drains jungler_take_draws each op; replacing with let _ would be cosmetic only
+22	DUP	see #19
+23	FALSE	name and doc match asserts: golden noAnim glow/strip running==true with animationName jungle-pulse is exactly "page keeps pulsing where the card stands still"
+24	FALSE	the_glow_follows_the_clock_at_every_frame asserts glow==glow_opacity at 60 timestamps; neighbours assert started_ms and coarse first-keyframe values only
+25	RULE	rule 6: different setups (golden setup with committed snapshot vs empty setup with 1s advance) and asserts (hydrated MIA 1:02 vs no card/no stand-in)
+26	RULE	rule 6: folding would delete a_glowing_card_asks_for_thirty_frames_a_second, whose >=58 frames and >=33ms spacing asserts are not in the repaint_delay test
+27	RULE	rule 3 provenance exception: header and comments cite deleted ui/loadscreen.html and old test files as provenance/mapping, which must not be mass-edited
+28	DONE	extracted master_on() helper (OverlayControl enabled revision 1 at 0) used by state_of, Frames::new and the inactive-screen test, replacing three spelled-out copies
+29	ALREADY	first_paint_frames and assert_ends_the_fly_in already extract the at-rest setup and the 3-frame loop; generation-2 payload copies fixed under #31
+30	RULE	rule 6: trigger table asserts the before-first-frame timing (unpainted_frames, 3 frames at rest); storage/master tests assert after the first paint
+31	DONE	extracted generation2_payload() helper replacing three hand-built generation-2/revision-1 payloads (ended-generation test, motion-preference test, new-generation test)
+32	DONE	replaced literal "LoL Companion Overlay" with imported companion_overlay::cli::OVERLAY_TITLE in the titles-differ assert
+33	RULE	rule 6: master hide/show test goes through store+harness (state_of/harness); any integration check elsewhere is at a different level
+34	RULE	rule 6: single_snapshot_before_first_frame asserts the full 0 -> in-flight -> rest sequence with no trigger; neighbours assert only parts
+35	RULE	rule 6: reduced_motion first-frame test has independent static coverage (motion source true at frame 1); consolidation would delete/merge a distinct test
+36	FALSE	token test compares INK..HOT constants to loadscreen_ink golden tokens; element test compares field-to-constant mapping to loadscreen_element golden elements: different sections
+37	RULE	rule 6: frames_without_a_render second-frame assert is contained in the single-snapshot test, but setups differ (painted first frame vs snapshot before any frame)
+38	RULE	rule 6: removing tracks.len()==10 or the motion-allowed 0 counterprobe asserts would weaken the fit/reduced-motion tests
+39	CROSS	move font install/lookup block (families_installed, definitions_after, system-face tests, panel_minimap_layer.rs ~540-863) to tests/fonts.rs (outside owned); fonts.rs has parallel Installed helpers with different mechanics
+40	CROSS	move generic shape helpers flatten/text_colours/families_of to tests/common (outside owned); painted_shapes paint call itself differs per panel
+41	CROSS	rule() is token-identical in panel_minimap_layer.rs:337, panel_next_buy.rs:965, panel_skills.rs:812, panel_wards.rs:760 (all owned) but canonical home tests/common/helpers.rs+mod.rs is outside owned and test crates cannot import sibling test files
+42	DUP	see #40
+43	DUP	see #41
+44	CROSS	definitions_after in panel_minimap_layer.rs:605 takes FnOnce without 'static while fonts.rs:103 requires 'static; unify in tests/common together with the #39 move (outside owned)
+45	DONE	renamed test to every_centred_label_is_centred_with_its_measured_size and documented that translateX(-50%) boxes hang from their top edge and none is in this view (only inhibitor span is translate(-50%,-50%))
+46	DONE	added FacesDir drop guard around the temp dir in the_webview_faces_are_looked_up_where_windows_keeps_them so a failing assert no longer leaves overlay-faces-<pid> behind
+47	RULE	rule 6: system-face order is also asserted in fonts.rs installed_with, but with different inputs (probe_face files vs Installed sets) and bodies
+48	RULE	rule 3 provenance exception: header cites ui/overlay.html, mock-bootstrap.js:222 and ui/overlay.js branches as provenance/mapping
+49	FALSE	seeded_prefs bodies differ (builds_v2/currentChamp vs skillOrder_v1), item_db differs (meta None vs Some), shell_rig_with differs per panel; item_db already delegates to common preview_item_db
+50	RULE	rule 6: catalog.rs:1529 asserts stale+backoff at CatalogSync level; panel_next_buy test additionally asserts shell panel labels change from 16.18 table to newest
+51	CROSS	ShellRig helpers differ per panel (catalog set in next_buy, champion table in skills, icons in wards, sized rig in timers); parameterization into tests/common is outside owned
+52	DONE	item_db() now builds the preview ItemDb once via LazyLock and clones it; no caller mutates the returned table (verified all call sites)
+53	RULE	rule 6: model tests run through OverlayState with seeded prefs; core golden next_buy pins the pure model only
+54	RULE	rule 6: hotkey tests assert store prefs writes and timing edges (press before catalog, lobby press, unbinding) not covered by golden cases
+55	RULE	rule 6: the two paint tests assert painted bar numeric values via AccessKit (44/100/32 and 93/100/100); model tests and snapshots do not observe painted values
+56	RULE	rule 6: two_presses_step_twice is a behavioral prefix of presses_build_on_each_other... but bodies are not token-identical (explicit presses vs 5-press loop with F7 steps and final prefs assert)
+57	DONE	renamed the_shell_paints_the_panel_for_fresh_evidence to the_shell_paints_the_panel: the test never advances time or checks freshness (neighbour test asserts age behavior)
+58	CROSS	move the ~24 CatalogSync tokio tests and ScriptedHost (panel_skills.rs from ~907) to tests/catalog.rs (outside owned) to drop the second fake host
+59	RULE	rule 3 provenance exception: Ticket 63 and ui/ citations are historical provenance, explicitly exempt from mass edits
+60	CROSS	docs/mapping/overlay-skills.md line numbers are stale: panel_skills.rs:250 -> actual fn at 378 and :854 -> actual fn at 983 (docs outside owned); test names themselves resolve
+61	CROSS	harness infrastructure is only partly identical per panel file (shell_rig variants, clocks); common parameterization is outside owned
+62	CROSS	TestClock/rule/font helpers duplicated across panel files; canonical shared home tests/common is outside owned together with #41
+63	CROSS	rule() x4 and manifest_like (token-identical in panel_next_buy.rs:1951 and panel_skills.rs:2155) need a shared home in tests/common (outside owned)
+64	FALSE	ahri_item_is_the_target builds live/builds per call because the champion argument differs (103 Ahri asserts true, 222 Jinx asserts false); no duplicated construction within one call
+65	DONE	deleted the_panel_measures_match_overlay_html (panel_skills.rs): it asserted only literals against the frozen legacy CSS fixture and called no product code (rule 6c); also deleted its sole-use declared() helper
+66	RULE	rule 6: skills CatalogSync suite uses ScriptedHost with item/meta gates and ahri-target asserts; catalog.rs uses FakeHost with different inputs and assertions
+67	RULE	rule 6: panel_skills model tests (store/seeding level) differ from core golden overlay_skills (pure model level)
+68	RULE	rule 6: meta-first test (items_that_come_after_the_meta...) waits for champions while items are held; order test items_first==false branch additionally asserts items-none and both-asked counts
+69	RULE	rule 6: skills item-backoff test mirrors catalog.rs backoff flow but adds meta-in-backoff asserts; bodies differ
+70	RULE	rule 3 provenance exception: header cites ui/overlay.html and deleted Node test files as provenance/mapping
+71	ALREADY	panel_timers imports event and repo_root from common (line 20); no local copies remain
+72	NOCHANGE	overlay_element colour loops share only ~6 lines of boilerplate; each check table binds panel-specific Colors::css() fields, so a helper saves little and belongs in common (outside owned)
+73	NOCHANGE	the three get_by_label loops assert different things (existence in Korean test, rect geometry in texts_sit test, single NOW rect); a painted_texts helper returning texts would not remove the asserts
+74	NOCHANGE	Korean paint test (ko prefs, existence/Hangul asserts) and geometry test (busy_state EN, rect asserts) differ in state and assertions; parametrization still needs both
+75	DONE	extracted hold_prefs() (overlayHold_v1 with Tab/X hold_on entries) replacing three identical inline BTreeMap constructions
+76	ALREADY	install_test_fonts is defined once in common::helpers and imported by the panel tests; no local copies in owned files (replay modules excluded)
+77	RULE	rule 6: shell expiry test asserts repaint_delay schedule (201ms/1ms/IDLE) and painted rows disappearing; model test asserts timeline texts at 1200/1201ms
+78	DUP	see #77
+79	RULE	rule 6: the_panel_paints_every_text_of_the_axis also asserts NOW painted and counts (2 quiets, 3 events), which geometry and NOW-rect tests do not
+80	DUP	see #79
+81	RULE	rule 6: tone test's value_of arms are not pinned by the colour golden test (asserts Colors fields, not mark_of/value_of dispatch) nor by snapshots
+82	RULE	rule 6: master:false golden gates are core model level; timers test applies OverlayControl through OverlayState and reads timeline_of
+83	FALSE	the two now_label asserts compare against tr(De) catalog and against the literal JETZT: different expected sources (catalog pin vs product), not a duplicate
+84	CROSS	move png_of (panel_wards.rs:621), rule (760) and painted_shapes flatten (770) to tests/common/helpers.rs and import via common; meta_reply/item_db with meta stay file-local (outside owned)
+85	CROSS	png_of(edge,color) in panel_wards.rs vs common_png() fixed 22px in panel_next_buy.rs:841: both owned but shared home tests/common is outside owned and test crates cannot import each other
+86	NOCHANGE	each ShellRig wrapper layer has external callers (shell_rig_loaded at 1205, shell_rig_with at 1231, shell_rig_set_up at 1258) encoding loaded/unloaded/setup variants; flattening loses that structure
+87	DONE	extracted drain() helper (UnboundedReceiver<String> -> Vec<String>) replacing five identical try_recv drain loops in panel_wards.rs
+88	DONE	renamed a_longer_title_takes_more_lines_and_the_plate_follows to a_longer_title_keeps_the_plate_width_and_seen_size_agreeing and fixed its comment: body asserts only plate width 140 and planned==painted size, never a wrap
+89	RULE	rule 6: shell patch blocks assert asked image URLs through rig/catalog (portraits_at/ward_at patches); core model tests assert AssetVersions/model values, not shell requests
+90	DONE	replaced both hardcoded sorted CDN URL vec literals with portraits_at("16.18.1") + ward_at("16.18.1") sorted, matching the existing helper-built expectations below
+91	RULE	rule 6: size test asserts product constants (WIDTH/PADDING/TITLE_FONT/HINT_*/ROW...) against CSS fixture declarations; paint geometry test measures plate rects: different asserts
+92	RULE	rule 6: a_hidden_model_paints_nothing asserts model_in==None at store-to-model level; comment already states paint is only called for a model
+93	DUP	see #92
+94	RULE	rule 3 provenance exception: header cites ui/overlay.html via jsdom recording as provenance
+95	ALREADY	scenarios.rs imports repo_root and install_test_fonts from common (line 24); no local copies
+96	ALREADY	scenarios.rs uses the shared common install_test_fonts; the replay-helper copy no longer exists
+97	FALSE	check() collects painted surfaces (actual) and expected() collects visible surfaces (recorded): the compared pair, not a duplicated collection
+98	RULE	rule 6: per-scenario check asserts surfaces at two window sizes plus snapshot; first-frame tests use built/built_from(None) paths with different inputs
+99	DUP	see #98
+100	CROSS	demo_panel (src/lib.rs:51-61, pub, sole caller tests/smoke.rs) is a spike placeholder tested only by smoke.rs; delete lib fn and smoke test together centrally (lib.rs outside owned)
+101	DUP	see #100
+102	DONE	rewrote stale snapshot.rs header (ticket 26 / VM lavapipe claims) to state what the test does: panels::paint labelled region for Panel::Items plus AccessKit name on the test renderer
+103	CROSS	panels::paint (src/panels/mod.rs:66, its doc says only tests/snapshot.rs uses it) plus the snapshot test and empty_panel snapshot must be deleted together centrally; mod.rs and snapshot files outside owned/frozen
+104	RULE	rule 3 provenance exception: ui/overlay.js line citations are provenance; no ticket numbers exist in store.rs comments
+105	NOCHANGE	test proves the snapshot is taken (unwrap) and revision 2.0 precision read back; observed/pickup values are acceptance inputs, asserting raw retention would pin the storage form
+106	RULE	rule 6: evidence_clock extra-key assert is at shell level (rig.painted RELICS) while store.rs asserts at store level; different level and evidence_clock.rs is outside owned
+107	RULE	rule 6: a_storage_snapshot_seeds_the_pref_store is the direct unit test of apply_storage_snapshot; other seeds reach it through play() helpers with more setup
+108	ALREADY	Folder now lives in common::hangul_font and is imported by system_fonts.rs:12-15 and font_render.rs:14
+109	DUP	see #108
+110	NOCHANGE	the three first_available tests pin distinct properties (order, fallthrough/none, stop-early with asked log) and the bold-damage loop covers distinct damage kinds; consolidation is cosmetic only
+111	ALREADY	theme.rs imports repo_root from common (line 10) and uses it for fixture reads
+112	FALSE	the_plate_fallback_and_the_slider_formula_match_the_page also asserts product Theme::plate_alpha values (0.77/0.55/0.95/0.96), not only the frozen fixture string
+113	FALSE	plate_text is asserted against the golden element in one test and against literal #e6e6e6 in another: different expected sources pin different things
+114	FALSE	src/window.rs unit tests assert apply_plan using hardened_ex_style as a helper; tests/window.rs asserts the ex-style bit transitions directly: different functions and asserts
+115	RULE	rule 3 provenance exception: header cites ui/storage.js:133-160 as provenance for the write chain
+116	DONE	second writes test now builds QueuedWrite args in product form (Set: key/value/sourceId overlay; Remove: key/sourceId) instead of {"key"} only, matching queued_writes and PipeShell::save_panel_pos shape (PipeShell itself is private cfg(windows) in cli.rs)
+117	NOCHANGE	500ms deadline in wait_for_log only bounds failure reporting for in-process chain steps pushed via oneshot gates; no flake evidence, raising it only slows failure
+118	RULE	rule 6: rollback asserts run through WriteChain's confirm callback into PrefStore::write_failed (overlay chain level); core golden tests PrefStore alone
+119	RULE	rule 6: GateHost.persisted records the value the host received (asserted last-wins in test 1, nothing persisted on rejection in test 2); removing field and asserts would weaken test 1's chain-delivery proof beyond the log steps

@@ -1,0 +1,159 @@
+1	DONE	backend.rs module doc rewritten: no Tauri invoke/emit or ticket-23 present-tense claims; trait described for native and wasm preview backend
+2	DUP	see #1
+3	DUP	see #1
+4	NOCHANGE	backend.rs test drives the real Backend trait with a noop implementor; it pins implementability without a runtime, it is not a deletable self-test
+5	CROSS	Five empty Args structs serialize {} but are constructed in companion-overlay backend_pipe.rs/hydration.rs; replace those call sites with json!({}) and delete the structs in commands.rs (overlay not owned)
+6	DUP	see #5
+7	DUP	see #5
+8	RULE	CommandName Serialize/Deserialize has no direct caller found, but rule 5 protects wire-name serde shapes; EventName twin is live via AppEvent/protocol
+9	DONE	Deleted SetJungleTrackerConfigArgs (commands.rs) and its lib.rs re-export; repo-wide search found zero constructions, backend binds config via its own JungleConfigArgs
+10	DUP	see #9
+11	DUP	see #9
+12	DUP	see #9
+13	DUP	see #9
+14	DUP	see #9
+15	DUP	see #9
+16	DONE	commands.rs/events.rs docs fixed: tauri generate_handler and app.emit provenance clauses removed, ticket-25 tag removed, present-tense Tauri receiver/rewrite sentences rewritten to backend wording, src-tauri mirror note replaced
+17	DUP	see #16
+18	DUP	see #16
+19	DUP	see #16
+20	DUP	see #16
+21	RULE	Enum/ALL/as_str triple lists and trait boilerplate are real, but rule 5 forbids touching CommandName/EventName definitions; lists also double as the contract pin (names.rs)
+22	DUP	see #21
+23	DUP	see #21
+24	DUP	see #21
+25	DUP	see #21
+26	CROSS	IPC sender Args vs backend binder args! structs in command_args.rs are two roles for one wire shape; unification needs backend edits (binder could deserialize the IPC Args)
+27	DUP	see #21
+28	DUP	see #26
+29	DUP	see #21
+30	DUP	see #21
+31	DUP	see #21
+32	DUP	see #21
+33	DUP	see #21
+34	FALSE	JungleRouteSide is defined once in ipc; backend jungle_route.rs re-exports companion_ipc::JungleRouteSide, core Side is a distinct tolerant parser enum with conversions at the seams
+35	DUP	see #26
+36	DUP	see #21
+37	DUP	see #34
+38	DUP	see #21
+39	DUP	see #5
+40	DUP	see #26
+41	DUP	see #26
+42	DUP	see #5
+43	DUP	see #5
+44	DUP	see #34
+45	DUP	see #34
+46	DUP	see #34
+47	DUP	see #34
+48	DUP	see #16
+49	DUP	see #9
+50	DUP	see #9
+51	DUP	see #9
+52	DUP	see #9
+53	DUP	see #9
+54	FALSE	Display for EventName is used: backend events.rs/host.rs format event.name into error strings
+55	DONE	Removed root re-exports with zero companion_ipc:: root-path uses anywhere (command Args structs, ActiveLiveSnapshot, MayhemPoolStatus(es), AugmentPicksPlayer, collection InventoryItem/SkinEntry, history GoldPoint/Participant/ParticipantTimeline/SkillPoint/V5Event/V5Participant, draft subtypes, meta RuneOption/RuneSlot/RuneTree, profile MasteryEntry/RankedPair/TeammateWindow); module paths unchanged
+56	DUP	see #55
+57	DUP	see #55
+58	DUP	see #55
+59	DUP	see #55
+60	DUP	see #55
+61	DUP	see #55
+62	CROSS	ActiveLiveSnapshot/MayhemPoolStatus(es)/AugmentPicksPlayer root re-exports removed (see #55); TierEntry and MayhemAugment root paths are used only by ipc tests/command_payloads.rs, LoadingReason root path is used by backend state.rs re-export, so the rest cannot go without test edits
+63	DUP	see #55
+64	DUP	see #55
+65	DONE	Deleted unused MatchHistoryPayload alias (history.rs) and its lib root re-export; zero uses outside definition and re-export
+66	RULE	Two Field<T> twins differ by design: ipc strict wire reader vs core tolerant reader (mistyped value becomes Missing via Field::read); merging changes deserialize error behavior (rule 3 differ-in-edge-case, rule 5 payload shapes)
+67	NOCHANGE	TierEntry/TierRow and MayhemAugment/AugmentEntry are parallel wire/core pairs with flatten extra and Field tri-state on the wire side; to_rows/to_entry mapping is the intended conversion, no merge exists without changing shapes
+68	NOCHANGE	Observation only: Hud fields are written by the backend emitter (not owned); no concrete behavior-preserving improvement inside ipc
+69	RULE	ActiveLiveSnapshot typed product reader reads only items (app state.rs), but the six fixture fields plus all others are Serialize/PartialEq payload shape pinned by roundtrip tests; deletion would change the wire shape (rules 3 and 5)
+70	DUP	see #69
+71	DUP	see #69
+72	RULE	MayhemChampionAugmentsPayload headers are unread by product (only to_entries), but they are serde payload shape and ipc tests assert slug/mode values; deletion needs test and shape decisions outside this ticket
+73	RULE	MayhemTiersEventPayload is parsed only by ipc tests while the app counts mayhem-tiers events; deleting the type breaks roundtrip/command_payloads tests and the typed event pin (rules 5 and 6)
+74	RULE	Hud.game_foreground is typed but native readers work on raw JSON; the field is skip-serialize payload shape emitted by the backend, deletion changes the shape (rule 5)
+75	RULE	TierListPayload.source is never read typed, but it is a Field payload member that round-trips; deleting it changes the wire shape (rule 5)
+76	RULE	ProBuildsResponse.source is never read by product and tests assert it is None on fixtures; it is serialized payload shape, deletion changes the shape (rule 5)
+77	CROSS	Type is the only typed pin for mayhem-tiers (see #73); only its root re-export could go, but ipc tests import it via companion_ipc:: root - move those imports to payloads:: first (tests not owned)
+78	DUP	see #69
+79	DONE	payloads.rs doc for MayhemTiersEventPayload now names the actual emitter path: emitted by the startup preload in backend mayhem.rs preload(), no refresh-emit claim
+80	FALSE	contract.md exists at .scratch/rust-rewrite/contract.md and tests/names.rs reads it; the payloads.rs header reference is not dangling
+81	DUP	see #66
+82	DUP	see #66
+83	DUP	see #66
+84	DUP	see #66
+85	DUP	see #66
+86	ALREADY	Backend state.rs re-exports companion_ipc::{LoadingLifecycle, LoadingPresentation, LoadingReason}; single definition in ipc, no second enum remains
+87	DUP	see #86
+88	RULE	Core loadscreen Player is a tolerant lenient subset reader (Option f64, lenient deserializers) while ipc LoadingPlayer is the strict full wire type; they differ on mistyped values, no merge (rule 3)
+89	FALSE	Only present() and list_or_empty flatten Option<Vec<Option<T>>> identically; primary_slots keeps slot indices and shard_slots keeps nulls, so there is no triple identical copy to merge
+90	CROSS	Backend mayhem.rs preload() hand-builds the mayhem-tiers JSON with json!; make it serialize MayhemTiersEventPayload instead - backend file not owned
+91	DUP	see #73
+92	DUP	see #73
+93	DUP	see #73
+94	DONE	MayhemAugment::to_entry narrowed pub to pub(crate); only callers are to_pools/to_entries inside payloads.rs (repo-wide search)
+95	DUP	see #94
+96	DUP	see #94
+97	DONE	Removed AugmentPicksPlayer from lib root re-exports; zero root-path uses, type still reachable as payloads::augments::AugmentPicksPlayer and as the players field type
+98	NOCHANGE	AugmentPicksPayload parse in app board picks() is a deliberate validation gate: malformed payloads are logged and dropped before the tolerant core reader sees the raw Value; removing it changes behavior
+99	NOCHANGE	Bare-table/no-status branch in ItemDbPayload::from_reply and MetaStatus::of_reply is the documented older-host compatibility path pinned by catalog_status tests (a_bare_table_is_an_envelope_without_status); mock/standalone answer bare when withStatus is not asked
+100	RULE	ui/shared.js line citations in catalog.rs are provenance for the cold/warm fallback rule; rule 3 forbids mass-editing provenance comments, and the behavior they cite is live in load_args callers
+101	DUP	see #100
+102	CROSS	Backend command_args.rs CatalogArgs repeats the withStatus/allowFallback/version/fallbackVersion literals instead of companion_ipc::payloads::catalog constants; backend file not owned
+103	DUP	see #102
+104	CROSS	MetaStatus::of_reply STATUS_KEYS hand list is deliberate (copies only 7 small keys out of a huge reply); the missing pin for manifestPrevious/retryAfterMs through of_reply belongs in tests/catalog_status.rs (not owned)
+105	CROSS	VERSION narrowed (see #106); WITH_STATUS is used by ipc tests/catalog_status.rs and pipe_name lives in non-owned pipe.rs and is used by ipc tests - both need test-side changes or a test-support feature
+106	DONE	VERSION narrowed pub to pub(crate) (only used in load_args); ALLOW_FALLBACK and FALLBACK_VERSION were already pub(crate)
+107	DUP	see #106
+108	DUP	see #106
+109	DUP	see #106
+110	DUP	see #106
+111	CROSS	to_entry narrowed and VERSION narrowed (see #94/#106); Field::as_deref is used by ipc tests on Field values (e.g. list.queue.as_deref()) so it cannot be narrowed without editing tests (not owned)
+112	CROSS	Collection and InventoryEntry root re-exports are used by ipc tests/collection_roundtrip.rs via companion_ipc:: root; InventoryItem and SkinEntry re-exports were removed (collection.rs and lib.rs) as they had zero root or module-path uses
+113	DUP	see #112
+114	DUP	see #112
+115	DUP	see #112
+116	DUP	see #112
+117	DUP	see #112
+118	NOCHANGE	Draft typed parses in app are the checked! validation macro: it parses DraftIntelPayload/PickSuggestionsPayload, discards the typed value and forwards the raw Value, dropping malformed answers with an error - removing the parse changes behavior
+119	NOCHANGE	Observation at the protected seam: backend writes draft wire fields that Rust consumers read as raw Value via normalize_context; claim itself recommends no removal
+120	DUP	see #118
+121	RULE	Named draft context fields are unread typed but are Field payload shape; gameMode/queueId/mapId/modeVariant reach normalize_context through the raw Value, deleting fields changes roundtrip shape (rule 5)
+122	CROSS	Field+extra boilerplate also lives in non-owned payloads/recommendations.rs and payloads/trends.rs; a shared macro/helper needs edits there and touches serde shapes
+123	CROSS	Backend draft_intel.rs producer TeamTraits mirrors ipc TeamTraits; unifying means the backend serializes the ipc type - backend file not owned
+124	DONE	Removed lib root re-exports for DraftAction/DraftBans/DraftCell/DraftChampion/DraftTimer/IntelMatchup/PickSuggestion/TeamTraits; zero root-path uses anywhere (backend TeamTraits is its own private producer type)
+125	DONE	Deleted unused type aliases MatchHistoryPayload (history.rs) and RankHistoryPayload (profile.rs, with its LpPoint import and doc link) plus both lib root re-exports; zero uses repo-wide
+126	DUP	see #125
+127	DUP	see #125
+128	FALSE	history.rs module doc enumerates the null-answering commands matching the producers (match_history.rs/game_watcher.rs return Value::Null for detail/timeline/v5 and get_match_details, array for get_match_history, SyncAnswer-or-error for sync/backfill)
+129	DUP	see #26
+130	CROSS	HistoryRow/MatchDetail/Timeline/V5Timeline/SyncAnswer/ChampionPerformance ipc re-exports are reached only via ipc tests root imports (product uses companion_core paths directly); removing them needs test import edits or test-support, while GoldPoint/Participant-family and meta RuneOption/RuneSlot re-exports were removed outright
+131	DUP	see #130
+132	DUP	see #130
+133	DUP	see #125
+134	DUP	see #130
+135	DUP	see #130
+136	DUP	see #125
+137	DUP	see #130
+138	DUP	see #125
+139	DUP	see #125
+140	DUP	see #125
+141	DUP	see #130
+142	NOCHANGE	runeTrees compat (Field absent vs null) is live payload behavior for backends predating the trees in the fixture pins; claim notes the rationale differs from run 1, no concrete in-scope change
+143	RULE	StaticMetaPayload is parsed only by ipc tests as the oracle against the real parser answer; product paths use MetaStatus::of_reply plus the tolerant static_data parser, deleting the type breaks owned-scope-external tests (rules 5 and 6)
+144	DUP	see #143
+145	DUP	see #143
+146	DUP	see #143
+147	DUP	see #143
+148	DUP	see #143
+149	RULE	SearchHit fields beyond puuid, ProfileStatsPayload.queue_records/recent_by_queue and TeammateWindow.limit are unread typed, but all are serde payload shape (backend writes queueRecords/recentByQueue and teammateWindow.limit); deletion changes the wire shape (rule 5)
+150	DUP	see #149
+151	DONE	profile.rs module doc now points at crates/companion-backend/src/profile_parser.rs, game_watcher.rs, match_history.rs instead of deleted src-tauri paths
+152	DUP	see #151
+153	DUP	see #151
+154	DUP	see #151
+155	DUP	see #151
+156	DUP	see #151
+157	DUP	see #151
+158	DONE	ProfilePayload::identity and SummonerPayload::identity in profile.rs now share one private account_identity() construction; public signatures and results unchanged
+159	DUP	see #158

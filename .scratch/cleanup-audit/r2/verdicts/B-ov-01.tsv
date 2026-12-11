@@ -1,0 +1,169 @@
+1	CROSS	app part (paint_panel_at) already gone; panels::PanelModel/paint remain in panels/mod.rs + tests/snapshot.rs outside owned paths
+2	CROSS	painted/panel_boxes/timeline/with_reduced_motion are used by integration tests in tests/; gating needs an overlay test-support feature and test edits outside owned paths
+3	NOCHANGE	RetainedNodes is the rolling last render, Frozen its move-mode snapshot clone; different lifetimes, no behavior-preserving merge in app.rs alone
+4	DONE	removed stateless PanelGate field and init; all call sites now use PanelGate::new() (methods take self by value)
+5	DONE	slots moved into boxes after wire_drag instead of cloned per frame
+6	DONE	ToolTexts/dragging construction moved below the tool guard in paint_minimap; getters are pure reads and the texts were unused without a tool
+7	NOCHANGE	jungler content clone is needed because live_models/frozen borrow across later &mut self.state updates in the same frame; no safe local reference-only form
+8	CROSS	scoreboard_client_rect reparses the live payload in store.rs (outside owned); cache the parsed rect at payload commit in store.rs
+9	CROSS	gate_input_for clones down_keys into owned GateInput.down_keys; avoiding it needs a borrowed/cow GateInput shape change in gate.rs outside owned paths
+10	CROSS	overlayBackground_v1 has no writer and no key constant anywhere; add OVERLAY_BACKGROUND_V1 to companion-core prefs keys/KEYS catalog outside owned, then use it in app.rs
+11	DUP	see #10
+12	DUP	see #1
+13	DUP	see #1
+14	DUP	see #1
+15	DUP	see #1
+16	ALREADY	replace_state and default_plate no longer exist anywhere in the repo
+17	DUP	see #16
+18	DUP	see #16
+19	DUP	see #16
+20	DUP	see #16
+21	DUP	see #16
+22	DUP	see #16
+23	DUP	see #16
+24	DUP	see #16
+25	DUP	see #16
+26	DUP	see #16
+27	DUP	see #16
+28	DONE	module doc no longer claims the panels are empty until tickets 28-38
+29	DONE	six paint_*_at wrappers and CardLook deleted; Models::paint now builds the child Ui via one panel_child helper with the same rect and ("panel_at", hold_id) salt
+30	DUP	see #29
+31	DUP	see #29
+32	DUP	see #29
+33	DUP	see #29
+34	DUP	see #29
+35	DUP	see #29
+36	DUP	see #29
+37	DUP	see #29
+38	CROSS	NoShell in app.rs is private; the four test copies in tests/ are outside owned and reusing the product one would need widening to pub, which the rules forbid; move a shared double into tests/common instead
+39	DUP	see #29
+40	DONE	name_key now looks the panel's hold_id up in companion_core OVERLAY_PANELS (movable panels only, identical results incl. jungler/jungle-route)
+41	DONE	apply_event and connect_consumers share drain_snapshot_requests (jungler then snapshot order preserved); route drain stays in apply_event
+42	DONE	PanelCtx construction unified in OverlayApp::panel_ctx and used in paint_minimap, the movable-panel loop and the augment section
+43	DONE	bridge_frame's EXPIRY_MARGIN copy and inline as_millis conversion replaced by app.rs whole_ms/EXPIRY_MARGIN (now pub(crate)); identical arithmetic
+44	FALSE	paint_move_outline is one loop over four sides called once per shown panel; paint_move_chrome (placeholder) and the Content arm (paint then outline) are different contexts, nothing draws twice
+45	DUP	see #41
+46	DUP	see #40
+47	DONE	store takeover (state clone + copied revision) unified in adopt_shared and used in paint_minimap twice and ui()
+48	CROSS	overlay opacity percent exists in core next_buy (get_number semantics, pub(crate), unreachable) and overlay_cards (trim/parse, zero filtered to 55, different behavior); make next_buy::opacity_percent pub in core and call it from app.rs, keeping the overlay_cards variant separate
+49	DUP	see #41
+50	DUP	see #42
+51	DUP	see #47
+52	DUP	see #43
+53	CROSS	lang_of reparses state.language() in many modules; returning Lang directly needs a store.rs language_lang() API outside owned paths
+54	DUP	see #40
+55	DUP	see #43
+56	DUP	see #40
+57	DUP	see #43
+58	DONE	periodic_repaint wrapper deleted and inlined at both call sites (window_visible gate + request_repaint_after unchanged); expiry constant part see #43
+59	FALSE	only two "1"/"0" construction sites exist in app.rs (jungler/relic gate input) and PrefStore::set_bool is a store writer, not a reader for gate input strings
+60	DUP	see #63
+61	DUP	see #47
+62	DUP	see #41
+63	NOCHANGE	the ui() match arms differ (Content paints then outlines and always marks painted, the None arm marks painted only with content, slots only in move mode) and visibility is re-asked at different phases; no identical-arm merge exists
+64	DONE	ui() reuses its one origin_of result for route, scoreboard and paint_minimap (new origin parameter) instead of recomputing it three more times; minimap::origin_of (rounds) vs augment_badges::origin_of (validates, no round) remain different outside owned paths
+65	DONE	OverlayApp::paint_finish_button method deleted; ui() calls the free paint_finish_button directly with self.shell.as_ref()
+66	DUP	see #65
+67	DONE	ring_animates(&state, !state.animates()) replaced by state.animates(); ring_animates is uiAnim-not-"0" && !reduced, so with reduced=!animates it reduces to animates for every input
+68	BUG	trigger: move mode on, jungler card frozen as Content, opacity slider != 55; Frozen::models hardcodes DEFAULT_OPACITY_PERCENT and set_opacity never reaches the jungler card, so it paints at 55% instead of the slider value
+69	DUP	see #9
+70	NOCHANGE	paint_minimap clones the whole shared state after on_frame/tool actions by design (the frame works on its own copy); adopt_shared (#47) only removes the duplicated bookkeeping, not the clone
+71	BUG	trigger: a thread panics while holding the shared-store lock; the five frame-path lock sites in app.rs (if let Ok / let Ok else return) then silently skip state adoption and saves forever, unlike catalog/cli/icons which recover the poisoned guard
+72	NOCHANGE	ui() is long, but splitting it is an architecture refactor with frame-order/borrow risk, not a local behavior-preserving simplification allowed here
+73	DUP	see #53
+74	DUP	see #7
+75	DUP	see #72
+76	DUP	see #68
+77	FALSE	the expect at the drag position is guarded by drag.active()==Some(panel) and PanelDrag stores panel and pos in one struct, so pos() is Some exactly then; the invariant cannot fail
+78	DUP	see #71
+79	DONE	narrowed with_loadscreen_window, opacity_percent, clear, commit_snapshot and paint_move_outline from pub to pub(crate) after repo-wide search showed no use outside the overlay crate (DEFAULT_OPACITY_PERCENT stays pub, tests/panel_skills.rs uses it)
+80	DUP	see #16
+81	DUP	see #16
+82	DUP	see #65
+83	DUP	see #79
+84	DUP	see #79
+85	DUP	see #79
+86	DUP	see #79
+87	DUP	see #79
+88	ALREADY	impl Backend for PipeBackend, EventAdapter and closed_stream no longer exist in backend_pipe.rs or anywhere it is referenced
+89	DUP	see #88
+90	NOCHANGE	PipeBackend's single session field is the generic-transport seam cli.rs and the tests drive; removing the wrapper/generic is an architecture change, not a local simplification
+91	DONE	storage_entries entries-wrapper branch deleted; the only host (backend storage_initialize) returns the flat string map and no test or host produces an "entries" object
+92	DUP	see #91
+93	DUP	see #88
+94	DUP	see #88
+95	DUP	see #88
+96	DUP	see #88
+97	DUP	see #88
+98	DUP	see #99
+99	ALREADY	STARTUP_COMMANDS and PipeBackend::startup no longer exist anywhere in the repo
+100	DUP	see #99
+101	DUP	see #99
+102	DUP	see #99
+103	DUP	see #99
+104	DUP	see #99
+105	DUP	see #99
+106	DUP	see #99
+107	DUP	see #99
+108	DUP	see #99
+109	DUP	see #99
+110	DUP	see #91
+111	CROSS	storage snapshot wire parsing (string map) lives in backend_pipe::storage_entries; moving it into OverlayState::apply_storage_snapshot in store.rs is outside owned paths
+112	DUP	see #113
+113	CROSS	startup_into is used only by integration tests (tests/hydration.rs, tests/integration.rs) while cli.rs uses startup_snapshots directly; needs the overlay test-support feature per the TEST-ONLY rule
+114	DUP	see #113
+115	CROSS	spawn_sender's first-poll machine mirrors ClientSession's write/id-assignment behavior in companion-ipc (outside owned); expose a first-poll invoke helper on the session in companion-ipc and call it from bridge_frame
+116	CROSS	bridge_frame::payload is used only by tests/panel_jungle_route.rs and peeks via minimap::peek_frame instead of the production after_event frame/offer path; needs the overlay test-support feature or a test rewrite outside owned paths
+117	RULE	comments cite the deleted ui/overlay.js line numbers as provenance; rule 3 forbids mass-editing provenance comments that merely cite the old ui/*.js sources
+118	DUP	see #117
+119	DUP	see #117
+120	DUP	see #43
+121	DUP	see #43
+122	DUP	see #43
+123	DUP	see #116
+124	DONE	the repeated live().map(raw) expression in payload/offer unified in bridge_frame::live_raw
+125	DUP	see #43
+126	CROSS	Call::command and OpenCalls::len are not in owned files (companion-ipc session, outside owned); the payload part is #116
+127	DUP	see #116
+128	DUP	see #116
+129	DUP	see #130
+130	CROSS	load_item_db/Loaded are used only by tests/catalog.rs and their meta parameter is only fed by that test loader (production load_items passes None); deleting or gating them needs test rewrites or the overlay test-support feature outside owned paths
+131	DUP	see #130
+132	DONE	narrowed Claim::install_reported, Claim::fail_reported, asset_versions_of_replies and item_db_of_reply from pub to pub(crate); repo-wide search shows only catalog.rs uses them (ChampionClaim::finish stays pub, tests/panel_skills.rs uses it)
+133	DUP	see #132
+134	DUP	see #130
+135	ALREADY	Claim::fail and ItemCatalog::fail_load no longer exist; the live fail_reported path remains
+136	DUP	see #135
+137	DUP	see #135
+138	DUP	see #135
+139	DUP	see #135
+140	DUP	see #135
+141	DUP	see #135
+142	CROSS	CatalogSync::follow has no product caller (cli.rs uses request+load) but integration tests call it (tests/panel_skills.rs, tests/panel_next_buy.rs); needs the overlay test-support feature
+143	CROSS	catalog load orchestration is duplicated between overlay catalog.rs and companion-app data/static_data.rs; unifying needs edits in companion-app outside owned paths
+144	CROSS	finish_load/Claim::install, waits_for_the_manifest, note_asset_versions and manifest_told are used only by integration tests exercising live claim behavior; gating needs the overlay test-support feature plus test edits outside owned (fail_load/Claim::fail already gone, see #135)
+145	DUP	see #130
+146	DUP	see #130
+147	DUP	see #130
+148	DUP	see #144
+149	RULE	the three Clock definitions differ in signature and source (overlay Duration monotonic, app now_ms, backend Instant+unix_ms), so they are not identical copies and cannot merge behavior-identically; two of them are outside owned paths anyway
+150	DUP	see #149
+151	CROSS	item_db_of_reply (overlay, meta=None in production) vs item_reply_of (companion-app) read the same envelope but diverge in evidence source and table build; unifying needs companion-app edits outside owned paths
+152	CROSS	merged_patches/asset_versions_of patch projection for AssetVersions belongs with the type in companion-core (overlay::item_diff::view), outside owned paths
+153	DONE	item_load_args/meta_load_args unified through one load_args_of helper taking (load_of, fallback_of); same lock, same load_args call, same values
+154	DUP	see #132
+155	NOCHANGE	adopt_champions clones the ItemDb via Arc::unwrap_or_clone only when the Arc is shared and then rebuilds it with the new slugs; avoiding the clone needs a different slug-update strategy in core, not a local simplification
+156	DUP	see #130
+157	DUP	see #142
+158	DUP	see #161
+159	DUP	see #130
+160	DUP	see #130
+161	CROSS	test-only pub surface used by integration tests (waits_for_the_manifest, status, manifest_told, note_asset_versions, follow, finish_load) stays per the TEST-ONLY rule; needs an overlay test-support feature spanning these methods
+162	DUP	see #161
+163	DUP	see #144
+164	DUP	see #161
+165	DUP	see #144
+166	DUP	see #161
+167	DUP	see #132
+168	DUP	see #161
+169	DUP	see #132

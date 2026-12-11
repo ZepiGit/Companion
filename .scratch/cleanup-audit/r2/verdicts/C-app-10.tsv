@@ -1,0 +1,152 @@
+1	FALSE	priority chain (aria-hidden tiles) and 18-level grid (role=img cells) are distinct renderings, not copies
+2	DONE	LEVEL_COUNT const in timeline.rs replaces both 18 literals; core full_skill_order guarantees length
+3	NOCHANGE	hero_page/stripe_page differ in providers (PinnedYear vs PinnedClock+LocalZone), assets and payload; no shared scaffold without changing hook setup
+4	DUP	see #3
+5	DUP	see #3
+6	DUP	see #3
+7	DONE	NEW_YEAR_UTC_MS moved to test_support, used by identity.rs and local_time.rs tests
+8	CROSS	add translator(lang) helper in crates/companion-app/src/i18n_ctx.rs (not owned) returning Fn(&str)->String; then replace let-t closures app-wide
+9	DONE	Hero computes season_stripe badges once, passes badges to SeasonStripe; no second model run
+10	DUP	see #9
+11	DUP	see #3
+12	DUP	see #3
+13	ALREADY	count/position/element_of live once in test_support.rs; ssr/late/history tests import them
+14	DONE	two inline handle.state.borrow().clone().expect sites in late_assets_tests replaced by handle_app(&handle)
+15	DUP	see #14
+16	CROSS	mount scaffolds in chain_tests.rs/history scope files (not owned) still duplicate Page+context setup; late_assets_tests already shares page_over
+17	DUP	see #14
+18	DONE	publish_patch/fail_meta merged behind set_meta helper in late_assets_tests.rs
+19	DUP	see #16
+20	DUP	see #13
+21	DONE	champion(slug) builder moved to test_support.rs; identity.rs and late_assets_tests.rs use it
+22	DUP	see #14
+23	DONE	trivial profile_value() wrapper deleted; its one call site calls profile() directly
+24	DUP	see #23
+25	ALREADY	no Cell dummy or placeholder import remains in lifecycle_tests.rs
+26	ALREADY	with_state(page,handle,..) helper exists in lifecycle_tests.rs and is used throughout
+27	RULE	rule 3 DUPLICATE: profile()/stats() fixtures differ per module (payload fields/assertions); not identical copies
+28	RULE	rule 3 DUPLICATE: lifecycle switch_language runs page.run_effects(), collection_ssr switch_language does not; effects differ
+29	DONE	card_of/picker_of now delegate to between() in lifecycle_tests.rs
+30	DUP	see #29
+31	DUP	see #23
+32	DUP	see #23
+33	DUP	see #25
+34	RULE	rule 6: overview/language/aggregates tests assert different scenarios (subtab, epoch, images); overlap is not identity
+35	RULE	rule 3 DUPLICATE: lightbox vs onboarding traps differ (capture phase, Escape preventDefault, message shape, focus ring vs single button); no generic helper exists
+36	DUP	see #35
+37	DUP	see #35
+38	DONE	CLOSE_BUTTON_SELECTOR const spliced into TRAP_SCRIPT and used by focus_close_script; resulting script unchanged
+39	DONE	constant key_action Escape==Close conjunct removed from asks_to_close; imports dropped
+40	DONE	Lightbox component narrowed to pub(crate); only app.rs and tests use it inside the crate
+41	DONE	CLOSE_MESSAGE spliced into TRAP_SCRIPT at CLOSE_JSON; trap_script() output byte-identical
+42	DUP	see #39
+43	DUP	see #40
+44	ALREADY	close_lightbox and CLOSE_MESSAGE are already private in lightbox.rs
+45	DONE	PinnedYear/PinnedClock unified into one cfg(test) Pinned enum; all providers updated
+46	DONE	LocalZone, offset_from_answer, provide_local_zone, use_local_year narrowed to pub(crate)
+47	DUP	see #46
+48	ALREADY	SparkShapeNode gone; lp_chart.rs renders via history::ShapeNode
+49	DUP	see #48
+50	DUP	see #48
+51	DUP	see #48
+52	DUP	see #48
+53	DUP	see #48
+54	DUP	see #48
+55	DONE	profile::now_ms delegates to builds::wall_clock_ms() as i64; duplicate clock reading gone
+56	DUP	see #55
+57	RULE	rule 3 DUPLICATE: focus helpers differ (settings::focus_element drops the eval future; builds::focus_element needs &'static str; champs::focus_selector uses querySelector with optional-call)
+58	NOCHANGE	Loading StateCards in mod.rs/pool.rs differ in title_key; a shared wrapper would save one rsx block at two sites
+59	DUP	see #55
+60	DONE	SubTabs and MostPlayedCard roving now use core roving_next; only Arrow/Home/End keys mapped, indices identical
+61	DUP	see #60
+62	ALREADY	no lang_code remains; all sites call Lang::code()
+63	DUP	see #62
+64	DUP	see #62
+65	DUP	see #62
+66	DUP	see #62
+67	DUP	see #62
+68	DUP	see #60
+69	DUP	see #57
+70	NOCHANGE	ForeignColumn mastery cells (icon+M-level+compact points) differ in markup from core MasteryBadge (text+tooltip)
+71	DONE	MATCH_WINDOW const replaces both 100 literals in mod.rs; clone/parse per component stays (prop ownership)
+72	DONE	ProfilePanel clones only body/displayed/subtab/aggregates/render_seq/subview_epoch instead of whole ProfileState
+73	NOCHANGE	LiveHost with_* methods are trait-required per signal; bodies differ in target signal, no mergeable body
+74	DUP	see #71
+75	DUP	see #71
+76	NOCHANGE	RankedEntry clones are component prop ownership (RankCard takes entry by value); core rank_card already borrows
+77	CROSS	narrow ProfileHandle/LiveHost types in profile/mod.rs only together with AppState.profile field in src/state.rs (not owned)
+78	DONE	crate-only pub items in mod.rs narrowed to pub(crate): spawn_*, handle_*, host_of, now_ms, AssetsMemo, use_snapshot_assets, ProfilePanel, ProfileHandle methods
+79	FALSE	PoolEnv constructions differ: ChampionPool uses snapshot assets, PoolPanel uses live memo peek assets; not identical
+80	DUP	see #79
+81	DUP	see #79
+82	DONE	PoolSubtab mastery mapping uses as_deref instead of cloning the Vec<MasteryEntry>
+83	DUP	see #8
+84	DUP	see #8
+85	DONE	RankCard and SeasonStripe narrowed to pub(crate)
+86	DONE	recap::champion_name made pub(crate) and reused by ForeignColumn in mod.rs; inline champ_by_id map removed there
+87	FALSE	only one select+switch_tab site exists in recap.rs; pool.rs site lacks the trends-click eval, so wiring is not identical
+88	CROSS	unify core MatchRow (profile) and HistoryRow (profile_history) parsers in companion-core (not owned)
+89	DUP	see #60
+90	DONE	percent_text helper added in recap.rs, used for wr_line and champ wr; core copy is private (see Cross)
+91	DUP	see #86
+92	DUP	see #86
+93	DUP	see #90
+94	DUP	see #90
+95	DUP	see #90
+96	DUP	see #90
+97	DONE	recap tile icon_title precomputed from already-resolved name; redundant champion_name lookup removed
+98	CROSS	adopt search::ProviderDiagnostic at disclosure sites in champs/detail/mod.rs, champs/trends/cards.rs, live/board/mayhem.rs, settings/app.rs (not owned)
+99	DONE	empty-query focus eval uses FOCUS_INPUT_SCRIPT const instead of a second literal
+100	DUP	see #99
+101	DUP	see #99
+102	DUP	see #99
+103	ALREADY	Note/ProviderDiagnostic/SearchNote/SearchRow already pub(crate) in search.rs
+104	DUP	see #103
+105	DUP	see #103
+106	DUP	see #103
+107	DONE	render() moved to test_support.rs (ssr_tests imports it); count/position/element_of already centralized there
+108	DUP	see #27
+109	DUP	see #107
+110	DUP	see #107
+111	DUP	see #107
+112	ALREADY	render_panel/render_panel_in_year already centralize the SSR setup in ssr_tests.rs
+113	FALSE	fixtures differ (ssr own_profile has ranked/seasonRanks/8 games vs lifecycle minimal profile); bodies not copies
+114	NOCHANGE	both SVG attribute spellings accepted because SSR spelling differs by renderer; tightening unverifiable without a run
+115	RULE	rule 6: rail-icon SSR test (VirtualDom, meta states) vs late_assets Page test (events, patch change) assert different behavior
+116	RULE	rule 6: a_new_tab_state_is_an_empty_body calls product code (ProfileState::default); deletion allowed only for identical bodies or no product code
+117	DONE	ProfileState show_*/select_subtab/set_aggregates/update_chip and Subtab ALL/id/key narrowed to pub(crate)
+118	FALSE	Shown.cached is read by chain_tests.rs assertions and Shown derives PartialEq; rule 3 DEAD exception applies
+119	DUP	see #118
+120	DONE	cached_payload + cache_snapshot helpers centralize snapshot read/write in state.rs (restore/load_own/open_foreign)
+121	DUP	see #120
+122	RULE	rule 5: generic args serializer needs serde bound; companion-app has no serde dependency and manifests are never-touch
+123	DUP	see #120
+124	ALREADY	own_identity helper is the single manual AccountIdentity construction in state.rs; payloads use identity()
+125	NOCHANGE	show_profile+start_details pairs differ in surrounding state mutations per chain; extracting the 2-line tail gains nothing
+126	DUP	see #120
+127	DUP	see #125
+128	DUP	see #124
+129	DUP	see #120
+130	DUP	see #120
+131	DUP	see #124
+132	DUP	see #120
+133	CROSS	seed_rank_history_from_ranked needs a typed core API in companion-core (not owned) to drop the Value roundtrip
+134	DONE	load_season_ranks parses the answer in place; the rows.clone() for the plausibility check is gone
+135	FALSE	on_rail_click or_else closure does run (summoner is None before first event / foreign-from-search), so fallback is not unreachable code
+136	DUP	see #134
+137	DUP	see #117
+138	DUP	see #117
+139	DUP	see #141
+140	DUP	see #141
+141	DONE	profile_icon_pair helper in mod.rs used by Hero (identity.rs) and TeammatesCard; other app sites listed in Cross
+142	DUP	see #143
+143	DONE	wr_class_with helper in mod.rs used by teammates.rs and recap.rs for base+direction composition
+144	DUP	see #143
+145	CROSS	Scripted backend copies in champs/test_support.rs, data/static_data.rs tests, profile/collection_tests.rs, tests/overlay_chains.rs (not owned)
+146	CROSS	wait_immediate/park_once copies in champs/test_support.rs and data/static_data.rs tests (not owned)
+147	DUP	see #146
+148	DUP	see #146
+149	DUP	see #145
+150	DUP	see #146
+151	CROSS	calls_of copies in tests/overlay_chains.rs and profile/collection_tests.rs (not owned)
+152	DUP	see #145

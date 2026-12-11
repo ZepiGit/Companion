@@ -1,0 +1,172 @@
+1	CROSS	add card_action_callback helper in live/board/mod.rs (pub(crate) fn returning Callback<CardAction> from AppState), call from live/mod.rs LiveEmptyHost plus board/mod.rs:909 and live/customize.rs:29 (both non-owned)
+2	CROSS	add wide-string helper (desktop/host.rs pub(crate) fn wide(&str)->Vec<u16> or win layer, non-owned), replace main.rs boot-failure site plus host.rs:397,474,550; binary main.rs cannot export to the lib crate
+3	DONE	WINDOW_ICON_BYTES const (cfg windows) shared by window config and taskbar icon; both include_bytes! sites replaced
+4	CROSS	add tray show/quit keys to i18n.json in all languages (non-owned) and read stored uiLang in Shell before tray menu creation; localized menu text is a central UI change
+5	NOCHANGE	trap_key("Escape",...) ignores shift/active/count by core design (settings_model trap_key matches key first); a literal equality would duplicate the core rule
+6	RULE	rule 3 COMMENT/DOC provenance exception: ui/*.js citations are kept repo-wide as provenance, not statements about current code
+7	CROSS	adopt live::draft::bridges::use_bridge in onboarding.rs and profile/lightbox.rs once use_bridge accepts an owned String body (bridges.rs non-owned); dynamic trap tables cannot be &'static bodies today
+8	FALSE	champs/builds escape bridges already ride use_bridge/install_script (champs/escape.rs:81, builds/escape.rs:89); only onboarding+lightbox keep own scripts (see #7)
+9	DUP	see #7
+10	DUP	see #7
+11	CROSS	extract shared language/region select component in settings/app.rs (non-owned) and reuse in onboarding; ids/aria-labelledby/headings differ from settings cards
+12	RULE	rule 6: ring-size test (0..=6 stops) differs in input from the spliced-table test (4 stops read from script text); overlap alone does not allow deletion
+13	DUP	see #12
+14	DUP	see #12
+15	DUP	see #12
+16	DUP	see #12
+17	DUP	see #12
+18	DONE	OnboardingGate/provide_gate narrowed to pub(crate) and provide_gate returns (); sole caller app.rs:108 discards the value, grep shows no external use
+19	DONE	deleted cfg(test) re-export line (grass_after/hour_override/anim_restored_keeps_reduce) and presentation/meals_after_two_offers wrappers; tests call core pet:: fns directly; settings_store narrowed to private cfg(test)
+20	DONE	deleted pose_along cfg(test) wrapper (dummy 200x80 grid); its two test calls now use pet::pose_along(&grid,&path,...) with the identical grid
+21	DONE	deleted frame_keyed pass-through; frame_at, the walk site and tests call frame_posed(..., Face::Left) directly with identical output
+22	RULE	JS applyMode takes urlOff (?pet=off) and __companionMatch inputs that core pet::drawing does not have, so the copies differ on those inputs
+23	NOCHANGE	PetHost hook count/order is load-bearing Dioxus structure; splitting the component is a restructure risk with no behavior-preserving gain proven
+24	RULE	rule 4: the /ui/pet.js fetch is the wasm preview seeding seam the pet-bond spec rewrites; removing it changes preview behavior (ticket-number text fixed under #40)
+25	CROSS	settings_store (pet.rs cfg(test)) is byte-identical to settings_json in settings/appearance.rs:204 (production, private, non-owned): merge needs one shared ungated helper there; pose_along part done under #20
+26	DUP	see #20
+27	DUP	see #19
+28	DUP	see #19
+29	DUP	see #20
+30	DUP	see #19
+31	DONE	removed dead dataset.pethour write in applyMode; no reader repo-wide (specs only pass the URL param, core hour_override untouched)
+32	DUP	see #20
+33	DONE	removed LoLPet.measure: window.__companionPetMeasured is never assigned anywhere (grep zero), so it always returned the empty literal; zero spec callers
+34	DONE	removed LoLPet.refresh: zero callers repo-wide (grep LoLPet.refresh zero); the bond=read() path was unreachable
+35	DUP	see #33
+36	DUP	see #33
+37	DUP	see #34
+38	DUP	see #19
+39	DONE	JS fallback vars x/y/op/hard/walkable were never assigned after their initial literals; declaration removed and state() fallbacks inlined as 34/40/1/0/0
+40	DONE	removed "Ticket 63" from the /ui/pet.js seeding comment in the wasm branch of PetHost
+41	DUP	see #47
+42	DUP	see #47
+43	RULE	JS regrow tick (machine active-seconds/food state) and core grass_after/second_offer differ in inputs and effects; the Rust copies are test mirrors, not prod-called
+44	DUP	see #47
+45	RULE	pause returns a channel-alive bool driving the retry cap; image::sleep_ms returns () and champs sleep_ms takes u32 - error handling differs
+46	DUP	see #47
+47	CROSS	settings_store (pet.rs cfg(test), now private) is byte-identical to settings_json (settings/appearance.rs:204, production private): make one shared pub(crate) settings_json (appearance.rs kept pub(crate) or pet.rs ungated), delete the other copy and repoint its caller
+48	DUP	see #47
+49	DUP	see #47
+50	DUP	see #47
+51	DUP	see #47
+52	NOCHANGE	pose-write eval sits in the Place::Off branch and at pass end, but Off returns early; merging needs control-flow restructure around push_covered await and grid.set ordering
+53	DONE	presentation/meals_after_two_offers/pose_along wrappers all deleted; tests call pet::drawing, pet::second_offer and pet::pose_along directly with identical arguments
+54	RULE	see #22: JS applyMode has urlOff/match inputs absent from core drawing
+55	CROSS	tag() test helper (pet.rs tests) duplicates tests/champs_detail_ssr.rs:73 (integration-test crate, non-owned): merge needs a shared tests/common-style helper both contexts can import
+56	RULE	wasm bridge branch handles StoreMessage::Flush plus answer_store, the native channel has no Flush arm - the dispatch copies differ in the Flush edge
+57	DUP	see #52
+58	DUP	see #52
+59	DUP	see #45
+60	DUP	see #20
+61	DUP	see #52
+62	DONE	deleted test-local cell_of; sole call site uses pet::cell_of(...).expect(...) - same index for the in-bounds centre, now bounds-checked
+63	RULE	native persist also sets memory.bond/wrote after the verdict while web persist does not - side effects differ beyond the shared Array.isArray check
+64	DUP	see #62
+65	DUP	see #62
+66	DUP	see #52
+67	DUP	see #62
+68	DUP	see #62
+69	RULE	page_timer (shell eval, reports anim/reduced to Rust) and applyMode (machine eval) run in different JS contexts with no shared function scope to reuse
+70	FALSE	pet-sky is reached by the machine closest() exclusion and spec CSS hiding; pet-bubble hidden state is pinned by the host test; pet-hearts is filled by JS hearts()
+71	DONE	removed unread pet-grass-target class; repo-wide grep finds no other mention (CSS uses .pet-target, no spec or test pins the class)
+72	FALSE	page_timer already returns early when window.__companionPetOn === false, so an off pet sends no reports
+73	NOCHANGE	frame pixels are built per frame_posed call and discarded when presence_frame finds an equal frame; key-caching is a perf restructure (rule 4), not a safe local simplification
+74	FALSE	the double Enter path is guarded: offer() stamps lastTouch before awaiting, so the native click following the keydown offer hits TOUCH_COOLDOWN and returns
+75	FALSE	hard/walkable are computed once per executed pass: the Place::Off branch computes hard inside its eval then returns, so the bottom computation never runs on that path
+76	DONE	visibility sweep: Frame/Obstacle/Measured/PageTick (+fields/read/free), measure_into, rendered, walks, MEASURE_SCRIPT, walk_for, stretch_bound, frame_at/frame_posed, presence_frame, hook_script/hook_script_native, StoreMessage/NOTICE_KEYS/store_message narrowed to private (all uses in-file, grep outside pet.rs zero); PetHost pub(crate)
+77	DUP	see #76
+78	DUP	see #76
+79	NOCHANGE	see #73: per-tick pixel composition is the frame_posed construction itself; equal frames are discarded by presence_frame
+80	NOCHANGE	machine_script as one format! string is the eval-channel architecture; splitting it risks script-order changes with no behavior gain
+81	NOCHANGE	measure_passes length/nesting reflects retry+cover+install await ordering; extracting helpers would reorder awaits (rule 4)
+82	DUP	see #76
+83	RULE	rule 6: the settings test also pins Rust drawing modes (static/static-quiet) and anim-restore, which neither core tests nor the Playwright JS specs assert
+84	DONE	wrapper layer deleted (presentation/meals/pose_along/re-exports); tests repointed to core fns directly and kept because second_offer and the two drawing-mode cases have no core coverage
+85	RULE	rule 6: app grass/drawing tests assert second_offer and modes static/static-quiet that core tests lack; Playwright covers the JS machine, not pet::drawing
+86	RULE	rule 6: the sprite test combines astar+pose+presence_frame unchanged-frame behaviour that no neighbouring test asserts together
+87	DONE	oracle trio resolved in production code: presentation and meals_after_two_offers deleted, settings_store is private cfg(test) only
+88	RULE	rule 6: the settings test differs from the core switch test (store-format, drawing modes and anim-restore assertions)
+89	DUP	see #84
+90	RULE	rule 6: overlapping frame-write assertions differ in input and assertion (host render count vs presence_frame None)
+91	RULE	rule 6: substring JS tests pin the generated machine contract inside cargo test; the Playwright specs cannot replace that gate
+92	DUP	see #85
+93	RULE	rule 6: the two storage-error assertions live in different tests (web hook save path vs match-start body scan) with different inputs
+94	DUP	see #76
+95	DUP	see #76
+96	DUP	see #76
+97	DUP	see #76
+98	DUP	see #76
+99	CROSS	add Assets::profile_icon_pair(&self, id: i64) -> (Option<String>, Option<String>) in companion-core assets_url.rs (non-owned); call sites accounts.rs RecentAccounts, teammates.rs:41, router.rs:224
+100	CROSS	add From<&FavoriteAccount> for AccountIdentity (level None) and From<&OwnAccount> (with level) in companion-core profile_overview/accounts.rs (non-owned); then delete identity_of_favorite (accounts.rs) and own_identity (profile/state.rs:269)
+101	DONE	accounts.rs and collection_ssr_tests.rs now call canonical companion_core::champs_model::replace_tokens (&str values) directly; the profile_overview wrapper remains for its core-internal callers (central deletion)
+102	DONE	RecentAccounts: the cached_at sentinel filter (!=0) now runs once into cached_stamps; stamps and metas derive from it in order
+103	DUP	see #100
+104	DUP	see #100
+105	DONE	date labels are aligned by stamp order (stamp_index over cached_stamps) instead of a per-row position() search; identical label per timestamp by construction
+106	DUP	see #105
+107	DONE	use_date_labels narrowed to a private fn (only accounts.rs calls it; grep zero outside)
+108	CROSS	RecentAccounts half done under #105; FavoriteToggle still parses the full favorites list via core favorite_accounts+is_favorite: add core is_favorite_puuid(store,&puuid) in profile_overview/accounts.rs (non-owned) and call it
+109	CROSS	use_date_labels narrowed (done); CollectionState::cached (collection_state.rs:162, non-owned) -> pub(crate): its only callers are the in-crate collection_tests.rs tests
+110	DONE	use_date_labels is private; repo-wide grep shows no caller outside accounts.rs
+111	CROSS	accounts/collection visibility narrowed here (components pub(crate)); remaining FetchKey/cached/Finished/Answer::Failed payload items live in collection_state.rs (non-owned) and need that file's cascade
+112	CROSS	Finished/cached/Answer::Failed(String) are in collection_state.rs (non-owned): Finished is consumed inside finish() (:240-265) and the Failed payload is matched without reading at :368 - narrow/drop there (pub(crate) Finished; keep or drop the payload centrally)
+113	CROSS	FetchKey pub->pub(crate) cascade is in collection_state.rs (non-owned; struct+fields used by in-crate collection_tests.rs only); use_date_labels part done under #110
+114	DONE	poll_pending(Box::pin(...)) helper replaces the poll-once is_pending idiom at all five sites in chain_tests.rs
+115	DONE	details_script() helper (quiet four-answer defaults, answer() overrides replace queued answers) replaces the hand-built detail script at five sites
+116	NOCHANGE	foreign-profile scripts differ in their second answer at nearly every site (season ranks, get_profile, parked/stale variants); a nebula default would be overridden almost everywhere
+117	DUP	see #115
+118	DUP	see #115
+119	DUP	see #114
+120	DUP	see #114
+121	RULE	summoner() copies differ: chain_tests icon 4568 with name parameter vs collection_tests icon 0 with fixed name (and that file is non-owned)
+122	DUP	see #121
+123	RULE	rule 6: back-row test setups differ in input (live own profile vs offline saved snapshot answered with Null)
+124	DUP	see #114
+125	RULE	own_profile() fixtures differ in type: chain_tests returns serde Value JSON, ssr_tests returns typed ProfilePayload - not identical copies
+126	DONE	stale_details_never_apply: trimmed get_rank_history answers from 4 to 2 (one load_details consumes solo+flex; its second answer set was never popped)
+127	RULE	rule 6: Err/garbage load_own cases differ in input from the Null cases and assert the snapshot-fallback branch, not the disconnect branch
+128	ALREADY	TopBar segment loops already share SegmentRow and the phase cards now share PhaseStateCard (#143); no identical rsx blocks remain between them
+129	DUP	see #143
+130	ALREADY	SegmentRow component already renders both TopBar groups (categories and groupings); no duplicated segment-button loop remains
+131	DUP	see #130
+132	DUP	see #130
+133	CROSS	champs/mod.rs sleep_ms(u32) should delegate to image::sleep_ms(u64) (both non-owned); pet pause differs with its bool result (#45); collection.rs already imports image::sleep_ms
+134	NOCHANGE	the let-mut Signal-copy write idiom is the crate-wide Dioxus pattern; a helper needs CollectionState typing and closure reshaping at eight sites for no invariant gain
+135	NOCHANGE	spawn_fetch/spawn_ward are three-line wrappers whose futures borrow the host owned inside the async block; a generic helper fights async-closure lifetimes without a compile loop
+136	DUP	see #130
+137	DUP	see #130
+138	DUP	see #130
+139	DUP	see #130
+140	CROSS	add peek_assets(&AssetsMemo) -> Rc<Assets> beside AssetsMemo in profile/mod.rs:90 (non-owned); it replaces fresh_assets (collection.rs), the mod.rs:105 hook copy and pool.rs:207
+141	DUP	see #135
+142	RULE	captions differ for every input: skin caption always renders name+gem+sub inside col-art with a chroma badge; plain caption is conditional on name/sub and has no gem
+143	DONE	PhaseStateCard component extracted for the Loading/Unavailable/Empty arms (identical kind/title/body shape); the two Content StateCards keep their extra action/class props and stay separate
+144	NOCHANGE	clone-to-partial-move swaps in Rail/SkinCardView/PlainCardView depend on rsx closure captures; without a compile loop they risk borrow errors for a micro-gain
+145	DUP	see #134
+146	DONE	CollectionPage reuses the outer t closure for Env (duplicate tr closure deleted); Content keeps its reset Callback wrapper (typed delegation, no safe merge proven)
+147	RULE	rule 4: deduping ward emblem requests by ward_id changes request count and timing (WardImages is keyed by request in collection_state.rs) - runtime behavior
+148	NOCHANGE	page_view recomputation per render is the freshness contract (names memo and rank collation can change); memoizing it is a perf/behavior trade-off (rule 4)
+149	DUP	see #144
+150	DONE	seed(...) constructor replaces all 13 Seed{...} literals in collection_ssr_tests.rs with identical field values
+151	DUP	see #150
+152	ALREADY	count/position/element_of are already imported from the shared super::test_support (collection_ssr_tests.rs use line); no local copies remain
+153	ALREADY	see #152 for the HTML helpers (card_of/picker_of/rail_of part is the #162 cluster)
+154	CROSS	golden loader belongs in test_support.rs (non-owned): add pub(super) fn golden(source,id) there and delete the local copies (collection_ssr_tests.rs golden(), history ssr/chain variants return ["result"] / ["args"][1] - adapt those callers)
+155	RULE	pool page builders differ in memo source (static catalog clone vs live Signal vs window-language state) - that difference is each test's subject
+156	ALREADY	see #152
+157	NOCHANGE	Prepare closures differ in operation (set_category/set_grouping/set_query/custom mutations); the Seed-literal part is done under #150
+158	CROSS	see #154: move the golden loader into test_support.rs (non-owned)
+159	DUP	see #155
+160	RULE	golden/oracle_assets differ in edge cases: this file golden() takes a source parameter and returns the whole case (two golden files), history copies hardcode one file and return ["result"] - not identical for every input
+161	NOCHANGE	page.update closures differ in operation and captures (toggle returns a fetch that is finished later); a mutation helper would need reshaping those fetch-returning sites
+162	CROSS	move switch_language/card_of/picker_of into test_support.rs (non-owned) with an explicit run_effects flag; lifecycle_tests.rs versions differ (with_state wrapper plus run_effects, between() helper)
+163	RULE	switch_language copies differ: the lifecycle version calls page.run_effects() after with_state, the collection version does not - the difference must be preserved, not adopted blindly
+164	DUP	see #162
+165	DUP	see #155
+166	DUP	see #162
+167	DUP	see #163
+168	DONE	dead label loop variable removed from every_data_i18n_attribute_of_the_page_is_translated_in_every_language (labels were bound and discarded with let _ = label)
+169	DONE	late_catalog_page inlines ready_page_with (its only caller); ready_page_with deleted
+170	DUP	see #168
+171	DONE	placeholder assertion now pins the exact placeholder="Search collection…" (i18n profile.col.search.generic, En) instead of the always-true contains("placeholder") disjunct
+172	RULE	rule 6: the translated-attributes loop asserts data-i18n texts while the state-cards test asserts kind/body/no-buttons - different assertions on overlapping states

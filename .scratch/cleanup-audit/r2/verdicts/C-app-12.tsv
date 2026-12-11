@@ -1,0 +1,167 @@
+1	DONE	Named HOLD_ROW_SCRIPT const in globals.rs; eval string unchanged (JS whitespace only).
+2	ALREADY	preflight_spans() already renders chip+sentence for all three preflight rows.
+3	DONE	HotkeySelect/ActionButton components extracted; preflight already via preflight_spans (#2).
+4	DUP	see #2
+5	DUP	see #2
+6	DUP	see #2
+7	DUP	see #2
+8	DONE	ActionButton component replaces copied Move/Preview buttons in globals.rs.
+9	DONE	HotkeySelect component replaces the two copied hotkey selects in globals.rs.
+10	DUP	see #9
+11	DUP	see #2
+12	DUP	see #9
+13	FALSE	hidden_mark is computed once and used once in globals.rs.
+14	DUP	see #2
+15	NOCHANGE	HoldBlock defaults now from core (#16); direct store read mirrors bound-branch pattern, no model accessor exists.
+16	DONE	Unbound branch uses HoldDoc::read(None).config(panel) instead of hardcoded hold/Tab.
+17	DUP	see #16
+18	DUP	see #16
+19	ALREADY	AppHost::sleep delegates to crate::image::sleep_ms in host.rs.
+20	DUP	see #19
+21	DUP	see #19
+22	DUP	see #19
+23	DUP	see #19
+24	DUP	see #19
+25	DUP	see #19
+26	DONE	illustration.rs uses settings::text (supplemental-first) instead of i18n_ctx::tr; illustration keys disjoint from supplemental table.
+27	DUP	see #26
+28	DUP	see #26
+29	DONE	globals/hold/illustration mods and use_host/read_overlay/card_texts narrowed to pub(crate); no tests/ use found.
+30	RULE	Provenance ui/ citation; mass provenance edits excluded by ticket COMMENT rule.
+31	DUP	see #30
+32	ALREADY	view_ctx() helper in runtime.rs used by read_overlay_with/with_ctx/with_model.
+33	DUP	see #32
+34	DUP	see #32
+35	DUP	see #29
+36	DONE	CycleButton component replaces copied cycle buttons in preview.rs; component-row part see #37.
+37	CROSS	live/board/next_buy.rs component row differs (Remount/ViewImg/epoch); shared component needs edit there.
+38	DONE	Host clones in HotkeyDiagram gone; CycleButton calls use_host itself.
+39	CROSS	live_page/live_page_peek only reader is tests/overlay_chains.rs (non-owned); removal needs that test changed to model state.
+40	NOCHANGE	cycle_preview/refresh wrappers have test/other-file callers; no behavior-preserving local gain identified.
+41	CROSS	open_minimap caller calibration.rs (non-owned) must call change_action directly.
+42	DUP	see #39
+43	DUP	see #39
+44	DUP	see #39
+45	DUP	see #39
+46	CROSS	Facts.ticks written in events.rs:52 (non-owned) and never read; delete field+write together centrally.
+47	DUP	see #46
+48	DUP	see #46
+49	DUP	see #46
+50	DUP	see #46
+51	DUP	see #46
+52	DUP	see #46
+53	DUP	see #32
+54	DUP	see #32
+55	DUP	see #32
+56	DUP	see #32
+57	DUP	see #32
+58	DUP	see #32
+59	DUP	see #32
+60	NOCHANGE	OverlayModel destructure splits two field borrows; a helper would not shorten the three sites.
+61	DUP	see #60
+62	DUP	see #32
+63	CROSS	events.rs refresh_settings(state) duplicates runtime logic with with_ctx; dedup needs events.rs edit.
+64	DUP	see #41
+65	DONE	Facts now derives Default; manual impl removed (all fields default-valued).
+66	DUP	see #65
+67	DONE	augment_sync_idle private; with_ctx pub(crate); with_model/report/refresh_settings private; test-used items stay pub.
+68	DUP	see #39
+69	DUP	see #39
+70	DUP	see #39
+71	DONE	Same narrowings as #67; remaining pub items used by tests/overlay_chains.rs etc.
+72	DUP	see #71
+73	DONE	speech::available and PROBE_SCRIPT private; detect pub(crate); only detect plus in-file tests use them.
+74	DONE	Removed unused I18N.getLang and window.jungleUi.refresh hooks (no spec/tool consumer); refresh_ui kept (live/jungle_card.rs product caller).
+75	DUP	see #74
+76	DUP	see #74
+77	DUP	see #74
+78	FALSE	Specs assert refresh sends no config commands / changes no search results; no-op stub satisfies exactly that.
+79	RULE	Provenance ui/ citation; mass provenance edits excluded by ticket COMMENT rule.
+80	DUP	see #79
+81	CROSS	settings::text lives in non-owned settings/mod.rs with crate-wide callers; canonical-label dedup needs that file.
+82	CROSS	set_pref callers in champs/live/board (non-owned) and activate_tab caller live/board; flush_write part done (#85).
+83	CROSS	Triple live parse spans events.rs live() (non-owned) which re-parses payload; dedup needs its signature changed to take parsed Value.
+84	DUP	see #85
+85	DONE	flush_write inlined into enqueue_mutation (its only caller) in state.rs.
+86	DUP	see #83
+87	FALSE	Failed/MemoryOnly mapping to memory label is documented design; variants asserted distinctly in tests.
+88	CROSS	set_pref alias callers in non-owned champs/mod.rs, picker.rs, quick_pick.rs, detail/mod.rs, live/board/mod.rs.
+89	FALSE	storage_error read by app.rs alert; StorageVerdict label read by pet probe; different readers and boot states.
+90	DUP	see #83
+91	CROSS	DraftHandle::champ_select in live/draft/mod.rs takes &Value; typed pass needs that signature changed there.
+92	CROSS	Legacy args are IPC payload shape (rule 5) and backend-owned; no state.rs-only change.
+93	CROSS	PrefStore::take_write_errors/WRITE_FAILURE_MESSAGE seam is companion-core (non-owned); observation only.
+94	ALREADY	AppState phase/game_id fields and getters no longer exist in state.rs.
+95	DUP	see #94
+96	DUP	see #94
+97	DUP	see #158
+98	DUP	see #94
+99	DUP	see #94
+100	DUP	see #94
+101	DUP	see #158
+102	DUP	see #94
+103	DUP	see #94
+104	DUP	see #94
+105	DUP	see #94
+106	DUP	see #94
+107	DUP	see #94
+108	DUP	see #94
+109	DUP	see #94
+110	DONE	impl Default for AppState removed; zero AppState::default uses in companion-app.
+111	DUP	see #110
+112	DUP	see #110
+113	RULE	ui/*.js and src-tauri provenance citations; mass provenance edits excluded by ticket COMMENT rule.
+114	DUP	see #113
+115	DONE	storage_error doc corrected: stays set for session; code/tests never clear it on later success.
+116	DUP	see #113
+117	DONE	state.rs test copy of in_runtime deleted; uses crate::builds::in_runtime (identical catch_unwind body).
+118	DUP	see #117
+119	DUP	see #117
+120	DUP	see #117
+121	DONE	in_runtime dedup (#117) and live() now delegates to event(EventName::Live, ...) in state.rs tests.
+122	FALSE	Only one ViewCtx literal exists in state.rs (storage-change test); runtime uses view_ctx helper.
+123	DONE	storage_snapshot() helper shared by boot_and_pump and reload_storage; parse-error policies preserved per caller.
+124	DUP	see #121
+125	NOCHANGE	Pin/Box poll harness differs per write test; no identical helper pair to merge.
+126	DUP	see #123
+127	DUP	see #83
+128	DUP	see #123
+129	DUP	see #123
+130	DUP	see #123
+131	DONE	StorageSet/Remove/Initialize args built via companion_ipc typed structs serialized to Value; same JSON keys/values.
+132	DUP	see #123
+133	DUP	see #123
+134	DUP	see #88
+135	DUP	see #123
+136	DUP	see #123
+137	DUP	see #85
+138	DUP	see #123
+139	DUP	see #121
+140	DONE	notify_overlay_storage_changed helper replaces hand-copied overlay notify at enqueue/reload/foreign-change sites.
+141	DUP	see #140
+142	DUP	see #88
+143	DUP	see #83
+144	DUP	see #85
+145	DUP	see #150
+146	DONE	flush_mutation renamed enqueue_mutation and flush_write inlined; names no longer claim a flush.
+147	DUP	see #83
+148	BUG	Boot maps unparsable storage snapshot to empty store with verdict Initialised (from_value unwrap_or_default); reload treats it as error. Trigger: snapshot not a string map.
+149	DUP	see #83
+150	DONE	Rc<Cell<Signal>> settle captures removed; closure sets mutable copies of Copy signal handles.
+151	DUP	see #150
+152	DUP	see #150
+153	ALREADY	flush_errors is already private in state.rs.
+154	NOCHANGE	Core OverlayModel::storage_changed no-ops foreign keys; filtering in AppState would duplicate core key knowledge.
+155	BUG	Malformed Status/Gameflow/Summoner/Locale payloads silently dropped (if let Ok) while ChampSelect logs; trigger any unparsable event payload, effect stale badge/state with no log line.
+156	DUP	see #148
+157	DUP	see #155
+158	DONE	Dead CheckUpdate branch in test FakeHost removed (no FakeHost boot test) and tautological signal-only update-badge test deleted.
+159	DUP	see #158
+160	DUP	see #158
+161	DUP	see #117
+162	DUP	see #158
+163	RULE	Subset test kept: rule 6 allows deletion only for identical bodies/dead/tautological tests; this calls apply_event with distinct assertions.
+164	DUP	see #163
+165	DUP	see #163
+166	DUP	see #167
+167	DONE	write_seq/flush_errors_since/reload_storage/activate_tab narrowed to pub(crate) (crate-only callers; flush_errors already private).

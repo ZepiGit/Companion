@@ -1,0 +1,161 @@
+1	ALREADY	DrawerState has no champion_scope field; only toggle_drawer takes a champion_scope parameter used to build the key
+2	DUP	see #1
+3	DUP	see #1
+4	ALREADY	champs tests in mod.rs use the shared Scripted/wait_immediate from champs::test_support, no local copy remains
+5	RULE	GameImg differs from FallbackImg: own retry_url only appends the cache-buster (no existing-param replace, fragment or bare-host handling), no generation counter (a returning URL inherits Retry/Missing), single source without trim/dedupe
+6	DUP	see #5
+7	DUP	see #5
+8	DUP	see #5
+9	DUP	see #5
+10	DUP	see #5
+11	DUP	see #5
+12	DUP	see #5
+13	DUP	see #4
+14	DUP	see #5
+15	DUP	see #5
+16	DUP	see #4
+17	DUP	see #5
+18	DUP	see #4
+19	NOCHANGE	the three run_* chains differ in wire type, payload conversion (to_pools/to_entries), log prefix and apply target; a generic helper would not be shorter
+20	ALREADY	only one StateCell trait definition exists (champs/mod.rs); data/static_data.rs re-exports it with pub use
+21	DUP	see #20
+22	DUP	see #19
+23	DUP	see #20
+24	DUP	see #20
+25	DUP	see #20
+26	NOCHANGE	manual poll-once-then-wait sequences in the mod.rs tests; the canonical home would be test_support, which is not an owned path
+27	DUP	see #20
+28	RULE	sleep_ms differs (u32 returning null in champs vs u64 returning 0 in image); focus_card uses CSS.escape unlike the plain focus_selector; the scroll helpers use block nearest vs start/smooth
+29	DUP	see #28
+30	DUP	see #19
+31	DUP	see #28
+32	DUP	see #28
+33	DUP	see #19
+34	DUP	see #28
+35	NOCHANGE	the previous-value pattern also encodes differing first-run defaults (Mode effect starts at Rift), so one generic helper would change mount behavior
+36	DUP	see #28
+37	DUP	see #28
+38	DUP	see #28
+39	FALSE	core Assets::champ_by_id exists (assets_url.rs) and ChampsCtx::slug_of uses it; only the empty-slug-to-name fallback is local
+40	DUP	see #28
+41	DUP	see #19
+42	DUP	see #28
+43	DUP	see #26
+44	DUP	see #28
+45	DUP	see #28
+46	CROSS	current_rank is inlined outside owned paths: detail/mod.rs (two sites, one over a PrefStore not AppState) and live/board/mod.rs, live/draft/mod.rs; replace the AppState sites with current_rank(&state)
+47	DONE	narrowed pub to pub(crate) in champs/mod.rs: begin_close/finish_close, CloseStep, run_tier_fetch, settle_meta_half, run_pool_refresh, run_champion_fetch, GameImg, ChampsCtx::icon_of/slug_of, select_champion, current_rank (no integration-test use; DrawerState/ChampsTab/StateCell stay pub)
+48	DONE	renamed test to a_champion_answer_after_another_pick_is_dropped_ok_and_err; the clear case is covered by the sibling test a_champion_answer_after_clear_is_dropped_ok_and_err
+49	DUP	see #47
+50	NOCHANGE	splitting ChampsTab/effects would reorder Dioxus hook calls; no behavior-preserving extraction exists without compile verification
+51	DUP	see #48
+52	DUP	see #47
+53	DUP	see #4
+54	DUP	see #4
+55	RULE	rule 6: a_start_on_a_failed_meta uses open_meta after a completed failure, unlike the inside-the-lock timing of the other tests
+56	RULE	rule 6: the retry test forces the load three times with forced=true, unlike the single unforced attempts it is said to overlap
+57	DUP	see #47
+58	DUP	see #47
+59	DUP	see #47
+60	DONE	deleted name_order poll_to_end and now call the shared champs::test_support::wait_immediate
+61	DUP	see #20
+62	DUP	see #60
+63	DUP	see #60
+64	DUP	see #60
+65	DUP	see #60
+66	RULE	rule 6: the name_order test drives run_name_order through a parked future, an async share the core NameRanks tests do not have
+67	RULE	builds ChampionSearch differs: meta BTreeMap and root locale order instead of ChampsCtx plus webview ranks, limit 6 vs 8, immediate blur close vs 120ms phase, computed hits vs stored, clamped active index, and no ChampsCtx in the builds subtree
+68	DUP	see #67
+69	DUP	see #67
+70	DUP	see #67
+71	DUP	see #67
+72	DUP	see #67
+73	CROSS	unify filter_champs (champs_model, &[ChampRef], webview ranks) and filter_champions (builds_model::champions, BTreeMap ChampionAsset, root locale_compare) inside companion-core; both copies are outside owned paths
+74	DUP	see #73
+75	DUP	see #73
+76	DONE	RankDropdown arrow handling now uses companion_core::shell::roving_next
+77	FALSE	picker.rs defines only scroll_option_into_view and imports the shared focus_selector; there is no second focus helper in the file
+78	DONE	extracted ChampSearchIcon in picker.rs and use it in RecControls (builds adoption is CROSS, see report)
+79	DONE	CustomizeToggles now uses core element_key/element_on instead of hand-built recElem key and != Some("0")
+80	DUP	see #78
+81	FALSE	only one scrollIntoView helper remains in picker.rs (block nearest); the detail one uses block start with smooth/auto behavior
+82	ALREADY	picker.rs imports the shared champs::sleep_ms; it defines no sleep_ms of its own
+83	DUP	see #78
+84	ALREADY	picker.rs has one sleep_ms call through the imported shared helper, no second definition
+85	CROSS	core rank_label in rec_model/head.rs is pub(crate) to the core crate and unreachable from the app; make it pub and re-export from rec_model, then picker calls it with option.value
+86	DUP	see #79
+87	DUP	see #67
+88	NOCHANGE	CustomizeToggles reads eight pref entries and clones AppState per switch because each rsx onchange closure must own its state; no simpler behavior-preserving form
+89	DONE	RecControls and ChampAutocomplete narrowed pub to pub(crate); QpTile/QuickPickView stay pub because tests/champs_ssr.rs constructs them
+90	NOCHANGE	ProfileState encapsulates the current-sequence invariant over LoadSequence plus usage across mod.rs, quick_pick.rs and tests; unwrapping spreads that logic to every caller
+91	NOCHANGE	grids is already a memo; the remaining clone is the owned Vec prop Dioxus components require (QuickPickView, per-tile props)
+92	ALREADY	quick_pick tests already use champs::test_support::wait_immediate
+93	DUP	see #92
+94	DONE	replaced the local ProfileBackend test double with the shared test_support::Scripted, keeping the GetProfile assertion inside the answer closure
+95	DUP	see #92
+96	RULE	profile_usage tolerates missing championId, float points and non-array fields (0/0.0/default), while deserializing ProfilePayload fails the whole payload on those inputs
+97	RULE	core tests/champs_model.rs profile_of differs: it unwraps spec.profile with a null filter and always returns Some, unlike profile_usage returning None when both fields are absent; the file is also outside owned paths
+98	DUP	see #20
+99	RULE	row_key_toggles takes &str plus repeating, while owned sites match the Dioxus Key enum; the tier_lists row also has no auto-repeat guard, so a blanket swap would change behavior there
+100	DUP	see #96
+101	BUG	Enter/Space on the focused favourite star bubbles to the tile div onkeydown, which selects the champion; the star toggles only via its click, so keyboard activation selects instead of (or in addition to) toggling
+102	RULE	rule 6: a_newer_profile_load_wins covers begin/begin ordering, distinct from the stale-after-reset scenario in its neighbour
+103	DUP	see #104
+104	DONE	profile_usage is now private (only run_profile_load and unit tests in its own file use it); run_profile_load and QuickPick also narrowed to pub(crate)
+105	DONE	TierLists narrowed to pub(crate); RowProps/ToggleProps/TableProps/TierScreen/TierListBody/SegRow/SegOption stay pub because tests/champs_ssr.rs uses them
+106	DONE	removed the three hook classes with no CSS, test or spec mention: tier-table-col-tier, tier-table-champ and seg-icon-svg
+107	NOCHANGE	a ChampsCtx name lookup would be a linear scan per tier row; screen_of now uses the memoized map (#121), on_open needs one lookup and quick_pick builds its map inside its memo
+108	DUP	see #107
+109	DONE	SegRow keyboard handling now uses companion_core::shell::roving_next instead of hand wrap arithmetic
+110	DUP	see #107
+111	DUP	see #107
+112	NOCHANGE	selecting plus focusing is repeated in the SegRow keyboard and click closures; sharing one closure across the rsx handlers is not safely expressible here without compiling
+113	DUP	see #112
+114	DONE	toggle label now uses replace_tokens; every tiers.expand template has exactly one {n} and tiers.collapse has none, so it matches replacen(...,1)
+115	DUP	see #114
+116	DUP	see #114
+117	DUP	see #99
+118	FALSE	the inline style adds align-items:center which the .tier-toolbar CSS rule (style.css) does not have, so it does not merely duplicate the class
+119	DUP	see #118
+120	DUP	see #106
+121	DONE	TierLists now builds the champion name map in a use_memo keyed on ctx.champs instead of rebuilding and cloning it on every render
+122	DUP	see #105
+123	DUP	see #105
+124	DUP	see #105
+125	CROSS	extract the diagnostics details/pre block into a shared pub(crate) component (StateBox in trends/cards.rs is one copy) and adopt it in detail/mod.rs, profile/search.rs and live/board/mayhem.rs, all outside owned paths
+126	NOCHANGE	DataPage clones cards into the owned Summary/ChartSection component props; a reference prop would need a non-static lifetime Dioxus components cannot take here
+127	ALREADY	trends/chain_tests.rs already uses test_support::{Scripted, wait_immediate as wait}
+128	DUP	see #127
+129	CROSS	move the identical champs() fixture (chain_tests, tests/champs_trends_ssr.rs, companion-core tests/trends_view.rs) into a shared test home (core test-support export or app tests/common plus test_support) and update those files
+130	DUP	see #129
+131	DUP	see #129
+132	FALSE	remount_tests fixtures are not identical: meta() builds StaticMeta unlike champs(), its series() carries an average field and its answer() is hardcoded unlike answer(champion, position)
+133	DUP	see #132
+134	CROSS	the unbounded poll loop is wait_immediate in champs/test_support.rs, which is not owned; add a poll budget that panics there (same helper copies in data/static_data.rs tests and live/draft/chain_tests.rs)
+135	RULE	rule 6: the chain tests use different gate triggers (parked region change, champion change, panel closed) and assertions than their neighbours and the core golden
+136	DONE	escape_text and point_title_markup are now private and TrendChart pub(crate); no caller outside trends/chart.rs and trends/cards.rs exists
+137	DONE	TrendsHandle::sync now uses core rec_tier/rec_region instead of hand-built emerald/GLOBAL defaults (identical empty-filter semantics)
+138	DUP	see #137
+139	DUP	see #137
+140	DUP	see #137
+141	DUP	see #137
+142	DUP	see #137
+143	CROSS	add a generic invoke-validate-return-Value helper as pub(crate) in trends/mod.rs and adopt it in detail/mod.rs (two sites), live/board/mod.rs and live/draft/mod.rs; those files are outside owned paths
+144	DUP	see #143
+145	DUP	see #143
+146	DUP	see #137
+147	DUP	see #137
+148	DUP	see #143
+149	CROSS	busy_attribute has one caller (detail/mod.rs); inline if busy {"true"} else {"false"} there and delete the helper in trends/mod.rs — or centrally adopt the helper at the ~38 inline sites instead; visibility here is already narrowed to pub(crate)
+150	DUP	see #149
+151	DUP	see #137
+152	NOCHANGE	a width change must relayout the charts at the new width; the content clone is the owned prop TrendsBody requires and prop content has no signal-backed memo key
+153	DUP	see #149
+154	DUP	see #149
+155	NOCHANGE	TrendsContent clones page content because TrendsBody takes it as an owned component prop; removing the clone needs a reference-prop redesign
+156	NOCHANGE	fetch_trends must return the original Value for the page while validating a copy, since serde_json::from_value consumes its input; the clone is inherent
+157	DUP	see #149
+158	DUP	see #156
+159	DUP	see #149
+160	DONE	write_route now documents why a failed eval is dropped (the hash signal is the page record; only the address bar lags)
+161	FALSE	FetchArgs consists of plain i64/String fields, so serde_json::to_value cannot fail and the Value::Null fallback is unreachable

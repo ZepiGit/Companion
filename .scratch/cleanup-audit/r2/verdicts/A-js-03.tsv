@@ -1,0 +1,138 @@
+1	RULE	Replay tests differ in mode and assertions (classic/aram/arena); rule 6 keeps overlapping tests with different input or assertion. Ticket-number comments removed.
+2	NOCHANGE	Only the toggles loop shares the exact Space-flip shape; loading/jungler/relic/mayhem add distinct storage/state polls between the presses, so a helper would reorder assertions.
+3	CROSS	Move openOverlaySettings into tests/preview/live-suite.fixture.js (not owned) and import it in settings-previews.spec.js and fullscreen-card.spec.js; bodies differ only in the grid count (GRID_CHILDREN=12 there).
+4	CROSS	Add a shared VIEWPORTS const to tests/preview/live-suite.fixture.js (not owned); the 1080x720/1568x1029 pair repeats in many specs outside owned paths.
+5	RULE	OverlayCards.refresh is an intentional no-op (crates/companion-app/src/settings/overlay/web_hooks.rs:101); the assertion guards search persistence across refresh, rule 6 forbids weakening it, and the hook lives in Rust outside owned paths.
+6	RULE	Search and heal tests overlap in setup but assert different behavior with different inputs; rule 6 keeps both.
+7	CROSS	Baseline stale since Build 47 (item-diff card rebuilt, CHANGELOG Build 47; PNG last touched in f66e1c2 build 41). Regenerate centrally per D-45 double run; rule 5 forbids touching snapshots here.
+8	DUP	see #7
+9	DUP	see #7
+10	CROSS	Same stale 1568 baseline as #7 (Build 47 item-diff card change); regenerate centrally, rule 5.
+11	DUP	see #10
+12	DONE	Removed the ticket number from the header comment of standalone.spec.js.
+13	NOCHANGE	Extra ticket rule restricts spec changes to rule 6; extracting a goto/tab-count helper is not permitted here.
+14	DUP	see #13
+15	DUP	see #13
+16	NOCHANGE	Standalone oracle runs file:// under its own Playwright project (playwright.standalone.config.js, not owned); the live-suite fixture assumes the served preview and no behavior-preserving conversion exists in owned paths.
+17	NOCHANGE	Extracting a served-version helper is a spec-logic change outside rule 6 (ticket extra rules); the two evaluate calls stay.
+18	RULE	Test 3 also asserts previewRuntime.runtime, so its body is not token-identical to test 1; rule 6 forbids deleting or weakening it.
+19	DUP	see #18
+20	DUP	see #18
+21	DONE	Deleted tools/augment-probe/fixtures.json: its runner check-fixtures.mjs was deleted in 0ef0e45 and no file in the repo reads it (only docs still cite the missing reproducer).
+22	DUP	see #21
+23	DUP	see #21
+24	DUP	see #21
+25	DUP	see #21
+26	DUP	see #21
+27	CROSS	Wire node tools/locale/export-cldr-locale-data.mjs --check into scripts/gates.sh js stage (or the CI windows job); no gate, script, package.json or workflow invokes it today and all those files are outside owned paths.
+28	DUP	see #27
+29	DUP	see #27
+30	DONE	languageIdentifier now calls the existing isScript/isRegion/isVariant helpers instead of inline copies; predicates are identical (variants are lowercased before the test).
+31	DUP	see #30
+32	DUP	see #27
+33	DUP	see #27
+34	DUP	see #27
+35	DUP	see #36
+36	DONE	dev-preview.html: reworded the mock-runtime intro to preview mock backend, fixed the exe name to lol-companion.exe overlay --preview, and removed the duplicated tabs line under Champion Select.
+37	DUP	see #36
+38	NOCHANGE	preview.spec.js already asserts panel links equal the fixture scenarios minus its native-only set, so the hand-maintained catalog is enforced; generating it would need spec and serving changes outside owned paths.
+39	DONE	dev-preview.html: the thrice-repeated inline section styles are now .section-title/.section-note CSS classes with identical declarations (color came from the p rule already).
+40	DUP	see #39
+41	DONE	Deleted unreachable w2 builder branches (item variants slots/swap/count, kills alt, order swapped/unknownKey, wards session B and its context); repo-wide search shows zero non-default callers in specs, tools or Rust tests.
+42	DUP	see #41
+43	DUP	see #41
+44	DONE	Deleted the dead augmentSelectionEvents export and the only-reachable-via-it snapshot stages unknown/upgrade/alt-tab; preview.spec.js drives the remaining stages directly via augmentSelectionSnapshot.
+45	DONE	Deleted the four unread foreignProfilesFixture entries (garen/leesin/mewtwo/kassadinmain); the fixture is not exported and savedProfileStorageFixture only reads thresh and nebula.
+46	DUP	see #45
+47	DUP	see #44
+48	DUP	see #44
+49	DONE	Claim refuted in substance: runes/summonerSpells are Option fields of ActiveLiveSnapshot in companion-ipc payloads.rs recorded for the fixture roundtrip, so they stay; only the stale not-a-Rust-field comment was corrected.
+50	DUP	see #44
+51	DUP	see #44
+52	DONE	Removed the fictitious negative-probe examples from the w2 comment block in fixtures.js; JS specs use relic.set/relicDefault and the Rust overlay suite mutates recorded payloads.
+53	DONE	Replaced the four stale ui/ path citations in fixtures.js comments with current locations (companion-backend live_client.rs, companion-core test fixtures, companion-ipc payloads.rs, companion-app profile/).
+54	NOCHANGE	Remaining scenario/seed duplication is per-family data variation (verified partial dedups landed under #56/#58/#62); no single behavior-preserving merge covers the rest.
+55	RULE	liveRoster and w2Players differ in inventory synthesis, itemGold, spells, level/kills derivation and order support; the duplicate rule requires identical behavior for every input.
+56	DONE	fixtures.js scenarios: dashboard/lobby/matchmaking/ready-check/end-of-game/tier-top20 and disconnected/onboarding/saved-profile now build from lobbyScenario/bareScenario helpers with identical payloads.
+57	NOCHANGE	Draft cell builders differ by contract (ally cells carry spells/hover/pick intent, enemy cells omit them, empty-draft cells have their own shape); the shared roles list was deduped under #60.
+58	DONE	All 15 identical Ahri seed literals now reference the shared AHRI_SEED const; the mock only reads its fields.
+59	DUP	see #58
+60	DONE	The two local roles arrays in draftActivePayload/draftEmptyPayload now use the existing LIVE_ROLES const (third copy removed).
+61	DUP	see #58
+62	DONE	fixtures.js always-hold maps (jungleRouteSeed and the wards storage seed) now share the HOLD_ALWAYS entry object; JSON key order preserved.
+63	DONE	foreignProfileFixture and ownProfileFixture now share PREVIEW_RUNE_PAGES (second page identical); matchDetailFixture pages differ (extra pages, different shards) and stay separate.
+64	NOCHANGE	LIVE_ROSTER and W2_PLAYERS differ in player keys by intent (PreviewAlly/PreviewEnemy vs W2Ally/W2Enemy, own key handled differently); only the champion order coincides.
+65	DONE	w2Live passes skipRoster so livePayload no longer builds the generic roster it immediately discards; the returned payload overwrote players unconditionally.
+66	NOCHANGE	Foreign and own match-row builders differ in fields and values and the finding itself notes identity is intentionally separate; the identical rune pages were deduped under #63.
+67	DUP	see #63
+68	DONE	collectionFixture: the six owned skin objects are now shared consts referenced from both skins and catalog instead of duplicated literals.
+69	DONE	Exported holdAlways from the fixtures catalog and reused it in mock-bootstrap seedStorage, removing the third inline copy of the always-hold map.
+70	DONE	Added one minimapEvent factory used by liveEvents, w2InhibSrEvents and w2InhibAramEvents (including both DragonKill literals); emitted objects unchanged.
+71	DUP	see #64
+72	DUP	see #49
+73	NOCHANGE	1920x1080/minimap literals sit in differently purposed named constants (capture size vs rects) already reused internally via JUNGLE_GEOMETRY/W2_HUD_*; merging them would share frozen objects across per-call snapshot geometry for no behavioral gain.
+74	DONE	Trimmed the exported w2 object to its only externally consumed keys (ARENA_PICK_RATE, relicDefault); repo-wide search found no consumer of the other keys, internal builders unchanged.
+75	DUP	see #74
+76	DUP	see #74
+77	DUP	see #44
+78	DUP	see #74
+79	DUP	see #44
+80	DONE	Removed jungleRouteLive from the fixtures catalog export; the internal builder is still used by the ingame-jungle-route scenarios and has no external consumer.
+81	DUP	see #84
+82	DONE	Removed the __TAURI__.window.getCurrentWindow stub from mock-bootstrap.js; zero callers repo-wide (the wasm backend uses only core.invoke and event.listen).
+83	DUP	see #82
+84	DONE	Removed the dead replayGap query parameter (default 250 kept) and the unused previewRuntime members scenario/scenarios/jungle/relic.state from mock-bootstrap.js; heavily used members (emit/invoke/invokeCalls/replaySettled/setCommandFailure/setCommandDelay/relic.set) untouched.
+85	DUP	see #82
+86	DUP	see #84
+87	DUP	see #84
+88	DUP	see #84
+89	DONE	Removed document.documentElement.dataset.preview from mock-bootstrap.js; no reader exists (data-preview-target is a different attribute on the preview box).
+90	CROSS	Merge the two mock backends into one shared handler module: needs a new shared file (creation forbidden here) plus scripts/build-standalone.mjs embedding it (outside owned paths), and the handlers have already drifted so a merge is not behavior-preserving today.
+91	DUP	see #90
+92	DONE	Single PNG_1X1 const in mock-bootstrap.js (get_image and get_collection_asset) and the same dedup applied in tools/standalone/backend.js; returned strings identical.
+93	DUP	see #90
+94	NOCHANGE	champ-detail.spec.js pins the 16.20 provenance text (line 566) and the tier patch is dummy preview data; aligning the literals would change preview output and snapshots.
+95	DONE	Fixed the misindented get_game_window_mode case line in mock-bootstrap.js (whitespace only).
+96	DUP	see #84
+97	DONE	Removed the CSSStyleDeclaration.setProperty override from asset-shim.js: zero callers in repo/Rust eval strings, property setters such as style.backgroundImage bypass it, and resolve() never matches url(...) values so it was identity for its stated purpose.
+98	DUP	see #97
+99	DUP	see #97
+100	DUP	see #97
+101	BUG	Standalone recommendation() returns the pre-cutover shape (primary/sample/picks) while the app rec_model reads runePages/spells/skills/core etc.; opening Champs recommendations in the standalone file shows unavailable sections instead of the sample build. Trigger: fetch_recommendations invoke in the standalone page.
+102	DONE	Removed the __TAURI__.window stub and event.emit from tools/standalone/backend.js (mock side covered by #82); the wasm backend binds only listen, and no repo code calls event.emit.
+103	DUP	see #101
+104	DUP	see #102
+105	DUP	see #102
+106	DONE	Removed window.standaloneRuntime from backend.js; repo-wide search shows zero consumers (runtime-contract uses __TAURI__ directly).
+107	DUP	see #106
+108	DONE	Removed the dead standaloneOverlayControl_v1 localStorage boot read (and its key const) from backend.js; set_overlay_control only ever wrote the in-memory variable, so the read could never observe a value the current code wrote.
+109	DUP	see #108
+110	DUP	see #106
+111	DUP	see #106
+112	DUP	see #108
+113	DUP	see #106
+114	DUP	see #108
+115	CROSS	Fixture answers are maintained in parallel in both mocks; a shared implementation needs a shared module plus build-standalone/vite embedding changes outside owned paths (new files forbidden here).
+116	RULE	Copies already diverge in behavior (mock get_profile returns null for disconnected/saved-profile, standalone does not; export_settings exportedAt is 0 vs Date.now()), so they are not identical duplicates.
+117	DUP	see #115
+118	DUP	see #115
+119	RULE	Move-mode guard exists only in the preview mock (preview_overlay/set_overlay_move_mode throw when overlays are disabled); the standalone backend lacks it, so behavior differs.
+120	RULE	Fixture lookup handlers deviate (standalone get_profile ignores the disconnected/saved-profile null rule the mock implements); unification would change mock behavior.
+121	RULE	Replay frames differ structurally (mock scenarioPayload/replaySettled vs standalone filtered double-emit plus ticker); not an identical copy.
+122	RULE	import/export handlers match except export_settings exportedAt (0 in mock, Date.now() in standalone); merging changes one output.
+123	RULE	Jungle-route answers differ in validation (mock key regex plus delay hook vs standalone typeof/side only), source (fixtureCatalog vs runtime.jungleRoutes) and cloning.
+124	CROSS	Cross-file constants (6h recheck, patch fallback) need a single shared source module and build embedding outside owned paths; the PNG literal was deduped in-file under #92.
+125	CROSS	NEXT_DIST_DIR is read in vite.next.config.mjs and scripts/build-standalone.mjs but scripts/next-build.mjs hardcodes dist-next (outside owned paths): either honor the env there or remove both readers.
+126	DUP	see #125
+127	CROSS	scripts/dev.mjs:18 reads VITE_HOST only for its two log lines (103-104); remove that read there (outside owned paths). The vite config host line is the effective one.
+128	DUP	see #125
+129	DONE	vite.next.config.mjs comments: removed references to the deleted vite.config.mjs and the gone ui/ server paths, replaced with the actual /tests/fixtures and /assets routes.
+130	DUP	see #129
+131	DUP	see #129
+132	DUP	see #129
+133	DUP	see #129
+134	DONE	vite.next.config.mjs: extracted pathnameOf (URL parsing x3) and respond (200 + Content-Type + no-store) helpers used by the fixtures, preview-route, asset-fallback and mount-ready branches; held mount-gate response unchanged.
+135	DUP	see #134
+136	NOCHANGE	Manual no-store sets remain on the held/streaming mount-gate response and per-branch responses; whether Vite server.headers covers middleware-held responses could not be verified without running the server, so removal is not provably identical.
+137	CROSS	Path constants are also maintained in scripts/build-standalone.mjs (outside owned paths, e.g. its NEXT_DIST_DIR/dist reading); syncing them needs an edit there.
+138	DUP	see #134

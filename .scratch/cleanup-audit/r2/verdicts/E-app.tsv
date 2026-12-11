@@ -1,0 +1,247 @@
+A-core-01#41	SKIP	needs pub js_value::truthy in companion-core (non-owned)
+A-core-01#118	SKIP	needs new central gold_label pub API in companion-core
+A-core-01#126	SKIP	needs i18n keys in companion-core assets + TagChip API change
+A-core-01#135	SKIP	needs deciding helper in companion-core catalog_loads
+A-core-02#42	SKIP	needs pub augment_key in companion-core
+A-core-03#145	ALREADY	lang_of already delegates to companion_core::i18n::ui_lang
+A-core-04#51	SKIP	home is companion-core LiveBoard wrappers; app call sites alone cannot remove them
+A-core-07#35	SKIP	needs pub MIA_DANGER_SECONDS in companion-core
+A-core-08#110	DONE	deleted test-only skill_order reader and SkillContext in data/builds.rs; its test now pins only set_skill_order
+A-core-11#69	SKIP	needs API change in companion-core detail find_self/teams
+A-core-12#19	SKIP	needs RecapModel::wr_text in companion-core
+A-core-12#96	SKIP	needs pub rank_label re-export in companion-core
+A-coret-01#39	SKIP	not reached: extract draft_board helpers into app tests/common
+A-coret-02#28	SKIP	prime edit is in companion-core tests (move test out of core)
+A-coret-02#77	SKIP	needs shared fixture in companion-core tests/test-support
+A-i18n-01#4	SKIP	deleting the keys is a companion-core catalog edit
+A-i18n-01#19	SKIP	deleting the keys is a companion-core catalog edit
+A-ipc-02#29	SKIP	needs central decision to expose ipc pipe predicate pub
+A-ipc-02#57	SKIP	needs test-support feature in companion-ipc (manifest frozen there)
+A-ipct-01#17	SKIP	not reached: add sync pin for probuilds_preview.json row 0 in app tests
+A-ipct-01#59	SKIP	not reached: sync/share preview-answer literal in app tests
+B-be-04#63	SKIP	needs single source in backend/core for image host list and CSP assembly
+B-be-09#1	SKIP	rule 5: shell-window layer handled centrally
+B-be-09#40	SKIP	not reached: central doc pass over remaining Tauri sentences
+B-be-14#65	SKIP	needs ipc StorageInitializeArgs shape change (rule 5) plus backend/inproc edits
+B-ov-01#143	SKIP	needs catalog orchestration unification with companion-overlay (non-owned)
+B-ov-01#151	SKIP	needs unification with companion-overlay item_db_of_reply (non-owned)
+B-ov-05#137	SKIP	remaining part is win_overlay.rs (rule 5 never-touch), handled centrally
+C-app-01#10	SKIP	needs Backend trait default in companion-ipc plus desktop/backend.rs change
+C-app-01#33	DONE	in_runtime copies gone: builds::in_runtime exposed via test-support, overlay_chains copy deleted (state/draft already used the shared one)
+C-app-01#46	SKIP	not reached: migrate champs/escape.rs bridge tests onto builds helpers
+C-app-01#49	SKIP	not reached: share meta/item_rows fixtures into tests/common copies
+C-app-01#53	DONE	deleted identical img_tag copy in pro_detail_tests.rs; imports builds::image_tests::img_tag
+C-app-01#54	SKIP	not reached: lane_tests adopts builds::seed_test_catalogs
+C-app-01#58	ALREADY	export_text/export_item_set live only in companion-core and the app doc sentence about them is accurate; nothing to change in app
+C-app-01#81	SKIP	not reached: picker adopts shared magnifier component from builds
+C-app-01#104	SKIP	not reached: champs/detail/probuilds adopts shared pro toggle component
+C-app-01#134	SKIP	needs ProToggle::row_hidden ungated in companion-core
+C-app-01#145	SKIP	needs shared recommendation args builder in companion-core
+C-app-02#15	SKIP	not reached: parameterized MatchupGrid across detail/live (golden risk)
+C-app-02#22	SKIP	not reached: shared meta/items wait-chain helper across detail+draft
+C-app-02#23	SKIP	not reached: extend StateCard with frozen-body support so CardPaint delegates
+C-app-02#46	DONE	deleted pro_detail img_tag copy (canonical copy kept in builds/image_tests.rs, not dom_tests)
+C-app-02#49	SKIP	not reached: shared ProListToggle component for builds card
+C-app-02#61	SKIP	not reached: move detail fixtures to tests/common parameterized helper
+C-app-02#66	SKIP	not reached: Page::fail_all_images helper in dom_tests and adoption
+C-app-02#67	SKIP	not reached: parameterize RuneTabs with on_tab callback (golden risk)
+C-app-02#78	SKIP	not reached: extract SkillHead component for live board
+C-app-02#112	SKIP	not reached: share focus-trap JS block between champs/escape and live/board/bridges
+C-app-02#124	SKIP	not reached: StateCard frozen-body prop for mayhem_hub
+C-app-02#126	SKIP	needs companion-core replace_tokens adapter deletion (non-owned)
+C-app-02#131	SKIP	not reached: add .mayhem-toolbar CSS rule and drop inline TOOLBAR_STYLE
+C-app-02#135	SKIP	not reached: HubBody drawer prop narrowing plus both SSR test call sites
+C-app-03#46	SKIP	not reached: replace inline current_rank expressions at detail/live sites
+C-app-03#73	SKIP	needs filter unification inside companion-core
+C-app-03#85	SKIP	needs pub rank_label in companion-core
+C-app-03#125	SKIP	not reached: shared diagnostics details component adopted at four sites
+C-app-03#129	SKIP	not reached: shared trends test fixture home
+C-app-03#134	SKIP	not reached: bounded poll budget in champs test_support wait_immediate
+C-app-03#143	SKIP	not reached: generic invoke-validate helper adopted at detail/live sites
+C-app-03#149	DONE	inlined busy_attribute at its single caller and deleted the helper
+C-app-04#9	SKIP	not reached: shared remote() test helper across profile/state tests
+C-app-04#13	SKIP	not reached: move give_up image-error loop into dom_tests shared helper
+C-app-04#46	SKIP	needs pub truthy in companion-core; local truthy still used by set_skill_order
+C-app-04#63	DONE	removed write-only draft_name signal (field, init, sync lines); session.draft_name() itself stays
+C-app-04#65	SKIP	not reached: redesign SelectOptions default-only construction across callers
+C-app-04#82	DONE	replaced ChampionPick with companion_core::champs_model::ChampRef everywhere; pick_json free fn in champion.rs, constructors updated in builds/detail
+C-app-04#129	DONE	in_runtime shared via test-support (see C-app-01#33)
+C-app-04#130	SKIP	not reached: deduplicate wait_immediate/park_once test helpers
+C-app-04#150	SKIP	not reached: switch live surfaces to Rc catalog sharing (perf redesign)
+C-app-04#166	DONE	gated apply_meta behind cfg(any(test, feature="test-support")); product path apply_meta_answer unchanged
+C-app-05#1	DONE	registry_value(enabled) parameter removed; only caller writes under switch-on; test trimmed
+C-app-05#36	SKIP	percent-encoding is only a transitive lockfile entry; adding it as direct dependency is a forbidden manifest change
+C-app-05#38	SKIP	not reached: derive MIME from extension (tuple shape + desktop_assets edits)
+C-app-05#42	SKIP	not reached: inline host.rs pass-through wrappers (callers in main.rs/settings)
+C-app-05#45	SKIP	not reached: inline on_tray/menu_ids/apply_autostart/install_show_wake/take_show_request/end_overlay pass-throughs
+C-app-05#52	SKIP	not reached: split host.rs inline modules into sibling files
+C-app-05#54	SKIP	not reached: remove duplicated WindowHides setting (one site in main.rs)
+C-app-05#66	SKIP	rule 5: RectPx/LoadingTarget twins across backend/win handled centrally
+C-app-05#90	SKIP	needs ALLOWED_HOSTS exposed from companion-backend
+C-app-05#95	DONE	deleted data_root pass-through; callers use companion_backend::paths::data_dir directly; data-dir test now pins the webview profile path
+C-app-05#97	SKIP	needs pub cache helper in companion-backend paths
+C-app-05#104	DONE	deleted second_start helper; claim() inlines the mutex-created check; tautological assertions trimmed from the show-request test (is_show_request coverage kept)
+C-app-05#105	SKIP	needs pub is_retryable in companion-ipc pipe.rs
+C-app-05#108	DONE	inlined smoke_exit_after delay in main.rs SmokeShell; deleted desktop/smoke.rs and its module/re-export
+C-app-05#113	SKIP	not reached: expose dom_tests Page to integration tests via test-support
+C-app-05#114	SKIP	not reached: fail-all-images Page helper plus adoption at four loop sites
+C-app-05#137	DONE	champs sleep_ms copy deleted; callers use crate::image::sleep_ms (picker const widened to u64)
+C-app-05#145	SKIP	not reached: remove FallbackImg style prop by moving the one caller to CSS
+C-app-06#3	SKIP	not reached: migrate champs/builds escape bridges onto live::draft use_bridge
+C-app-06#6	SKIP	not reached: shared focus-trap JS snippet const for customize/champ bridges
+C-app-06#13	SKIP	needs companion-core drag_move signature change plus JS hit-card sending
+C-app-06#26	SKIP	not reached: Rc props through BoardView/cards plus SSR test wiring
+C-app-06#34	SKIP	not reached: merge lifecycle_tests with_state carrier with shared in_runtime helper
+C-app-06#36	SKIP	not reached: share event(name,&Value) helper between lifecycle_tests and state.rs tests
+C-app-06#38	SKIP	not reached: shared matchup grid parameterized by ids across detail/live
+C-app-06#44	SKIP	needs settle_champion_tiers moved into companion-core champs_model
+C-app-06#52	SKIP	needs companion-core owner to unify the two source_matches signatures
+C-app-06#54	SKIP	not reached: extract shared Inputs scaffold of board and draft into live/mod.rs
+C-app-06#63	SKIP	not reached: BoardView props constructor shared with SSR test
+C-app-06#80	SKIP	needs augment_source::fresh_until_ms in companion-core
+C-app-06#89	SKIP	needs cheap visible accessor on DraftSession in companion-core
+C-app-06#99	SKIP	not reached: settings preview renders shared NextBuyCard component
+C-app-06#107	SKIP	not reached: parameterize detail RuneTabs with on_select callback
+C-app-06#118	SKIP	not reached: extract SkillHead into detail/skills and adopt in live board
+C-app-06#132	SKIP	not reached: hidden_block helper adopted across draft placeholder blocks
+C-app-06#141	SKIP	not reached: migrate escape bridges onto generalized use_bridge (champs frame semantics to confirm)
+C-app-07#14	DONE	reply_of moved to module level in data/static_data.rs as cfg(test) pub(crate); ready_boots reuses it and only overrides rows
+C-app-07#21	DONE	deleted DraftHandle::live and carry_out_outcome wrappers; carry_out is pub(crate), board calls it directly, match-context test calls board.live (dual-cfg pub under test-support)
+C-app-07#35	DONE	added champion::current_champ_json helper; draft Effect::Pick uses it (core script sites are non-owned and unchanged)
+C-app-07#36	SKIP	not reached: merge draft/board Inputs::of (board reads extra fields and its own now_ms source)
+C-app-07#42	DONE	board Inputs::live_tab_visible now calls draft::live_tab_shown(state)
+C-app-07#44	SKIP	not reached: one shared test clock for draft now_override and board now_ms
+C-app-07#53	SKIP	not reached: split BoardLabels props at leaf components (signature changes)
+C-app-07#150	SKIP	not reached: narrow onboarding.rs pub items and live/mod.rs re-exports (loading.rs part was done in the earlier pass)
+C-app-08#1	SKIP	not reached: card_action_callback helper adopted at three CardAction sites
+C-app-08#2	SKIP	not reached: wide-string helper for encode_utf16 sites (host.rs/main.rs)
+C-app-08#4	SKIP	needs tray label keys in companion-core i18n.json plus shell read of uiLang (central UI change)
+C-app-08#7	SKIP	not reached: adopt use_bridge in onboarding/lightbox (needs owned-String body support)
+C-app-08#11	SKIP	not reached: shared language/region select component between onboarding and settings
+C-app-08#25	DONE	settings_store test seam now delegates to the single settings_json writer in settings/appearance.rs (pose_along part done in earlier pass)
+C-app-08#47	DONE	same merge: appearance settings_json is pub(crate) canonical copy, pet.rs copy deleted
+C-app-08#55	SKIP	not reached: share tag() test helper between pet tests and champs_detail_ssr
+C-app-08#99	SKIP	needs Assets::profile_icon_pair in companion-core
+C-app-08#100	SKIP	needs From impls for AccountIdentity in companion-core
+C-app-08#108	SKIP	needs is_favorite_puuid helper in companion-core
+C-app-08#109	DONE	CollectionState::cached narrowed to pub(crate); use_date_labels was already narrowed in the earlier pass
+C-app-08#111	DONE	visibility cascade done: FetchKey/Fetch/cached/Finished/finish/begin_page/toggle_show_all/run_fetch narrowed to pub(crate)
+C-app-08#112	DONE	same narrowing; Answer::Failed already carries no payload in current code
+C-app-08#113	DONE	FetchKey narrowed to pub(crate) with its cascade; use_date_labels part done earlier
+C-app-08#133	DONE	champs sleep_ms copy deleted in favour of image::sleep_ms (collection.rs already imported it)
+C-app-08#140	SKIP	not reached: peek_assets helper beside AssetsMemo adopted at three sites
+C-app-08#154	SKIP	not reached: golden loader into profile test_support
+C-app-08#158	SKIP	not reached: golden loader into profile test_support (same as #154)
+C-app-08#162	SKIP	not reached: switch_language/card_of/picker_of into profile test_support
+C-app-09#17	SKIP	not reached: shared golden-file helpers in profile test_support
+C-app-09#18	SKIP	not reached: shared ChampionAsset builder in profile test_support
+C-app-09#30	SKIP	not reached: move ahri_page fixture to profile test_support
+C-app-09#50	SKIP	needs region helper unification in companion-core (three identical helpers there)
+C-app-09#51	SKIP	not reached: translator(lang) helper in i18n_ctx plus replacing ~35 let-t closures
+C-app-09#57	SKIP	not reached: shared golden loader in profile test_support for history tests
+C-app-09#75	DONE	deleted .md-team-name.theirs CSS rule (never emitted); .profile-chart-wrap canvas rule already absent; match-list class kept (pinned and Playwright-visible)
+C-app-09#76	DONE	deleted .md-team-name.theirs rule from assets/profile.css
+C-app-09#109	SKIP	not reached: Recap signature to &[HistoryRow] so MatchesSection stops cloning rows
+C-app-09#110	SKIP	not reached: perf.rs chart.shapes into_iter instead of iter().cloned()
+C-app-09#116	SKIP	not reached: render() into profile test_support (count/position already shared)
+C-app-09#128	SKIP	not reached: shared app-context render harness in profile test_support
+C-app-10#8	SKIP	not reached: translator(lang) helper in i18n_ctx plus replacing let-t closures app-wide
+C-app-10#16	SKIP	not reached: shared mount scaffold (Page+AppState+Context) across scope test files
+C-app-10#77	DONE	narrowed ProfileHandle and LiveHost to pub(crate) together with AppState.profile field
+C-app-10#88	SKIP	needs parser unification in companion-core (MatchRow vs HistoryRow)
+C-app-10#98	SKIP	not reached: adopt ProviderDiagnostic disclosure at remaining sites
+C-app-10#133	SKIP	needs typed core API for seed_rank_history_from_ranked in companion-core
+C-app-10#145	SKIP	not reached: one shared scripted-backend test family across four copies plus variants
+C-app-10#146	SKIP	not reached: deduplicate wait_immediate/park_once poll primitives
+C-app-10#151	SKIP	not reached: share calls_of with the integration-test copy
+C-app-11#9	SKIP	CLAUDE.md is outside owned paths (crates/companion-app/**)
+C-app-11#16	SKIP	needs TabId metadata in companion-core shell to derive TAB_META
+C-app-11#27	SKIP	needs Assets::profile_icon_pair in companion-core
+C-app-11#43	SKIP	not reached: narrow onboarding.rs pub items (router part done in earlier pass)
+C-app-11#48	SKIP	needs shared REPOSITORY_URL constant in companion-core/backend
+C-app-11#50	SKIP	needs shared BUILD_NUMBER constant in companion-core
+C-app-11#51	SKIP	not reached: AppState::store_set_bool plus replacing six hand-encoded bool writes
+C-app-11#56	DONE	single pet settings writer: settings_json in appearance is canonical (pub(crate)), pet.rs settings_store copy deleted (canonical home inverted vs the note)
+C-app-11#66	SKIP	not reached: AppState::store_set_bool adoption in appearance handlers (same as #51)
+C-app-11#74	SKIP	needs new i18n keys in companion-core catalog for the hardcoded German log lines
+C-app-11#84	DONE	gated CardCtx::quiet behind cfg(any(test, feature="test-support"))
+C-app-11#87	SKIP	not reached: pick one focus_element timing contract between settings and builds
+C-app-11#104	SKIP	not reached: narrow settings pub module surface behind test-support (broad cascade)
+C-app-11#106	SKIP	not reached: move JunglerDetails to settings/overlay/jungler.rs with module rewiring
+C-app-11#113	SKIP	needs pub LOADSCREEN_FIELDS in companion-core
+C-app-11#115	SKIP	needs pub jungle slider constants in companion-core
+C-app-11#137	DONE	TIMER_ENTRY narrowed to pub(crate) in the shipped build via dual cfg (pub only under test/test-support)
+C-app-11#141	DONE	deleted write-only Facts.ticks field and its increment in events.rs
+C-app-11#144	SKIP	not reached: unify epoch-ms clocks behind one sync helper
+C-app-11#145	SKIP	needs LiveContext::from_live constructor in companion-core
+C-app-12#37	SKIP	not reached: settings preview adopts shared live NextBuyCard render
+C-app-12#39	SKIP	not reached: remove OverlayHandle.live_page mirror plus its test-only accessor (test must move to model state)
+C-app-12#41	DONE	inlined open_minimap at its single caller (runtime::change_action Move); wrapper deleted
+C-app-12#46	DONE	same Facts.ticks deletion (field in runtime.rs, increment in events.rs)
+C-app-12#63	SKIP	copies differ: runtime refresh_settings notifies readers via with_model, events refresh_settings deliberately does not via with_ctx; merging changes render timing
+C-app-12#81	SKIP	not reached: deduplicate settings::text and model::label (same function)
+C-app-12#82	DONE	set_pref alias deleted (five callers now store_set), activate_tab inlined at its single caller and deleted, flush_write part already done earlier
+C-app-12#83	SKIP	not reached: events::live signature change to stop the triple live parse
+C-app-12#88	DONE	set_pref alias deleted; all callers call store_set directly
+C-app-12#91	SKIP	needs DraftSession::champ_select signature change in companion-core (takes &Value there)
+C-app-12#92	SKIP	observation only per source note; legacy args are rule-5 IPC payload shape owned by backend
+C-app-12#93	SKIP	observation only; seam lives in companion-core PrefStore (non-owned)
+C-app-13#8	SKIP	not reached: StateCard action prop pair to one Option prop plus all callers
+C-app-13#18	DONE	gated ScaleOverride::read behind cfg(any(test, feature="test-support"))
+C-app-13#19	DONE	removed four data-tauri-drag-region attributes and inverted the SSR pin (native onmousedown drag stays)
+C-app-13#20	DONE	removed hidden span#patch-pill, its SSR assertion and all three .patch-pill CSS rules (no writer/reader in Rust, JS or Playwright)
+C-app-13#36	SKIP	needs single-store toast merge across state.rs, live/board and companion-core (design)
+C-app-13#40	DONE	champs sleep_ms(u32) copy deleted; callers use image::sleep_ms(u64); toast already delegated
+C-app-13#41	SKIP	needs pub TOAST_MS f64 constant in companion-core dashboard
+C-app-13#45	DONE	StateCard re-export in lib.rs gated behind test/test-support (module is pub(crate), so deleting the re-export outright would break the SSR oracle import); TOAST_MS already private from the earlier pass
+C-app-13#47	SKIP	tests/preview/interaction-manifest.js is outside owned paths (crates/companion-app/**)
+C-app-13#48	SKIP	not reached: extract retry-epoch helper into image.rs for topbar/next_buy
+C-app-13#54	SKIP	not reached: shared catalog seeding helper in dom_tests adopted at test sites
+C-app-13#61	SKIP	not reached: Page slot-seeding helper in dom_tests adopted at test sites
+C-app-13#62	SKIP	not reached: AppState::open_release helper adopted in topbar and settings/app
+C-app-13#86	SKIP	needs pub panic_message in companion-core tests/common (non-owned)
+C-appt-01#3	SKIP	not reached: item_rows/VERSION into tests/common/preview_support and adoption in builds_ssr
+C-appt-01#11	SKIP	not reached: assert_key_in_every_language helper in tests/common/ssr_render (the two weak tests themselves were fixed under the BUG rows)
+C-appt-01#39	SKIP	not reached: hub_body helper in tests/common/ssr_render
+C-appt-01#47	SKIP	not reached: listeners_of into tests/common/event_fakes
+C-appt-01#60	SKIP	not reached: overlay_ssr catalog() adopts shared catalog loader (champs_ssr copy is canonical and stays)
+C-appt-01#68	SKIP	needs shared champs fixture behind test-support in companion-core
+C-appt-01#84	SKIP	needs lock_env/temp_root shared with companion-backend tests (non-owned side)
+C-appt-02#3	DONE	in_runtime exposed via test-support; copies in state.rs/draft chain_tests already gone, overlay_chains copy deleted
+C-appt-02#8	SKIP	not reached: shared jungle/relic fixture builders in tests/common
+C-appt-02#14	SKIP	not reached: one golden_cases loader in tests/common for the five-helper family
+C-appt-02#18	SKIP	not reached: shared poll driver reconciling state.rs settle with overlay_chains Tasks::run
+C-appt-02#50	SKIP	not reached: shared jungle snapshot builders in tests/common (same as #8)
+C-appt-02#70	SKIP	not reached: shared settings test harness in tests/common (Gate vs YieldOnce differ semantically)
+C-appt-02#83	SKIP	not reached: parameterized settings context harness in tests/common
+B-sens-02#39	SKIP	rule 5: win_overlay.rs is never-touch; twin-type unification handled centrally with backend host.rs
+C-app-01#7	SKIP	needs new i18n keys in companion-core catalog (skip links, storage-error text)
+C-app-01#8	SKIP	desktop digit shortcuts need a desktop-shell keyboard input path (document eval cannot stream keydown back); not a local unit-testable fix
+C-app-01#59	SKIP	needs i18n key for the import placeholder in companion-core catalog
+C-app-01#62	SKIP	needs i18n keys in companion-core catalog for list.rs titles and drag-handle tooltip
+C-app-01#138	SKIP	needs i18n key in companion-core catalog for the pro-favorite button title
+C-app-01#146	DONE	Enter in item search now goes through enter_target() which skips quick-pick-highlighted hits, matching the results grid; test enter_skips_a_top_hit_the_quick_pick_already_shows
+C-app-01#147	SKIP	needs i18n keys in companion-core catalog for Clear title, component suffix and empty-results text
+C-app-01#156	SKIP	only fix is a console log line in the parse-failure branch; log output has no observable return in unit tests (dropped without a runtime), so rule 4(a) cannot be met
+C-app-03#101	SKIP	keyboard activation cannot be demonstrated failing-first (dom_tests converter never fires keyboard events and handlers do not appear in SSR markup), so rule 4(a) cannot be met
+C-app-06#41	SKIP	fix changes rendered class but the live_board golden lives in companion-core (non-owned, rule 5 untouched); needs central golden regeneration
+C-app-06#100	SKIP	needs live.skipTitle-style i18n key in companion-core catalog
+C-app-06#130	SKIP	needs new i18n keys in companion-core catalog for customize drawer/button strings
+C-app-07#138	DONE	mastery_text promotes a rounded 1000 k to 1.0 M just below a million; test mastery_points_just_below_a_million_promote_to_millions
+C-app-09#10	SKIP	unreachable with the current tolerant core Collection parser: every field reads leniently and flatten extra never fails for a Value object, and non-objects already map to NoData, so no failing-first test input exists
+C-app-09#152	DONE	read_detail returns None on parse failure (non-object answers included) so load_detail falls through to the mirror and caches no empty default; test an_unparsable_detail_answer_is_no_detail_not_an_empty_one
+C-app-11#38	DONE	TabButton now renders id="tab-{name}-btn" matching the panels aria-labelledby (covered by existing SSR shell tests)
+C-app-11#69	DONE	appearance card_texts gained the pet card as second entry in DOM order (reduce uses the rendered reduce_label clause); settings search test extended to compare the pet card text
+C-app-11#72	DONE	settings_json serializes freq/reduce via serde_json::to_string instead of raw interpolation; test settings_json_escapes_quotes_in_the_string_fields round-trips a quote/backslash value
+C-app-12#148	DONE	boot and reload share snapshot_entries(); a non-string-map snapshot is an error (verdict Failed at boot) instead of an empty Initialised store; test a_snapshot_that_is_no_string_map_is_an_error_not_an_empty_store
+C-app-12#155	SKIP	only fix is adding log lines to swallowed parse branches; no observable return exists for a failing-first unit test (logs are dropped without a runtime)
+C-app-13#99	SKIP	concurrency design: correct fix needs per-writer tickets/upper-bound plumbing through state.rs flush path, not a local correctness fix
+C-app-13#100	SKIP	concurrency design: stranded queue after a dropped drain is deliberate (DrainGuard doc, spawning from destructor can panic); any fix is a robustness redesign
+C-appt-01#24	DONE	builds i18n completeness test now reads the raw catalog per language instead of t() with its English fallback (same test name)
+C-appt-01#65	DONE	champs i18n completeness test now reads the raw catalog per language via translation_catalog() (same test name)
+C-appt-01#87	DONE	CSP test parses the img-src directive and compares the exact token list (self, data:, five https hosts) instead of contains() (same test name)
+C-appt-01#99	DONE	live board golden replay asserts steps.len() == recorded.len() per case before zipping (same test name)
+C-appt-02#84	DONE	text_of now uses the single-pass decode() from tests/common/dom_lines (made pub); new test text_of_decodes_entities_in_a_single_pass
+C-css-01#9	DONE	added .preview-muted stroke rule to overlay-cards.css mirroring its preview-guide siblings
+C-css-01#32	DONE	renamed undefined var(--bg3) to var(--bg-3) and var(--bg-card) to var(--card) in style.css
+C-css-01#33	DONE	added .state-chip--success selector sharing the --ok rule (producer emits success for FAVORED)

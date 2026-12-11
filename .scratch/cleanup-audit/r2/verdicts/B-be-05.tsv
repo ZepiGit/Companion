@@ -1,0 +1,131 @@
+1	NOCHANGE	enemy_side re-parsed per update with Blue fallback; field caching would change side-change timing, no safe local simplification
+2	DONE	PendingSighting made private (struct+fields); only used inside jungle_estimator.rs
+3	RULE	clear() return discarded in production (let _ = in jungle_tracker) but unit test asserts returned frame plus live reseeding; Rule 6 forbids weakening it
+4	DONE	PendingSighting private; posterior() already #[cfg(test)], now also private
+5	DONE	Unused Serialize derive removed from estimator Sighting; ObjectiveFact/JunglerFacts derives kept, see #58
+6	DONE	Header doc no longer cites nonexistent ref_port.py
+7	DUP	see #6
+8	CROSS	Delete jungle_vision::Sighting, use estimator Sighting (alphabetically canonical, add PartialEq), drop field copy in jungle_tracker.rs; vision/tracker not owned
+9	NOCHANGE	new()/reset() overlap inherent to struct literal; reset deliberately keeps epoch/champion/game_time context
+10	DUP	see #8
+11	DUP	see #8
+12	DUP	see #8
+13	DONE	Local clamp deleted; five call sites use f64::clamp with constant valid bounds (NaN propagates identically)
+14	DUP	see #13
+15	DUP	see #8
+16	DUP	see #20
+17	DUP	see #13
+18	DUP	see #20
+19	DUP	see #13
+20	DONE	kernel()/finalize() division loops now call renorm(); fallbacks still differ (uniform/leave/motive/one-hot) so full merge would change behavior
+21	DUP	see #20
+22	DUP	see #13
+23	DUP	see #20
+24	DONE	gate()/reachable() share budget() and fountain_exception() helpers, semantics unchanged
+25	DUP	see #20
+26	DONE	Stats reset extracted to reset_stats() shared by reset() and stat(); budget unified under #24
+27	DUP	see #24
+28	DONE	base_trip()/recall() share mix_to_fountain(); no-op clamp in base_trip dropped
+29	DUP	see #24
+30	DUP	see #31
+31	DONE	clear_evidence() helper used by reset(), seed_fountain(), seed_prior(), enter_dead()
+32	DUP	see #28
+33	DUP	see #26
+34	CROSS	0.35 also literal in jungle_tracker.rs filter and jungle_vision MIN_CLASSIFICATION_CONFIDENCE; unify via pub(crate) const in estimator, tracker/vision not owned
+35	DUP	see #31
+36	DONE	objective_multiplier compares against STATUS_ALIVE instead of "alive" literal
+37	DUP	see #36
+38	DUP	see #28
+39	DUP	see #13
+40	NOCHANGE	Bundle; concrete parts covered by #42/#13, nothing standalone remains
+41	DONE	Estimator types narrowed to pub(crate); Sighting Serialize removed; JunglerFacts derive kept per #58
+42	DONE	phase() thresholds named PHASE_MID_S/PHASE_LATE_S
+43	DONE	motive() now pure (&self); our_side set once per update() from same facts, emission reads identical value
+44	NOCHANGE	Thin test coverage for recall/tiebreak/objective-window branches; not a behavior-preserving code change, no tests requested
+45	DUP	see #42
+46	DUP	see #43
+47	DUP	see #3
+48	DUP	see #3
+49	DONE	posterior() private cfg(test); PendingSighting private
+50	DONE	posterior() already #[cfg(test)]; now private fn, only same-file unit tests call it
+51	DUP	see #50
+52	DUP	see #49
+53	DUP	see #49
+54	DUP	see #50
+55	DUP	see #2
+56	CROSS	ProbabilityFrame/HeatCell narrowing blocked by pub Snapshot.probability field in jungle_tracker.rs; narrow centrally with tracker
+57	DUP	see #2
+58	RULE	ObjectiveFact/JunglerFacts Serialize chain pinned by objectives serialization test and nested derives; removal requires deleting that test (Rule 6)
+59	DUP	see #75
+60	DONE	jungle_map and jungle_objectives items narrowed to pub(crate); no consumers outside backend crate (repo-wide grep)
+61	ALREADY	NodeInfo.is_lane field does not exist in current code
+62	DUP	see #61
+63	DUP	see #61
+64	DONE	index_by_name was #[cfg(test)] pub, now private fn; only same-file tests use it
+65	DUP	see #61
+66	DUP	see #64
+67	DUP	see #61
+68	CROSS	61 location names duplicated in core callouts LOCATIONS (private, tuple with translations); needs core accessor and backend adoption, core not owned
+69	DUP	see #68
+70	CROSS	Four Blue/Red types across map/core/ipc/backend-route; core cannot depend on ipc (dependency order), unification is a cross-crate redesign
+71	DONE	CAMP_NAMES deleted; is_camp now derived from jungle region (exactly the 12 camp nodes), camp_indices unchanged
+72	DUP	see #71
+73	DUP	see #71
+74	DUP	see #75
+75	DONE	Location.side now Option<Side>; Side::from_name deleted; all 61 literals converted, no external readers of the string field
+76	DUP	see #75
+77	DUP	see #68
+78	DUP	see #75
+79	DONE	index_by_name private cfg(test); is_lane already gone
+80	DUP	see #64
+81	DUP	see #64
+82	ALREADY	derive_with and ObjectiveTimings do not exist in current code (repo-wide grep zero hits)
+83	DUP	see #82
+84	DONE	dragon() now uses latest_kill_event() shared with latest_kill(); pre_spawn() helper shared by dragon/repeatable/herald/grubs
+85	DUP	see #84
+86	DUP	see #84
+87	DUP	see #84
+88	CROSS	ObjectiveFacts-to-JunglerFacts field copy lives in jungle_tracker.rs facts(); a From conversion in estimator still needs the tracker call site edited, tracker not owned
+89	DUP	see #84
+90	CROSS	Respawn 300/360 also hardcoded as private consts in core overlay/timers.rs; backend adoption needs core pub consts, core not owned
+91	DUP	see #82
+92	DUP	see #36
+93	DONE	STATUS_* narrowed pub to pub(crate); only objectives (internal) and estimator STATUS_ALIVE use them, same crate
+94	DUP	see #82
+95	RULE	ObjectiveFacts Serialize used only by its own serialization test which also pins derive() output; removing derive requires deleting/weakening that test (Rule 6)
+96	DUP	see #93
+97	DUP	see #93
+98	DONE	derive/ObjectiveFacts/STATUS_* and estimator types narrowed pub(crate); no external consumers
+99	DONE	Route items narrowed: URL/TTL/SOURCE private consts, Status/Step/Response pub(crate), parse_jungle_route private, get_jungle_route/fetch_route pub(crate)
+100	DUP	see #99
+101	FALSE	Backend types Serialize the wire JSON; core validate_response defensively parses untrusted JSON (i32 camp ids vs backend u8) — producer/consumer seam, not copyable code
+102	FALSE	Spec anchors verified: spec-jungle-route.md line 62 is the 30s cache paragraph and line 197 the 30s table row; jungle_route.rs:15 cites them correctly
+103	FALSE	Cache is process-wide in fact: single JungleRouteCache owned by InprocBackend for process lifetime, mutex-serialized
+104	DONE	Test harness tuple (cache+TestClock+call counter) extracted to harness() helper used by all nine cache tests; assertions unchanged
+105	DUP	see #104
+106	DUP	see #104
+107	ALREADY	Backend JungleRouteSide is pub use companion_ipc::JungleRouteSide; ipc enum is the single definition
+108	CROSS	Identical unix_ms in jungle_route (Clock impl), jungle_tracker and native_overlay_bridge; bridge is never-touch, unify centrally in a backend-private helper module
+109	CROSS	SOURCE tag and camp-id set duplicated with private consts in core overlay/jungle_route.rs; canonical core copies must become pub first, core not owned
+110	DUP	see #107
+111	DUP	see #108
+112	DUP	see #107
+113	DUP	see #108
+114	DUP	see #107
+115	DUP	see #108
+116	DUP	see #107
+117	DUP	see #109
+118	NOCHANGE	fetch_root is the single 10-line GET itself; no concrete duplicate helper identified that it partially copies
+119	DUP	see #109
+120	CROSS	valid_champion_key (backend) is input-identical to core valid_champion, but core fn is private; make it pub(crate) in core and call it from backend, core not owned
+121	DUP	see #120
+122	DUP	see #120
+123	ALREADY	Backend JungleRouteSide copy already replaced by ipc re-export; remaining overlay conversions are core/ipc seam in non-owned files
+124	DUP	see #109
+125	DUP	see #104
+126	DUP	see #104
+127	DUP	see #104
+128	DUP	see #99
+129	DUP	see #99
+130	DUP	see #99
+131	DUP	see #99

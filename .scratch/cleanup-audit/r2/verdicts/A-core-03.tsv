@@ -1,0 +1,162 @@
+1	ALREADY	draft_board.rs already gates pub mod script with #[cfg(any(test, feature = "test-support"))]
+2	DUP	see #1
+3	DUP	see #1
+4	DONE	ORACLE_NOW_MS/ORACLE_VERSION narrowed pub -> private in draft_board/script.rs (zero external refs); number_or_zero already pub(crate) in context.rs
+5	DUP	see #1
+6	NOCHANGE	Meta/Items arm is unreachable (calls only collects invoke()=Some) but explicit exhaustive arm is correct; wildcard would swallow future Request variants
+7	DUP	see #8
+8	CROSS	Extract result_of/wait_result/region/tier/browse_position/take dispatch into shared pub(crate) test-support helpers in draft_board/script.rs and delete copies in live_board/script.rs (needs that file edit + visibility widening)
+9	DUP	see #8
+10	DUP	see #8
+11	DUP	see #8
+12	DUP	see #8
+13	DUP	see #8
+14	RULE	PrefStore::set_item no-ops on unchanged value and only then yields a Mutation, while harness BTreeMap records every set - not identical for repeated writes (rule 3 DUPLICATE)
+15	DUP	see #8
+16	DUP	see #8
+17	DUP	see #8
+18	DUP	see #8
+19	DUP	see #8
+20	DUP	see #8
+21	DUP	see #8
+22	DUP	see #8
+23	DONE	Storage literals replaced by prefs::keys::* in draft_board/script.rs (REC_REGION_V1, REC_TIER_V1, UI_LANG_V1 x2, CURRENT_CHAMP, SKILL_ORDER_V1 x2) - identical strings
+24	DUP	see #23
+25	DUP	see #23
+26	DUP	see #23
+27	DUP	see #23
+28	RULE	Core Request::invoke string names vs app CommandName/settle typed check: companion-core cannot depend on companion-ipc (crate order) and app settle does typed payload checking - different job (rule 3 DUPLICATE layering)
+29	DONE	render_matchups passes precomputed lane_opponents/matchup_win_rates to render_pick_card (own-guard retained); no recomputation on that path
+30	DUP	see #45
+31	DUP	see #28
+32	CROSS	Move champ_id from draft_board/session.rs to assets_url.rs beside champ_by_id and update draft_board.rs re-export plus banner/live_board callers (outside owned)
+33	NOCHANGE	Asset-version adoption is the JS updateMatchContext logic pinned by session unit tests; no concrete behavior-preserving local simplification exists
+34	NOCHANGE	Session mirrors JS Value payload reads by design; typed checking lives at the app/ipc seam and converting the session API is a cross-crate refactor with no local identical change
+35	DUP	see #28
+36	NOCHANGE	Splitting the 2600-line session file needs new modules outside owned paths (new files forbidden); no local behavior-preserving change
+37	DONE	Deleted live_unavailable() getter, LiveRec.unavailable field, its two writes and one assert - zero product readers; LiveSignal::Unavailable is the product path
+38	DUP	see #37
+39	DUP	see #37
+40	DUP	see #37
+41	DUP	see #37
+42	DUP	see #37
+43	DUP	see #37
+44	DUP	see #37
+45	DONE	DraftSession::live_match gated behind test-support - only draft_board/script.rs (gated module) and session unit tests call it; app prod uses live_snapshot/live_start/live_context
+46	RULE	Rule 3 COMMENT provenance exemption: module header merely cites ui/main.js origin, not a false statement about current code
+47	RULE	truthy/template already alias js_value canonical helpers; remaining js_num differs from js_value::number and number_simple_opt ([]->0, [x] recurses, bool coerces vs hex/Infinity parsing) - DUPLICATE edge difference
+48	DUP	see #47
+49	DUP	see #47
+50	DUP	see #47
+51	RULE	position_key copies differ: session exact five canonical roles only, banner adds BOTTOM/UTILITY aliases plus text fallback, rec_model uppercases plus MIDDLE alias, profile adds BOTTOM/UTILITY plus text fallback - DUPLICATE rule
+52	DUP	see #47
+53	DUP	see #47
+54	DUP	see #47
+55	DONE	Merged champ_display_name (7 sites) and champion_id_values (2 sites) inside session.rs; differing wr-sub and banner-fallback variants retained unchanged
+56	ALREADY	template is already an alias of canonical js_value::js_string_opt
+57	BUG	banner.rs catalog_name uses champs.get(&id), bypassing Assets::champ_by_id JADE 60000 offset; JADE id 60015 loses its banner name/slug instead of base champion (session slug lookups same bypass, see #92)
+58	ALREADY	overlay/augments.rs already uses js_value::truthy_opt and session truthy is the truthy_opt alias
+59	DUP	see #55
+60	DUP	see #51
+61	DUP	see #55
+62	DUP	see #55
+63	DUP	see #51
+64	DUP	see #55
+65	DUP	see #55
+66	DUP	see #51
+67	DUP	see #51
+68	DUP	see #55
+69	DUP	see #28
+70	CROSS	settings_model.rs js_string duplicates js_value::js_string except None handling; replace its body with a js_value::js_string call (outside owned); session template already canonical
+71	DUP	see #28
+72	DONE	Deleted normalize_role_of Value detour and call crate::context::normalize_role directly at both sites - identical for None and empty string; double matchup compute handled in #29
+73	DONE	active_role fallback now calls live_rec_position() and board_tag role now calls active_role() - identical extraction chains
+74	DUP	see #55
+75	DUP	see #29
+76	NOCHANGE	settle_* seq guards sit in different Ok/Err branches with different key/context checks per method; no identical boilerplate extraction preserves every branch
+77	ALREADY	Core truthy copies are centralized in js_value (session and builds_model use aliases; no other fn truthy in companion-core/src)
+78	DONE	normalize_role_of deleted per #72 (direct normalize_role); joined/or_empty have no canonical js_value counterpart and stay as single-site helpers
+79	DUP	see #73
+80	DUP	see #77
+81	DONE	champ_select ended branch now calls end_match() then pushes AugmentReset - identical effects/signals/order
+82	DUP	see #123
+83	RULE	champ_id is exact normalized name/slug equality last-match-wins, unlike builds_model::champion_by_name fuzzy prefix scoring - DUPLICATE rule
+84	ALREADY	builds_model re-exports js_value::truthy as pub(crate); session truthy is the same alias
+85	DUP	see #81
+86	DUP	see #73
+87	DUP	see #81
+88	DONE	Extracted wr_tone for the >=0.5 good/bad threshold in wr_cell and pick card; adv_class(i8) retained because matchup_verdict_class takes a verdict string (different domain)
+89	DUP	see #131
+90	DUP	see #81
+91	DUP	see #81
+92	DUP	see #57
+93	DUP	see #123
+94	DUP	see #57
+95	DUP	see #123
+96	DUP	see #28
+97	DUP	see #76
+98	RULE	Pick-card intent accepts negative non-NaN intent and does not consult hover, while champion_of requires >0 and falls through to hover - differ for negative intent (DUPLICATE rule)
+99	DONE	refresh_banner reuses its first resolve_champion result via refresh_banner_matchup_for; resolve reads only live/banner_pick/context/snapshot untouched by banner.champ/phase writes, counters unchanged
+100	CROSS	champ_id normalizes every catalog entry per call; real fix is a normalized name/slug index on Assets in assets_url.rs (outside owned) - per-call rebuild is still O(n) allocations
+101	DONE	Removed expect in render_pick_card: let-else for None plus existing id==0 early return give identical pick=None outcomes
+102	CROSS	Add DraftSession::visible()-style helper in session.rs and switch app live/board/mod.rs view().visible, live_board board.rs and live_board/script.rs sync_draft callers (outside owned)
+103	DUP	see #100
+104	DONE	render_matchups now clones only the local cell and actions vec instead of the whole snapshot Value; view() clones and context-identity clones retained as semantic
+105	NOCHANGE	Analysis-key string allocation before the early return is allocation-only with no wrong result; avoiding it needs stored component state on the PartialEq session
+106	DUP	see #45
+107	CROSS	Replacing BoardLabels snapshot with lang+tr at render sites touches app components (teams, pick_advisor) outside owned; BoardLabels fields are the pub view-model API
+108	RULE	Rule 3 DEAD field exception: BoardLabels/BoardView derive PartialEq and golden test tests/draft_board.rs reads loading_title/loading_body - deleting needs edits outside owned
+109	DUP	see #108
+110	DUP	see #108
+111	DUP	see #108
+112	DUP	see #108
+113	DUP	see #108
+114	DUP	see #108
+115	RULE	ImgView vs rec_model::Img differ: title String vs Option, class vs cls, Img::new trims src and filters empty title, Img derives Serialize - DUPLICATE rule
+116	DUP	see #115
+117	DUP	see #115
+118	DONE	AdvisorRow.pick narrowed (i64,String)->i64; advisor_pick() returns (pick, name.clone()) identical because pick.1 was name.clone() at construction; no external readers of the tuple
+119	DUP	see #102
+120	CROSS	BoardLabels::new allocations: switching fields to Cow/static str touches app consumers of BoardLabels fields outside owned (exact change in report)
+121	DUP	see #118
+122	DUP	see #102
+123	RULE	Rule 5: every js_round variant is never-touch in this ticket (session copy plus six core copies) - central handling later
+124	RULE	format::grouped(u64) vs builds_model::grouped_number(i64, En) identical except magnitude > i64::MAX wraps negative in an i64 cast - DUPLICATE edge difference
+125	DUP	see #123
+126	DUP	see #129
+127	DUP	see #129
+128	ALREADY	relative_time::elapsed already delegates to format::elapsed_bucket (pub(crate)) - single bucket implementation
+129	RULE	to_fixed_1 differs at negative ties (-2.25 -> -2.2 vs js_fixed -2.3) and to_fixed_2 rejects negatives/large values via u64 parse - DUPLICATE rule; copies outside owned
+130	DUP	see #128
+131	RULE	m:ss copies differ in rounding: format::fmt_time floors, session timer js_rounds (59.6s -> 1:00 vs 0:59), others differ - DUPLICATE rule
+132	DUP	see #128
+133	DUP	see #141
+134	DUP	see #128
+135	DUP	see #124
+136	DUP	see #124
+137	DUP	see #128
+138	DUP	see #124
+139	DUP	see #124
+140	DUP	see #131
+141	RULE	Rule 4: normalizing -0 inside js_number_string changes runtime output (js_value tests pin -0 as the body reading); -0 guards live in trends files outside owned
+142	CROSS	Profile time.rs &str->Lang fallback and app lang_of prefs copy are outside owned; app delegate is #145, profile keeps Lang::from_code().unwrap_or(En) or gains a shared helper centrally
+143	DUP	see #149
+144	DUP	see #149
+145	CROSS	companion-app/src/i18n_ctx.rs lang_of body is identical to core ui_lang(prefs); replace with companion_core::i18n::ui_lang(prefs) (outside owned; canonical core copy left unchanged)
+146	CROSS	companion-overlay/src/app.rs lang_of(&str) is Lang::from_code().unwrap_or(En) - inline at callers or keep; it takes &str not PrefStore so it is not ui_lang (outside owned)
+147	DONE	Dictionary::insert gated behind test-support (only core tests/i18n.rs uses it; len/key_count already gated in round 1, is_empty deleted in #149)
+148	DUP	see #149
+149	DONE	Dictionary::is_empty deleted - zero callers repo-wide; Dictionary::len was already test-support gated
+150	DUP	see #159
+151	ALREADY	ItemLoads::has_table has zero references repo-wide - already gone
+152	DUP	see #151
+153	DONE	Extracted status_of(stale, evidence_complete) for the Ready/Partial/Stale mapping in resolve, installed and set_by_hand - identical for all inputs
+154	CROSS	60_000 backoff defined in item_status (canonical first path), meta_chain FAILURE_LOCK_MS and overlay/next_buy REVALIDATE_BACKOFF Duration; alias the latter two to the item_status constant (outside owned)
+155	RULE	evidence_complete_of reads typed ItemDb provenance Options while evidence_complete_of_rows reads raw JSON provenance non-null - merging needs a parse/convert with different failure and null semantics (DUPLICATE rule)
+156	DUP	see #153
+157	CROSS	meta_chain::lock_end is identical to item_status::failed_until_ms given both backoff constants are 60_000 pinned by tests; replace lock_end body with a failed_until_ms call in meta_chain.rs (outside owned)
+158	DONE	CatalogStatus::of_table gated behind test-support - only caller is companion-core/tests/overlay_next_buy.rs which gets the feature via core dev-dependencies; no prod caller
+159	DONE	ItemLoads::is_running gated behind test-support - only companion-core/tests/item_status.rs callers; table_locale/loads_in_flight stay pub for backend tests (see report Cross)
+160	DUP	see #159
+161	DUP	see #159
+162	DONE	Deleted Manifest::recheck_at_ms() (zero external callers; tick_due_ms reads the field in-module) and narrowed is_due to private; ItemReport::is_fallback retained - companion-ipc/backend integration tests call it, claim false for that part

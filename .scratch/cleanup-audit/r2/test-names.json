@@ -1,0 +1,163 @@
+{
+ "companion-app": {
+  "before": 675,
+  "after": 679,
+  "removed": [
+   "a_champion_answer_after_clear_or_another_pick_is_dropped_ok_and_err",
+   "a_newer_release_reaches_the_update_badge",
+   "a_second_start_is_the_process_that_did_not_create_the_mutex",
+   "an_accepted_snapshot_stays_hidden_until_the_live_switch_is_on",
+   "companion_data_dir_is_the_data_root_and_holds_the_webview_profile",
+   "skill_order_is_keyed_by_champion_and_filtered_by_context",
+   "stub_backend_ends_the_event_stream_and_fails_commands",
+   "the_epoch_may_be_any_printable_value_and_the_same_value_is_no_rebuild",
+   "the_list_section_is_a_plain_component_for_both_profiles",
+   "the_web_event_stream_knows_every_contract_event"
+  ],
+  "added": [
+   "a_champion_answer_after_another_pick_is_dropped_ok_and_err",
+   "a_snapshot_that_is_no_string_map_is_an_error_not_an_empty_store",
+   "a_string_epoch_rebuilds_only_on_a_new_value",
+   "an_unparsable_detail_answer_is_no_detail_not_an_empty_one",
+   "enter_skips_a_top_hit_the_quick_pick_already_shows",
+   "mastery_points_just_below_a_million_promote_to_millions",
+   "set_skill_order_is_keyed_by_champion_and_js_ordered",
+   "settings_json_escapes_quotes_in_the_string_fields",
+   "stub_backend_ends_the_event_stream",
+   "text_of_decodes_entities_in_a_single_pass",
+   "the_contract_event_list_has_19_entries",
+   "the_list_section_is_a_plain_component",
+   "the_show_request_is_the_fixed_pipe_message",
+   "the_webview_profile_lives_under_the_data_root"
+  ]
+ },
+ "companion-backend": {
+  "before": 857,
+  "after": 872,
+  "removed": [
+   "a_status_flag_of_another_type_is_an_argument_error",
+   "a_wrong_locale_is_named_before_a_wrong_status_flag",
+   "bounds_floor_the_scale_and_default_when_absent",
+   "fewer_than_three_card_rects_hide_on_the_first_tick",
+   "hidden_without_offer_and_invalid_geometry_close",
+   "item_db_from_the_fixture_matches_the_ticket_12_golden",
+   "live_champion_trends_top_and_adc_match_contract",
+   "master_off_persists_then_announces_in_the_order_the_shell_always_did",
+   "matchup_envelope_sorts_with_nan_win_rates_without_panicking",
+   "only_the_shell_windows_have_handles_and_the_monitor_comes_from_the_shell",
+   "opgg_mode_url_uses_the_mayhem_slug",
+   "source_cache_is_bound_to_mode_and_champion_without_invented_variants",
+   "the_command_list_is_the_one_the_tauri_shell_registers",
+   "the_fallback_flag_is_checked_after_the_status_flag",
+   "the_loading_screen_follows_the_switch_and_the_probe_stays_with_the_shell",
+   "the_old_default_dropped_them",
+   "the_shell_default_lets_backend_info_lines_through",
+   "the_status_flag_binds_omitted_null_false_and_true",
+   "trends_parser_normalizes_all_four_series",
+   "trends_parser_rejects_missing_or_malformed_series",
+   "trends_parser_skips_data_blocks_that_do_not_decode",
+   "w2_relic_reset_classification_skips_only_settled_states",
+   "w2_relic_worker_requires_tracker_binding_of_this_session"
+  ],
+  "added": [
+   "a_failed_cache_write_does_not_fail_the_fetch",
+   "a_missing_hud_resets_once_and_then_stays_quiet",
+   "a_numeric_population_still_matches_the_population_type_of_other_providers",
+   "a_valid_second_variant_is_stored_alongside_the_primary",
+   "an_imf_fixdate_parses_to_its_epoch_second",
+   "blitz_recognizes_newly_proven_boots_ids",
+   "blitz_rejects_unknown_and_unproven_boots_ids",
+   "bounds_floor_the_scale_and_reject_unusable_scales",
+   "cooldown_http_error_keeps_its_reason",
+   "every_command_is_listed_exactly_once",
+   "invalid_card_geometry_without_offer_closes",
+   "item_db_from_the_fixture_matches_the_golden",
+   "item_price_and_hud_listing_parsers_keep_only_valid_entries",
+   "itemdiff_false_enables_the_probe_like_the_overlay_switch",
+   "late_items_accept_csv_and_array_item_ids",
+   "loadscreen_player_patch_carries_the_previous_season_tier",
+   "master_off_persists_then_announces_in_the_pinned_order",
+   "mastery_top5_filters_missing_champion_before_the_cap",
+   "match_detail_carries_the_identity_profile_icon",
+   "match_detail_drops_empty_spell_slots",
+   "matchup_envelope_sorts_with_missing_win_rates_without_panicking",
+   "mayhem_eog_reads_camel_case_slots_without_uppercase_keys",
+   "native_bridge_starts_only_on_exactly_one",
+   "only_the_shell_windows_have_handles_and_the_monitor_comes_from_the_host",
+   "relic_reset_classification_skips_only_settled_states",
+   "relic_worker_requires_tracker_binding_of_this_session",
+   "runes_match_v5_styles_form_maps_full_contract",
+   "skill_order_falls_back_to_the_mastery_build",
+   "slots_complete_requires_exactly_three_rects",
+   "source_cache_is_bound_to_mode_and_champion",
+   "storage_init_verdict_distinguishes_pending_ready_and_failed",
+   "summoner_identity_drops_nonpositive_background",
+   "the_directive_lets_backend_info_lines_through",
+   "the_headless_host_probes_no_game_window_and_no_primary_monitor",
+   "the_loading_screen_follows_the_switch_and_the_probe_stays_with_the_host",
+   "title_scale_grows_small_titles_more",
+   "trends_without_a_champion_id_are_rejected_before_any_fetch",
+   "v5_timeline_cache_round_trips_in_its_own_table"
+  ]
+ },
+ "companion-core": {
+  "before": 621,
+  "after": 624,
+  "removed": [
+   "every_ported_js_test_has_a_golden_case",
+   "golden_case_ids_are_unique"
+  ],
+  "added": [
+   "a_jade_id_resolves_to_its_base_champion_name",
+   "every_lane_role_has_a_translation_not_a_raw_key",
+   "js_round_table",
+   "the_chip_keeps_the_raw_spelling_of_middle",
+   "the_versus_line_translates_every_lane_spelling"
+  ]
+ },
+ "companion-ipc": {
+  "before": 118,
+  "after": 118,
+  "removed": [
+   "a_disconnected_client_answers_null",
+   "argument_structs_serialize_the_camel_case_keys_tauri_expects"
+  ],
+  "added": [
+   "argument_structs_serialize_the_camel_case_keys_the_backend_expects",
+   "the_aram_answer_carries_its_mode_specific_fields"
+  ]
+ },
+ "companion-overlay": {
+  "before": 842,
+  "after": 847,
+  "removed": [
+   "a_detached_cache_never_asks_anyone",
+   "a_longer_title_takes_more_lines_and_the_plate_follows",
+   "demo_panel_renders_the_gold_label",
+   "differences_use_raw_values_and_point_toward_the_richer_half",
+   "every_label_is_centred_with_its_measured_size",
+   "the_shell_paints_the_panel_for_fresh_evidence",
+   "the_timers_panel_opens_when_either_row_group_is_allowed"
+  ],
+  "added": [
+   "a_detached_cache_stays_pending_until_an_image_is_delivered",
+   "a_longer_title_keeps_the_plate_width_and_seen_size_agreeing",
+   "a_partial_voice_listing_keeps_its_tokens_and_reports_the_cut",
+   "a_poisoned_shared_store_still_adopts_frame_reports",
+   "a_push_to_a_dropped_chain_returns_the_write_for_settlement",
+   "a_total_voice_listing_failure_is_reported_not_swallowed",
+   "delta_points_toward_the_richer_half",
+   "every_centred_label_is_centred_with_its_measured_size",
+   "frozen_models_carry_the_slider_opacity_to_the_jungler_card",
+   "preview_window_size_reads_the_given_fixtures_directory",
+   "the_scoreboard_ignores_evidence_age_once_its_key_is_down",
+   "the_shell_paints_the_panel"
+  ]
+ },
+ "companion-win": {
+  "before": 10,
+  "after": 10,
+  "removed": [],
+  "added": []
+ }
+}

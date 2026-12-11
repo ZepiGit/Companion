@@ -1,0 +1,183 @@
+1	NOCHANGE	Persist/Flush parallel zu RecCache; Vereinigung ist ein Redesign (eigene Lock/Flag-Semantik), kein lokaler verhaltenserhaltender Eingriff
+2	FALSE	Arena-Einträge werden über snapshot() und get_mayhem_tiers ausgeliefert; PoolStatus-Felder werden zudem serialisiert, nicht nur auf Leerheit gelesen
+3	CROSS	Helper in crates/companion-backend/src/http.rs ergänzen (pub(crate) bounded_bytes mit Limit und Fehlermeldung als Parameter) und in mayhem.rs, augment_provider.rs, augment_catalog.rs, game_watcher.rs, jungle_tracker.rs, lolalytics_direct.rs aufrufen; Limits und Fehlertexte der Stellen differieren, http.rs ist nicht owned
+4	DUP	see #3
+5	DUP	see #3
+6	CROSS	Geteilten Sort-Vergleicher (tier_rank, dann Name) aus blitz.rs:40-44 und mayhem.rs parse_svelte_cards extrahieren; braucht Edit in blitz.rs (nicht owned); tier_rank selbst ist bereits kanonisch, siehe #12, und parse_svelte_cards hat einen Test
+7	DUP	see #3
+8	DUP	see #12
+9	DUP	see #1
+10	DONE	Lokalen PoolStatus durch companion_ipc::payloads::MayhemPoolStatus ersetzt (Typalias), Hand-JSON durch serde to_value; RefreshReport-Default manuell nachgebaut
+11	DUP	see #3
+12	ALREADY	tier_rank ist genau einmal kanonisch in recommendations/normalize.rs definiert; mayhem.rs und mobalytics_direct.rs importieren ihn bereits
+13	DUP	see #12
+14	DUP	see #12
+15	DUP	see #23
+16	DUP	see #23
+17	DUP	see #23
+18	DUP	see #23
+19	DUP	see #12
+20	NOCHANGE	Aram/Arena-Handparallelität an vier Stellen; Listenvereinigung braucht RefreshReport-Redesign (benannte Felder, getrennte Fetch-Ergebnisse), kein verhaltenserhaltender Lokaleingriff
+21	DUP	see #3
+22	NOCHANGE	PoolStatus-Literale: Konstruktoren sind am fremden IPC-Typ nicht möglich; die vier Stellen bilden vier verschiedene Status-Kombinationen ab, kein konkreter Gewinn
+23	ALREADY	wait_until liegt genau einmal in recommendations/test_support.rs und wird von mayhem.rs und cache.rs genutzt
+24	DUP	see #10
+25	CROSS	Sortiervergleich aus blitz.rs in einen geteilten Vergleicher ziehen (blitz.rs editieren, nicht owned); parse_svelte_cards selbst hat Produktions- und Testaufrufer und ist kein reiner Wrapper
+26	DONE	Testhelfer fetched_pool(entries, data_version) in mayhem.rs-Tests eingeführt und die vier FetchedPool-Literale ersetzt
+27	CROSS	gated_write (mayhem.rs) und stalled_write (recommendations/cache.rs) in recommendations/test_support.rs zusammenführen; braucht Edits in cache.rs und test_support.rs (nicht owned, Regel 6)
+28	RULE	Regel 3 DUPLICATE: die Client-Helfer differieren im Timeout (mayhem 20 s, Transport 12 s); Zusammenlegen ohne Parameter ändert das Timing
+29	DUP	see #30
+30	CROSS	write_atomic in recommendations/cache.rs:52 auf pub(crate) heben (Edition in cache.rs, nicht owned), dann in mayhem.rs write_file durch crate::recommendations::cache::write_atomic ersetzen; lokale Kopie wäre ein neues Duplikat
+31	DUP	see #30
+32	FALSE	Das updated-Feld wird gelesen (pool_updated-Fallback in pool_updated) und im Snapshot-Payload mitgeschickt; die Zeile selbst nennt es IPC-Naht, nicht tot
+33	DUP	see #23
+34	DUP	see #26
+35	RULE	Regel 5 Payload-Form: firstPlaceRate/avgPlacement/banRate stehen in der ausgegebenen Tier-JSON (Cache/App-Leser); Löschen ändert die Payload-Form
+36	NOCHANGE	Der MID-Default in build() ist im SR-Zweig nie erreichbar (AUTO- und Rollen-Zweig setzen role immer); Ersatz durch expect änderte das Verhalten im Unmöglichkeitsfall
+37	DONE	Let augmentOptions-Verarbeitung in normalize_build gelöscht: BUILD_FIELDS fragt das Feld nie an, beide Fixtures enthalten es nicht, und strip_restricted_outcomes entfernte augments für ARENA ohnehin
+38	DUP	see #37
+39	DUP	see #37
+40	FALSE	CHERRY ist das kanonische Arena-Alias (u.a. companion-core context.rs:73); MAYHEM/other sind explizite Fehlerzweige der pub(crate)-API mit eigenen Fehlermeldungen
+41	RULE	Regel 5 Payload-Form: providerTier/populationUnit/access/population sind Felder der ausgegebenen Metadata-JSON; providerTier ist zudem durch Tests in derselben Datei gepinnt
+42	RULE	Regel 5 Payload-Form: updated ist ein Feld der Tier-Payload (andere Provider befüllen es); der Platzhalter ändert sonst die ausgegebene JSON
+43	DUP	see #35
+44	DUP	see #100
+45	DONE	SR-Tier-Doc von ARENA_TIER_QUERY zu sr_tier_query verschoben und ARENA_TIER_QUERY mit eigener Arena-Doku versehen
+46	DUP	see #45
+47	RULE	Regel 3 COMMENT: der parsebot-Verweis ist eine Herkunftsangabe zur Fifth-Point-Regel, keine falsche Aussage über aktuellen Code; Provenienz-Kommentare werden nicht masseneditiert
+48	DUP	see #47
+49	DUP	see #45
+50	RULE	Regel 3 DUPLICATE: skill_letter lokal None bei unbekannt vs. kanonisch "?", und skill_priority-Backfill in Reihenfolge des ersten Auftretens vs. Blitz nach Spielezahl absteigend; Semantik differiert
+51	DUP	see #50
+52	RULE	Regel 3 DUPLICATE: Best-Role-Auswahl differiert (normalize_sr_tier überspringt unbekannte Rollen vor der Auswahl, primary_role wählt Maximum und bildet erst danach ab); der Known-Champions-Teil ist bereits extrahiert, siehe #71
+53	DUP	see #12
+54	DUP	see #52
+55	DUP	see #50
+56	DUP	see #50
+57	DUP	see #50
+58	DUP	see #52
+59	DUP	see #12
+60	DUP	see #50
+61	DUP	see #12
+62	DUP	see #12
+63	RULE	Regel 3 DUPLICATE: die Rune-Page-Objekte der fünf Adapter haben je Adapter verschiedene Formen und Guards; keine identischen Kopien
+64	DUP	see #89
+65	DUP	see #50
+66	RULE	Regel 3 DUPLICATE: ids_of verwirft 0/negative und Nicht-Zahlen, ids_vec parst zusätzlich Strings und behält 0/negative; Eingabedomäne differiert
+67	DUP	see #66
+68	DUP	see #50
+69	DUP	see #52
+70	RULE	Regel 3 DUPLICATE: gql_slug erlaubt Länge bis 60 mit Präfix "Mobalytics: " im Fehler, trends_slug bis 64 ohne Präfix; Grenzen und Fehlermeldungen differieren
+71	ALREADY	ensure_known_champion_ids ist genau einmal implementiert und wird von beiden Tier-Normalizern genutzt
+72	DUP	see #70
+73	DUP	see #50
+74	DUP	see #71
+75	CROSS	Regel 5: BOOTS_IDS ist Never-touch; die Listen (20 IDs hier, 9er-Teilmenge in blitz.rs) zentral abgleichen, wenn BOOTS_IDS angefasst wird
+76	DUP	see #71
+77	DUP	see #89
+78	DUP	see #71
+79	DUP	see #91
+80	DUP	see #91
+81	DUP	see #66
+82	DUP	see #52
+83	DUP	see #75
+84	DUP	see #75
+85	FALSE	REGIONS lässt GLOBAL bewusst weg (GLOBAL ist laut Modul-Doku ein 422 am Widget), OPGG_REGIONS enthält GLOBAL und normalize_region fällt auf GLOBAL zurück; Semantik und Reihenfolge differieren
+86	DUP	see #52
+87	DUP	see #75
+88	DUP	see #71
+89	DONE	Beide redundanten championId-Überschreibungen in normalize_sr_tier entfernt; sr_tier_entry setzt championId bereits aus seinem Parameter
+90	DUP	see #91
+91	DONE	build() und tier_list() lösen die Region jetzt genau einmal auf (region_filter) und leiten region_actual daraus ab; moba_region ist rein
+92	DUP	see #91
+93	DUP	see #91
+94	DUP	see #89
+95	DONE	build() übergibt das Champion-Value direkt an normalize_build statt eines per json! geklonten NeuBaus; id/build/stats sind dieselben Schlüssel, die id-Gleichheit wird vorher erzwungen
+96	DONE	wanted-Berechnung aus der Champion-Schleife in normalize_sr_tier vor die Schleife gehoben (reine Funktion von role) und überschriebenes championId entfernt
+97	DUP	see #95
+98	NOCHANGE	Boots-Strip für 1001/2422: die Scan-Bedingung zu ändern ist eine Verhaltensänderung; eine Warum-Begründung lässt sich aus dem Code nicht belegen und wird nicht erfunden
+99	FALSE	Der stille Fallback ist im Produkt unerreichbar: tier_role() in recommendations/tier_list.rs liefert nur kanonische Rollen oder None, bevor normalize_sr_tier aufgerufen wird
+100	RULE	Regel 4: skillMaxOrder und perks.style/subStyle aus BUILD_FIELDS zu entfernen ändert die gesendete GraphQL-Anfrage; die Felder sind zudem in der Modul-Doku als Vertrag benannt
+101	DUP	see #100
+102	NOCHANGE	normalize_build mit fünf Aufgaben zerlegen ist reine Organisation ohne verhaltenserhaltenden Lokaleingriff in dieser Ticketklasse; ohne Kompilieren zu riskant
+103	NOCHANGE	Die Abdeckungslücken sind zutreffend, aber das Hinzufügen von Tests gehört nicht zu den erlaubten Änderungen dieser Runde (der gelöschte Augment-Zweig ist jetzt ganz ohne Test nötig)
+104	DUP	see #100
+105	ALREADY	normalize_arena_tier ist bereits privates fn und wird nur in tier_list() derselben Datei aufgerufen
+106	DUP	see #100
+107	DUP	see #105
+108	DUP	see #105
+109	DUP	see #105
+110	DUP	see #105
+111	DUP	see #105
+112	CROSS	Regel 5: native_overlay_bridge.rs ist Never-touch; der Pipe-Server hat als Konsumenten nur das native-overlay-C++-Harness, Behalten/Entfernen ist eine zentrale Produktentscheidung
+113	DUP	see #112
+114	DUP	see #112
+115	CROSS	Regel 5: der zweite Named-Pipe-Transport (ausgehend, NativeOverlay) neben der Overlay-Pipe ist eine Architekturentscheidung in der Never-touch-Datei
+116	CROSS	window_label-Parameter in publish_native_overlay_minimap entfernen und die Prüfung streichen; einziger Aufrufer übergibt "overlay" (inproc.rs:592), aber die Änderung liegt in der Never-touch-Brücke
+117	CROSS	connected-Parameter aus game_client_matches entfernen (Produktivaufrufe übergeben immer true; ein Test prüft false); Änderung in der Never-touch-Brücke
+118	DUP	see #117
+119	CROSS	Zwei MinimapFrame-Formen mit JSON-Übersetzung zwischen Bridge, IPC-Typ und Core-Layer zusammenführen; Datei und IPC-Form sind Never-touch bzw. Regel 5
+120	CROSS	Die unix_ms-Kopien im Backend auf einen Helfer in einer geteilten Datei zusammenführen; die Overflow-Semantik differiert (Option/Filter bei relic_tracker, unwrap_or bei jungle_tracker), Brücke ist Never-touch
+121	CROSS	BoundRect gegen augment_selection::Rect und GameClientRectPx abgleichen; Typen haben verschiedene Felder, Validierung und Serde-Form, Änderung in Never-touch-Datei
+122	DUP	see #121
+123	CROSS	Die 1200-ms-Evidenz-TTL als eine Konstante in einer geteilten Rust-Stelle führen; C++-Renderer und Core/Overlay-Kopien sind ein Wire-Vertrag und bleiben zentral zu behandeln
+124	DUP	see #120
+125	DUP	see #120
+126	DUP	see #120
+127	CROSS	create_server der Brücke durch companion_ipc::pipe ersetzen/entfernen; die Pipe-Konfiguration dort anpassen liegt außerhalb der Owned Paths und in der Never-touch-Datei
+128	DUP	see #127
+129	DUP	see #127
+130	DUP	see #127
+131	DUP	see #120
+132	DUP	see #120
+133	DUP	see #123
+134	DUP	see #121
+135	DUP	see #123
+136	CROSS	Literal 32 in der Brücke durch companion_core MARKER_CAP (minimap_layer.rs:32) ersetzen; Import-Änderung in der Never-touch-Datei
+137	CROSS	Stelle in publish_native_overlay_minimap auf state.overlay_snapshot() umstellen (state.rs:365); Ein-Zeilen-Änderung in der Never-touch-Brücke
+138	DUP	see #136
+139	DUP	see #117
+140	DUP	see #116
+141	DUP	see #116
+142	DUP	see #117
+143	CROSS	pub-Sichtbarkeiten in native_overlay_bridge verengen (EvidenceBinding, MinimapFrame nur backend-intern genutzt; NativeOverlayBridge bleibt pub); Änderung in der Never-touch-Datei
+144	DUP	see #143
+145	CROSS	Sichtbarkeitsentscheidung zentralisieren: state.overlay_visible ist das Gate, visibility_reason spiegelt es nur fürs Log, und der Vordergrund-Hook in win_overlay.rs (Never-touch) rechnet inline nach; Vereinigung braucht Edits in win_overlay.rs und state.rs
+146	FALSE	show_overlay/hide_overlay/assert_overlay_on_top/set_overlay_interactive haben viele Aufrufer in host.rs, overlay_windows.rs und shell_commands.rs; keine Ein-Aufrufer-Wrapper
+147	CROSS	Die Schichtinversion (companion-win hängt an companion-backend::overlay_window) ist das dokumentierte Leaf-Modul-Design; ein Verschieben ist ein Crate-Umbau außerhalb der Owned Paths
+148	DUP	see #180
+149	DUP	see #180
+150	DUP	see #145
+151	DUP	see #145
+152	DUP	see #156
+153	ALREADY	Der gemeinsame Prolog von show_overlay und hide_overlay ist bereits in logged_overlay_visible (mit state.overlay_visible) gebündelt und wird von beiden genutzt
+154	DUP	see #153
+155	CROSS	Die beiden matches!-Stellen in crates/companion-win/src/win_overlay.rs:621 und :645 durch keeps_game_foreground() ersetzen; win_overlay.rs ist Never-touch und nicht owned
+156	DONE	log_foreground und log_decision teilen sich den generischen Helfer log_if_changed; Guard wird vor dem Emit freigegeben, Log-Zeilen und -Felder bleiben identisch
+157	DUP	see #153
+158	DUP	see #156
+159	DUP	see #145
+160	DUP	see #156
+161	CROSS	Das Prädikat "Overlay-Prozess fehlt" als geteilte pub-Funktion in overlay_window anbieten und im Vordergrund-Hook in win_overlay.rs aufrufen; Hook-Datei ist Never-touch
+162	DUP	see #161
+163	DUP	see #153
+164	DUP	see #161
+165	CROSS	RectPx um eine bounds()-Methode in host.rs ergänzen (nicht owned) und die beiden ungeprüften Casts in target_monitor_bounds dadurch ersetzen
+166	DUP	see #161
+167	DUP	see #153
+168	DUP	see #156
+169	CROSS	publish_fullscreen_hint: OnceLatch in state.rs um eine Lesen-Methode (is_set ohne try_emit/reset) ergänzen und die Sequenz in overlay_window darauf umstellen; state.rs ist nicht owned
+170	DUP	see #169
+171	RULE	Regel 6: Löschen erlaubt nur bei token-identischen Körpern; die überlappenden Tests haben verschiedene Eingaben und Assertions und bleiben
+172	DUP	see #171
+173	RULE	Regel 6: foreground_routing ist in den Ergebnissen eine Teilmenge der Owner-Matrix, prüft aber zusätzlich keeps_game_foreground(); anderer Assertion-Gegenstand, daher kein Löschen
+174	DUP	see #173
+175	RULE	Regel 6: late_attach prüft direkte Flag-Kombinationen, champ_select_and_loading die State-Integration; Überlappung statt Identität, kein Löschen
+176	DUP	see #175
+177	DUP	see #175
+178	DUP	see #173
+179	RULE	Regel 6: die beiden Config-Session-Tests überlappen teilweise, folgen aber verschiedenen Sequenzen (Pending-Sperre vs. Completion/Ignorieren alter Generationen)
+180	DONE	Sichtbarkeiten verengt: exclusive_fullscreen_signal und target_monitor_bounds privat, show_overlay/hide_overlay/assert_overlay_on_top/set_overlay_interactive pub(crate); Modul-Doku zu target_monitor_bounds korrigiert
+181	DUP	see #180
+182	DUP	see #180
+183	DUP	see #180

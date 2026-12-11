@@ -1,0 +1,153 @@
+1	RULE	board builders differ: profile rune_board (Board/BoardLine md-* model, normalize_runes primary/secondary object) vs rec rune_board (RuneBoard tint/path bar, page runes/secondary arrays) — inputs and outputs differ
+2	DUP	see #1
+3	RULE	tree_matches swaps Null/Missing vs RuneTree::is (is_id): tree_matches Missing+None=true, Null=false; is_id Null+None=true, Missing=false; rune_name also differs on empty name
+4	DUP	see #3
+5	RULE	rune_name rec returns Some("") for an empty catalog name, profile_history filters to None; the SHARD_ROWS part is done, see #12
+6	RULE	ids() is as_i64-only (floats/strings rejected, values kept unfiltered) vs profile id_list js_to_number coercion requiring >0 finite integers
+7	DUP	see #3
+8	DUP	see #3
+9	RULE	rune_name empty-name asymmetry: rec returns Some(""), profile_history::rune_name returns None (filter !is_empty)
+10	DUP	see #9
+11	DUP	see #9
+12	DONE	SHARD_ROWS literal deleted in rec_model/runes.rs; pub use crate::profile_history::SHARD_ROWS (single definition profile_history/mod.rs:96; rec_model re-export unchanged)
+13	DUP	see #12
+14	DUP	see #12
+15	DUP	see #12
+16	DUP	see #12
+17	DUP	see #12
+18	DONE	compact_row() extracted in build_rune_page; redundant rune_trees guards removed (find_tree already answers None without trees; the empty-runes guard stays, it blocks a Missing-id tree match)
+19	CROSS	rec_model.rs:57-60 pub use list (non-owned) still re-exports build_rune_page/rune_tabs; narrow both to pub(crate) there too — no caller outside companion-core found repo-wide
+20	DUP	see #19
+21	RULE	skills hand-built URL differs from Assets::champ_icon_url: meta_version fallback vs version only, empty-slug guard, and ChampionAsset carries no id for the id lookup (JADE offset)
+22	DUP	see #21
+23	DUP	see #21
+24	DUP	see #21
+25	DUP	see #21
+26	DONE	magic 18 named const LEVELS in skills.rs, used for the level row, cells and taken vectors
+27	CROSS	gate legacy_element_writes + LEGACY_ITEMS_KEY with cfg(any(test, feature="test-support")) in visibility.rs and cfg-gate their re-export in rec_model.rs:63-64 (non-owned); only core tests/rec_model.rs:121 and the unit test call it
+28	DUP	see #27
+29	DUP	see #27
+30	DUP	see #27
+31	CROSS	remaining copies outside owned paths: app picker.rs:507 format!("recElem_{elem}_v1") and :510 inline != Some("0") check — use element_key/element_on there; element_key itself see #36
+32	DONE	mode_hides_runes delegates to is_alt_game_mode; visibility() computes the alt test once (no_runes) instead of calling both
+33	DUP	see #32
+34	DUP	see #32
+35	DUP	see #32
+36	CROSS	prefs::keys::rec_elem (prefs.rs:113, non-owned) is test-support-gated, so production element_key cannot delegate yet; ungate rec_elem there, then element_key := keys::rec_elem(elem)
+37	DUP	see #36
+38	DUP	see #36
+39	DUP	see #36
+40	CROSS	app picker.rs:452 TOGGLES repeats the ELEMENTS names (non-owned); derive its elem column from companion_core::rec_model::ELEMENTS, keeping the label-key array beside it
+41	DUP	see #36
+42	DUP	see #32
+43	ALREADY	alt_position() helper already extracted in visibility.rs and used by both mode functions
+44	CROSS	alt-set copies remain in backend opgg.rs:399, backend trends.rs:557 and core champs_model.rs:450 (non-owned); route them through one shared position test (e.g. is_alt_game_mode(Mode::Rift, pos))
+45	DONE	hidden[7] in Visibility::default replaced by the ELEMENTS position of "matchups"; chain.rs:659 still indexes literally (see report Cross)
+46	DUP	see #45
+47	DUP	see #27
+48	ALREADY	relative_time already delegates buckets to format::elapsed_bucket and grouping to builds_model::grouped_number; en/fr go through format::time_ago
+49	CROSS	format::grouped (format.rs:72, en-only over u64) vs builds_model::grouped_number (all languages over i64) live in non-owned files; unify there — relative_time.rs itself already uses grouped_number
+50	DUP	see #48
+51	FALSE	not four copies of one rect: backend host and win_overlay use left/top/right/bottom edges; core scoreboard is the x/y/width/height size form in i32/u32, ipc GameClientRectPx the same JSON shape in i64
+52	FALSE	header_separator_y is read: scoreboard_probe agrees() compares it (tolerance 2px), it is persisted in the cache map and sent in the scoreboard-geometry event, and core tests/scoreboard.rs:38 asserts it
+53	CROSS	identical 2560x1440 ScoreboardGeometry fixtures in backend scoreboard_probe.rs board() and overlay tests panel_item_diff.rs geometry() (both non-owned); move to a core test-support fixture and update both call sites (backend dev-dependency feature is manifest/central)
+54	RULE	rule 5 payload shapes: ipc GameClientRectPx fields are i64 (negative width representable) vs core RectPx i32/u32 — the types differ, merging changes the payload type
+55	NOCHANGE	detect() monolith noted at 20 percent confidence; no specific behavior-preserving split is described that would be safe to apply without compile checks
+56	CROSS	move the 5 extra_text keys into assets/i18n.json for all languages and delete extra_text plus its callers in app settings/mod.rs:41, core overlay_cards/model.rs:590 and core tests/settings_model.rs (all non-owned)
+57	ALREADY	settings_model js_trim is already crate::js_value::js_trim
+58	DUP	see #56
+59	DUP	see #57
+60	DUP	see #57
+61	ALREADY	settings_model::js_string already delegates to js_value::js_string, and draft.rs imports the same js_value::js_string
+62	DUP	see #61
+63	DUP	see #61
+64	DUP	see #61
+65	DONE	ConfigStatus::render now resolves its values and calls champs_model::replace_tokens (sequential replace-all in the same order — identical semantics)
+66	DUP	see #65
+67	CROSS	region_or_default returns &str while champs_model::rec_region returns String for the same content rule; change the signature to String delegating to rec_region — callers in app onboarding.rs:173 and settings/app.rs:153 then still compile via their .to_owned()
+68	DUP	see #57
+69	ALREADY	draft.rs and settings_model both delegate to js_value::js_string now — the Number-to-NaN vs to_string divergence is gone
+70	CROSS	backend normalize.rs OPGG_REGIONS holds the same 13 codes as core REGIONS in a different order (non-owned file); test membership against settings_model::REGIONS codes there
+71	CROSS	extract map_label(mode) in rec_model/head.rs (canonical copy, non-owned; currently the inline match at head.rs:80-82), expose it pub(crate), and call it from shell::banner_line
+72	DUP	see #71
+73	DUP	see #71
+74	DUP	see #71
+75	ALREADY	TrendsController and default_context are already cfg(any(test, feature="test-support")); production works on TrendsPage
+76	DUP	see #75
+77	DUP	see #75
+78	RULE	shared_mode vs context::mode_with_map differ only for PRACTICETOOL on map 11 (mode_with_map: RIFT, shared_mode: UNKNOWN); merging changes trends behavior
+79	DUP	see #78
+80	DUP	see #78
+81	DUP	see #78
+82	DONE	VALID_TIERS deleted; tier membership now tested against champs_model::RANK_OPTIONS values (the same eight tiers). The tier_label match stays, see #89
+83	DUP	see #78
+84	RULE	trends::game_length_label (f64 input, js_number_string bounds) vs view length_label (&Value input, js_string(raw) first bound plus number_simple_opt) differ for string/non-numeric game_length; the trends twin is already test-support-gated
+85	DUP	see #84
+86	ALREADY	trends::normalize_role already delegates to context::normalize_role — delegation is its whole body
+87	DUP	see #84
+88	DUP	see #86
+89	RULE	tier_label vs RANK_OPTIONS differ: "all" maps to an i18n key vs label None, and the unknown fallback is Emerald+ vs rank_option's Gold+ (RANK_OPTIONS[0])
+90	DUP	see #84
+91	DUP	see #86
+92	DUP	see #86
+93	DUP	see #86
+94	DUP	see #86
+95	DUP	see #86
+96	DONE	VALID_ROLES deleted; lane/role membership now uses context::canonical_role on the already-normalized position (normalization is idempotent, so membership is identical)
+97	DUP	see #96
+98	DUP	see #139
+99	DUP	see #75
+100	FALSE	rate/number are production-used (percent/ordinal/rank_tone in trends.rs, read by view.rs); game_length_label is already test-support-gated — "only for the test harness" is wrong for rate/number
+101	DONE	chart::y_bounds deleted; its sole caller view.rs now calls trends::axis_bounds directly
+102	DONE	LINE_WIDTH is now cfg(any(test, feature="test-support")) like POINT_HOVER_RADIUS (already gated); only core tests/trends_view.rs reads either constant
+103	ALREADY	ChartSpec::geometry() is already cfg(test); only the unit tests in chart.rs call it
+104	ALREADY	ChartSpec::layout() is already cfg(test)
+105	DUP	see #104
+106	DONE	YTick.value deleted: written once at construction in chart.rs, read nowhere (app champs/trends/chart.rs reads tick.y and tick.label only; no YTick construction outside chart.rs repo-wide)
+107	DUP	see #104
+108	RULE	rule 5: every js_round variant is never-touch in this ticket
+109	DUP	see #101
+110	DUP	see #101
+111	DUP	see #101
+112	DUP	see #101
+113	FALSE	the -0 guard in coord is not redundant: format::js_number_string(-0.0) prints "-0" (pinned reading), while coord(-0.001) must print "0"
+114	DONE	category x formula unified as layout::category_fraction, now used by chart::x_position and by layout fit_x pixel() — same arithmetic, same order of operations
+115	DUP	see #114
+116	DONE	chart.rs sweep resolved: y_bounds deleted (#101), layout()/geometry() cfg(test) from round 1 (#103/#104), LINE_WIDTH gated (#102), y_position/x_position narrowed (#118)
+117	DUP	see #103
+118	DONE	visibility narrowed to pub(crate): layout text_width/line_height/TICK_FONT_SIZE/TITLE_FONT_SIZE/TITLE_PADDING and chart y_position/x_position — only intra-crate sibling/module and unit-test use found repo-wide
+119	DONE	chart.rs bundle resolved: y_bounds deleted (#101), layout/geometry cfg(test) (#103/#104), LINE_WIDTH gated (#102), y_position/x_position pub(crate) (#118)
+120	RULE	rule 5: js_round variants are never-touch in this ticket
+121	DUP	see #120
+122	DUP	see #120
+123	DUP	see #120
+124	RULE	rule 4 plus non-owned format.rs: normalizing -0 centrally inside js_number_string would change its pinned "-0" output for every caller (js_value tests expect "-0"); the local guards in layout number_text and chart coord are load-bearing
+125	DUP	see #118
+126	DUP	see #118
+127	ALREADY	TrendsPage::restore is already cfg(any(test, feature="test-support")) — a replay harness beside the production restore_in_page
+128	DUP	see #127
+129	DUP	see #75
+130	ALREADY	page::answers_the_request already uses crate::js_value::truthy
+131	RULE	encode_uri_component leaves !'()*~ unescaped; backend url_encode follows RFC 3986 (-_.~ only) — those bytes encode differently, so merging changes route bytes
+132	DONE	route ROLES deleted; deep-link alternatives are now the lower-cased VALID_POSITIONS in the same order (identical ASCII lower-casing)
+133	DUP	see #132
+134	DONE	narrowed to pub(crate): route_for/is_trends_route/encode_uri_component/CHAMPIONS_ROUTE and view build/has_page_shape/has_no_series/description_count — only intra-crate page.rs use found repo-wide
+135	DUP	see #134
+136	ALREADY	view.rs and page.rs truthy already come from crate::js_value::truthy
+137	DUP	see #136
+138	RULE	the Number() copies differ on edges: view number() is as_f64-only, js_value::number coerces strings/bools/arrays JS-style, number_simple_opt is the documented Rust-parse reading — not interchangeable
+139	RULE	view's private helpers are distinct readings: number() as_f64-only vs the js_value coercions, js_string maps Array/Object to "undefined" vs js_string_opt join/[object Object]; truthy is already shared (#136) and rate_of now delegates to super::rate
+140	DONE	view mode_key deleted; the call site now uses profile_history::row::mode_label(mode, t) — the identical five-arm key map applied through the same translator
+141	DUP	see #138
+142	DUP	see #140
+143	RULE	the JS coercion family in view.rs differs at the edges (#138/#139); template() itself now delegates, see #151
+144	DUP	see #140
+145	DUP	see #136
+146	DUP	see #84
+147	DUP	see #84
+148	DUP	see #140
+149	RULE	view js_string vs rec_model js_text differ for Array/Object: view reads "undefined", js_text falls back to serde_json to_string() of the value
+150	NOCHANGE	description_count only counts the series that build() iterates to construct cards; extracting a shared counter would restructure build()'s id-assigning loop, which is not safely verifiable without a compile check
+151	DONE	view template() body now delegates to champs_model::replace_tokens (single-pair sequential replace-all — identical)
+152	DUP	see #84
+153	DUP	see #151

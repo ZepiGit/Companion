@@ -1,0 +1,135 @@
+1	ALREADY	Scripted/wait_immediate imported from champs::test_support (shared with trends chain_tests)
+2	DUP	see #1
+3	DUP	see #1
+4	FALSE	started() is local to this file; trends chain tests seed a different champion/context, no shared copy to merge
+5	DONE	extracted ItemSection shell in items.rs; Starter/Completed only supply elem/heading/id/content
+6	DUP	see #5
+7	DUP	see #5
+8	DUP	see #5
+9	DUP	see #5
+10	DUP	see #5
+11	DUP	see #12
+12	DONE	removed rows.clone()/completed.rows.clone()/double tiers clone in Starter/Completed (whole-value moves)
+13	DUP	see #86
+14	DUP	see #86
+15	CROSS	live/board/matchups.rs (not owned): extract parameterized MatchupGrid (ids rec-*/live-*, heading h3/h2, meta id, epoch) in detail/matchups.rs, live adopts; Side already shared
+16	DUP	see #15
+17	DONE	MatchupColumn component merges favored/counters columns in matchups.rs
+18	DUP	see #15
+19	NOCHANGE	section scaffolds differ (section vs div roots, heading wrappers, extra slots); shared HideButton/CardPaint already extracted
+20	DONE	matchups view destructured by move and sides moved into MatchupColumn; only the guard-release clone of page.matchups remains
+21	DONE	Side narrowed pub to pub(crate) (only consumers are detail subtree and live/board, same crate; no tests/ use)
+22	CROSS	live/draft/mod.rs (not owned) has parallel ask_meta/check_items chain over its own session type; needs a shared wait-chain helper across detail+draft
+23	CROSS	state_card.rs (not owned): extend StateCard with frozen-body and diagnostic support (like CardPaint BodyText::Frozen), then CardPaint delegates; CardPaint also used by live/board/skills
+24	FALSE	wall_clock_ms is one function with wasm/desktop cfg twins in builds/mod.rs and detail already calls crate::builds::wall_clock_ms
+25	DONE	fetch_checked helper in detail/mod.rs; fetch_recommendations/fetch_synergies delegate, fetch_probuilds keeps typed return
+26	NOCHANGE	spawn prologues are three lines and bodies (rec/pro/syn/items) diverge; a generic spawn helper would save nothing net
+27	DONE	DiagnosticDetails component in mod.rs used by EmptyBoxView and CardPaint
+28	DUP	see #26
+29	DUP	see #25
+30	DUP	see #25
+31	DUP	see #26
+32	DUP	see #27
+33	NOCHANGE	adopt buttons differ in id, hidden source and title attr; extraction would cost more than the duplicated eight lines save
+34	DUP	see #27
+35	NOCHANGE	DetailTabs button closure already centralizes view name/key/controls; the four call sites are the mapping table itself
+36	DONE	comment in settle_items explains unwrap_or_default table is placeholder on the error path and never read there
+37	DONE	DetailTabs no longer wraps show_tab in Rc closure; button closure clones DetailHandle/AppState per button
+38	NOCHANGE	manual drop releases the catalog/waits read guards before check_meta/check_items write the waits signal; removing it would borrow across the write
+39	DONE	visibility sweep in detail/mod.rs: asset_version*, fetch_*, run_*, Waits+waits field, DetailHandle methods, CardPaint/HideButton narrowed to pub(crate); context_of/item_db/with_inputs/DetailColumn/Page/DetailTab stay pub (integration tests / pub fields)
+40	NOCHANGE	fetch clone is required because the page consumes the Value afterwards; by-reference deserialize would change serde error texts
+41	DONE	spawn_rec passes req by move (seq copied first), spawn_syn destructures (seq,key,args); request clones removed
+42	DUP	see #39
+43	DUP	see #39
+44	DUP	see #39
+45	DUP	see #46
+46	CROSS	move img_tag into crate::dom_tests (not owned) as pub(crate) helper; delete copies in builds/image_tests.rs and detail/pro_detail_tests.rs, import in both
+47	DUP	see #46
+48	RULE	rule 6: collapse assertions cover different components (DetailColumn ProRows vs builds ProList) with different setups; overlapping but not identical tests stay
+49	CROSS	builds/probuilds_card.rs (not owned): extract shared ProListToggle component (ids/labels parameterized, on_toggle callback); detail already shares ProList and scroll_list_top, predicates differ by state model
+50	DUP	see #49
+51	DUP	see #49
+52	DUP	see #49
+53	DUP	see #49
+54	DUP	see #49
+55	DUP	see #49
+56	DUP	see #49
+57	DONE	ProRows moves matches/response instead of cloning; removed duplicate serde_json::json import in web_hooks tests
+58	DONE	redundant clones removed in probuilds.rs (response.clone() at ProRows call, matches.clone() in ProRows); remaining clones are closure captures
+59	DUP	see #58
+60	DONE	ProRows takes generation from page.pro_gen and passes it to ProList instead of hardcoded 0
+61	CROSS	tests/champs_detail_ssr.rs (not owned): move fixtures to tests/common helper parameterized exactly (ssr variants carry extra spell/pickRate/core rows, remount fixed ones); both files adopt
+62	DUP	see #61
+63	DUP	see #61
+64	DONE	seeded_page() helper in remount_tests.rs shared by remount test and pro_detail_tests (slot type unified)
+65	DUP	see #61
+66	CROSS	dom_tests.rs/topbar.rs (not owned): add Page::fail_all_images(times) helper in dom_tests, remount_tests and topbar call it instead of open-coded error loops
+67	CROSS	live/board/runes.rs (not owned): make detail RuneTabs pub(crate) with tabs/shown/on_tab callback (instead of direct page write), detail passes page-write closure, live passes CardAction closure; RunePage already shared
+68	DUP	see #67
+69	DUP	see #67
+70	DUP	see #67
+71	DUP	see #19
+72	DUP	see #67
+73	DUP	see #67
+74	DUP	see #67
+75	DUP	see #67
+76	DUP	see #84
+77	DUP	see #84
+78	CROSS	live/board/skills.rs (not owned): extract SkillHead (chip+expl) component in detail/skills.rs over WrGames, live adopts; SkillGrid already shared
+79	DUP	see #78
+80	DUP	see #78
+81	DUP	see #78
+82	DUP	see #78
+83	DUP	see #78
+84	DONE	WrGames component in items.rs used by spells.rs, skills.rs chip and runes.rs k-col; live/JSON copies listed under #78/#89
+85	DUP	see #84
+86	DONE	removed data-data-state/data-selected-core attributes and their sticky reads in items/skills/spells/variants (no reader in Rust, JS, CSS, tests or specs found)
+87	DUP	see #86
+88	DUP	see #86
+89	RULE	rule 4: JSON rune tree is required by the synchronous window.renderRunesInto preview hook; merging into rsx would change preview/spec behavior
+90	FALSE	web_hooks module is already cfg(any(target_arch=wasm32,test)) gated in detail/mod.rs, so desktop non-test builds do not compile it
+91	DUP	see #89
+92	DUP	see #89
+93	DUP	see #89
+94	DUP	see #89
+95	DUP	see #89
+96	RULE	rule 4: caching catalog serialization in the publish effect is a performance/freshness trade-off; specs read the globals synchronously after writes
+97	DONE	render_runes_json/publish_script made private (only imp/tests in same file), use_web_hooks narrowed to pub(crate)
+98	DUP	see #96
+99	RULE	rule 4: unwrap_or fallbacks are the preview hook tolerance for null/malformed spec calls; adding logging would change log lines and hook answers
+100	DUP	see #39
+101	DUP	see #39
+102	RULE	rule 3: header cites ui/tab-router.js only as provenance for closeDeepDive; mass-editing provenance comments is forbidden
+103	DONE	champs/escape.rs migrated to generic live::draft::bridges::use_bridge (slot __companionEscape, ESCAPE_BODY, Value message); own frame/teardown/run loop deleted, tests retargeted at generic install/teardown scripts
+104	DUP	see #103
+105	DUP	see #103
+106	DUP	see #103
+107	DUP	see #103
+108	DUP	see #103
+109	DUP	see #103
+110	DUP	see #103
+111	DUP	see #103
+112	CROSS	live/board/bridges.rs (not owned): extract the Tab trap block as pub(crate) const in champs/escape.rs and build both listener bodies with concat!/format!; trap lines are identical modulo drawer acquisition
+113	DUP	see #112
+114	DUP	see #112
+115	DUP	see #112
+116	DUP	see #112
+117	DUP	see #112
+118	DUP	see #103
+119	FALSE	use_escape_bridge must stay pub for tests/champs_events.rs (integration test outside the crate); closes_drawer was already pub(crate)
+120	RULE	rule 6: teardown pins in champs and builds assert different scripts/slots/bodies, not identical test bodies; both stay
+121	DUP	see #119
+122	DUP	see #119
+123	NOCHANGE	note_text is six-line i18n presentation in the app (tr lives in app crate); core already owns HubView/ScopeNote data, no mirrored logic to move
+124	CROSS	state_card.rs (not owned): add optional frozen body text prop to StateCard (rendered without data-i18n), then HubBody Loading{Some} uses StateCard instead of hand-built markup
+125	DONE	AugmentIcon component merges icon-or-symbol branch of AugmentCardView and DeepDiveBody in mayhem_hub.rs
+126	CROSS	companion-core profile_overview replace_tokens (not owned) already delegates to champs_model::replace_tokens but with String values; switch its callers to borrowed pairs and delete the adapter plus its test
+127	DUP	see #124
+128	DUP	see #134
+129	DUP	see #125
+130	DUP	see #131
+131	CROSS	style.css (not owned): add .mayhem-toolbar rule with TOOLBAR_STYLE declarations to the concept-views block, then delete TOOLBAR_STYLE and the inline style in mayhem_hub.rs; tier-toolbar class is not a drop-in (specificity would restyle the child search boxes)
+132	DUP	see #131
+133	DONE	removed unstyled mayhem-champ-icon class from GameImg call in mayhem_hub.rs (no CSS rule, no other reference; summary img rule still applies)
+134	DONE	mayhem.augment label and scope note now Cow instead of into_owned() per card/render (AugmentCardView, DeepDiveBody, both fallbacks, note_text)
+135	CROSS	HubBody drawer prop: tests/champs_ssr.rs and tests/champs_detail_ssr.rs call sites (not owned); change prop to drawer_key+drawer_open (or pass the drawer Signal for per-card reads), update host and both test call sites

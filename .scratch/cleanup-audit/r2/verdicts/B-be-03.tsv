@@ -1,0 +1,133 @@
+1	RULE	rule 5 dependency manifests never touched: httpdate crate would need Cargo.toml; hand IMF-fixdate parser retained
+2	RULE	rule 3 provenance: ui/shared.js citations in fetch.rs are provenance comments, not mass-edited; no event_tap.rs reference remains in fetch.rs
+3	RULE	copies differ: fetch rejects 31 Apr via month-length check in days_from_civil, transport http_date_seconds rolls invalid dates over via the Hinnant formula; caller fallbacks/caps also differ
+4	DUP	see #3
+5	DUP	see #3
+6	DUP	see #3
+7	DUP	see #3
+8	DUP	see #3
+9	NOCHANGE	two transports are deliberate and different: fetch.rs get_with_retry retries 429 with Retry-After up to 10s for CDN/static data; recommendations/transport provider_request imposes a cooldown with no immediate 429 retry; merging changes timing/requests
+10	FALSE	the two MAX_RETRY_WAIT checks run at different moments (remembered error before sleep vs fresh error after the attempt); removing either changes behaviour when SystemTime moves between attempts
+11	DONE	get_with_retry: expect replaced by if-let pickup of last_error; a wait above the cap is read from last_error, so reachable behaviour is identical
+12	DONE	fetch.rs visibility narrowed: ReqwestFetch/new/get_with_retry/get_json pub to pub(crate) (only same-crate callers in inproc/image_cache/static_data); Fetch/FetchError stay pub because companion-backend integration tests import them; MAX_ATTEMPTS and days_from_civil were already pub(crate)
+13	DUP	see #12
+14	DONE	added test an_imf_fixdate_parses_to_its_epoch_second: RFC example Sun, 06 Nov 1994 08:49:37 GMT equals 784111777s, and 31 Apr / missing GMT are rejected; the numeric Retry-After branches already had tests
+15	ALREADY	REQUEST_TIMEOUT is a private const in fetch.rs (not pub); the other from_secs(10) literals are independent call sites in other modules
+16	DUP	see #12
+17	FALSE	both subtrees are read: lolalytics graph dates/wr/pr/br/n in normalize_trends (lolalytics_direct.rs), op.gg summary.id/positions in opgg_normalize and trends (opgg.rs/trends.rs)
+18	NOCHANGE	graph.wrs, header.place* and per-rank graph blocks are unread, but the fixture is a live capture consumed as a whole Page by normalize_build/normalize_trends tests in non-owned files; no trim is proven safe for every consumer
+19	FALSE	arena is supplied by the caller (normalize_build with ARENA in both mobalytics_direct tests); the GraphQL champion payload carries no arena marker by design
+20	NOCHANGE	overlaps mobalytics_gql_build.json but is not replaceable: the arena fixture asserts championId 131 with no item outcomes while the gql fixture drives the SR path; the finding itself says not interchangeable
+21	FALSE	opgg_normalize (driven by the trends tests in trends.rs) reads core_items/boots/starter_items/rune_pages/skill_masteries/skills/summoner_spells/last_items of this fixture, and opgg_api_trends reads data.trends/game_lengths
+22	NOCHANGE	opgg_normalize reads skills[0] and skill_masteries[0] by design (first entry only); the fixture is a live arena capture used by resolver/normalize tests in non-owned files, trimming later entries only loses specimen value
+23	CROSS	identical include_str preamble in recommendations/resolver.rs (2 tests) and recommendations/normalize.rs area: extract a shared test helper there; those files are not owned
+24	RULE	flight decoders differ: opgg.rs flight_values parses the whole push argument and splits flight lines into a map, season_archive.rs flight_stream only accepts [1," chunks, scans the string literal and skips undecodable chunks
+25	NOCHANGE	parse_opgg_mayhem_page walks the decoded flight values (depth/budget) into its identity check; cutting the live page specimen to a minimal script is not proven against that walker, kept unchanged
+26	CROSS	delete game_context.rs: remove pub mod game_context from lib.rs and repoint callers in lcu_client.rs, live_client.rs, match_history.rs, mobalytics_direct.rs, profile_parser.rs to companion_core::context (role to canonical_role, normalize via normalize_context plus serialize); all non-owned and two are never-touch files
+27	DUP	see #26
+28	DUP	see #26
+29	DUP	see #26
+30	DUP	see #26
+31	RULE	rule 3 provenance: the ui/shared.js citation in the game_context.rs header is a provenance comment, not mass-edited (the file goes away with #26 if that is done)
+32	DUP	see #26
+33	DUP	see #26
+34	DUP	see #26
+35	DUP	see #60
+36	CROSS	merge DetailFetch centrally: keep one enum in match_history (pub) and let lcu_client::lcu_detail_fetch return it directly, deleting the 1:1 bridge match in WatcherLcu; lcu_client.rs is a never-touch file, handled centrally
+37	FALSE	core rarity_bucket consumes already-folded class strings (Rarity::from_class); the CDragon token-to-class fold exists only in backend rarity_class, there is no core token fold to reuse
+38	DONE	game_watcher visibility narrowed: fetch_profile/fetch_match_detail/fetch_match_timeline/fetch_summoner_search/fetch_foreign_profile pub to private, get_profile/get_match_detail/get_match_timeline/search_summoner/get_profile_for/get_season_ranks/get_collection/get_collection_asset/run/WatcherLcu pub to pub(crate); in_game stays pub (companion-win calls it), emit_status/lcu_auth/lcu_idle_backoff/spawn_history_sync/live_poll_backoff stay pub(crate) (lcu_client/live_client/host/hold_keys call them)
+39	CROSS	move the profile_parser tests (profile_matches_*, match_detail_*, ranked_queue_omits_unranked_and_na_division, ranked_by_queuemap_maps_solo_and_flex, mastery_top5_sorts_by_points_and_caps, foreign_profile_*) from game_watcher.rs tests into profile_parser.rs tests; profile_parser.rs is not owned
+40	NOCHANGE	get_season_ranks awaits are partly data-dependent (own ranked path and archive need puuid/Riot ID from the summoner reply first); running them in parallel changes request order, rule 4
+41	NOCHANGE	ward/emote/icon metadata is fetched after the join4 inventories; fetching it in parallel changes timing/request order, rule 4
+42	NOCHANGE	merge_match_pages walks pages sequentially by design (a short or failed page ends the window with the games merged so far); parallel pages change request order and merge semantics
+43	DUP	see #41
+44	NOCHANGE	merging pages extends from a borrowed pointer into the owned page Value; avoiding the clone needs restructuring the Value merge for no proven gain
+45	DONE	doc fixed: fetch_foreign_profile fetched last 100 matches (fetch_matches_window with 100), not 20
+46	DONE	doc fixed in backoff_ramp: the streak cap of 60 only bounds the arithmetic; the 30s cap is already reached at a streak of 15
+47	DONE	replaced the four invoke(...) doc lines (get_match_detail, get_match_timeline, search_summoner, get_profile_for) with command-call wording matching the CommandName/inproc dispatch
+48	DONE	fixed four comments claiming lcu_get ignores the HTTP status: lcu_get applies error_for_status and returns None on non-2xx (lcu_client.rs); the participants/frames/puuid presence checks remain as body guards
+49	DUP	see #45
+50	DUP	see #46
+51	DONE	cloned_lcu helper replaces all 11 current_lcu lock-clone blocks in game_watcher.rs; the lock is held only during the clone and every site keeps its own None handling
+52	DUP	see #51
+53	DUP	see #51
+54	DUP	see #51
+55	DUP	see #51
+56	DUP	see #51
+57	DUP	see #51
+58	DUP	see #51
+59	DONE	placed_tier/placed_division helpers extracted and used in parse_season_ranks (current and previous season) and older_season_ends_from_history; ranked_queue itself is not reused because its shape (lp, prevSeasonEnd*) differs from the season-row shape (queue, season, current)
+60	DONE	null_to_none helper now backs get_match_detail/get_match_timeline/search_summoner/get_profile_for; get_profile keeps its snapshot side effect; the wrappers stay as the command entry points inproc.rs dispatches to
+61	DUP	see #59
+62	DONE	skin/ward/icon/emote metadata already shares the cdragon_meta fetch/cache body; the fivefold CDragon base literal is deduped via CDRAGON_DEFAULT_BASE and cdragon_url (cdragon_meta now takes an owned String)
+63	DONE	first_non_empty generic fallback loop replaces first_skins_inventory and first_id_inventory (skins keep the (list,total) result via closure, IDs via non_empty_ids); endpoint order unchanged
+64	DUP	see #36
+65	DUP	see #60
+66	DUP	see #36
+67	DONE	mastery_list helper used by fetch_profile and fetch_foreign_profile (new endpoint array wins, else old endpoint, identical order); the loadscreen_manager copy goes through a request closure with current() checks and is not identical, left alone
+68	RULE	rule 5 never-touch: lcu_post/lcu_delete/lcu_patch request building (and lcu_get in lcu_client.rs) must not be touched here; bodies already share lcu_response
+69	NOCHANGE	profile skeletons differ: own profile uses current-ranked-stats queues array with inline ranked_queue loop, foreign profile uses ranked-stats/{puuid} queueMap via build_foreign_profile, identity gating and puuid source differ; no identical merge exists
+70	RULE	unix_year and core year_of_ms differ on overflow inputs: year_of_ms(ts*1000) panics/wraps for |ts| beyond about 9.2e15 seconds while unix_year divides by 86400; days_from_civil is the inverse direction, not a copy
+71	DUP	see #69
+72	DUP	see #36
+73	DUP	see #59
+74	DUP	see #70
+75	DUP	see #62
+76	DUP	see #62
+77	DUP	see #62
+78	DUP	see #62
+79	DUP	see #59
+80	DUP	see #36
+81	DUP	see #62
+82	CROSS	assert_ipc_fixture is byte-identical in game_watcher.rs tests and match_history.rs tests; companion-backend has no shared unit-test helper module, merging needs a new shared test file or editing match_history.rs (not owned, creating files is forbidden here)
+83	DUP	see #62
+84	DUP	see #67
+85	DONE	skin_entry helper now builds entries for both catalog_from_meta (Some(meta), rarity always) and collect_skin_entries (meta.get, rarity only when metadata exists); field set and insert order identical
+86	DUP	see #68
+87	DUP	see #67
+88	DUP	see #85
+89	DUP	see #69
+90	DUP	see #70
+91	DUP	see #63
+92	DUP	see #68
+93	DUP	see #62
+94	DUP	see #68
+95	DUP	see #82
+96	DUP	see #67
+97	DUP	see #60
+98	DUP	see #36
+99	DUP	see #85
+100	DUP	see #63
+101	DUP	see #59
+102	DUP	see #67
+103	DUP	see #85
+104	DUP	see #69
+105	DUP	see #67
+106	DUP	see #67
+107	DUP	see #85
+108	DONE	backoff_ramp(streak, streak_cap, base, cap) shared by lcu_idle_backoff (60,5,30) and live_poll_backoff (15,1,5); streak is capped before the multiply exactly as before, pinned by the existing ramp tests
+109	RULE	ownership predicates differ: collect_skin_entries lets ownership.owned take precedence over the top-level owned flag, parse_id_inventory requires both to be true/absent (unwrap_or(true) && unwrap_or(true)); merging changes conflict cases
+110	DONE	queue_key helper used by fetch_profile and parse_season_ranks (RANKED_SOLO_5x5 to solo, RANKED_FLEX_SR to flex, anything else skipped)
+111	DUP	see #108
+112	DUP	see #68
+113	DUP	see #63
+114	RULE	page loops differ: match_history pages up to MAX_PAGES collecting stat entries and stops on an empty page, merge_match_pages merges pages into one response and keeps merged games when a later page fails
+115	NOCHANGE	fetch_foreign_profile url-encodes the puuid once and reuses the encoded value for the ranked/matches paths and the build_foreign_profile argument; a builder that encodes internally would double-encode or change the parser input
+116	CROSS	core CDRAGON_LATEST is a private const in assets_url.rs holding only host+/latest; publish a pub const (or builder) there and reuse it in game_watcher. Locally deduped via CDRAGON_DEFAULT_BASE under #62
+117	DUP	see #125
+118	DUP	see #62
+119	DONE	get_collection_asset: removed the redundant inner use base64::Engine (crate-level import exists) and the let _ = &backend line (parameter renamed _backend, still positional for inproc.rs); the final resp.url() CDN check is kept as a post-redirect guard
+120	DUP	see #109
+121	DUP	see #119
+122	DUP	see #119
+123	DUP	see #119
+124	DUP	see #39
+125	DONE	deleted the tests' assembled_collection copy; collection_answers_are_the_fixtures_of_the_ipc_crate now calls the production assemble_collection that get_collection uses, so the fixture test cannot drift from production assembly
+126	DUP	see #38
+127	DONE	fetch_match_timeline doc now states cache read/write errors are ignored on purpose (best-effort cache must never fail a good answer); behaviour unchanged
+128	DUP	see #39
+129	DUP	see #38
+130	DUP	see #38
+131	DONE	parse_match_timeline, parse_summoner_search, lcu_fetch and lcu_detail_fetch narrowed pub(crate) to private; remaining callers are in the same file (including its tests), verified by repo-wide search
+132	DUP	see #131
+133	DUP	see #38

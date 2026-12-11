@@ -1,0 +1,159 @@
+1	RULE	data_dragon loads champion.json into a ChampMap (id/key/name) with ddragon_locale de_DE fallback; static_data builds championFull catalog with en_US fallback — different shape, locale and consumers
+2	BUG	sync fs on async path: write_cached (serialize+write+rename) and prune_static_cache (read_dir+remove_dir_all) run on executor workers in load_items/read_json; read_cached alone uses spawn_blocking — any cold catalog load stalls a worker
+3	DUP	see #2
+4	NOCHANGE	item_db_reply serializes items Value into payload then payload to Value (deep copy); bypassing typed ItemDbPayload would reimplement Field skip/absent logic and risk shape drift, no identical alternative
+5	BUG	load_meta awaits championFull, runesReforged, summoner sequentially; cold start latency is the sum of three independent document fetches
+6	DUP	see #5
+7	CROSS	item_db/static_meta/item_db_load/static_meta_load/VersionsCache::versions used only by backend integration tests (tests/static_data.rs); gate behind test-support feature in companion-backend Cargo.toml (manifest outside owned) — needs test-support feature
+8	DUP	see #7
+9	DONE	removed unused Deserialize derive and import from backend StaticMeta; repo-wide search found no from_str/from_value::<StaticMeta> deserialization site (Serialize kept for replies)
+10	NOCHANGE	item_db_load_with/static_meta_load_with fallback drivers differ in success payload (ItemReport+evidence vs ManifestNews), loader signatures and clock use; a generic driver would box futures for three shared lines
+11	DUP	see #10
+12	CROSS	versions.json fetched independently in data_dragon.rs, jungle_tracker.rs and recommendations/deeplol.rs with different filtering/TTL; make versions_cache() pub(crate) in static_data.rs and route those three callers through VersionsCache (files outside owned)
+13	DUP	see #12
+14	RULE	patch-string sites differ semantically: is_patch (3 numeric parts), candidates (first valid + predecessor), patch_of (unconditional take-2), plus validated variants in jungle_tracker/augment_selection/scoreboard_probe/core items
+15	RULE	atomic-write copies differ: settings::atomic_write (fsync, pid+time-nonce tmp, String errors), image_cache::store (pid+counter tmp, best-effort rename), recommendations write_atomic (fixed tmp, bool) — error texts and failure behavior differ
+16	DUP	see #18
+17	DUP	see #10
+18	DONE	merged Plan::failure/ManifestView::failure/ManifestFailure::into_load_failure and the inline plan_of failure into one load_failure() helper; news() kept separate (Plan names the loaded patch, view names manifest first)
+19	DUP	see #10
+20	DUP	see #18
+21	DUP	see #12
+22	DUP	see #10
+23	DUP	see #18
+24	DUP	see #15
+25	CROSS	FetchError::retry_at is private fn in fetch.rs:50; make it pub(crate) there (outside owned), then static_data retry_after_ms_of and VersionsCache::manifest match use it
+26	DUP	see #18
+27	DUP	see #18
+28	RULE	locale maps differ: map_locale (lowercase prefix de/es/ko, else en_US) vs data_dragon ddragon_locale (exact en/es/ko, else de_DE) — differ on en_GB, empty, fr, uppercase DE variants collide only partly
+29	DUP	see #15
+30	DUP	see #18
+31	DUP	see #25
+32	DONE	ManifestState::view() shared by known()/serve_stale_or_error, ms_until() shared by both Retry-After conversions, check_asset_version() shared by champs/spells checks in parse_meta
+33	DUP	see #42
+34	DUP	see #28
+35	DUP	see #32
+36	DONE	VERSIONS_TTL/VERSIONS_ERROR_BACKOFF now derive from core VERSION_TTL_MS/REVALIDATE_BACKOFF_MS (Duration::from_millis) instead of second literal definitions; values identical (6h/60s)
+37	DONE	shared answer_of() scaffold for item_db_answer/static_meta_answer replacing two identical 4-way matches; reply/plain closures preserve status-vs-plain mapping exactly
+38	DUP	see #15
+39	DUP	see #37
+40	DUP	see #28
+41	CROSS	add Option-to-Field helper (From<Option<T>> for Field<T>) in companion-ipc payloads.rs beside Field (inline map_or at payloads/catalog.rs:152), outside owned; then static_data field_of calls it
+42	RULE	patch_of is unconditional split-take-2 join (16→16, v16.18.1→v16.18, 16.x→16.x) vs core patch_prefix validated Option (None for all of those) — differ on every malformed input
+43	RULE	backend StaticMeta holds raw Value wire tables (Serialize reply) vs core assets_url::StaticMeta typed BTreeMap parse-side form via from_value — producer/consumer pair, different serialization and row-skipping
+44	CROSS	positional bool params of item_db_answer/static_meta_answer are called from inproc.rs catalog_answer (outside owned); introduce an options struct there and change both signatures centrally (scaffold dedup done under #37)
+45	NOCHANGE	parse_meta sections are sequential transforms with different inputs/outputs (champions map, runes index+trees, spells map); splitting is pure reshuffle and the one shared check was extracted under #32
+46	DUP	see #5
+47	DUP	see #45
+48	BUG	write_cached uses fixed path.with_extension(json.tmp); two concurrent loads of the same path (parallel item_db calls same patch/locale) race write/rename — one rename can fail or move the other's tmp file
+49	DUP	see #48
+50	DONE	magic 2 replaced by KEPT_PATCHES const at prune_static_cache call and evidence-check cap (len > KEPT_PATCHES)
+51	FALSE	read_json propagates write_cached errors with ? (static_data read_json); only optional-evidence writes discard errors, by documented design in evidence()
+52	CROSS	Fetch test mocks duplicated between src unit Documents mock and backend integration-test mocks in tests/static_data.rs (outside owned); extract into a shared backend tests/common module centrally
+53	DUP	see #7
+54	DUP	see #7
+55	DUP	see #7
+56	DUP	see #7
+57	DUP	see #7
+58	DUP	see #7
+59	CROSS	item_db_load/static_meta_load are test-only via backend integration tests and item_db_reply/static_meta_reply/failure_text are also used by integration tests (item_freshness.rs, static_data.rs); gating needs companion-backend test-support feature (manifest outside owned) — needs test-support feature
+60	CROSS	VersionsCache::versions used by backend integration tests tests/static_data.rs — needs test-support feature; ManifestView/ManifestFailure/manifest narrowing done under #62
+61	CROSS	clear_version_cache/clear_evidence_cache called only by backend integration tests (warm_fallback.rs, item_freshness.rs, static_data.rs) — needs test-support feature
+62	DONE	ManifestView/ManifestFailure/VersionsCache::manifest narrowed pub to pub(crate); repo search shows no caller outside this file except versions() internally, integration tests use versions() only
+63	DONE	replaced private StorageChange with companion_ipc::AppStorageChangedPayload (identical camelCase key/value/source_id, Option value serializes null) via publish_change(); payload test updated to the ipc literal
+64	CROSS	busy-poll is_initialized/init_error used by inproc.rs storage_initialize 1200x50ms loop (outside owned); replace with a completion latch in startup/inproc and delete the accessors centrally
+65	CROSS	legacy import unreachable in production: app always sends legacyEntries={} legacyReadSucceeded=false (companion-app state.rs:432,495); removing import_legacy needs inproc.rs + ipc StorageInitializeArgs + app edits outside owned (wire args frozen here)
+66	DUP	see #65
+67	DUP	see #65
+68	DUP	see #65
+69	DUP	see #65
+70	DONE	fixed remaining false docs in storage.rs (header inproc clause, ui/main.js download sentence in SECRET_STORAGE_KEYS doc); duplicate redacted_snapshot doc paragraph already absent (single doc at redacted_snapshot)
+71	DUP	see #70
+72	DUP	see #70
+73	DUP	see #70
+74	DUP	see #70
+75	DUP	see #70
+76	DUP	see #70
+77	DUP	see #70
+78	ALREADY	timeline caches already unified: cache_timeline/cached_timeline(table) generic helpers with cache_match_timeline/cache_v5_timeline/cached_match_timeline/cached_v5_timeline wrappers delegating by table name
+79	DUP	see #78
+80	DUP	see #78
+81	DUP	see #78
+82	DUP	see #78
+83	CROSS	app_state SELECT value boilerplate in jungle_tracker.rs:384, scoreboard_probe.rs:247, riot_api.rs:96+514, inproc.rs:685, loadscreen_manager.rs:1425, data_dragon.rs:87 (outside owned); add pub(crate) Storage read helper in storage.rs and switch those callers
+84	DUP	see #78
+85	DUP	see #78
+86	DUP	see #78
+87	DUP	see #78
+88	DUP	see #78
+89	DUP	see #96
+90	DUP	see #92
+91	DUP	see #83
+92	DONE	UPSERT_SQL const used by set_and_notify, import_entries insert and secret restore; legacy import DO NOTHING insert kept separate (different semantics)
+93	DUP	see #92
+94	DUP	see #107
+95	DUP	see #63
+96	DONE	publish_change() helper shared by set_and_publish/remove_and_publish closures; identical AppStorageChanged payload and warn log line preserved, still published under the storage lock via notify
+97	DONE	connection_after_migrations(count) test helper replaces inline take(7) loop in v8 test and take(10) loop in values_after_v11; seeding statements identical
+98	DUP	see #96
+99	DUP	see #97
+100	DUP	see #97
+101	CROSS	memory_storage() duplicated in match_history.rs test mod (outside owned); add one cfg(test) pub(crate) helper in storage.rs and delete the match_history copy centrally
+102	DUP	see #63
+103	DUP	see #96
+104	DUP	see #92
+105	DUP	see #96
+106	DUP	see #97
+107	DONE	NOT_INITIALIZED const replaces repeated SQLite-Speicher ist nicht initialisiert (5 ok_or sites + schema_version); with_connection variant Storage ist noch nicht initialisiert intentionally kept (finding asks to clarify variant before aligning, error texts frozen)
+108	DUP	see #92
+109	DUP	see #96
+110	DUP	see #97
+111	DONE	SECRET_STORAGE_KEYS now [RIOT_API_KEY_V1, PARSEBOT_API_KEY_V1] from companion_core::prefs::keys (identical strings riotApiKey_v1/parsebotApiKey_v1 at prefs.rs:63-64)
+112	DUP	see #111
+113	DUP	see #107
+114	DUP	see #70
+115	DUP	see #70
+116	DUP	see #70
+117	DONE	added v5_timeline_cache_round_trips_in_its_own_table test: V5 roundtrip plus LCU cached_match_timeline stays None for same game id
+118	DUP	see #107
+119	ALREADY	reopen test already uses tempfile::tempdir() unique directory (reopening_current_schema_file_is_accepted); no fixed shared temp path remains
+120	DUP	see #119
+121	DONE	timeline test uses connection.lock_recover() instead of raw .lock().unwrap(); LockExt explicitly imported in test mod
+122	RULE	riot-key/import tests keep distinct inputs and assertions (merge vs replace vs payload-copy-wins vs export redaction); rule 6 forbids deleting non-identical tests
+123	DUP	see #122
+124	DUP	see #122
+125	DUP	see #122
+126	DONE	initialize_in_memory/test_connection narrowed pub to pub(crate) (both cfg(test); callers only same-crate test mods in relic_tracker, game_watcher, riot_api, match_history)
+127	DUP	see #126
+128	DUP	see #126
+129	DONE	EXPORT_VERSION/redacted_snapshot/parse_settings_export/is_initialized/init_error/import_legacy narrowed pub to pub(crate); zero callers outside backend crate (only inproc.rs same crate; backend integration tests use none of them)
+130	RULE	assetUrl and current are check_update payload JSON fields; rule 5 freezes payload shapes — removal forbidden here even though no Rust reader of assetUrl/current was found (app reads latest/url only)
+131	DUP	see #130
+132	DONE	removed stale private-repo paragraph from updates.rs header; 404/no-release case already covered by the null-result sentence above it
+133	DONE	valid_release_url doc now names check_update (release page + assets) and the app canonical repository link via open_release as URL sources instead of check_update alone
+134	DONE	See README (Distribution) corrected to (Download); README has a Download section and no Distribution heading
+135	CROSS	LOLCOMPANION_BUILD_NUMBER read with two semantics: backend parse u64>0 format version-build.N (updates.rs:51) vs app raw Option<&str> BUILD_NUMBER (settings/app.rs:62, outside owned); add one shared parser in core and switch app centrally
+136	CROSS	repo identity duplicated: backend REPO ZepiGit/Companion (updates.rs:21) vs app CANONICAL_REPOSITORY_URL (settings/app.rs:73, outside owned); publish a pub const in updates.rs and alias it in app centrally (Cargo metadata literals stay)
+137	DUP	see #136
+138	DUP	see #136
+139	CROSS	second User-Agent literal in lolalytics_direct.rs:319 LoLCompanion/0.2 (public statistics reference) hardcodes version (outside owned); thread caller version through or share updates::user_agent as pub(crate) there centrally
+140	DUP	see #136
+141	DUP	see #136
+142	DONE	check_update simplified to .ok().filter(|v| !v.is_null()); Err→None, Null→None, value→Some mapping identical to the former match
+143	FALSE	check_update doc (updates.rs) already states all errors are swallowed as null by design for the frontend; adding diagnostics would introduce new log lines (rule 4) — claim of uncommented swallowing is wrong
+144	DONE	valid_release_url no longer allocates a format! prefix per call (asset loop); strip_prefix(https://github.com/).strip_prefix(REPO) plus slash test is exactly the former prefix test
+145	RULE	installed_release test mirrors the env branch but calls product code (user_agent, installed_release) with the compile-time LOLCOMPANION_BUILD_NUMBER as oracle; rule 6 forbids deleting/weakening it
+146	DUP	see #145
+147	DUP	see #145
+148	DUP	see #145
+149	DUP	see #145
+150	DUP	see #152
+151	DUP	see #152
+152	CROSS	url_encode re-exported pub(crate) at local_http.rs:14; callers split between crate::local_http::url_encode (game_watcher.rs, loadscreen_manager.rs) and crate::url::url_encode (riot_api.rs, season_archive.rs, match_history.rs) — delete the re-export and switch the two local_http imports (files outside owned)
+153	DUP	see #152
+154	RULE	percent-encoding exists only transitively in Cargo.lock; making it a direct backend dependency needs a Cargo.toml edit (rule 5 freezes manifests)
+155	RULE	encoders differ in unreserved set: backend url_encode RFC3986 (alnum -_.~) vs core encode_uri_component JS set (alnum -_.!~*'(), trends/route.rs pub(crate) in core, unreachable from backend) — differ for !*'()
+156	DUP	see #155
+157	DUP	see #155
+158	DUP	see #155
+159	DONE	url_encode, check_update and open_release narrowed pub to pub(crate); repo search shows callers only inside companion-backend (local_http pub(crate) re-export, inproc.rs same crate)

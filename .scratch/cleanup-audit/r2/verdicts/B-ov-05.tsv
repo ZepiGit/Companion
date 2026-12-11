@@ -1,0 +1,147 @@
+1	DONE	Parsed.retained typed field removed (PhantomData<T> marker stays); parse impls deserialize once from raw and fill mirror fields, typed() accessor was already gone
+2	ALREADY	jungler_record/jungler_take_draws in store.rs and record/take_draws in core jungler_page are already #[cfg(any(test, feature = "test-support"))]
+3	DUP	see #2
+4	NOCHANGE	frame clone is already revision-guarded (app.rs copied != revision); remaining per-revision clone is the snapshot design, no behavior-preserving gain identified
+5	DONE	receipt getters move_mode/overlay_control/global_key/loading_screen/app_storage_changed gated #[cfg(any(test, feature = "test-support"))]; prod reads fields directly (moving()) or not at all
+6	DUP	see #5
+7	DUP	see #5
+8	DUP	see #5
+9	CROSS	delete write-only fields overlay_control/global_key/loading_screen/app_storage_changed + their writes in apply_overlay_control/apply_global_key/LoadingScreen/apply_storage; requires editing integration tests tests/store.rs (a_fresh_store_has_received_nothing, apply_records_each_overlay_event_with_its_receipt_time) which pin them
+10	DUP	see #9
+11	DUP	see #5
+12	DONE	umbrella: typed field removed (#1), Received::received_at() gated (#17), loadscreen_view() gated (#16)
+13	DUP	see #1
+14	DUP	see #5
+15	DUP	see #1
+16	DONE	loadscreen_view() getter gated #[cfg(any(test, feature = "test-support"))]; field stays, prod uses it directly in render_loadscreen/set_loadscreen_view
+17	DONE	Received::received_at() gated #[cfg(any(test, feature = "test-support"))]; only integration tests (tests/store.rs, tests/hydration.rs) call it, field is pub
+18	DUP	see #16
+19	DUP	see #1
+20	RULE	relic validation copies differ in edge cases (rule 3 DUPLICATE): store accepted_relic_revision requires exact top/row key sets and accepts non-finite numbers, core valid_snapshot allows extra keys and requires finite nullable numbers; merging changes acceptance
+21	DUP	see #20
+22	DUP	see #20
+23	DUP	see #20
+24	DUP	see #20
+25	DUP	see #20
+26	DUP	see #20
+27	DUP	see #20
+28	DUP	see #1
+29	DUP	see #1
+30	DONE	with_page_clock/with_wall_clock gated #[cfg(any(test, feature = "test-support"))]; only test callers (app.rs/preview.rs #[cfg(test)], integration tests), prod path is set_clocks
+31	DONE	umbrella: typed copy no longer retained (#1) and Received::received_at() gated (#17)
+32	DONE	jungler_env/consider_callout now call companion_core::i18n::ui_lang(&prefs) directly instead of lang_of(&language()); language() itself stays for external callers in app.rs/minimap.rs/panels (String API)
+33	DONE	struct claim false (jungler_page re-exports jungle_route::Clocks, one struct); the two identical constructor helpers merged: route_clocks deleted, route call sites use jungler_clocks
+34	DUP	see #33
+35	NOCHANGE	the three clock setters are public construction/test API with distinct arity; a shared helper would still duplicate touch+assign and set_clocks must touch once for the pair
+36	CROSS	MAX_SAFE_INTEGER canonical copy in companion-core (overlay/mod.rs) is pub(crate) and unreachable from companion-overlay; publish it (pub const or pub js_safe_integer re-export in core overlay/mod.rs) then store.rs can drop its local const — core not owned
+37	DONE	wake_after(due_ms, now) helper replaces the two identical wake computations in jungler_wake/jungler_retry_wake (WAKE_MARGIN was already one const)
+38	ALREADY	preview.rs already uses crate::store::unix_now_ms (Box::new(crate::store::unix_now_ms)); no system_wall_ms duplicate exists, PreviewRuntime::wall_clock_ms is a fixture accessor
+39	FALSE	bodies differ: catalog.rs SystemClock::now returns Duration since epoch, store unix_now_ms returns f64 millis; preview wall_clock_ms only returns the recorded fixture value
+40	DUP	see #36
+41	NOCHANGE	the take* patterns differ by source (Option into_iter collect vs mem::take of Vec) and touch guards; no identical copy to merge
+42	DUP	see #36
+43	DUP	see #17
+44	DUP	see #37
+45	NOCHANGE	scoreboard_client_rect clones only the 4-field gameClientRectPx subtree; a by-reference deserialize cannot be verified without compiling (rule 11), rectangle values identical either way
+46	DUP	see #30
+47	NOCHANGE	visibility_repaint is the pure show-transition predicate pinned by unit tests; request_event_repaint (windows-only) is the pipe thread's wake — different callers, not two copies of one requirement
+48	DUP	see #32
+49	NOCHANGE	commit_* methods collapse error texts deliberately (controller consumes Ok/Err only, ported catch semantics); surfacing texts would change log/error behavior for callers outside owned paths (rule 4)
+50	DONE	PrefCache slot is now Arc<Mutex<..>> shared between a state and its frame copies (derived Clone); state clone no longer locks and clones four cache slots, cached parse is a pure function of the stored text
+51	DUP	see #32
+52	NOCHANGE	core keys::ls_field builds full switch keys and offers no prefix predicate; using it for starts_with("lsField_") in renders_loadscreen would allocate per storage event for no gain
+53	DONE	FrameAnchor::elapsed_secs narrowed pub -> private; only callers are PageClock::anchored/WallClock::anchored in store.rs, preview.rs only constructs FrameAnchor
+54	DUP	see #45
+55	DONE	umbrella: test-only helpers gated or removed in store.rs (typed field #1, receipt getters #5, loadscreen_view #16, received_at #17, clock builders #30)
+56	DUP	see #2
+57	DUP	see #17
+58	DUP	see #9
+59	DUP	see #1
+60	DONE	umbrella: clock builders and loadscreen_view() gated (#30/#16), jungler recorder already gated (#2)
+61	DONE	Received::received_at() and loadscreen_view() gated; Parsed::typed() accessor does not exist in current code
+62	DONE	Received::received_at() gated (#17), FrameAnchor::elapsed_secs private (#53), visibility_repaint pub(crate) -> private (only used in store.rs set_window_visible)
+63	DUP	see #17
+64	DONE	test-only store helpers are gated behind test-support instead of deleted (audit itself says no deletion candidate); integration tests keep working via the overlay dev-dependency feature
+65	NOCHANGE	double font validation is the documented panic guard: install_fonts_and_faces must not trust callers (junk-face test tests/fonts.rs install_fonts with b"junk" pins filtering); removing the second check changes behavior (rule 4)
+66	DONE	impl From<Vec<u8>> for FaceFile gated #[cfg(any(test, feature = "test-support"))]; repo-wide search shows only integration-test callers (tests/fonts.rs, tests/system_fonts.rs), no production use
+67	NOCHANGE	production FaceFile literals are two sites with different index/coords (read_face, read_family bold reuse); a shared constructor adds API without removing a behavior-relevant copy
+68	DONE	skrifa_coords() helper in system_fonts.rs (pub(crate)) replaces the identical tag-filter iterators in is_usable and theme::append_hangul_fallback
+69	DONE	read_usable(path) helper in theme.rs replaces usable(fs::read(..).ok(), Latin) at read_system_mono, the LeagueSans windows block and read_system_faces_with
+70	DUP	see #69
+71	DUP	see #68
+72	DUP	see #68
+73	DUP	see #68
+74	DONE	umbrella: read_face and directwrite narrowed (#75/#76); remaining pub surface (is_usable, first_available, coords_from_axis_values) is used by integration tests tests/system_fonts.rs and stays
+75	DONE	read_face pub -> private; only callers are read_family/read_hangul_stock inside system_fonts.rs, no test or theme caller
+76	DONE	pub mod directwrite -> pub(crate) mod; only caller is theme::read_system_faces in the same crate
+77	DUP	see #75
+78	DONE	install chain shortened: install_fonts_with deleted (only caller was install_fonts), install_fonts gated #[cfg(any(test, feature = "test-support"))] and calls install_fonts_and_faces(.., SystemFaces::default()) directly; production path install_overlay_fonts unchanged
+79	CROSS	LeagueSans IO seam: move the arialbd.ttf/seguisb.ttf reads out of install_fonts_and_faces windows block into SystemFaces (new field, e.g. league_faces: Vec<Vec<u8>> or two Option<Vec<u8>>) populated by read_system_faces/read_system_faces_from via SystemFacePaths; requires updating SystemFaces literals in tests/font_render.rs, tests/fonts.rs, tests/panel_minimap_layer.rs, tests/common/hangul_font.rs (not owned)
+80	DUP	see #79
+81	CROSS	read_system_faces_from (used by tests/panel_minimap_layer.rs) vs read_system_faces_with (prod, now pub(crate)): deleting _from requires those tests to call a crate-private fn or a new pub test-support wrapper — tests not owned; exact change: repoint the three read_system_faces_from calls in panel_minimap_layer.rs to read_system_faces_with(&paths, |_| None) behind test-support visibility
+82	DUP	see #79
+83	DUP	see #79
+84	DUP	see #78
+85	RULE	Theme fields off/ok/danger/gold/radius_sm (and JunglerPalette::muted_text) are compared by golden token tests (tests/theme.rs, tests/panel_jungler.rs) and Theme derives PartialEq — rule 3 DEAD exception forbids deletion
+86	DUP	see #85
+87	DUP	see #85
+88	DUP	see #85
+89	DONE	removed the false (`npm run oracle`) reference from Theme doc (no oracle script in package.json); ui/ citations are provenance of the values and stay per rule 3 COMMENT/DOC
+90	DUP	see #89
+91	DUP	see #89
+92	DONE	register_font() helper replaces the five hand-written FontData::from_owned registrations in install_fonts_and_faces (system mono, mono/sans bold loop, JetBrainsMono regular, JetBrainsMono-Bold, windows league faces)
+93	DONE	windows_dir/windows_fonts_dir/env_windir helpers in theme.rs replace the copied SystemRoot/WINDIR/C:\Windows + Fonts constructions in system_mono_path, system_face_paths, read_system_mono, read_system_faces and the LeagueSans block
+94	DUP	see #78
+95	ALREADY	league_sans/css_mono/css_mono_bold/css_sans_bold/mono_bold already delegate to installed_or in current theme.rs; no copy of the family check remains in those accessors
+96	DUP	see #95
+97	DUP	see #95
+98	DUP	see #95
+99	DUP	see #95
+100	CROSS	LeagueSans seam bypass see #79; the repeated windows-dir resolution part is done in #93
+101	DUP	see #95
+102	DUP	see #93
+103	DUP	see #95
+104	CROSS	LeagueSans seam bypass see #79; windows-dir part done in #93
+105	DUP	see #93
+106	DUP	see #95
+107	CROSS	LeagueSans IO-inside-installer see #79; windows-dir part done in #93
+108	DUP	see #93
+109	DUP	see #92
+110	DUP	see #93
+111	DONE	shared palette literals now use the existing consts in theme.rs: css_color("#262626") -> CSS_PLATE_BORDER (4 sites), css_color("#8c8c8c") -> CSS_MUTED_TEXT (4 sites), css_color("#ffffff") -> CSS_BRIGHT_TEXT (1 site); identical strings, identical colors
+112	DUP	see #95
+113	DUP	see #78
+114	DUP	see #93
+115	DONE	LEAGUE_SANS_FAMILY const replaces the three "LeagueSans" literals (league_sans, families.insert in install_fonts_and_faces, append_hangul_fallback bold list)
+116	DUP	see #111
+117	NOCHANGE	installed_or via fonts().families() allocation claim cannot be verified against the egui 0.37 API without compiling; a perf trade-off finding (rule 4), no proven behavior-preserving alternative identified
+118	DUP	see #78
+119	NOCHANGE	install_fonts_and_faces is one sequential registration pass (validate, register, families, hangul append); splitting it has no concrete behavior-preserving simplification described by the finding beyond the register_font extraction (#92)
+120	DONE	theme pub surface narrowed where no external caller exists: system_mono_path and read_system_faces_with to pub(crate), install_fonts gated to test-support (#78/#130/#132); remaining pub items are used by integration tests or companion-app
+121	DUP	see #117
+122	DUP	see #78
+123	DUP	see #78
+124	DUP	see #78
+125	DUP	see #78
+126	DUP	see #78
+127	DUP	see #78
+128	DUP	see #78
+129	DONE	three pub wrappers resolved: install_fonts_with deleted, system_mono_path pub -> pub(crate), read_system_faces_with pub -> pub(crate)
+130	DONE	system_mono_path pub -> pub(crate) (only caller read_system_mono in theme.rs; cfg_attr allow(dead_code) for non-windows where the stub does not call it)
+131	DUP	see #130
+132	DONE	system_mono_path and read_system_faces_with narrowed to pub(crate); neither has callers outside theme.rs (read_system_faces_from/read_system_faces are same-module)
+133	DONE	window.rs module doc: removed "(ticket 27, step 1)", the present-tense src-tauri/win_overlay.rs/overlay_window.rs citations and the reassert_hardening-in-src-tauri sentence (src-tauri no longer in repo); behavior description kept
+134	DUP	see #133
+135	RULE	the two window tests differ in input and assertion (identical_visible_apply_only_reasserts_topmost expects topmost=true, identical_hidden_apply_does_nothing expects topmost=false), so rule 6(b) does not allow deleting either
+136	CROSS	ShowWindow visible->command mapping is duplicated in cli.rs (its own ShowWindow tick helper) and title search in selftest.rs find_by_title(PCWSTR); exact change: expose a pub(crate) show-command helper from window::native (window.rs) and call it from cli.rs, and have selftest find_by_title delegate to window::hwnd_by_title where the title is a &str — cli.rs/selftest.rs not owned
+137	CROSS	window.rs narrowings done (LOADSCREEN_INITIAL_SIZE, WS_EX_*_BIT consts, reduced_motion -> pub(crate); LOADSCREEN_TITLE/loadscreen_message/hardened_ex_style stay pub because companion-app and integration tests use them); win_overlay.rs part is a never-touch security file (rule 5), central handling
+138	DUP	see #137
+139	CROSS	WriteHost is the generic invoke seam (catalog.rs load_item_db and icons.rs serve take &dyn WriteHost); renaming it (e.g. InvokeHost) requires writes.rs (owned) plus catalog.rs, icons.rs, cli.rs and the FakeHost impls in tests — not owned
+140	RULE	app WriteQueue and overlay WriteChain differ in contract (rule 3 DUPLICATE edge cases): app queue uses CommandName + WriteTicket with rollback/flush_errors_since and a synchronous next_write dequeue; overlay chain is an async tokio unbounded FIFO driven by run() with a confirm closure — merging changes the executor model, conscious separation
+141	DUP	see #140
+142	DUP	see #140
+143	DUP	see #140
+144	DONE	removed redundant .map_err(|error| error.to_string()) in WriteChain::run; host already returns Result<Value, String>, outcome values identical
+145	DUP	see #144
+146	DUP	see #144
+147	BUG	WriteChain::push discards the send result (let _ = self.sender.send(write)): if the run task is aborted/dropped while a WriteChain still exists, later writes vanish silently and their WriteTickets are never confirmed or rolled back (trigger: receiver dropped; effect: lost storage write, pref store keeps an unconfirmed mutation)

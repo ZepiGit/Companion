@@ -1,0 +1,108 @@
+1	RULE	rule 3 COMMENT: state_card.rs header cites dom.js stateCard as provenance only; mass-editing provenance comments is forbidden
+2	RULE	rule 3 DUPLICATE: StateCard and CardPaint differ in edge cases (extra_class only in StateCard; CardPaint has frozen BodyText div/p and diagnostic disclosure, renders button on action_key alone, CardView takes &'static keys vs StateCard String props); merging needs core/callers outside owned paths
+3	DUP	see #2
+4	DUP	see #2
+5	DUP	see #2
+6	DUP	see #2
+7	DUP	see #2
+8	CROSS	replace action_label_key+on_action pair with one Option<(key, Callback)> prop in state_card.rs and update callers outside owned paths (champs/mayhem_hub.rs:160-161, champs/tier_lists.rs:317-318, profile/collection.rs:482-483, live/board/power.rs:58-59, tests/ssr.rs); all current callers pass both or neither
+9	DUP	see #8
+10	DUP	see #8
+11	DUP	see #8
+12	RULE	rule 3 COMMENT: theme.rs header/comments cite ui/theme.js, ui/index.html, ui/i18n.js as provenance only; mass-edit forbidden
+13	RULE	rule 4: JS __companionFit must recompute synchronously on resize in the DOM, Rust autoscale_zoom (companion-core shell.rs:218) only applies the first zoom and pins formula in tests; dropping the Rust viewport eval changes first-application timing
+14	DUP	see #13
+15	DUP	see #13
+16	DUP	see #13
+17	DONE	narrowed to pub(crate): theme use_body_mode/use_theme/use_html_lang and ScaleOverride::resolved/flag (only app.rs/settings/appearance.rs in-crate), toast Toast/show (app.rs, builds/mod.rs, live/board/mod.rs in-crate); ScaleOverride+read and ToastView stay pub for integration tests settings_ssr.rs/live_board_ssr.rs
+18	CROSS	ScaleOverride::read (theme.rs:51) is used only by integration test tests/settings_ssr.rs:49; needs test-support feature on companion-app (Cargo.toml outside owned paths) to gate it
+19	CROSS	remove the four data-tauri-drag-region attributes in titlebar.rs:45,50,55,62 (native onmousedown drag stays) together with the pinning assertion tests/ssr.rs:297; no CSS/JS/Playwright reader exists besides that assertion
+20	CROSS	remove hidden span#patch-pill (titlebar.rs:71 and its comment) together with tests/ssr.rs:38-40 assertion and .patch-pill rules in assets/style.css:101,216,427; no writer exists in Rust/JS/Playwright
+21	DUP	see #20
+22	DUP	see #19
+23	DUP	see #19
+24	DUP	see #19
+25	DUP	see #20
+26	RULE	rule 3 COMMENT: titlebar.rs header cites ui/index.html as provenance; mass-editing provenance comments is forbidden
+27	DONE	extracted WindowControl component in titlebar.rs; all three buttons keep identical id/class/type/aria/title/data-i18n values, mousedown guard, click wiring and svg children (maximize still without stroke_linecap)
+28	DUP	see #27
+29	DUP	see #27
+30	DUP	see #27
+31	DUP	see #27
+32	DUP	see #27
+33	DONE	titlebar tray_on now uses PrefStore::get_bool(MINIMIZE_TRAY_V1).unwrap_or(false); identical to get==Some("1") for "1"/"0"/other/missing (prefs.rs:318)
+34	DUP	see #33
+35	DUP	see #20
+36	CROSS	two toast stores are real: AppState.toast signal (state.rs:119, owned by no file here) rendered by toast.rs vs core Dashboard.toast (live_board/dashboard.rs:115) synced via Effect::Toast in live/board/mod.rs:309; single-store merge needs state.rs, live/board/mod.rs and companion-core edits outside owned paths
+37	RULE	rule 3 COMMENT: toast.rs header cites ui/index.html/showDashboardToast as provenance only; mass-edit forbidden
+38	DUP	see #36
+39	DUP	see #36
+40	CROSS	toast.rs already calls canonical crate::image::sleep_ms(u64); remaining copy champs/mod.rs:496 sleep_ms(u32) (eval result discarded, return 0/null indistinguishable) plus callers champs/mod.rs:379,572 and champs/picker.rs:175 must switch to image::sleep_ms with u64 casts; trait sleep (settings/overlay/runtime.rs:246, host.rs:67) is a delegating adapter, all outside owned paths
+41	CROSS	5000 ms lives in toast.rs:17 TOAST_MS (u64 real timer) and companion-core live_board/script.rs:231 (f64 model clock); add pub const TOAST_MS: f64 = 5000.0 in companion-core live_board/dashboard.rs, use it in script.rs, and set app TOAST_MS from it (core edit outside owned paths)
+42	DUP	see #17
+43	DUP	see #17
+44	ALREADY	TOAST_MS is already a private const (toast.rs:17) used only at toast.rs:79; no pub remains
+45	CROSS	TOAST_MS already private (see #44); remaining item is StateCard re-export lib.rs:36 used only by tests/ssr.rs:11,214,241: delete pub use state_card::StateCard in lib.rs and import companion_app::state_card::StateCard in the test (both outside owned paths)
+46	DUP	see #17
+47	CROSS	tests/preview/interaction-manifest.js:53 cites stale topbar.rs:230; update to the fullscreen-warning-modal div line in topbar.rs (currently :244, search the symbol after edits); topbar header ui/ citations are provenance per rule 3
+48	CROSS	retry-epoch machine duplicated in topbar.rs icon_state (lines 47-67) and live/board/next_buy.rs TargetIcon seen (lines 115-145), identical (failed,last,epoch) logic; extract pub(crate) helper into image.rs (not owned) and use from both, keeping differing rendering (TargetIcon sets==0 plain img, ids/classes/alt)
+49	DONE	topbar tests: opening_tag helper extracts badge_hidden tag slice and portrait closure slice (chips() inter-id slice kept, different range); only missing-marker case changes from fallback slice to expect panic in test-only code
+50	DUP	see #48
+51	DUP	see #48
+52	DUP	see #48
+53	DUP	see #48
+54	CROSS	catalog seeding duplicated with different inputs: topbar.rs tests page() (Ahri 103/Yasuo 157 StaticMeta), live/draft/chain_tests.rs catalog(slug) helper (103), profile/lifecycle_tests.rs catalog seeding; add shared seeding helper in src/dom_tests.rs and adopt at those sites (dom_tests.rs and other callers outside owned paths)
+55	DONE	deleted champion_assets() from topbar.rs; portrait now uses state.data.static_data.read_assets().champ_icon_url(id): Ready meta has same champs map (shared Rc instead of clone) and same non-empty version (StaticMeta::from_value rejects empty version), portrait_version prefers meta_version, so icon URL identical; same state-signal subscription as before
+56	DUP	see #55
+57	DUP	see #55
+58	DUP	see #55
+59	DUP	see #55
+60	DUP	see #55
+61	CROSS	Page slot seeding (Rc<RefCell<Option<AppState>>> + use_hook(AppState::new) + use_context_provider + slot.replace) repeated in topbar.rs tests page(), pet.rs host():3930, profile/lifecycle_tests.rs panel(); add (Page, AppState) slot helper to src/dom_tests.rs and adopt (outside owned paths)
+62	CROSS	OpenRelease spawn+invoke duplicated in topbar.rs update badge (url from state.update) and settings/app.rs:404 (CANONICAL_REPOSITORY_URL); add AppState::open_release(&self, url) helper in state.rs (spawn + backend invoke OpenRelease) and call from both (state.rs/settings outside owned paths)
+63	DUP	see #62
+64	DUP	see #62
+65	ALREADY	mode_is_alt already deleted in round 1; topbar calls companion_core::rec_model::is_alt_game_mode(mode, "") at four sites, equivalent to mode != Mode::Rift because Mode has only Rift/Aram/Mayhem/Arena and alt_position("") is false (visibility.rs:49-57)
+66	DUP	see #65
+67	DONE	icon_failed/icon_loaded closures in topbar.rs merged into icon_mark(failed: bool) factory; both still clone icon_state and set (failed, seen, epoch) on the same Cell
+68	DONE	update badge now reads latest once into a &Value reused for hidden and label (url read unchanged); hidden/label semantics identical for present, non-string and missing latest
+69	DUP	see #55
+70	NOCHANGE	collective claim over topbar Page setups and write_queue Rig setups: different fixtures and assertions per file, helpers page()/Rig already per-file; no concrete behavior-preserving merge exists inside owned paths
+71	DUP	see #68
+72	DUP	see #68
+73	RULE	rule 6: the two fullscreen tests overlap in setup but assert different behavior (withdraw/re-raise closes and does not reopen vs close-while-hint-stands survives repaint, next game ends hint, re-raise shows badge only); both stay
+74	DUP	see #49
+75	DONE	identical fullscreen test tails extracted to hint_again_shows_badge_without_warning(&mut Page, &AppState) in topbar tests; same apply/run/assert sequence in both tests, no assertion removed
+76	RULE	rule 3 DUPLICATE: queue failures (position-tagged, capped 64, retained below own position until own flush) and PrefStore.write_errors (uncapped, drained wholesale by take_write_errors for flush()) differ in cap, tagging and drain semantics in companion-core prefs.rs:274 and state.rs:281; merging needs a new consumption model in core/state.rs
+77	DUP	see #76
+78	DUP	see #104
+79	DONE	write_queue.rs module doc no longer cites ui/storage.js as living spec (header, settled() doc and DrainGuard doc rewritten self-contained); no code, queue order or error text changed
+80	DUP	see #79
+81	DUP	see #79
+82	DUP	see #79
+83	DUP	see #79
+84	DUP	see #76
+85	DUP	see #76
+86	CROSS	panic payload extraction duplicated in tests: companion-core/tests/common/mod.rs:97-102 (assert_case inline) and companion-core/tests/profile_pool.rs:207-209; add pub fn panic_message in tests/common/mod.rs and reuse in profile_pool.rs (core tests outside owned paths); production describe_panic in write_queue.rs keeps its host-call prefix
+87	DONE	extracted DrainGuard::finish_taken(settle, outcome) shared by drain() and Drop: taken-before-settle, catch_unwind settlement, record-on-failure and note_settled identical; drain passes its captured settle, Drop fetches settle in use at drop and passes Err(ABANDONED), draining flag still cleared last in Drop
+88	DUP	see #87
+89	RULE	rule 6: three failure-isolation tests share a skeleton but differ in host variant (Reject/PanicOnCall/PanicOnPoll), outcomes ([false,true,true] vs [true,false,true]) and the panic-message assertion in a_panic_in_the_host_call_*; all stay
+90	DUP	see #89
+91	DUP	see #87
+92	DUP	see #87
+93	DUP	see #87
+94	DUP	see #87
+95	DUP	see #76
+96	DONE	finish_taken removed drain's per-write ticket.key().to_owned() before send (allocated even on success); failure record now reads ticket.key() only when recording a failure
+97	DONE	settled() poll no longer appends a duplicate waker: will_wake check keeps one entry per waiting task; note_settled still takes and wakes all waiters, stale entries from dropped futures clear at next settlement as before
+98	DUP	see #97
+99	BUG	flush_errors_since(seq) in state.rs waits settled() for writes issued before the call then take_failures_since(seq) reports every failure at >=seq present at read time, including a foreign surface's write pushed after seq and settled before the read; that foreign key is wrongly reported as the caller's own rollback
+100	BUG	if the drain future is dropped with more than one write queued, the in-flight write is settled abandoned but queued writes stay queued with no successor drain (deliberate in DrainGuard doc); until a later push they are never sent or settled, so a settled() flush awaiting them hangs
+101	RULE	rule 6: write_queue unit tests (queue mechanics with fake host Rig) and state.rs integration tests (PrefStore rollback and flush_errors_since wiring via FakeHost) overlap in theme but assert different levels/behavior; both stay
+102	DUP	see #89
+103	DUP	see #89
+104	DONE	narrowed all write_queue pub items to pub(crate) (LocalBoxFuture/SendWrite/SettleWrite/SpawnTask aliases, WriteQueue, new/push/issued/take_failures_since/settled); repo-wide search shows only state.rs in-crate (incl. its tests) uses them, zero companion_app::write_queue external references
+105	DUP	see #104
+106	DUP	see #104
+107	DUP	see #104
+108	DUP	see #104

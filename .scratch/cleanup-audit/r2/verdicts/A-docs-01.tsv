@@ -1,0 +1,150 @@
+1	ALREADY	conventions.md describes the Rust app (Dioxus/egui, fixed terminal theme); no Tauri/ui text remains
+2	DUP	see #1
+3	DUP	see #1
+4	DONE	removed .skel-block from conventions.md class vocabulary; no .skel-block in any CSS/rsx (grep repo-wide)
+5	DUP	see #1
+6	DUP	see #1
+7	DUP	see #1
+8	DUP	see #4
+9	DUP	see #1
+10	DONE	AGENTS.md: added D-01 read-only exceptions (import_runes/import_spells, set_borderless_windowed) and second-workspace cargo gates (crates/companion-app)
+11	DUP	see #10
+12	DUP	see #10
+13	RULE	CHANGELOG.md is a historical record; extra doc rules forbid rewriting it
+14	DUP	see #13
+15	RULE	CHANGELOG.md historical record; [0.2.0] Previous Release section stays as written
+16	RULE	CHANGELOG.md historical; duplicate Dioxus-Shell-Spike entries (lines 394 and 410) are history
+17	DUP	see #15
+18	RULE	CHANGELOG.md historical record; dated push/branch status lines are part of the record
+19	RULE	CHANGELOG.md historical record; second [Unreleased] block stays
+20	RULE	CHANGELOG.md historical record; dead docs/agent-handoffs/ references stay in old entries
+21	DONE	added scoreboard-geometry to the CLAUDE.md EventName list; EventName::ScoreboardGeometry exists in companion-ipc events.rs
+22	ALREADY	GLOSSARY entries already use past-tense/qualified phrasing for the completed rewrite
+23	ALREADY	Phasen-Branch entry already states the rewrite is abgeschlossen and work lands on main
+24	ALREADY	Overlay-Host entry already describes the current process-start model with historical parenthetical
+25	ALREADY	Orakel/Paritaet/Golden entries are accurate in present tense (tools/preview mock and goldens still exist)
+26	ALREADY	no contract.md reference exists in GLOSSARY.md (grep)
+27	DONE	removed Build-27 and Build-16 acceptance blocks from README.md (present-tense %OUT%/SHA claims stale)
+28	DONE	removed Build-34/32 historical Tauri acceptance blocks from README.md
+29	FALSE	acceptance-table proof files and routes verified present (tests/preview specs, fixtures scenarios, research docs all exist)
+30	DONE	README intro: DirectX renderer sentence changed to past tense (historically blocked, WinError 5)
+31	DONE	README: LolData.itemAvailability/LolData.items replaced with Rust availability()/Data-Dragon gold wording; LolData.loadVersion marked as former name
+32	DONE	README roadmap Phase 4 corrected: code signing open, NSIS installer exists via dx bundle, auto-update dropped per D-05
+33	DONE	README jungle tracker: WebView-Overlay replaced by egui-Overlay (overlay process)
+34	DUP	see #32
+35	DUP	see #33
+36	DONE	README source-of-truth line: full paths crates/companion-ipc/src/events.rs and crates/companion-ipc/tests/names.rs
+37	DUP	see #29
+38	FALSE	the README overlay block is labeled abgeschlossen (2026-10-16/17), not aktuell
+39	DUP	see #36
+40	DONE	README gates.sh enumeration: added missing js stage (scripts/gates.sh usage lists js)
+41	DONE	APP_TESTS next-parity anchors stripped with all line anchors; the spec exists and all named tests verified by line search
+42	FALSE	standalone rows concern the native overlay, which truthfully has no standalone build; the web standalone build is a different artifact
+43	DONE	APP_TESTS overlay-native-renderer rows rewritten: retired overlayRenderer_v1 switch, references to existing tests only
+44	DONE	APP_TESTS line 559: removed reference to nonexistent the_native_switch_writes_its_key_one_save_at_a_time (grep: only in the doc)
+45	DONE	stripped all stale :NNN line anchors in APP_TESTS.md (script count: 308 mismatched fn lines of 639); mapping-check green after
+46	FALSE	all cited tests exist (overlay_item_diff_view golden, panel_item_diff renderer test, catalog a_new_locale_replaces_the_table)
+47	DUP	see #43
+48	DUP	see #44
+49	DUP	see #45
+50	NOCHANGE	short refs (e.g. minimap.rs::name) have their base file defined by the section; names verified to exist
+51	DONE	replaced /home/Companion (9 section heads) with repo-relative wording; removed wrong C:\Users\miche\Desktop\Companion path in DEVELOPMENT.md
+52	FALSE	panel_item_diff references name existing tests (renderer_exposes_unknown_equal_and_incomplete_totals in panel_item_diff.rs); mapping-check 0 problems
+53	DUP	see #45
+54	CROSS	docs/mapping/*.md line anchors are outside owned paths: strip :NNN anchors there like APP_TESTS.md (sed -E 's/:[0-9]+::/::/g; s/(\.(rs|js)):[0-9]+/\1/g'); APP_TESTS part done under #45
+55	NOCHANGE	duplication is deliberate per CLAUDE.md doc map (APP_TESTS consolidated, docs/mapping raw rows); merging means moving docs (excluded)
+56	NOCHANGE	open-points table is a dated snapshot (Stand 2026-09-02); per-item re-audit is beyond a minimal correction
+57	RULE	decided entries D-57/D-58 in docs/DECISIONS.md are never rewritten (dead ui/ evidence paths)
+58	RULE	DECISIONS.md header provenance list belongs to the decided log; historical
+59	DONE	removed TD-5/A-2 bullet from DECISIONS open points (Tauri listen()/three-window items no longer exist)
+60	RULE	decided D-58 entry; its 50-match window vs code LIMIT 100 (match_history.rs) is not rewritten
+61	DUP	see #57
+62	RULE	decided Tauri/JS entries in DECISIONS.md; never rewritten
+63	NOCHANGE	D-61 gap is real but filling it would invent decision text; no correct minimal text exists
+64	NOCHANGE	~290 unwrap() count is a dated audit figure with unverifiable scope; no reproducible minimal correction
+65	NOCHANGE	Build-41 overlay decision is recorded in CHANGELOG/CLAUDE.md; a new decided entry needs maintainer decision text
+66	RULE	decided D-01 entry; WindowMode=1 text vs code (2=borderless in game_config.rs) is not rewritten
+67	RULE	decided D-56 entry fixture paths; never rewritten
+68	DONE	deleted Performance-Messung section from DEVELOPMENT.md (tools under C:\Temp are not in the repo)
+69	ALREADY	DEVELOPMENT tab list and ?tight= note already match the app (no tight override, fixed terminal)
+70	DONE	DEVELOPMENT route table: added 12 missing panel routes (onboarding, saved-profile, tier-top20, loading-*, draft-*, champ-select-prepick/-nautilus, ingame-aram-mayhem)
+71	ALREADY	no Tiers tab mentioned in DEVELOPMENT.md (grep)
+72	RULE	docs/HISTORY.md is a historical record; dead source paths stay
+73	DUP	see #72
+74	RULE	docs/HISTORY.md historical; docs/archive/audits/AUDIT.md carries an Archived banner
+75	ALREADY	OVERLAY_TESTS.md already notes tools/oracle/ was deleted and mapping-check replaces it
+76	FALSE	panel_item_diff test references exist (mapping-check: 1828 refs, 0 problems; renderer test at panel_item_diff.rs)
+77	DUP	see #76
+78	DUP	see #76
+79	ALREADY	OVERLAY_TESTS.md already names scripts/mapping-check.mjs as the replacement check
+80	DONE	docs/README.md: 2026-10-16 wave labeled completed; 2026-10-19 folder (PREVIEW-DESIGN.md) now mentioned
+81	DONE	docs/README.md: added docs/MEASURING.md entry (file exists)
+82	RULE	RESEARCH-SUMMARY.md is a dated research note (Stand 2026-09-03); never rewritten
+83	DUP	see #82
+84	RULE	research note; section 4.2 status is a dated snapshot (2026-09-02)
+85	RULE	research note; historical section 7.1
+86	RULE	research note; Lolalytics line superseded by D-50 but notes are not rewritten
+87	RULE	research note; competitor matrix Tauri row is historical research
+88	RULE	research note; dead .agents/TASKS.md and SUMMONER_PROFILE.md references stay
+89	DUP	see #82
+90	RULE	research note head date mismatch; research notes are never rewritten
+91	RULE	research note; Parse.bot mechanism superseded by D-50, notes not rewritten
+92	RULE	ADR 0001 is a decided entry; its Nachtrag already corrects the delivery model
+93	RULE	ADR 0001 decided entry; insta listing is historical decision text
+94	NOCHANGE	issue-tracker.md defines the target convention; practice deviation in .scratch is not a false doc sentence
+95	DONE	issue-tracker.md: added ritual bullet (resolved tickets stay in issues/, no separate archiving)
+96	DONE	triage-labels.md: noted the five labels do not occur in the current ticket stock and stay reserved
+97	FALSE	CRATES.md matches the manifests: companion-win depends on backend+ipc (companion-win/Cargo.toml), overlay has no companion-app dependency
+98	ALREADY	CRATES.md build outputs already describe the single shipped exe plus the overlay dev binary
+99	DONE	removed duplicate overlay_cards mention in CRATES.md companion-core list (dedicated bullet remains)
+100	DUP	see #98
+101	RULE	generated HTML under docs/architecture is not edited (extra doc rule); deleting/archiving excluded
+102	RULE	generated HTML artifact; not edited
+103	RULE	generated HTML artifact; not edited
+104	RULE	generated HTML artifact; not edited
+105	RULE	generated HTML artifact; not edited
+106	RULE	generated HTML artifact; not edited
+107	RULE	generated HTML artifact; not edited
+108	RULE	generated HTML artifact; not edited
+109	RULE	generated HTML artifact; not edited
+110	RULE	generated HTML artifact; not edited
+111	RULE	generated HTML artifact; not edited
+112	RULE	generated *.json diagram artifact; not edited
+113	RULE	generated *.json diagram artifact; not edited
+114	RULE	generated *.json diagram artifact; not edited
+115	RULE	generated *.json diagram artifact; not edited
+116	RULE	generated *.json diagram artifact; not edited
+117	RULE	generated *.json diagram artifact; not edited
+118	RULE	generated *.json diagram artifact; not edited
+119	RULE	generated runtime HTML artifact; not edited
+120	RULE	generated runtime HTML artifact; not edited
+121	RULE	generated runtime HTML artifact; not edited
+122	RULE	generated runtime HTML artifact; not edited
+123	RULE	generated runtime HTML artifact; not edited
+124	RULE	generated runtime HTML artifact; not edited
+125	RULE	generated runtime HTML artifact; not edited
+126	RULE	generated runtime HTML artifact; not edited
+127	RULE	generated runtime HTML artifact; not edited
+128	RULE	generated runtime HTML artifact; not edited
+129	RULE	generated runtime HTML artifact; not edited
+130	RULE	binary PNG artifact; not edited
+131	RULE	binary PNG artifact; not edited
+132	RULE	generated visual-check HTML artifact; not edited
+133	RULE	generated visual-check JSON artifact; not edited
+134	ALREADY	docs/archive/audits/AUDIT.md already carries an Archived banner and is kept as archive stock
+135	RULE	docs/archive handoff is a historical record; never rewritten
+136	RULE	docs/archive handoff historical; adding banners/moving excluded
+137	RULE	docs/archive handoff historical
+138	RULE	docs/archive handoff historical
+139	RULE	docs/archive handoff historical
+140	RULE	docs/archive handoffs historical; missing banners are not added by rewriting the archive
+141	RULE	docs/archive handoff historical
+142	RULE	docs/archive handoff historical
+143	RULE	docs/archive handoff historical
+144	RULE	docs/archive handoff historical
+145	RULE	docs/archive handoff historical
+146	RULE	docs/archive handoff historical
+147	RULE	docs/archive handoff historical
+148	RULE	docs/archive handoff historical
+149	RULE	docs/archive handoff historical
+150	RULE	docs/archive handoffs historical; retention reason does not permit deletion under this ticket

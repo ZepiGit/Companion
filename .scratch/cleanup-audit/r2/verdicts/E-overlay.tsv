@@ -1,0 +1,122 @@
+A-core-01#135	SKIP	needs deciding helper on CatalogLoads in companion-core (settled); consumers in companion-app/companion-overlay
+A-core-03#146	SKIP	overlay lang_of(&str) is a crate-local helper, not a ui_lang copy (different input); a core Lang::from_code_or_en would be the central form
+A-core-06#38	SKIP	needs Env.origin type change in companion-core augments (settled)
+A-core-06#50	SKIP	needs Badge flattening in companion-core (settled)
+A-core-06#110	SKIP	panel delta formats differ from DeltaView text (abbreviated 1,1k style); consuming view.delta would change output
+A-core-06#111	SKIP	needs ItemDiffView::build signature change in companion-core (settled)
+A-core-07#165	SKIP	needs visible parameter on FrameGates::of in companion-core (settled)
+A-core-08#11	SKIP	not reached: overlay callers still use minimap_tool::DURATION_KEY; repoint to prefs::keys::MINIMAP_DURATION_V1 and delete the core alias
+A-core-08#62	SKIP	not reached: overlay status import still via next_buy re-export; repoint to item_status::CatalogStatus and delete the core re-export
+A-core-08#120	SKIP	needs timeline::build signature change in companion-core (settled)
+A-core-10#73	SKIP	needs relic consts exported from companion-core (settled)
+A-ipc-01#5	SKIP	needs empty Args structs deleted in companion-ipc (settled); hydration sites already send json!({}), backend_pipe sites not reached
+B-ov-01#1	SKIP	frozen snapshot: panels::paint/PanelModel deletion needs tests/snapshot.rs + empty_panel snapshot handled centrally
+B-ov-01#2	DONE	painted/panel_boxes/timeline/with_reduced_motion gated behind test-support (feature already existed via dev-dependency)
+B-ov-01#8	SKIP	not reached: caching parsed scoreboard rect at payload commit in store.rs (perf-only, stale-rect risk)
+B-ov-01#9	SKIP	borrowed GateInput shape change would touch never-touch bridge_frame.rs constructions
+B-ov-01#10	SKIP	needs OVERLAY_BACKGROUND_V1 key const in companion-core prefs (settled); the read itself was removed under B-ov-02#152
+B-ov-01#38	DONE	shared common::NoShell in tests/common; local NoShell copies and empty Shell overrides in replay/integration/hydration tests deleted (trait defaults added)
+B-ov-01#48	SKIP	needs next_buy::opacity_percent made pub in companion-core (settled)
+B-ov-01#53	DONE	OverlayState::language_lang() added; lang_of(&state.language()) roundtrips in app/jungle_route/minimap/augment_badges migrated, lang_of kept for &str callers
+B-ov-01#111	SKIP	not reached: moving storage wire parsing into apply_storage_snapshot changes its signature and many callers
+B-ov-01#113	DONE	PipeBackend::startup_into gated behind test-support
+B-ov-01#115	SKIP	needs first-poll helper on ClientSession in companion-ipc; bridge_frame.rs is never-touch
+B-ov-01#116	SKIP	bridge_frame::payload lives in never-touch bridge_frame.rs
+B-ov-01#126	SKIP	Call::command/OpenCalls::len live in companion-ipc session (outside owned)
+B-ov-01#130	DONE	load_item_db and Loaded gated behind test-support
+B-ov-01#142	DONE	CatalogSync::follow gated behind test-support
+B-ov-01#143	SKIP	unifying catalog orchestration needs companion-app edits (outside owned)
+B-ov-01#144	DONE	finish_load/Claim::install/waits_for_the_manifest/note_asset_versions/manifest_told gated behind test-support
+B-ov-01#151	SKIP	unifying item reply parsing needs companion-app/companion-core edits (outside owned/settled)
+B-ov-01#152	SKIP	AssetVersions projection belongs in companion-core (settled)
+B-ov-01#161	DONE	same test-only surface as B-ov-01#2/#142/#144 gated behind the existing test-support feature
+B-ov-02#13	SKIP	central home for LockExt would be companion-core/companion-backend; cli.rs poison-recovery idiom is already the one-line unwrap_or_else spelling
+B-ov-02#40	DONE	PanelDrag::start returns (); app call site and drag tests updated
+B-ov-02#47	SKIP	deleting evidence_left requires editing never-touch bridge_frame.rs
+B-ov-02#48	DONE	timers_visible deleted (no production caller); its only test deleted with it, see B-ovt-01#50
+B-ov-02#52	SKIP	two hold resolvers live in companion-core (settled)
+B-ov-02#53	SKIP	merging hold logic needs companion-core visibility/type changes (settled)
+B-ov-02#55	SKIP	needs MAX_SAFE_INTEGER/js_safe_integer published from companion-core (settled)
+B-ov-02#60	SKIP	needs one TTL const published from companion-core (settled)
+B-ov-02#78	DONE	decode_png split into private decode_png_bytes + gated pub wrapper; startup_into gated as in B-ov-01#113
+B-ov-02#85	DONE	ring_animates deleted; production already used OverlayState::animates(), tests repointed (explicit reduced-motion via set_system_reduced_motion)
+B-ov-02#88	SKIP	partial: PulseClock::started_ms gated; RingClock::observe bool kept because replay tests pin the restart signal it returns
+B-ov-02#103	DONE	demo_panel deleted from lib.rs together with tests/smoke.rs (its only caller)
+B-ov-02#118	DONE	Retained::apply gated behind test-support
+B-ov-02#152	DONE	dead full/subtle background rendering and the overlayBackground_v1 read removed (no writer repo-wide; tests passed "none")
+B-ov-02#160	DONE	GOLD const deleted; paint takes the gold colour (app passes theme.gold, test passes Theme::overlay().gold; identical #c8aa6e)
+B-ov-02#172	SKIP	partial: placement/number gated via private placement_of/number_of; Placement stays pub as the return type internal paint uses
+B-ov-03#1	SKIP	not reached: plan-once needs a signature/cache design across app.rs and the panels
+B-ov-03#13	SKIP	not reached: timers::place has not adopted paint_labelled_text
+B-ov-03#15	DONE	shared PLATE_MIN_WIDTH/PLATE_MAX_WIDTH/PLATE_PADDING in panels/mod.rs; jungle_route/jungler alias them, next_buy/skills re-export PLATE_PADDING (test pins unchanged)
+B-ov-03#29	DONE	jungler plate_size/paint/boxes wrappers gated behind test-support
+B-ov-03#45	DONE	shared PLATE_PADDING in panels/mod.rs replaces the four identical Vec2(9,7) definitions; wards/timers geometry (8px) legitimately differs and is unchanged
+B-ov-03#61	SKIP	plan-once, same as B-ov-03#1
+B-ov-03#72	SKIP	not reached: removing LoadscreenWindow::reduced_motion needs a test-support setter on OverlayState for the panel tests
+B-ov-03#82	DONE	loadscreen::env deleted; panel_loadscreen tests call state.loadscreen_env directly
+B-ov-03#90	SKIP	needs AnchorMode/MarkerSource enums in companion-core (settled)
+B-ov-03#118	SKIP	frozen snapshot: deleting panels::paint/PanelModel needs the snapshot test+file handled centrally
+B-ov-03#125	DONE	PanelCtx.scale deleted from the struct, both src constructions and all test constructions
+B-ov-03#134	DONE	next_buy::paint deleted; its single test caller now uses paint_with(..., MIN_CONTENT_WIDTH) (plate_size was already gone)
+B-ov-03#141	SKIP	after the font bug fixes the helpers are no longer identical: next_buy gold and wards follow css_mono, row text does not
+B-ov-03#148	SKIP	plan-once, same as B-ov-03#1
+B-ov-04#3	SKIP	not reached: skills paint_text/timers place conversion to one labelled helper (jungle_route/jungler already use paint_labelled_text)
+B-ov-04#18	SKIP	plan-once in app.rs shell, same design as B-ov-03#1
+B-ov-04#43	SKIP	wards WIDTH/PADDING/etc are read by wards.rs itself in production; gating would need cfg-duplicate definitions
+B-ov-04#47	SKIP	partial: storage/overlay_control gated; visible/loadscreen_tracks stay pub because gating their getters leaves the fields unread in the feature-less lib (dead-code)
+B-ov-04#48	DONE	default scenarios path now owned by preview::fixtures_dir(flag); both cli.rs constructions collapsed to it
+B-ov-04#49	DONE	Shell::save_panel_pos/finish_move_mode gained empty defaults; Asks overrides deleted (also product NoShell and test copies)
+B-ov-04#56	SKIP	needs shared unavailable-route constructor in companion-ipc/backend (outside owned)
+B-ov-04#62	SKIP	needs Side::as_str ungated in companion-core (settled)
+B-ov-04#66	DONE	PreviewRuntime::answer_jungle_route gated behind test-support
+B-ov-04#84	DONE	apply_pending_window inlined as SelftestApp::apply_pending_loadscreen; cli.rs helper deleted
+B-ov-04#92	DONE	window::ex_style and window::window_rect added in window.rs native (apply uses them); selftest local readers deleted, Evidence tuples preserved at the JSON boundary
+B-ov-04#129	SKIP	speech playback/tokens/sapi modules are used by the Windows production engine in the same file, so they cannot be gated out of the feature-less lib
+B-ov-05#9	DONE	write-only receipt fields overlay_control/global_key/loading_screen/app_storage_changed deleted with their writes and getters; store tests updated to assert effects instead of receipts
+B-ov-05#36	SKIP	needs MAX_SAFE_INTEGER published from companion-core (settled)
+B-ov-05#79	SKIP	not reached: LeagueSans SystemFaces seam (new field + test literals); the repeated windows-dir resolution was already done in an earlier round
+B-ov-05#81	SKIP	not reached: deleting read_system_faces_from needs read_system_faces_with visible to integration tests (test-support visibility design)
+B-ov-05#100	SKIP	windows-dir part already done earlier; LeagueSans part is B-ov-05#79, not reached
+B-ov-05#104	SKIP	same as B-ov-05#100
+B-ov-05#107	SKIP	same as B-ov-05#79
+B-ov-05#136	SKIP	not reached: extracting a shared show-command helper for cli.rs (selftest find_by_title was already deleted in an earlier round)
+B-ov-05#137	SKIP	window.rs narrowings already done in an earlier round; the win_overlay.rs part is never-touch and handled centrally
+B-ov-05#139	SKIP	not reached: WriteHost -> InvokeHost rename across writes/catalog/icons/cli and test fakes
+B-ovt-01#1	SKIP	not reached: handshake helper extraction in tests/common/wire_host.rs for tests/bridge_frame.rs
+B-ovt-01#4	SKIP	not reached: NoEvents -> stream::empty() in tests/bridge_frame.rs
+B-ovt-01#5	SKIP	not reached: deleting the tautological MARKER_CAP test in tests/bridge_frame.rs
+B-ovt-01#11	SKIP	not reached: TestClock/until copies in catalog.rs/panel_skills.rs not moved to tests/common
+B-ovt-01#17	SKIP	not reached: LazyLock fixture cache in tests/common/helpers.rs preview_fixture
+B-ovt-01#46	ALREADY	theme::install_fonts is already gated behind test-support and install_fonts_with already deleted in an earlier round; callers use the gated shortcut
+B-ovt-01#50	DONE	PanelGate::timers_visible deleted (grep: no production caller) together with the_timers_panel_opens_when_either_row_group_is_allowed
+B-ovt-01#58	SKIP	not reached: snapshot harness with GAME background not extracted to tests/common
+B-ovt-01#65	SKIP	not reached: PNG builders not moved to tests/common
+B-ovt-01#92	SKIP	not reached: origin_of not moved to tests/common (minimap null-fallback deliberately differs)
+B-ovt-01#112	SKIP	not reached: champion_table not parameterized into tests/common
+B-ovt-02#2	SKIP	needs shared ScoreboardGeometry fixture in companion-core test-support plus backend copy (outside owned/settled)
+B-ovt-02#9	SKIP	not reached: GAME const/snapshot harness not moved to tests/common
+B-ovt-02#39	SKIP	not reached: font install/lookup block not moved from panel_minimap_layer.rs to tests/fonts.rs
+B-ovt-02#40	SKIP	not reached: painted_shapes/text_colours/families_of helpers not moved to tests/common
+B-ovt-02#41	SKIP	not reached: rule() copies in four test files not moved to tests/common
+B-ovt-02#44	SKIP	not reached: definitions_after unification is part of the B-ovt-02#39 move
+B-ovt-02#51	SKIP	not reached: ShellRig parameterization design for tests/common
+B-ovt-02#58	SKIP	not reached: ~24 CatalogSync tests not moved from panel_skills.rs to tests/catalog.rs
+B-ovt-02#60	SKIP	docs/mapping line numbers are outside owned paths
+B-ovt-02#61	SKIP	not reached: harness parameterization (depends on B-ovt-02#41/#51)
+B-ovt-02#62	SKIP	not reached: TestClock/rule/font consolidation into tests/common
+B-ovt-02#63	SKIP	not reached: rule()/manifest_like not moved to tests/common
+B-ovt-02#84	SKIP	not reached: png_of/rule/flatten not moved to tests/common
+B-ovt-02#85	SKIP	not reached: png_of/common_png parameterization into tests/common
+B-ovt-02#100	DONE	demo_panel and tests/smoke.rs deleted, same change as B-ov-02#103
+B-ovt-02#103	SKIP	frozen snapshot: panels::paint + snapshot test/file deletion handled centrally
+C-appt-02#14	SKIP	golden loader home is companion-app tests/common (outside owned)
+B-sens-02#48	SKIP	not reached: rewriting stale tao/src-tauri module headers in window.rs (some already removed in an earlier round); backend part outside owned
+B-sens-02#69	DONE	window rect/ex_style readers centralized in window.rs native and used by apply/selftest/capture checks, same change as B-ov-04#92
+B-sens-02#83	SKIP	not reached: WS_EX_*_BIT consts are pub(crate) in window.rs, used by its native child module; narrowing to private not done
+B-ov-01#68	DONE	Frozen carries the slider opacity (field + set_opacity + models) so the jungler card in move mode paints at the slider value; test frozen_models_carry_the_slider_opacity_to_the_jungler_card
+B-ov-01#71	DONE	all five frame-path lock sites in app.rs recover the poisoned guard (unwrap_or_else into_inner); test a_poisoned_shared_store_still_adopts_frame_reports
+B-ov-02#20	DONE	preview_window_size takes the resolved FixturesDir (args.fixtures honoured at the run() call site); test preview_window_size_reads_the_given_fixtures_directory
+B-ov-03#151	SKIP	verified; changes painted fonts, needs an owner decision and a snapshot refresh
+B-ov-04#39	SKIP	verified; changes painted fonts, needs an owner decision and a snapshot refresh
+B-ov-04#148	DONE	Engine::new routes voice_tokens() through tokens::or_empty and eprintlns the note, so a total listing failure is no longer swallowed; tests a_total_voice_listing_failure_is_reported_not_swallowed and a_partial_voice_listing_keeps_its_tokens_and_reports_the_cut
+B-ov-05#147	DONE	WriteChain::push returns Result<(), Box<QueuedWrite>> on a dropped chain; the shell settles the returned ticket as failed (rollback) instead of losing the write; test a_push_to_a_dropped_chain_returns_the_write_for_settlement

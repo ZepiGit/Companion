@@ -1,0 +1,180 @@
+1	NOCHANGE	SUPPORT_ITEM_IDS prod-internal + core-test use; WardTick/State fields cross-crate (overlay store/panels)
+2	NOCHANGE	f64 is JS-number domain (js_integer, item_icon_url outside owned); retype changes sentinel semantics
+3	DONE	removed ticket-67 clause in wards.rs build doc; provenance retained per rule 3
+4	RULE	item_diff inventory differs: id0/count0 skip without slot, slot<SLOT_COUNT vs <=6, js_integer vs js_safe_integer count
+5	DUP	see #4
+6	DONE	shared waiting() helper for cell_of/label_of; same precedence untrackable>unknown>counted
+7	ALREADY	CONTROL_WARD_ID already private const, used only in wards.rs
+8	DONE	removed false tools/oracle reference from overlay_cards.rs doc (dir absent); no mode param exists in file
+9	CROSS	sole prod constructor model::card_view (owned) but core test overlay_cards.rs:1384 constructs External; replacing wrapper needs that test edited
+10	CROSS	error/failed_title/failed all =failed but read by app card.rs:41,107-108 and status_text; removal needs app+test edits outside owned; CardView derives PartialEq
+11	NOCHANGE	begin/finish ticket pattern is documented write protocol; no concrete behavior-preserving simplification named
+12	CROSS	view.external read by golden projections core tests:429,433; prod uses CardDef.external; deletion needs test edits outside owned
+13	DUP	see #12
+14	DUP	see #10
+15	DUP	see #10
+16	DUP	see #10
+17	DUP	see #10
+18	DUP	see #10
+19	ALREADY	ActionKind::command gated test-support; app prod maps via CommandName (runtime action_command)
+20	ALREADY	command() cfg(test-support); prod uses CommandName in app runtime
+21	ALREADY	preview_on() getter removed; private field only
+22	CROSS	minimap_disabled read only by golden projections core tests:501 + app tests:456 (outside owned); prod reads relic_open_disabled; pre-bind values differ so projection must be reworked centrally
+23	ALREADY	preview_on() getter gone
+24	ALREADY	preview_on() getter gone
+25	DUP	see #22
+26	ALREADY	preview_on() getter gone
+27	ALREADY	preview_on() getter gone
+28	ALREADY	preview_on() getter gone
+29	NOCHANGE	provenance-only ui/overlay-cards.js citation; rule 3 forbids mass-editing provenance
+30	ALREADY	command() gated test-support; args() prod-used by app
+31	ALREADY	wire literals only in gated command(); prod mapping is CommandName in app
+32	ALREADY	command() gated test-support, test-only
+33	ALREADY	command() gated test-support, test-only
+34	ALREADY	command() gated test-support, test-only
+35	DUP	see #22
+36	DUP	see #22
+37	DUP	see #22
+38	ALREADY	command() gated test-support, test-only
+39	RULE	prefs::hold_config_for keeps always for itemdiff; panels::hold_config_for (used here) forces hold; merging changes behavior; prefs.rs outside owned
+40	DONE	removed HoldDoc.object; config/monitored_keys read parsed.as_object() (was cloned copy of same)
+41	DUP	see #45
+42	DUP	see #39
+43	DUP	see #49
+44	DUP	see #39
+45	DONE	gated hold_rows/HoldRowState behind test-support; last prod caller model::rows deleted (#151); core tests use with feature
+46	DUP	see #49
+47	DUP	see #49
+48	DUP	see #49
+49	DONE	hold::build_hotkeys delegates to prefs::BuildHotkeys::normalized (identical unbound rule); parse stage unchanged
+50	DUP	see #49
+51	DUP	see #49
+52	ALREADY	sanitized_for_write gone repo-wide; hotkey_change is sole write rule, prod-used by app
+53	DUP	see #40
+54	CROSS	Illustration is illustration() return type read by app illustration.rs (.shapes); unwrapping needs app edits outside owned
+55	CROSS	VIEW_BOX/SVG_CLASS used by app illustration.rs:9,64; moving them needs app edit outside owned
+56	DONE	skeleton() takes Option minimap_class instead of hud+dummy string; kind param kept for anchor; 12 callers same file
+57	DONE	Kind::ALL + id() gated test-support; only core integration tests use them (feature on via dev-dep)
+58	DUP	see #57
+59	DUP	see #57
+60	NOCHANGE	provenance-only ui/overlay-cards.js citation (rule 3)
+61	NOCHANGE	provenance-only citation, no false behavior claim (rule 3)
+62	DONE	11 identical location legends unified into Builder::location_legend(); same shapes/order
+63	DUP	see #62
+64	DUP	see #62
+65	DUP	see #62
+66	DUP	see #62
+67	NOCHANGE	tables serve different consumers; id not derivable from anchor (aram-heal vs aramHeal); merging risks golden keys
+68	DUP	see #57
+69	DUP	see #67
+70	NOCHANGE	loadscreen cells already looped; wards rects irregular y (52/72/92), no identical data form
+71	BUG	preview-muted has no CSS rule (only -fill/-text in overlay-cards.css); SVG line default stroke none so itemdiff divider lines never paint; fix: add rule in app CSS outside owned
+72	DUP	see #62
+73	DONE	legend_key! macro removed; all keys literal settings.preview.legend.*; concat produced identical strings
+74	DUP	see #71
+75	FALSE	covered by CSS rule for .overlay-card-illustration text {fill: var(--text)} in overlay-cards.css
+76	DUP	see #57
+77	DUP	see #57
+78	DUP	see #57
+79	DUP	see #89
+80	NOCHANGE	two createController portings have different snapshot/state types; merging is refactor in jungler_page.rs outside owned
+81	DONE	message_of identity wrapper deleted (cause.to_owned()/cause inlined); boolean/read already gone here
+82	ALREADY	model.rs builds Inputs only via inputs() helper at all 5 sites
+83	ALREADY	jungle Controller::emissions() and counter gone (signature() replaces)
+84	ALREADY	emissions counter gone in jungle.rs
+85	ALREADY	emissions counter gone in jungle.rs
+86	ALREADY	emissions counter gone in jungle.rs
+87	ALREADY	emissions counter gone in jungle.rs
+88	NOCHANGE	provenance-only ui/ citations in jungle.rs doc (rule 3)
+89	CROSS	jungle format/tr duplicate jungler_page fill/tr (private, outside owned, sorts first); make fill/tr pub(crate) there, delete jungle copies, call canonical; outputs verified identical incl malformed placeholders
+90	DUP	see #89
+91	DUP	see #89
+92	DUP	see #89
+93	DUP	see #89
+94	DUP	see #89
+95	DUP	see #89
+96	CROSS	is_game_live/LIVE_STATUSES/GAME_STALE_MS duplicated in jungler_page.rs (private, outside owned); extract shared pub(crate) predicate/constants there; values identical (4 statuses, 15000ms)
+97	DUP	see #96
+98	DUP	see #96
+99	DUP	see #96
+100	DONE	jungle::finite deleted; sites use crate::rec_model::finite via and_then (identical body)
+101	CROSS	ClientRect vs minimap::Rect: LiveContext.client_rect is pub API built by app; Rect::is_valid private, no ::new; switch needs app edits outside owned
+102	DUP	see #101
+103	DUP	see #101
+104	RULE	pruning victim differs: jungle keeps proposal key even if oldest; minimap_layer drops oldest overall; same 20, different rule
+105	CROSS	64-1200/origin>=0 bounds also in minimap::valid_reference (different guards) and minimap_tool::valid_frame (private); extract shared rect predicate in minimap.rs outside owned, reuse in validate_proposal
+106	DUP	see #100
+107	DUP	see #100
+108	DUP	see #105
+109	DUP	see #100
+110	DUP	see #96
+111	RULE	ranges differ per layer: slider 10-30 here vs backend 10-300 in overlay/jungler.rs; SCALE/OFFSET link #138
+112	DUP	see #100
+113	ALREADY	emissions counter gone (see #83)
+114	DUP	see #81
+115	DUP	see #81
+116	DONE	LOST_AFTER_MIN/MAX pub->private (only jungle clamp); JungleSettings::sync pub->private (only render() calls); Signature/view/render stay pub (app signature(), model+tests view/render)
+117	DUP	see #116
+118	DUP	see #116
+119	DUP	see #116
+120	DUP	see #116
+121	ALREADY	proposal() already behind test-support cfg
+122	DUP	see #116
+123	DUP	see #124
+124	DONE	removed Live.hydrated+request; hydrated==enabled.is_some() and request==busy-during-hydration on all reachable states (private struct); guard now enabled.is_some()||busy
+125	DUP	see #143
+126	DUP	see #143
+127	DUP	see #128
+128	CROSS	loadscreen::js_number identical to callouts::js_number (private, outside owned, incl -0->0); differs from format::js_number_string at -0; make callouts fn pub(crate) there, delegate here; pub fn stays for app callers
+129	DUP	see #143
+130	DUP	see #128
+131	DUP	see #143
+132	DUP	see #128
+133	DUP	see #143
+134	DUP	see #128
+135	DUP	see #143
+136	CROSS	read() pass-through to Calibration::from_pref but app calibration.rs:34,215 calls it; switch app sites then delete
+137	DUP	see #128
+138	CROSS	SCALE/OFFSET bounds (25-200, +-50) duplicated as literals in overlay/loadscreen.rs from_pref outside owned; reference shared bounds there
+139	DUP	see #138
+140	DUP	see #138
+141	DUP	see #138
+142	DONE	boolean() wrapper deleted; sites use Value::as_bool() directly
+143	DONE	LiveWrite::command gated test-support; only core test:828 uses it (feature on); app maps parent->CommandName
+144	ALREADY	StorageEffects/poll_keys zero hits repo-wide
+145	NOCHANGE	mixed facade is architecture observation; OverlayModel fields are app access surface; no concrete reshaping in owned files
+146	NOCHANGE	index consts match CARDS order (verified) and are imported by app runtime; deriving needs registry API outside owned
+147	ALREADY	poll_keys gone repo-wide
+148	ALREADY	poll_keys gone repo-wide
+149	ALREADY	poll_keys gone repo-wide
+150	ALREADY	poll_keys gone repo-wide
+151	DONE	deleted pub fn rows() (zero callers repo-wide); removed hold_rows import
+152	DUP	see #151
+153	DUP	see #151
+154	DUP	see #151
+155	DUP	see #151
+156	ALREADY	Inputs only via inputs() helper now
+157	ALREADY	Inputs only via inputs() helper now
+158	ALREADY	Inputs only via inputs() helper now
+159	ALREADY	Inputs only via inputs() helper now
+160	ALREADY	Inputs only via inputs() helper now
+161	ALREADY	Inputs only via inputs() helper now
+162	ALREADY	Inputs only via inputs() helper now
+163	ALREADY	Inputs only via inputs() helper now
+164	RULE	opacity() raw string ("0"->"0", garbage verbatim) vs opacity_percent() Number||55 ("0"->55) differ; different consumers
+165	CROSS	same fallback in app settings::text settings/mod.rs:40 (crate above core, core cannot call up); make app text() delegate to core model::label outside owned
+166	DUP	see #164
+167	NOCHANGE	store() is src unit-test helper; tests/common unreachable from src unit tests; dashboard copy outside owned
+168	NOCHANGE	preview head shared by 2 sites with differing tails (fullscreen proxies/config); helper would obscure
+169	DUP	see #168
+170	DONE	render_settings returns (); all callers already discard SettingsView (bind/jungle_emitted + app events/runtime)
+171	DUP	see #151
+172	DUP	see #151
+173	DUP	see #151
+174	DUP	see #178
+175	FALSE	render_preview prod-used in bind/storage_changed; confirmed_update prod-used in storage_changed/jungle_emitted/relic_snapshot (all model.rs)
+176	DUP	see #178
+177	DUP	see #178
+178	DONE	opacity pub->private (this file only); overlay_bg_color+opacity_percent pub->pub(crate) (only preview.rs sibling; no app/test callers); svg_text/modules_on/polled_keys already private; label/preflight stay pub (app uses)
+179	DUP	see #178
+180	DUP	see #178

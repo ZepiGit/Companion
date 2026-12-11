@@ -1,0 +1,172 @@
+1	ALREADY	dispatch/describe_jungler/fade_plan/center_alpha already #[cfg(any(test, feature = "test-support"))]; prod uses jungler_page::describe/Fade
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	RULE	blob_specs JSON shape pinned by golden dispatch (overlay_b jungler cases); typed return would change the dispatch contract
+6	DONE	DEFAULT_CONFIG tuple deleted, 15.0 inlined in build_config; only .3 was ever read (rg: 1 use)
+7	RULE	provenance-comment rule forbids mass-editing ui/*.js citations
+8	ALREADY	describe_jungler gated test-support; prod describe (jungler_page) is the live implementation
+9	DUP	see #8
+10	DUP	see #8
+11	DUP	see #8
+12	RULE	golden ports already gated; HEAT/FADE constants private in jungler vs jungler_page, merging needs widening (never widen)
+13	DUP	see #8
+14	RULE	js_round variants are never-touch (rule 5)
+15	RULE	fade algorithm duplicated by gated golden fade_plan vs Fade::frame; HEAT_FADE_MS unified to jungler_page::FADE_MS, remaining constants private
+16	RULE	fade_plan vs Fade::frame duplication is the golden oracle (fadePlan dispatch case pinned)
+17	CROSS	make jungle_route::{finite,num} pub(crate) in overlay/jungle_route.rs, then delete jungler copies and call super::jungle_route::{finite,num}; obj has no canonical copy
+18	DUP	see #17
+19	DUP	see #16
+20	DUP	see #17
+21	DUP	see #17
+22	RULE	heat/strip lifetime constants private in both files; merging requires widening visibility
+23	RULE	constants as #22; DEFAULT_CONFIG tuple deleted under #6
+24	CROSS	backend validates 10..=300 separately; add pub lost-after consts in jungler.rs and use them in companion-backend (edit outside owned)
+25	FALSE	jungler STATUSES is the 8-status validity list, jungler_page LIVE_STATUSES the 4-status live subset; different sets and purposes
+26	DUP	see #22
+27	RULE	clock_text variants differ: jungler floor+euclid (-1 -> -1:59), timers ceil+max0 (61.2 -> 1:02), format::fmt_time signed remainder (-1 -> -1:-1)
+28	DUP	see #27
+29	DUP	see #27
+30	DUP	see #27
+31	DUP	see #22
+32	ALREADY	alpha formula factored into center_base/blob_alpha shared by blob_specs; center_alpha is a gated wrapper
+33	DUP	see #32
+34	DUP	see #32
+35	CROSS	app live/jungle_card.rs has private MIA_DANGER_SECONDS=45 copy; make core const pub (central) and use it in companion-app (edit outside owned)
+36	DUP	see #32
+37	DUP	see #35
+38	DONE	DEFAULT_CONFIG deleted and redundant location check simplified; js_round doc verified correct (Rust round = half away from zero), variant untouched per rule 5
+39	DUP	see #6
+40	DUP	see #27
+41	DONE	narrowed blob_specs/heatmap_plan/minimap_css_rect/next_heat_deadline_ms/sighting_strip to pub(crate); other pub items have external prod or integration-test uses
+42	DUP	see #41
+43	DUP	see #41
+44	DUP	see #41
+45	DUP	see #41
+46	DUP	see #41
+47	DONE	blobs clone in Fade::draw now conditional on Fade.log.is_some(); record/take_draws already gated test-support
+48	NOCHANGE	heatmap_plan computed by describe_tracker (panel) and render_heat (layer) via separate timer entry points; caching across them adds invalidation state
+49	DONE	Hydration.connecting removed; wanted || in_flight.is_some() equivalent at every transition (connect/take_request/hydrated checked)
+50	DONE	Canvas.dpr removed: written once in Fade::draw, read nowhere, no other Canvas literals repo-wide
+51	RULE	provenance-comment rule forbids mass-editing ui/*.js and oracle citations
+52	DUP	see #8
+53	DUP	see #8
+54	CROSS	make jungler_page::fill pub(crate) centrally, delete overlay_cards::jungle::{format,tr} and call it there; equivalence checked on missing-var/invalid-name/nested/unterminated edges
+55	DUP	see #8
+56	RULE	bezier solvers differ: ease-in-out (0.42,0,0.58,1; 60 iters; clamped) vs ease-out (0,0,0.58,1; 60; unclamped) vs loadscreen ease (0.2,0.7,0.2,1; 24; unclamped)
+57	DUP	see #54
+58	DUP	see #54
+59	DUP	see #54
+60	RULE	jungler_page Tracker (raw JSON, receipts, probability, Clocks/sources) vs overlay_cards Controller (typed Snapshot/Config, tickets, errors) are different state machines; only is_game_live shared (#65)
+61	DUP	see #56
+62	DUP	see #54
+63	DUP	see #54
+64	DUP	see #56
+65	CROSS	make jungler_page GAME_STALE_MS/LIVE_STATUSES pub(crate) (or add pub(crate) is_game_live helper there) and delete the private copies in overlay_cards/jungle.rs (edit outside owned)
+66	DUP	see #65
+67	DUP	see #56
+68	DUP	see #56
+69	DUP	see #22
+70	DUP	see #65
+71	DUP	see #60
+72	DONE	Clocks unified: jungler_page re-exports super::jungle_route::Clocks (identical fields/derives); jungler_page::Clocks path preserved for overlay store
+73	DUP	see #22
+74	DUP	see #65
+75	DONE	sighting receipt key extracted to Tracker::receipt_key used by note_sighting and sighting_received_at; probability receipt has no key (frame equality) and different lifetime const
+76	RULE	Fade::frame vs gated fade_plan: fadePlan golden dispatch case pins the oracle implementation
+77	DUP	see #76
+78	DONE	heatmap context JSON built once via heatmap_context() used by describe_tracker and render_heat
+79	DUP	see #75
+80	DUP	see #72
+81	DUP	see #72
+82	DUP	see #22
+83	DUP	see #22
+84	DUP	see #22
+85	DUP	see #75
+86	DUP	see #76
+87	DONE	whole() deleted; call sites replaced with crate::format::js_number_string (identical body format!("{value}"))
+88	DUP	see #87
+89	DUP	see #47
+90	DUP	see #47
+91	ALREADY	render_heat is already a private fn; only internal callers (render, run_timers)
+92	ALREADY	render_heat private (#91); record/take_draws already gated test-support
+93	DUP	see #91
+94	NOCHANGE	core Player vs ipc LoadingPlayer parallel types forced by crate dependency direction; observation only
+95	DONE	generation()/revision() gated #[cfg(any(test, feature = "test-support"))]; only core integration test loadscreen.rs reads them, no prod caller
+96	DUP	see #95
+97	RULE	provenance-comment rule forbids mass-editing ui/*.js citations
+98	RULE	app live/loading.rs field texts differ by design (raw role/tier, percent-games, KDA triple vs letter/short/ratio-only); dedup would change app output and app is outside owned
+99	DUP	see #98
+100	RULE	js_round variants never-touch (rule 5); the three roundings ((x+0.5).floor / round() / floor-based) intentionally differ
+101	DUP	see #100
+102	DUP	see #100
+103	RULE	safe_integer signed i64 vs js_safe_integer u64>=0; is_integer(f64)->bool vs js_integer(&Value)->Option; finite here is non-negative Option filter; not identical
+104	RULE	app LoadingGate differs: rejects generation<1 (core accepts 0), stores snapshot only when active (core stores inactive too), u64 typed vs raw-JSON validation
+105	DUP	see #104
+106	RULE	to_fixed_1 vs js_fixed(_,1) differ: js_fixed(inf)="Infinity" vs to_fixed_1="inf"; negative tie -2.25: js_fixed="-2.3" vs to_fixed_1="-2.2" (JS)
+107	DUP	see #103
+108	DUP	see #103
+109	DUP	see #106
+110	DUP	see #106
+111	DONE	unsupported_geometry() extracted for layout() and render() diagnosis; layout() dropped unused &self and carries own_index so render no longer re-searches the own player
+112	RULE	calibration bounds in from_pref vs overlay_cards SCALE/OFFSET Range (settings sliders with step); loadscreen literals canonical by path, sharing needs new pub items + edits outside owned
+113	DUP	see #103
+114	RULE	role_letter (single letters, JGL/SUP aliases, no trim) vs canonical_role/normalize_role (canonical names, trim, ADC/SUPPORT/MID) differ in accepted set and output
+115	RULE	overlay_cards::loadscreen::js_number differs from format::js_number_string only on -0 ("0" vs "-0"); that file is not owned and loadscreen.rs has no js_number
+116	DUP	see #111
+117	DUP	see #111
+118	DUP	see #103
+119	DUP	see #103
+120	DUP	see #103
+121	DUP	see #112
+122	CROSS	backend loadscreen_manager.rs repeats the mode list literal; add pub SUPPORTED_MODES in loadscreen.rs (central) and use it in companion-backend (edit outside owned)
+123	DUP	see #112
+124	DONE	as #111: layout &self dropped, own search single via own_index; team_order retained because render uses it
+125	DUP	see #111
+126	FALSE	overlay_cards::loadscreen::read delegates to Calibration::from_pref in one line; no second validation path
+127	DONE	FieldKind::title_key()/class() gated test-support; only core integration test loadscreen.rs uses them
+128	DUP	see #95
+129	DONE	RecentResult/ChampKda/Player narrowed to module-private with private fields; no external crate names them (repo-wide rg), serde derives unaffected
+130	RULE	anchors_of filters unit_point (0..=1) while calibration_of keeps any numeric anchors (invalid entries must block fallbacks); different semantics
+131	RULE	MinimapFrame name collision touches never-touch native_overlay_bridge.rs; resolve/layout_key forwarders narrowed pub(crate) under #172, renaming wrapper is central
+132	NOCHANGE	wire schema hand-written in core/backend/native overlay; unifying needs ipc typing plus never-touch bridge edits, no behavior-preserving step in owned paths
+133	RULE	Marker.expires_at_game_time constructed in companion-overlay/tests/bridge_frame.rs; MarkerBadge.kind/title read in companion-overlay/tests/minimap_replay/mod.rs; removal needs test edits outside owned
+134	ALREADY	MinimapController::live()/manual() no longer exist (rg finds only the fn live() test helper in minimap_layer tests)
+135	DUP	see #134
+136	DUP	see #133
+137	RULE	PartialEq/Eq derives on pub minimap types belong to the downstream equality surface of overlay tests; removal not provably safe without editing tests outside owned
+138	RULE	provenance-comment rule forbids mass-editing ui/*.js citations
+139	NOCHANGE	as #132: ipc stays untyped by design; typing the frame would change the wire contract
+140	RULE	number() variants differ in finite/non-negative handling (is_number+as_f64 vs finite-filter vs non-negative Option); not interchangeable
+141	DONE	unit_point delegates to super::unit_point (verified equivalent: non-object/missing/non-number/out-of-range/non-finite all None both ways); rect_of/number have no overlay equivalent
+142	RULE	js_number copies differ in -0 and return type: minimap Value -0->"0" vs format String -0->"-0" vs overlay_cards String -0->"0"
+143	DUP	see #142
+144	DONE	Origin unified: minimap_layer re-exports augments::Origin (identical fields/derives); valid()/to_css() kept as inherent impl in minimap_layer
+145	DUP	see #142
+146	DUP	see #144
+147	DUP	see #130
+148	NOCHANGE	inhibitor_layer/heal_layer share gate order but differ in context predicate, model and span conversion; shared helper needs predicate/model hooks with no net simplification
+149	DUP	see #141
+150	DUP	see #130
+151	DUP	see #141
+152	DONE	heal_context_allowed now timeline::context_allowed(live) && timeline::map_allowed(live,12); same BRIDGE_QUEUES const, Map11 branch fenced out
+153	RULE	20-entry eviction in saved_with vs merge_calibration has intended semantic differences (noted in the finding itself)
+154	RULE	unit-range checks differ by input type (Value vs Point) and finite handling; valid_unit(Point) has no overlay equivalent
+155	DUP	see #142
+156	DUP	see #141
+157	DUP	see #152
+158	DUP	see #148
+159	DUP	see #152
+160	DUP	see #152
+161	RULE	observe() backwards check (any payload, gameTime decrease) vs clock_ran_backwards (same sessionKey, truthy) differ; observe validation also lacks gameForeground/clock_backwards of evidence_allowed
+162	DUP	see #161
+163	DUP	see #152
+164	DUP	see #161
+165	CROSS	FrameGates::of hardcodes visible:true, sole prod caller companion-overlay/src/minimap.rs overwrites it; add visible param to ::of in minimap_layer.rs and pass !window_hidden there
+166	RULE	Calibrations PartialEq test also pins the NaN-sentinel table entry (live behavior of Calibrations::of); impl+test not deletable under dead-with-own-tests
+167	DONE	ManualTimer narrowed pub(crate); geometry_live already private; live()/manual() already gone (#134); MARKER_CAP stays pub for companion-overlay/tests/bridge_frame.rs
+168	DONE	Reference::anchor made private (only minimap_layer calls it); geometry_live already private; Reference struct narrowed pub(crate)
+169	DUP	see #134
+170	DUP	see #167
+171	DUP	see #133
+172	DONE	narrowed to pub(crate): js_number, client_rect, resolve, layout_key, legacy_reference, targets, target_label, saved_with, Reference, ManualTimer (anchor private); remaining pub items have verified external uses

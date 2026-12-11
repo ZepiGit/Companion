@@ -1,0 +1,173 @@
+1	RULE	renders read only by tests (mayhem unit test; companion-app lifecycle_tests:257) but MayhemView derives PartialEq and values are compared, so rule 3 DEAD-field exception forbids deletion
+2	DUP	see #1
+3	ALREADY	mayhem.rs already calls js_value::number_simple_opt (import l.12, uses l.175/193); no local number() copy remains
+4	DUP	see #3
+5	DUP	see #3
+6	DUP	see #10
+7	DUP	see #10
+8	RULE	trends/view.rs copy differs (Option via role_label fallback, mode_key) from the identical mayhem/head/profile_history mapping; differing copies cannot merge
+9	DUP	see #3
+10	CROSS	rec_model/head.rs:143 private identical copy and profile_history/row.rs:103 (t:&dyn Fn signature): head owner deletes copy and calls crate::live_board::mayhem::mode_label (pub(crate)); profile_history callers pass Lang instead of the Fn closure
+11	DUP	see #3
+12	DUP	see #3
+13	DUP	see #3
+14	DUP	see #10
+15	DUP	see #3
+16	DUP	see #3
+17	DUP	see #3
+18	DUP	see #21
+19	DUP	see #10
+20	DUP	see #10
+21	CROSS	board.rs:721-730 augment_picks holds the byte-identical gameId match: board owner extracts pub(crate) fn game_id_text(Option,&Value)->String in board.rs (canonical path, sorts before mayhem.rs) and mayhem::picked adopts it; the helper does not exist yet
+22	DONE	extracted commit_rows in mayhem.rs; picked() and offer() both call it with identical rows/epoch/renders semantics
+23	DUP	see #21
+24	DUP	see #22
+25	DUP	see #22
+26	FALSE	expect is guarded: same requires snapshot.is_some() via is_some_and in safe, and !same returns Hidden before the expect
+27	DUP	see #28
+28	NOCHANGE	deep clone presents the overwritten championId to normalize_context without mutating caller live payload; no clone-free local alternative (needs a context.rs override API), perf unmeasured
+29	DONE	picked/offer/mode_label/Shown/OfferInputs narrowed to pub(crate) (only board.rs plus mayhem unit test use them); MayhemView/MayhemRow stay pub for companion-app
+30	DONE	doc fixed: removed the renders-retry clause from components_epoch (icon_sets owns the retry role); renders field kept because board tests read next.renders
+31	CROSS	overlay_cards/preview.rs duplicates legal/icon/progress formulas against live_board/next_buy.rs: preview owner switches to ItemDb::item_allowed, the next_buy item_icon helper and the same progress computation
+32	CROSS	overlay/next_buy.rs picked_build returns items not the build name: add a pub fn there returning the fav-or-active build name under the same picked_build gate; live_build_label then calls it
+33	DUP	see #32
+34	DUP	see #41
+35	DUP	see #32
+36	DUP	see #32
+37	DUP	see #31
+38	DUP	see #41
+39	BUG	manual branch bypasses resolve_target: with targetMode manual and an owned but legal flexTarget, resolve_target would advance (owned credit count > 0) but next_buy shows the owned item as target (net 0, buyable); it never applies the owned-credit/can_price checks
+40	DUP	see #32
+41	DONE	legal() deleted; both call sites now call db.item_allowed(id, context, Purpose::Target), byte-identical to the former wrapper body
+42	DONE	panel::power_spikes now calls next_buy::item_icon (made pub(crate)); next_buy already had the single helper for its three sites; the rec_model/render.rs:337 copy remains (report Cross)
+43	DUP	see #42
+44	DUP	see #41
+45	FALSE	progress pct uses net_cost while component pct uses row.cost/row.gold_before: different quantities and denominators, not the same computation twice
+46	DUP	see #42
+47	DUP	see #49
+48	DUP	see #50
+49	DONE	identity compare now zips new vs old ComponentRows by reference (no Img/name clone vecs); the then-list is compared before assignment instead of cloning view.then
+50	CROSS	update_gold_target parses BUILDS_V2 three times (active_build, active_build_champion inside live_build_label, get_json there): overlay/next_buy needs an API taking pre-parsed builds/name (outside owned paths)
+51	DUP	see #72
+52	DUP	see #72
+53	NOCHANGE	PanelView augment fields are the pub app-facing API (companion-app settle_champion_tiers writes them); moving that state machine into core is an architecture/behavior change beyond this ticket
+54	DUP	see #58
+55	DUP	see #58
+56	DUP	see #58
+57	DUP	see #58
+58	CROSS	panel::source_text is canonical (live_board/panel.rs sorts before rec_model/head.rs) and semantically identical incl. 0/false/[] edges: head owner deletes head.rs:171 copy and its caller (l.273, passes entry Value) passes the section name to panel::source_text(rec, section, lang)
+59	DUP	see #58
+60	DUP	see #58
+61	DUP	see #70
+62	DUP	see #70
+63	RULE	live_variants differs from rec_model::render::variants: take(3)+minimum2+alt-mode gate+arena winRate nulling and a different stats predicate vs all-cores VariantsView; not interchangeable
+64	DUP	see #70
+65	DUP	see #70
+66	DUP	see #70
+67	DUP	see #70
+68	DUP	see #69
+69	CROSS	builds_model::favorite_index is canonical with the identical fav predicate but private and index-only (builds_model.rs:567): builds_model owner makes it pub(crate); panel::favorite_build then navigates the container and clones list[index]
+70	CROSS	panel text_of is identical to rec_model::js::js_text for every Value, but mod js is private and js_text is not re-exported (rec_model.rs:26,48): rec_model owner adds js_text to the pub(crate) re-export, then panel deletes text_of and calls js_text (finite already merged in panel)
+71	DUP	see #69
+72	CROSS	runes_of is a pure pass-through with sole caller board.rs:406: board owner replaces panel::runes_of(env.assets,&effective,lang) with runes_view(...) (add to its rec_model import), then panel::runes_of is deleted; skills_host is not pure (adds the section-unavailable Card fallback) and stays
+73	NOCHANGE	deep clones build the owned PanelView/rec Values per render mirroring the JS object building; dropping them changes the owned view-model contract used by companion-app cards (outside owned), perf unmeasured
+74	DUP	see #72
+75	NOCHANGE	PanelView.rec is deep-cloned by companion-app cards per Dioxus render via the derived Clone on the pub view model; an Rc/Arc change is a cross-crate API/behavior change outside this ticket
+76	DONE	panel builder fns narrowed pub to pub(crate): favorite_build, rec_from_pro, spell_combos, power_spikes, item_groups, live_variants, source_text, meta_line, skills_host, runes_of (only board.rs same-crate and panel unit tests call them); NOTE_CARDS stays pub (live_board.rs re-export not owned, report Cross)
+77	DUP	see #76
+78	DUP	see #76
+79	DUP	see #76
+80	DUP	see #81
+81	ALREADY	live_board.rs:19-20 gates pub mod script behind cfg(any(test, feature=test-support)); the shipped build excludes the replay harness
+82	DUP	see #81
+83	DUP	see #81
+84	DONE	ScriptStep.session deleted: zero readers of the live harness step session repo-wide (core/app live tests read board/lang/logs/waits; companion-app live_draft_ssr reads draft_board::script ScriptStep, a different type); snapshot no longer clones DraftSession per step
+85	DUP	see #84
+86	DUP	see #84
+87	CROSS	structural harness duplication draft/live scripts: draft owner extracts pub(crate) settle-answer dispatch and request-accounting helpers in draft_board/script.rs and live Page adopts them (live take_draft additionally applies board signals, so the merge point is the draft-session half only); no new file may be created here
+88	DUP	see #87
+89	DUP	see #87
+90	DUP	see #87
+91	DUP	see #87
+92	DUP	see #87
+93	DUP	see #87
+94	DUP	see #87
+95	DUP	see #98
+96	DUP	see #87
+97	DUP	see #98
+98	CROSS	result_of/wait_result byte-identical in draft_board/script.rs:202,211 but private there: draft owner makes both pub(crate); live_board/script.rs deletes its copies and uses crate::draft_board::script::{result_of,wait_result}
+99	DUP	see #87
+100	DUP	see #105
+101	DUP	see #87
+102	DONE	extracted Page::gameflow used by both the phase op and the event gameflow arm with identical session.gameflow + take_draft sequence
+103	DUP	see #102
+104	DUP	see #105
+105	DONE	ORACLE_NOW_MS/ORACLE_VERSION are now pub use re-exports from draft_board::script (identical values 1700000000000.0 / 16.18.1); the duplicate definitions in live_board/script.rs are deleted
+106	DUP	see #105
+107	NOCHANGE	splitting run() is a large refactor and its panic-on-unknown-op/selector paths are the oracle harness failure behavior (changing them is a behavior change); no concrete local simplify beyond the gameflow helper in #102
+108	DONE	card_rects narrowed pub to private; its only caller is the drag arm in the same module (script.rs) and no test or other crate references it
+109	DUP	see #108
+110	DONE	MetaChain::desired() deleted (zero references repo-wide incl. tests); installed() and complete() gated cfg(any(test, feature=test-support)) since only core integration tests (tests/meta_chain.rs, tests/catalog_loads.rs) call them and no non-test code does
+111	DUP	see #110
+112	DONE	FAILURE_LOCK_MS now aliases item_status::REVALIDATE_BACKOFF_MS (both 60_000); lock_end deleted and failure() uses item_status::failed_until_ms (identical saturating formula)
+113	DONE	decide() now uses MetaAsk::start() for the terminal asks instead of repeating the mapping (Begin still handled separately)
+114	DUP	see #113
+115	DONE	failure() helper constructs the Failure once for both the Fallback and Failed branches of complete_with
+116	DUP	see #112
+117	FALSE	the Failed constructions carry distinct retry_after_ms sources (companion-app error.report.retry_after_ms; companion-overlay retry_after_ms variable); MetaResult::from(Result) sets None and is not equivalent
+118	DUP	see #112
+119	DONE	From<&MetaKey> deleted: zero repo-wide uses (callers pass MetaKey::new owned values or &str via From<&str>; the impl was an identical Clone)
+120	DUP	see #110
+121	DUP	see #110
+122	DUP	see #110
+123	DUP	see #110
+124	DONE	project_world/world_size/MAP11_WORLD_SIZE/OPGG_ARAM_HEAL_ANCHORS_280 were already test-support gated (round 1); WorldPoint/WorldSize/OpggHealAnchor structs now gated with the same cfg since only the gated fns and tests use them
+125	DUP	see #124
+126	DUP	see #124
+127	DUP	see #124
+128	DUP	see #124
+129	DUP	see #124
+130	RULE	rule 3 COMMENT excludes mass-editing provenance comments that merely cite the old ui/*.js sources; the minimap header provenance makes no false claim about current code behavior
+131	DUP	see #133
+132	DUP	see #133
+133	RULE	companion-backend relic_vision::resolve_geometry differs from core resolve_geometry (raw Value input, no dpi division, mapNumber==mapId==12 gate, integer-display key, u32 representability bound, relic-subset anchors); the Map12 profile itself is already shared via core MAP12_MEASURED_PROFILE
+134	CROSS	overlay/mod.rs valid_rect is identical to minimap Rect::is_valid but is_valid is private and core is canonical: minimap owner makes Rect::is_valid pub (or adds pub valid_rect), then overlay/mod.rs deletes valid_rect and its callers use Rect::is_valid (visibility widening not done unilaterally per DUPLICATE rule)
+135	DUP	see #134
+136	ALREADY	project_world and world_size sit behind cfg(any(test, feature=test-support)) since round 1; the product projections in the overlay are anchor projections, not world projections
+137	DUP	see #136
+138	DUP	see #136
+139	FALSE	dpi<=0 guard is not redundant: divide_rect only checks finiteness, so a negative dpi on the user/measured branch would otherwise produce a negative css rect; the map guards fail closed per branch (tests pin dpi 0/-1/NaN/Inf on all branches)
+140	NOCHANGE	Geometry/Calibration own their BTreeMap anchors by API contract (overlay stores them); removing the per-call map build changes owned types and the perf claim is unmeasured (rule 4)
+141	DUP	see #140
+142	ALREADY	OPGG_ARAM_HEAL_ANCHORS_280 and project_world are already behind the test-support cfg; their structs were gated in #124
+143	FALSE	minimap_rect/valid_reference pub is the golden integration-test surface (tests/minimap.rs calls both directly) and both have the product caller resolve_geometry in the same file, so neither gating nor pub(crate) is possible
+144	FALSE	the remaining pub minimap items are consumed by product code (overlay::minimap_layer/inhibitors use resolve_geometry, MAP12_MEASURED_PROFILE, layout_key, anchors) or by the golden tests; no zero-external item was verified
+145	NOCHANGE	Matcher stores only shipped+closest; distance is a construction-local DFS memo (cost per node) discarded after new(), so there is no stored parallel state to merge and a tuple-map rewrite is churn without observable benefit
+146	NOCHANGE	Matcher::new(supported) genericity is the integration-test API (tests/overlay_app_locale.rs constructs many custom matchers) while product uses windows(); narrowing to the singleton would break tests outside owned paths
+147	DUP	see #153
+148	DONE	removed the always-false has_region parameter from replace() (both call sites in canonicalize passed false); the region clause now fills only a missing region, identical for every caller
+149	RULE	callouts::language_tag differs from app_locale::subtags: language length 2..=8 vs 2..=3, no trim or ./@ split, breaks at the first non-script part vs variant collection; not identical for every input
+150	DUP	see #149
+151	DUP	see #149
+152	DUP	see #149
+153	DONE	resolve() now parses once and matches via the new private find_tag on the parsed Tag (was resolve -> find double-parse); find/resolve also narrowed pub to pub(crate) (no external callers; tests use new/application_locale/windows)
+154	RULE	lookup() only serves 2-tuple key tables; likely/likely_script/likely_region tables are 3-tuples and composite keys in generated data.rs (not owned), so they cannot use lookup without changing the generated table types
+155	DUP	see #157
+156	DUP	see #153
+157	DONE	sort_variants helper replaces the sort()+dedup() repetition at the subtags, replace() and canonicalize() sites
+158	DUP	see #153
+159	DUP	see #154
+160	DUP	see #145
+161	DONE	Tag derives reduced to Clone (Debug/PartialEq/Eq/Hash unused: no Tag equality, hashing, formatting or comparison anywhere in the repo); Matcher Clone/Debug removed (no clone or format use repo-wide)
+162	FALSE	PARENT_LOCALES (explicit_parent scans with .iter().find) and LANGUAGE_VARIANT_ALIASES (canonicalize scans with .iter().filter) are never binary-searched, so no sortedness invariant is needed; every binary-searched table is already asserted in the_tables_are_sorted_for_the_binary_search
+163	DONE	CLDR_COMMIT gated cfg(any(test, feature=test-support)): its only reader repo-wide is tests/overlay_app_locale.rs:147 (length assert) and no product code reads it
+164	DUP	see #163
+165	DUP	see #153
+166	DUP	see #163
+167	DUP	see #163
+168	DUP	see #163
+169	DUP	see #163
+170	DUP	see #163
+171	DUP	see #153
+172	DUP	see #153
+173	CROSS	callouts.rs:675 pub const FALLBACK_APP_LOCALE = app_locale::FALLBACK creates the second pub path (read by tests/overlay_callouts.rs:272): callouts owner deletes the alias and the test imports companion_core::overlay::app_locale::FALLBACK directly

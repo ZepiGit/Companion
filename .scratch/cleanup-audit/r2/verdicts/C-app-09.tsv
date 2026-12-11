@@ -1,0 +1,157 @@
+1	RULE	returns of finish()/WardImages::finish are discarded in production but asserted by collection_tests (Finished::Delivered/Stale/Cached); removing them weakens tests (rule 6)
+2	ALREADY	CollectionState::cached is already #[cfg(test)] in collection_state.rs
+3	DUP	see #2
+4	DUP	see #2
+5	DUP	see #2
+6	FALSE	pages already uses LoadSequence; requests is a per-key newest map plus the asked_before_connect watermark, which the single-counter LoadSequence (begin/current/is_current) cannot express
+7	DONE	Answer::Failed(String) -> unit Failed; the error text was never read (apply_open/apply_catalog ignore it); updated the one test match in collection_tests.rs
+8	FALSE	FetchKey.account is read via derived Eq/Ord as part of the BTreeMap cache/request keys (it distinguishes accounts); not unread
+9	DUP	see #7
+10	BUG	Answer::of maps an object that fails Collection deserialization to NoData -> Phase::Empty instead of Unavailable, and that NoData is cached for the session; trigger: get_collection object with wrong-typed fields
+11	DUP	see #1
+12	DONE	removed the reference to the nonexistent tools/oracle/cases/profile_collection.mjs from collection_tests.rs header (file verified absent)
+13	NOCHANGE	repeated Session setups differ in scripted answers/holds; the identical pairs were extracted (#26/#34), the rest would need a parameterized helper with more branches than it saves
+14	FALSE	HoldBackend (persistent answer map, hold-until-release, get_collection#catalog routing) differs from test_support::Script (one-shot answer queue, park-once); not interchangeable
+15	FALSE	same as #14: HoldBackend/Chains hold/release and multi-task poll semantics differ from Script/wait_immediate (single future)
+16	FALSE	Chains polls many tasks including ones spawned while polling; wait_immediate drives exactly one future
+17	CROSS	add golden-file helpers to crates/companion-app/src/profile/test_support.rs (not owned): golden_cases() in collection_tests.rs vs golden(source,id) in collection_ssr_tests.rs parse different golden files; share one OnceLock/LazyLock loader there
+18	CROSS	ChampionAsset builders also exist in lifecycle_tests.rs catalog() (StaticMeta) and collection_ssr_tests.rs; put a shared builder in profile/test_support.rs (not owned)
+19	DONE	every_render_takes_the_catalog... now uses catalog_of("Ahri") instead of the inline ChampionAsset build (identical slug/name/title/abilities)
+20	DUP	see #19
+21	DUP	see #19
+22	DUP	see #19
+23	DUP	see #17
+24	RULE	summoner() copies differ in an edge case: collection_tests.rs fixes name Zeptarus/icon 0, profile/chain_tests.rs takes a name parameter and icon 4568; merging needs test_support.rs (not owned) - rule: copies that differ stay
+25	FALSE	calls_of body matches Script::calls_of, but HoldBackend itself is not Script (see #14); swapping backends changes hold/release semantics
+26	DONE	extracted overtaken_pair() in collection_tests.rs, used by an_older_answer_never_replaces_a_newer_one_ok_or_err and a_late_success_never_replaces_a_newer_failure
+27	DUP	see #24
+28	DONE	replay() in collection_tests.rs: owned/catalog answer selection extracted into one local `named` closure
+29	DUP	see #24
+30	CROSS	ahri_page() is byte-identical JSON to lifecycle_tests::ahri_collection(); move the fixture to profile/test_support.rs (not owned)
+31	DUP	see #30
+32	DUP	see #14
+33	DUP	see #28
+34	DONE	added Session::run_ward() in collection_tests.rs; both ward-chain spawn blocks now call it
+35	DUP	see #26
+36	DUP	see #34
+37	FALSE	replay() asserts recorded_phase(&steps[index+1]) after every action, including ops it does not drive; every action's phase is compared
+38	RULE	the ward gone-card tests assert different things (direct WardImages::finish/image vs chain via run_ward); rule 6 keeps tests with different assertions
+39	DONE	backfill.rs execute_run() now holds the shared skeleton (begin_run flag, invoke, outcome, finish_run) for run_sync/run_backfill; args are built only after the flag is taken, public signatures unchanged
+40	DUP	see #39
+41	DUP	see #39
+42	DUP	see #39
+43	DUP	see #39
+44	DUP	see #39
+45	DUP	see #39
+46	DUP	see #39
+47	NOCHANGE	the two sync buttons differ in id, conditional rendering, labels and handlers; a shared component needs EventHandler plumbing for two call sites with no concrete gain
+48	DONE	queue decode simplified to value.parse::<i64>().ok(): the empty sentinel does not parse, so it yields None exactly like the old explicit branch
+49	FALSE	backfill.rs contains a single read_answer helper; there is no parallel Option/non-Option pair in this file to merge
+50	CROSS	companion-core has three identical region helpers: profile_history::source::stored_region (used here), settings_model::region_or_default, champs_model::rec_region; unify in companion-core (not owned)
+51	CROSS	add a translator(lang) helper to crates/companion-app/src/i18n_ctx.rs (not owned) returning impl Fn(&str) -> String, and replace the ~35 copies of the let-t closure across the app (owned files included)
+52	DUP	see #51
+53	FALSE	RiotBackfillArgs is {region: String, count: u32}; serde_json::to_value on it cannot fail - same infallible args-serialize pattern used by every other profile chain
+54	DONE	removed the reference to the nonexistent tools/oracle/cases/profile_history.mjs from chain_tests.rs header; ui/ provenance comments left per rule 3
+55	DONE	chain_tests timeline loops now go through ask(riot,...) (timeline caches keep fifty, evicting a pending game, late first timeline) instead of riot if/else branches
+56	DUP	see #55
+57	CROSS	golden()/golden_args() in history/chain_tests.rs and golden(id) in history/ssr_tests.rs are identical loaders for the same golden file; move shared loader/case lookup to profile/test_support.rs (not owned)
+58	DUP	see #55
+59	DUP	see #62
+60	DUP	see #57
+61	DONE	added run_kind(riot,...) in chain_tests.rs; sync/backfill dispatch branches in replay_run and after_the_event_sync... now call it
+62	DONE	added assert_parked() in chain_tests.rs; six Context::from_waker(Waker::noop()) + poll-is_pending blocks now call it
+63	DONE	added fill_timelines(host, riot, games) in chain_tests.rs; four hand-rolled 50-game cache-fill loops now call it
+64	NOCHANGE	stale_detail completes the second request immediately while the cache test parks it too; a shared setup would need a flag for exactly that difference
+65	DUP	see #62
+66	NOCHANGE	shown_ids/panel_kind/players_of already are the read helpers; the remaining inline reads assert different fields of different states
+67	DONE	added own_data(matches) in chain_tests.rs; both inline own-profile JSON fixtures (event test closure and after_the_event) now use it
+68	DONE	golden_file() (LazyLock, parsed once) + golden_case() shared by golden()/golden_args() in chain_tests.rs; the file was re-parsed on every call
+69	DUP	see #67
+70	DUP	see #67
+71	DONE	imported SyncKind in chain_tests.rs; five super::state::SyncKind qualifications replaced
+72	DONE	added an_unreadable_timeline_answer_is_cached_as_not_available in chain_tests.rs: json!([]) answer reads as Ready(None), stays cached, no second request
+73	RULE	a_host_starts_empty_until_its_first_fill asserts state (Pending/Cleared); the SSR test asserts rendered HTML - different assertions, rule 6 keeps both
+74	FALSE	the golden-file asserts sit next to product asserts in the same tests (kept ids, backend calls_of, notes are asserted against product state)
+75	CROSS	removed dead Rust-side hooks in owned files (md-champbtn class, data-team-id/data-unknown-team attributes, shard-dot on suffix); remaining work: delete .md-team-name.theirs and .profile-chart-wrap canvas rules in assets/profile.css (not owned); match-list class is pinned by ssr_tests and Playwright-visible markup, kept
+76	CROSS	.md-team-name.theirs (assets/profile.css:363) is never emitted by Rust - detail.rs sets only mine/plain; delete that CSS rule in profile.css (not owned)
+77	DUP	see #75
+78	DONE	MatchDetailPanel now builds the note/error body once as `inner` and wraps it in the single div#match-detail shell; the Ready-with-participants arm still delegates to DetailBody unchanged
+79	NOCHANGE	Loadout/Strip/RunesBox loop over three different core enums (LoadoutPart/StripItem/Mini) with different arms and classes; merging needs a new abstraction over unlike enums for two render sites
+80	DUP	see #78
+81	DUP	see #78
+82	DONE	added lit_class() in detail.rs shared by OptionView and TreeImage for the on-class computation
+83	DUP	see #82
+84	DUP	see #82
+85	DUP	see #82
+86	DUP	see #82
+87	ALREADY	detail.rs already renders the imported ProviderDiagnostic from profile/search.rs in the Failed arm; there is no inline copy in detail.rs
+88	DUP	see #51
+89	DUP	see #91
+90	NOCHANGE	Option<Option<Board>> encodes exactly three states (not applicable / runes missing / ready); a local enum would rename the nesting without any behavior gain
+91	DONE	StripSource is now Rc<StripSource> shared into every player row and strip instead of deep-cloning all participants' rune JSON per row (was cloned once per player in Teams)
+92	DONE	BoardView consumes the owned board via into_iter at every level (was iter().cloned() per option) and Teams consumes team.players via into_iter (was cloned per player)
+93	DONE	removed the dead data-i18n attributes on the gold_curve panel title and the row badge spans; repo-wide search found no JS/CSS/Playwright consumer of data-i18n on the history page
+94	DUP	see #51
+95	DUP	see #112
+96	DONE	added spawn_with() in history/mod.rs; the six spawn_* wrappers are now one-liners over host_of + spawn_forever
+97	ALREADY	SparkShapeNode no longer exists: lp_chart.rs renders through history::ShapeNode, the single implementation in history/mod.rs
+98	DUP	see #96
+99	DUP	see #96
+100	DUP	see #97
+101	DUP	see #97
+102	DUP	see #96
+103	DUP	see #97
+104	DUP	see #97
+105	DUP	see #97
+106	DUP	see #96
+107	DUP	see #96
+108	NOCHANGE	observation only (audit confidence 20%); the concrete clone sites are covered by #91/#92/#109/#110
+109	CROSS	Recap in crates/companion-app/src/profile/recap.rs (not owned) takes Vec<HistoryRow>; change its signature to &[HistoryRow] (it only reads the rows) so MatchesSection in history/mod.rs need not clone rows for it
+110	CROSS	gold_curve.rs now consumes curve.shapes via into_iter; remaining: perf.rs chart.shapes.iter().cloned() -> chart.shapes.into_iter() (chart is owned there) in crates/companion-app/src/profile/history/perf.rs (not owned)
+111	DONE	HistoryView narrowed pub -> pub(crate); verified callers are only history internals and in-crate tests (late_assets_tests, ssr_tests)
+112	DONE	history submodules (backfill, detail, gold_curve, perf, row, state, timeline) narrowed pub mod -> pub(crate) mod in history/mod.rs; verified no use from integration tests or other crates
+113	DUP	see #112
+114	DONE	added detail_panel_id() in row.rs; MatchEntry aria-controls and MatchDetailPanel id now share the single format string
+115	RULE	header cites ui/profile-view.js as provenance; rule 3 forbids mass-editing provenance comments (the referenced Playwright spec exists and pins the same contracts)
+116	CROSS	count/position already live in profile/test_support.rs and are imported here; still duplicated is render() (history/ssr_tests.rs copy, profile/ssr_tests.rs copy, tests/common/ssr_render.rs) - add render to profile/test_support.rs (not owned)
+117	DUP	see #121
+118	DUP	see #116
+119	DUP	see #116
+120	DUP	see #116
+121	NOCHANGE	the panel seedings differ materially: panel_over also seeds the own profile and both timelines, the manual seeds set only the panel (one also the profile); a shared helper would change the seeded state under test
+122	DONE	added catalog_entries<T>() in ssr_tests.rs; the four near-identical table builds in assets() now call it
+123	DUP	see #57
+124	DUP	see #116
+125	DUP	see #121
+126	DUP	see #57
+127	DUP	see #57
+128	CROSS	render_in_app_over (history/ssr_tests.rs) and render_panel_in_year (profile/ssr_tests.rs, not owned) share scaffold but differ in seed signature, catalog memo and year pin; a shared app-context harness belongs in profile/test_support.rs (not owned)
+129	FALSE	images_of extracts (class,title) pairs in document order for exact-order asserts; sources_of/img_labels extract src/class lists - different extractions, not interchangeable
+130	DUP	see #57
+131	DONE	added preview_own() in ssr_tests.rs; both inline puuid-only ProfilePayload fixtures now use it
+132	DONE	golden() in ssr_tests.rs parses the golden file via a LazyLock static once (was a full parse per call)
+133	DONE	hook loop in a_row_lays_out_its_columns... now asserts whole class tokens (class="{hook}", class="{hook} trailing, space-{hook}") instead of substrings that also match containers like match-champbox/match-kdabox
+134	RULE	merging renders with disjoint assertions into one test couples unrelated failures and loses the failure location; the tests have different inputs/assertions (rule 6)
+135	DONE	renamed the_list_section_is_a_plain_component_for_both_profiles to the_list_section_is_a_plain_component (the test renders MatchesSection once; no docs reference the old name - verified by grep)
+136	ALREADY	cached_detail_ids/cached_timeline_ids/cached_timeline_v5_ids are already #[cfg(test)] in history/state.rs
+137	DUP	see #136
+138	DUP	see #136
+139	DUP	see #136
+140	RULE	header cites deleted ui/ files as provenance; rule 3 forbids mass-editing provenance comments
+141	RULE	begin/finish/ensure wrappers already delegate to the generic TimelineBook<T>; the copies differ in an edge case (v5 failure is cached as Answer(None), v4 failure is Failed and removes the entry), so merging them into one path would change semantics
+142	DUP	see #141
+143	DUP	see #141
+144	DUP	see #141
+145	DUP	see #141
+146	DUP	see #141
+147	DUP	see #141
+148	DONE	added generic read_timeline<T>() in state.rs replacing the identical read_timeline/read_timeline_v5 bodies; call sites use read_timeline::<Timeline> / read_timeline::<V5Timeline>
+149	DUP	see #148
+150	DUP	see #148
+151	DONE	TimelineBook::begin now inserts the shown entry once on both Fetch and Wait paths (fetching flag) instead of duplicating the insert in the None branch
+152	BUG	read_detail maps an unparsable object to Some(MatchDetail::default()), so load_detail caches an empty detail and skips the mirror fallback (GetMatchDetails); trigger: a get_match_detail object answer that fails MatchDetail deserialization
+153	DUP	see #152
+154	DUP	see #136
+155	DUP	see #136
+156	DONE	Slot<T> narrowed pub -> private (only used by Cached inside state.rs) and is_mounted pub -> pub(crate) (only on_match_history + chain_tests use it, in-crate); SyncRun stays pub because HistoryState.pub run field exposes it and narrowing needs the field changed too
+157	DUP	see #156

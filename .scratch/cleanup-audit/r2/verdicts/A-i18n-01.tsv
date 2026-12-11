@@ -1,0 +1,23 @@
+1	DONE	deleted 17 unused pet.* keys from i18n.json (bond x6, cancelled, footer, instructions, meals, milestone.invitation/meal/touch, milestones, offer, reunion, selected); zero quoted literals repo-wide, no pet.bond/pet.milestone dynamic format, none in golden
+2	DUP	see #1
+3	DONE	deleted 11 unused loadingView.* keys (all except win/loss/recent which loadscreen.rs uses, and unknownName which golden i18n cases pin per rule 7)
+4	CROSS	live.bestAugments, profile.tabs.lp, profile.showMore, profile.showLess are test-only (champs_ssr.rs central list pins them; no production use) - delete keys only together with removing the pins in crates/companion-app/tests/champs_ssr.rs and regenerating the golden key count
+5	DUP	see #3
+6	CROSS	badge.mvp, build.profile.* (8 keys) and build.fallbackAram are pinned only by champs_ssr.rs central list and have no producer (match_badges pushes only highKda/csMaster/goodDamage/cashMoney; no build.profile. format) - remove pins in champs_ssr.rs, then delete keys, regen golden count
+7	DONE	deleted update.available, update.tooltip, update.tooltipInstaller, version.patch, version.patchHint, window.actionFailed; zero quoted literals, topbar update badge renders v{label} with no tooltip key
+8	DUP	see #18
+9	DUP	see #7
+10	CROSS	mayhem.status.empty/partial/ready and mayhem.live.champTiers/champTiersTitle are test-only (champs_ssr.rs lists; production mayhem_hub.rs uses only mayhem.status.loading/error) - remove pins in champs_ssr.rs, then delete keys, regen golden count
+11	CROSS	profile.side.champPerf/lpTitle/queues/recentN/statsTitle are test-only (champs_ssr.rs central list; production uses only profile.side.playedWith and profile.side.statsLoading) - remove pins in champs_ssr.rs, then delete keys, regen golden count
+12	DUP	see #15
+13	CROSS	profile.lp.current/empty/viewFull are test-only (champs_ssr.rs central list) - remove pins there, then delete keys; profile.perf.kda stays because golden i18n cases pin it (rule 7) and production uses profile.perf.kdaRaw
+14	DONE	deleted overlay.fullscreenDesc1, overlay.fullscreenDesc2, overlay.hintTooltip; zero quoted literals, topbar modal uses only overlay.fullscreenTitle and overlay.hintBadge
+15	DONE	deleted stat.winrateShort, state.heuristic, state.stale; zero quoted literals, no stat. format, and state.{kind} is built only in tests with kinds loading/error/nodata/unavailable
+16	CROSS	mode.rift, mode.classic, mode.classicComingSoon are test-only (champs_ssr.rs central list; topbar uses mode.riftShort) - remove pins in champs_ssr.rs, then delete keys, regen golden count
+17	DONE	deleted jungle.status.loadingBody, jungle.status.stale, jungle.status.staleBody; backend Snapshot.status is a &'static str whose literals (disabled, waiting_game, unavailable, needs_calibration, loading_icons, unsupported, tracking, time_limit) never include loading or stale, and jungle.status.loading itself is kept (literal pending use in overlay_cards/jungle.rs)
+18	DONE	deleted live.champion and live.gameTime; zero quoted literals (only false-positive substring hits in docs and a JS property), no live. dynamic format
+19	CROSS	builds.itemQpEmpty (pinned only by builds_ssr.rs list; quick_pick_empty_key never returns it) and settings.overlay.modules (pinned only by champs_ssr.rs central list) - remove pins in crates/companion-app/tests/builds_ssr.rs and champs_ssr.rs, then delete keys, regen golden count
+20	DONE	deleted bare settings.overlay key; the exact quoted key occurs only in the catalog itself (all production uses are settings.overlay.* subkeys, kept)
+21	CROSS	patch.label is test-only (champs_ssr.rs central list; only other hit is a docs/archive handoff) - remove the pin in champs_ssr.rs, then delete the key, regen golden count
+22	DONE	deleted draft.trinket.blue; the only dynamic producer format!("draft.trinket.{}", advice.trinket) can only yield sweeper/yellow because trinket_advice (sole TrinketAdvice constructor) assigns exactly those two literals
+23	CROSS	test-pinned keys as a class (see report Cross section for the full list with file/line pins in champs_ssr.rs and builds_ssr.rs) - remove those list entries outside the owned path, then the keys can be deleted from i18n.json and the golden key count regenerated

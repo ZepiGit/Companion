@@ -1,0 +1,165 @@
+1	ALREADY	js_trim in profile_overview/mod.rs delegates to crate::js_value::js_trim; the single ECMAScript whitespace set lives in js_value.rs
+2	DUP	see #1
+3	DUP	see #1
+4	DUP	see #1
+5	DUP	see #1
+6	ALREADY	replace_tokens in profile_overview/mod.rs delegates to champs_model::replace_tokens; no second fold body remains
+7	DUP	see #6
+8	DUP	see #6
+9	DUP	see #6
+10	DUP	see #6
+11	DUP	see #6
+12	RULE	Rule 5 forbids touching serde attributes; the repeated lenient attribute blocks in RankedEntry/SeasonRank are the serde shape and stay
+13	DUP	see #12
+14	DONE	rank_card apex check now derives from TIER_ORDER (index >= 7) in ranks.rs; loadscreen tier_letters/division_digit differ (display letter/digit vs strength rank) and stay
+15	DUP	see #14
+16	ALREADY	sidebar::recap_model is gated #[cfg(any(test, feature = "test-support"))]; production uses recap_model_of_rows
+17	DUP	see #16
+18	DONE	shared sample_suffix in profile_overview/mod.rs now formats profile.stats.sample for sidebar kda_text and profile_pool metric_sample; the app recap closure is unconditional and cross (#19 report)
+19	CROSS	crates/companion-app/src/profile/recap.rs rebuilds the wr line by hand: add RecapModel::wr_text in sidebar.rs (mirrors TeammateRowModel::wr_text) and call recap.wr_text(&t) there
+20	DUP	see #16
+21	FALSE	profile::Recap has no kda_games field (only a local counter in profile_recap), so the recount in recap_of is the only source
+22	DUP	see #19
+23	DUP	see #6
+24	DUP	see #16
+25	RULE	copies differ for mistyped fields: HistoryRow::from_values reads per-field leniently, match_rows defaults the whole MatchRow on any field error
+26	DONE	UNKNOWN placeholder centralized as pub(crate) const in profile_overview/mod.rs and used by sidebar.rs and profile_pool.rs; profile_history detail/row copies remain cross (report)
+27	DUP	see #19
+28	DUP	see #26
+29	DUP	see #26
+30	RULE	copies differ: profile_pool integral maps f64 to i64 with 0 fallback, canonical js_integer/integer_of take &Value and return Option; building a Value would panic on non-finite
+31	DONE	pool_detail recent games now come from profile_history::row::row_view (RowEnv), reusing its state/result/queue/kda/time derivations verbatim
+32	DUP	see #18
+33	DUP	see #18
+34	DUP	see #18
+35	DONE	record_text helper in profile_pool.rs formats both records; separator parameter preserves "6W - 4L" (list) vs "6W 4L" (panel) exactly
+36	FALSE	sweeping claim wrong: most rec_model facade names are imported by companion-app and core integration tests via companion_core::rec_model; only the subset in #37 was dead
+37	DONE	narrowed facade in rec_model.rs: de-exported build_rune_page, rune_tabs, render_recommendation, head_view, meta_view, matchups_view; skills_view and finite now pub(crate) re-exports; SIDE_ROWS and RUNES_INCOMPLETE_LOG narrowed at definition
+38	DUP	see #37
+39	DUP	see #37
+40	DUP	see #37
+41	DUP	see #37
+42	DONE	push_unique helper in adopt.rs replaces the two identical dedup loops for boots and late items
+43	DUP	see #42
+44	DONE	AdoptOutcome name/count fields removed; log_line derives both from BuildAction::Adopt; champion field kept because companion-app reads outcome.champion (cross in report)
+45	DONE	removed redundant consumable clause in adopt_build: item_allowed with Purpose::Recommendation already denies consumables in items/availability.rs
+46	DUP	see #44
+47	DONE	DetailPage::seq and DetailPage::requested gated #[cfg(any(test, feature = "test-support"))]; only test code calls them (core tests, app cfg(test) remount tests) and no non-test caller exists
+48	DUP	see #47
+49	DONE	ProToggle::row_hidden gated #[cfg(any(test, feature = "test-support"))]; its only caller is the core golden harness, production app computes the same rule itself
+50	NOCHANGE	claim true but no concrete improvement: mapping fail() Option<u64> into three distinct enums needs per-site construction; a helper would need a closure pair per site and be no shorter or safer
+51	DUP	see #50
+52	DUP	see #50
+53	DONE	error_card parameterized by tag and action_key in chain.rs; fail() passes ("p", Some("state.retry")), pro_settled passes ("div", None), preserving both differing cards
+54	DUP	see #53
+55	DONE	DetailPage sequence counter is now sequence::LoadSequence (begin/current); is_current keeps its exact previous formula seq == current
+56	DUP	see #53
+57	DONE	load_current guard helper in chain.rs used by both pro_settled and syn_settled (seq == current && key == now.key(true))
+58	DUP	see #49
+59	DUP	see #49
+60	NOCHANGE	claim true but merging changes behavior: render_synergies manual bit preserves the other last-applied bits, full apply_visibility would recompute all bits from possibly newer inputs
+61	DUP	see #50
+62	DUP	see #50
+63	NOCHANGE	Attempt clone is real but performance only with no wrong output; removing it needs borrow restructuring around restart/render mutation, rule 4
+64	NOCHANGE	recommendation clones are data ownership (last_rec plus RecView.rec), performance only, no faulty behavior, rule 4
+65	NOCHANGE	same as #64: clones on the load/render path are ownership, no wrong result shown, rule 4
+66	NOCHANGE	context key serialization lives in builds_model::QuickPickContext::key (not owned); caching across fail() would change its recompute semantics; performance only
+67	CROSS	magic index 7 for matchups also sits in visibility.rs Default (not owned): add a named MATCHUPS index const next to ELEMENTS there and use it in chain.rs render_synergies and visibility.rs
+68	NOCHANGE	expect encodes that serializing a parsed JSON diagnostics Value is infallible; replacing it would invent a fallback diagnostic text
+69	DUP	see #49
+70	DUP	see #47
+71	DONE	update_meta narrowed to pub(crate) and head_view/meta_view de-exported from rec_model (pub(super) in head.rs); render_synergies stays pub because the core integration test calls it
+72	CROSS	ItemMode::known is private in items/availability.rs (not owned): make it pub(crate) there, then context.rs item_context uses ItemMode::known(mode).unwrap_or_default() instead of its own match
+73	DUP	see #72
+74	DUP	see #72
+75	DUP	see #72
+76	DUP	see #72
+77	CROSS	arena bool is derivable from ItemContext mode but compatible_recommendation_in is called from draft_board/session.rs (not owned): drop the parameter there and derive arena = (items.mode == ItemMode::Arena) in context.rs, verifying mode()=="ARENA" iff Arena at that call site
+78	DONE	removed the groundless items.clone() in compatible_recommendation_in; the legal closure borrows the parameter directly
+79	DONE	head_view now takes &PageInputs instead of nine parameters (sole caller DetailPage::update_head in chain.rs passes the page it already has)
+80	DONE	head.rs local source_text deleted; meta_view now calls live_board::panel::source_text (canonical, sorts first); bodies verified equivalent for every Value input including falsy, empty, stale and patchStatus cases
+81	DUP	see #80
+82	RULE	variants differ: loadscreen role_letter returns letters with JGL/BOT aliases, profile_history lane_label has no MIDDLE alias and returns the raw role, head role_key returns an Option key and the caller drops unknown positions
+83	DUP	see #80
+84	DONE	head.rs local mode_label deleted; it now uses live_board::mayhem::mode_label, the identical RIFT/ARAM/MAYHEM/ARENA to queue.* mapping
+85	DUP	see #84
+86	ALREADY	role_key has a single definition in head.rs (pub(super)); matchups.rs imports it, no second copy exists
+87	DUP	see #84
+88	DUP	see #84
+89	DUP	see #86
+90	DUP	see #86
+91	DUP	see #86
+92	DUP	see #86
+93	DUP	see #86
+94	DUP	see #84
+95	DUP	see #86
+96	CROSS	companion-app/src/champs/picker.rs rank_label takes &RankOption: delegate to rec_model::rank_label(option.value, lang) after widening the pub(crate) use of rank_label in rec_model.rs to pub use (head.rs fn itself unchanged)
+97	CROSS	map names Mode to Howling Abyss/Rings of Wrath/Summoner's Rift duplicated in shell.rs BannerLine (not owned): add a pub(crate) map-name helper on Mode in shell.rs and use it in head.rs, deleting the local match
+98	DUP	see #97
+99	DONE	patch_text helper in head.rs builds the metaPatch text once; head_view pushes it only when truthy, meta_view falls back to patchUnknown, both as before
+100	DUP	see #97
+101	DUP	see #99
+102	NOCHANGE	English map names are proper names pinned by the golden cases for de/es/ko and identical in shell.rs; translating them changes UI output, rule 4
+103	DUP	see #99
+104	DONE	head_view/meta_view de-exported from rec_model and narrowed to pub(super), update_meta narrowed to pub(crate); DetailPage::render_synergies stays pub for the core integration test
+105	DONE	import_log helper in import.rs shared by runes_import_log and spells_import_log; both public names and exact log texts unchanged
+106	DUP	see #105
+107	DUP	see #105
+108	DONE	ImportPlan gained an explicit incomplete bool set exactly where the old log comparison fired; runes_incomplete reads the flag instead of comparing log text, plan.log unchanged for the app
+109	NOCHANGE	as_f64 fallback in js_text is unreachable without serde_json arbitrary_precision (enabled nowhere), but removing it forces an unwrap/expect which repo convention forbids
+110	ALREADY	truthy has one definition in js_value.rs; rec_model/js.rs re-exports it pub(crate) and no builds_model::truthy exists anymore
+111	CROSS	live_board/panel.rs (not owned) still carries local list and text_of helpers plus an inline games text: replace list with a shared pub(crate) list, text_of with js_text, and the inline games format with games_text (finite there already uses rec_model::finite)
+112	DUP	see #110
+113	DONE	replace_token wrapper deleted from js.rs; its sole caller (render.rs tiers) now calls champs_model::replace_tokens directly; the truthy re-export stays for runes.rs/skills.rs callers outside owned paths
+114	CROSS	finite(&Value) copies remain in overlay/jungle_route.rs and overlay/jungler.rs (not owned), plus the Option<&Value> variant: add pub(crate) finite to js_value.rs (not owned) and call it from all three sites; rec_model finite is pub(crate) interim
+115	DUP	see #114
+116	CROSS	live_board/panel.rs inline games text duplicates js::games_text: add pub(crate) use js::games_text in rec_model.rs (owned later) and call it from panel.rs; draft_board/session.rs copy works on typed f64 and stays
+117	DUP	see #113
+118	DUP	see #113
+119	DUP	see #113
+120	DUP	see #113
+121	DONE	finite narrowed to pub(crate) (rec_model.rs pub(crate) re-export for the one crate-internal consumer in overlay_cards/jungle.rs), SIDE_ROWS and RUNES_INCOMPLETE_LOG pub(crate), matchups_view de-exported; HOSTS already gone
+122	ALREADY	matchups.rs uses js_value::number_simple_opt with no local Number() copy; trends/view.rs number() differs (JSON numbers only, Option return) and stays
+123	DUP	see #122
+124	DUP	see #122
+125	DUP	see #122
+126	DUP	see #122
+127	DUP	see #122
+128	DUP	see #122
+129	DUP	see #86
+130	DUP	see #86
+131	DUP	see #86
+132	DUP	see #86
+133	DUP	see #86
+134	FALSE	ptr::eq is correct here: derived favored entries are the same &Value objects borrowed from scoped.counters, matching JS object identity; equality by champion id would wrongly drop distinct duplicate rows
+135	DONE	side() in matchups.rs now moves shown_id into the fallback instead of cloning it
+136	DUP	see #121
+137	DUP	see #121
+138	DUP	see #121
+139	CROSS	item_options_for/stat_tag_of/icon_row_of wrappers in render.rs are consumed by live_board/panel.rs via rec_model paths (not owned): make item_options/stat_tag/icon_row the pub functions, delete the wrappers, update the three panel.rs call sites and the rec_model.rs re-export names
+140	ALREADY	HOSTS constant no longer exists anywhere in render.rs or rec_model.rs; the slot loop uses string literals only
+141	DUP	see #140
+142	DUP	see #140
+143	DUP	see #111
+144	RULE	live_variants differs from render variants: alt-mode only, take(3), at least two cores, primary flag, and has_stats via truthy(games) instead of games > 0.0; merging changes which chips show
+145	CROSS	live_board/panel.rs live_variants inlines the winRate-null clone and its own list(): use render::without_win_rate (needs pub(crate) re-export in rec_model.rs) and delete the inline block
+146	DUP	see #139
+147	DUP	see #145
+148	DUP	see #139
+149	DONE	context.rs arena row handling now calls render::without_win_rate (pub(super)); the panel.rs inline copy remains cross (#145)
+150	DONE	item_title helper in render.rs shared by icon_row and tiers; the stat predicates differ (item_options includes pickRate, variants has_stats excludes it) so they were not merged
+151	DUP	see #144
+152	DUP	see #150
+153	NOCHANGE	claim is an observation without hot-path evidence (confidence 20); remaining deep copies are data ownership into RecView.rec/last_rec, no wrong output
+154	DONE	stat_tag gained ignore_win_rate; item_options and variants no longer clone whole rows to null winRate (stat_tag_of keeps its signature for panel.rs)
+155	DUP	see #139
+156	DUP	see #154
+157	DONE	tiers() precomputes each entry tier string once into tiered pairs instead of six filter passes cloning the tier string per comparison
+158	NOCHANGE	hosts are already typed fields of RecView; the string table only keys the final pass inside render_recommendation, and a typed-host refactor changes the pub RecView shape used by app and tests
+159	NOCHANGE	extraction is purely structural: the final pass is already a table-driven loop in the same file, moving it changes no behavior and removes no duplication
+160	DONE	spell_rows derives the label names from the built icon titles instead of cloning each spell name into a side vector and again into Img
+161	FALSE	no divergence shown: has_stats on the unstripped core row matches the ported JS whose arena chip suppresses the win rate via the nulled copy, pinned by the golden harness
+162	DUP	see #139
+163	DUP	see #121
+164	DUP	see #140
+165	DUP	see #140

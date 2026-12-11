@@ -1,0 +1,148 @@
+1	RULE	write_snapshot hook used only via cache test stalled_write, but that test also asserts live flush behavior; rule 3 dead-with-own-tests exception forbids deletion
+2	DONE	Removed Parse.bot sentence from MAX_TTL_SECS doc in cache.rs; retention rationale now states current behavior
+3	DUP	see #2
+4	DUP	see #2
+5	NOCHANGE	Temp-path setup remains two lines per test with unique names; wait_until part already shared (see #8), no concrete further merge in owned file
+6	DUP	see #5
+7	DUP	see #5
+8	ALREADY	wait_until lives in recommendations/test_support.rs:9 and is imported by both cache.rs and mayhem.rs tests
+9	DUP	see #8
+10	DUP	see #8
+11	CROSS	augment_provider.rs:92,519,722 inline SystemTime/UNIX_EPOCH pattern -> call crate::recommendations::now_secs (already pub(crate) via mod.rs)
+12	CROSS	Atomic-write variants outside owned files: image_cache.rs tmp+rename, settings.rs sync_all+rename, static_data.rs tmp+rename, jungle_tracker.rs rename, mayhem.rs plain write -> share one helper (fsync divergence in settings.rs must be decided centrally)
+13	RULE	cache_get_stale differs from cache_get_ttl(MAX_TTL_SECS): stale applies no MAX_TTL age cap, ttl caps at MAX_TTL_SECS
+14	CROSS	mayhem.rs:112 write_file uses plain fs::write -> tmp+rename like cache::write_atomic; keep the injectable write_file field for its gated test
+15	NOCHANGE	RecCache (HashMap<String,(u64,Value)> with TTL/interval gate) vs MayhemTiers (pool data with refresh) have different payloads and gating; no small behavior-preserving merge exists
+16	DUP	see #5
+17	NOCHANGE	Cloning the owned Value under the lock is inherent to the return type; switching to Arc<Value> would change map type, persistence and comparisons
+18	DONE	cache_get_ttl and cache_get_stale narrowed pub(crate)->pub(super) (only recommendations children call them); now_secs stays pub(crate) (mayhem.rs), flush/init_persistence stay pub (startup.rs/inproc.rs)
+19	DUP	see #5
+20	NOCHANGE	map is already pub(super), the minimum that lets deeplol.rs tests (sibling module) read/mutate timestamps; narrowing to private breaks those tests and no public timestamp API exists
+21	DONE	Removed the two favored/counters retain calls in deeplol_matchups; every strong/weak row was chained into matchups before dedup, so the retain could never drop a row
+22	DUP	see #21
+23	DUP	see #21
+24	DONE	Removed the ARAM guard in deeplol_matchups; the sole production caller deeplol_normalize is only reached for SR positions (resolver dispatches deeplol only when rec_queue==SR), and the ARAM test payload is empty so its result is unchanged
+25	DUP	see #24
+26	DUP	see #24
+27	DONE	Merged deeplol_lane/deeplol_lane_back into one DEEPLOL_LANES table in deeplol.rs (other providers keep their own vocabularies, see report Cross)
+28	CROSS	versions.json fetched independently in data_dragon.rs:130, jungle_tracker.rs:1043, static_data.rs:34/831 and deeplol.rs:35 -> one shared fetch plus Major.Minor derivation; per-caller cache semantics differ and must be preserved centrally
+29	DUP	see #28
+30	DUP	see #28
+31	DONE	Shared top_by_win_rate + MATCHUP_TOP_N in normalize.rs now serve deeplol favored/counters and opgg matchup_envelope/synergies sorting
+32	DUP	see #28
+33	DUP	see #31
+34	DUP	see #21
+35	DUP	see #27
+36	DONE	plus_escaped helper in normalize.rs replaces the inline replace('+', "%2B") in deeplol_at; blitz.rs:188 still inlines it (report Cross)
+37	DUP	see #36
+38	DUP	see #21
+39	DUP	see #21
+40	DONE	DEEPLOL_MIN_MATCHUP_GAMES const replaces the two hardcoded 150 thresholds in deeplol_matchups
+41	FALSE	current_patch in resolver.rs:104-107 intentionally reads the persisted legacy key auto:v3:ddg; the deeplol test covers that live reader path
+42	RULE	Tier assertions overlap but differ: deeplol test also asserts deeplol_actual_tier, normalize test asserts the full deeplol_tier set incl. unknown fallback; rule 6 keeps both
+43	DUP	see #42
+44	DUP	see #42
+45	DUP	see #42
+46	DONE	mod.rs doc corrected: fetch_synergies is op.gg primary with cached Deeplol KR fallback labeled fallbackSource (synergies.rs:37-49), not always op.gg
+47	DUP	see #64
+48	FALSE	transport::http caches one client in a OnceLock (transport.rs:13-16); crate::http::external builds a new client per call, so the wrapper is not a behavioral duplicate
+49	ALREADY	OPGG_REGIONS is a private const in normalize.rs:7 and mod.rs has no re-export for it
+50	DUP	see #49
+51	DUP	see #49
+52	DUP	see #49
+53	DUP	see #49
+54	BUG	source_context (normalize.rs) reads metadata.population with as_str().unwrap_or(fallback); deeplol sets a numeric lanes_sum (deeplol.rs) and lolalytics a numeric population, so the numeric value is always discarded for the fallback label
+55	NOCHANGE	fallbackMode has no producer in current code, but the persisted cache retains entries up to MAX_TTL_SECS, so legacy entries may still carry it; deleting the guard changes admission of those entries
+56	DUP	see #55
+57	DONE	Removed the redundant trends clause in describe_sections; section_present(value,"trends") already is exactly status==available
+58	RULE	Tier mappings are not identical: opgg has separate grandmaster/challenger, blitz has no all/below-Platinum bucket, deeplol falls back to Emerald+; outputs differ per input
+59	RULE	Patch parsing differs: patch_number parses to u32 (normalizes leading zeros, rejects non-numeric) while deeplol inline split preserves the raw segments; acceptance differs
+60	RULE	ids helpers differ: ids_vec parses strings and keeps <=0, mobalytics ids_of drops <=0 and non-numbers, lolalytics ids drops <=0/9999 and accepts scalar/underscore forms
+61	RULE	Region lists differ: OPGG_REGIONS has GLOBAL but no VN, mobalytics REGIONS has VN but no GLOBAL, lolalytics region_code is a lowercase subset map
+62	DUP	see #59
+63	RULE	slug_candidates returns an ordered candidate list (renata inserted first) while lolalytics slug() picks one validated slug; trying-vs-choosing semantics differ
+64	RULE	skill_letter in normalize.rs returns "?" for unknown values, mobalytics_direct skill_letter returns None and drops them; unknown-value semantics differ
+65	DUP	see #63
+66	DUP	see #64
+67	DUP	see #60
+68	DUP	see #64
+69	DUP	see #64
+70	DUP	see #64
+71	DUP	see #59
+72	DUP	see #64
+73	RULE	deeplol_actual_tier wildcard arm is unreachable (deeplol_tier returns a closed set) but required for exhaustiveness of the &str match; its test overlap is covered by #42
+74	CROSS	lolalytics_direct.rs:240 slug() monkeyking special case -> adopting slug_candidates first choice would also change RenataGlasc to renata; verify the lolalytics Renata URL before adopting
+75	DONE	mode_for_queue helper in normalize.rs is now shared by rec_mode and candidate_compatible (identical SR->RIFT mapping)
+76	DUP	see #57
+77	DUP	see #57
+78	CROSS	Rename f in normalize.rs: callers in blitz.rs and tier_list.rs (non-owned) plus owned deeplol.rs/opgg.rs must all move to the new name together
+79	DUP	see #54
+80	DUP	see #42
+81	DUP	see #42
+82	ALREADY	OPGG_REGIONS is private in normalize.rs with no consumer outside that file and no re-export
+83	DUP	see #82
+84	DUP	see #82
+85	DONE	normalize_region narrowed pub->pub(crate) in normalize.rs and its mod.rs re-export pub use->pub(crate) use; only same-crate caller outside recommendations is pick_advisor.rs
+86	ALREADY	distinct_item_builds is already a private fn in opgg.rs (no pub(crate))
+87	DONE	Removed the MAYHEM arm of opgg_mode_url and its sole test; resolver routes MAYHEM to opgg_mayhem_page and trends short-circuits MAYHEM before calling opgg_mode_url
+88	DUP	see #87
+89	DONE	Replaced the tier-mapping doc comment above opgg_normalize_arena_maps_prism_and_empty_runes with a comment describing that test
+90	DUP	see #89
+91	DUP	see #89
+92	DONE	Renamed matchup_envelope_sorts_with_nan_win_rates_without_panicking to ..._with_missing_win_rates_... and corrected its comment (f(null) is 0.0, the test produces no NaN)
+93	NOCHANGE	Slug-candidate loops differ per site (opgg_aram has ARENA region fallback, opgg_synergies keeps the last result, probuilds breaks on first ok text); no async-generic merge preserves all without a larger refactor
+94	RULE	Flight parsers differ in tolerance: opgg flight_values splits chunks at </script> with an 8 MiB cap, season_archive flight_stream requires the [1," prefix, scans escapes and has no cap
+95	DUP	see #94
+96	DUP	see #94
+97	DUP	see #94
+98	DUP	see #93
+99	DUP	see #93
+100	DUP	see #93
+101	DUP	see #31
+102	DONE	append_unique_ids helper in normalize.rs now backs the opgg late-items loop; blitz.rs inline copies remain (report Cross)
+103	DUP	see #93
+104	DONE	sorted_ids helper in normalize.rs shared by sanitize_rec core dedup, distinct_item_builds canonical key and the mayhem page identity check
+105	DUP	see #102
+106	DONE	win_rate_of helper in opgg.rs replaces the four inline f(win)/f(play).max(1.0) expressions (rune pages, top_rates, skills, lane_matchups)
+107	DONE	top_by_win_rate now serves both opgg_synergies truncation and matchup_envelope favored/counters selection
+108	DUP	see #106
+109	DUP	see #106
+110	DUP	see #106
+111	DUP	see #106
+112	DONE	Removed the duplicate-ids check at the top of the distinct_item_builds selection loop; identical sets have overlap 1.0 and are already dropped by the overlap gate (candidates always have non-empty ids)
+113	NOCHANGE	Mayhem page success path still has no offline test (existing fixtures cover only the failure paths); adding a synthetic success fixture is separate test work
+114	DUP	see #86
+115	DUP	see #86
+116	DONE	Added comment at inline_values in parse_opgg_mayhem_page explaining the first pass intentionally does not follow $L references
+117	DUP	see #116
+118	DONE	matchup_envelope no longer clones the full matchup list twice; top_by_win_rate sorts references and clones only the top entries
+119	DONE	Added offline test skill_order_falls_back_to_the_mastery_build covering the mastery-build order fallback without network
+120	NOCHANGE	AUTO lane selection lives in the network fn opgg_lane and the synergy games filter inside opgg_synergies; no pure seam exists without extracting new functions
+121	DONE	MATCHUP_TOP_N const in normalize.rs replaces the bare 8s in opgg_synergies, matchup_envelope and deeplol shortlists (the last_items take(8) is a different limit and stays)
+122	DUP	see #116
+123	NOCHANGE	opgg lane matchups are intentionally the unfiltered full list (matchup_envelope doc: the draft board needs opponents outside top/bottom 8); a minimum-sample filter would change output
+124	DUP	see #113
+125	NOCHANGE	flight_values tolerance is intentional: malformed chunks/lines are skipped, then the non-empty ensure and identity checks in parse_opgg_mayhem_page fail closed
+126	RULE	The two live ARAM/ARENA tests overlap only partly: different champions and assertions (core>=2 distinct vs skills non-null); rule 6 keeps both
+127	DUP	see #126
+128	DUP	see #86
+129	FALSE	opgg_normalize is used by production code in resolver.rs (ARENA candidates) and trends.rs:822, not only by tests
+130	DUP	see #86
+131	DUP	see #86
+132	NOCHANGE	Single-flight second cache checks and fallbacks differ per provider (deeplol version list, synergies deeplol fallback, probuilds stale); the shared source_lock already exists
+133	DONE	Removed the || champion_id == 0 bypass in the probuildstats match filter; sole production caller inproc passes the selected catalog champion id, the only other caller is the live test with 222/-1
+134	DUP	see #133
+135	DUP	see #133
+136	DUP	see #132
+137	CROSS	Inline stale marking in resolver.rs:285,345, tier_list.rs:83 and trends.rs:635 -> use cache_get_stale_marked (probuilds.rs and synergies.rs already do)
+138	DUP	see #93
+139	DUP	see #137
+140	DUP	see #132
+141	DUP	see #137
+142	DUP	see #137
+143	DUP	see #137
+144	DUP	see #137
+145	RULE	Rule 4: error texts stay unchanged; the probuildstats slug loop discards per-candidate errors into the generic "Seite nicht erreichbar", preserving the cause would change that text
+146	NOCHANGE	probuildstats parsing is still fused with the network fetch in probuildstats(); no offline test was added, extracting a pure parser plus Apollo fixture is separate work
+147	DONE	fetch_probuilds narrowed pub->pub(crate) in probuilds.rs and pub use->pub(crate) use in mod.rs; sole caller is inproc.rs in the same crate
+148	DUP	see #147

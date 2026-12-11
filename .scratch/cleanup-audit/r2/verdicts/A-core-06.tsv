@@ -1,0 +1,180 @@
+1	FALSE	tables are pub(super) only and parent binary-searches them for arbitrary looked-up tags (app_locale.rs lookup/replace); no unfiltered pub export exists
+2	CROSS	wire tools/locale/export-cldr-locale-data.mjs --check into scripts/gates.sh js stage or package.json verify; no gate currently references the locale generator check
+3	CROSS	filter the 5 never-selected SCRIPT_REGIONS rows (en/Shaw, pa/Arab, zh/Bopo, zh/Hanb, zh/Hant; parent likely_region filter at app_locale.rs:251 never picks them) in generator tools/locale/export-cldr-locale-data.mjs; data.rs is generated and header says regenerate instead of editing
+4	CROSS	CLDR hash triple is generator-emitted (mjs const, header text, CLDR_COMMIT line at mjs:245,249); removing the const in data.rs needs the re-export change in app_locale.rs:35 (not owned)
+5	NOCHANGE	observation only, no merge proposed; the two tables have different shapes (single vs complex replacement)
+6	CROSS	gate the pub re-export in app_locale.rs:35 (pub use data::CLDR_COMMIT) and the data const behind test-support there; only external caller is tests/overlay_app_locale.rs:147
+7	DUP	see #6
+8	DUP	see #6
+9	DUP	see #6
+10	CROSS	remove pub use data::EDGE_LOCALES at app_locale.rs:27 and use data::EDGE_LOCALES internally (parent product uses it at app_locale.rs:495,507; only external user is tests/overlay_app_locale.rs) - parent file not owned
+11	DONE	layout_typed/anchor_typed typed core; badges() no longer serializes Origin/Viewport to JSON (badge_of takes [f64;3]/(f64,f64), Origin::json deleted)
+12	DUP	see #38
+13	DUP	see #11
+14	DUP	see #53
+15	ALREADY	badge_layout/metrics_json/dispatch already cfg(any(test,feature=test-support)); remaining layout/card_anchor gated under #53
+16	NOCHANGE	provenance references to removed ui/*.js files; rule 3 forbids mass-editing provenance comments and the golden files exist
+17	RULE	source_matches differs from champs_model::source_matches on truthy non-string provider (true/array: augments rejects, champs_model falls back to source) - not identical for every input
+18	DUP	see #17
+19	DUP	see #17
+20	DUP	see #17
+21	RULE	truthy/js_trim already canonical js_value, but strict_eq/finite_number/integer have no identical reachable canonical copy (strict_eq same_object semantics, see #37)
+22	DUP	see #21
+23	ALREADY	js_trim is imported from crate::js_value (canonical shared module); no local copy remains in augments.rs
+24	DUP	see #21
+25	DUP	see #23
+26	DUP	see #11
+27	DUP	see #23
+28	CROSS	add pub(crate) json_num/json_map to crate::js_value.rs (not owned) and delete copies in augments.rs, jungle_route.rs (num/json_map) and jungler.rs; widening the private copies here is barred
+29	DUP	see #28
+30	DUP	see #28
+31	DUP	see #28
+32	DONE	deleted to_fixed_2; its only caller passes rate*100 with rate finite in 0..=1 (pick_rate_of filter), where format::js_fixed(v,2) rounds identically including ties
+33	DUP	see #23
+34	DUP	see #23
+35	DUP	see #32
+36	DUP	see #21
+37	RULE	strict_eq same_object makes arrays/objects equal only for self-comparison (used in Controller::rating); timeline::strict_equals is private and always false for arrays/objects - semantics differ
+38	CROSS	unify augments::Origin with minimap_layer::Origin by changing Env.origin type and callers in companion-overlay/src/panels/augment_badges.rs and store.rs (not owned); identical fields, different methods
+39	ALREADY	only one rect() parser exists in augments.rs; no rect_of copy remains
+40	DUP	see #21
+41	DUP	see #37
+42	DUP	see #32
+43	DUP	see #32
+44	DUP	see #21
+45	DUP	see #11
+46	DUP	see #37
+47	DUP	see #38
+48	DUP	see #11
+49	DUP	see #11
+50	CROSS	flatten Badge to hold a layout: Layout field and update field reads in companion-overlay/src/panels/augment_badges.rs (not owned)
+51	NOCHANGE	Sammelfinding names no concrete behavior-preserving change beyond the individually verdicted rows
+52	ALREADY	dispatch/metrics_json/badge_layout already cfg(any(test,feature=test-support))
+53	DONE	gated pub layout() and fn card_anchor behind test-support; remaining callers are badge_layout/dispatch only (badge_of now uses layout_typed)
+54	DUP	see #53
+55	DONE	gated Callouts::spoken() behind test-support (field kept with #[allow(dead_code)]); only caller is crates/companion-core/tests/overlay_callouts.rs:62
+56	DUP	see #55
+57	DONE	corrected module doc golden path; tools/oracle/cases/overlay_callouts.mjs does not exist, golden file is crates/companion-core/tests/golden/overlay_callouts.json
+58	CROSS	backend jungle_map.rs LOCATIONS (same 61 names) is not owned; dedupe needs the backend graph to import the core speech names (core LOCATIONS is private)
+59	RULE	callouts::js_number differs from format::js_number_string on -0.0 ("0" vs "-0"); minimap_layer::js_number returns Value - not identical for every input
+60	RULE	callouts::language_tag (Chromium voice scoring) and app_locale subtags/parse (UTS35) share only length/alpha predicates; region extraction differs (break at first non-script part vs full tag parse)
+61	DUP	see #59
+62	DUP	see #59
+63	DUP	see #59
+64	DUP	see #59
+65	DUP	see #60
+66	ALREADY	FALLBACK_APP_LOCALE already cfg(any(test,feature=test-support))
+67	DUP	see #55
+68	DUP	see #66
+69	DUP	see #55
+70	DUP	see #66
+71	DUP	see #66
+72	DUP	see #66
+73	CROSS	typed spans(&Geometry) refactor needs callers in minimap_layer.rs:845 and tests/overlay_a.rs:94 (not owned); PlacementGeometry::from uses anchor_values in overlay/mod.rs (not owned)
+74	CROSS	model->InhibitorTimerRow->spans layering is pinned by minimap_layer.rs:844-845 and overlay_a.rs golden rows (not owned); removing the row needs those callers changed
+75	RULE	RelicGeometry carries source/physical fields the relics view reads; the anchor conversion itself is already shared via super::anchor_values - structs are not identical
+76	DONE	deleted format_label; only caller model() passes remaining finite>0 (guarded in model), where timers::clock_text is identical
+77	DUP	see #76
+78	DUP	see #75
+79	DUP	see #76
+80	DUP	see #75
+81	DUP	see #76
+82	DUP	see #76
+83	DUP	see #75
+84	DUP	see #85
+85	DONE	narrowed KEYS, placement() and Placement pub->pub(crate) in inhibitors.rs; repo-wide search shows no external callers (only model/spans/InhibitorSpan/InhibitorRow/PlacementGeometry are used outside)
+86	DUP	see #85
+87	DONE	gated compute/ItemCatalog/CatalogEntry and the BTreeMap import behind test-support; only caller is tests/overlay_a.rs:47-48, product uses compute_priced
+88	FALSE	leader is part of the Serialize shape pinned by golden overlay_item_diff.json ("leader" present; overlay_a.rs serializes the whole model) - deleting it changes compared JSON
+89	FALSE	key/deaths/assists/team/index/slot are Serialize fields of PlayerModel/TeamTotals/Row pinned by the same golden serialization in overlay_a.rs
+90	ALREADY	CatalogEntry::new does not exist in item_diff.rs (only the From<Value> impl remains, now gated)
+91	DUP	see #87
+92	DUP	see #87
+93	DUP	see #87
+94	DUP	see #85
+95	DUP	see #87
+96	FALSE	ItemDiffView has product consumers: companion-overlay app.rs:1742 builds it and panels/item_diff_scoreboard.rs reads rows/raw_delta/team values
+97	DUP	see #96
+98	FALSE	AssetVersions is not a drop-in for assets_url::Assets: it carries only the three patches (known while tables are absent) and no item/champion tables
+99	DUP	see #104
+100	DUP	see #101
+101	RULE	slot/name/portrait view fields are serialized by the tests/overlay_item_diff_view.rs golden comparison; deleting them breaks tests outside owned paths (rule 6)
+102	DUP	see #101
+103	FALSE	the panel exists (companion-overlay/src/panels/item_diff_scoreboard.rs) and the golden file exists; the ui/*.js references are provenance
+104	CROSS	dedupe DDragon URL builders against assets_url::{item_icon_url,champ_icon_url} by constructing Assets at ItemDiffView::build (view.rs) and at wards.rs:313 in overlay/wards.rs (not owned) plus overlay catalog callers
+105	RULE	replacing whole() with a js_round variant is barred by rule 5 (never-touch js_round variants); rounding semantics also differ on halves
+106	DUP	see #104
+107	DUP	see #104
+108	DUP	see #104
+109	DUP	see #105
+110	CROSS	delta classification is recomputed in companion-overlay/src/panels/item_diff_scoreboard.rs:387ff (not owned) from raw_delta/known_value with incompatible abbreviated formats - needs panel change
+111	CROSS	replacing AssetVersions with assets_url::Assets needs the ItemDiffView::build signature changed and callers in companion-overlay app.rs:1742/catalog.rs updated (not owned)
+112	DUP	see #104
+113	DUP	see #110
+114	DONE	extracted champion_png() shared by champion_icon_url and portrait_url; same slug/patch/format logic now in one place in view.rs
+115	DUP	see #110
+116	RULE	view::item_name takes f64 (whole-id checked) while live_board::item_name (board.rs:1073) takes i64 - different signatures, not identical copies
+117	DUP	see #105
+118	DUP	see #105
+119	DUP	see #104
+120	RULE	whole_id boundary abs<9e15 differs from the safe-integer limit 9007199254740991; canonical js_integer/js_safe_integer take &Value not f64 - no identical reachable helper
+121	CROSS	timeline.rs:31 TIMER_MODES (private const, identical values) should reuse view::MODES; needs a pub(crate) visibility change in view.rs (central, widening barred here) plus the timeline.rs edit (not owned)
+122	DUP	see #120
+123	DUP	see #120
+124	DUP	see #121
+125	DUP	see #120
+126	DUP	see #121
+127	DUP	see #121
+128	FALSE	panel tests exist (companion-overlay/tests/panel_item_diff.rs) and the egui panel consumes ItemDiffView; slot/portrait fields are golden-pinned per #101
+129	CROSS	whole() is pub only for tests/overlay_item_diff_view.rs:241 (external test crate); narrowing to pub(crate) needs that test changed (assert via js_number_string of the rounded value) or a central test-support re-export - test file not owned
+130	DUP	see #133
+131	DUP	see #133
+132	DONE	admit() is now the typed core returning Admitted directly; admit_live is a gated JSON wrapper for the dispatcher only
+133	DONE	project_points/points_typed typed core for view(); geometry_value/origin_value deleted and points no longer round-trip through Value in view()
+134	DUP	see #132
+135	DUP	see #132
+136	ALREADY	dispatch/validate_response/compute_points/camp_locators/marker_metrics/step_json already cfg(any(test,feature=test-support))
+137	DUP	see #136
+138	DONE	gated Tone::css/Side::as_str/Status::as_str and ORANGE/WHITE behind test-support; product code maps Side/Status itself (overlay cli.rs/preview.rs), only tests and the gated marker_metrics use them
+139	NOCHANGE	provenance references to the deleted ui/jungle-route.js line numbers; rule 3 provenance exception
+140	DUP	see #139
+141	RULE	SR_LOCATORS (14 entries with side field and bare labels, timers.rs) vs CAMPS (12 Blitz-id rows with minimap.* label keys) - shapes and entry sets differ, not identical copies
+142	DUP	see #141
+143	DUP	see #141
+144	DUP	see #133
+145	DUP	see #141
+146	CROSS	civil_from_days is a private fn in profile_overview/clock.rs (not owned); make it pub(crate) there and call it from jungle_route::iso_string
+147	DUP	see #133
+148	DUP	see #28
+149	DONE	MAX_DATE_MS deduped to crate::profile_history::time::MAX_DATE_MS (identical 8.64e15); the civil_from_days part remains CROSS see #146
+150	DUP	see #28
+151	DUP	see #28
+152	DUP	see #28
+153	DUP	see #146
+154	CROSS	three Side enums: core jungle_route::Side is canonical (lowest crate); ipc JungleRouteSide and backend JungleRouteSide plus conversions in overlay cli.rs:593/preview.rs are not owned
+155	DUP	see #146
+156	DUP	see #146
+157	DUP	see #146
+158	RULE	copy_steps vs point_steps intentionally differ: the point path allows an empty list and ignores expectedTime (golden computePoints), copy_steps rejects both - merging changes dispatcher semantics
+159	BUG	point_steps casts campId as i32 with no range check: 4294967297 wraps to camp 1 and projects a point instead of failing the projection (test-support dispatcher path only; shipped copy_steps checks the i32 range)
+160	DUP	see #159
+161	DUP	see #159
+162	DONE	deleted format_clock; view() passes validated expected_time>=0 and all golden formatClock inputs are >=0, where timers::clock_text is identical
+163	DUP	see #162
+164	DONE	WORLD_SIZE deleted; the projection divides by crate::minimap::MAP11_WORLD_SIZE.x/z (both 14850.0)
+165	DUP	see #162
+166	DUP	see #162
+167	CROSS	backend valid_champion_key (backend jungle_route.rs:85) is identical to core valid_champion; backend file not owned and the core fn is private - needs a central visibility decision plus the backend edit
+168	DUP	see #167
+169	CROSS	SOURCE and CAMP_IDS are duplicated in backend jungle_route.rs:37,40 (not owned); the core SOURCE const is private - needs backend to import it after a central visibility decision
+170	DUP	see #133
+171	DUP	see #132
+172	DUP	see #159
+173	DUP	see #132
+174	DONE	narrowed Metrics/RingMetrics/metrics pub->pub(crate); only jungle_route.rs uses them (repo-wide search for jungle_route::Metrics/RingMetrics/metrics found no external caller)
+175	DUP	see #136
+176	DUP	see #138
+177	DUP	see #136
+178	DONE	admit_live gated (#132), Tone::css/Side::as_str/Status::as_str gated (#138), metrics narrowed (#174); the remaining golden shims were already gated (#136)
+179	DUP	see #178
+180	DUP	see #178

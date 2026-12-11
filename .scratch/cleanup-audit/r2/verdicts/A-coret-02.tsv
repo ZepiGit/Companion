@@ -1,0 +1,80 @@
+1	RULE	Rule 6: store hand tests assert update() state (previous_count/inventory_known/trackable/used) the panel golden projection and app shell tests do not show; overlapping but distinct assertions stay
+2	RULE	Rule 6: patch-priority tests pin AssetVersions combinations (empty item patch, table present/absent) the single-version golden cases do not cover
+3	DUP	see #2
+4	DONE	Removed the zero-count support-item block from the_support_exclusion_survives_a_sale_and_keeps_counting_deltas; exactly_the_eight_support_items_exclude_a_player already asserts the same 3865 count-0 input as not trackable
+5	RULE	Rule 3 COMMENT/DOC: cited ui/pet.js and pet-bond.test.mjs references are provenance citations; mass-editing them is forbidden
+6	DONE	Deleted local cell_of in tests/pet.rs and call pet::cell_of (companion-core/src/pet.rs:348, CELL=4.0, identical bounds logic); sole caller updated
+7	DUP	see #6
+8	RULE	Rule 6: the 64-combination loop also asserts grass_after values and pose/cover outcomes; the signature argument does not make the whole test deletable
+9	ALREADY	sanitized_for_write no longer exists anywhere (repo grep zero hits); only BuildHotkeys::normalized remains in src/prefs.rs
+10	RULE	Rule 3 DUPLICATE: prefs::hold_config_for (typed OverlayHold, HoldMode enum) and panels::hold_config_for (serde_json Map, String mode, itemdiff forced to hold) differ in types and in the itemdiff edge case, so they are not interchangeable copies
+11	RULE	Rule 6: retired_renderer_values_load_unchanged_from_old_snapshots pins corrupt/legacy renderer spellings, entries_list_the_visible_map_in_key_order pins key ordering; distinct inputs and assertions
+12	DONE	Fixed the stale comment in desktop_shell_switches_are_off_until_written (both switches are implemented by the tray/autostart shells now) and removed the redundant unwrap_or assert already implied by assert_eq None
+13	ALREADY	PrefStore::set_bool is already gated #[cfg(any(test, feature = "test-support"))] in src/prefs.rs:334
+14	DONE	Removed the vacuous final assert in trends_context_validation_matches_the_js: ctx.mode was just asserted == "ARAM", making the disjunction always true
+15	CROSS	Add #[cfg(any(test, feature = "test-support"))] to pub fn pool_matches in crates/companion-core/src/profile.rs:750; repo grep shows no production caller, only tests/profile.rs pool_matches_filter_queues_and_modes, and the core dev-dependency already enables test-support
+16	RULE	Rule 6: perf_window_splits_lines_at_missing_values pins window-of-50, segment indices and axis maxima beyond the perf golden replay in profile_history.rs
+17	RULE	Rule 6: trends_helpers_match_the_js_contract and trends_context_validation_matches_the_js pin pure helpers/context normalization with inputs the golden sequences do not replay; the one tautological assert is finding #14
+18	RULE	Rule 6: profile.rs teammates_filter_sort_and_dedupe asserts profile::teammate_rows plus stats_winrate, profile_overview.rs asserts sidebar card text/class/games on teammate_card_rows; identical fixtures, different assertions
+19	DUP	see #18
+20	RULE	Rule 6: badges_stay_within_two_and_respect_the_mode overlaps golden matchBadges cases but is not token-identical to the golden replay test, so it stays
+21	RULE	Rule 6: overlay_control accept/finish_save malformed-input matrix (null, non-object, fractional revision) is distinct from the golden event replay inputs
+22	RULE	Rule 6: profile_scalars_measure_zero_and_reject_unknown uniquely pins INFINITY (and NaN) for profile_number, which JSON golden cases cannot express
+23	RULE	Rule 6: overlay_control_snapshot_never_rolls_back pins the hydrate-after-accept ordering property directly; the golden event-beats-snapshot case covers one arrival order only
+24	DUP	see #22
+25	RULE	Rule 6: recap_aggregates_only_complete_observations has two unique edges (cs_per_min None without durations, Some("25.0") from complete triples) not in the profile_overview recap tests
+26	RULE	Rule 6: js_fixed/compact native asserts pin exact-tie rounding, -0.0, NaN and Infinity inputs that golden JSON cases cannot carry; overlap with goldens is partial only
+27	DUP	see #20
+28	CROSS	Move every_rarity_class_has_its_gem_rule_and_its_colour_token_in_the_stylesheets (tests/profile_collection.rs, now line 607) to companion-app tests with include_str! relative to companion-app/assets/profile.css and tokens.css, then delete it from companion-core; the app-crate edit is outside owned paths
+29	RULE	Rule 3 COMMENT/DOC: header citations of ui/profile-view.js, ui/i18n.js and tools/oracle/cases/profile_collection.mjs are provenance for the recorded golden file
+30	DUP	see #32
+31	DUP	see #53
+32	DONE	Replaced the inline catch_unwind check closure in the_page_reproduces_the_js_golden_for_every_state_of_its_controls with common::assert_case(&format!("{} ({label})", golden.id), ...) producing the identical failure message; swapped the now-unused assert_json_close import for assert_case
+33	DONE	Moved the pinned-oracle-clock doc comment from FULL_RUNES_JSON onto ORACLE_NOW_MS in tests/profile_history.rs where it belongs; header provenance citations left per Rule 3
+34	RULE	Rule 6: removing the compact/full chosen-equality assert from the_full_rune_board_lights_what_the_compact_one_shows_and_draws_the_rest would weaken that test; no Rule-6 exception applies
+35	NOCHANGE	Claim is accurate (test name covers gold_at only, second loop pins fmt_minutes, Oracle::load re-parses the golden in many tests) but no behavior-preserving local fix exists: splitting/renaming alone leaves the re-parsing, which needs a harness-wide shared-Oracle refactor of profile_history.rs
+36	RULE	Rule 6: the_real_full_board_has_both_selectors... hand-writes expected tree/slot/shard order from the CDN document against real_assets(), a different catalog source and assertion shape than golden board-real-full
+37	RULE	Rule 6: the_queue_filter_keeps_only_the_chosen_queue_of_the_live_window drives select_history directly including queue None and no-match cases the golden fill cases do not replay through this path
+38	DUP	see #37
+39	RULE	Rule 6: a_catalog_without_trees_draws_the_compact_board repeats golden case board-full through the same projection, but no Rule-6 deletion exception (identical test body / no product code) applies to a golden-case duplicate
+40	DUP	see #39
+41	RULE	Rule 6: every_state_of_a_field_roundtrips pins HistoryRow lenient read/write-back of absent/null/value per field; IPC roundtrip tests cover the generic Field mechanism on other payloads, not this type
+42	RULE	Rule 6: answer["runeTrees"] == document pins equality of the IPC fixture answer with the backend CDN fixture document; backend tests pin parser output against the IPC fixture, which is not the exact same assertion
+43	ALREADY	sidebar::recap_model is already gated #[cfg(any(test, feature = "test-support"))] in src/profile_overview/sidebar.rs:249 and production uses recap_model_of_rows
+44	FALSE	common/mod.rs provides only the generic parse::<T>; local teammates()/rows() in profile_overview.rs specialize the target type and already delegate to common::parse - no duplicate copy exists
+45	DUP	see #18
+46	RULE	Rule 6: seeding_leaves_the_input_series_untouched also asserts seeded.solo.len()==2 (product behavior), so Rule-6(c) no-product-code deletion does not apply; the & parameter argument alone does not make the remaining assert deletable
+47	DUP	see #46
+48	DUP	see #18
+49	RULE	Rule 6: integration replace_tokens_fills_every_placeholder ("{n} of {total}") differs from unit replace_tokens_replaces_every_occurrence_in_order ("{n}/{total} {n}"); distinct input, test stays
+50	RULE	Rule 6: spark_shapes_carry_the_view_box_geometry asserts SparkShape variants directly on lp_sparkline output; golden spark-two-points pins the projected JSON, not the typed shapes
+51	DUP	see #50
+52	DUP	see #49
+53	ALREADY	case/assets_of/lang_of already live in tests/common/mod.rs and both profile_collection.rs and profile_pool.rs import them (no local copies remain); PoolEnv duplication is #56, the pool catch_unwind block wraps multi-assert check_view unlike assert_case which wraps only assert_json_close
+54	DUP	see #53
+55	DUP	see #53
+56	DONE	Extracted pool_env(assets, lang, oracle) helper in profile_pool.rs and replaced both verbatim PoolEnv constructions (rendered and the_builds_shortcut_selects...); identical fields, now_ms from oracle["nowMs"]
+57	DONE	toggling_a_row_only_changes_its_own_panel_state now also compares the Rust opened row (champ-pool-row-222) against expected_row(jinx) and expected_row(closed) from the fixture-stats-toggle golden; previously only golden rows were compared with each other. toggle-closes golden case remains unused (same toggle path, expand 222+15)
+58	RULE	Rule 6: the golden-vs-golden panel equality assert pins the recorded JS close-keeps-built-panel fact from the fixture; removing it would lose that fixture-integrity pin (Rust-vs-golden comparison added under #57)
+59	DONE	Deleted the dead page.store.insert("uiLang_v1", ...) in run_render's lang step; repo grep shows uiLang_v1 is never read from Page.store (only recTier/recRegion/element keys are), language flows through Page.lang
+60	RULE	Rule 3 COMMENT/DOC: header citations of ui/main.js, ui/probuilds.js and tools/oracle/cases/rec_model.mjs are provenance for the recorded golden file
+61	CROSS	Update docs/APP_TESTS.md:25 line reference crates/companion-core/tests/rec_model.rs:1168::every_golden_case_is_reproduced to :1164 (current fn line after this ticket's edits); docs/* is outside owned paths. Header provenance paths left per Rule 3
+62	DUP	see #59
+63	DONE	Page::with_inputs now calls self.assets(catalog) instead of repeating the compact/full asset selection; assets() is the existing helper on the same impl with identical result
+64	RULE	Rule 3 DUPLICATE: run_banner's live-name lookup returns the first normalized match (iter().find) while production champ_id (draft_board/session.rs:2367) keeps the last match; copies differ on duplicate normalized names, so no merge
+65	DONE	Added cases.len() >= 146 guard to every_golden_case_is_reproduced (golden file currently records 146 cases including catalog), mirroring sibling harnesses; silent case loss now fails
+66	DONE	project_matchups now finds the matchups index via ELEMENTS.position(...) instead of hardcoded hidden[7]; identical today (ELEMENTS[7]=="matchups"). dataState slot indices (0..4) have no named src accessor - see report Cross
+67	RULE	Rule 6: english_stays_the_string_the_format_module_pins pins the En delegation time_ago_in(Lang::En)==format::time_ago across all en golden cases, a relation neither golden replay asserts
+68	DUP	see #67
+69	RULE	Rule 6: the four LoadSequence tests pin distinct API surfaces (newest-current, never-started/future rejection, current() number, monotonic issuance); overlapping but not identical bodies
+70	RULE	Rule 6: config_status_texts_and_tones pins rendered English status strings and tones in core; the app-crate golden replay is a different crate's SSR test and cannot replace the core pin
+71	RULE	Rule 6: subtab_names_and_order_match_the_markup also pins case-sensitive from_name("Appear")==None and i18n_key(), which the golden subtab replay in the same file does not assert
+72	RULE	Rule 6: trap_key test asserts the trap_key function itself (Escape close, Tab pull-back, Native, Ignore for other keys); focus_trap tests the underlying ring helper only
+73	DUP	see #72
+74	RULE	Rule 6: regions_are_the_thirteen_of_the_markup calls product code (REGIONS constant and region_or_default defaults/first/last), so Rule-6(c) does not apply
+75	DONE	Fixed shell.rs header: the 1.07 case is pinned by tests/preview/next/settings.spec.js ("Terminal is the fixed design and the autoscale switch toggles from Settings"), not preview.spec.js as cited; ui/ provenance sentences left per Rule 3
+76	CROSS	Gate pub const POINT_HOVER_RADIUS (src/trends/chart.rs:30) and LINE_WIDTH (:32) behind #[cfg(any(test, feature = "test-support"))] - repo grep shows their only users are this test's described() golden comparison (POINT_RADIUS :26 has the same pattern); src/trends/chart.rs is outside owned paths
+77	CROSS	Add one shared trends champs fixture (103 Ahri/ahri + 266 Aatrox/aatrox) to tests/common/mod.rs and use it from trends_view.rs champs() (line 25) and profile.rs harness_champs; the identical copy in companion-app/src/champs/trends/chain_tests.rs:19 cannot import core tests/common and needs a core test-support helper or stays - both edits outside owned paths
+78	DUP	see #77
+79	DONE	Deleted Replay::apply from trends_view.rs; all six call sites (restore plus five in run) now call apply_all(vec![step]) - for a single step apply_all settles the same fetch with the same answer_now data before returning, identical call sequence
+80	RULE	Rule 3 DUPLICATE: assert_eq_value re-panics with "{what} differs\n actual/expected" dump while common::assert_case reports "case {id} diverges: {message}"; failure diagnostics differ, so the wrapper is not an identical copy

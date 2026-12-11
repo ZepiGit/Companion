@@ -1,0 +1,152 @@
+1	CROSS	Webview shell branch is a stub in production (shell windows are NoShellWindow/NoWindow, exists=false; host.rs:719 activates native), but switches/shell_state/activate_with are rule-5 protected: central removal in overlay_windows.rs switches, host.rs activate_native_windows, companion-app desktop/host.rs NoShellWindow and inproc.rs NoWindow.
+2	DUP	see #1
+3	DUP	see #1
+4	RULE	WindowState derives PartialEq and is compared in tests and handed to protected activate_with; rect-field layout is part of that protected signature (rule 3 exception + rule 5).
+5	FALSE	companion-win depends on companion-backend (its Cargo.toml), so backend cannot call win helpers (cycle); win monitor_rect_for also queries a window's monitor, not the primary.
+6	FALSE	outer_position/outer_size are read productively in host.rs switch_to_native_windows (shell_state calls for overlay and loadscreen).
+7	DUP	see #6
+8	DONE	NativeWindows doc no longer claims calls go to the shell's windows "exactly as before"; trait outer_position doc no longer cites the removed anchor mirror. Shell placeholder wording now matches NoShellWindow/NoWindow.
+9	ALREADY	No tauri.conf.json text remains in overlay_windows.rs (repo grep).
+10	DUP	see #8
+11	FALSE	Module doc lines 1-11 contain no tauri.conf.json reference and no shell-takeover claim (grep proof); remaining anchor-mirror text sits in protected shell_state doc.
+12	ALREADY	tauri.conf.json reference in WindowState::hidden doc is already gone from overlay_windows.rs.
+13	FALSE	NoWindow and NoShellWindow are not identical: NoWindow probe returns Unknown, NoShellWindow probe calls the real companion-win probe (companion-app desktop/host.rs).
+14	RULE	LoadscreenSwitch delegation is the rule-5 protected shell-window layer; do not touch.
+15	DUP	see #14
+16	DUP	see #14
+17	DUP	see #14
+18	FALSE	window()/next_message() are single shared test helpers; the session test's local next() decodes a different stream type (WindowStream vs WindowMessages).
+19	FALSE	primary_monitor queries MonitorFromPoint(0,0); companion-win monitor_rect_for queries MonitorFromWindow(hwnd) and returns RectPx — different monitor and return type, conversion written once.
+20	DUP	see #14
+21	CROSS	GetMonitorInfoW+rcMonitor conversion duplicated in backend native_window::primary_monitor and companion-win win_overlay::monitor_rect_for (protected file): extract a pub monitor-rect helper in companion-backend::overlay_windows and call it from win_overlay.rs (win already depends on backend).
+22	FALSE	native_window::matches is the single shared window check in the owned file and collect() reuses it; no second copy exists there.
+23	DUP	see #14
+24	RULE	OverlaySwitch::set_interactive override sits in the rule-5 protected shell-window layer; removal must go with the central shell removal (#1).
+25	DUP	see #24
+26	DONE	NativeWindows::activate narrowed pub -> pub(crate); it was the only isolately shrinkable visibility in that block (other pub items are used by app/win crates or protected signatures).
+27	RULE	Webview-route tests pin live switch behavior against FakeHost shell windows (rule 6); they go only with the central shell removal (#1), not here.
+28	DUP	see #27
+29	DUP	see #27
+30	RULE	ChildWindows::resolve tests assert different properties (identity revalidation vs 500ms miss throttle + child reset); overlapping tests with different assertions stay (rule 6).
+31	DUP	see #30
+32	DUP	see #18
+33	CROSS	activate part done under #34; remaining item needs host.rs (not owned): make WindowState::hidden pub(crate) const fn in overlay_windows.rs and replace FakeOverlay::FRESH in host.rs fake module with WindowState::hidden(1920, 1080).
+34	DONE	activate() callers are activate_with (same impl) and overlay_windows tests only (grep ".activate()"); narrowed to pub(crate).
+35	DUP	see #34
+36	FALSE	WindowState/NativeWindow appear in pub signatures and fields (activate_with, NativeWindows.overlay/loadscreen) and ChildProcess is constructed in companion-app desktop/host.rs:737; narrowing would break those.
+37	DUP	see #34
+38	DUP	see #34
+39	FALSE	set_child/messages/child_pid are called from companion-app (desktop/host.rs:611,744) and companion-win (win_overlay.rs:598); NativeWindows is a pub field of InProcBackend used cross-crate.
+40	CROSS	paths.rs sentence fixed under #41; remaining shell/Tauri doc sentences live in non-owned files (e.g. companion-app/src/desktop/paths.rs header) for a central doc pass.
+41	DONE	paths.rs module doc no longer says "The shell resolves the directories"; states callers pass explicit directories and helpers are the defaults.
+42	FALSE	Backend paths.rs has no cache_dir; app cache_dir differs from log_dir (no directory creation on the Windows path, non-Windows base is data_root/cache not XDG_DATA_HOME+logs), so the copies are not behavior-identical.
+43	DUP	see #42
+44	DUP	see #42
+45	DUP	see #42
+46	RULE	ownWins/enemyKnown/poolSize are documented response payload fields pinned by companion-ipc draft_roundtrip fixture and preview mocks; payload shapes are never touched (rule 5).
+47	RULE	Building suggestions as serde_json maps is the payload construction itself; a typed Serialize struct would change the protected payload shape/serde attributes (rule 5).
+48	DONE	round3() helper added in pick_advisor.rs; the three inline (x*1000).round()/1000 sites (score, ownWinRate, metaWinRate) now call it with identical f64 arithmetic.
+49	DUP	see #48
+50	NOCHANGE	Repeated build/sort in pick tests: a helper would cover only two of three sites (equal_scores test asserts both input orders and the comparator directly); no concrete gain without hiding the arrangement.
+51	RULE	draft_intel::verdict sums i8 phase scores; heuristic_label maps Option&lt;f64&gt; sign incl. UNKNOWN — different input domains, and the draft_intel copy is private in a non-owned file (widening forbidden).
+52	DUP	see #50
+53	DUP	see #51
+54	DUP	see #48
+55	DUP	see #48
+56	DUP	see #50
+57	DONE	get_pick_suggestions narrowed pub -> pub(crate) (only caller inproc.rs:490, same crate); meta_winrate_vs was already pub(crate).
+58	BUG	parse_match_detail omits profileIconId/profileIcon from identity players while the DB path participant_json emits profileIconId &gt;0 (match_history.rs:714,1283); trigger: live-LCU detail for a participant whose identity carries an icon shows no icon where the DB-sourced detail does.
+59	BUG	parse_mastery_top5 does take(5) before filter_map on championId; trigger: an entry without championId among the top 5 by points makes the result shorter than 5 although valid entries follow.
+60	RULE	recentResultGames/champResultGames/champLosses/champKdaGames are not read by core Player structs but are part of the emitted payload shape present in core scenario fixtures; payload shapes are never touched (rule 5).
+61	DONE	parse_participant_runes doc now describes the Match-V5 perks.styles form (checked first) and new test runes_match_v5_styles_form_maps_full_contract pins it.
+62	DONE	Shard comment corrected: named statPerks win wholesale over inline shards and values within the chosen source are kept, i.e. no deduplication happens.
+63	DONE	Shared helpers insert_kda_cs_gold/item_ids/spell_ids used by both parse_profile_matches and parse_match_detail at the same insertion positions; identical fields, order and filters.
+64	DUP	see #63
+65	DUP	see #63
+66	DUP	see #63
+67	ALREADY	own_participant is the single shared puuid-&gt;participant resolution used by parse_match_history, parse_profile_matches and match_history.rs:174.
+68	DUP	see #67
+69	DUP	see #63
+70	DUP	see #67
+71	DUP	see #67
+72	DUP	see #67
+73	RULE	ranked_queue emits one map incl. lp; game_watcher parse_season_ranks emits queue/season/current rows plus a separate previous-season row — different output contracts, not mergeable identically.
+74	DONE	ordered_own_games() helper (gameCreation-desc sort, own-participant filter, gameId dedup) now shared by parse_match_history and parse_profile_matches with identical semantics.
+75	DUP	see #73
+76	DUP	see #63
+77	DONE	stat_shards/legacy_primary_style/legacy_perk_ids helpers unify the styles/modern/legacy named-shard and primary-style reads; the legacy statPerk* key set stays a separate shape.
+78	DUP	see #77
+79	DUP	see #73
+80	DUP	see #74
+81	CROSS	Own-profile assembly in game_watcher.rs fetch_profile (non-owned) duplicates build_foreign_profile's shape: exact change — add an assemble helper in profile_parser.rs taking already-mapped ranked/mastery/matches values and call it from both fetch_profile and build_foreign_profile.
+82	RULE	The three identity-extraction sites have different output contracts (summoner event in game_watcher, profile identity map, LCU current-summoner object in protected lcu_client.rs).
+83	RULE	subteam/placement &gt;0 filter differs: parse_profile_matches keeps 0/negative values, parse_match_detail (and match_history) drop them — not identical for every input.
+84	DUP	see #77
+85	DUP	see #83
+86	DUP	see #67
+87	DUP	see #73
+88	DUP	see #77
+89	DONE	item_ids/spell_ids helpers replace the spelled-out slot extractions in profile rows and match detail (match_history item_slots returns [Option;7] for DB rows, a different consumer).
+90	DUP	see #96
+91	DUP	see #67
+92	DUP	see #77
+93	RULE	Detail legacy primaryStyle read covers the style-without-runes edge: parse_participant_runes inserts no style when no perk ids exist, so deleting the detail read would drop a present primaryStyle.
+94	FALSE	Only one "gameName #tagLine" assembly exists in profile_parser.rs (parse_match_detail); the other is match_history participant_json built from DB columns (different inputs).
+95	DUP	see #77
+96	FALSE	The local DUO_SUPPORT-&gt;SUPPORT mapping is load-bearing: canonical_role("DUO_SUPPORT") is None, so removing it would drop the position instead of normalizing it to SUPPORT.
+97	DUP	see #62
+98	NOCHANGE	format!("item{i}")/format!("perk{i}") dynamic keys are required for serde_json Value indexing at these sites; the ranges themselves are now centralized in helpers (#100).
+99	NOCHANGE	Splitting parse_match_detail's ~140-line participant closure is mechanical but large; without a compile check in this ticket no safe concrete gain was judged available.
+100	DONE	Slot ranges 0..=6/0..=5 and format! keys centralized in item_ids/spell_ids/legacy_perk_ids helpers used by both parsers.
+101	DONE	Added match_detail_drops_empty_spell_slots (spell2Id=0 dropped) and summoner_identity_drops_nonpositive_background (backgroundSkinId 0 dropped, positive kept) tests for the two untested branches.
+102	DONE	All nine profile_parser functions narrowed pub -&gt; pub(crate); grep shows only crate-internal callers (game_watcher, loadscreen_manager, match_history, riot_api tests) and no integration-test or cross-crate use.
+103	DUP	see #102
+104	DUP	see #102
+105	DUP	see #102
+106	ALREADY	blitz.rs header already documents the two Mayhem routes with no Tauri/parse.bot mention (grep); the remaining stale "Tauri command" wording is fixed under #111.
+107	CROSS	fetch_mayhem_augments reads response.text() unbounded (blitz.rs:91): exact change — add a bounded HTML reader to recommendations/transport.rs provider_request path (not owned) and read through it; transport get_text is unbounded too.
+108	CROSS	fetch_mayhem_augments bypasses transport provider_request retry/cooldown and clones result only for cache_put: exact change in transport.rs/cache.rs (not owned) — bounded provider_request HTML fetch plus a by-reference cache insert; the clone is required by the current by-value cache_put API.
+109	BUG	Late-item sites use ids_vec (array only) while blitz_ids accepts CSV strings too (fixture: core itemIds "3153,3006,3031" is CSV, situational is array); trigger: situational/itemsAfterCore itemIds sent as CSV string yields empty late list and the fallback path.
+110	DONE	fetch_mayhem_augments doc corrected: a 404 returns an Err carrying the 404 status (classified by callers via error text), not None.
+111	DONE	"Tauri command:" replaced with "Command:" — the only Tauri mention in blitz.rs (grep proof).
+112	ALREADY	blitz.rs already calls the canonical tier_rank from recommendations/normalize.rs (re-exported pub(crate) in mod.rs); no local tier-rank copy exists in blitz.rs.
+113	DUP	see #112
+114	RULE	blitz_pos_back passes unknown values through unchanged and does no trim/case folding; core canonical_role returns None for anything outside the five roles — outputs differ for unknown/lowercase inputs.
+115	DUP	see #112
+116	DUP	see #112
+117	DUP	see #112
+118	RULE	Skill priority backfill differs: blitz orders skills without a fifth point by observed count descending and maps unknown ids to "?"; mobalytics_direct backfills by appearance order and drops unknown letters.
+119	DUP	see #118
+120	DUP	see #114
+121	NOCHANGE	Games-max over provider rows is a one-line max_by_key over differently-shaped rows in each adapter; no identical shared helper exists in the owned file to merge to.
+122	DUP	see #112
+123	DUP	see #108
+124	DUP	see #112
+125	DUP	see #114
+126	DUP	see #139
+127	CROSS	BOOTS_IDS lists diverge (blitz 9 ids vs mobalytics_direct 20 ids) but the lists are rule-5 protected: central decision needed on one shared allowlist in recommendations/normalize.rs and removal of both local copies.
+128	RULE	Slug checks differ: trends_slug caps length at 64 and ASCII-lowercases; blitz check has no length cap and Unicode-lowercases — differ for &gt;64-char slugs and exotic codepoints.
+129	DUP	see #114
+130	DONE	blitz_champion_id() merges the two in-file champion-id extractions and push_unique_ids() merges the two late-item unique-append loops (limits 8/6 preserved); the augment_provider.rs third idiom is not owned (see report Cross).
+131	DUP	see #112
+132	DUP	see #139
+133	DUP	see #114
+134	DUP	see #127
+135	DUP	see #127
+136	DUP	see #127
+137	DUP	see #127
+138	DONE	blitz_normalize "positions" now uses OPGG_POSITIONS const (identical array and order); the empty shell arrays in blitz_mayhem_normalize are provider-specific metadata and stay.
+139	DONE	blitz_champion_id() used at both blitz.rs sites (blitz_mayhem_normalize row find, blitz() context check) with identical as_i64-or-string-parse logic.
+140	DONE	Removed the no-op MAYHEM_CHAMP_FIXTURE.replace("winRate",...) lines from mayhem_champ_entry_matches_hub_renderer_contract; fixture is parsed directly, all assertions unchanged.
+141	NOCHANGE	The region loop take(1|2) prevents a duplicate WORLD request when role_region is already WORLD; an iterator-dedup rewrite would obscure that intent for no measurable gain.
+142	DUP	see #140
+143	NOCHANGE	Lines over 100 chars in blitz.rs are string literals (HTML fixture, URLs) and json!/format! macro contents that rustfmt does not split; manual rewrapping would fight the fmt gate.
+144	RULE	Slug case folding differs only on exotic Unicode: U+212A KELVIN SIGN lowercases to "k" under blitz's Unicode lowercase (accepted) but is rejected by trends_slug's ASCII folding.
+145	DONE	blitz_normalize builds/runes changed from cloned Vec&lt;Value&gt; to borrowed &amp;[Value] slices; same rows and order, the two full clones are gone.
+146	CROSS	Narrowing fetch_mayhem_augments to pub(crate) also requires recommendations/mod.rs `pub use blitz::fetch_mayhem_augments` -&gt; pub(crate) use (not owned); only Rust caller is inproc.rs:482 (crate-internal).
+147	BUG	AUTO role search continues on get_json error and finally reports "keine Blitz-Rolle verfügbar"; trigger: both region requests fail (offline/5xx) so a network error is masked as "no role available".
+148	RULE	sorts_by_tier_then_name overlaps the exact-order fixture test but asserts a weaker ranking property on the same input; overlapping tests with different assertions stay (rule 6).
+149	DUP	see #148
+150	DUP	see #148
+151	DUP	see #148
+152	DUP	see #140

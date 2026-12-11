@@ -1,0 +1,138 @@
+1	CROSS	Handshake in bridge_frame thread-pool test duplicates wire_host::host; bridge_frame.rs is never-touch (rule 5) - extract a handshake helper in wire_host.rs and call it from bridge_frame.rs, delete the inline handshake there
+2	DUP	see #1
+3	DUP	see #1
+4	CROSS	NoEvents queue is always empty; bridge_frame.rs is never-touch (rule 5) - replace NoEvents with futures_core::stream::empty() in slow_host, delete the struct/impl and now-unused VecDeque/Pin/Context/Poll imports
+5	CROSS	MARKER_CAP literal test is tautological but bridge_frame.rs is never-touch (rule 5); delete at_most_thirty_two_markers_reach_the_bridge and the MARKER_CAP import centrally (core test the_frame_holds_at_most_thirty_two_markers pins the cap behaviourally)
+6	RULE	Rule 6: test repeats golden op 0 as setup but uniquely asserts on_frame timing and expiry at 1201 ms; bridge_frame.rs is also never-touch under rule 5
+7	DUP	see #5
+8	DONE	note_of shared by note(), the engine-error test and the no-speaker test in callouts.rs; removed the local speech closure and the inline Body match
+9	FALSE	The without-speaker recorder assertion can fail: set_speaker(None) must clear the speaker (store.rs set_speaker); the claim that both recorder assertions can never fail is wrong
+10	RULE	Rule 3: the ui/overlay.js citation is provenance; mass-editing provenance comments is forbidden
+11	CROSS	TestClock and until are identical in panel_skills.rs (not owned): add both to common/helpers.rs, delete both local copies, import from common in catalog.rs and panel_skills.rs
+12	NOCHANGE	Inline 400-poll loops differ in failure handling (until_asked panics, the others break then assert with diagnostics); a shared helper would change failure messages
+13	NOCHANGE	Remaining setups differ in gates, locales and clocks; failed_once, loaded_with and meta_failure already extract the repeated parts
+14	DONE	Deleted catalog.rs preview_fixture/preview_items wrappers and import common::{preview_fixture, preview_items} (canonical in common/helpers.rs)
+15	NOCHANGE	Manifest-wait test setups differ in gates, clocks and held answers; no identical setup block exists to extract
+16	NOCHANGE	Discarded load results (.ok()/let _): asserting each scenario's Followed value is test strengthening outside the rule 3 classes and the expected values vary (Installed/Outdated)
+17	CROSS	Fixture is re-read and re-normalised per call: cache in common/helpers.rs preview_fixture/preview_items (LazyLock, helpers.rs not owned)
+18	RULE	Rule 6: backoff tests pin different states (inside backoff, after backoff install, locale asked last) with different inputs and assertions
+19	FALSE	Neighbour tests assert installed patches, not fresh-catalog defaults; AssetVersions::default() is asserted only by a_catalog_nobody_told_knows_no_patch (grep: single occurrence)
+20	ALREADY	Single install_test_fonts in common/helpers.rs (grep fn install_test_fonts: only helpers.rs); the nine per-file wrappers are gone
+21	DONE	hangul_font::install_files narrowed pub to private; its only caller is install_fonts in the same file (grep: no external use)
+22	DONE	install_files narrowed (see #21) and wire_host Reply fields narrowed (see #26)
+23	RULE	Rule 3: oracle/ui citations in the common/mod.rs module doc are provenance
+24	DUP	see #1
+25	DONE	wire_host hello now uses encode(&Message::Hello{protocol:PROTOCOL, role:Role::Host, pid:1, hwnds:vec![]}); byte-identical to the hand-built line by codec field order
+26	DONE	Reply fields before/answer/behind/hang_up made private; external code only uses ok/failed/after/then/and_hang_up (grep: no field reads outside wire_host.rs)
+27	RULE	Rule 3: ui/overlay.js provenance in the drag.rs header
+28	DONE	a_release_frame_saves_the_final_pointer_position rewritten on DragRig with press/moved/release helpers; same saves() result and overlayPanelPos_v1 key assertions
+29	DUP	see #28
+30	DONE	Merged RecordingShell and RecordingPositionShell in drag.rs into one RecordingShell (finished + saved); DragRig and the finish-button test use it
+31	ALREADY	drag.rs and layout.rs both import SIZE/VIEW/pos from common::helpers; no local copies remain
+32	RULE	Rule 6: the German placeholder-label check (paint_move_chrome kittest label) differs in surface and input from the move_mode golden checks
+33	RULE	Rule 3: ui/overlay.js citations in evidence_clock.rs are provenance
+34	ALREADY	HandClock, event and install_test_fonts_plain come from common in evidence_clock.rs; no local copies remain (grep)
+35	DONE	Rig::state now seeds via storage_of(None); deleted the inline duplicate seed (identical entries, timers hold is always-Tab when None)
+36	DUP	see #35
+37	ALREADY	Single install_test_fonts/install_test_fonts_plain in common/helpers.rs; evidence_clock.rs uses install_test_fonts_plain from common
+38	RULE	Rule 6: the two candidate tests assert at store level vs painted-panel level with different inputs/assertions; bodies are not identical
+39	ALREADY	Folder is defined once in common/hangul_font.rs and used by both font_render.rs and system_fonts.rs (grep)
+40	DUP	see #39
+41	NOCHANGE	Raw-string and ordinary-string capture blocks scan differently (hash counts vs escapes, different index advance); no identical merge without changing indices
+42	DONE	Source guard in fonts.rs now recurses into subdirectories (src/panels etc.); grep verifies no assets/fonts string outside include! in subdirectories
+43	NOCHANGE	The test calls product install_overlay_fonts_from and asserts registration and family order; only the CssMono contains_key assertion is weak and deleting assertions would weaken the test
+44	RULE	Rule 6: the lexer guard and source scan protect the embedded-font invariant; deleting them would weaken the suite, and the bracket-aware scan handles the layout cases its own tests pin
+45	RULE	Rule 6: the has_bold test pins the predicate itself (theme.rs has_bold), which family-list assertions never call
+46	CROSS	theme::install_fonts/install_fonts_with are test-only (helpers.rs install_test_fonts_plain, fonts.rs junk test) but live in src/theme.rs (not owned): replace callers with install_fonts_and_faces(.., SystemFaces::default()), delete both fns in theme.rs
+47	DONE	switch_on test now covers all 12 panels: Jungler and Relics added to opt-in, Minimap and Live to default-on (matches gate.rs switch_on match)
+48	DONE	Added the_scoreboard_ignores_evidence_age_once_its_key_is_down: ItemDiff (Freshness::None, missing from NO_AGE) stays visible with Tab down on stale/missing evidence and plans no expiry
+49	RULE	Rule 6: the visible() lifetimes test and the next_expiry() zero-rest test call different functions with different inputs
+50	CROSS	timers_visible in src/gate.rs has no production caller (grep: only tests/gate.rs); delete it in src/gate.rs and delete the_timers_panel_opens_when_either_row_group_is_allowed in tests/gate.rs centrally
+51	RULE	Rule 6: the NO_AGE tests are not token-identical (different inputs: deadlines/live fields, fresh base for the expiry test); the identical-body exception is not met
+52	RULE	Rule 6: inclusive-boundary, exclusive-minimap and expiry tests pin different functions and bounds (visible vs next_expiry)
+53	RULE	Rule 6: Live boundary tests overlap the family tests but wall-age 0 and the 1201 ms receipt case are unique inputs
+54	DUP	see #53
+55	RULE	Rule 6: the combined both-halves-at-TTL test and the separate-half tests use different inputs
+56	RULE	Rule 6: hold_mode decide() tests vs the hold_allows() unit test are different APIs with different inputs
+57	RULE	Rule 6: the single-panel fresh-observation test (observed 0) and the BOTH loop (observed 100) differ in input and breadth
+58	CROSS	Snapshot harness with GAME background is copied in panel_jungler.rs and panel_jungle_route.rs (not owned) with different paint closures: extract a common snapshot helper taking a paint closure in common/helpers.rs and update all three files
+59	DUP	see #58
+60	DONE	Deleted Calls.jungler field in hydration.rs (written by fetch_jungler_snapshot, never read - grep) and emptied that method; the snapshots field is unchanged
+61	ALREADY	Clock=MicrosClock alias, event and preview_runtime come from common in both hydration.rs and integration.rs; the remaining painted() rigs differ
+62	DUP	see #61
+63	RULE	Rule 6: the direct commit_snapshot test and the wire-order augment_round test exercise different paths (elapsed-without-wire vs event/answer order)
+64	DUP	see #63
+65	CROSS	PNG builder is duplicated in panel_wards.rs png_of and panel_next_buy.rs common_png (not owned): move the generic encode/base64_of from icons.rs to common/helpers.rs and call it from all three files
+66	DUP	see #65
+67	DONE	Renamed a_detached_cache_never_asks_anyone to a_detached_cache_stays_pending_until_an_image_is_delivered and added a second Pending look; detached() has requests:None so no stronger ask assertion is observable through the public API
+68	RULE	Rule 6: the texture-size test (64x64) and the upload-once TextureId reuse test have different assertions
+69	RULE	Rule 6: the integration generation test (scenario offer, painted labels) and the badges rig.visible() test (synthetic generations plus move/tier switches) differ in inputs and assertions
+70	DUP	see #69
+71	RULE	Rule 6: the integration loadscreen test asserts painted label presence; panel_loadscreen asserts track count 0 to 10 - different assertions
+72	ALREADY	jungle_route_replay no longer includes minimap_replay; it uses common::helpers (grep: no mod minimap_replay in jungle_route_replay/mod.rs)
+73	DONE	jungle_route_replay cases() caches the golden parse in a LazyLock and clones the cases; helpers::golden_cases still asserts the module on first load
+74	ALREADY	canvas_blobs and Run.icons no longer exist in jungler_replay (grep: no canvas_blobs anywhere; Run fields are state/clock/origin/host/rebuilds)
+75	DUP	see #74
+76	FALSE	Rig.icons is read at panel_jungler.rs rig.icons.deliver(...); the Run.icons field named in the claim no longer exists
+77	RULE	Rule 3: tools/oracle citations in the replay module docs are provenance
+78	ALREADY	assert_close, event, install_test_fonts, seeded_storage, Case and golden_cases are shared via common::helpers re-exports in all replay modules (residual origin_of: see #92)
+79	DUP	see #78
+80	DUP	see #78
+81	RULE	Rule 6 helper merge requires identical behaviour: the Rig builds differ (jungler Rig has icons/catalog and advance() returning frame times; the other rigs do not)
+82	DONE	Narrowed pub to private: jungler_replay FRAME_MS, origin_of, state_of, apply_event_op and the panel_json/content_tree/draws_json free fns; jungle_route_replay state_of, origin_of, apply_op (grep: no external callers; externally used methods stay pub)
+83	ALREADY	layout.rs imports SIZE/VIEW/pos from common::helpers like drag.rs; no local copies remain
+84	RULE	Rule 6: the tiny-viewport test pins layout::position stack clamping (200x100 view) while the drag clamp test pins PanelDrag::move_to at 1920x1080 - different functions and inputs
+85	ALREADY	hangul_font is included once via common/mod.rs (pub mod hangul_font); no per-file #[path] inclusions remain and bridge_frame.rs also uses mod common
+86	RULE	Rule 3: the tools/oracle citation is provenance; the binary count is now correct (three binaries: bridge_frame, minimap_tool, panel_minimap_layer)
+87	ALREADY	Golden loader, event, assert_close, install_test_fonts and seeded_storage are shared via common::helpers re-exports in minimap_replay
+88	DUP	see #87
+89	DUP	see #87
+90	DUP	see #87
+91	RULE	Rule 6 helper merge requires identical behaviour: the three Rig/ShellRig builds differ (centre_of vs rect_of, icons/catalog, advance())
+92	CROSS	origin_of is identical in jungle_route_replay and jungler_replay while minimap_replay's inline origin differs on null coordinates (0.0 vs NaN): move origin_of into common/helpers.rs (not owned) for the identical pair; parameterise the null fallback deliberately if minimap joins
+93	DUP	see #91
+94	ALREADY	HandClock is the shared helpers clock for minimap/jungle_route; jungler Clock (fractional mono), MicrosClock and catalog TestClock differ by trait/API - they are not copies
+95	ALREADY	repo_root is implemented once in common/helpers.rs; minimap_replay::repo_root is a delegating wrapper and no per-binary copies remain (grep fn repo_root)
+96	DUP	see #95
+97	DONE	minimap_replay cases() caches the golden parse in a LazyLock and clones the cases; the module assert runs on first load
+98	DONE	minimap_replay apply_op narrowed pub to private (internal callers only, grep); the HandClock Clone derive lives in common/helpers.rs (not owned, see report Cross)
+99	DONE	Removed the Ticket 63 id from the comment in the_tool_measures_are_the_pages (rule 9); ui/ citations kept as provenance per rule 3
+100	DUP	see #101
+101	DONE	Deleted both local field closures in minimap_tool.rs (identical to the field() fn in the same file); all calls resolve to the shared fn
+102	DONE	Extracted assert_old_press_ended(rig, press) for the identical old-press tail of both drag-end tests in minimap_tool.rs; both tests keep their distinct setups and assertions
+103	DONE	Early minimap_tool tests now call xy()/is_dragging() defined later in the same file: replaced the (field X, field Y) tuples and inline dragging() checks with the helpers
+104	RULE	Rule 6: batch/split gesture tests use different delivery inputs (gesture_in_one_batch vs hover/drag/drop steps); merging them would collapse distinct named cases
+105	DUP	see #104
+106	DUP	see #104
+107	RULE	Rule 3: tools/oracle and ui/overlay.js citations in the move_mode.rs header are provenance
+108	DONE	Corrected the false all-seven comment (Panel::MOVABLE has six) and added itemdiff golden display/outline assertions (verified block / 2px dashed in all scenes of overlay_theme.json)
+109	RULE	Rule 6: the gate tests pin different panels and gate combinations (hold only; switch+hold with has_model true/false; Items plate; Timers) - bodies are not identical
+110	NOCHANGE	The golden-only tests pin the premises of every_scene_of_the_page_is_decided_like_the_page (both outcomes exist, after-state matches before); deleting them would let that product test pass vacuously
+111	DUP	see #109
+112	CROSS	champion_table() differs per file (panel_wards roster, panel_skills table_of) and its canonical home would be common/helpers.rs (not owned): add a champion_table helper there and update move_mode_shell.rs, panel_skills.rs, panel_wards.rs; the move_mode_shell item_db wrapper is already deleted locally (see Done)
+113	ALREADY	install_test_fonts and repo_root exist only in common/helpers.rs (grep); move_mode_shell.rs imports both from common
+114	DONE	Extracted hidden_window_round(rig, scenario) in move_mode_shell.rs for the identical hide-window/end-game/show sequence in both hidden-window tests; per-test assertions are kept
+115	DUP	see #114
+116	DONE	Extracted scenario_text(scenario) in move_mode_shell.rs shared by play() and live_of() (identical path construction and file read)
+117	DONE	Extracted the PLACEHOLDER_KEYS constant in move_mode_shell.rs used by both placeholder-name tests (identical six-key list)
+118	DONE	assert_opacity_follows now takes &[Panel] instead of &[&str] plus a local Panel import and string mapping; both callers updated to Panel::Items/Panel::Skills
+119	RULE	Rule 3: the ui/overlay.html citation in the panel_augment_badges.rs header is provenance
+120	DONE	Hoisted flatten() to file level in panel_augment_badges.rs (deleted both nested copies), text_of delegates to text_was_painted, and deleted the revision_of alias (short_lived_ratings now calls revision())
+121	DUP	see #120
+122	NOCHANGE	The layout loops (Arena small_client_layout vs Mayhem mayhem_plates_then_shifted) share expected_plate assertions but differ in mode, client rect and shift offsets; no identical-loop extraction exists
+123	NOCHANGE	The colour closures differ in extraction (first/last section, value colour, elided flag) and in captured shapes; the shared text search is not identical for every input
+124	RULE	Duplicate edge rule: mayhem_snapshot and the matrix_snapshot mayhem branch differ (queueId 3270 vs 2400; modeVariant/gamePatch/sourcePatch/championId set vs kept from the fixture)
+125	DUP	see #124
+126	DONE	Replaced the inline inner_rect None/Some blocks in two badges window tests with Rig::lose_window_position() and Rig::move_window_to(pos2(100,50)) - identical bodies in the same file
+127	NOCHANGE	The hidden_dialog closure differs from the dialog-uncertain case in dialogVisibility (hidden vs unknown) and the cases table uses fn pointers (Change = fn(Value) -> Value) which cannot capture a parameter
+128	ALREADY	repo_root is imported from common in panel_augment_badges.rs; the single implementation lives in common/helpers.rs (grep fn repo_root)
+129	DONE	Hoisted the identical close closures (small_client_layout, mayhem_plates_then_shifted) to close_enough() in panel_augment_badges.rs; all call sites updated
+130	DONE	Removed the always-1.0 scale parameter from painted_shapes/painted_clipped/painted_in in panel_augment_badges.rs (PanelCtx scale is now fixed 1.0 inside painted_in); all call sites in the owned file updated, grep shows no leftovers
+131	DUP	see #120
+132	DONE	Deleted the legacy-CSS block inside the_colours_are_what_the_overlay_document_computes_for_the_plates: it asserted only text of the frozen legacy-overlay.css fixture and calls no product code; the product colour assertions above it are unchanged
+133	RULE	Rule 6: the overlay model tests assert placements/tiers through badges() in points, while the core golden pins model JSON outputs; different inputs and assertions, bodies not identical
+134	DUP	see #133
+135	RULE	Rule 6: the Source:: model matches and the painted section-colour assertions in the same test pin the model surface vs the paint surface - different assertions
+136	RULE	Rule 6: the shell window tests and the snapshot tests use different rigs, scenarios and assertions; bodies are not identical
+137	RULE	Rule 6: the shell left-edge/line-spacing test (harness labels) and the panel-direct painted-shapes test differ in surface and input; only partially overlapping
+138	DUP	see #137

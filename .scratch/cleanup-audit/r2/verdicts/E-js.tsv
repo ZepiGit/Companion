@@ -1,0 +1,57 @@
+A-js-01#5	SKIP	verify-grid wiring needs package.json (not owned); a gates.sh js step would run before ds-bundle exists
+A-js-01#12	DONE	scripts/next-build.mjs now honors NEXT_DIST_DIR; readers in build-standalone.mjs and vite.next.config.mjs unchanged, default dist-next everywhere
+A-js-01#44	DONE	repo/read extracted to tests/preview/node-helpers.js; boundaries.spec.js and runtime-contract.spec.js import it (fixture import.meta broke Playwright --list, proven by first npm test run)
+A-js-01#64	DONE	openOverlaySettings moved to live-suite.fixture.js (default dashboard url, count 12); fullscreen-card.spec.js and settings-previews.spec.js import it, locals deleted
+A-js-01#161	DONE	overrideCommands and openProfilePage in fixture; collection/profile/v2 alias-import openProfile, history wraps with waitMatchRow:true
+A-js-02#2	SKIP	setMode merged only for the identical trends/champs-detail pair; context-repair selectMode (!isVisible, no rift assert) and champs-left setMode (rift early return, no asserts) differ and stay local under the mechanical-only rule
+A-js-02#6	DONE	bootedApp and emit added to fixture; locals and inline emits replaced in data/settings/shell/builds/draft/live (builds itemCount poll kept as follow-up at both boot sites; spec test imports unchanged)
+A-js-02#11	SKIP	hold/settle semantics differ per file (draft all-open !released settle vs trends nth answer vs champs-detail match/patch settle plus storage seed); no single helper preserves them without adapters, race-critical without a Playwright run
+A-js-02#17	DONE	emit identical in draft.spec.js and live.spec.js; exported from fixture, both locals deleted
+A-js-02#18	SKIP	would remove/deselect duplicate draft-board tests in champ-detail.spec.js; ticket forbids deleting, skipping, retitling or weakening specs
+A-js-02#22	DONE	openProfilePage(waitMatchRow), overflowGate and axeScan(settle/selector) added to fixture and migrated in history/profile/v2/collection
+A-js-02#24	DONE	stored/bootedApp/emit/overrideCommands exported from fixture and locals deleted; SLOW stays per spec
+A-js-02#27	DONE	overrideCommands exported; history and collection locals deleted; SLOW kept local in both
+A-js-02#29	DONE	overflowGate exported and migrated (history/profile/v2; v2 collection loop with document:false; collection result keys sel instead of selector, same condition and assertions)
+A-js-02#32	DONE	stored(page,key) page-mirror exported and migrated in live/overlay/settings; storage_initialize stored (builds/champs-detail) and pet fixed-key stored stay local as distinct semantics
+A-js-02#33	DONE	WCAG_TAGS and VIEWPORTS exported from fixture and adopted (axeScan internally; viewport loops across specs)
+A-js-02#40	DONE	stored/emit exported; pet open/state/grass/touch/drag helpers exported from fixture and migrated across the pet specs
+A-js-02#47	DONE	stored exported and migrated; callsOf already fixture; overlay backendStored kept local as prescribed
+A-js-02#48	DONE	bootedApp exported; boot sequences migrated in settings/data/shell/builds plus openOverlay/openChamps variants (composite scenario string for &pet=off), follow-up clicks stay in specs
+A-js-02#49	DONE	page-mirror stored exported; backendStored and storedBond keep distinct names/semantics local
+A-js-02#55	DONE	openPet in fixture parameterized by seed mode (bond/body/none) and wait surface (grass0/pixel/grassFirst/none); migrated pet-bond/pet-notice/pet-life/pet-bond-store/pet-measure with each spec's original waits
+A-js-02#60	DONE	petSettingsSeed(extra) in fixture; pet-life passes reduce off / drawing.stored (always carries reduce) / reduce auto with identical seed strings, pet-bond-store uses petSettingsSeed()
+A-js-02#66	DONE	same openPet fixture migration as #55 across the four pet specs plus pet-measure
+A-js-02#72	SKIP	overrideCommands exported, history/collection locals deleted, profile skin-meta wrapper migrated; the search-answers wrapper in profile.spec.js answers before invoke (short-circuit), which the post-answer patch form cannot reproduce, so it stays local
+A-js-02#73	DONE	invokeCalls already exported by fixture; stored added there and locals deleted
+A-js-02#75	SKIP	overrideCommands part done (see #72); holdCommands part skipped with #11 (differing settle semantics)
+A-js-02#76	DONE	axeScan(page,{settle}) in fixture; profile settle behavior preserved via option, history/v2/collection/trends migrated
+A-js-02#77	DONE	overflowGate migrated in profile.spec.js and history.spec.js
+A-js-02#79	DONE	openProfilePage and bootedApp exported from fixture and migrated across the eight specs
+A-js-02#88	DONE	interaction-manifest wards/inhibitors/jungle-route/relic reasons corrected to the real loci verified in code (settings-previews toggles loop drives all three toggles; relic also next/overlay.spec.js); coverage stays automated because the operation exists there
+A-js-02#89	DONE	stored(page,key) and bootedApp exported and migrated; overlay backendStored (storage_initialize) stays local
+A-js-02#101	DONE	bootedApp and emit exported; shell inline storage emits replaced with emit calls in the same order
+A-js-02#106	SKIP	same blocker as #11: hold/settle/answer released-filter semantics differ per file (draft vs trends vs champs-detail)
+A-js-02#126	DONE	openPet fixture covers pet-bond (meals/firstTouch/reduced/size plus used saveSnapshot return) and pet-notice (bond option, ignored return) with identical route body and wait
+A-js-02#130	DONE	petState/petGrass/petTouch/petDrag exported; migrated in pet-bond/pet-notice/pet-life/pet-bond-store including the inline drag in the foreign-bond test
+A-js-02#135	SKIP	both champ-detail specs already used the fixture copy; preview.spec.js copy migrated via extraCss .trk rule; trends inline style block remains because its screenshots are per-card element shots, not the full-page helper
+A-js-02#148	DONE	profilePage(page,scale,{waitMatchRow}) in fixture; profile-repair alias-imports it as profile, history wraps it with waitMatchRow:true; both locals deleted
+A-js-02#157	DONE	overflowGate migrated in v2 (first loop with document check, collection loop with document:false)
+A-js-02#158	DONE	axeScan migrated in v2; WCAG tags now only in fixture
+A-js-02#159	DONE	openProfilePage migrated in collection/history/profile/v2 with waitMatchRow option for history
+A-js-03#3	DONE	same openOverlaySettings fixture migration as A-js-01 #64; GRID_CHILDREN const kept in settings-previews (still used at lines 377+)
+A-js-03#4	DONE	VIEWPORTS exported from fixture and adopted in collection/history/profile/v2/trends/champ-detail/fullscreen/settings-previews; history 4-entry viewports array intentionally unchanged
+A-js-03#7	SKIP	stale baseline regeneration needs a Playwright Linux run; snapshot folders are outside owned paths
+A-js-03#10	SKIP	same as #7 (1568 baseline)
+A-js-03#27	SKIP	CLDR --check downloads the pinned CLDR files at runtime; wiring it into the syntax-only gates.sh js stage would make that gate network-dependent, belongs in the CI windows job (not owned); gates.sh unchanged
+A-js-03#90	SKIP	mock-backend merge is not behavior-preserving today (handlers drifted) and needs a shared module embedded by build-standalone; not mechanical without a browser run
+A-js-03#115	SKIP	same shared-module/embedding blocker as #90
+A-js-03#124	SKIP	cross-file constants need a single shared source module plus standalone embedding changes; not mechanical
+A-js-03#125	DONE	same NEXT_DIST_DIR producer wiring as A-js-01 #12 (next-build.mjs honors the env, vite and build-standalone readers now consistent)
+A-js-03#127	DONE	scripts/dev.mjs VITE_HOST read removed; logs print the vite config default host 127.0.0.1, env still inherited by the vite child
+A-js-03#137	SKIP	path constants only partially overlap and are built differently (URL roots in vite.next.config.mjs vs repo-joined file constants in build-standalone.mjs); syncing needs a shared module, not a mechanical equality
+A-js-02#4	SKIP	BUG row (context-repair late live reply without poll); skipped per ticket rule 3, needs a browser run
+A-js-02#35	SKIP	BUG row (history fixed waits before negative assertions); skipped per ticket rule 3
+A-js-02#103	SKIP	BUG row (shell layout test without loader wait); skipped per ticket rule 3 (note: shell now boots via fixture bootedApp in other tests, the layout test itself was not changed)
+A-js-02#119	SKIP	BUG row (trends fixed 300/500 ms waits); skipped per ticket rule 3
+A-js-03#101	SKIP	BUG row (standalone recommendation shape); skipped per ticket rule 3
+A-docs-02#23	DONE	scripts/mapping-check.mjs extended: file.rs:LINE::name and file.rs:LINE name references now resolve by test name (line unchecked, space form requires underscore); run reports 1823 references, 0 problems, no dead names in docs/

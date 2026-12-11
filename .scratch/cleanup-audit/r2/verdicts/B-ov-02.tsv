@@ -1,0 +1,173 @@
+1	RULE	Rule 5: CLI flags never touch; removing --preview wiring changes the CLI surface
+2	NOCHANGE	LateShell forwarding is the OnceLock slot installed after the app is built; no removal without restructuring outside owned paths
+3	NOCHANGE	apply_pending_window is the shipped --selftest path (selftest.rs) with raw-apply semantics; merging into apply_live_window would change selftest behavior
+4	DUP	see #3
+5	DONE	keep_window_shown gated #[cfg(any(windows, test))]; only windows code and the unit test call it
+6	DUP	see #3
+7	DONE	deleted LateShell::save_pref; Shell default forwards to save_panel_pos and no impl overrides save_pref
+8	DUP	see #5
+9	DUP	see #11
+10	DUP	see #11
+11	DONE	moved the preview-window doc sentence from preview_window_size to preview_builder; dropped the stale ticket-27 phrase in overlay_builder doc
+12	DUP	see #11
+13	CROSS	18 poison-lock sites in cli.rs; companion_backend::lock_ext::LockExt is pub but companion-overlay has no backend dependency (Cargo.toml untouched per rule 5): add dep centrally or move LockExt to companion-core, then lock_recover() everywhere
+14	DUP	see #13
+15	DUP	see #13
+16	DUP	see #13
+17	DUP	see #13
+18	DUP	see #2
+19	DUP	see #13
+20	BUG	preview_window_size passes None to fixtures_dir and reloads PreviewRuntime, ignoring --fixtures: with --fixtures <dir> holding a larger recorded rect the window is sized from the source-tree fixtures (or 1920x1080 fallback) instead of the given dir
+21	DUP	see #20
+22	DUP	see #3
+23	DUP	see #20
+24	DUP	see #20
+25	DUP	see #3
+26	DUP	see #20
+27	DUP	see #20
+28	NOCHANGE	the 5 note_host_eof / 4 disconnected sites differ in their log line and in return vs break; only the lock idiom repeats (see #13)
+29	DUP	see #28
+30	RULE	core minimap_layer::client_rect is pub(crate) and requires x/y/width/height numbers; cli.rs reads width/height only, so replacing it changes the missing-field edge case
+31	DUP	see #20
+32	DUP	see #20
+33	DONE	reassert_root_visibility narrowed pub to pub(crate); callers are cli.rs and the crate-internal selftest module only
+34	DUP	see #33
+35	DUP	see #3
+36	DONE	Args/parse_args/preview_builder/preview_window_size made private (cli-module only), reassert_root_visibility pub(crate), is_glow_initialisation_error re-export dropped
+37	DUP	see #3
+38	DUP	see #36
+39	DONE	split the re-export: is_glow_initialisation_error is a plain use again, only RendererChoice stays pub(crate) for selftest.rs
+40	CROSS	PanelDrag::start returning () needs app.rs:781 and tests/drag.rs:21,93 edited (assert on the bool); both outside owned paths
+41	DUP	see #40
+42	DUP	see #40
+43	NOCHANGE	PanelDrag::new() is used by app.rs and tests/drag.rs; deleting the Default wrapper buys nothing
+44	DUP	see #40
+45	DUP	see #40
+46	DUP	see #40
+47	CROSS	delete hold_visible/evidence_left wrappers: minimap.rs:82,97 must call hold_open and bridge_frame.rs:77-78 must call remaining, which needs hold_open/remaining widened to pub(crate) (central)
+48	CROSS	timers_visible has no product caller but tests/gate.rs:601,609,614 (integration tests) call it; in companion-overlay that needs a test-support feature, then gate it
+49	DUP	see #48
+50	DUP	see #48
+51	DUP	see #48
+52	CROSS	two hold resolvers live in companion-core (prefs::hold_config_for typed vs overlay::panels::hold_config_for JSON with the itemdiff exception); unifying them is a core change outside owned paths
+53	CROSS	core overlay::panels::panel_hold_visible is private and test-support-gated over a String-mode HoldConfig, while the gate uses prefs::HoldConfig with HoldMode; merging needs core visibility/type changes outside owned paths
+54	RULE	Deadlines::from_payload rejects ttl<=0 and non-safe/negative ages with None; core augments accept() uses integer() (any sign, no safe bound) coupled to whole-payload validity, so the formulas differ
+55	CROSS	MAX_SAFE_INTEGER in core overlay/mod.rs is pub(crate) and unreachable from companion-overlay; make it (and js_safe_integer) pub in companion-core, then gate.rs:282 and store.rs:1585 use it
+56	DUP	see #55
+57	DUP	see #53
+58	DONE	PanelGate::switch_on now delegates to companion_core::overlay_cards::registry::read_switch with identical default-on/opt-in mapping
+59	RULE	Bound::left works on Duration checked_sub; Bound::left_ms works on f64 ms and also rejects NaN/negative ages, so they are not interchangeable copies
+60	CROSS	1200 ms TTL defined per crate/type (gate Duration, backend u64 in two files, core f64 caps); centralize as a pub const in companion-core outside owned paths
+61	DUP	see #55
+62	DUP	see #60
+63	DUP	see #55
+64	NOCHANGE	hold_open/hold_allows are the same predicate over two input shapes; delegating hold_open to hold_allows would clone hold_key on every call
+65	DUP	see #48
+66	DUP	see #48
+67	DUP	see #48
+68	DUP	see #48
+69	DONE	WallObservation::age_ms narrowed to pub(crate) (only gate.rs calls it); EVIDENCE_TTL is already a private const
+70	DONE	Panel::freshness and WallObservation::age_ms to pub(crate), Call::command and OpenCalls::len to private; repo-wide search shows no caller outside their files/tests
+71	DONE	Call::args collapsed to serde_json::json!({}) for all three variants (all Get*SnapshotArgs are empty structs); unused imports removed
+72	DUP	see #70
+73	DONE	OpenCalls::len made private; only is_empty in the same impl calls it, integration helpers use is_empty
+74	DUP	see #73
+75	DUP	see #73
+76	RULE	PNG decoders differ: icons normalize_to_color8 to RGBA bytes under a 512px limit, backend jungle_vision EXPANDs to BGR plus f32 alpha under MAX_PNG_DIM with 16-bit handling
+77	DUP	see #76
+78	CROSS	decode_png is pub only for tests/icons.rs (integration tests); companion-overlay needs a test-support feature to gate it, same for backend_pipe::startup_into
+79	RULE	bezier solvers differ in control points (ease-out 0,0,0.58,1 vs core ease-in-out 0.42,0,0.58,1 vs loadscreen 0.2,0.7,0.2,1), iteration counts (60/60/24) and endpoint clamping
+80	DUP	see #79
+81	DUP	see #79
+82	DUP	see #79
+83	DUP	see #79
+84	NOCHANGE	RingClock and PulseClock share only the two-line switched-on edge; their state (built view vs rebuild count) and transitions differ
+85	CROSS	delete ring_animates and call state.animates() in app.rs:1259, updating tests/panel_jungle_route.rs:261-272 and jungle_route_replay/mod.rs:191 (all outside owned paths)
+86	DUP	see #85
+87	DUP	see #84
+88	CROSS	PulseClock::started_ms is used by tests/panel_jungler.rs:601-631 and RingClock::observe bool by tests/panel_jungle_route.rs:295-303 while app.rs:1260 discards it; gating/changing needs a test-support feature plus app/test edits outside owned paths
+89	FALSE	is_danger/has_fresh_strip feed the independent glow/strip channels in PulseClock::pulse; Content::animates_at is their OR-plus-elapsed combination used by moves(), not a copy of either
+90	DUP	see #89
+91	DUP	see #88
+92	DUP	see #88
+93	DUP	see #88
+94	DONE	DEFAULT_PANEL_SIZE narrowed to pub(crate) (only app.rs uses it inside the crate); STACK_* consts were already private, Stack/anchor_of/position stay pub for tests/layout.rs
+95	RULE	Rule 5: every js_round variant is never-touch; layout.rs js_round ((v+0.5).floor, NaN kept) differs from core .round() variants at negative halves anyway
+96	DUP	see #95
+97	DUP	see #95
+98	DUP	see #95
+99	DUP	see #95
+100	DUP	see #94
+101	DUP	see #70
+102	DUP	see #94
+103	CROSS	delete demo_panel in lib.rs together with tests/smoke.rs (its only caller, demo_panel_renders_the_gold_label); the test file is outside owned paths
+104	DUP	see #103
+105	DUP	see #103
+106	DUP	see #103
+107	DUP	see #103
+108	DUP	see #103
+109	DUP	see #103
+110	DUP	see #103
+111	RULE	minimap::origin_of rounds to whole physical pixels and builds Origin unvalidated; augment_badges::origin_of goes through Origin::new (finite, scale>0) unrounded, so merging changes edges
+112	DUP	see #111
+113	DUP	see #111
+114	DUP	see #111
+115	DUP	see #111
+116	DUP	see #111
+117	ALREADY	no tools/oracle reference remains in move_mode.rs (only in tests/move_mode.rs outside owned paths); remaining ui/ citations are provenance comments
+118	CROSS	Retained::apply is called only by tests/move_mode.rs:434-447; gate it behind a companion-overlay test-support feature or rewrite those calls to update(render, Some(model)) in that test file
+119	DUP	see #118
+120	DUP	see #118
+121	DUP	see #118
+122	DUP	see #118
+123	DUP	see #118
+124	DONE	plate_width/plate_rect deleted in favour of private width_of, augment origin_of made private; tone stays pub because tests/panel_augment_badges.rs:880 calls it
+125	ALREADY	the has_bold ? BOLD_FAMILY : fallback pattern now exists once (Faces::of in augment_badges.rs); loadscreen only takes has_bold as a bool
+126	DUP	see #125
+127	DUP	see #111
+128	DONE	paint_plate builds lines_of once and sizes via width_of; paint() hoists Colors::from_theme/Faces::of once per frame instead of per plate
+129	DUP	see #111
+130	DUP	see #111
+131	ALREADY	per-panel child helpers are already unified behind panels/mod.rs child_at; no child/child_ui/row_ui copies remain in the panels
+132	DUP	see #131
+133	DUP	see #111
+134	DUP	see #131
+135	DUP	see #131
+136	DUP	see #128
+137	DUP	see #128
+138	DUP	see #128
+139	DUP	see #124
+140	DUP	see #124
+141	DUP	see #124
+142	DUP	see #124
+143	DUP	see #124
+144	RULE	Rule 3 COMMENT: do not mass-edit provenance comments that cite the old ui/ sources; heatmap.rs header only cites them
+145	RULE	text helpers differ in wrap width (INFINITY vs measured), spacing units (px vs em*size) and font; the shared panels/text.rs lay_out is already the common core where the inputs match
+146	DUP	see #145
+147	DUP	see #145
+148	DONE	heatmap::image made private (only HeatTexture::get in the same file calls it) and move_mode::HINT_PREFIX narrowed to pub(crate) (only app.rs uses it)
+149	DUP	see #148
+150	DUP	see #152
+151	NOCHANGE	hardcoded palette observation: paint() receives no Theme, and recoloring to theme tokens would change rendered output, so no behavior-preserving improvement exists here
+152	CROSS	background full/subtle rendering is fed only by overlayBackground_v1, which has no writer repo-wide; removing it needs the app.rs:1288 read and the paint() background parameter changed together (outside owned paths)
+153	RULE	the three outline variants differ semantically: 8-neighbour offset galley copies for text, a stroke-only polygon for the arrow, and offset shadow fills for the plain style
+154	DUP	see #158
+155	DONE	row_order inlined at its single call site (view.rows.iter().take(5)) and the wrapper deleted; the order-preservation comment moved to the call site
+156	DUP	see #153
+157	DUP	see #158
+158	RULE	number() differs from companion_core::profile::fmt_compact: >=100k rounds to whole k (1000k at 999950) vs band bump to 1M, lowercase k vs K/M bands, and different locale grouping
+159	DONE	duplicated outline/shadow color literals in text() and difference() replaced by OUTLINE/SHADOW consts with identical values
+160	CROSS	GOLD equals Theme.gold (#c8aa6e) but paint() has no Theme/PanelCtx parameter; pass ctx.theme.gold from app.rs:1276 and delete GOLD there
+161	DUP	see #158
+162	DUP	see #159
+163	DONE	difference() now hands its measured galley to paint_galley instead of text() laying the label out a second time; identical font/size/color inputs
+164	DUP	see #155
+165	DUP	see #163
+166	DONE	placement() computes row_y once instead of repeating board.rows[i].y + 22.0*scale in all three arrays (row_order part done in #155)
+167	DUP	see #155
+168	DUP	see #155
+169	NOCHANGE	splitting paint() tab drawing is a pure refactor with no behavior-preserving saving; the background-mode part is covered by #152
+170	DUP	see #152
+171	DONE	renamed the unit test in item_diff_scoreboard.rs to delta_points_toward_the_richer_half; assertions unchanged, no other reference to the old name
+172	CROSS	Placement/placement/number are pub for tests/panel_item_diff.rs:55-264 (integration tests); companion-overlay needs a test-support feature to gate them
+173	DUP	see #172

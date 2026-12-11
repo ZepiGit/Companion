@@ -1,0 +1,130 @@
+1	RULE	Region tables differ: opgg_region numeric aliases + PH/TW/VN/TH/ME + None fallback vs normalize_region GLOBAL fallback vs region_code error/all vs riot/moba domains
+2	RULE	Flight decoders differ: flight_stream escape-scans [1,"..."] chunks; flight_values parses whole push Values, 8MiB limit, errors on empty, truncates at script end
+3	DUP	see #2
+4	DUP	see #1
+5	CROSS	trends.rs: make json_array_at pub(crate); season_archive parse_archive calls it and maps Err to empty, delete inline bracket scanner
+6	DUP	see #2
+7	CROSS	lock_ext.rs: add generic evict-oldest-if-full helper; use from season_archive (cap64, contains guard), augment_provider store (while-loop), match_history note_detail_failure
+8	ALREADY	fetch_lock already delegates to recommendations::weak_keyed_lock shared table helper
+9	DUP	see #2
+10	DUP	see #8
+11	DUP	see #7
+12	DUP	see #2
+13	DUP	see #8
+14	DUP	see #2
+15	DUP	see #5
+16	DUP	see #8
+17	DUP	see #1
+18	DUP	see #8
+19	DUP	see #7
+20	DUP	see #8
+21	DUP	see #8
+22	NOCHANGE	Double-checked cache lookup in fetch is intentional single-flight: first hit avoids lock wait, second hit after lock prevents double fetch
+23	DONE	Extracted loose_i64 in season_archive; division_label and lp parsing now share it, identical as_i64-or-trimmed-string logic
+24	DUP	see #5
+25	DONE	opgg_region/parse_archive/flight_stream narrowed pub(crate) to private; repo-wide search shows only in-file callers and same-module unit tests
+26	RULE	OverlayPos x_px/y_px stay: Serialize/Deserialize persisted form (rule 3 field exception), fields round-trip in settings.json
+27	DONE	settings.rs header: removed false Tauri app.path().app_config_dir() claim; directory is a caller-resolved parameter
+28	DONE	OverlayPos x_px/y_px doc corrected: never assigned/read by logic but serialized on save for older files
+29	RULE	Temp+rename writers differ: settings atomic_write syncs + unique nonce + create_new + cleanup; cache.rs no sync, jungle async, static_data/image_cache other naming/errors
+30	DONE	settings test atomic_write_replaces_complete_file now uses tempfile::tempdir (dev-dep) instead of hand-built temp dir
+31	DUP	see #30
+32	DUP	see #30
+33	CROSS	inproc.rs: pass config_dir as &Path to shell_commands set_overlay_control/set_loadscreen_* instead of FnOnce closure; update shell_commands signatures + its tests (blocked-path test keeps working)
+34	DUP	see #33
+35	DONE	shell_commands header rewritten for single in-process backend; test renamed to master_off_persists_then_announces_in_the_pinned_order
+36	DONE	persist_loadscreen_setting helper in shell_commands merges lock/clone/mutate/save/store/sync of the three loadscreen setters, preserving validation and store order
+37	DUP	see #36
+38	DUP	see #36
+39	DUP	see #36
+40	DUP	see #36
+41	CROSS	inproc.rs: call game_config::{find+parse,restore_original_config} directly and delete check_game_config/get_game_window_mode/restore_game_config wrappers in shell_commands; set_borderless_windowed untouched (rule 5)
+42	DUP	see #36
+43	DUP	see #36
+44	DONE	loadscreen_enabled getter Relaxed to Acquire aligning with sibling getters/setters; naked Relaxed read in loadscreen_manager.rs:50 remains, see report Cross
+45	RULE	Hide guards differ from overlay_visible when master is off and in_game+foreground: current code does not hide, overlay_visible() is false (would hide)
+46	DUP	see #45
+47	DUP	see #45
+48	CROSS	lib.rs: pub mod shell_commands to pub(crate) mod (after narrowing); config_dir closure part see #33; in-file visibility done under #76
+49	NOCHANGE	Task/plan/launch indirection is intentional: backend contract test pins launch order from plan() without launching watchers
+50	ALREADY	startup::quit_sequence is gone repo-wide (only CHANGELOG mention + app-side QuitStep list in companion-app remain)
+51	DUP	see #50
+52	DUP	see #50
+53	DUP	see #50
+54	DUP	see #50
+55	DUP	see #50
+56	DUP	see #50
+57	DUP	see #50
+58	DUP	see #50
+59	CROSS	Companion-backend Cargo.toml: add test-support feature, gate startup::init_storage behind any(test, feature) + dev-dependency self-enable; contract tests are its only callers
+60	DONE	startup.rs header rewritten: removed Tauri setup-hook/both-shells framing, states plan/start order and companion-win foreground hook accurately
+61	DUP	see #60
+62	DUP	see #50
+63	NOCHANGE	OverlayPos-to-atomics sync differs by site: load_settings fixes live_only dependency and stores Relaxed at startup; setters validate, persist, store Release and sync loading settings
+64	CROSS	inproc.rs: factor its cfg(test) headless() helper into a shared pub(crate) cfg(test) helper usable by startup.rs unit test, host.rs test and contract/catalog_args tests
+65	CROSS	Define terminal-phase const (PreEndOfGame|EndOfGame|TerminatedInError) in companion-core context and use in startup::confirmed_terminal_gameflow, loadscreen_manager phase mapping, lcu_client (sensitive, central handling)
+66	DUP	see #65
+67	NOCHANGE	Sync settings IO in launch loop: moving to blocking pool changes startup timing and races watchers that read settings; no wrong result shown
+68	NOCHANGE	load_tracker_configs has product caller load_trackers; closure seam is the tested live behavior that a jungle failure must not skip the relic load
+69	FALSE	Remaining pub items in startup all have external users: Task/plan + init_storage in backend contract tests, start/flush_caches/hide_overlays_for_exit in companion-app desktop host/chrome
+70	NOCHANGE	init_caches is best-effort by design; logging or propagating cache-dir errors changes log lines/behavior forbidden here (rule 4)
+71	DUP	see #69
+72	DUP	see #70
+73	NOCHANGE	Wall-clock bounds in flush test: deterministic seam needs product change, widening bounds would weaken the test (rule 6)
+74	DUP	see #59
+75	DUP	see #69
+76	DONE	shell_commands functions narrowed pub to pub(crate) (persist_overlay_control private) and settings load/save to pub(crate); startup part is #69, lock_ext pub trait is needed by companion-win
+77	DUP	see #59
+78	DUP	see #69
+79	DUP	see #69
+80	DUP	see #69
+81	CROSS	Gameflow phase triple store: keep queue_mode.phase (generation-bound) and runtime.gameflow (replay Value); derive gameflow_phase reads from queue/runtime in lcu_client (sensitive), loadscreen_manager, shell_commands sync path - central handling
+82	CROSS	state.rs: replace LoadingState.active field with is_active() from lifecycle (AwaitTarget/Loading/Reconnecting); update all reads/writes/struct literals in loadscreen_manager.rs, remove field + Default entry
+83	DUP	see #81
+84	NOCHANGE	companion-app AppState (UI Dioxus signals) and backend AppState (runtime locks/atomics) are different layers sharing only a name
+85	CROSS	game_started is write-only in product code (reads only in tests): delete field in state.rs plus writes in lcu_client.rs (sensitive) and loadscreen_manager.rs and test-only reads in overlay_window(s).rs; start_cause field already gone, see #87
+86	DUP	see #85
+87	ALREADY	LoadingState has no start_cause field; LoadingStartCause is only the transient return of loadscreen_manager::loading_start_decision
+88	DUP	see #87
+89	DUP	see #87
+90	DUP	see #87
+91	DONE	Removed unused Deserialize derive from backend OverlayControl (no deserialization of this type anywhere; Serialize wire shape unchanged)
+92	DONE	state.rs docs fixed: CLIENT OnceLock pools are local_http/mayhem/recommendations::transport, APP_HANDLE in companion-win, app.emit to bus publish, .manage() registration removed
+93	NOCHANGE	Remaining historical comments in state.rs explain why (single runtime source, dependency between live flags); no specific false comment identified, mass removal excluded
+94	DUP	see #92
+95	DUP	see #92
+96	DUP	see #92
+97	DUP	see #92
+98	DUP	see #92
+99	DUP	see #92
+100	ALREADY	LoadingLifecycle/LoadingPresentation/LoadingReason are pub use re-exports from companion-ipc in state.rs, single definition
+101	DUP	see #100
+102	DUP	see #100
+103	DUP	see #100
+104	DUP	see #100
+105	DUP	see #100
+106	DUP	see #100
+107	DUP	see #100
+108	RULE	Triple is not identical: core OverlaySnapshot revision is i64 with JS safe-integer validation, backend/ipc pair uses u64
+109	CROSS	Backend OverlayControl vs ipc OverlayControlPayload are field-identical: alias in state.rs needs Default{enabled:true,revision:0} impl in companion-ipc (not owned) because native_overlay_bridge and relic_tracker tests call OverlayControl::default()
+110	DUP	see #82
+111	DUP	see #109
+112	CROSS	Replace LoadingState lcu_port/lcu_token pair with Lcu struct field; update activate/rebind/compare sites in loadscreen_manager.rs (state.rs field+Default here)
+113	DUP	see #109
+114	DUP	see #81
+115	DUP	see #109
+116	DUP	see #112
+117	DUP	see #82
+118	DONE	set_gated_flag helper in state.rs merges set_overlay_move/set_overlay_preview (lock, gate on master, Release store, return effective)
+119	DUP	see #82
+120	NOCHANGE	visibility_reason must decompose enabled/interactive/preview/in_game/foreground to label its log reason; overlay_visible() bool alone cannot produce the reason
+121	DUP	see #126
+122	DUP	see #82
+123	DUP	see #112
+124	DUP	see #118
+125	CROSS	Add next_champ_select_seq/next_queue_generation/next_loadscreen_generation methods on AppState in state.rs preserving per-counter ordering (SeqCst queue, AcqRel others); replace fetch_add(1)+1 sites in lcu_client (sensitive) and loadscreen_manager
+126	CROSS	Replace raw swap(true) one-shot AtomicBools (events busy, jungle/relic spawned, cache writing, loadscreen_bootstrap_seen) with OnceLatch preserving each site ordering; fields live in unowned files
+127	DUP	see #82
+128	DUP	see #118
+129	NOCHANGE	overlay_snapshot lock copies a 16-byte struct; replacing OverlayControl mutex with atomics crosses host/native-overlay/relic users and no faulty behavior is shown
+130	DONE	Narrowed 19 AppState fields pub to pub(crate) with zero external-crate references; kept pub: runtime (backend contract tests), queue_generation + overlay_move_mode + overlay_preview (companion-win), fullscreen_hint (companion-app), game_started (#85)
