@@ -174,7 +174,9 @@ impl EventBus {
     }
 
     /// A new receiver that sees every event published from now on. Lossy: a
-    /// receiver that falls 256 events behind loses the oldest.
+    /// receiver that falls 256 events behind loses the oldest. Test-only:
+    /// production consumers subscribe losslessly.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<AppEvent>> {
         self.tx.subscribe()
     }

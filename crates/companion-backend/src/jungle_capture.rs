@@ -16,7 +16,6 @@ const ICON_SIZE_FALLBACK: usize = 28;
 const SIDE_INTERCEPT: f64 = 0.1651;
 const SIDE_SLOPE: f64 = 0.0739;
 const MIN_EFFECTIVE_SCALE: f64 = 0.37;
-const DEFAULT_SCALE: f64 = 1.3;
 
 const CANNY_LO: i32 = 40;
 const CANNY_HI: i32 = 120;
@@ -61,10 +60,8 @@ pub(crate) fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Re
 }
 
 /// Minimap edge length from the client height and `MinimapScale` (game.cfg).
-fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
-    let scale = minimap_scale
-        .unwrap_or(DEFAULT_SCALE)
-        .max(MIN_EFFECTIVE_SCALE);
+fn compute_side(client_height: u32, minimap_scale: f64) -> u32 {
+    let scale = minimap_scale.max(MIN_EFFECTIVE_SCALE);
     let raw = (f64::from(client_height) * (SIDE_INTERCEPT + SIDE_SLOPE * scale)).round_ties_even();
     if raw.is_finite() && raw > 0.0 {
         raw.min(f64::from(u32::MAX)) as u32
@@ -75,11 +72,11 @@ fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
 
 /// Computed candidate, client-relative with origin 0/0. `flip` puts the minimap on
 /// the left instead of the right. Returns `None` for an empty client or an unusable scale.
-pub(crate) fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Rect> {
+pub(crate) fn compute_bounds(client: Rect, scale: f64, flip: bool) -> Option<Rect> {
     if client.width == 0 || client.height == 0 {
         return None;
     }
-    if scale.is_some_and(|s| !s.is_finite() || s <= 0.0) {
+    if !scale.is_finite() || scale <= 0.0 {
         return None;
     }
     let side = compute_side(client.height, scale)
@@ -387,30 +384,27 @@ mod tests {
     #[test]
     fn bounds_sit_in_the_bottom_corner_and_flip_moves_them_left() {
         let client = rect(900, 50, 1920, 1080);
-        let right = compute_bounds(client, Some(1.0), false).unwrap();
+        let right = compute_bounds(client, 1.0, false).unwrap();
         // round(1080 * (0.1651 + 0.0739)) = round(258.12) = 258
         assert_eq!(right, rect(1920 - 258, 1080 - 258, 258, 258));
-        let left = compute_bounds(client, Some(1.0), true).unwrap();
+        let left = compute_bounds(client, 1.0, true).unwrap();
         assert_eq!(left, rect(0, 1080 - 258, 258, 258));
     }
 
     #[test]
-    fn bounds_floor_the_scale_and_default_when_absent() {
+    fn bounds_floor_the_scale_and_reject_unusable_scales() {
         let client = rect(0, 0, 1000, 1000);
-        let tiny = compute_bounds(client, Some(0.01), false).unwrap();
-        let floor = compute_bounds(client, Some(0.37), false).unwrap();
+        let tiny = compute_bounds(client, 0.01, false).unwrap();
+        let floor = compute_bounds(client, 0.37, false).unwrap();
         assert_eq!(tiny, floor);
-        let absent = compute_bounds(client, None, false).unwrap();
-        let explicit = compute_bounds(client, Some(1.3), false).unwrap();
-        assert_eq!(absent, explicit);
-        assert!(compute_bounds(client, Some(f64::NAN), false).is_none());
-        assert!(compute_bounds(client, Some(-1.0), false).is_none());
-        assert!(compute_bounds(rect(0, 0, 0, 100), None, false).is_none());
+        assert!(compute_bounds(client, f64::NAN, false).is_none());
+        assert!(compute_bounds(client, -1.0, false).is_none());
+        assert!(compute_bounds(rect(0, 0, 0, 100), 1.0, false).is_none());
     }
 
     #[test]
     fn side_never_exceeds_the_client() {
-        let narrow = compute_bounds(rect(0, 0, 50, 1000), Some(2.0), false).unwrap();
+        let narrow = compute_bounds(rect(0, 0, 50, 1000), 2.0, false).unwrap();
         assert_eq!((narrow.width, narrow.height), (50, 50));
     }
 
@@ -432,7 +426,7 @@ mod tests {
     #[test]
     fn edge_snap_finds_a_minimap_box_near_the_formula_candidate() {
         let (w, h) = (640usize, 480usize);
-        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), Some(1.0), false).unwrap();
+        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), 1.0, false).unwrap();
         // The real minimap is slightly smaller and inset by 3 px.
         let truth = rect(
             candidate.x + 6,
@@ -465,7 +459,7 @@ mod tests {
     fn edge_snap_without_edges_returns_the_prior_box_with_zero_confidence() {
         let (w, h) = (640usize, 480usize);
         let img = vec![40u8; w * h * 4];
-        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), Some(1.0), false).unwrap();
+        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), 1.0, false).unwrap();
         let found = detect_calibration(&img, w, h, candidate).unwrap();
         assert_eq!(found.confidence, 0.0);
         assert_eq!(found.rect, candidate);
@@ -516,7 +510,7 @@ mod tests {
     #[test]
     fn left_hand_hud_searches_the_left_corner() {
         let (w, h) = (640usize, 480usize);
-        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), Some(1.0), true).unwrap();
+        let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), 1.0, true).unwrap();
         let truth = rect(4, candidate.y - 4, candidate.width - 4, candidate.height);
         let img = image_with_square(w, h, truth);
         let found = detect_calibration(&img, w, h, candidate).unwrap();

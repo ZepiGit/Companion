@@ -27,7 +27,7 @@ use crate::backend::Backend;
 use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Public Blitz dataset. One GET returns every champion.
 const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
@@ -160,11 +160,7 @@ impl Clock for SystemClock {
     }
 
     fn unix_ms(&self) -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| {
-                u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
-            })
+        crate::jungle_tracker::unix_ms()
     }
 }
 

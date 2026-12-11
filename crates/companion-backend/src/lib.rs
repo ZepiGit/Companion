@@ -60,7 +60,7 @@ pub mod jungle_vision;
 pub mod lcu_client;
 pub mod live_client;
 pub mod loadscreen_manager;
-pub mod local_http;
+pub(crate) mod local_http;
 pub mod lock_ext;
 pub(crate) mod lolalytics_direct;
 pub mod match_history;
@@ -79,6 +79,8 @@ pub mod recommendations;
 pub mod relic_tracker;
 pub mod relic_vision;
 pub mod riot_api;
+// Same as `relic_tracker`: the key/capture consumers are Windows-only.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod scoreboard_probe;
 pub mod season_archive;
 pub mod settings;
@@ -89,3 +91,28 @@ pub mod static_data;
 pub mod storage;
 pub(crate) mod updates;
 pub(crate) mod url;
+
+/// Shared helpers for the crate's own unit tests.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use serde_json::Value;
+
+    /// Compares a value with a fixture file of `companion-ipc`, which reads
+    /// the same file to pin its typed form against what this crate writes.
+    /// `UPDATE_IPC_FIXTURES=1` rewrites the file from the producer.
+    pub(crate) fn assert_ipc_fixture(name: &str, produced: &Value) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-ipc/tests/fixtures/profile")
+            .join(name);
+        if std::env::var_os("UPDATE_IPC_FIXTURES").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = serde_json::to_string_pretty(produced).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        }
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+        .unwrap();
+        assert_eq!(&recorded, produced, "{name} differs from the producer");
+    }
+}

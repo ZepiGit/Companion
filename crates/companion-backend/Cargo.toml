@@ -80,7 +80,14 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[features]
+# Test-only production surface (headless backend, load wrappers, cache hooks):
+# integration tests enable it through the dev-dependency below, mirroring
+# companion-core and companion-overlay.
+test-support = []
+
 [dev-dependencies]
+companion-backend = { path = ".", features = ["test-support"] }
 # `io-util` for the in-memory duplex the overlay-window session tests run on.
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "io-util"] }
 # The game.cfg tests write to a temporary directory.

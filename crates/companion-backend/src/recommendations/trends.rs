@@ -17,28 +17,6 @@ fn trends_role(position: &str) -> anyhow::Result<&'static str> {
     }
 }
 
-pub(super) fn trends_tier(tier: Option<&str>) -> &'static str {
-    let tier = tier.unwrap_or("emerald").trim().to_ascii_lowercase();
-    companion_core::champs_model::RANK_OPTIONS
-        .iter()
-        .find(|option| option.value == tier)
-        .map(|option| option.value)
-        .unwrap_or("emerald")
-}
-
-pub(super) fn trends_slug(slug: &str) -> anyhow::Result<String> {
-    let normalized = slug.trim().to_ascii_lowercase();
-    anyhow::ensure!(
-        !normalized.is_empty()
-            && normalized.len() <= 64
-            && normalized
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric()),
-        "ungültiger Champion-Slug"
-    );
-    Ok(normalized)
-}
-
 fn unavailable_trends(mode: &str, reason: &str) -> Value {
     let status = if matches!(
         reason,
@@ -210,7 +188,7 @@ async fn build_trends(
     builds.into_iter().find_map(|(key, requested)| {
         let build = cache_get(cache, &key)?;
         let usable = candidate_fresh(&build)
-            && candidate_compatible(&build, &requested, false)
+            && candidate_compatible(&build, &requested, CandidateKind::Build)
             && build["position"] == position
             && build["trends"]["status"] == "available";
         usable.then(|| {
@@ -306,12 +284,9 @@ pub async fn fetch_champion_trends(
     let trends = match fetched {
         Ok(v) => v,
         Err(error) => {
-            if let Some(mut stale) = cache_get_stale(cache, &key)
+            if let Some(stale) = cache_get_stale_marked(cache, &key)
                 .filter(|value| validate_trend_champion(value, champion_id).is_ok())
             {
-                if let Some(obj) = stale.as_object_mut() {
-                    obj.insert("stale".into(), json!(true));
-                }
                 return Ok(stale);
             }
             return Err(format!("OP.GG Trends: {error}"));

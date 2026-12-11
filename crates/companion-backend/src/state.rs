@@ -69,6 +69,12 @@ impl OnceLatch {
     pub fn reset(&self) {
         self.0.store(false, Ordering::Relaxed);
     }
+
+    /// Whether [`try_emit`](Self::try_emit) has fired since creation or the
+    /// last `reset()`, without consuming the one shot.
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 /// State of the globally watched companion keys. `keys` holds (name, virtual-key

@@ -128,7 +128,7 @@ pub(super) fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn patch_number(patch: &str) -> Option<(u32, u32)> {
+pub(crate) fn patch_number(patch: &str) -> Option<(u32, u32)> {
     let mut parts = patch.split('.');
     Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
@@ -164,6 +164,15 @@ pub(super) fn source_context(
             .unwrap_or(fallback)
             .to_string()
     };
+    // Providers write the population either as a label string or as a raw
+    // sample-size number; carry the number as its decimal text instead of
+    // silently replacing it with the fallback label.
+    let population = match &value["metadata"]["population"] {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ if queue == "SR" => "ranked-solo".to_string(),
+        _ => queue.to_string(),
+    };
     json!({
         "championId": value["championId"],
         "mode": rec_mode(position),
@@ -174,7 +183,7 @@ pub(super) fn source_context(
         "region": actual("region", "region_actual", default_region),
         "tier": actual("tier", "tier_actual", default_tier),
         "patch": value["patch"],
-        "population": value["metadata"]["population"].as_str().unwrap_or(if queue == "SR" { "ranked-solo" } else { queue }),
+        "population": population,
     })
 }
 
@@ -183,8 +192,23 @@ pub(super) fn section_applicable(queue: &str, section: &str) -> bool {
         || (queue == "ARENA" && section == "spells"))
 }
 
+/// What a candidate is scored for: one champion's build, or a whole tier
+/// list. A build candidate must be for the requested champion; a tier list
+/// carries every champion, so that check does not apply to it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CandidateKind {
+    Build,
+    TierList,
+}
+
+impl CandidateKind {
+    pub(super) fn is_tier_list(self) -> bool {
+        matches!(self, Self::TierList)
+    }
+}
+
 // Also applied to stale entries and donor candidates before selection.
-pub(super) fn candidate_compatible(value: &Value, requested: &Value, is_tier: bool) -> bool {
+pub(super) fn candidate_compatible(value: &Value, requested: &Value, kind: CandidateKind) -> bool {
     if value["context"]["queue"] != requested["queue"] || value.get("fallbackMode").is_some() {
         return false;
     }
@@ -196,7 +220,7 @@ pub(super) fn candidate_compatible(value: &Value, requested: &Value, is_tier: bo
     if value["context"]["mode"] != mode {
         return false;
     }
-    if !is_tier
+    if kind == CandidateKind::Build
         && (requested["championId"].as_i64().is_none_or(|id| id <= 0)
             || value["championId"] != requested["championId"]
             || value["context"]["championId"] != requested["championId"])
@@ -313,12 +337,10 @@ pub(super) fn candidate_fresh(value: &Value) -> bool {
 }
 
 pub(super) fn same_population(left: &Value, right: &Value) -> bool {
-    let patch = patch_number(left["context"]["patch"].as_str().unwrap_or(""));
-    patch.is_some()
-        && patch == patch_number(right["context"]["patch"].as_str().unwrap_or(""))
-        && left["championId"].as_i64().is_some_and(|id| id > 0)
-        && left["championId"] == right["championId"]
-        && [
+    population_matches(
+        left,
+        right,
+        &[
             "mode",
             "modeVariant",
             "queue",
@@ -326,9 +348,22 @@ pub(super) fn same_population(left: &Value, right: &Value) -> bool {
             "region",
             "tier",
             "population",
-        ]
-        .iter()
-        .all(|key| left["context"][key] == right["context"][key])
+        ],
+    )
+}
+
+/// Patch, champion and the named context fields agree. `same_population`
+/// compares every field; a donor in an alt mode relaxes only the rank, so
+/// it passes the list without `tier`.
+pub(super) fn population_matches(left: &Value, right: &Value, fields: &[&str]) -> bool {
+    let patch = patch_number(left["context"]["patch"].as_str().unwrap_or(""));
+    patch.is_some()
+        && patch == patch_number(right["context"]["patch"].as_str().unwrap_or(""))
+        && left["championId"].as_i64().is_some_and(|id| id > 0)
+        && left["championId"] == right["championId"]
+        && fields
+            .iter()
+            .all(|key| left["context"][key] == right["context"][key])
 }
 
 /// Provider slugs: the lowercase Data-Dragon ID plus known deviations.
@@ -344,7 +379,7 @@ pub(super) fn slug_candidates(slug: &str) -> Vec<String> {
     c
 }
 
-pub(super) fn f(v: &Value) -> f64 {
+pub(super) fn rate_value(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
 }
 
@@ -451,9 +486,9 @@ pub(super) fn top_by_win_rate(rows: &[Value], descending: bool) -> Vec<Value> {
     let mut ranked: Vec<&Value> = rows.iter().collect();
     ranked.sort_by(|a, b| {
         if descending {
-            f(&b["winRate"]).total_cmp(&f(&a["winRate"]))
+            rate_value(&b["winRate"]).total_cmp(&rate_value(&a["winRate"]))
         } else {
-            f(&a["winRate"]).total_cmp(&f(&b["winRate"]))
+            rate_value(&a["winRate"]).total_cmp(&rate_value(&b["winRate"]))
         }
     });
     ranked.into_iter().take(MATCHUP_TOP_N).cloned().collect()
@@ -588,16 +623,26 @@ mod tests {
             let requested = json!({"championId":131,"queue":mode,"position":mode});
             let mut value = json!({"championId":131,"patch":"16.9","position":mode,"fetchedAt":now_secs(),
                 "context":{"championId":131,"queue":mode,"mode":mode,"position":null},"core":[{"ids":[1,2]}]});
-            let result =
-                choose_candidate(vec![value.clone()], &requested, false, Some((16, 19))).unwrap();
+            let result = choose_candidate(
+                vec![value.clone()],
+                &requested,
+                CandidateKind::Build,
+                Some((16, 19)),
+            )
+            .unwrap();
             assert_eq!(result["patchStatus"], "stale");
             assert_eq!(
                 result["stale"], false,
                 "fresh source on older patch is not an offline cache"
             );
             value["patch"] = json!("16.20");
-            let ahead =
-                choose_candidate(vec![value.clone()], &requested, false, Some((16, 19))).unwrap();
+            let ahead = choose_candidate(
+                vec![value.clone()],
+                &requested,
+                CandidateKind::Build,
+                Some((16, 19)),
+            )
+            .unwrap();
             assert_eq!(
                 ahead["patchStatus"], "unknown",
                 "newer source is neither older nor proven current"
@@ -605,8 +650,13 @@ mod tests {
             assert_eq!(ahead["stale"], false);
             value["patch"] = Value::Null;
             assert_eq!(
-                choose_candidate(vec![value], &requested, false, Some((16, 19))).unwrap()
-                    ["patchStatus"],
+                choose_candidate(
+                    vec![value],
+                    &requested,
+                    CandidateKind::Build,
+                    Some((16, 19))
+                )
+                .unwrap()["patchStatus"],
                 "unknown"
             );
         }
@@ -620,5 +670,18 @@ mod tests {
         assert_eq!(normalize_region(&Some("global".into())), "GLOBAL");
         assert_eq!(normalize_region(&Some("unknown_region".into())), "GLOBAL");
         assert_eq!(normalize_region(&None), "GLOBAL");
+    }
+
+    #[test]
+    fn source_context_keeps_a_numeric_population() {
+        // Deeplol and lolalytics write the population as a number; it must be
+        // carried into the context as its decimal text, not replaced by the
+        // fallback label.
+        let value = json!({
+            "championId": 103, "patch": "16.17", "position": "MID",
+            "context": {}, "metadata": { "population": 12345 }
+        });
+        let context = source_context(&value, "deeplol", "MID", "emerald", "EUW");
+        assert_eq!(context["population"], json!("12345"));
     }
 }

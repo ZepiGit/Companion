@@ -296,34 +296,6 @@ args!(CatalogArgs {
     fallback_version: Option<String> = "fallbackVersion",
 });
 
-/// The arguments of a catalog command, bound.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CatalogCall {
-    pub locale: Option<String>,
-    pub with_status: Option<bool>,
-    pub allow_fallback: Option<bool>,
-    pub version: Option<String>,
-    pub fallback_version: Option<String>,
-}
-
-/// The arguments of a catalog command (`get_item_db`, `get_static_meta`)
-/// bound as the Tauri wrapper binds them, or the error of the first parameter
-/// that fails. Kept for the catalog-args tests; production binds through
-/// [`bind`] and [`CatalogArgs`].
-pub fn catalog_args(cmd: CommandName, args: &Value) -> Result<CatalogCall, String> {
-    let bound = CatalogArgs::bind(&Binder {
-        command: cmd.as_str(),
-        args: args.as_object(),
-    })?;
-    Ok(CatalogCall {
-        locale: bound.locale,
-        with_status: bound.with_status,
-        allow_fallback: bound.allow_fallback,
-        version: bound.version,
-        fallback_version: bound.fallback_version,
-    })
-}
-
 /// Declares [`Call`], one variant per command with the arguments it was bound
 /// to, and the `match` that binds them. Both come from the one list below, and
 /// `Binder::call` has no wildcard: a command added to `companion-ipc` does not

@@ -74,17 +74,44 @@ use resolver::*;
 use transport::*;
 use trends::*;
 
-pub use blitz::fetch_mayhem_augments;
+/// The trends rank filter: the requested tier when it is a rank option,
+/// otherwise the honest Emerald+ default.
+pub(crate) fn trends_tier(tier: Option<&str>) -> &'static str {
+    let tier = tier.unwrap_or("emerald").trim().to_ascii_lowercase();
+    companion_core::champs_model::RANK_OPTIONS
+        .iter()
+        .find(|option| option.value == tier)
+        .map(|option| option.value)
+        .unwrap_or("emerald")
+}
+
+/// A champion slug for the trends endpoints: trimmed, lowercased, plain
+/// alphanumeric, so it can go into a URL path unchanged.
+pub(crate) fn trends_slug(slug: &str) -> anyhow::Result<String> {
+    let normalized = slug.trim().to_ascii_lowercase();
+    anyhow::ensure!(
+        !normalized.is_empty()
+            && normalized.len() <= 64
+            && normalized
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric()),
+        "ungültiger Champion-Slug"
+    );
+    Ok(normalized)
+}
+
+pub(crate) use blitz::fetch_mayhem_augments;
 pub(crate) use cache::now_secs;
 pub use cache::RecCache;
 pub(crate) use normalize::normalize_region;
+pub(crate) use normalize::patch_number;
 pub(crate) use normalize::{skill_letter, strip_restricted_outcomes, tier_rank};
 pub(crate) use probuilds::fetch_probuilds;
 pub use resolver::fetch_recommendations;
 pub(crate) use resolver::weak_keyed_lock;
 pub use synergies::fetch_synergies;
 pub(crate) use synergies::matchups_cached;
-pub use tier_list::fetch_tier_list;
+pub(crate) use tier_list::fetch_tier_list;
 pub(crate) use transport::http;
 pub(crate) use transport::provider_request;
 pub use trends::fetch_champion_trends;

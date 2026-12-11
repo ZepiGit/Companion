@@ -381,7 +381,7 @@ fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
 
 /// Own win rate of a provider row; a missing play count reads as one game.
 fn win_rate_of(win: &Value, play: &Value) -> f64 {
-    f(win) / f(play).max(1.0)
+    rate_value(win) / rate_value(play).max(1.0)
 }
 
 /// Normalizes an op.gg response (`data` + `meta`) into the shared schema.
@@ -419,7 +419,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
                         "runes": ids_vec(&b["primary_rune_ids"]),
                         "secondary": ids_vec(&b["secondary_rune_ids"]),
                         "shards": ids_vec(&b["stat_mod_ids"]),
-                        "pickRate": f(&p["pick_rate"]),
+                        "pickRate": rate_value(&p["pick_rate"]),
                         "winRate": win_rate_of(&p["win"], &p["play"]),
                         "games": p["play"].as_i64().unwrap_or(0),
                     }))
@@ -436,7 +436,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
                     .map(|x| {
                         json!({
                             "ids": ids_vec(&x["ids"]),
-                            "pickRate": f(&x["pick_rate"]),
+                            "pickRate": rate_value(&x["pick_rate"]),
                             "winRate": win_rate_of(&x["win"], &x["play"]),
                             "games": x["play"].as_i64().unwrap_or(0),
                         })
@@ -480,7 +480,7 @@ pub(super) fn opgg_normalize(v: &Value, position: &str) -> Value {
             json!({
                 "priority": m["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default(),
                 "order": order,
-                "pickRate": f(&m["pick_rate"]),
+                "pickRate": rate_value(&m["pick_rate"]),
                 "winRate": win_rate_of(&m["win"], &m["play"]),
             })
         })
@@ -571,7 +571,7 @@ pub(super) async fn opgg_synergies(
                     json!({
                         "championId": s["synergy_champion_id"],
                         "position": s["synergy_position"],
-                        "winRate": f(&s["win_rate"]),
+                        "winRate": rate_value(&s["win_rate"]),
                         "games": s["play"],
                     })
                 })
@@ -645,7 +645,7 @@ pub(super) fn matchup_envelope(
 ) -> Value {
     let favored = top_by_win_rate(&matchups, true);
     let counters = top_by_win_rate(&matchups, false);
-    matchups.sort_by(|a, b| f(&b["games"]).total_cmp(&f(&a["games"])));
+    matchups.sort_by(|a, b| rate_value(&b["games"]).total_cmp(&rate_value(&a["games"])));
 
     json!({
         "source": "op.gg", "position": pos,

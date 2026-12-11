@@ -47,7 +47,7 @@ pub enum FetchError {
 }
 
 impl FetchError {
-    fn retry_at(&self) -> Option<SystemTime> {
+    pub(crate) fn retry_at(&self) -> Option<SystemTime> {
         match self {
             Self::Status { retry_after, .. } => *retry_after,
             Self::Transport { .. } => None,

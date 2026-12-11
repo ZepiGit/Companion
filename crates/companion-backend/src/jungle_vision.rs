@@ -73,16 +73,9 @@ const FACE_CROP_PADDING: usize = 4; // int(N * 0.25) == N / 4
 const HIST_H_BINS: usize = 30;
 const HIST_S_BINS: usize = 32;
 
-/// One detection. Position is a fraction of the analyzed crop.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Sighting {
-    pub champion: String,
-    pub x: f64,
-    pub y: f64,
-    /// Combined image similarity (0.7 TM + 0.3 histogram). Not a probability.
-    pub confidence: f64,
-    pub timestamp: f64,
-}
+/// One detection, the estimator's sighting type: the detector hands its
+/// sightings to the estimator without a field-by-field copy.
+pub use crate::jungle_estimator::Sighting;
 
 struct HsvTables {
     s: [i32; 256],

@@ -47,7 +47,10 @@ pub async fn get<F: Fetch>(fetch: &F, cache_dir: &Path, url: &str) -> anyhow::Re
         return Ok(bytes);
     }
     let bytes = fetch::get_with_retry(fetch, url, fetch::MAX_ATTEMPTS, tokio::time::sleep).await?;
-    store(&path, &bytes)?;
+    // The cache is only an optimization: the fetched bytes are the result, so
+    // a failed write (full or read-only cache directory, a temp file held by
+    // antivirus software) must not fail the call.
+    let _ = store(&path, &bytes);
     // The scan reads the metadata of every cached file, so it runs on the
     // blocking pool and only on every `PRUNE_EVERY`th store, starting with the
     // first one of the process: a session that stores anything prunes once.
@@ -196,5 +199,30 @@ mod tests {
             vec![dir.path().join("cache").join("img").join(expected_name)]
         );
         assert_eq!(std::fs::read(&files[0]).unwrap(), b"png");
+    }
+
+    struct StaticFetch;
+
+    impl Fetch for StaticFetch {
+        async fn get(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
+            Ok(b"png".to_vec())
+        }
+    }
+
+    /// The bytes were fetched successfully; a cache directory that cannot be
+    /// written (here: a regular file standing where the directory belongs)
+    /// must not turn that success into a failed icon request.
+    #[test]
+    fn a_failed_cache_write_does_not_fail_the_fetch() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("not-a-dir");
+        std::fs::write(&file, b"x").unwrap();
+        let bytes = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(get(&StaticFetch, &file, URL))
+            .expect("fetched bytes survive a failed cache write");
+        assert_eq!(bytes, b"png");
     }
 }

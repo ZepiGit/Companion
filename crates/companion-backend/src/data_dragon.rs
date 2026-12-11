@@ -81,20 +81,11 @@ pub(crate) async fn load(backend: &Backend<'_>) {
 /// Returns an empty string on failure, and ddragon_locale then falls back to de_DE.
 /// This must never block the champion load, so it fails silently.
 fn ui_locale(storage: &Storage) -> String {
-    let Ok(value) = storage.with_connection(|connection| {
-        connection
-            .query_row(
-                "SELECT value FROM app_state WHERE key = 'uiLang_v1'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .map_err(|e| e.to_string())
-    }) else {
-        return String::new();
-    };
-    // The renderer stores the raw value ("de"). Trimming and stripping quotes
-    // also handles values that were accidentally JSON-stringified.
-    value.trim().trim_matches('"').to_string()
+    // The renderer stores the raw value ("de"); the shared read also handles
+    // values that were accidentally JSON-stringified.
+    storage
+        .read_app_state_string(companion_core::prefs::keys::UI_LANG_V1)
+        .unwrap_or_default()
 }
 
 /// Maps a UI language code to a Data Dragon locale. Only the four languages the

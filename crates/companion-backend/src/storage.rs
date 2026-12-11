@@ -282,6 +282,30 @@ impl Storage {
         f(connection)
     }
 
+    /// The raw text of one `app_state` value: `Ok(None)` when the key is
+    /// absent, `Err` on a storage failure. The one read every module needs;
+    /// callers that only care about presence map the error as they did with
+    /// their own inline queries.
+    pub(crate) fn raw_app_value(&self, key: &str) -> Result<Option<String>, String> {
+        self.with_connection(|connection| {
+            connection
+                .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// One plain-string `app_state` value, trimmed and unquoted: the value
+    /// the renderer stored, or a JSON-stringified one. `None` when the key
+    /// is absent, empty, or unreadable.
+    pub(crate) fn read_app_state_string(&self, key: &str) -> Option<String> {
+        let value = self.raw_app_value(key).ok()??;
+        let trimmed = value.trim().trim_matches('"');
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    }
+
     /// In-memory variant for the crate's own tests (`relic_tracker`,
     /// `game_watcher`). Gated like `test_connection` below.
     #[cfg(test)]
@@ -639,6 +663,15 @@ fn run_migrations(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// An initialized in-memory `Storage` for the crate's own tests, the shared
+/// form of the helper each test module used to spell out.
+#[cfg(test)]
+pub(crate) fn memory_storage() -> Storage {
+    let storage = Storage::default();
+    storage.initialize_in_memory().unwrap();
+    storage
+}
+
 /// Freshly migrated in-memory DB for the crate's own tests (`riot_api`,
 /// `match_history`). Gated like `initialize_in_memory` so the shipped binary
 /// carries no test helper.
@@ -774,12 +807,6 @@ pub(crate) fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, S
 mod tests {
     use super::*;
     use crate::lock_ext::LockExt;
-
-    fn memory_storage() -> Storage {
-        let storage = Storage::default();
-        storage.initialize_in_memory().unwrap();
-        storage
-    }
 
     #[test]
     fn storage_survives_poisoned_connection_lock() {

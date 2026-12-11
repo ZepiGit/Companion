@@ -10,7 +10,7 @@ use std::time::Duration;
 /// Shared HTTP client (connection pool and TLS session reuse). Built once instead
 /// of per request, which saves handshakes and allocations on bursts of calls.
 /// The update check (updates.rs) uses it too.
-pub fn http() -> &'static reqwest::Client {
+pub(crate) fn http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| crate::http::external(Duration::from_secs(12)).expect("reqwest client"))
 }
@@ -186,6 +186,7 @@ pub(super) fn failure_reason(error: &anyhow::Error) -> &'static str {
         "forbidden",
         "not-found",
         "server-error",
+        "http-error",
         "timeout",
         "transport",
         "context-mismatch",
@@ -252,5 +253,13 @@ mod tests {
         assert_eq!(http_failure(429), "rate-limited");
         assert_eq!(http_failure(403), "forbidden");
         assert_eq!(http_failure(404), "not-found");
+    }
+
+    #[test]
+    fn cooldown_http_error_keeps_its_reason() {
+        // Unmapped statuses bail as "http-error: cooldown until ..."; the
+        // classifier must report "http-error", not fall through to "schema".
+        let error = anyhow::anyhow!("http-error: cooldown until 123");
+        assert_eq!(failure_reason(&error), "http-error");
     }
 }

@@ -755,7 +755,7 @@ async fn current_puuid(lcu: &impl LcuReader) -> Option<String> {
 
 /// Number of stored games for an account. A read failure is an `Err` the caller
 /// propagates; zero is the deep-first-sync case.
-fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
+pub(crate) fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
     state.with_connection(|conn| {
         conn.query_row(
             "SELECT COUNT(*) FROM matches WHERE puuid = ?1",
@@ -1583,6 +1583,8 @@ pub(crate) async fn get_rank_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::memory_storage;
+    use crate::test_support::assert_ipc_fixture;
 
     #[test]
     fn roleid_position_maps_lane_role_to_position() {
@@ -2172,25 +2174,6 @@ mod tests {
         for (i, p) in others.iter().enumerate() {
             insert_part(p, i as i64 + 2);
         }
-    }
-
-    /// Compares a value with a fixture file of `companion-ipc`, which reads
-    /// the same file to pin its typed form against what this crate writes.
-    /// `UPDATE_IPC_FIXTURES=1` rewrites the file from the producer.
-    fn assert_ipc_fixture(name: &str, produced: &Value) {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../companion-ipc/tests/fixtures/profile")
-            .join(name);
-        if std::env::var_os("UPDATE_IPC_FIXTURES").is_some() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let text = serde_json::to_string_pretty(produced).unwrap() + "\n";
-            std::fs::write(&path, text).unwrap();
-        }
-        let recorded: Value = serde_json::from_str(
-            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
-        )
-        .unwrap();
-        assert_eq!(&recorded, produced, "{name} differs from the producer");
     }
 
     #[test]
@@ -3172,12 +3155,6 @@ mod tests {
                 _ => DetailFetch::Transient,
             }
         }
-    }
-
-    fn memory_storage() -> Storage {
-        let storage = Storage::default();
-        storage.initialize_in_memory().unwrap();
-        storage
     }
 
     fn detail_paths(calls: &[String]) -> Vec<&str> {

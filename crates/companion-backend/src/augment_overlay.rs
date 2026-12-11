@@ -9,7 +9,9 @@
 //! Observation runs only during a live Arena or Mayhem match with augments
 //! enabled, and only while the game window is in front. Every observation goes
 //! through `SelectionState` (generation, revision, freshness).
-use crate::augment_capture::{self as capture, Capture, GameWindow, Ocr, WinRt, WindowGeometry};
+use crate::augment_capture::{
+    self as capture, Capture, CaptureDevice, GameWindow, Ocr, WinRt, WindowGeometry,
+};
 use crate::augment_selection::{
     self as selection, ActionKind, Choice, Evidence, Geometry, Mode, Observation, Rating,
     RatingStatus, SelectionState, Session,
@@ -827,7 +829,7 @@ fn schedule_tier_refresh(app: &Handle, active: &Active) {
 
 async fn load_sources(app: &Handle, champion_id: i64, mode: &str) -> (Value, Value) {
     let (champion, general) = futures_util::future::join(
-        crate::augment_provider::champion_tiers(&app.backend(), champion_id, mode, None),
+        crate::augment_provider::champion_tiers(&app.backend(), champion_id, mode),
         crate::augment_provider::general_tiers(&app.backend(), mode),
     )
     .await;
@@ -961,10 +963,6 @@ async fn load_tiers(
     update_for_patch(&champion, &general, champion_id, mode, patch)
 }
 
-pub fn get_augment_selection_snapshot(overlay: &AugmentOverlay) -> Value {
-    overlay.snapshot()
-}
-
 /// Mirrors the frontend "Augments" switch. Nothing is captured without it.
 pub fn set_augment_overlay_enabled(app: &Handle, overlay: &AugmentOverlay, enabled: bool) {
     overlay.enabled.store(enabled, Ordering::Release);
@@ -1014,7 +1012,7 @@ impl Vision {
     ) -> Result<Self, String> {
         let roi = vision::analysis_crop(geometry.frame, geometry.client)
             .ok_or("Clientbereich passt nicht in die Aufnahme")?;
-        let capture = Capture::start(window, geometry.frame, true)
+        let capture = Capture::start_with(&mut CaptureDevice::default(), window, geometry)
             .map_err(|error| format!("{error}; roi={roi:?}"))?;
         let ocr = Ocr::new(language.as_deref())?;
         tracing::info!(

@@ -161,7 +161,7 @@ pub fn publish_fullscreen_hint(
     let changed = if active {
         state.fullscreen_hint.try_emit()
     } else {
-        let was_active = !state.fullscreen_hint.try_emit();
+        let was_active = state.fullscreen_hint.is_set();
         state.fullscreen_hint.reset();
         was_active
     };
@@ -244,12 +244,7 @@ fn visibility_reason(state: &crate::state::AppState, foreground: bool) -> &'stat
 /// that monitor even when League is not on the primary one.
 fn target_monitor_bounds(app: &Handle, w: &dyn OverlayWindows) -> Option<(i32, i32, u32, u32)> {
     if let Some(r) = app.league_monitor_rect() {
-        return Some((
-            r.left,
-            r.top,
-            (r.right - r.left) as u32,
-            (r.bottom - r.top) as u32,
-        ));
+        return Some(r.bounds());
     }
     // No League window yet: fall back to the primary monitor.
     w.primary_monitor()

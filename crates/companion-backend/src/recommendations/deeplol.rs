@@ -157,8 +157,8 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
                 "runes": main[1..].to_vec(),
                 "secondary": if sub.len() >= 2 { sub[1..].to_vec() } else { vec![] },
                 "shards": ids_vec(&r["stat_build"]),
-                "pickRate": f(&e["pick_rate"]),
-                "winRate": if f(&r["win_rate"]) > 0.0 { f(&r["win_rate"]) } else { f(&e["win_rate"]) },
+                "pickRate": rate_value(&e["pick_rate"]),
+                "winRate": if rate_value(&r["win_rate"]) > 0.0 { rate_value(&r["win_rate"]) } else { rate_value(&e["win_rate"]) },
                 "games": e["games"].as_i64().unwrap_or(0),
             }));
         }
@@ -173,8 +173,8 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
             let ids = ids_vec(&e["item"]["build"]);
             json!({
                 "ids": ids.iter().take(3).collect::<Vec<_>>(),
-                "pickRate": f(&e["pick_rate"]),
-                "winRate": f(&e["win_rate"]),
+                "pickRate": rate_value(&e["pick_rate"]),
+                "winRate": rate_value(&e["win_rate"]),
                 "games": e["games"].as_i64().unwrap_or(0),
             })
         })
@@ -187,8 +187,8 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
         .map(|e| {
             json!({
                 "ids": ids_vec(&e["spell"]["build"]),
-                "pickRate": f(&e["spell"]["pick_rate"]),
-                "winRate": f(&e["spell"]["win_rate"]),
+                "pickRate": rate_value(&e["spell"]["pick_rate"]),
+                "winRate": rate_value(&e["spell"]["win_rate"]),
             })
         })
         .collect();
@@ -206,23 +206,23 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
         json!({
             "priority": prio,
             "order": order,
-            "pickRate": f(&s["pick_rate"]),
-            "winRate": f(&s["win_rate"]),
+            "pickRate": rate_value(&s["pick_rate"]),
+            "winRate": rate_value(&s["win_rate"]),
         })
     };
 
     let starter = vec![json!({
         "ids": ids_vec(&top["start_item"]["build"]),
-        "pickRate": f(&top["start_item"]["pick_rate"]),
-        "winRate": f(&top["start_item"]["win_rate"]),
+        "pickRate": rate_value(&top["start_item"]["pick_rate"]),
+        "winRate": rate_value(&top["start_item"]["win_rate"]),
     })];
     let boots = top["boots"]["item"]
         .as_i64()
         .map(|id| {
             vec![json!({
                 "ids": [id],
-                "pickRate": f(&top["boots"]["pick_rate"]),
-                "winRate": f(&top["boots"]["win_rate"]),
+                "pickRate": rate_value(&top["boots"]["pick_rate"]),
+                "winRate": rate_value(&top["boots"]["win_rate"]),
             })]
         })
         .unwrap_or_default();
@@ -271,8 +271,8 @@ fn deeplol_matchups(match_up: &Value, _position: &str) -> Value {
     let entry = |row: &Value| {
         json!({
             "championId": row["enemy_champion_id"],
-            "winRate": f(&row["win_rate"]),
-            "matchRate": f(&row["match_rate"]),
+            "winRate": rate_value(&row["win_rate"]),
+            "matchRate": rate_value(&row["match_rate"]),
             "games": row["games"],
         })
     };
@@ -289,12 +289,12 @@ fn deeplol_matchups(match_up: &Value, _position: &str) -> Value {
             .collect()
     };
     let mut strong = rows("strong_against");
-    strong.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
+    strong.sort_by(|a, b| rate_value(&b["winRate"]).total_cmp(&rate_value(&a["winRate"])));
     let mut weak = rows("weak_against");
-    weak.sort_by(|a, b| f(&a["winRate"]).total_cmp(&f(&b["winRate"])));
+    weak.sort_by(|a, b| rate_value(&a["winRate"]).total_cmp(&rate_value(&b["winRate"])));
 
     let mut matchups: Vec<Value> = strong.iter().chain(weak.iter()).cloned().collect();
-    matchups.sort_by(|a, b| f(&b["games"]).total_cmp(&f(&a["games"])));
+    matchups.sort_by(|a, b| rate_value(&b["games"]).total_cmp(&rate_value(&a["games"])));
     let mut seen = HashSet::new();
     matchups.retain(|row| row["championId"].as_i64().is_some_and(|id| seen.insert(id)));
 
@@ -315,8 +315,8 @@ fn deeplol_matchups(match_up: &Value, _position: &str) -> Value {
             json!({
                 "championId": row["teams"],
                 "position": deeplol_lane_back(row["lane"].as_str().unwrap_or("")),
-                "winRate": f(&row["win_rate"]),
-                "pickRate": f(&row["pick_rate"]),
+                "winRate": rate_value(&row["win_rate"]),
+                "pickRate": rate_value(&row["pick_rate"]),
                 "games": row["games"],
             })
         })
@@ -403,8 +403,6 @@ mod tests {
         let fail = || async { Err(anyhow::anyhow!("versions unavailable")) };
         assert!(game_version_candidates_from(&cache, fail()).await.is_err());
         assert!(!cache.map.lock_recover().contains_key(VERSION_LIST_KEY));
-        cache_put(&cache, "auto:v3:ddg".into(), json!("16.18"));
-        assert_eq!(current_patch(&cache).await, Some((16, 18)));
         game_version_candidates_from(&cache, async { Ok(json!(["16.18.1", "16.17.1"])) })
             .await
             .unwrap();

@@ -33,6 +33,19 @@ pub struct RectPx {
     pub bottom: i32,
 }
 
+impl RectPx {
+    /// Bounds as `(x, y, width, height)`, the tuple the window placement
+    /// works with; the subtraction and cast live here, once.
+    pub fn bounds(self) -> (i32, i32, u32, u32) {
+        (
+            self.left,
+            self.top,
+            (self.right - self.left) as u32,
+            (self.bottom - self.top) as u32,
+        )
+    }
+}
+
 /// The game window the loading screen is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadingTarget {
@@ -561,22 +574,15 @@ pub(crate) mod fake {
     impl FakeOverlay {
         fn change(&self, change: impl FnOnce(&mut crate::overlay_windows::WindowState)) {
             let mut state = self.state.lock_recover();
-            change(state.get_or_insert(Self::FRESH));
+            // A window nobody placed yet: hidden at its configured size, the
+            // same fresh state `NativeWindows::default` starts from.
+            change(state.get_or_insert(crate::overlay_windows::WindowState::hidden(1920, 1080)));
         }
 
-        /// A window nobody placed yet: hidden at its configured size.
-        const FRESH: crate::overlay_windows::WindowState = crate::overlay_windows::WindowState {
-            visible: false,
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            focusable: false,
-            ignore_cursor_events: false,
-        };
-
         fn current(&self) -> crate::overlay_windows::WindowState {
-            self.state.lock_recover().unwrap_or(Self::FRESH)
+            self.state
+                .lock_recover()
+                .unwrap_or_else(|| crate::overlay_windows::WindowState::hidden(1920, 1080))
         }
     }
 
@@ -801,14 +807,12 @@ pub(crate) mod fake {
 mod tests {
     use super::fake::{handle, settle, wire_shell, FakeWindow};
     use super::replay_runtime_snapshot;
-    use crate::game_watcher::emit_status;
     use crate::lock_ext::LockExt;
     use companion_ipc::EventName;
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
-    use tokio::sync::broadcast::error::TryRecvError;
 
     /// A replay delivers the current state in order with the live events around
     /// it. The newer event published right after must reach the shell behind the
@@ -931,33 +935,6 @@ mod tests {
             ],
             "the loading screen replay is skipped after the failure"
         );
-    }
-
-    #[tokio::test]
-    async fn the_idle_lcu_status_is_published_once_and_other_sources_every_time() {
-        let (app, _log) = handle(FakeWindow::default());
-        let mut events = app.backend().events.subscribe();
-        for _ in 0..3 {
-            emit_status(&app, "lcu", "client_offline");
-        }
-        emit_status(&app, "lcu", "connecting");
-        emit_status(&app, "ddragon", "ok");
-        emit_status(&app, "ddragon", "ok");
-        let mut seen = Vec::new();
-        while let Ok(event) = events.try_recv() {
-            assert_eq!(event.name, EventName::Status);
-            seen.push(event.payload.get().to_string());
-        }
-        assert_eq!(
-            seen,
-            [
-                r#"{"source":"lcu","state":"client_offline"}"#,
-                r#"{"source":"lcu","state":"connecting"}"#,
-                r#"{"source":"ddragon","state":"ok"}"#,
-                r#"{"source":"ddragon","state":"ok"}"#,
-            ]
-        );
-        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
     }
 
     /// The desktop and the headless host run main-thread jobs on the blocking

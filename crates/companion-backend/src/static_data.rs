@@ -88,6 +88,8 @@ pub fn map_locale(locale: &str) -> &'static str {
 /// Item database for `locale`. `cache_dir` is the data folder; files land in
 /// `cache/static/<version>/<locale>/`. `clock` is read at the manifest check
 /// and again when a check completes; production passes `Instant::now`.
+/// Test-only: production answers through [`item_db_answer`].
+#[cfg(any(test, feature = "test-support"))]
 pub async fn item_db<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -105,7 +107,9 @@ where
 
 /// Champion, rune and spell meta for `locale`. All three come from the same
 /// patch: a partial catalog is not installed (`ui/shared.js:593`). The clock
-/// behaves as in [`item_db`].
+/// behaves as in [`item_db`]. Test-only: production answers through
+/// [`static_meta_answer`].
+#[cfg(any(test, feature = "test-support"))]
 pub async fn static_meta<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -174,7 +178,9 @@ fn load_failure(
 /// [`item_db`] with what the load knows besides the table. A failure of the
 /// newest patch falls back to its direct predecessor (`ui/shared.js:354`); the
 /// report then names both patches, so the caller marks the table `stale` and
-/// asks again after the backoff.
+/// asks again after the backoff. Test-only: production loads through
+/// [`item_db_load_with`].
+#[cfg(any(test, feature = "test-support"))]
 pub async fn item_db_load<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -250,7 +256,9 @@ where
     }
 }
 
-/// [`static_meta`] with what the load knows besides the catalog.
+/// [`static_meta`] with what the load knows besides the catalog. Test-only:
+/// production loads through [`static_meta_load_with`].
+#[cfg(any(test, feature = "test-support"))]
 pub async fn static_meta_load<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -437,13 +445,8 @@ fn retry_after_ms_of(error: &anyhow::Error) -> Option<u64> {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<FetchError>())
-        .and_then(|error| match error {
-            FetchError::Status {
-                retry_after: Some(at),
-                ..
-            } => Some(ms_until(*at)),
-            _ => None,
-        })
+        .and_then(FetchError::retry_at)
+        .map(ms_until)
 }
 
 /// Whole milliseconds, rounded up: a wait is never cut short.
@@ -726,7 +729,9 @@ impl VersionsCache {
     /// [`VERSIONS_TTL`] from the moment the request completed, a failure with
     /// the later of [`VERSIONS_ERROR_BACKOFF`] and the server's `Retry-After`
     /// (`ui/shared.js:229` and `:237`). A known manifest keeps serving while
-    /// the window is closed (`ui/shared.js:241`).
+    /// the window is closed (`ui/shared.js:241`). Test-only: production reads
+    /// the manifest through [`manifest`](Self::manifest).
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn versions<F: Fetch, C>(&self, fetch: &F, clock: C) -> anyhow::Result<Vec<String>>
     where
         C: Fn() -> Instant + Send + Sync,
@@ -779,10 +784,7 @@ impl VersionsCache {
                 }
             },
             Err(error) => {
-                let retry_at = match &error {
-                    FetchError::Status { retry_after, .. } => *retry_after,
-                    FetchError::Transport { .. } => None,
-                };
+                let retry_at = error.retry_at();
                 arm_failure(&mut state, completed, retry_at, error.into());
                 serve_stale_or_error(&state, completed)
             }
@@ -862,6 +864,7 @@ fn parse_versions(value: Value) -> anyhow::Result<Vec<String>> {
 
 /// Drops the remembered manifest. Tests call this between cases; production
 /// never does, because a process restart is the revalidation.
+#[cfg(any(test, feature = "test-support"))]
 pub fn clear_version_cache() {
     *versions_cache().state.lock_recover() = ManifestState::default();
 }
@@ -961,6 +964,7 @@ fn evidence_checks() -> &'static std::sync::Mutex<VecDeque<EvidenceCheck>> {
 }
 
 /// Drops the remembered evidence checks. Tests call this between cases.
+#[cfg(any(test, feature = "test-support"))]
 pub fn clear_evidence_cache() {
     evidence_checks().lock_recover().clear();
 }

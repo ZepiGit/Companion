@@ -574,6 +574,12 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
                         if let Some(pu) = player["puuid"].as_str().filter(|s| !s.is_empty()) {
                             e.insert("puuid".into(), json!(pu));
                         }
+                        // The DB-sourced detail carries the icon the same way
+                        // (profileIconId > 0); a live detail without it would
+                        // show no icon where the stored one does.
+                        if let Some(icon) = player["profileIconId"].as_i64().filter(|i| *i > 0) {
+                            e.insert("profileIconId".into(), json!(icon));
+                        }
                     }
                 }
                 insert_kda_cs_gold(&mut e, stats);
@@ -679,7 +685,6 @@ pub(crate) fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
     items.sort_by_key(|m| -m["championPoints"].as_i64().unwrap_or(0));
     items
         .into_iter()
-        .take(5)
         .filter_map(|m| {
             let champion_id = m["championId"].as_i64()?;
             let mut e = serde_json::Map::new();
@@ -692,6 +697,7 @@ pub(crate) fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
             }
             Some(Value::Object(e))
         })
+        .take(5)
         .collect()
 }
 
@@ -1042,5 +1048,481 @@ mod tests {
             &json!({ "puuid": "me", "backgroundSkinId": 12345 }),
         );
         assert_eq!(out["backgroundSkinId"], json!(12345));
+    }
+
+    #[test]
+    fn mastery_top5_filters_missing_champion_before_the_cap() {
+        // The highest-points entry has no championId; the cap must apply after
+        // filtering, so five valid entries survive instead of four.
+        let mastery = json!([
+            { "championPoints": 100 },
+            { "championId": 1, "championPoints": 90 },
+            { "championId": 2, "championPoints": 80 },
+            { "championId": 3, "championPoints": 70 },
+            { "championId": 4, "championPoints": 60 },
+            { "championId": 5, "championPoints": 50 },
+            { "championId": 6, "championPoints": 40 }
+        ]);
+        let out = parse_mastery_top5(&mastery);
+        let ids: Vec<i64> = out
+            .iter()
+            .map(|e| e["championId"].as_i64().unwrap())
+            .collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn match_detail_carries_the_identity_profile_icon() {
+        // The DB path emits profileIconId > 0 per participant; the live-LCU
+        // detail must carry the same field from the identity, and omit it at 0.
+        let game = json!({
+            "gameId": 12,
+            "participantIdentities": [
+                { "participantId": 1, "player": { "puuid": "a", "profileIconId": 1234 } },
+                { "participantId": 2, "player": { "puuid": "b", "profileIconId": 0 } }
+            ],
+            "participants": [
+                { "participantId": 1, "stats": {} },
+                { "participantId": 2, "stats": {} }
+            ]
+        });
+        let out = parse_match_detail(&game);
+        assert_eq!(out["participants"][0]["profileIconId"], json!(1234));
+        assert!(out["participants"][1].get("profileIconId").is_none());
+    }
+    /// Minimal game in the LCU match-history format. It has only the fields that
+    /// parse_profile_matches reads.
+    fn game(creation: i64, pid: i64, puuid: &str, champ: i64, win: bool) -> Value {
+        json!({
+            "gameCreation": creation,
+            "gameDuration": 1800,
+            "queueId": 450,
+            "gameMode": "ARAM",
+            "participantIdentities": [
+                { "participantId": pid, "player": { "puuid": puuid } }
+            ],
+            "participants": [
+                { "participantId": pid, "championId": champ, "stats": {
+                    "win": win, "kills": 5, "deaths": 3, "assists": 10,
+                    "totalMinionsKilled": 120, "neutralMinionsKilled": 60,
+                    "goldEarned": 12000
+                }}
+            ]
+        })
+    }
+
+    #[test]
+    fn profile_matches_sorted_newest_first_and_mapped() {
+        // Deliberately unsorted input. The output must still be sorted by
+        // gameCreation, descending.
+        let mh = json!({ "games": { "games": [
+            game(1000, 1, "ME", 111, true),
+            game(3000, 1, "ME", 333, false),
+            game(2000, 1, "ME", 222, true),
+        ]}});
+        let out = parse_profile_matches(&mh, "ME");
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0]["championId"], json!(333));
+        assert_eq!(out[1]["championId"], json!(222));
+        assert_eq!(out[2]["championId"], json!(111));
+        // Check the full field mapping on the newest game.
+        assert_eq!(out[0]["queueId"], json!(450));
+        assert_eq!(out[0]["gameMode"], json!("ARAM"));
+        assert_eq!(out[0]["win"], json!(false));
+        assert_eq!(out[0]["kills"], json!(5));
+        assert_eq!(out[0]["deaths"], json!(3));
+        assert_eq!(out[0]["assists"], json!(10));
+        assert_eq!(out[0]["cs"], json!(180)); // 120 + 60
+        assert_eq!(out[0]["gold"], json!(12000));
+        assert_eq!(out[0]["durationSec"], json!(1800));
+        assert_eq!(out[0]["createdAt"], json!(3000));
+    }
+
+    #[test]
+    fn profile_matches_omits_missing_fields_but_computes_cs() {
+        // No goldEarned, no gameMode, and only one minion field present.
+        let mut mh = json!({ "games": { "games": [
+            {
+                "gameCreation": 5000,
+                "gameDuration": 900,
+                "queueId": 400,
+                "participantIdentities": [
+                    { "participantId": 7, "player": { "puuid": "ME" } }
+                ],
+                "participants": [
+                    { "participantId": 7, "championId": 99, "stats": {
+                        "win": true, "kills": 1, "deaths": 2, "assists": 3,
+                        "totalMinionsKilled": 50
+                    }}
+                ]
+            }
+        ]}});
+        let out = parse_profile_matches(&mh, "ME");
+        assert_eq!(out.len(), 1);
+        let m = &out[0];
+        assert!(
+            m.get("gold").is_none(),
+            "gold muss fehlen, wenn nicht geliefert"
+        );
+        assert!(
+            m.get("gameMode").is_none(),
+            "gameMode muss fehlen, wenn nicht geliefert"
+        );
+        assert!(
+            m.get("cs").is_none(),
+            "a missing neutral count is not a measured zero"
+        );
+        mh["games"]["games"][0]["participants"][0]["stats"]["neutralMinionsKilled"] = json!(0);
+        assert_eq!(
+            parse_profile_matches(&mh, "ME")[0]["cs"],
+            json!(50),
+            "50 + an observed zero"
+        );
+        mh["games"]["games"][0]["participants"][0]["stats"]["totalMinionsKilled"] = json!(0);
+        assert_eq!(
+            parse_profile_matches(&mh, "ME")[0]["cs"],
+            json!(0),
+            "two observed zero counts stay zero"
+        );
+        assert_eq!(m["championId"], json!(99));
+    }
+
+    #[test]
+    fn profile_matches_skips_games_without_own_participant() {
+        let mh = json!({ "games": { "games": [
+            game(1000, 1, "SOMEONE_ELSE", 111, true),
+        ]}});
+        assert!(parse_profile_matches(&mh, "ME").is_empty());
+    }
+
+    #[test]
+    fn profile_matches_capped_at_50() {
+        let games: Vec<Value> = (0..60)
+            .map(|i| game(1000 + i, 1, "ME", 100 + i, true))
+            .collect();
+        let mh = json!({ "games": { "games": games }});
+        let out = parse_profile_matches(&mh, "ME");
+        assert_eq!(out.len(), 50);
+        // Newest first: gameCreation 1059 gives championId 159.
+        assert_eq!(out[0]["championId"], json!(159));
+    }
+
+    #[test]
+    fn profile_matches_empty_when_no_games_array() {
+        assert!(parse_profile_matches(&json!({}), "ME").is_empty());
+    }
+
+    #[test]
+    fn profile_matches_carries_game_id_when_present() {
+        // gameId must be passed through for the expandable row. If it is missing, the field stays absent.
+        let mut g = game(1000, 1, "ME", 111, true);
+        g["gameId"] = json!(555000);
+        let mh = json!({ "games": { "games": [g, game(2000, 1, "ME", 222, false)] }});
+        let out = parse_profile_matches(&mh, "ME");
+        // The newest game (2000) has no gameId, so the field is absent. The older game has one.
+        assert!(out[0].get("gameId").is_none(), "kein gameId ⇒ Feld fehlt");
+        assert_eq!(out[1]["gameId"], json!(555000));
+    }
+
+    #[test]
+    fn match_detail_maps_full_contract() {
+        // Two participants from different teams, fully populated. Checks the whole
+        // contract: items drop empty slots, rune shape, both name variants, the cs
+        // total, and spells on the participant.
+        let game = json!({
+            "gameId": 987654,
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "gameDuration": 1800,
+            "participantIdentities": [
+                { "participantId": 1, "player": { "gameName": "Alpha", "tagLine": "EUW", "puuid": "puuid-alpha" } },
+                { "participantId": 2, "player": { "summonerName": "BravoLegacy" } }
+            ],
+            "participants": [
+                {
+                    "participantId": 1, "teamId": 100, "championId": 266,
+                    "spell1Id": 4, "spell2Id": 12,
+                    "stats": {
+                        "win": true, "kills": 1, "deaths": 2, "assists": 3,
+                        "totalMinionsKilled": 150, "neutralMinionsKilled": 50,
+                        "goldEarned": 12000, "champLevel": 18,
+                        "item0": 1055, "item1": 3078, "item2": 3111,
+                        "item3": 0, "item4": 0, "item5": 0, "item6": 3340,
+                        "perkPrimaryStyle": 8000, "perkSubStyle": 8100,
+                        "perk0": 8005, "perk1": 9111, "perk2": 9104,
+                        "perk3": 8014, "perk4": 8009, "perk5": 8017
+                    }
+                },
+                {
+                    "participantId": 2, "teamId": 200, "championId": 103,
+                    "spell1Id": 4, "spell2Id": 0,
+                    "stats": {
+                        "win": false, "kills": 7, "deaths": 4, "assists": 8,
+                        "totalMinionsKilled": 200, "neutralMinionsKilled": 0,
+                        "goldEarned": 13500, "champLevel": 17,
+                        "item0": 6653, "item1": 0, "item2": 0,
+                        "item3": 0, "item4": 0, "item5": 0, "item6": 0,
+                        "perkPrimaryStyle": 8200, "perkSubStyle": 8000,
+                        "perk0": 8214
+                    }
+                }
+            ]
+        });
+        let out = parse_match_detail(&game);
+        assert_eq!(out["gameId"], json!(987654));
+        assert_eq!(out["gameMode"], json!("CLASSIC"));
+        assert_eq!(out["queueId"], json!(420));
+        assert_eq!(out["durationSec"], json!(1800));
+        let ps = out["participants"].as_array().expect("participants");
+        assert_eq!(ps.len(), 2);
+
+        let p1 = &ps[0];
+        assert_eq!(p1["participantId"], json!(1));
+        assert_eq!(p1["teamId"], json!(100));
+        assert_eq!(p1["championId"], json!(266));
+        assert_eq!(p1["name"], json!("Alpha #EUW")); // gameName #tagLine
+        assert_eq!(p1["puuid"], json!("puuid-alpha"));
+        assert_eq!(p1["win"], json!(true));
+        assert_eq!(p1["cs"], json!(200)); // 150 + 50
+        assert_eq!(p1["gold"], json!(12000));
+        assert_eq!(p1["level"], json!(18));
+        // Only filled item slots (> 0), in slot order. Empty slots 3 to 5 are dropped.
+        // The filled trinket slot 6 (3340) stays at the end.
+        assert_eq!(p1["items"], json!([1055, 3078, 3111, 3340]));
+        assert_eq!(p1["spells"], json!([4, 12]));
+        assert_eq!(p1["runes"]["primaryStyle"], json!(8000));
+        assert_eq!(p1["runes"]["subStyle"], json!(8100));
+        assert_eq!(
+            p1["runes"]["perks"],
+            json!([8005, 9111, 9104, 8014, 8009, 8017])
+        );
+
+        let p2 = &ps[1];
+        assert_eq!(p2["teamId"], json!(200));
+        assert_eq!(p2["name"], json!("BravoLegacy")); // falls back to summonerName
+        assert!(
+            p2.get("puuid").is_none(),
+            "kein puuid in der Identität ⇒ Feld fehlt"
+        );
+        assert_eq!(p2["win"], json!(false));
+        assert_eq!(p2["cs"], json!(200)); // 200 + 0 (neutralMinionsKilled 0)
+        assert_eq!(p2["items"], json!([6653])); // only one filled slot
+        assert_eq!(p2["spells"], json!([4])); // spell2Id 0 is dropped
+        assert_eq!(p2["runes"]["perks"], json!([8214])); // perk1 to perk5 missing, so only perk0
+    }
+
+    #[test]
+    fn match_detail_omits_missing_fields_without_panic() {
+        // A participant with no stats object and no identity. Scalar stats keys are
+        // dropped, runes and cs are absent, and items and spells are empty. No panic.
+        let mut game = json!({
+            "gameId": 1,
+            "participants": [
+                { "participantId": 1, "teamId": 100, "championId": 42 }
+            ]
+        });
+        let out = parse_match_detail(&game);
+        assert_eq!(out["gameId"], json!(1));
+        assert!(out.get("gameMode").is_none(), "gameMode muss fehlen");
+        assert!(out.get("queueId").is_none(), "queueId muss fehlen");
+        let p = &out["participants"][0];
+        assert_eq!(p["championId"], json!(42));
+        assert!(p.get("win").is_none(), "win muss fehlen ohne stats");
+        assert!(p.get("gold").is_none(), "gold muss fehlen ohne stats");
+        assert!(p.get("level").is_none(), "level muss fehlen ohne stats");
+        assert!(p.get("name").is_none(), "name muss fehlen ohne Identität");
+        assert!(p.get("runes").is_none(), "runes muss ganz wegfallen");
+        assert!(
+            p.get("cs").is_none(),
+            "missing minion counts are not a measured zero"
+        );
+        assert_eq!(p["items"], json!([])); // no items
+        assert_eq!(p["spells"], json!([])); // no spells
+        game["participants"][0]["stats"] =
+            json!({ "totalMinionsKilled": 0, "neutralMinionsKilled": 0 });
+        assert_eq!(parse_match_detail(&game)["participants"][0]["cs"], json!(0));
+    }
+
+    #[test]
+    fn ranked_queue_omits_unranked_and_na_division() {
+        assert!(ranked_queue(&json!({ "tier": "" })).is_none());
+        assert!(ranked_queue(&json!({ "tier": "NONE" })).is_none());
+        assert!(ranked_queue(&json!({ "tier": "UNRANKED" })).is_none());
+
+        let master = ranked_queue(&json!({
+            "tier": "MASTER", "division": "NA", "leaguePoints": 320,
+            "wins": 90, "losses": 70
+        }))
+        .expect("ranked");
+        assert_eq!(master["tier"], json!("MASTER"));
+        assert!(
+            master.get("division").is_none(),
+            "NA-Division muss wegfallen"
+        );
+        assert_eq!(master["lp"], json!(320));
+
+        let gold = ranked_queue(&json!({
+            "tier": "GOLD", "division": "II", "leaguePoints": 45,
+            "wins": 120, "losses": 110
+        }))
+        .expect("ranked");
+        assert_eq!(gold["division"], json!("II"));
+        assert_eq!(gold["wins"], json!(120));
+        assert_eq!(gold["losses"], json!(110));
+
+        // Previous season: tier and division are taken over.
+        let placed = ranked_queue(&json!({
+            "tier": "DIAMOND", "division": "IV", "leaguePoints": 12,
+            "previousSeasonEndTier": "PLATINUM", "previousSeasonEndDivision": "I"
+        }))
+        .expect("ranked");
+        assert_eq!(placed["prevSeasonEndTier"], json!("PLATINUM"));
+        assert_eq!(placed["prevSeasonEndDivision"], json!("I"));
+
+        // Previous season "NONE": the tier is dropped. The division depends on the tier, so
+        // it is dropped too, even though it is set.
+        let no_prev = ranked_queue(&json!({
+            "tier": "GOLD", "division": "II",
+            "previousSeasonEndTier": "NONE", "previousSeasonEndDivision": "IV"
+        }))
+        .expect("ranked");
+        assert!(
+            no_prev.get("prevSeasonEndTier").is_none(),
+            "NONE-Vorsaison-Tier weg"
+        );
+        assert!(
+            no_prev.get("prevSeasonEndDivision").is_none(),
+            "Division ohne Vorsaison-Tier weg"
+        );
+
+        // Previous-season tier is present and division is "NA" (Master and above). Only the tier remains.
+        let na_div = ranked_queue(&json!({
+            "tier": "GOLD", "division": "I",
+            "previousSeasonEndTier": "MASTER", "previousSeasonEndDivision": "NA"
+        }))
+        .expect("ranked");
+        assert_eq!(na_div["prevSeasonEndTier"], json!("MASTER"));
+        assert!(
+            na_div.get("prevSeasonEndDivision").is_none(),
+            "NA-Vorsaison-Division weg"
+        );
+    }
+
+    #[test]
+    fn ranked_by_queuemap_maps_solo_and_flex() {
+        let ranked = json!({ "queueMap": {
+            "RANKED_SOLO_5x5": { "tier": "PLATINUM", "division": "IV", "leaguePoints": 20, "wins": 10, "losses": 5 }
+        }});
+        let r = parse_ranked_by_queuemap(&ranked).expect("ranked");
+        assert_eq!(r["solo"]["tier"], json!("PLATINUM"));
+        assert_eq!(r["solo"]["division"], json!("IV"));
+        assert!(r.get("flex").is_none(), "keine Flex-Queue ⇒ Key fehlt");
+        // No queueMap, or both queues unranked, gives None. The whole ranked block is dropped.
+        assert!(parse_ranked_by_queuemap(&json!({})).is_none());
+        assert!(parse_ranked_by_queuemap(&json!({ "queueMap": {
+            "RANKED_SOLO_5x5": { "tier": "NONE" }, "RANKED_FLEX_SR": {}
+        }}))
+        .is_none());
+    }
+
+    #[test]
+    fn mastery_top5_sorts_by_points_and_caps() {
+        // Deliberately unsorted, with more than 5 entries. The result is the top 5 by points, descending.
+        let mastery = json!([
+            { "championId": 1, "championLevel": 3, "championPoints": 100 },
+            { "championId": 2, "championLevel": 7, "championPoints": 900 },
+            { "championId": 3, "championLevel": 5, "championPoints": 500 },
+            { "championId": 4, "championLevel": 4, "championPoints": 400 },
+            { "championId": 5, "championLevel": 6, "championPoints": 600 },
+            { "championId": 6, "championLevel": 2, "championPoints": 50 },
+        ]);
+        let out = parse_mastery_top5(&mastery);
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[0]["championId"], json!(2)); // 900 points first
+        assert_eq!(out[0]["points"], json!(900));
+        assert_eq!(out[0]["level"], json!(7));
+        // Top 5 by points: 900, 600, 500, 400, 100. The sixth entry (50 points) is dropped.
+        // 100 points is the lowest of the top 5.
+        assert_eq!(out[4]["championId"], json!(1));
+        // An entry without championId is dropped (nothing invented), and nothing panics.
+        let sparse = parse_mastery_top5(&json!([{ "championPoints": 10 }]));
+        assert!(sparse.is_empty());
+        assert!(parse_mastery_top5(&json!({})).is_empty()); // no array gives empty
+    }
+
+    #[test]
+    fn foreign_profile_maps_full_contract() {
+        // A foreign profile with every section has the same shape as the own profile:
+        // identity, ranked { solo, flex }, mastery (sorted), and matches.
+        let summoner = json!({
+            "puuid": "ME", "gameName": "Alpha", "tagLine": "EUW",
+            "summonerLevel": 250, "profileIconId": 4321, "summonerId": 777
+        });
+        let ranked = json!({ "queueMap": {
+            "RANKED_SOLO_5x5": { "tier": "GOLD", "division": "II", "leaguePoints": 45, "wins": 120, "losses": 110 },
+            "RANKED_FLEX_SR": { "tier": "SILVER", "division": "I", "leaguePoints": 12, "wins": 30, "losses": 25 }
+        }});
+        let mastery = json!([
+            { "championId": 10, "championLevel": 5, "championPoints": 100_000 },
+            { "championId": 20, "championLevel": 7, "championPoints": 200_000 }
+        ]);
+        let matches = json!({ "games": { "games": [
+            game(3000, 1, "ME", 333, false),
+            game(1000, 1, "ME", 111, true)
+        ]}});
+        let out = build_foreign_profile(
+            &summoner,
+            Some(&ranked),
+            Some(&mastery),
+            Some(&matches),
+            "ME",
+        );
+        // Identity uses the same field names as the own profile. The puuid stays the
+        // stable local cache ID, even though the name and tag can change.
+        assert_eq!(out["puuid"], json!("ME"));
+        assert_eq!(out["gameName"], json!("Alpha"));
+        assert_eq!(out["tagLine"], json!("EUW"));
+        assert_eq!(out["level"], json!(250));
+        assert_eq!(out["profileIconId"], json!(4321));
+        // Ranked solo and flex go through the shared ranked_queue mapper.
+        assert_eq!(out["ranked"]["solo"]["tier"], json!("GOLD"));
+        assert_eq!(out["ranked"]["solo"]["lp"], json!(45));
+        assert_eq!(out["ranked"]["flex"]["tier"], json!("SILVER"));
+        // Mastery sorted by points, descending (200k before 100k).
+        assert_eq!(out["mastery"][0]["championId"], json!(20));
+        assert_eq!(out["mastery"][1]["championId"], json!(10));
+        // Matches, newest first (gameCreation 3000 gives championId 333).
+        assert_eq!(out["matches"].as_array().expect("matches").len(), 2);
+        assert_eq!(out["matches"][0]["championId"], json!(333));
+    }
+
+    #[test]
+    fn foreign_profile_omits_missing_sections_without_panic() {
+        // Identity without name fields, and every extra section empty or None. The result
+        // is an empty object with no section keys, and nothing panics.
+        let summoner = json!({ "puuid": "ME", "summonerId": 0 });
+        let out = build_foreign_profile(&summoner, None, None, None, "ME");
+        assert_eq!(out["puuid"], json!("ME"));
+        assert!(out.get("gameName").is_none());
+        assert!(out.get("tagLine").is_none());
+        assert!(out.get("level").is_none());
+        assert!(out.get("profileIconId").is_none());
+        assert!(out.get("ranked").is_none());
+        assert!(out.get("mastery").is_none());
+        assert!(out.get("matches").is_none());
+
+        // Sections that are present but empty (unranked, empty mastery, no games array) are
+        // also dropped. Nothing is invented, and nothing panics.
+        let ranked = json!({ "queueMap": { "RANKED_SOLO_5x5": { "tier": "NONE" } } });
+        let out = build_foreign_profile(
+            &summoner,
+            Some(&ranked),
+            Some(&json!([])),
+            Some(&json!({})),
+            "ME",
+        );
+        assert!(out.get("ranked").is_none());
+        assert!(out.get("mastery").is_none());
+        assert!(out.get("matches").is_none());
     }
 }

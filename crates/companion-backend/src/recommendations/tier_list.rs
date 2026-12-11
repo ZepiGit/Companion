@@ -79,12 +79,10 @@ async fn tier_candidate(
             return Some(value);
         }
     }
-    let mut value = cache_get_stale(cache, &key)?;
-    value["stale"] = json!(true);
-    Some(value)
+    cache_get_stale_marked(cache, &key)
 }
 
-pub async fn fetch_tier_list(
+pub(crate) async fn fetch_tier_list(
     backend: &Backend<'_>,
     queue: String,
     role: Option<String>,
@@ -109,7 +107,7 @@ pub async fn fetch_tier_list(
     // inside the lock instead of fetching again.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(value) = auto_cached(cache, &key, &requested, true) {
+    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::TierList) {
         return Ok(value);
     }
     let map = backend.champions.read_recover().clone();
@@ -129,9 +127,10 @@ pub async fn fetch_tier_list(
         candidates.extend(tier_candidate(cache, "mobalytics", queue, role, tier, reg, &map).await);
     }
     let current = current_patch(cache).await;
-    let mut result = choose_candidate(candidates, &requested, true, current).ok_or_else(|| {
-        "Keine kompatible Tier-Liste verfügbar (alle Quellen fehlgeschlagen)".to_string()
-    })?;
+    let mut result = choose_candidate(candidates, &requested, CandidateKind::TierList, current)
+        .ok_or_else(|| {
+            "Keine kompatible Tier-Liste verfügbar (alle Quellen fehlgeschlagen)".to_string()
+        })?;
     result["resolvedAt"] = json!(now_secs());
     if result["stale"] != true {
         cache_put(cache, key, result.clone());
@@ -179,7 +178,7 @@ fn normalized_tier_entry(champion: &Value, stats: &Value, position: Option<&str>
     let tier = tier_letter(stats)?;
     let games = stats["play"].as_i64().unwrap_or(0).max(0);
     let win_rate = stats["win_rate"].as_f64().unwrap_or_else(|| {
-        let wins = f(&stats["win"]);
+        let wins = rate_value(&stats["win"]);
         if games > 0 {
             wins / games as f64
         } else {
@@ -195,7 +194,7 @@ fn normalized_tier_entry(champion: &Value, stats: &Value, position: Option<&str>
         "championId": champion_id,
         "tier": tier,
         "winRate": win_rate,
-        "pickRate": f(&stats["pick_rate"]),
+        "pickRate": rate_value(&stats["pick_rate"]),
         "games": games,
         "rank": rank,
         "position": position,
@@ -244,7 +243,7 @@ fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::
                     .unwrap_or(i64::MAX);
                 a_rank.cmp(&b_rank)
             })
-            .then_with(|| f(&b["winRate"]).total_cmp(&f(&a["winRate"])))
+            .then_with(|| rate_value(&b["winRate"]).total_cmp(&rate_value(&a["winRate"])))
     });
     anyhow::ensure!(!entries.is_empty(), "keine Tier-Daten für diesen Filter");
 

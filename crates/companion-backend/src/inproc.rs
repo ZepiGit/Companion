@@ -19,13 +19,17 @@ use crate::data_dragon::ChampMap;
 use crate::draft_intel;
 use crate::fetch::ReqwestFetch;
 use crate::game_watcher;
-use crate::host::{Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx};
+use crate::host::Handle;
+#[cfg(any(test, feature = "test-support"))]
+use crate::host::{Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx};
 use crate::image_cache;
 use crate::jungle_route::{self, JungleRouteCache};
 use crate::jungle_tracker::{self, JungleTracker};
 use crate::match_history;
 use crate::mayhem::{self, MayhemTiers};
-use crate::overlay_windows::{NativeWindows, OverlayWindows};
+use crate::overlay_windows::NativeWindows;
+#[cfg(any(test, feature = "test-support"))]
+use crate::overlay_windows::OverlayWindows;
 use crate::pick_advisor;
 use crate::recommendations::{self, RecCache};
 use crate::relic_tracker::{self, RelicTracker};
@@ -37,6 +41,7 @@ use crate::storage::{parse_settings_export, redacted_snapshot, EXPORT_VERSION};
 use crate::updates;
 use companion_core::settings_model::ImportMode;
 use companion_ipc::backend::Backend;
+#[cfg(any(test, feature = "test-support"))]
 use companion_ipc::protocol::WindowTarget;
 use companion_ipc::{AppEvent, CommandName, EventName};
 use futures_util::Stream;
@@ -94,9 +99,12 @@ impl StandaloneParts {
 
 /// A shell window that does not exist: the headless host has no window of its
 /// own, so the window logic finds nothing to show, hide or place. The overlay
-/// process's windows (`NativeWindows`) are the only ones left.
+/// process's windows (`NativeWindows`) are the only ones left. Test-only: the
+/// headless host below exists for tests, not for production.
+#[cfg(any(test, feature = "test-support"))]
 struct NoWindow;
 
+#[cfg(any(test, feature = "test-support"))]
 impl OverlayWindows for NoWindow {
     fn exists(&self) -> bool {
         false
@@ -125,6 +133,7 @@ impl OverlayWindows for NoWindow {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl LoadscreenWindow for NoWindow {
     fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
         LoadingTargetProbe::Unknown
@@ -157,7 +166,8 @@ impl LoadscreenWindow for NoWindow {
 
 /// The host without windows and without the Win32 probes: every probe answers
 /// "no game window", every window call does nothing. Its main-thread jobs run
-/// on the blocking pool, since no thread owns windows.
+/// on the blocking pool, since no thread owns windows. Test-only surface.
+#[cfg(any(test, feature = "test-support"))]
 struct HeadlessHost {
     parts: StandaloneParts,
     cache_dir: PathBuf,
@@ -165,6 +175,7 @@ struct HeadlessHost {
     window: NoWindow,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Host for HeadlessHost {
     fn backend(&self) -> BackendView<'_> {
         self.parts.backend()
@@ -260,7 +271,9 @@ impl InProcBackend {
     }
 
     /// A backend that owns its states and has no windows (see [`HeadlessHost`]).
-    /// Tasks run on `runtime`.
+    /// Tasks run on `runtime`. Test-only: production builds its host through
+    /// the shell (`new` over a desktop handle).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn headless(
         config_dir: PathBuf,
         cache_dir: PathBuf,
@@ -305,6 +318,20 @@ fn unit() -> Result<Value, String> {
 
 fn json_of(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+/// One storage-initialization check: `Ok(true)` when ready, `Ok(false)` while
+/// still pending, `Err` with the initialization failure. The wait loop and
+/// its final recheck after the last sleep share this verdict, so storage
+/// that becomes ready during the final sleep is not reported as a timeout.
+fn init_verdict(storage: &crate::storage::Storage) -> Result<bool, String> {
+    if storage.is_initialized() {
+        return Ok(true);
+    }
+    if let Some(err) = storage.init_error() {
+        return Err(err);
+    }
+    Ok(false)
 }
 
 impl InProcBackend {
@@ -389,13 +416,10 @@ impl InProcBackend {
                 unit()
             }
             Call::FetchChampionAugmentTiers(a) => {
-                augment_provider::fetch_champion_augment_tiers(
-                    &backend,
-                    a.champion_id,
-                    a.mode,
-                    a.mode_variant,
-                )
-                .await
+                // `modeVariant` stays bound (a wrong type is still refused),
+                // but the provider tiers do not depend on the variant.
+                let _ = a.mode_variant;
+                augment_provider::champion_tiers(&backend, a.champion_id, &a.mode).await
             }
             Call::GetJungleTrackerSnapshot => json_of(jungle_tracker::get_jungle_tracker_snapshot(
                 backend.jungle_tracker,
@@ -573,9 +597,8 @@ impl InProcBackend {
 
     #[cfg(windows)]
     fn augment_selection_snapshot(&self) -> Value {
-        crate::augment_overlay::get_augment_selection_snapshot(
-            self.handle.backend().augment_overlay,
-        )
+        serde_json::to_value(self.handle.backend().augment_overlay.snapshot_typed())
+            .unwrap_or(Value::Null)
     }
 
     /// Without the capture session the badges are idle, which is the snapshot
@@ -630,19 +653,18 @@ impl InProcBackend {
         legacy_read_succeeded: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, String> {
         let storage = self.handle.backend().storage;
-        for i in 0..1200 {
-            if storage.is_initialized() {
+        for _ in 0..1200 {
+            if init_verdict(storage)? {
                 break;
             }
-            if let Some(err) = storage.init_error() {
-                return Err(err);
-            }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            if i == 1199 {
-                return Err(
-                    "SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string(),
-                );
-            }
+        }
+        // Recheck once after the loop: initialization may have completed
+        // during the final sleep, past the last in-loop check.
+        if !init_verdict(storage)? {
+            return Err(
+                "SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string(),
+            );
         }
         storage.import_legacy(&legacy_entries, legacy_read_succeeded)
     }
@@ -692,20 +714,7 @@ impl InProcBackend {
     /// One storage value as a plain string, trimmed of JSON quotes. `None` when
     /// the key is absent or empty.
     fn stored_locale(&self, key: &str) -> Option<String> {
-        let value = self
-            .handle
-            .backend()
-            .storage
-            .with_connection(|connection| {
-                connection
-                    .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
-                        row.get::<_, String>(0)
-                    })
-                    .map_err(|error| error.to_string())
-            })
-            .ok()?;
-        let trimmed = value.trim().trim_matches('"');
-        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        self.handle.backend().storage.read_app_state_string(key)
     }
 
     /// The locale the catalogs load with: an explicit argument wins, then the
@@ -798,6 +807,24 @@ mod tests {
             LoadingTargetProbe::Unknown
         );
         assert_eq!(handle.primary_monitor(), None);
+    }
+
+    /// The wait loop's verdict distinguishes pending, ready and failed, and
+    /// the final recheck after the last sleep uses the same verdict: storage
+    /// that becomes ready during the final sleep must not read as a timeout.
+    #[test]
+    fn storage_init_verdict_distinguishes_pending_ready_and_failed() {
+        let storage = crate::storage::Storage::default();
+        assert_eq!(init_verdict(&storage), Ok(false));
+        storage.initialize_in_memory().unwrap();
+        assert_eq!(init_verdict(&storage), Ok(true));
+
+        let failed = crate::storage::Storage::default();
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        assert!(failed.initialize(&blocker.join("state.sqlite3")).is_err());
+        assert!(init_verdict(&failed).is_err());
     }
 
     fn store_start_state(app: &InProcBackend) {

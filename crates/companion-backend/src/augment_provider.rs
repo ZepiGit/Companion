@@ -538,7 +538,6 @@ pub async fn champion_tiers(
     backend: &Backend<'_>,
     champion_id: i64,
     mode: &str,
-    _mode_variant: Option<&str>,
 ) -> Result<Value, String> {
     let champion = backend
         .champions
@@ -552,15 +551,6 @@ pub async fn champion_tiers(
         fetch(context, champion).boxed().shared()
     })
     .await
-}
-
-pub async fn fetch_champion_augment_tiers(
-    backend: &Backend<'_>,
-    champion_id: i64,
-    mode: String,
-    mode_variant: Option<String>,
-) -> Result<Value, String> {
-    champion_tiers(backend, champion_id, &mode, mode_variant.as_deref()).await
 }
 
 /// Test hook for the crate's own tests; the shipped binary carries no test code.
@@ -579,7 +569,6 @@ pub fn normalize_sample(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn provider_diagnostics_never_log_transport_details_or_untrusted_error_suffixes() {
@@ -692,10 +681,7 @@ mod tests {
     #[test]
     fn fresh_cache_insertion_cannot_extend_expired_envelope_retrieval_ttl() {
         let mut cache = CacheInner::default();
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
+        let now = crate::recommendations::now_secs();
         let mut value = json!({"metadataSchema":3,"sourceGeneratedAtUnixSeconds":now-7200,
             "retrievedAtUnixSeconds":now-3600,"ttlSeconds":3600});
         cache.store(context("arena"), value.clone());

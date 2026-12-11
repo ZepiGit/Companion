@@ -672,8 +672,12 @@ impl View {
         let detector =
             relic_vision::Detector::new(&live.geometry, minimap).ok_or("capture_error")?;
         let winrt = crate::augment_capture::WinRt::init().map_err(|_| "capture_error")?;
-        let capture = crate::augment_capture::Capture::start(window, geometry.frame, true)
-            .map_err(|_| "capture_error")?;
+        let capture = crate::augment_capture::Capture::start_with(
+            &mut crate::augment_capture::CaptureDevice::default(),
+            window,
+            geometry,
+        )
+        .map_err(|_| "capture_error")?;
         Ok(Self {
             window,
             geometry,
@@ -732,8 +736,7 @@ fn observe_loop(app: Handle) {
                 if !current(&app, ticket, &live) {
                     return Err("unsupported_context");
                 }
-                let window = capture::find_game().map_err(|_| "capture_error")?;
-                let geometry = capture::geometry(window).map_err(|_| "capture_error")?;
+                let (window, geometry) = capture::locate().map_err(|_| "capture_error")?;
                 if !capture::is_foreground(window) {
                     return Err("not_foreground");
                 }

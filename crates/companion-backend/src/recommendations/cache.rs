@@ -455,7 +455,7 @@ mod tests {
         });
         cache_put_resolved(&cache, "resolved".into(), value.clone());
         let disk_before = std::fs::read(&path).unwrap();
-        assert!(auto_cached(&cache, "resolved", &requested, false).is_none());
+        assert!(auto_cached(&cache, "resolved", &requested, CandidateKind::Build).is_none());
         cache.map.lock_recover().get_mut("resolved").unwrap().0 = now - 500;
 
         value["resolvedAt"] = json!(now);
@@ -464,13 +464,13 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), disk_before);
         assert!(cache.map.lock_recover()["resolved"].0 >= now);
         assert_eq!(
-            auto_cached(&cache, "resolved", &requested, false),
+            auto_cached(&cache, "resolved", &requested, CandidateKind::Build),
             Some(value.clone())
         );
 
         let restarted = RecCache::default();
         restarted.init_persistence(path.clone());
-        assert!(auto_cached(&restarted, "resolved", &requested, false).is_none());
+        assert!(auto_cached(&restarted, "resolved", &requested, CandidateKind::Build).is_none());
         let persisted = cache_get(&restarted, "resolved").unwrap();
         assert_eq!(persisted["fetchedAt"], value["fetchedAt"]);
         assert_eq!(persisted["provenance"], value["provenance"]);

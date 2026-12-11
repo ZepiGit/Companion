@@ -87,19 +87,7 @@ fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
 /// One raw app_state value; a read error reads as absent, as both callers did
 /// with their inline queries.
 fn app_state_value(storage: &Storage, key: &str) -> Option<String> {
-    storage
-        .with_connection(|conn| {
-            let value: Option<String> = conn
-                .query_row(
-                    "SELECT value FROM app_state WHERE key = ?1",
-                    rusqlite::params![key],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(value)
-        })
-        .ok()
-        .flatten()
+    storage.raw_app_value(key).ok().flatten()
 }
 
 /// Reads the saved Riot key from AppStorage. `None` means no key is set. The UI
@@ -150,13 +138,7 @@ fn v5_game_duration_secs(info: &Value) -> Option<i64> {
     let raw = info["gameDuration"].as_i64()?;
     let old_units = info["gameVersion"]
         .as_str()
-        .and_then(|version| {
-            let mut parts = version.split('.');
-            Some((
-                parts.next()?.parse::<u32>().ok()?,
-                parts.next()?.parse::<u32>().ok()?,
-            ))
-        })
+        .and_then(crate::recommendations::patch_number)
         .is_some_and(|version| version < (11, 20));
     let seconds = if old_units { raw / 1000 } else { raw };
     (1..=MAX_PLAUSIBLE_GAME_SECS)
@@ -474,16 +456,7 @@ pub async fn riot_backfill(
         tokio::time::sleep(Duration::from_millis(60)).await;
     }
 
-    let total = storage
-        .with_connection(|conn| {
-            conn.query_row(
-                "SELECT COUNT(*) FROM matches WHERE puuid = ?1",
-                rusqlite::params![account_puuid],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(|e| e.to_string())
-        })
-        .unwrap_or(0);
+    let total = crate::match_history::count_for(storage, &account_puuid).unwrap_or(0);
 
     Ok(json!({ "synced": synced, "total": total, "stoppedAt": match_ids.len() }))
 }

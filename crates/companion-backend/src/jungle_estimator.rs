@@ -11,7 +11,7 @@
 use crate::jungle_map::{
     graph, nearest_index, Side, BARON_PIT, DRAGON_PIT, LOCATIONS, LOCATION_COUNT,
 };
-use crate::jungle_objectives::STATUS_ALIVE;
+use crate::jungle_objectives::{ObjectiveFacts, STATUS_ALIVE};
 use serde::Serialize;
 use std::sync::LazyLock;
 
@@ -20,7 +20,6 @@ const BROADCAST_INTERVAL_S: f64 = 1.0;
 const MAX_STEP_DT_S: f64 = 2.0;
 const LEAVE_CAP: f64 = 0.5;
 const REACH_SLACK_S: f64 = 2.0;
-const CONF_FLOOR: f64 = 0.35;
 const COLLAPSE_ALPHA_MIN: f64 = 0.4;
 const COLLAPSE_ALPHA_MAX: f64 = 0.95;
 const COLLAPSE_SIGMA_FRAC: f64 = 0.06;
@@ -86,11 +85,30 @@ pub(crate) struct JunglerFacts {
     pub grubs: ObjectiveFact,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Sighting {
+/// The objective facts a caller derived (`jungle_objectives::derive`) fill
+/// the objective fields; everything else keeps its default for the caller
+/// to name explicitly.
+impl From<ObjectiveFacts> for JunglerFacts {
+    fn from(objectives: ObjectiveFacts) -> Self {
+        Self {
+            dragon: objectives.dragon,
+            baron: objectives.baron,
+            herald: objectives.herald,
+            grubs: objectives.grubs,
+            ..Default::default()
+        }
+    }
+}
+
+/// One detection. Position is a fraction of the analyzed crop. The vision
+/// detector's output type: one struct, so no field copy between detector
+/// and estimator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sighting {
     pub champion: String,
     pub x: f64,
     pub y: f64,
+    /// Combined image similarity (0.7 TM + 0.3 histogram). Not a probability.
     pub confidence: f64,
     pub timestamp: f64,
 }
@@ -369,8 +387,9 @@ impl Estimator {
 
     fn collapse(&mut self, pending: PendingSighting, now: f64) {
         let kernel = self.kernel(pending);
-        let alpha = ((pending.confidence - CONF_FLOOR) / CONF_FLOOR)
-            .clamp(COLLAPSE_ALPHA_MIN, COLLAPSE_ALPHA_MAX);
+        let floor = crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE;
+        let alpha =
+            ((pending.confidence - floor) / floor).clamp(COLLAPSE_ALPHA_MIN, COLLAPSE_ALPHA_MAX);
         let prior = normalized(self.p);
         for ((p, prior), kernel) in self.p.iter_mut().zip(prior).zip(kernel) {
             *p = (1.0 - alpha) * prior + alpha * kernel;

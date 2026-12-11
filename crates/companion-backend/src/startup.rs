@@ -178,7 +178,9 @@ fn install_lifecycle_sink(handle: &Handle) -> Result<(), String> {
 
 /// Opens `state.sqlite3` in the config directory and loads the tracker configs
 /// stored in it. A task of [`start`], callable on its own for a caller that
-/// needs the storage without the watchers.
+/// needs the storage without the watchers. Test-only: production goes through
+/// [`start`].
+#[cfg(any(test, feature = "test-support"))]
 pub fn init_storage(backend: &InProcBackend) -> Result<(), String> {
     init_storage_in(backend.handle(), backend.config_dir())
 }

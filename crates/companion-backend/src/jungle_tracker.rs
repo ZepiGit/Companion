@@ -7,7 +7,6 @@ use crate::jungle_vision::{Detector, Template};
 use crate::lock_ext::{LockExt, RwLockExt};
 use crate::storage::Storage;
 use companion_ipc::EventName;
-use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -378,21 +377,14 @@ impl Inner {
             && snapshot.sighting.is_none()
     }
 }
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|time| time.as_millis().min(u128::from(u64::MAX)) as u64)
         .unwrap_or(0)
 }
 pub(crate) fn read_value(storage: &Storage, key: &str) -> Result<Option<Value>, String> {
-    let text: Option<String> = storage.with_connection(|connection| {
-        connection
-            .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
-                row.get(0)
-            })
-            .optional()
-            .map_err(|error| error.to_string())
-    })?;
+    let text = storage.raw_app_value(key)?;
     text.map(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
         .transpose()
 }
@@ -536,8 +528,7 @@ fn calibrate_once(
     if !calibration_current(app, context) {
         return Err("Kalibrierungskontext ist nicht mehr aktuell".into());
     }
-    let window = capture::find_game()?;
-    let geometry = capture::geometry(window)?;
+    let (window, geometry) = capture::locate()?;
     if geometry.client != context.client || !capture::is_foreground(window) {
         return Err(
             "Spielfenster ist nicht im Vordergrund oder seine Geometrie hat sich geändert".into(),
@@ -550,11 +541,12 @@ fn calibrate_once(
         height: context.client.height,
     };
     let candidate =
-        crate::jungle_capture::compute_bounds(local_client, Some(context.scale), context.flip)
+        crate::jungle_capture::compute_bounds(local_client, context.scale, context.flip)
             .ok_or("Keine gültige Minimap-Geometrie für Kantenerkennung")?;
     let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, local_client)
         .ok_or("Clientbereich liegt außerhalb des Capture-Rahmens")?;
-    let mut capture = capture::Capture::start(window, geometry.frame, true)?;
+    let mut capture =
+        capture::Capture::start_with(&mut capture::CaptureDevice::default(), window, geometry)?;
     let mut pixels = Vec::new();
     let started = Instant::now();
     loop {
@@ -1437,10 +1429,7 @@ fn facts(
         item_gold,
         item_count: items.and_then(|items| i64::try_from(items.len()).ok()),
         tracked: true,
-        dragon: objectives.dragon,
-        baron: objectives.baron,
-        herald: objectives.herald,
-        grubs: objectives.grubs,
+        ..JunglerFacts::from(objectives)
     })
 }
 
@@ -1462,9 +1451,8 @@ impl View {
     ) -> Result<Self, String> {
         let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
             .ok_or("Kalibrierte ROI liegt außerhalb des Capture-Rahmens")?;
-        let capture =
-            crate::augment_capture::Capture::start_with(device, window, geometry, true)
-                .inspect_err(|error| tracing::warn!(error, "Jungle-Aufnahme nicht gestartet"))?;
+        let capture = crate::augment_capture::Capture::start_with(device, window, geometry)
+            .inspect_err(|error| tracing::warn!(error, "Jungle-Aufnahme nicht gestartet"))?;
         tracing::info!(
             client_width = geometry.client.width,
             client_height = geometry.client.height,
@@ -1788,14 +1776,7 @@ fn observe_loop(app: Handle) {
                                 && (0.0..=1.0).contains(&sighting.x)
                                 && (0.0..=1.0).contains(&sighting.y)
                         })
-                        .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
-                        .map(|sighting| Sighting {
-                            champion: sighting.champion,
-                            x: sighting.x,
-                            y: sighting.y,
-                            confidence: sighting.confidence,
-                            timestamp: sighting.timestamp,
-                        });
+                        .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
                 }
             }
             // Facts depend only on the immutable live response and the price

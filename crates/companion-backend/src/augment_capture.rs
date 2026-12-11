@@ -198,6 +198,13 @@ pub fn geometry(window: GameWindow) -> CaptureResult<WindowGeometry> {
     })
 }
 
+/// The game window and its current geometry in one lookup: the pair every
+/// capture start and revalidation needs together.
+pub fn locate() -> CaptureResult<(GameWindow, WindowGeometry)> {
+    let window = find_game()?;
+    Ok((window, geometry(window)?))
+}
+
 /// Device lifetime is independent of the window capture session.
 #[derive(Default)]
 pub struct CaptureDevice {
@@ -269,25 +276,15 @@ impl Drop for Capture {
 }
 
 impl Capture {
-    /// `frame` must be the current DWM frame. A capture that disagrees with it is
-    /// rejected.
-    pub fn start(window: GameWindow, frame: Rect, borderless: bool) -> CaptureResult<Self> {
-        Self::start_inner(
-            &mut CaptureDevice::default(),
-            window,
-            frame,
-            geometry(window).ok(),
-            borderless,
-        )
-    }
-
+    /// Starts on `geometry.frame`, which must be the window's current DWM
+    /// frame; a capture that disagrees with it is rejected. The borderless
+    /// request is always made (and granted only with the documented grant).
     pub fn start_with(
         device: &mut CaptureDevice,
         window: GameWindow,
         geometry: WindowGeometry,
-        borderless: bool,
     ) -> CaptureResult<Self> {
-        Self::start_inner(device, window, geometry.frame, Some(geometry), borderless)
+        Self::start_inner(device, window, geometry.frame, Some(geometry))
     }
 
     fn start_inner(
@@ -295,7 +292,6 @@ impl Capture {
         window: GameWindow,
         frame: Rect,
         geometry: Option<WindowGeometry>,
-        borderless: bool,
     ) -> CaptureResult<Self> {
         let mut capture_size = None;
         let mut borderless_granted = false;
@@ -344,7 +340,7 @@ impl Capture {
             };
             let _ = capture.session.SetIsCursorCaptureEnabled(false);
             // Without the documented grant the yellow Windows border stays visible.
-            borderless_granted = borderless && borderless_allowed();
+            borderless_granted = borderless_allowed();
             if borderless_granted {
                 let _ = capture.session.SetIsBorderRequired(false);
             }
@@ -356,7 +352,7 @@ impl Capture {
         })();
         result.map_err(|error: String| {
             format!(
-                "{error}; window={window:?}; frame={frame:?}; client={:?}; dpi={:?}; dpi_now={}; dpi_context={:?}; capture_size={capture_size:?}; buffers={POOL_BUFFERS}; borderless_requested={borderless}; borderless_granted={borderless_granted}; foreground={}",
+                "{error}; window={window:?}; frame={frame:?}; client={:?}; dpi={:?}; dpi_now={}; dpi_context={:?}; capture_size={capture_size:?}; buffers={POOL_BUFFERS}; borderless_requested=true; borderless_granted={borderless_granted}; foreground={}",
                 geometry.map(|geometry| geometry.client),
                 geometry.map(|geometry| geometry.dpi),
                 unsafe { GetDpiForWindow(window.hwnd) },

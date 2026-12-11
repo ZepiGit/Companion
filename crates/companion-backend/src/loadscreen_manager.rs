@@ -6,13 +6,13 @@
 
 use crate::host::{Handle, LoadingTarget, LoadingTargetProbe, RectPx};
 use crate::lcu_client::lcu_get;
-use crate::local_http::url_encode;
 use crate::lock_ext::LockExt;
 use crate::profile_parser::{own_participant, parse_match_history};
 use crate::state::{
     AppState, Lcu, LoadingDraftIdentity, LoadingEndCause, LoadingLifecycle, LoadingPresentation,
     LoadingReason, LoadingRequestTicket, LoadingStartCause, LoadingState,
 };
+use crate::url::url_encode;
 use companion_ipc::EventName;
 use futures_util::{stream, StreamExt};
 use serde_json::{json, Map, Value};
@@ -1089,11 +1089,16 @@ where
             ("lp", "leaguePoints"),
             ("wins", "wins"),
             ("losses", "losses"),
+            ("prevTier", "previousSeasonEndTier"),
         ]
         .into_iter()
         .filter_map(|(dst, src)| {
             q.get(src)
-                .filter(|v| profile_field(v, !matches!(dst, "tier" | "division")))
+                .filter(|v| {
+                    profile_field(v, !matches!(dst, "tier" | "division" | "prevTier"))
+                        && (dst != "prevTier"
+                            || v.as_str().is_some_and(|s| s != "NONE" && s != "UNRANKED"))
+                })
                 .map(|v| (dst.to_string(), v.clone()))
         })
         .collect();
@@ -1398,18 +1403,9 @@ fn initialize_calibration(app: &Handle) {
         let enabled = handle
             .backend()
             .storage
-            .with_connection(|db| {
-                db.query_row(
-                    &format!(
-                        "SELECT value FROM app_state WHERE key = '{}'",
-                        companion_core::prefs::keys::LOADING_CALIBRATION_V1
-                    ),
-                    [],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(|e| e.to_string())
-            })
+            .raw_app_value(companion_core::prefs::keys::LOADING_CALIBRATION_V1)
             .ok()
+            .flatten()
             .is_some_and(|value| calibration_value(Some(&value)));
         {
             let state = handle.backend().state;
@@ -1900,6 +1896,41 @@ mod master_tests {
             .borrow()
             .iter()
             .any(|path| path.contains("champion-mastery")));
+    }
+
+    #[tokio::test]
+    async fn loadscreen_player_patch_carries_the_previous_season_tier() {
+        // The wire row carries prevTier and the profile path reads
+        // previousSeasonEndTier; the live loadscreen patch must produce it too,
+        // and must omit a NONE previous tier like ranked_queue does.
+        let key = LoadingPlayerKey::Player("own".into(), 100);
+        for (previous, expected) in [("GOLD", Some("GOLD")), ("NONE", None), ("", None)] {
+            let mut loading = fixture();
+            let expected_ticket = ticket(&loading);
+            stream_player_stats(
+                &json!({}),
+                &key,
+                |path| {
+                    std::future::ready(if path.contains("ranked-stats") {
+                        Some(json!({"queueMap":{"RANKED_SOLO_5x5":{
+                            "tier":"GOLD","previousSeasonEndTier":previous
+                        }}}))
+                    } else {
+                        None
+                    })
+                },
+                |patch| {
+                    apply_player_patch(&mut loading, expected_ticket, &key, patch);
+                },
+                || true,
+            )
+            .await;
+            assert_eq!(
+                loading.players[0]["prevTier"].as_str(),
+                expected,
+                "previousSeasonEndTier={previous:?}"
+            );
+        }
     }
 
     /// One stats pass against an LCU that fails the paths containing `failing`.

@@ -63,17 +63,21 @@ fn donor_compatible(base: &Value, donor: &Value) -> bool {
     if base["context"]["queue"].as_str().unwrap_or("UNKNOWN") == "SR" {
         return same_population(base, donor);
     }
-    let patch = patch_number(base["context"]["patch"].as_str().unwrap_or(""));
-    patch.is_some()
-        && patch == patch_number(donor["context"]["patch"].as_str().unwrap_or(""))
-        && base["championId"].as_i64().is_some_and(|id| id > 0)
-        && base["championId"] == donor["championId"]
-        // Only the rank is relaxed (D-60). The population type must match. An item
-        // tier pool ("champion-item-tiers") donates no build rows into a
-        // recommendation population.
-        && ["mode", "modeVariant", "queue", "position", "region", "population"]
-            .iter()
-            .all(|key| base["context"][key] == donor["context"][key])
+    // Only the rank is relaxed. The population type must match. An item
+    // tier pool ("champion-item-tiers") donates no build rows into a
+    // recommendation population.
+    population_matches(
+        base,
+        donor,
+        &[
+            "mode",
+            "modeVariant",
+            "queue",
+            "position",
+            "region",
+            "population",
+        ],
+    )
 }
 
 /// Selection order. is_current compares patches within the same namespace.
@@ -84,11 +88,11 @@ type CandidateScore = (bool, bool, bool, bool, u8, usize, Option<u64>);
 fn candidate_score(
     value: &Value,
     requested: &Value,
-    is_tier: bool,
+    kind: CandidateKind,
     current: Option<(u32, u32)>,
 ) -> CandidateScore {
     let context = &value["context"];
-    let coverage = if is_tier {
+    let coverage = if kind.is_tier_list() {
         value["champions"].as_array().map_or(0, Vec::len)
     } else {
         REC_SECTIONS
@@ -98,13 +102,17 @@ fn candidate_score(
     };
     // The largest single populated section is the last tie-break. Only ranks
     // with the same structure are comparable, never guesses across sources.
-    let samples = value[if is_tier { "champions" } else { "core" }]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row["games"].as_u64())
-        .filter(|games| *games > 0)
-        .max();
+    let samples = value[if kind.is_tier_list() {
+        "champions"
+    } else {
+        "core"
+    }]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .filter_map(|row| row["games"].as_u64())
+    .filter(|games| *games > 0)
+    .max();
     let patch_not_older = current.is_some_and(|current| {
         patch_number(value["patch"].as_str().unwrap_or(""))
             .is_some_and(|source| source.0 == current.0 && source.1 >= current.1)
@@ -115,7 +123,7 @@ fn candidate_score(
         candidate_fresh(value),
         patch_not_older,
         context["queue"] == requested["queue"],
-        if is_tier {
+        if kind.is_tier_list() {
             coverage >= 20
         } else {
             rec_complete(value)
@@ -129,12 +137,6 @@ fn candidate_score(
 /// Current Data Dragon major.minor from the shared 1 h version list.
 /// A failure returns None, never a synthetic patch.
 pub(super) async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
-    // A persisted single-patch entry remains usable until its original TTL expires.
-    if let Some(patch) =
-        cache_get(cache, "auto:v3:ddg").and_then(|value| value.as_str().and_then(patch_number))
-    {
-        return Some(patch);
-    }
     let fetched = game_version_candidates(cache).await.ok()?;
     patch_number(fetched.first()?)
 }
@@ -154,13 +156,12 @@ fn section_provenance(value: &Value) -> Value {
 pub(super) fn choose_candidate(
     mut candidates: Vec<Value>,
     requested: &Value,
-    is_tier: bool,
+    kind: CandidateKind,
     current: Option<(u32, u32)>,
 ) -> Option<Value> {
-    candidates.retain(|value| candidate_compatible(value, requested, is_tier));
-    candidates.sort_by_key(|value| {
-        std::cmp::Reverse(candidate_score(value, requested, is_tier, current))
-    });
+    candidates.retain(|value| candidate_compatible(value, requested, kind));
+    candidates
+        .sort_by_key(|value| std::cmp::Reverse(candidate_score(value, requested, kind, current)));
     let mut base = candidates.first()?.clone();
     base["requestedContext"] = requested.clone();
     let patch = patch_number(base["patch"].as_str().unwrap_or(""));
@@ -176,7 +177,7 @@ pub(super) fn choose_candidate(
         "unknown"
     });
     base["stale"] = json!(!candidate_fresh(&base)); // transport/cache age only; patchStatus tracks game-patch age
-    if !is_tier {
+    if !kind.is_tier_list() {
         let mut provenance = serde_json::Map::new();
         let base_provenance = section_provenance(&base);
         for section in
@@ -224,12 +225,12 @@ pub(super) fn auto_cached(
     cache: &RecCache,
     key: &str,
     requested: &Value,
-    is_tier: bool,
+    kind: CandidateKind,
 ) -> Option<Value> {
     let value = cache_get(cache, key)?;
     if !candidate_fresh(&value)
         || value["partial"] == true
-        || !candidate_compatible(&value, requested, is_tier)
+        || !candidate_compatible(&value, requested, kind)
     {
         return None;
     }
@@ -292,12 +293,8 @@ pub(super) fn recommendation_cache_key(source: Option<&str>, requested: &Value) 
 
 /// The stale entry under `key`, admitted for `requested` and marked stale.
 fn stale_if_compatible(cache: &RecCache, key: &str, requested: &Value) -> Option<Value> {
-    cache_get_stale(cache, key)
-        .filter(|value| candidate_compatible(value, requested, false))
-        .map(|mut value| {
-            value["stale"] = json!(true);
-            value
-        })
+    cache_get_stale_marked(cache, key)
+        .filter(|value| candidate_compatible(value, requested, CandidateKind::Build))
 }
 
 async fn build_candidate(
@@ -314,7 +311,8 @@ async fn build_candidate(
     let source_lock = source_lock(&key);
     let _guard = source_lock.lock().await;
     if let Some(value) = cache_get(cache, &key) {
-        if candidate_fresh(&value) && candidate_compatible(&value, requested, false) {
+        if candidate_fresh(&value) && candidate_compatible(&value, requested, CandidateKind::Build)
+        {
             return Some(value);
         }
     }
@@ -352,7 +350,7 @@ async fn build_candidate(
     .and_then(|mut value| {
         value["context"] = source_context(&value, source, position, tier, region);
         anyhow::ensure!(
-            candidate_compatible(&value, requested, false),
+            candidate_compatible(&value, requested, CandidateKind::Build),
             "context-mismatch: champion, mode or role"
         );
         strip_restricted_outcomes(&mut value, rec_queue(position));
@@ -402,7 +400,7 @@ pub async fn fetch_recommendations(
     }
     let requested = json!({"championId":champion_id,"mode":rec_mode(&position),"modeVariant":mode_variant,"role":if rec_queue(&position)=="SR" { Some(position.as_str()) } else { None },"position":position,"queue":rec_queue(&position),"tier":tier,"region":reg});
     let key = recommendation_cache_key(None, &requested);
-    if let Some(value) = auto_cached(cache, &key, &requested, false) {
+    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::Build) {
         return Ok(value);
     }
     let mut candidates = Vec::new();
@@ -489,7 +487,7 @@ pub async fn fetch_recommendations(
             )
         })
         .collect();
-    let mut result = choose_candidate(candidates, &requested, false, current).unwrap_or_else(|| {
+    let mut result = choose_candidate(candidates, &requested, CandidateKind::Build, current).unwrap_or_else(|| {
         let mut value = json!({"championId":champion_id,"position":position,"context":requested,"requestedContext":requested,
             "provider":null,"patch":null,"patchStatus":"unknown","status":"unavailable","partial":true,
             "core":[],"starter":[],"boots":[],"spells":[],"runePages":[],"skills":null,"late":[],"itemPopularity":[]});
@@ -543,7 +541,7 @@ mod tests {
         let out = choose_candidate(
             vec![stale_other_region, base],
             &requested,
-            false,
+            CandidateKind::Build,
             Some((16, 17)),
         )
         .expect("Kandidat vorhanden");
@@ -583,7 +581,7 @@ mod tests {
         let out = choose_candidate(
             vec![tier_exact, all_rank],
             &requested,
-            false,
+            CandidateKind::Build,
             Some((16, 19)),
         )
         .expect("Kandidat vorhanden");
@@ -641,8 +639,13 @@ mod tests {
             "fetchedAt": now_secs(),
             "late": [11, 12]
         });
-        let out = choose_candidate(vec![base, other_tier], &requested, false, Some((16, 19)))
-            .expect("Kandidat vorhanden");
+        let out = choose_candidate(
+            vec![base, other_tier],
+            &requested,
+            CandidateKind::Build,
+            Some((16, 19)),
+        )
+        .expect("Kandidat vorhanden");
         assert_eq!(out["provider"], "a");
         assert!(
             out.get("late")
@@ -674,7 +677,7 @@ mod tests {
         let out = choose_candidate(
             vec![tiers_only, other_population],
             &requested,
-            false,
+            CandidateKind::Build,
             Some((16, 19)),
         )
         .expect("Kandidat vorhanden");
@@ -714,8 +717,13 @@ mod tests {
             "core": [{ "ids": [223089, 223115], "games": 4200 }],
             "skills": { "priority": ["Q","W","E"], "order": ["Q","W","E","R"] }
         });
-        let out = choose_candidate(vec![base, older_donor], &requested, false, Some((16, 19)))
-            .expect("Kandidat vorhanden");
+        let out = choose_candidate(
+            vec![base, older_donor],
+            &requested,
+            CandidateKind::Build,
+            Some((16, 19)),
+        )
+        .expect("Kandidat vorhanden");
         assert_eq!(out["core"][0]["ids"], json!([223089, 223115]));
         assert_eq!(
             out["fetchedAt"],
@@ -755,7 +763,7 @@ mod tests {
                 )
             )
         });
-        let mayhem = choose_candidate(vec![mayhem], &mayhem_request, false, current)
+        let mayhem = choose_candidate(vec![mayhem], &mayhem_request, CandidateKind::Build, current)
             .expect("verified Mayhem identity admitted");
         let item_tiers = mayhem["itemRecommendations"]
             .as_array()
@@ -790,7 +798,7 @@ mod tests {
                 )
             )
         });
-        let arena = choose_candidate(vec![arena], &arena_request, false, current)
+        let arena = choose_candidate(vec![arena], &arena_request, CandidateKind::Build, current)
             .expect("verified Arena identity admitted");
         assert_eq!(arena["championId"], 131);
         assert_eq!(arena["context"]["mode"], "ARENA");
@@ -842,21 +850,44 @@ mod tests {
         for variant in [Value::Null, json!("standard"), json!("variant-b")] {
             let mut candidate = source.clone();
             candidate["context"]["modeVariant"] = variant;
-            assert!(choose_candidate(vec![candidate], &requested, false, Some((16, 18))).is_none());
+            assert!(choose_candidate(
+                vec![candidate],
+                &requested,
+                CandidateKind::Build,
+                Some((16, 18))
+            )
+            .is_none());
         }
         source["context"]["modeVariant"] = json!("variant-a");
         assert_eq!(
-            choose_candidate(vec![source.clone()], &requested, false, Some((16, 18))).unwrap()
-                ["context"]["modeVariant"],
+            choose_candidate(
+                vec![source.clone()],
+                &requested,
+                CandidateKind::Build,
+                Some((16, 18))
+            )
+            .unwrap()["context"]["modeVariant"],
             "variant-a"
         );
         requested["modeVariant"] = Value::Null;
         assert!(
-            choose_candidate(vec![source.clone()], &requested, false, Some((16, 18))).is_none(),
+            choose_candidate(
+                vec![source.clone()],
+                &requested,
+                CandidateKind::Build,
+                Some((16, 18))
+            )
+            .is_none(),
             "unknown variant cannot borrow a named population"
         );
         source["context"]["modeVariant"] = Value::Null;
-        assert!(choose_candidate(vec![source], &requested, false, Some((16, 18))).is_some());
+        assert!(choose_candidate(
+            vec![source],
+            &requested,
+            CandidateKind::Build,
+            Some((16, 18))
+        )
+        .is_some());
     }
 
     #[tokio::test]
@@ -926,17 +957,22 @@ mod tests {
         assert!(choose_candidate(
             vec![other.clone(), wrong_mode],
             &requested,
-            false,
+            CandidateKind::Build,
             Some((16, 19))
         )
         .is_none());
-        let selected =
-            choose_candidate(vec![base, other.clone()], &requested, false, Some((16, 19))).unwrap();
+        let selected = choose_candidate(
+            vec![base, other.clone()],
+            &requested,
+            CandidateKind::Build,
+            Some((16, 19)),
+        )
+        .unwrap();
         assert_eq!(selected["provider"], "correct");
         assert!(selected["spells"].is_null());
         other["requestedContext"] = json!({"championId":2,"queue":"ARAM","position":"ARAM"});
         let cache = RecCache::default();
         cache_put(&cache, "wrong-key".into(), other);
-        assert!(auto_cached(&cache, "wrong-key", &requested, false).is_none());
+        assert!(auto_cached(&cache, "wrong-key", &requested, CandidateKind::Build).is_none());
     }
 }

@@ -52,7 +52,7 @@ fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
 /// same slug in lowercase. A 404 is returned as an error carrying the 404 status
 /// (the champion has no Mayhem page, e.g. the sample size is too small); callers
 /// classify that error text as "no data for this champion".
-pub async fn fetch_mayhem_augments(
+pub(crate) async fn fetch_mayhem_augments(
     backend: &Backend<'_>,
     slug: String,
     champion_id: i64,
@@ -123,7 +123,7 @@ fn blitz_champion_id(row: &Value) -> Option<i64> {
 /// the row limit.
 fn push_unique_ids(late: &mut Vec<i64>, rows: &[Value], take: usize) {
     for x in rows.iter().take(take) {
-        for id in ids_vec(&x["itemIds"]) {
+        for id in blitz_ids(x, "itemIds") {
             if !late.contains(&id) {
                 late.push(id);
             }
@@ -366,8 +366,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
                         let ids = blitz_ids(x, ids_key);
                         json!({
                             "ids": ids,
-                            "pickRate": f(&x["pick_rate"]),
-                            "winRate": f(&x["win_rate"]),
+                            "pickRate": rate_value(&x["pick_rate"]),
+                            "winRate": rate_value(&x["win_rate"]),
                             "games": x["games"].as_i64().unwrap_or(0),
                         })
                     })
@@ -409,8 +409,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             json!({
                 "priority": priority,
                 "order": letters,
-                "pickRate": f(&s["pick_rate"]),
-                "winRate": f(&s["win_rate"]),
+                "pickRate": rate_value(&s["pick_rate"]),
+                "winRate": rate_value(&s["win_rate"]),
             })
         })
         .unwrap_or(Value::Null);
@@ -445,11 +445,15 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
                     if blitz_is_boots(id) {
                         let e = boots_by_id.entry(id).or_insert((
                             games,
-                            f(&x["win_rate"]),
-                            f(&x["pick_rate"]),
+                            rate_value(&x["win_rate"]),
+                            rate_value(&x["pick_rate"]),
                         ));
                         if games > e.0 {
-                            *e = (games, f(&x["win_rate"]), f(&x["pick_rate"]));
+                            *e = (
+                                games,
+                                rate_value(&x["win_rate"]),
+                                rate_value(&x["pick_rate"]),
+                            );
                         }
                     }
                 }
@@ -484,8 +488,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             "runes": page_runes,
             "secondary": secondary,
             "shards": shards,
-            "pickRate": f(&b["pick_rate"]),
-            "winRate": f(&b["win_rate"]),
+            "pickRate": rate_value(&b["pick_rate"]),
+            "winRate": rate_value(&b["win_rate"]),
             "games": b["games"].as_i64().unwrap_or(0),
         }],
         "spells": rate_rows(&b["summonerSpells"], "summonerSpellIds", 2),
@@ -545,6 +549,19 @@ mod tests {
             let boots = out["boots"].as_array().expect("boots fehlt");
             assert!(boots.is_empty(), "id {id} must not be treated as boots");
         }
+    }
+
+    #[test]
+    fn late_items_accept_csv_and_array_item_ids() {
+        // Core items arrive as a CSV string, situational items as an array;
+        // the late-item collector must accept both forms.
+        let rows = json!([
+            { "itemIds": "3153,3006" },
+            { "itemIds": [3031, 3153] }
+        ]);
+        let mut late = Vec::new();
+        push_unique_ids(&mut late, rows.as_array().unwrap(), 2);
+        assert_eq!(late, vec![3153, 3006, 3031]);
     }
 
     /// The blitz role vocabulary: the API answers with MIDDLE, BOTTOM and UTILITY.

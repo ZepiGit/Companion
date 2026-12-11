@@ -3,7 +3,6 @@
 use crate::{host::Handle, lock_ext::LockExt};
 use companion_core::scoreboard::{RectPx, ScoreboardGeometry};
 use companion_ipc::EventName;
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
@@ -260,13 +259,7 @@ fn parse_geometry_map(
 }
 
 fn stored(app: &Handle, key: &str) -> Result<Option<String>, String> {
-    app.backend().storage.with_connection(|db| {
-        db.query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
-            row.get(0)
-        })
-        .optional()
-        .map_err(|error| error.to_string())
-    })
+    app.backend().storage.raw_app_value(key)
 }
 
 pub(crate) fn on_game_end(app: &Handle) {
@@ -365,10 +358,16 @@ fn refresh_preferences(app: &Handle) {
     let hold = companion_core::overlay_cards::hold::HoldDoc::read(hold.as_deref())
         .0
         .config("itemdiff");
-    let enabled = stored(app, companion_core::prefs::keys::ITEMDIFF_V1)
-        .ok()
-        .flatten()
-        .is_none_or(|value| value != "0" && value != "false");
+    // The overlay's canonical default-on switch is enabled unless the stored
+    // value is "0"; the probe must read it the same way, or "false" would
+    // disable geometry learning for a panel the overlay shows as enabled.
+    let enabled = companion_core::overlay_cards::registry::read_switch(
+        stored(app, companion_core::prefs::keys::ITEMDIFF_V1)
+            .ok()
+            .flatten()
+            .as_deref(),
+        true,
+    );
     let mut state = app.backend().state.scoreboard.lock_recover();
     state.key = hold.key;
     state.enabled = enabled;
@@ -386,8 +385,13 @@ fn refresh_geometry(app: &Handle, hud: &serde_json::Value) -> bool {
             state.fallback_patch.as_deref(),
         )
     });
-    let changed = state.cache_key != key || state.scale != scale || client != Some(state.client);
-    if state.cache_key != key || state.scale != scale || client.is_none() {
+    // A missing client rect reads as the default rect the state stores below,
+    // so repeated HUD-less polls (loading/idle) report no change instead of
+    // churn: the cleared state is reached once, through the key transition.
+    let changed = state.cache_key != key
+        || state.scale != scale
+        || client.unwrap_or_default() != state.client;
+    if state.cache_key != key || state.scale != scale {
         state.generation = state.generation.wrapping_add(1);
         state.geometry = key
             .as_ref()
@@ -539,8 +543,7 @@ fn capture(app: &Handle, generation: u64) -> Result<ScoreboardGeometry, String> 
     use crate::augment_vision::Rect;
     let _winrt = WinRt::init()?;
     augment_capture::per_monitor_dpi_thread();
-    let window = augment_capture::find_game()?;
-    let geometry = augment_capture::geometry(window)?;
+    let (window, geometry) = augment_capture::locate()?;
     let config_path = crate::game_config::cached_lol_config_path().map_err(|e| e.to_string())?;
     let scale = crate::game_config::parse_game_config(&config_path)
         .map_err(|e| e.to_string())?
@@ -563,7 +566,7 @@ fn capture(app: &Handle, generation: u64) -> Result<ScoreboardGeometry, String> 
     if !valid() {
         return Err("Taste, Sitzung oder Geometrie geändert".into());
     }
-    let mut capture = Capture::start_with(&mut CaptureDevice::default(), window, geometry, true)?;
+    let mut capture = Capture::start_with(&mut CaptureDevice::default(), window, geometry)?;
     let region = Rect {
         x: geometry.client.x - geometry.frame.x,
         y: geometry.client.y - geometry.frame.y,
@@ -808,6 +811,37 @@ mod tests {
         assert!(published[0].get("clientWidth").is_none());
         assert!(published[0]["cacheKey"].is_null());
         assert_eq!(app.backend().state.scoreboard.lock_recover().generation, 1);
+    }
+
+    #[tokio::test]
+    async fn a_missing_hud_resets_once_and_then_stays_quiet() {
+        // Loading/idle polls carry no gameClientRectPx for a whole session.
+        // The first such poll clears the learned geometry and bumps the
+        // generation once; every following poll must change nothing, or
+        // on_live republishes a cleared payload per poll.
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        {
+            let mut state = app.backend().state.scoreboard.lock_recover();
+            state.session = Some("fixture-game".into());
+            state.cache_key = Some("2560x1440@550@15.24".into());
+            state.geometry = Some(board());
+        }
+        let hud = serde_json::json!({});
+        assert!(refresh_geometry(&app, &hud), "the transition clears once");
+        {
+            let state = app.backend().state.scoreboard.lock_recover();
+            assert_eq!(state.generation, 1);
+            assert!(state.geometry.is_none());
+        }
+        assert!(
+            !refresh_geometry(&app, &hud),
+            "a repeated missing-HUD poll changes nothing"
+        );
+        assert_eq!(
+            app.backend().state.scoreboard.lock_recover().generation,
+            1,
+            "no generation churn while the HUD stays missing"
+        );
     }
 
     #[test]
@@ -1143,6 +1177,36 @@ mod tests {
             merge_geometry(Err("db down".into()), "2560x1440@550@15.24", &board()),
             Err("db down".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn itemdiff_false_enables_the_probe_like_the_overlay_switch() {
+        // The canonical default-on switch reads enabled unless the stored
+        // value is "0"; the probe must agree, so "false" does not disable
+        // geometry learning for a panel the overlay shows as enabled.
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        app.backend().storage.initialize_in_memory().unwrap();
+        for (value, expected) in [("false", true), ("0", false), ("1", true)] {
+            app.backend()
+                .storage
+                .with_connection(|connection| {
+                    connection
+                        .execute(
+                            "INSERT INTO app_state (key, value) VALUES (?1, ?2)
+                             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                            [companion_core::prefs::keys::ITEMDIFF_V1, value],
+                        )
+                        .map_err(|error| error.to_string())?;
+                    Ok(())
+                })
+                .unwrap();
+            refresh_preferences(&app);
+            assert_eq!(
+                app.backend().state.scoreboard.lock_recover().enabled,
+                expected,
+                "itemdiff_v1={value:?}"
+            );
+        }
     }
 
     #[test]
