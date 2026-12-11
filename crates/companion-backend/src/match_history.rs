@@ -97,22 +97,6 @@ fn note_detail_failure(game_id: i64) {
     failures.insert(game_id, Instant::now());
 }
 
-/// Resolves the account's own participant in an LCU game object, via
-/// `participantIdentities`, then `participantId`. This matches `parse_profile_matches`
-/// in game_watcher. Returns `None` if the puuid is not in the game, which means the
-/// game belongs to a different account.
-fn own_participant<'a>(game: &'a Value, puuid: &str) -> Option<&'a Value> {
-    let pid = game["participantIdentities"]
-        .as_array()?
-        .iter()
-        .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
-        .and_then(|pi| pi["participantId"].as_i64())?;
-    game["participants"]
-        .as_array()?
-        .iter()
-        .find(|p| p["participantId"].as_i64() == Some(pid))
-}
-
 /// Item slots 0..6 of a `stats` object, always seven entries. Unlike the detail
 /// view, empty slots are NOT filtered out. They are stored as 0, so column `item3`
 /// really holds slot 3.
@@ -187,7 +171,7 @@ struct ParticipantRow {
 /// the row useless, since there is no key and no own stats.
 fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
     let game_id = game["gameId"].as_i64()?;
-    let part = own_participant(game, puuid)?;
+    let part = crate::profile_parser::own_participant(game, puuid).map(|(part, _)| part)?;
     let stats = &part["stats"];
     let timeline = &part["timeline"];
     Some(MatchRow {

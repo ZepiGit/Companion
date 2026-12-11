@@ -10,6 +10,24 @@
 
 use serde_json::{json, Value};
 
+/// The account's own participant in one LCU game: resolved through
+/// `participantIdentities` (puuid → participantId), then looked up in
+/// `participants`. `None` when the puuid is not in the game or the participant
+/// row is missing.
+pub(crate) fn own_participant<'a>(game: &'a Value, puuid: &str) -> Option<(&'a Value, i64)> {
+    let pid = game["participantIdentities"]
+        .as_array()
+        .and_then(|ids| {
+            ids.iter()
+                .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
+        })
+        .and_then(|pi| pi["participantId"].as_i64())?;
+    let part = game["participants"]
+        .as_array()
+        .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == Some(pid)))?;
+    Some((part, pid))
+}
+
 /// Pulls extra stats for a player from the LCU match history (best-effort,
 /// read-only). Form is the win rate of the last 10 games. Win rate and average
 /// KDA are computed on the currently picked champion, from the most recent games.
@@ -25,20 +43,7 @@ pub fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
     ordered.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
     let mut seen = std::collections::HashSet::new();
     for game in ordered {
-        let pid = game["participantIdentities"]
-            .as_array()
-            .and_then(|ids| {
-                ids.iter()
-                    .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
-            })
-            .and_then(|pi| pi["participantId"].as_i64());
-        let Some(pid) = pid else {
-            continue;
-        };
-        let Some(part) = game["participants"]
-            .as_array()
-            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == Some(pid)))
-        else {
+        let Some((part, _pid)) = own_participant(game, puuid) else {
             continue;
         };
         if let Some(id) = game["gameId"].as_i64() {
@@ -331,20 +336,7 @@ pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for game in ordered {
-        let pid = game["participantIdentities"]
-            .as_array()
-            .and_then(|ids| {
-                ids.iter()
-                    .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
-            })
-            .and_then(|pi| pi["participantId"].as_i64());
-        let Some(pid) = pid else {
-            continue;
-        };
-        let Some(part) = game["participants"]
-            .as_array()
-            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == Some(pid)))
-        else {
+        let Some((part, pid)) = own_participant(game, puuid) else {
             continue;
         };
         let stats = &part["stats"];

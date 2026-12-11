@@ -789,8 +789,6 @@ pub(crate) fn handle_lcu_event(
             if snapshot == state.snapshot {
                 return;
             }
-            state.champ = snapshot["championId"].as_i64().unwrap_or(0);
-            state.mode = current_select_mode(&queue).into();
             state.snapshot = snapshot.clone();
             emit_runtime_event(app, EventName::ChampSelect, snapshot);
         }
@@ -812,7 +810,7 @@ pub(crate) async fn emit_summoner(app: Handle, lcu: Lcu) {
     {
         let state = app.backend().state;
         let guard = state.current_lcu.lock_recover();
-        let still_current = matches!(&*guard, Some(current) if current.port == lcu.port && current.token == lcu.token);
+        let still_current = matches!(&*guard, Some(current) if *current == lcu);
         if !still_current {
             return; // old connection: do not overwrite identity or puuid
         }
@@ -952,7 +950,7 @@ pub(crate) async fn fetch_queue_mode(app: Handle, lcu: Lcu, generation: u64) {
                 .current_lcu
                 .lock_recover()
                 .as_ref()
-                .is_some_and(|current| current.port == lcu.port && current.token == lcu.token);
+                .is_some_and(|current| *current == lcu);
             if !transport_current {
                 return;
             }
@@ -1030,8 +1028,6 @@ pub(crate) struct EnemyPos {
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct ChampSelectState {
-    pub(crate) champ: i64,
-    pub(crate) mode: String,
     snapshot: Value,
 }
 
@@ -1346,10 +1342,9 @@ mod tests {
 
     #[test]
     fn parse_lockfile_accepts_only_complete_https_lockfiles() {
-        let dir = std::env::temp_dir().join("lolcompanion-lockfile-parse");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let parse = |content: &str| {
-            let path = dir.join("lockfile");
+            let path = dir.path().join("lockfile");
             std::fs::write(&path, content).unwrap();
             parse_lockfile(&path).map(|c| (c.lcu.port, c.lcu.token))
         };
@@ -1362,7 +1357,6 @@ mod tests {
         assert_eq!(parse("LeagueClient:1234:50000::https"), None);
         assert_eq!(parse("LeagueClient:1234:50000:secret:http"), None);
         assert_eq!(parse("LeagueClient:x:50000:secret:https"), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

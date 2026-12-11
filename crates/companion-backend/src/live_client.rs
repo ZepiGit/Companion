@@ -61,7 +61,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 let same_transport = {
                     let current = state.current_lcu.lock_recover();
                     match (request_lcu.as_ref(), current.as_ref()) {
-                        (Some(old), Some(new)) => old.port == new.port && old.token == new.token,
+                        (Some(old), Some(new)) => old == new,
                         (None, None) => true,
                         _ => false,
                     }
@@ -120,7 +120,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 let same_transport = {
                     let current = state.current_lcu.lock_recover();
                     match (request_lcu.as_ref(), current.as_ref()) {
-                        (Some(old), Some(new)) => old.port == new.port && old.token == new.token,
+                        (Some(old), Some(new)) => old == new,
                         (None, None) => true,
                         _ => false,
                     }

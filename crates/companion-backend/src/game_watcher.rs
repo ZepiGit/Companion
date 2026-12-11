@@ -1307,35 +1307,26 @@ pub async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> V
 type MetaCache = Mutex<Option<Arc<Value>>>;
 
 /// CDragon skin metadata (skinId → name and rarity). This is a roughly 2 MB fetch,
-/// cached in a module static for the life of the app. Locks are held only for cache
-/// access, never across an await. On failure it returns None, and the collection
-/// still shows splashes, but without rarity or name.
+/// cached in a module static for the life of the app. On failure it returns None, and
+/// the collection still shows splashes, but without rarity or name.
 async fn skin_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
-    if let Some(v) = CACHE.lock_recover().clone() {
-        return Some(v);
-    }
-    let fetched = crate::recommendations::http()
-        .get("https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/skins.json")
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
-        .json::<Value>()
-        .await
-        .ok()?;
-    if !fetched.is_object() {
-        return None;
-    }
-    let fetched = Arc::new(fetched);
-    *CACHE.lock_recover() = Some(Arc::clone(&fetched));
-    Some(fetched)
+    cdragon_meta(
+        &CACHE,
+        "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/skins.json",
+        Value::is_object,
+    )
+    .await
 }
 
-/// Caches one CDragon metadata fetch for the life of the app, using the same pattern as
-/// [`skin_meta`]. Locks are held only for cache access, never across an await.
-async fn cdragon_meta(cache: &'static MetaCache, url: &str) -> Option<Arc<Value>> {
+/// Caches one CDragon metadata fetch for the life of the app. `expected` decides which
+/// JSON shape counts as a usable document (object for skins, array for the rest).
+/// Locks are held only for cache access, never across an await.
+async fn cdragon_meta(
+    cache: &'static MetaCache,
+    url: &str,
+    expected: fn(&Value) -> bool,
+) -> Option<Arc<Value>> {
     if let Some(v) = cache.lock_recover().clone() {
         return Some(v);
     }
@@ -1349,7 +1340,7 @@ async fn cdragon_meta(cache: &'static MetaCache, url: &str) -> Option<Arc<Value>
         .json::<Value>()
         .await
         .ok()?;
-    if !fetched.is_array() {
+    if !expected(&fetched) {
         return None;
     }
     let fetched = Arc::new(fetched);
@@ -1363,6 +1354,7 @@ async fn ward_meta() -> Option<Arc<Value>> {
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/ward-skins.json",
+        Value::is_array,
     )
     .await
 }
@@ -1376,6 +1368,7 @@ async fn icon_meta() -> Option<Arc<Value>> {
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons.json",
+        Value::is_array,
     )
     .await
 }
@@ -1386,6 +1379,7 @@ async fn emote_meta() -> Option<Arc<Value>> {
     cdragon_meta(
         &CACHE,
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/summoner-emotes.json",
+        Value::is_array,
     )
     .await
 }
@@ -1765,37 +1759,80 @@ pub async fn get_collection(
     Value::Object(out)
 }
 
+/// Upper bound for one collection asset body (5 MiB).
+const MAX_ASSET_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Whether a request or redirect hop may go to this URL at all: HTTPS to the
+/// CommunityDragon CDN on its standard port, without embedded credentials.
+/// Every hop is checked before it is followed, so no request is ever sent to
+/// another host.
+fn collection_asset_url_allowed(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("cdn.communitydragon.org")
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+/// Appends one chunk to the asset body, rejecting as soon as the accumulated
+/// body passes the limit. This bounds the body even without a Content-Length
+/// header; the chunk that crosses the limit is not appended.
+fn extend_asset_body(body: &mut Vec<u8>, chunk: &[u8], max_bytes: u64) -> Result<(), String> {
+    if (body.len() as u64).saturating_add(chunk.len() as u64) > max_bytes {
+        return Err("Asset ist zu groß".into());
+    }
+    body.extend_from_slice(chunk);
+    Ok(())
+}
+
+/// Client for collection assets. Redirects are followed only hop by hop after
+/// [`collection_asset_url_allowed`] accepts the target; any other hop stops the
+/// chain here instead of being requested (reqwest then returns the redirect
+/// response, which the caller maps to the redirect error).
+fn collection_asset_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+        crate::http::external_with_redirect(
+            Duration::from_secs(12),
+            reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() < 10 && collection_asset_url_allowed(attempt.url()) {
+                    attempt.follow()
+                } else {
+                    attempt.stop()
+                }
+            }),
+        )
+        .expect("reqwest client")
+    });
+    &CLIENT
+}
+
 /// Loads a collection image as a data URI. It is strictly limited to the CDragon CDN
 /// (SSRF protection). The host is not allowed in the app CSP for img, so ward emblems
 /// go through the backend. Any other URL fails with an error and makes no request.
 pub async fn get_collection_asset(backend: &Backend<'_>, url: String) -> Result<String, String> {
-    const MAX_ASSET_BYTES: u64 = 5 * 1024 * 1024;
     let parsed = reqwest::Url::parse(&url).map_err(|_| "Asset-URL ungültig".to_string())?;
-    if parsed.scheme() != "https"
-        || parsed.host_str() != Some("cdn.communitydragon.org")
-        || parsed.port_or_known_default() != Some(443)
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-    {
+    if !collection_asset_url_allowed(&parsed) {
         return Err("Asset-URL nicht erlaubt".into());
     }
-    // The AppHandle is kept only to match the command lifecycle. No state is needed. The
-    // signature leaves room for caching through AppState later.
+    // The backend argument is unused. It stays in the signature to match the
+    // command lifecycle (and leaves room for caching through the state later).
     let _ = &backend;
     // Images are already compressed. Without transport compression, the Content-Length
-    // limit can still be checked before the download.
-    let resp = crate::recommendations::http()
+    // limit can still be checked before the download. The body itself is read in
+    // chunks below, so the limit also holds without a Content-Length header.
+    let resp = collection_asset_client()
         .get(parsed)
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .send()
         .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
         .map_err(|e| e.to_string())?;
-    if resp.url().scheme() != "https"
-        || resp.url().host_str() != Some("cdn.communitydragon.org")
-        || resp.url().port_or_known_default() != Some(443)
-    {
+    // A redirect response here means the policy stopped the chain: a hop to a
+    // disallowed target (or too many hops). That target was never requested.
+    if resp.status().is_redirection() {
+        return Err("Asset-Weiterleitung nicht erlaubt".into());
+    }
+    let mut resp = resp.error_for_status().map_err(|e| e.to_string())?;
+    if !collection_asset_url_allowed(resp.url()) {
         return Err("Asset-Weiterleitung nicht erlaubt".into());
     }
     if resp
@@ -1818,9 +1855,9 @@ pub async fn get_collection_asset(backend: &Backend<'_>, url: String) -> Result<
     ) {
         return Err("Asset-Antwort ist kein erlaubtes Bildformat".into());
     }
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_ASSET_BYTES {
-        return Err("Asset ist zu groß".into());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        extend_asset_body(&mut bytes, &chunk, MAX_ASSET_BYTES)?;
     }
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
@@ -2061,8 +2098,10 @@ mod tests {
     ) -> Value {
         let mut out = serde_json::Map::new();
         if let Some((list, total)) = skins {
-            out.insert("totalSkins".into(), json!(total));
-            out.insert("skins".into(), Value::Array(list));
+            if !list.is_empty() {
+                out.insert("totalSkins".into(), json!(total));
+                out.insert("skins".into(), Value::Array(list));
+            }
         }
         if !catalog.is_empty() {
             out.insert("catalog".into(), Value::Array(catalog));
@@ -2147,6 +2186,76 @@ mod tests {
         // Foreign paths are NOT mapped. Free-form hotlinking is not allowed.
         assert!(cdragon_asset_url("https://evil.example/x.png").is_none());
         assert!(cdragon_asset_url("").is_none());
+    }
+
+    fn asset_url(url: &str) -> reqwest::Url {
+        reqwest::Url::parse(url).unwrap()
+    }
+
+    #[test]
+    fn collection_asset_url_allows_only_the_cdn_https_443() {
+        assert!(collection_asset_url_allowed(&asset_url(
+            "https://cdn.communitydragon.org/latest/plugins/rcp-be-lol-game-data/img.png"
+        )));
+        assert!(collection_asset_url_allowed(&asset_url(
+            "https://cdn.communitydragon.org:443/img.png"
+        )));
+    }
+
+    #[test]
+    fn collection_asset_url_rejects_wrong_host_scheme_port_and_credentials() {
+        // Wrong host.
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "https://evil.example/img.png"
+        )));
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "https://cdn.communitydragon.org.evil.example/img.png"
+        )));
+        // Wrong scheme.
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "http://cdn.communitydragon.org/img.png"
+        )));
+        // Wrong port.
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "https://cdn.communitydragon.org:8443/img.png"
+        )));
+        // Credentials in the URL, with and without a password.
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "https://user@cdn.communitydragon.org/img.png"
+        )));
+        assert!(!collection_asset_url_allowed(&asset_url(
+            "https://user:pass@cdn.communitydragon.org/img.png"
+        )));
+    }
+
+    #[test]
+    fn collection_asset_redirect_target_on_another_host_is_rejected() {
+        // The redirect policy applies the same check to every hop target before
+        // following it, so a target on another host is never requested.
+        let target = asset_url("https://evil.example/img.png");
+        assert!(!collection_asset_url_allowed(&target));
+        let same_host = asset_url("https://cdn.communitydragon.org/other/img.png");
+        assert!(collection_asset_url_allowed(&same_host));
+    }
+
+    #[test]
+    fn asset_body_at_exactly_the_limit_is_accepted() {
+        let mut body = Vec::new();
+        extend_asset_body(&mut body, b"ab", 4).unwrap();
+        extend_asset_body(&mut body, b"cd", 4).unwrap();
+        assert_eq!(body, b"abcd".to_vec());
+    }
+
+    #[test]
+    fn asset_body_one_byte_over_the_limit_without_length_header_is_rejected() {
+        // No Content-Length is involved here: the accumulated chunks alone
+        // cross the limit, and the crossing chunk is not appended.
+        let mut body = Vec::new();
+        extend_asset_body(&mut body, b"ab", 4).unwrap();
+        extend_asset_body(&mut body, b"cd", 4).unwrap();
+        let error = extend_asset_body(&mut body, b"e", 4).unwrap_err();
+        assert_eq!(error, "Asset ist zu groß");
+        assert_eq!(body, b"abcd".to_vec());
     }
 
     #[test]
