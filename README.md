@@ -59,6 +59,12 @@ Overlay daneben liegen.
 Storage-Key `overlayRenderer_v1` wird ignoriert (er bleibt nur lesbar, damit alte
 Stores und Backups laden). Allein die Umgebungsvariable `COMPANION_OVERLAY=off`
 unterdrückt den Overlay-Prozess (für Tests und Support); der Start protokolliert das.
+Die native DirectX-Pipe ist davon getrennt standardmäßig aus: Ihr Server
+(`LoLCompanion.NativeOverlay`) startet nur mit `COMPANION_NATIVE_BRIDGE=1`
+(exakt `1`), weil der Renderer unter `native-overlay/` eingefroren ist und
+kein ausgelieferter Pfad ihn startet; der Start protokolliert dann eine
+Zeile. Ohne die Variable laufen nur Erfassung und
+`publish_native_overlay_minimap` weiter, es hört kein Server auf der Pipe.
 Die Overlays selbst schaltet weiterhin der Master-Schalter. Die App startet sich mit dem `overlay`-Subkommando neu (eine einzige
 ausgelieferte Exe, kein zweites Programm im Installationsordner), übergibt
 ihr die Overlay-Events und -Commands über die benutzergebundene Named Pipe und
@@ -396,7 +402,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `set_loadscreen_live_only_enabled` / `get_loadscreen_live_only_enabled` | Nur im Live-Tab anzeigen; erfordert Live-Ansicht, erhält die Einstellung des nativen Overlays |
 | `check_game_config` | Prüfen, ob die LoL game.cfg gefunden wird |
 | `get_game_window_mode` | WindowMode lesen (0=Fullscreen, 1=Windowed, 2=Borderless); fehlender Wert ist ein Fehler |
-| `publish_native_overlay_minimap(frame)` | Nur vom eigenen Overlayfenster: bis zu 32 typisierte Timer-Marker weitergeben, exakt gebunden an die vom Backend gelieferte Live-Beobachtung und deren 1,2-s-Frist |
+| `publish_native_overlay_minimap(frame)` | Nur vom eigenen Overlayfenster: bis zu 32 typisierte Timer-Marker weitergeben, exakt gebunden an die vom Backend gelieferte Live-Beobachtung und deren 1,2-s-Frist. Die Frames erreichen den DX11-Renderer nur, wenn der Pipe-Server mit `COMPANION_NATIVE_BRIDGE=1` gestartet wurde |
 | `set_borderless_windowed` / `restore_game_config` | LoL auf Borderless stellen / game.cfg aus Backup wiederherstellen |
 | `replay_runtime_snapshot` | LCU-Zustände nach verzögertem SQLite-Boot erneut emittieren |
 | `get_profile()` | Beschwörer-Profil (Identität, Rang, Mastery, Matches); Null = Client getrennt |
@@ -408,7 +414,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_profile_stats` / `get_rank_history` | Profil-Statistiken und Rang-Verlauf |
 | `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald) |
 | `fetch_synergies(slug, position, tier?)` | Duo-Synergien + Counter (op.gg) |
-| `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar |
+| `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar. `championId` ist Pflicht: ohne sie (oder mit ungültiger ID) antwortet das Backend mit einem Fehler, bevor ein Provider-Abruf startet; einen HTML-Seiten-Fallback gibt es nicht |
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
 | `get_season_ranks(puuid?)` | Saison-Endstände: LCU (aktuell/Vorjahr) + öffentliches Archiv aller früheren Saisons + lokale Snapshots |
 | `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats) |
@@ -526,6 +532,8 @@ Companion erfasst Auswahl und Bewertungen weiterhin lesend:
 `cardTop + 8` und kennt weder Desc-Anker noch Auflösungsskalierung. Fullscreen
 ist in diesem Auftrag nur Fensteroverlay + Borderless-Hinweis (L-13, D-70); der
 native Renderer ist kein ausgelieferter Pfad und wird hier nicht nachgezogen.
+Der Backend-Pipe-Server ist ebenfalls standardmäßig aus und wird nur mit
+`COMPANION_NATIVE_BRIDGE=1` gestartet.
 
 Das alte, separate Overlay-Augmentlistenpanel ist entfernt. Der Schalter
 `mayhemTier_v1` bleibt der Opt-in für den vorhandenen Kartendetektor; gemeinsame
@@ -617,8 +625,9 @@ Die native DirectX-Ausgabe und ihre getrennten Abnahmegrenzen stehen unter
 [native-overlay/README.md](native-overlay/README.md). Sie ist von den weiterhin
 lesenden Datenquellen getrennt; die Hauptapp lädt keine DLL in einen Spielprozess.
 Der separate Injector verwendet nur ausdrücklich angegebene Ziele und normale
-Windows-APIs. Eine Zugriffsverweigerung beendet den Versuch. Die lokale Pipe
-liefert echte Karten und Timer ausschließlich an die PID des aktuellen
+Windows-APIs. Eine Zugriffsverweigerung beendet den Versuch. Wenn der
+Pipe-Server mit `COMPANION_NATIVE_BRIDGE=1` läuft, liefert die lokale Pipe
+echte Karten und Timer ausschließlich an die PID des aktuellen
 League-Spielfensters; andere Clients erhalten einen leeren Auswahlstand.
 
 Nach Spielende liefert `augment-picks` tatsächlich gewählte IDs aus dem
@@ -646,8 +655,9 @@ gespeicherte Kalibrierung; `game.cfg` allein liefert kein Inhaltsrechteck.
 
 ## Abnahme und Grenzen dieses Overlay-Auftrags
 
-Die [T4.1-Integrationsmatrix](docs/research/overlays/2026-10-16/tickets/T4.1.md)
-ordnet Featurefälle den vorhandenen Tests zu; der
+Die historische [T4.1-Integrationsmatrix](docs/research/overlays/2026-10-16/tickets/T4.1.md)
+(Planungsticket von 2026-10-16; die dort referenzierte JS-Testmatrix existiert
+nicht mehr) ordnete Featurefälle den damals vorhandenen Tests zu; der
 [VERIFY-LOG](docs/research/overlays/2026-10-16/VERIFY-LOG.md) hält die realen
 Vorwellen-PASS bis T3.5 und Gate B GO ohne Produktfindings fest. Das ist weder
 ein Gesamtgate dieses Endstands noch eine neue native oder Live-Abnahme.

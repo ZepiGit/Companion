@@ -113,7 +113,7 @@ Fonts, Shader und Fonttextur werden im Worker vorbereitet. JSON wird im Reader v
 
 ## Datenkanal
 
-Der Client öffnet `\\.\pipe\LoLCompanion.NativeOverlay.<CurrentUserSID>` ausschließlich mit `GENERIC_READ` und eingeschränkter Server-Impersonation. Er liest weder League-Speicher noch andere Prozesse. Der Backendserver ist für die ACL nur des aktuellen Benutzers und `PIPE_REJECT_REMOTE_CLIENTS` zuständig. Die Harness-Fixture ergänzt `.Harness.<eigenePID>` und erstellt selbst dieselbe enge Benutzer-ACL. SID und Pipename werden nicht geloggt.
+Der Client öffnet `\\.\pipe\LoLCompanion.NativeOverlay.<CurrentUserSID>` ausschließlich mit `GENERIC_READ` und eingeschränkter Server-Impersonation. Er liest weder League-Speicher noch andere Prozesse. Der Backendserver ist für die ACL nur des aktuellen Benutzers und `PIPE_REJECT_REMOTE_CLIENTS` zuständig. Er wird nur erstellt, wenn die App mit `COMPANION_NATIVE_BRIDGE=1` (exakt `1`) gestartet wurde; ohne diese Variable läuft kein Server auf dieser Pipe. Die Harness-Fixture ergänzt `.Harness.<eigenePID>` und erstellt selbst dieselbe enge Benutzer-ACL; diese Fixture-Pipes erstellt der Harness selbst und brauchen die Variable nicht. SID und Pipename werden nicht geloggt.
 
 UTF-8-JSON, genau eine Nachricht pro LF-Zeile, höchstens 65.536 Bytes einschließlich LF, maximale JSON-Verschachtelung 64. Kein HTML-, Script- oder Befehlskanal. Unvollständige Zeilen werden beim Disconnect verworfen. Die Felder sind `protocol:1`, `type:"snapshot"`, `backendEpoch`, `sequence`, `sentAtUnixMs`, `overlayControl:{enabled,revision}`, die unveränderte `augmentSelection` und optional `minimapFrame`.
 
