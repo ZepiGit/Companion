@@ -97,10 +97,11 @@ async fn latest_release(version: &str) -> anyhow::Result<Value> {
             "url": v["html_url"].as_str().unwrap_or(""),
         });
         // Direct installer link. The UI can offer a ready Windows artifact
-        // instead of only the release page. An in-app updater
-        // (this check only queries the GitHub Releases API and links the installer)
-        // is deliberately not used. Signing infrastructure only pays off with a
-        // larger user base. See README (Distribution).
+        // instead of only the release page. This check only queries the
+        // GitHub Releases API and links the installer; an in-app updater that
+        // downloads and installs is deliberately not used because it would
+        // need signing infrastructure, which only pays off with a larger
+        // user base. See README (Distribution).
         if let Some(asset) = first_windows_asset(&v) {
             out["assetUrl"] = json!(asset);
         }

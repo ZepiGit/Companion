@@ -92,8 +92,9 @@ impl WindowState {
         }
     }
 
-    /// Hidden, unfocusable, at the size the shell configures for the window
-    /// (`crates/companion-app/src/desktop`), until the window logic first places it.
+    /// Hidden, unfocusable, at the size `NativeWindows::default` gives the
+    /// window (1920x1080 for the overlay, 800x600 for the loading screen),
+    /// until the window logic first places it.
     fn hidden(width: u32, height: u32) -> Self {
         Self {
             visible: false,

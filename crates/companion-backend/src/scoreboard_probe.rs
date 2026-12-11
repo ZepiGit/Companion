@@ -37,13 +37,14 @@ pub struct ProbeState {
     failure_logged: bool,
     /// One slot per blocked reason, so a held or repeatedly pressed key
     /// reports each reason once per session instead of on every edge.
-    blocked_logged: [bool; 4],
+    blocked_logged: [bool; 3],
     generation: u64,
 }
 
 /// Outcome of a probe-key press. `Ignore` is everything that must stay
 /// silent: key release, a held key, another key (filtered before `press`),
-/// the panel disabled by the user, already confirmed, or busy.
+/// no game running, the panel disabled by the user, already confirmed, or
+/// busy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Gate {
     Start,
@@ -62,7 +63,6 @@ enum BlockedReason {
         client: bool,
     },
     NoSession,
-    NotInGame,
     OverlaysDisabled,
 }
 
@@ -71,8 +71,7 @@ impl BlockedReason {
         match self {
             BlockedReason::NoCacheKey { .. } => 0,
             BlockedReason::NoSession => 1,
-            BlockedReason::NotInGame => 2,
-            BlockedReason::OverlaysDisabled => 3,
+            BlockedReason::OverlaysDisabled => 2,
         }
     }
 }
@@ -145,17 +144,18 @@ fn agrees(a: &ScoreboardGeometry, b: &ScoreboardGeometry) -> bool {
 impl ProbeState {
     /// Gate for one probe-key edge. The edge semantics are unchanged: the raw
     /// key state is recorded on every call, so a held key and a release never
-    /// start a capture. Blocked reasons are checked outermost-first (game,
-    /// session, master switch, cache key) so each reason stays reachable in
-    /// the state where it is the actual cause instead of being masked by a
-    /// downstream one.
+    /// start a capture. No game running stays silent (the key poller also
+    /// sees presses on the desktop); the remaining blocked reasons are
+    /// checked outermost-first (session, master switch, cache key) so each
+    /// reason stays reachable in the state where it is the actual cause
+    /// instead of being masked by a downstream one.
     fn press(&mut self, down: bool, in_game: bool, overlays_enabled: bool) -> Gate {
         let was_down = std::mem::replace(&mut self.key_down, down);
         if !down || was_down || !self.enabled || self.confirmed || self.busy {
             return Gate::Ignore;
         }
         if !in_game {
-            return Gate::Blocked(BlockedReason::NotInGame);
+            return Gate::Ignore;
         }
         if self.session.is_none() {
             return Gate::Blocked(BlockedReason::NoSession);
@@ -190,7 +190,7 @@ impl ProbeState {
     /// replacing the whole state.
     fn reset_failure_logs(&mut self) {
         self.failure_logged = false;
-        self.blocked_logged = [false; 4];
+        self.blocked_logged = [false; 3];
     }
 
     /// Claims the single in-flight fallback request and returns the session
@@ -487,7 +487,6 @@ pub fn on_key(app: &Handle, key: &str, down: bool) {
                             ("kein-cache-key", format!(" fehlt={}", missing.join(",")))
                         }
                         BlockedReason::NoSession => ("keine-sitzung", String::new()),
-                        BlockedReason::NotInGame => ("nicht-im-spiel", String::new()),
                         BlockedReason::OverlaysDisabled => ("overlays-deaktiviert", String::new()),
                     };
                     let patch =
@@ -848,12 +847,6 @@ mod tests {
 
         let mut state = ready_probe();
         assert_eq!(
-            state.press(true, false, true),
-            Gate::Blocked(BlockedReason::NotInGame)
-        );
-
-        let mut state = ready_probe();
-        assert_eq!(
             state.press(true, true, false),
             Gate::Blocked(BlockedReason::OverlaysDisabled)
         );
@@ -959,6 +952,12 @@ mod tests {
         state.busy = true;
         state.cache_key = None;
         assert_eq!(state.press(true, false, false), Gate::Ignore);
+
+        // A fresh key-down outside a game (on the desktop) is ignored and
+        // claims no blocked-reason log line.
+        let mut state = ready_probe();
+        assert_eq!(state.press(true, false, true), Gate::Ignore);
+        assert_eq!(state.blocked_logged, [false; 3]);
     }
 
     #[test]

@@ -7,7 +7,9 @@
 //! The queued channel carries `Arc<AppEvent>`, because `AppEvent` is not
 //! `Clone` and `broadcast` clones once per subscriber; a full channel drops
 //! the oldest event and a publish without subscribers is harmless. It is the
-//! best-effort path: a forwarder task reads it.
+//! best-effort path: the product does not read it; its consumers take the
+//! lossless queues below, and the forwarder task that reads this channel
+//! exists only in tests.
 //!
 //! A consumer that must not miss an event takes [`EventBus::subscribe_lossless`]
 //! instead: every event of both publish paths is put on that subscriber's own
@@ -16,9 +18,10 @@
 //! a subscriber.
 //!
 //! Two paths leave the bus. [`EventBus::publish`] is the queued one: the event
-//! reaches a forwarder task later, in publish order, and a lagging receiver
-//! loses the oldest events. It suits events nobody reacts to in the same step
-//! (storage changes, which are published under the storage lock).
+//! goes onto the channel (and onto every lossless queue) in publish order, and
+//! a lagging channel receiver loses the oldest events. It suits events nobody
+//! reacts to in the same step (storage changes, which are published under the
+//! storage lock).
 //! [`EventBus::publish_sync`] is the direct one for the runtime events of the
 //! LCU, live client, game watcher and loading screen. The installed sink runs
 //! inside the call, on the publishing thread, so listeners see the event

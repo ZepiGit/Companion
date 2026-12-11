@@ -1774,6 +1774,14 @@ fn collection_asset_url_allowed(url: &reqwest::Url) -> bool {
         && url.password().is_none()
 }
 
+/// The redirect policy's decision for one hop: follow it only while the
+/// chain stays below the hop limit and on the allowed CDN. `previous_hops`
+/// is the number of URLs already visited, exactly as the policy closure
+/// reads it from `attempt.previous().len()`.
+fn collection_asset_redirect_followed(previous_hops: usize, url: &reqwest::Url) -> bool {
+    previous_hops < 10 && collection_asset_url_allowed(url)
+}
+
 /// Appends one chunk to the asset body, rejecting as soon as the accumulated
 /// body passes the limit. This bounds the body even without a Content-Length
 /// header; the chunk that crosses the limit is not appended.
@@ -1794,7 +1802,7 @@ fn collection_asset_client() -> &'static reqwest::Client {
         crate::http::external_with_redirect(
             Duration::from_secs(12),
             reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() < 10 && collection_asset_url_allowed(attempt.url()) {
+                if collection_asset_redirect_followed(attempt.previous().len(), attempt.url()) {
                     attempt.follow()
                 } else {
                     attempt.stop()
@@ -2230,12 +2238,31 @@ mod tests {
 
     #[test]
     fn collection_asset_redirect_target_on_another_host_is_rejected() {
-        // The redirect policy applies the same check to every hop target before
-        // following it, so a target on another host is never requested.
-        let target = asset_url("https://evil.example/img.png");
-        assert!(!collection_asset_url_allowed(&target));
+        // The redirect policy's own decision, not just the URL check it calls:
+        // a hop to the allowed host is followed, every other host, scheme,
+        // port or credentialed target is stopped before it is requested.
         let same_host = asset_url("https://cdn.communitydragon.org/other/img.png");
-        assert!(collection_asset_url_allowed(&same_host));
+        assert!(collection_asset_redirect_followed(0, &same_host));
+        assert!(!collection_asset_redirect_followed(
+            0,
+            &asset_url("https://evil.example/img.png")
+        ));
+        assert!(!collection_asset_redirect_followed(
+            0,
+            &asset_url("http://cdn.communitydragon.org/img.png")
+        ));
+        assert!(!collection_asset_redirect_followed(
+            0,
+            &asset_url("https://cdn.communitydragon.org:8443/img.png")
+        ));
+        assert!(!collection_asset_redirect_followed(
+            0,
+            &asset_url("https://user:pass@cdn.communitydragon.org/img.png")
+        ));
+        // The hop limit the closure uses: nine previous hops still follow to
+        // the allowed host, the tenth stops the chain.
+        assert!(collection_asset_redirect_followed(9, &same_host));
+        assert!(!collection_asset_redirect_followed(10, &same_host));
     }
 
     #[test]

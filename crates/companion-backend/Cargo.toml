@@ -23,8 +23,8 @@ reqwest = { version = "0.13", default-features = false, features = [
     "json",
     "gzip",
 ] }
-# "rt" for spawn_forwarder: its loop task is spawned via tokio::spawn on the
-# locked tokio, no new crate.
+# "rt" because the backend spawns tasks on the runtime handle
+# (`runtime().spawn`).
 tokio = { version = "1", features = ["fs", "time", "sync", "rt"] }
 sha2 = "0.10"
 base64 = "0.22"
