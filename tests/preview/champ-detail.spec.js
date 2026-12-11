@@ -2,17 +2,13 @@
 // mode selector, alternate-mode variants, the overview refresh, and dropdowns
 // that stay usable with variants.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./live-suite.fixture.js";
+import { expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, test } from "./live-suite.fixture.js";
 
-async function expectStableScreenshot(page, name) {
-  await page.addStyleTag({ content: `
-    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
-    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
-    /* Begleiter (pet.js): Position, Tageszeit und Sternfeld sind nicht deterministisch. */
-    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
-  ` });
-  await page.waitForTimeout(300);
-  await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
+async function axeViolations(page, selector) {
+  const builder = new AxeBuilder({ page });
+  if (selector) builder.include(selector);
+  const results = await builder.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  return results.violations;
 }
 
 // Live detection does not fill the browse scope. The real search sets the
@@ -45,19 +41,6 @@ async function expectDistinctVariantItemSets(page, expected) {
   expect(sets).toHaveLength(expected);
   expect(sets.filter((set) => set.length > 0)).toHaveLength(expected);
   expect(new Set(sets).size).toBe(expected);
-}
-
-// Waits until the target is at least partly in the viewport. scrollIntoView
-// scrolls smoothly without reduced motion, so poll instead of measuring once.
-async function expectInViewport(page, selector) {
-  await expect
-    .poll(async () => {
-      const box = await page.locator(selector).boundingBox();
-      if (!box) return false;
-      const viewport = page.viewportSize();
-      return box.y < viewport.height && box.y + box.height > 0;
-    }, { message: `${selector} not scrolled into viewport` })
-    .toBe(true);
 }
 
 test("Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts", async ({ page }) => {
@@ -117,12 +100,8 @@ test("Auto-Import übergibt die normalisierte 4+2+3-Runenseite an die LCU-Grenze
   await openChampsDetail(page);
   await page.locator("#btn-auto-import").click();
 
-  await expect.poll(() => page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "import_runes").length
-  )).toBe(1);
-  const args = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.find((call) => call.command === "import_runes").args
-  );
+  await expect.poll(async () => (await callsOf(page, "import_runes")).length).toBe(1);
+  const args = (await callsOf(page, "import_runes"))[0];
   expect(args.primaryStyle).toBe(8100);
   expect(args.subStyle).toBe(8000);
   expect(args.perks).toEqual([8112, 8126, 8137, 8135, 8009, 8014, 5005, 5008, 5011]);
@@ -389,22 +368,14 @@ test("Champs-Continuous-Seite bleibt frei von WCAG-Verstößen", async ({ page }
   // Scoped to the champs panel. The live tab that was just left stays in the
   // render tree for a moment during its display transition (allow-discrete),
   // and would otherwise be scanned too.
-  const results = await new AxeBuilder({ page })
-    .include("#tab-recs")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
+  expect(await axeViolations(page, "#tab-recs")).toEqual([]);
 });
 
 test("Live-Board bleibt frei von WCAG-Verstößen", async ({ page }) => {
   await page.goto("/?preview=champ-select-ahri");
   await expect(page.locator("#champ")).toHaveText("Ahri");
   await expect(page.locator("#tab-live")).toBeVisible();
-  const results = await new AxeBuilder({ page })
-    .include("#tab-live")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
+  expect(await axeViolations(page, "#tab-live")).toEqual([]);
 });
 
 // First-launch onboarding: an overlay with language and region, focus trapped
@@ -616,9 +587,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     await page.keyboard.press("Tab");
     await expect(tiers.locator(".item-line").nth(1)).toBeFocused();
     await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
-    const accessibility = await new AxeBuilder({ page }).include("#rec-completed")
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-    expect(accessibility.violations).toEqual([]);
+    expect(await axeViolations(page, "#rec-completed")).toEqual([]);
 
     // A narrower card wraps icons locally, never stretching the page.
     await tiers.evaluate(port => { port.style.width = "160px"; });

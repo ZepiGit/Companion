@@ -1,4 +1,4 @@
-// Ticket 64, step 2: every command the Rust UI can send (the wire names of
+// Every command the Rust UI can send (the wire names of
 // `companion-ipc::CommandName` and `EventName`) is answerable by both mocks —
 // the preview server's `tools/preview/mock-bootstrap.js` and the standalone
 // page's `tools/standalone/backend.js`. A command that reaches a mock without
@@ -8,8 +8,7 @@
 // The wire list is read from the enum source, like `crates/companion-ipc/
 // tests/names.rs` reads the contract table: `CommandName::ALL` and
 // `EventName::ALL` name the entries, the `as_str` match arms carry the
-// spelling. Removing a command from a mock turns a case here red (the
-// mutation probe of the ticket).
+// spelling. Removing a command from a mock turns a case here red.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

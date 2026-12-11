@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// Oracle of ticket 64: the single file that `npm run standalone` writes must
+// The single file that `npm run standalone` writes must
 // open from `file://` — no server, no mock routes — and show the five tabs of
 // the Dioxus app. The page carries the wasm bundle, the glue, the stylesheet
 // assets and `tools/standalone/backend.js`; everything it needs is inside it.

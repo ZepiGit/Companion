@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CARGO_DIR="$ROOT"
-# Crates that build and test natively on Linux. Each ticket that adds one extends this list.
+# Crates that build and test natively on Linux. A new crate extends this list.
 NEUTRAL_CRATES=(companion-core companion-overlay companion-ipc companion-backend)
 # companion-app keeps its own workspace and lockfile (see the comment in
 # Cargo.toml) and is checked from its own directory.
@@ -27,10 +27,9 @@ stage_win() {
   # dependencies, not package features, so they can never be enabled together.
   (cd "$APP_DIR" && cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -- -D warnings)
 }
-# Ticket 63: the JS UI, its Node suite and its HMR/live Playwright suite are
-# gone with the shell, so the former `js` and `live` stages have no code left.
-# The one browser gate is the Dioxus app build against the preview mock
-# (Playwright project family "app").
+# The former JS UI and its Node/HMR suites are gone with the shell, so there
+# is no `live` stage. The one browser gate is the Dioxus app build against
+# the preview mock (Playwright project family "app").
 stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
 # The old check-js gate ran `node --check` over ui/ and died with it. The
 # tooling and the preview specs still carry JS; a syntax error in them would
@@ -48,7 +47,7 @@ stage_js() {
 # checkout), so its ignore list is spelled out here. It mirrors the
 # `[advisories] ignore` of `deny.toml`, which carries the reason for each entry;
 # keep both lists in step when an advisory is judged.
-SUPPLY_IGNORE="--ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372"
+SUPPLY_IGNORE="--ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372 --ignore RUSTSEC-2025-0057 --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2024-0370"
 # The app builds from its own lockfile (`crates/companion-app/Cargo.lock`), so
 # the audit covers both; a finding in one of them is a finding.
 stage_supply() {

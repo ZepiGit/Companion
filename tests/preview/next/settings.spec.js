@@ -395,7 +395,7 @@ test("reset layout removes the saved order and the hidden widgets", async ({ pag
   await expect(page.locator("#layout-reset-status")).toHaveText("Layout reset");
 });
 
-test("the technical-details log opens and starts empty", async ({ page }) => {
+test("the technical-details log starts closed and empty", async ({ page }) => {
   // A scenario without a gameflow event: like the old page, the app logs
   // every gameflow phase it hears (`gameflow: MainMenu`).
   await openSettings(page, "app", "overlay-hidden");
@@ -404,6 +404,11 @@ test("the technical-details log opens and starts empty", async ({ page }) => {
 });
 
 test.describe("first-start onboarding", () => {
+  const expectOnboardingClosed = async (page) => {
+    await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
+    await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+  };
+
   test("shows once with a trapped focus; the region choice reaches the settings picker", async ({ page }) => {
     await bootedApp(page, "onboarding");
     const overlay = page.locator("#onboarding-overlay");
@@ -427,8 +432,7 @@ test.describe("first-start onboarding", () => {
     await expect.poll(() => stored(page, "recRegion_v1")).toBe("EUW");
 
     await page.locator("#onboarding-done").click();
-    await expect(overlay).toHaveCount(0);
-    await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+    await expectOnboardingClosed(page);
 
     await page.goto("/?preview=dashboard");
     await expect(page.locator("#app-loading-screen")).toHaveCount(0);
@@ -451,13 +455,11 @@ test.describe("first-start onboarding", () => {
     await bootedApp(page, "onboarding");
     await expect(page.locator("#onboarding-overlay")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
-    await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+    await expectOnboardingClosed(page);
 
     await bootedApp(page, "onboarding");
     await page.locator("#onboarding-skip").click();
-    await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
-    await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+    await expectOnboardingClosed(page);
   });
 
   test("focus that slipped behind the dialog is pulled back on the next Tab", async ({ page }) => {
@@ -495,8 +497,7 @@ test.describe("first-start onboarding", () => {
       await bootedApp(page, "onboarding");
       await page.locator(selector).focus();
       await page.keyboard.press("Escape");
-      await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
-      await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+      await expectOnboardingClosed(page);
     });
   }
 
@@ -630,8 +631,7 @@ test.describe("first-start onboarding", () => {
     await page.keyboard.press("3");
     await expect(page.locator('.tab[data-tab="builds"]')).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
-    await expect.poll(() => stored(page, "onboarded_v1")).toBe("1");
+    await expectOnboardingClosed(page);
   });
 
   test("a stored onboarded_v1 never shows the dialog", async ({ page }) => {

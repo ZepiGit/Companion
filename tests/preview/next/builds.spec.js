@@ -1,4 +1,4 @@
-import { expect, test } from "../live-suite.fixture.js";
+import { expect, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
 
 // The Builds tab of the Dioxus build against the preview mock: several builds
 // per champion, the item search and quick pick, ordering by mouse and
@@ -37,6 +37,31 @@ const stored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
 
 const storedBuilds = async (page) => JSON.parse(await stored(page, "builds_v2"));
+
+const proFetches = (page) => callsOf(page, "fetch_probuilds").then((calls) => calls.length);
+
+// Creates a build through the + Build dialog, accepting the proposed name.
+async function createBuild(page, name) {
+  page.once("dialog", (dialog) => dialog.accept(name));
+  await page.locator("#build-new").click();
+}
+
+// Breaks every load of one image (a body that is no image) and counts them.
+async function breakElectrocute(page, requests, headers) {
+  await page.route(/Electrocute\.png/, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", ...(headers ? { headers } : {}), body: "not an image" });
+  });
+}
+
+// Opens the first pro row and returns its head.
+async function openFirstProRow(page) {
+  await withChampion(page);
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  return head;
+}
 
 // The page updates before the write reaches the storage, so stored values are
 // polled, never read once.
@@ -152,8 +177,7 @@ test("rename changes the active build and delete clears the last one", async ({ 
   await expect(page.locator("#build-gold-total")).toHaveText("\u2013");
 
   // With two builds, delete removes the active one.
-  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
-  await page.locator("#build-new").click();
+  await createBuild(page, "Zweiter");
   await expect(page.locator("#build-chips .chip")).toHaveCount(2);
   await page.locator("#build-delete").click();
   await expect(page.locator("#build-chips .chip")).toHaveCount(1);
@@ -274,8 +298,7 @@ test("clicking an item name sets the manual target and the radios follow", async
 
 test("chips switch builds, mark the favorite and the live button follows", async ({ page }) => {
   await withChampion(page);
-  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
-  await page.locator("#build-new").click();
+  await createBuild(page, "Zweiter");
   const chips = page.locator("#build-chips .chip");
   await expect(chips).toHaveCount(2);
   // Source labels are neutral, never a provider.
@@ -339,7 +362,7 @@ test("text import replaces the items and an unrecognized text is refused", async
   // Nothing recognized: the failure toast shows and the build stays.
   await page.locator("#build-input").fill("nonsense");
   await page.locator("#build-import").click();
-  await expect(page.locator("#dashboard-toast")).toHaveText(/./);
+  await expect(page.locator("#dashboard-toast")).toHaveText("Import failed — no items recognized");
   expect(await rowNames(page)).toEqual(["Rabadon's Deathcap", "Liandry's Torment", "Infinity Edge"]);
 });
 
@@ -358,8 +381,7 @@ test("an item-set JSON imports in purchase order", async ({ page }) => {
 
 test("the stored document keeps the key order and the fields the old UI reads", async ({ page }) => {
   await withChampion(page);
-  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
-  await page.locator("#build-new").click();
+  await createBuild(page, "Zweiter");
   await addBySearch(page, "Archangel");
   await page.locator("#build-set-live").click();
   await expect.poll(async () => (await stored(page, "builds_v2")) ?? "").toContain('"fav":true');
@@ -395,9 +417,7 @@ test("the quick pick offers the champion's popular items and adds one", async ({
   ]);
   await expect(page.locator("#build-item-popularity-label")).toHaveAttribute("data-i18n", "builds.itemPickRate");
   await expect(page.locator("#build-item-qp-empty")).toBeHidden();
-  const calls = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").map((call) => call.args),
-  );
+  const calls = await callsOf(page, "fetch_recommendations");
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ slug: "Ahri", championId: 103, position: "AUTO", region: "GLOBAL", tier: "emerald" });
 
@@ -407,9 +427,7 @@ test("the quick pick offers the champion's popular items and adds one", async ({
   await expect(tiles).toHaveCount(2);
   await expect(page.locator("#build-item-qp-grid .qp-tile-name", { hasText: "Liandry" })).toHaveCount(0);
   // Re-rendering after the edit does not ask for the recommendation again.
-  const again = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").length,
-  );
+  const again = (await callsOf(page, "fetch_recommendations")).length;
   expect(again).toBe(1);
 });
 
@@ -418,9 +436,7 @@ test("a champion switch asks for that champion's recommendation once", async ({ 
   await expect(page.locator("#build-item-qp-grid .qp-tile")).toHaveCount(3);
   await chooseChampion(page, "Jinx");
   await expect(page.locator("#build-item-qp-grid .qp-tile-name").first()).toHaveText("Yun Tal Wildarrows");
-  const slugs = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").map((call) => call.args.slug),
-  );
+  const slugs = (await callsOf(page, "fetch_recommendations")).map((args) => args.slug);
   expect(slugs).toEqual(["Ahri", "Jinx"]);
 });
 
@@ -447,15 +463,11 @@ test("the pro card loads once per champion, shows six rows and expands", async (
   // A build edit re-renders without asking again.
   await addBySearch(page, "Archangel");
   await expect(rows).toHaveCount(15);
-  const calls = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").map((call) => call.args),
-  );
+  const calls = await callsOf(page, "fetch_probuilds");
   expect(calls).toEqual([{ slug: "Ahri", championId: 103 }]);
   // Another champion fetches again.
   await chooseChampion(page, "Jinx");
-  await expect.poll(() =>
-    page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length),
-  ).toBe(2);
+  await expect.poll(() => proFetches(page)).toBe(2);
 });
 
 test("a pro row opens as an accordion by mouse and keyboard and Escape closes it", async ({ page }) => {
@@ -484,10 +496,7 @@ test("a pro row opens as an accordion by mouse and keyboard and Escape closes it
 // The old listener sits on the document, so the key works wherever the focus
 // went after the row opened.
 test("Escape closes the open pro row after the focus moved into the item search", async ({ page }) => {
-  await withChampion(page);
-  const head = page.locator("#builds-probuilds .pb-head").first();
-  await head.click();
-  await expect(head).toHaveAttribute("aria-expanded", "true");
+  const head = await openFirstProRow(page);
   await page.locator("#item-search").focus();
   await page.keyboard.press("Escape");
   await expect(head).toHaveAttribute("aria-expanded", "false");
@@ -495,10 +504,7 @@ test("Escape closes the open pro row after the focus moved into the item search"
 });
 
 test("Escape closes the open pro row when no element holds the focus", async ({ page }) => {
-  await withChampion(page);
-  const head = page.locator("#builds-probuilds .pb-head").first();
-  await head.click();
-  await expect(head).toHaveAttribute("aria-expanded", "true");
+  const head = await openFirstProRow(page);
   await page.evaluate(() => document.activeElement?.blur());
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await page.keyboard.press("Escape");
@@ -509,28 +515,22 @@ test("Escape closes the open pro row when no element holds the focus", async ({ 
 // above the shell root that swallows the event takes it away from the
 // document and leaves the root handler alone in charge (the desktop renderer).
 test("the shell root handler closes the open pro row without the document listener", async ({ page }) => {
-  await withChampion(page);
-  const head = page.locator("#builds-probuilds .pb-head").first();
-  await head.click();
-  await expect(head).toHaveAttribute("aria-expanded", "true");
+  const head = await openFirstProRow(page);
   await page.evaluate(() => document.body.addEventListener("keydown", (event) => event.stopPropagation()));
   await page.locator("#item-search").focus();
   await page.keyboard.press("Escape");
   await expect(head).toHaveAttribute("aria-expanded", "false");
 });
 
-// probuilds.js builds a row's detail on its first opening and only hides it
-// when the row collapses: the images in it are not loaded again.
+// The pro-builds card builds a row's detail on its first opening and only
+// hides it when the row collapses: the images in it are not loaded again.
 test("a pro detail is built on its first opening and only hidden when it collapses", async ({ page }) => {
   await withChampion(page);
   const row = page.locator("#builds-probuilds .pb-row").first();
   await expect(row).toBeVisible();
   await expect(row.locator(".pb-detail .rune-icon")).toHaveCount(0);
   const requests = { count: 0 };
-  await page.route(/Electrocute\.png/, (route) => {
-    requests.count += 1;
-    return route.fulfill({ status: 200, contentType: "image/png", body: "not an image" });
-  });
+  await breakElectrocute(page, requests);
   await row.locator(".pb-head").click();
   await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
   expect(requests.count).toBe(2);
@@ -551,8 +551,8 @@ test("Escape without an open pro row leaves the page alone", async ({ page }) =>
   await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
 });
 
-// onboarding.js and probuilds.js each keep a document listener without
-// stopPropagation, so one Escape ends both. The two bridges of the Dioxus
+// The onboarding dialog and the pro-builds card each keep a document
+// listener without stopPropagation, so one Escape ends both. The two bridges of the Dioxus
 // build must not release or swallow each other. The dialog covers the page,
 // so the open row is prepared with dispatched events.
 test("one Escape closes the first-start dialog and the open pro row together", async ({ page }) => {
@@ -628,9 +628,7 @@ test("outside Rift the pro card hides and a returning Rift shows it again withou
   await page.locator('.mode-btn[data-mode="rift"]').click();
   await expect(page.locator("#builds-probuilds-card")).toBeVisible();
   await expect(page.locator("#builds-probuilds .pb-row")).toHaveCount(15);
-  const calls = await page.evaluate(() =>
-    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length,
-  );
+  const calls = await proFetches(page);
   expect(calls).toBe(1);
 });
 
@@ -705,16 +703,10 @@ async function releaseCatalog(page, command) {
   }, command);
 }
 
-const proFetches = (page) =>
-  page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length);
-
 test("after a trip to ARAM the memoized pro list comes back collapsed with no row open", async ({ page }) => {
   // Every load of the keystone icon fails, and nothing caches the failure.
   const requests = { count: 0 };
-  await page.route(/Electrocute\.png/, (route) => {
-    requests.count += 1;
-    return route.fulfill({ status: 200, contentType: "image/png", headers: { "cache-control": "no-store" }, body: "not an image" });
-  });
+  await breakElectrocute(page, requests, { "cache-control": "no-store" });
   await withChampion(page);
   await expandAndOpen(page);
   await expect(page.locator("#builds-probuilds .pb-row.open .rune-icon.keystone")).toHaveClass(/img-missing/);
@@ -742,8 +734,7 @@ test("a manager redraw rebuilds the memoized pro list, an item edit does not", a
   await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
 
   // A new build redraws the manager.
-  page.once("dialog", (dialog) => dialog.accept("Second"));
-  await page.locator("#build-new").click();
+  await createBuild(page, "Second");
   await expect(page.locator("#build-chips .chip")).toHaveCount(2);
   await expectRebuiltList(page);
 
@@ -754,15 +745,14 @@ test("a manager redraw rebuilds the memoized pro list, an item edit does not", a
 
   // And a language change.
   await expandAndOpen(page);
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
   await expectRebuiltList(page);
   expect(await proFetches(page)).toBe(1);
 });
 
-// setLocale loads the items and the names apart; the item callback redraws
-// the manager (ui/main.js:301–305), installing the names does not.
+// The locale switch loads the items and the names apart; the item callback
+// redraws the manager, installing the names does not.
 test("a catalog reload redraws the pro list when its items are in, not when the names leave or arrive", async ({ page }) => {
   await controlCatalogs(page);
   await withChampion(page);
@@ -819,14 +809,12 @@ test("a names load on its own neither redraws the pro list nor fetches it again"
   expect(await proFetches(page)).toBe(1);
 });
 
-// The old handlers trim the prompt and return on a blank name before
-// renderManager() (main.js:5028–5029, 5042–5043); a valid name redraws even
-// when it changes nothing.
+// The handlers trim the prompt and return on a blank name before the manager
+// redraws; a valid name redraws even when it changes nothing.
 test("a blank build name redraws nothing, the same name again redraws the manager", async ({ page }) => {
   await withChampion(page);
   await expandAndOpen(page);
-  page.once("dialog", (dialog) => dialog.accept("   "));
-  await page.locator("#build-new").click();
+  await createBuild(page, "   ");
   await expect(page.locator("#build-chips .chip")).toHaveCount(1);
   await expectUntouchedList(page);
   page.once("dialog", (dialog) => dialog.accept(""));
@@ -877,10 +865,7 @@ test("the age of a pro match follows the UI language", async ({ page }) => {
   await withChampion(page);
   const age = page.locator("#builds-probuilds .pb-row .pb-time").first();
   await expect(age).toHaveText(/ days ago$/);
-  const switchTo = async (lang) => {
-    await page.evaluate((value) => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value, sourceId: "backend" }), lang);
-    await page.evaluate((value) => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value, sourceId: "backend" }), lang);
-  };
+  const switchTo = (lang) => setUiLang(page, lang);
   await switchTo("de");
   await expect(age).toHaveText(/^vor [\d.]+ Tagen$/);
   await switchTo("es");
@@ -901,8 +886,7 @@ test("the age of a pro match counts from the time of each render", async ({ page
   const age = page.locator("#builds-probuilds .pb-row .pb-time").first();
   await expect(age).toHaveText(/^\d+ days ago$/);
   const days = Number((await age.textContent()).match(/^(\d+)/)[1]);
-  const requests = () =>
-    page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length);
+  const requests = () => proFetches(page);
   expect(await requests()).toBe(1);
   // Three days pass on the page's clock.
   await page.evaluate(() => {
@@ -910,23 +894,21 @@ test("the age of a pro match counts from the time of each render", async ({ page
     Date.now = () => now() + 3 * 24 * 3600 * 1000;
   });
   // A language switch renders the card again from its memo.
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await expect(age).toHaveText(`vor ${days + 3} Tagen`);
   expect(await requests(), "the memo answered, nothing was fetched again").toBe(1);
 });
 
 test("the language switch retranslates the tab", async ({ page }) => {
   await withChampion(page);
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
   await expect(page.locator("#build-delete")).toHaveText("L\u00f6schen");
   await expect(page.locator("#build-champ")).toHaveAttribute("placeholder", /Champion/);
 });
 
-// `await LolData.load()` before a recommendation shows (ui/main.js:2357): a
-// partial item table is fresh for a minute; the first quick pick after it
+// The item table loads before a recommendation shows: a partial table is
+// fresh for a minute; the first quick pick after it
 // asks for the table again, without any language switch.
 test("a quick pick a minute after a partial item table loads the table again", async ({ page }) => {
   await page.addInitScript(() => {
@@ -951,8 +933,7 @@ test("a quick pick a minute after a partial item table loads the table again", a
       },
     });
   });
-  const calls = (command) =>
-    page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).length, command);
+  const calls = async (command) => (await callsOf(page, command)).length;
   await withChampion(page);
   await expect(page.locator("#build-item-qp-grid .qp-tile")).toHaveCount(3);
   expect(await page.evaluate(() => window.__companionData?.itemStatus)).toBe("partial");
@@ -965,6 +946,6 @@ test("a quick pick a minute after a partial item table loads the table again", a
   await expect(page.locator("#build-item-qp-grid .qp-tile-name").first()).toHaveText("Yun Tal Wildarrows");
   await expect.poll(() => calls("get_item_db")).toBe(2);
   expect(await calls("get_static_meta")).toBe(1);
-  expect((await page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "get_item_db")))[1].args)
+  expect((await callsOf(page, "get_item_db"))[1])
     .toEqual({ locale: expect.any(String), withStatus: true, allowFallback: false, version: "16.18.1" });
 });

@@ -34,8 +34,8 @@ async function overrideCommands(page, overrides) {
   }, overrides);
 }
 
-async function openProfile(page, scenario = "dashboard", query = "") {
-  await page.goto(`/?preview=${scenario}${query}`);
+async function openProfile(page) {
+  await page.goto("/?preview=dashboard");
   await page.locator('.tab[data-tab="profile"]').click();
   await expect(page.locator(".profile-overview-grid")).toBeVisible();
   // Teammate aggregates load late; the overview is count-stable once they arrive.
@@ -160,12 +160,16 @@ test("the stored history wins over the client window, and the recap and the note
   await expect(page.locator("#history-note")).toHaveText("Live from client — not synced yet");
 });
 
-test("the match-history event reloads the own list and leaves a foreign profile alone", async ({ page }) => {
-  await openProfile(page);
+async function emitMatchHistoryReloads(page) {
   const own = (await invokeCalls(page, "get_match_history")).length;
   await page.evaluate(() => window.previewRuntime.emit("match-history", {}));
   await expect.poll(async () => (await invokeCalls(page, "get_match_history")).length).toBe(own + 1);
   await expect(page.locator(".match-row")).toHaveCount(ROWS);
+}
+
+test("the match-history event reloads the own list and leaves a foreign profile alone", async ({ page }) => {
+  await openProfile(page);
+  await emitMatchHistoryReloads(page);
   await expect(page.locator("#history-note")).toHaveText("Live from client — not synced yet");
 
   await page.evaluate(() => renderProfile(displayedProfileData, true));
@@ -184,10 +188,7 @@ const STORED_LATER = `(answer, args) => window.__stored ? (${STORED})(answer, ar
 test("after the match-history event a queue change still updates the list and the note", async ({ page }) => {
   await overrideCommands(page, { get_match_history: STORED_LATER });
   await openProfile(page);
-  const own = (await invokeCalls(page, "get_match_history")).length;
-  await page.evaluate(() => window.previewRuntime.emit("match-history", {}));
-  await expect.poll(async () => (await invokeCalls(page, "get_match_history")).length).toBe(own + 1);
-  await expect(page.locator(".match-row")).toHaveCount(ROWS);
+  await emitMatchHistoryReloads(page);
 
   await page.evaluate(() => { window.__stored = true; });
   await page.locator("#history-queue").selectOption("420");
@@ -200,10 +201,7 @@ test("after the match-history event a queue change still updates the list and th
 test("after the match-history event the sync button still reloads the list and the note", async ({ page }) => {
   await overrideCommands(page, { get_match_history: STORED_LATER });
   await openProfile(page);
-  const own = (await invokeCalls(page, "get_match_history")).length;
-  await page.evaluate(() => window.previewRuntime.emit("match-history", {}));
-  await expect.poll(async () => (await invokeCalls(page, "get_match_history")).length).toBe(own + 1);
-  await expect(page.locator(".match-row")).toHaveCount(ROWS);
+  await emitMatchHistoryReloads(page);
 
   await page.evaluate(() => { window.__stored = true; });
   const sync = page.locator(".history-sync").first();

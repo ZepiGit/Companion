@@ -11,8 +11,8 @@ import { expect, invokeCalls, test } from "../live-suite.fixture.js";
 // publishes the JS globals those specs read (displayedProfileData,
 // displayedProfileCached, profileView, renderProfile).
 
-async function openProfile(page, scenario = "dashboard") {
-  await page.goto(`/?preview=${scenario}`);
+async function openProfile(page) {
+  await page.goto("/?preview=dashboard");
   await page.locator('.tab[data-tab="profile"]').click();
   await expect(page.locator(".profile-overview-grid")).toBeVisible();
   // Teammate aggregates load late; the overview is count-stable once they arrive.
@@ -130,6 +130,13 @@ const ICON_29 = /\/img\/profileicon\/29\.png/;
 const ICON_29_FALLBACK = /\/profile-icons\/29\.jpg/;
 const firstTeammateIcon = (page) => page.locator(".teammate-row").first().locator(".teammate-avatar img");
 
+async function routeImage(page, pattern, requests, abort) {
+  await page.route(pattern, (route) => {
+    requests.push(route.request().url());
+    return abort(requests.length) ? route.abort("failed") : route.fallback();
+  });
+}
+
 // A failed image load is reported twice: as a failed request and as a console
 // error naming the same URL. Every URL in the list must produce exactly one of
 // each; the nesting makes the collector check them one by one.
@@ -155,14 +162,8 @@ async function openProfileTab(page) {
 test("an image that fails once is retried with a cache-buster before the fallback", async ({ page, runtimeFailures }) => {
   const primary = [];
   const fallback = [];
-  await page.route(ICON_29, (route) => {
-    primary.push(route.request().url());
-    return primary.length === 1 ? route.abort("failed") : route.fallback();
-  });
-  await page.route(ICON_29_FALLBACK, (route) => {
-    fallback.push(route.request().url());
-    return route.fallback();
-  });
+  await routeImage(page, ICON_29, primary, (count) => count === 1);
+  await routeImage(page, ICON_29_FALLBACK, fallback, () => false);
   const version = await bootedDashboard(page);
   const plain = `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/29.png`;
   await expectImageFailures(runtimeFailures, [plain], async () => {
@@ -182,14 +183,8 @@ test("an image that fails once is retried with a cache-buster before the fallbac
 test("an image whose retry fails as well moves on to the fallback source", async ({ page, runtimeFailures }) => {
   const primary = [];
   const fallback = [];
-  await page.route(ICON_29, (route) => {
-    primary.push(route.request().url());
-    return route.abort("failed");
-  });
-  await page.route(ICON_29_FALLBACK, (route) => {
-    fallback.push(route.request().url());
-    return route.fallback();
-  });
+  await routeImage(page, ICON_29, primary, () => true);
+  await routeImage(page, ICON_29_FALLBACK, fallback, () => false);
   const version = await bootedDashboard(page);
   const plain = `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/29.png`;
   await expectImageFailures(runtimeFailures, [plain, `${plain}?_lolc_retry=1`], async () => {
@@ -205,12 +200,8 @@ test("an image whose retry fails as well moves on to the fallback source", async
 
 test("an image that fails on every source and retry hides itself", async ({ page, runtimeFailures }) => {
   const requested = [];
-  for (const route of [ICON_29, ICON_29_FALLBACK]) {
-    await page.route(route, (request) => {
-      requested.push(request.request().url());
-      return request.abort("failed");
-    });
-  }
+  await routeImage(page, ICON_29, requested, () => true);
+  await routeImage(page, ICON_29_FALLBACK, requested, () => true);
   const version = await bootedDashboard(page);
   const plain = `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/29.png`;
   const fallbackPlain = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/29.jpg";

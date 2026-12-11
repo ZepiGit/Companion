@@ -100,7 +100,7 @@ function attachRuntimeFailureListeners(page, collector) {
 // A 1x1 PNG (68 bytes) stands in for CDN images. Failed image loads would
 // otherwise count as requestfailed and make the suite flaky. Screenshots hide
 // img anyway (expectStableScreenshot).
-const PNG_1X1 = Buffer.from(
+export const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
@@ -109,9 +109,10 @@ export const test = base.extend({
   runtimeFailures: [async ({ page }, use) => {
     const collector = new RuntimeFailureCollector();
     const detach = attachRuntimeFailureListeners(page, collector);
-    // Stub image requests to the three CSP image hosts only. Anything else, such as
-    // an accidental API call there, must still fail visibly.
-    await page.route(/https:\/\/(ddragon\.leagueoflegends\.com|raw\.communitydragon\.org|blitz-cdn(?:-plain)?\.blitz\.gg)\//, (route) => {
+    // Stub image requests to the five CSP image hosts only (the img-src list
+    // of the shipped desktop index). Anything else, such as an accidental
+    // API call there, must still fail visibly.
+    await page.route(/https:\/\/(ddragon\.leagueoflegends\.com|raw\.communitydragon\.org|cdn\.communitydragon\.org|blitz-cdn(?:-plain)?\.blitz\.gg)\//, (route) => {
       if (route.request().resourceType() !== "image") return route.continue();
       return route.fulfill({ status: 200, contentType: "image/png", body: PNG_1X1 });
     });
@@ -130,6 +131,39 @@ export const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/
 // The arguments of every recorded invoke of one command, in call order.
 export const invokeCalls = (page, command) =>
   page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
+
+// Switches the interface language the way another window of the app does:
+// the stored uiLang_v1 value plus the app-storage-changed event.
+export async function setUiLang(page, value) {
+  await page.evaluate((v) => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: v, sourceId: "backend" }), value);
+  await page.evaluate((v) => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: v, sourceId: "backend" }), value);
+}
+
+// Screenshot with every nondeterministic layer hidden: animations and
+// transitions off, images, the preview badge, the "updated" stamps and the
+// pet (pose, time of day and star field are not deterministic) invisible.
+export async function expectStableScreenshot(page, name) {
+  await page.addStyleTag({ content: `
+    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
+    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
+  ` });
+  await page.waitForTimeout(300);
+  await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
+}
+
+// Waits until the target is at least partly in the viewport. scrollIntoView
+// scrolls smoothly without reduced motion, so poll instead of measuring once.
+export async function expectInViewport(page, selector) {
+  await expect
+    .poll(async () => {
+      const box = await page.locator(selector).boundingBox();
+      if (!box) return false;
+      const viewport = page.viewportSize();
+      return box.y < viewport.height && box.y + box.height > 0;
+    }, { message: `${selector} not scrolled into viewport` })
+    .toBe(true);
+}
 
 export function inside(inner, outer, message) {
   expect(inner, `${message}: visible bounds`).not.toBeNull();

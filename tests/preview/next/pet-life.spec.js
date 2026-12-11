@@ -7,8 +7,8 @@
 import { expect, test } from "../live-suite.fixture.js";
 
 const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: "off" };
-const bond = (meals) =>
-  JSON.stringify({ schemaVersion: 1, mealsAccepted: meals, firstTouch: false, milestones: {} });
+const settingsSeed = (extra = {}) =>
+  `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify({ ...settings, ...extra }))});`;
 
 const state = (page) => page.evaluate(() => window.LoLPet.state());
 const grass = (page) => page.locator("[data-pet-grass]:visible").first();
@@ -142,14 +142,7 @@ test("a control that newly covers the pose sends the pet off and back", async ({
   expect(before.op).toBe(1);
 
   // A control over the pet's own footprint, and the pass a resize asks for.
-  await page.evaluate(({ x, y }) => {
-    const cover = document.createElement("button");
-    cover.id = "pet-cover-sample";
-    cover.textContent = "cover";
-    cover.style.cssText = `position:fixed;left:${x - 60}px;top:${y - 60}px;width:120px;height:120px;z-index:70`;
-    document.body.appendChild(cover);
-    window.dispatchEvent(new Event("resize"));
-  }, before);
+  await coverPose(page);
 
   await expect.poll(async () => (await state(page)).phase, { timeout: 10000 }).toBe("off");
   const covered = await state(page);
@@ -169,7 +162,7 @@ test("a control that newly covers the pose sends the pet off and back", async ({
 });
 
 test("a lost capture cancels the held drag, and a finished drop counts once", async ({ page }) => {
-  await openPet(page, `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});`);
+  await openPet(page, `${settingsSeed()}`);
 
   // Held: the lost capture of this pointer is a cancel (ui/pet.js:583).
   const from = await grass(page).boundingBox();
@@ -235,7 +228,7 @@ test("a lost capture cancels the held drag, and a finished drop counts once", as
 });
 
 test("a rebuild between down and up keeps the capture and the selection", async ({ page }) => {
-  await openPet(page, `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});`);
+  await openPet(page, `${settingsSeed()}`);
   const from = await tuftPoint(page);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -266,7 +259,7 @@ test("a memory store keeps the session, says so and writes nothing durable", asy
       flush: async () => {},
     };
   });
-  await openPet(page, `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});`);
+  await openPet(page, `${settingsSeed()}`);
 
   await expect.poll(async () => (await state(page)).storage).toBe("memory");
   expect((await state(page)).writable).toBe(true);
@@ -307,7 +300,7 @@ test("a static drawing holds the sprite still and still takes a meal", async ({ 
     await page.emulateMedia({ reducedMotion: drawing.media });
     await openPet(
       page,
-      `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify({ ...settings, ...drawing.stored }))});`
+      settingsSeed(drawing.stored)
     );
     if (drawing.noAnim) await page.evaluate(() => document.documentElement.classList.add("no-anim"));
     await expect.poll(async () => (await state(page)).mode).not.toBe("normal");
@@ -508,7 +501,7 @@ test("an offered tuft brings the away pet back and the held drop counts", async 
   test.setTimeout(180_000);
   await openPet(
     page,
-    `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify({ ...settings, reduce: "auto" }))});`
+    settingsSeed({ reduce: "auto" })
   );
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   await expect.poll(async () => (await state(page)).mode).toBe("normal");

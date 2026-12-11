@@ -1,4 +1,4 @@
-// Ticket 78, gaps 16–24: scripts/next-parity.cjs stays in use after the
+// scripts/next-parity.cjs stays in use after the
 // cutover — playwright.config.js builds the app project family from it and
 // scripts/next-test.mjs drives the `next` stage — but its node unit tests
 // died with ui/tests/. These cases pin the manifest selection: entry kinds
@@ -14,7 +14,10 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { escapeRegExp, projectName, selectNextRuns, titleRegExp } from "../../scripts/next-parity.cjs";
+import { escapeFilePath, escapeRegExp, projectName, selectNextRuns, titleRegExp } from "../../scripts/next-parity.cjs";
+
+// The registered versions.spec.js title this suite pins the selection against.
+const HIT_TITLE = "tests hit the local preview server on the configured test port (not a remote/GitHub URL)";
 
 // The grep title Playwright matches against is "<project name> <file path
 // relative to the test dir> <describe chain> <test title>" joined with
@@ -29,13 +32,13 @@ describe("selectNextRuns", () => {
   it("maps every manifest entry to its file and keeps the entry kinds distinct", () => {
     const runs = selectNextRuns({
       "next/shell.spec.js": "all",
-      "versions.spec.js": ["tests hit the local preview server on the configured test port (not a remote/GitHub URL)"],
+      "versions.spec.js": [HIT_TITLE],
     });
     assert.deepEqual(runs, [
       { file: "next/shell.spec.js", titles: null },
       {
         file: "versions.spec.js",
-        titles: ["tests hit the local preview server on the configured test port (not a remote/GitHub URL)"],
+        titles: [HIT_TITLE],
       },
     ]);
   });
@@ -49,7 +52,7 @@ describe("selectNextRuns", () => {
         grepTitle("next/shell.spec.js", "arrow keys move the active tab and the roving focus together when zoomed"),
       ],
       listed: [
-        grepTitle("versions.spec.js", "tests hit the local preview server on the configured test port (not a remote/GitHub URL)"),
+        grepTitle("versions.spec.js", HIT_TITLE),
         grepTitle("versions.spec.js", "preview runtime advertises the same version to the app and to the badge"),
         grepTitle("versions.spec.js", "Settings shows the version the running preview runtime serves (not a stale literal)"),
         grepTitle(
@@ -61,7 +64,7 @@ describe("selectNextRuns", () => {
     const runs = selectNextRuns({
       "next/shell.spec.js": "all",
       "versions.spec.js": [
-        "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
+        HIT_TITLE,
         "preview runtime advertises the same version to the app and to the badge",
       ],
     });
@@ -82,7 +85,7 @@ describe("selectNextRuns", () => {
       [
         "all: " + grepTitle("next/shell.spec.js", "arrow keys move the active tab and the roving focus together"),
         "all: " + grepTitle("next/shell.spec.js", "arrow keys move the active tab and the roving focus together when zoomed"),
-        "listed: " + grepTitle("versions.spec.js", "tests hit the local preview server on the configured test port (not a remote/GitHub URL)"),
+        "listed: " + grepTitle("versions.spec.js", HIT_TITLE),
         "listed: " + grepTitle("versions.spec.js", "preview runtime advertises the same version to the app and to the badge"),
       ],
     );
@@ -92,10 +95,10 @@ describe("selectNextRuns", () => {
 describe("titleRegExp", () => {
   it("matches the full anchored grep title of a registered test", () => {
     const pattern = titleRegExp("versions.spec.js", [
-      "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
+      HIT_TITLE,
     ]);
     assert.equal(
-      pattern.test(grepTitle("versions.spec.js", "tests hit the local preview server on the configured test port (not a remote/GitHub URL)")),
+      pattern.test(grepTitle("versions.spec.js", HIT_TITLE)),
       true,
     );
     // The describe chain sits between the file and the title; a nested test
@@ -105,7 +108,7 @@ describe("titleRegExp", () => {
       "group tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
     ]);
     assert.equal(nested.test(grepTitle("versions.spec.js", "group tests hit the local preview server on the configured test port (not a remote/GitHub URL)")), true);
-    assert.equal(nested.test(grepTitle("versions.spec.js", "tests hit the local preview server on the configured test port (not a remote/GitHub URL)")), false);
+    assert.equal(nested.test(grepTitle("versions.spec.js", HIT_TITLE)), false);
     // The pattern pins the project/file prefix of Playwright's grep title.
     assert.equal(
       pattern.source.startsWith(`^${escapeRegExp(projectName("versions.spec.js"))} versions\\.spec\\.js (?:tests hit`),
@@ -115,7 +118,7 @@ describe("titleRegExp", () => {
 
   it("escapes every regex metacharacter of the registered titles", () => {
     const pattern = titleRegExp("versions.spec.js", [
-      "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
+      HIT_TITLE,
     ]);
     // Parentheses survive as literals. (The RegExp source getter normalizes
     // unescaped slashes to \/, so the assertion avoids the slash region.)
@@ -157,7 +160,7 @@ describe("titleRegExp", () => {
     // The empty pattern would match every test of the file; an explicitly
     // empty registration must keep the file's tests out of the run.
     const pattern = titleRegExp("versions.spec.js", []);
-    assert.equal(pattern.test(grepTitle("versions.spec.js", "tests hit the local preview server on the configured test port (not a remote/GitHub URL)")), false);
+    assert.equal(pattern.test(grepTitle("versions.spec.js", HIT_TITLE)), false);
     assert.equal(pattern.test(grepTitle("next/shell.spec.js", "arrow keys move the active tab and the roving focus together")), false);
     assert.equal(pattern.test(""), false);
     assert.equal(pattern.source, "(?!)");
@@ -218,7 +221,7 @@ describe("interaction manifest hygiene", () => {
 function collectTitles(files) {
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
   // Playwright matches each filter against the absolute path of a spec file.
-  const filters = files.map((file) => `[\\\\/]${escapeRegExp(file).replace(/\//g, "[\\\\/]")}$`);
+  const filters = files.map((file) => `[\\\\/]${escapeFilePath(file)}$`);
   const { stdout, stderr } = spawnSync(
     process.execPath,
     [cli, "test", "--list", "--reporter=json", "--forbid-only", "--config", import.meta.dirname, ...filters],

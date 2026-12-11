@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, invokeCalls, test } from "../live-suite.fixture.js";
+import { PNG_1X1, expect, invokeCalls, setUiLang, test } from "../live-suite.fixture.js";
 
 // The champion pool and the collection of the Dioxus build against the preview
 // mock: the pool rows and their panels, the collection page with its search,
@@ -50,6 +50,32 @@ async function openCollection(page) {
 }
 
 const category = (page, index) => page.locator(".col-seg:not(.right) button").nth(index);
+const VIEWPORTS = [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }];
+
+// An override that only changes the catalog answer (args.catalog), leaving
+// the owned-collection answer untouched.
+const catalogOnly = (body) => `async (answer, args) => { if (args?.catalog) ${body} return answer; }`;
+
+async function axeViolations(page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  return results.violations;
+}
+
+// No element of the named containers (plus the document itself) may be wider
+// than its box, allowing 2px of rounding.
+async function overflowingElements(page, selectors) {
+  const overflowing = await page.evaluate((sels) => {
+    const out = [];
+    for (const selector of sels) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (el.scrollWidth > el.clientWidth + 2) out.push({ selector, sw: el.scrollWidth, cw: el.clientWidth });
+      }
+    }
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) out.push({ selector: "document" });
+    return out;
+  }, selectors);
+  return overflowing;
+}
 const SLOW = "async (answer) => { await new Promise((resolve) => setTimeout(resolve, 600)); return answer; }";
 const VERY_SLOW = "async (answer) => { await new Promise((resolve) => setTimeout(resolve, 3000)); return answer; }";
 
@@ -94,7 +120,9 @@ test("the pool is a loading card while the aggregates load and rebuilds with the
 
 test("a pool without games, and unavailable aggregates, show the empty state", async ({ page }) => {
   await overrideCommands(page, { get_profile_stats: "(answer) => ({ ...answer, championPerformance: [] })" });
-  await openPool(page).catch(() => {});
+  await page.goto("/?preview=dashboard");
+  await page.locator('.tab[data-tab="profile"]').click();
+  await expect(page.locator(".profile-overview-grid")).toBeVisible();
   await page.locator("#profile-subtab-btn-pool").click();
   await expect(page.locator(".profile-subview .state-card--nodata")).toBeVisible();
   await expect(page.locator(".champ-pool-row")).toHaveCount(0);
@@ -112,24 +140,14 @@ test("a failing aggregate request leaves the pool empty and the profile usable",
 });
 
 test("the pool stays inside its card and passes the accessibility scan with panels open", async ({ page }) => {
-  for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openPool(page);
     for (const id of [222, 15, 40, 51]) await page.locator(`#champ-pool-row-${id}`).click();
     await expect(page.locator(".champ-pool-detail:visible")).toHaveCount(4);
-    const overflowing = await page.evaluate(() => {
-      const out = [];
-      for (const selector of [".champ-pool", ".champ-pool-entry", ".champ-pool-row", ".champ-pool-detail", ".cp-head", ".cp-stats", ".cp-matches"]) {
-        for (const el of document.querySelectorAll(selector)) {
-          if (el.scrollWidth > el.clientWidth + 2) out.push({ selector, sw: el.scrollWidth, cw: el.clientWidth });
-        }
-      }
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) out.push({ selector: "document" });
-      return out;
-    });
+    const overflowing = await overflowingElements(page, [".champ-pool", ".champ-pool-entry", ".champ-pool-row", ".champ-pool-detail", ".cp-head", ".cp-stats", ".cp-matches"]);
     expect(overflowing, `${viewport.width}px`).toEqual([]);
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-    expect(results.violations, `${viewport.width}px`).toEqual([]);
+    expect(await axeViolations(page), `${viewport.width}px`).toEqual([]);
   }
 });
 
@@ -222,7 +240,7 @@ test("show all skins asks for the catalog once, on the first switch", async ({ p
 });
 
 test("the catalog card shows while the catalog loads", async ({ page }) => {
-  await overrideCommands(page, { get_collection: `async (answer, args) => { if (args?.catalog) await new Promise((resolve) => setTimeout(resolve, 600)); return answer; }` });
+  await overrideCommands(page, { get_collection: catalogOnly("await new Promise((resolve) => setTimeout(resolve, 600));") });
   await openCollection(page);
   await page.locator(".col-switch").click();
   await expect(page.locator(".col-content .state-card--loading")).toBeVisible();
@@ -232,7 +250,7 @@ test("the catalog card shows while the catalog loads", async ({ page }) => {
 });
 
 test("a failing catalog leaves nothing to show, like the old page, and the reset is offered", async ({ page }) => {
-  await overrideCommands(page, { get_collection: `async (answer, args) => { if (args?.catalog) throw new Error("cdragon down"); return answer; }` });
+  await overrideCommands(page, { get_collection: catalogOnly('throw new Error("cdragon down");') });
   await openCollection(page);
   await page.locator(".col-switch").click();
   await expect(page.locator(".state-card--nodata.profile-state")).toBeVisible();
@@ -242,7 +260,7 @@ test("a failing catalog leaves nothing to show, like the old page, and the reset
 });
 
 test("the catalog answer arriving after the page was left is not shown on the next page", async ({ page }) => {
-  await overrideCommands(page, { get_collection: `async (answer, args) => { if (args?.catalog) await new Promise((resolve) => setTimeout(resolve, 800)); return answer; }` });
+  await overrideCommands(page, { get_collection: catalogOnly("await new Promise((resolve) => setTimeout(resolve, 800));") });
   await openCollection(page);
   await page.locator(".col-switch").click();
   await page.locator("#profile-subtab-btn-overview").click();
@@ -274,7 +292,7 @@ test("a failed request is the unavailable card, an empty answer the empty one, a
   await expect(empty.locator(".col-seg")).toHaveCount(0);
 });
 
-test("a slow answer shows the loading card first, and an answer for the page that was left is dropped", async ({ page }) => {
+test("a slow answer shows the loading card first and then the collection", async ({ page }) => {
   await overrideCommands(page, { get_collection: SLOW });
   await openProfile(page);
   await page.locator("#profile-subtab-btn-collection").click();
@@ -490,13 +508,12 @@ test("the lightbox passes the accessibility scan", async ({ page }) => {
   await openCollection(page);
   await page.locator(".col-preview").first().click();
   await expect(page.locator(".col-lightbox")).toBeVisible();
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  expect(results.violations).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("the collection stays inside its columns with every category and passes the scan", async ({ page }) => {
   test.setTimeout(150_000);
-  for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openCollection(page);
     await page.locator(".col-switch").click();
@@ -504,27 +521,16 @@ test("the collection stays inside its columns with every category and passes the
     for (const index of [0, 1, 2, 3]) {
       await category(page, index).click();
       await expect(page.locator(".col-card").first()).toBeVisible();
-      const overflowing = await page.evaluate(() => {
-        const out = [];
-        for (const selector of [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid", ".col-group", ".col-card"]) {
-          for (const el of document.querySelectorAll(selector)) {
-            if (el.scrollWidth > el.clientWidth + 2) out.push({ selector, sw: el.scrollWidth, cw: el.clientWidth });
-          }
-        }
-        if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) out.push({ selector: "document" });
-        return out;
-      });
+      const overflowing = await overflowingElements(page, [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid", ".col-group", ".col-card"]);
       expect(overflowing, `category ${index} at ${viewport.width}px`).toEqual([]);
-      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      expect(results.violations, `category ${index} at ${viewport.width}px`).toEqual([]);
+      expect(await axeViolations(page), `category ${index} at ${viewport.width}px`).toEqual([]);
     }
   }
 });
 
 test("the page follows the language of the interface, in the pool and in the collection", async ({ page }) => {
   await openProfile(page);
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await page.locator("#profile-subtab-btn-collection").click();
   await expect(page.locator(".col-page .col-card").first()).toBeVisible();
   await expect(page.locator(".col-switch")).toContainText("Alle Skins anzeigen");
@@ -538,8 +544,7 @@ test("a language switch closes the pool with the whole profile, and the pool ope
   await openPool(page);
   await page.locator("#champ-pool-row-222").click();
   await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Averages");
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   // `renderProfile` returns to the overview; the pool is built anew when it is opened again.
   await expect(page.locator("#profile-subtab-btn-overview")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".champ-pool")).toHaveCount(0);
@@ -554,12 +559,11 @@ test("a language switch closes the pool with the whole profile, and the pool ope
 test("a splash that gave up loads again when a control builds the content anew", async ({ page }) => {
   // The CDN answers the splash with something that is no image (the request and its retry fail
   // to decode), then recovers. A broken body fails the image without a failed request.
-  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   let broken = true;
   // One skin: the grouping switch keeps its position and URL, so only a fresh image can recover.
   await overrideCommands(page, { get_collection: "(answer) => ({ ...answer, skins: answer.skins.slice(0, 1) })" });
   await page.route("**/cdn/img/champion/splash/**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: broken ? Buffer.from("not an image") : PNG }));
+    route.fulfill({ status: 200, contentType: "image/png", body: broken ? Buffer.from("not an image") : PNG_1X1 }));
   await openCollection(page);
   await expect(page.locator(".col-card")).toHaveCount(1);
   await expect(page.locator(".col-card img").first()).toHaveClass(/img-missing/, { timeout: 8000 });
@@ -591,8 +595,7 @@ test("a language change replaces the whole profile and returns to the overview",
   await openCollection(page);
   await page.locator(".col-switch").click();
   await expect(page.locator(".col-card")).toHaveCount(11);
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await expect(page.locator("#profile-subtab-btn-overview")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".col-page")).toHaveCount(0);
   await expect(page.locator(".profile-overview-grid")).toBeVisible();

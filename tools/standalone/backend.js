@@ -27,8 +27,8 @@
 
   const listeners = new Map();
   const storage = new Map();
-  const OVERLAY_KEY = "standaloneOverlayControl_v1";
   const MANIFEST_RECHECK_MS = 6 * 60 * 60 * 1000;
+  const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
   let overlayControl = { enabled: true, revision: 0 };
   let jungleConfig = { enabled: false };
@@ -199,7 +199,7 @@
     get_item_db: (args) => args?.withStatus === true
       ? { items: itemTable, version, ...manifestFields(), evidenceComplete: true, evidenceRecheckAfterMs: MANIFEST_RECHECK_MS }
       : itemTable,
-    get_image: () => "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    get_image: () => PNG_1X1,
 
     // Profile, history and collection.
     get_profile: () => fixture("ownProfile", null),
@@ -221,7 +221,7 @@
     sync_match_history: () => ({ synced: 0 }),
     riot_backfill: () => ({ synced: 0, total: 0, stoppedAt: 0 }),
     get_collection: () => fixture("collection", {}),
-    get_collection_asset: () => "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    get_collection_asset: () => `data:image/png;base64,${PNG_1X1}`,
 
     // Recommendations, tiers and the draft.
     fetch_recommendations: (args) => recommendation(args?.championId ?? 103, args?.position ?? "MID"),
@@ -471,36 +471,9 @@
   for (const [key, value] of Object.entries(scenario()?.storage || {})) storage.set(key, String(value));
   storage.set("onboarded_v1", "1");
   if (!storage.has("locale_v1")) storage.set("locale_v1", "en_US");
-  try {
-    const saved = JSON.parse(localStorage.getItem(OVERLAY_KEY));
-    if (saved && typeof saved.enabled === "boolean" && Number.isSafeInteger(saved.revision)) {
-      overlayControl = saved;
-    }
-  } catch { /* Unreadable storage keeps the overlay on. */ }
 
   window.__TAURI__ = {
     core: { invoke },
-    event: { listen, emit },
-    window: {
-      getCurrentWindow() {
-        return {
-          innerPosition: async () => ({ x: 0, y: 0 }),
-          scaleFactor: async () => window.devicePixelRatio || 1,
-          minimize: async () => {},
-          toggleMaximize: async () => {},
-          isMaximized: async () => false,
-          close: async () => {},
-        };
-      },
-    },
+    event: { listen },
   };
-
-  // Test hook of the standalone page: the same shape the preview exposes, so a
-  // spec can drive the simulation without the query string.
-  window.standaloneRuntime = Object.freeze({
-    mode,
-    invoke,
-    emit,
-    scenarios: Object.keys(runtime.scenarios || {}),
-  });
 })();

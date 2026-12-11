@@ -157,7 +157,7 @@ test("the queue and role rows request the selection and keep one tab stop", asyn
   await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
 });
 
-test("the role filter of Summoner's Rift is sent and the table follows it", async ({ page }) => {
+test("the role filter of Summoner's Rift changes the table heading", async ({ page }) => {
   await openChamps(page);
   await page.locator('#tier-role-row [data-value="MID"]').click();
   await expect(page.locator(".tier-list-meta")).toContainText("Mid");
@@ -547,7 +547,7 @@ test("the mayhem-tiers event refreshes the pools; a late refresh answer is dropp
   await expect(page.locator("#mayhem-augment-grid .aug-card-name")).toHaveText(["Newest"]);
 });
 
-test("a pool error marks the data as partial but keeps the cards", async ({ page }) => {
+test("a pool error keeps the cards of the ready source", async ({ page }) => {
   await openChamps(page);
   await page.evaluate(() => {
     const original = window.__TAURI__.core.invoke;

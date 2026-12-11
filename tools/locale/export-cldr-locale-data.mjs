@@ -97,15 +97,15 @@ function languageIdentifier(text) {
   if (!/^[a-z]{2,3}$/.test(language)) return null;
   let script = null;
   let region = null;
-  if (parts.length && /^[a-z]{4}$/i.test(parts[0])) {
+  if (parts.length && isScript(parts[0])) {
     script = parts[0][0].toUpperCase() + parts[0].slice(1).toLowerCase();
     parts.shift();
   }
-  if (parts.length && /^(?:[a-z]{2}|[0-9]{3})$/i.test(parts[0])) {
+  if (parts.length && isRegion(parts[0])) {
     region = parts.shift().toUpperCase();
   }
   const variants = parts.map((part) => part.toLowerCase());
-  if (!variants.every((variant) => /^(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})$/.test(variant))) return null;
+  if (!variants.every((variant) => isVariant(variant))) return null;
   if (new Set(variants).size !== variants.length) return null;
   variants.sort(compare);
   return { language, script, region, variants };

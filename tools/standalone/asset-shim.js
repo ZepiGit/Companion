@@ -57,10 +57,4 @@
       },
     });
   }
-
-  // Layer backgrounds are built at runtime too (`style.backgroundImage`).
-  const setProperty = CSSStyleDeclaration.prototype.setProperty;
-  CSSStyleDeclaration.prototype.setProperty = function (property, value, priority) {
-    return setProperty.call(this, property, resolve(value), priority);
-  };
 })();

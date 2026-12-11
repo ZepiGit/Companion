@@ -9,6 +9,12 @@ function escapeRegExp(title) {
   return title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// One spec file path as a regex fragment: escaped, with either separator
+// accepted, so the same pattern matches on Windows and POSIX.
+function escapeFilePath(file) {
+  return escapeRegExp(file).replace(/\//g, "[\\\\/]");
+}
+
 // One run entry per manifest file: titles === null means "all" tests of the
 // file, otherwise exactly the listed titles. Order follows the manifest.
 function selectNextRuns(specs) {
@@ -25,8 +31,8 @@ function selectNextRuns(specs) {
 }
 
 // The name of the per-manifest-file project; the runner passes it to
-// --project and it prefixes the grep title. Ticket 63 named the family after
-// the product ("app"); the manifest file keeps its name.
+// --project and it prefixes the grep title. The family is named after the
+// product ("app"); the manifest file keeps its name.
 function projectName(file) {
   return `app:${file}`;
 }
@@ -47,9 +53,9 @@ function titleRegExp(file, titles) {
   }
   // The file path uses the platform separator (relative() output); the
   // pattern accepts both spellings so the same manifest gates on Windows too.
-  const prefix = `${escapeRegExp(projectName(file))} ${escapeRegExp(file).replace(/\//g, "[\\\\/]")}`;
+  const prefix = `${escapeRegExp(projectName(file))} ${escapeFilePath(file)}`;
   const alternatives = titles.map((title) => escapeRegExp(title)).join("|");
   return new RegExp(`^${prefix} (?:${alternatives})$`);
 }
 
-module.exports = { escapeRegExp, projectName, selectNextRuns, titleRegExp };
+module.exports = { escapeFilePath, escapeRegExp, projectName, selectNextRuns, titleRegExp };

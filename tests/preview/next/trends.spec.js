@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { DICTIONARY, expect, test } from "../live-suite.fixture.js";
+import { DICTIONARY, expect, invokeCalls as calls, test } from "../live-suite.fixture.js";
 
 // The trends view of the champion page in the Dioxus app: win, pick and ban
 // rate by patch and the win rate by game length as SVG charts, the summary
@@ -46,26 +46,21 @@ const held = (page, command) =>
 const heldCount = async (page, command) => (await held(page, command)).length;
 
 // Settles the `nth` held request of `command` (0-based, in the order they
-// were asked): with `ok`, with the mock's answer changed by `patch`, or with a
-// rejection `err`.
-async function answer(page, command, nth, { ok = null, err = null, patch = null }) {
+// were asked): with `ok` or with a rejection `err`.
+async function answer(page, command, nth, { ok = null, err = null }) {
   await expect.poll(() => heldCount(page, command)).toBeGreaterThan(nth);
   await page.evaluate(
-    async ({ command, nth, ok, err, patch }) => {
+    async ({ command, nth, ok, err }) => {
       const entry = window.__hold.pending.filter((candidate) => candidate.command === command)[nth];
       entry.released = true;
       if (err !== null) entry.reject(err);
-      else if (patch) entry.resolve(new Function("value", `return (${patch})(value);`)(structuredClone(await entry.answer())));
       else entry.resolve(ok);
       // The answer's microtasks and the paint after them, not a guessed delay.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     },
-    { command, nth, ok, err, patch: patch?.toString() ?? null }
+    { command, nth, ok, err }
   );
 }
-
-const calls = (page, command) =>
-  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
 
 async function openChamps(page, hash = "") {
   await page.goto(`/?preview=champ-select-ahri${hash}`);
@@ -162,6 +157,15 @@ const DAILY = {
   gameLength: [],
 };
 
+async function openHeldModeTrends(page, mode) {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openPage(page);
+  await setMode(page, mode);
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
+  return held(page, "fetch_champion_trends");
+}
+
 // The Trends tab of an open champion page, asking for the lane the page resolved.
 async function openHeldTrends(page) {
   await holdCommands(page, ["fetch_champion_trends"]);
@@ -248,10 +252,7 @@ test("a lane that is not resolved waits; an equal context does not ask again; a 
   // The provider names no lane: the page shows the recommendation, the lane stays AUTO.
   await holdCommands(page, ["fetch_recommendations"]);
   await openChamps(page);
-  await page.locator('.tab[data-tab="recs"]').click();
-  await page.locator("#rec-champ").fill("Ahri");
-  await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Ahri" }).first().click();
-  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await pick(page, "Ahri");
   // The champ select of the scenario has the live panel ask for its own
   // recommendation first (the lane the draft names, MID — `loadLiveRecommendations`,
   // like the old page); the champion page's loads are the ones in the AUTO scope.
@@ -331,12 +332,7 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
 });
 
 test("an alternate mode asks for its own series", async ({ page }) => {
-  await holdCommands(page, ["fetch_champion_trends"]);
-  await openPage(page);
-  await setMode(page, "aram");
-  await openTrends(page);
-  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
-  const asked = await held(page, "fetch_champion_trends");
+  const asked = await openHeldModeTrends(page, "aram");
   expect(asked.at(-1).position).toBe("ARAM");
   await answer(page, "fetch_champion_trends", asked.length - 1, { ok: contract("ARAM", "all") });
   await expect(content(page).locator(".trends-context")).toContainText("ARAM");
@@ -474,12 +470,7 @@ test("an answer for another champion or another mode never becomes visible trend
 });
 
 test("a daily Arena series keeps its gaps and invents no rank", async ({ page }) => {
-  await holdCommands(page, ["fetch_champion_trends"]);
-  await openPage(page);
-  await setMode(page, "arena");
-  await openTrends(page);
-  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
-  const asked = await held(page, "fetch_champion_trends");
+  const asked = await openHeldModeTrends(page, "arena");
   expect(asked.at(-1).position).toBe("ARENA");
   await answer(page, "fetch_champion_trends", asked.length - 1, { ok: DAILY });
   await expect(content(page).locator("svg.trend-chart")).toHaveCount(1);
@@ -495,12 +486,7 @@ test("a daily Arena series keeps its gaps and invents no rank", async ({ page })
 });
 
 test("a low pick rate is drawn on an axis that resolves it, without a negative rate", async ({ page }) => {
-  await holdCommands(page, ["fetch_champion_trends"]);
-  await openPage(page);
-  await setMode(page, "arena");
-  await openTrends(page);
-  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
-  const asked = await held(page, "fetch_champion_trends");
+  const asked = await openHeldModeTrends(page, "arena");
   await answer(page, "fetch_champion_trends", asked.length - 1, {
     ok: {
       ...DAILY,
@@ -675,7 +661,7 @@ test("at autoscale 1.44 the axes are the ones the bundled Chart.js picks in the 
   // The old chart, built by the bundled library with makeTrendChart's options,
   // in a second container of the same card.
   // The Chart.js bundle the old page shipped, frozen under the test fixtures
-  // when Ticket 63 deleted `ui/`: the case proves the axes the bundled library
+  // when `ui/` was deleted: the case proves the axes the bundled library
   // picked in the same container.
   await page.addScriptTag({ content: readFileSync("tests/preview/fixtures/chart.umd.js", "utf8") });
   const reference = async () => page.evaluate((rates) => {

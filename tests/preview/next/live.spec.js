@@ -5,8 +5,7 @@ import { expect, test } from "../live-suite.fixture.js";
 // matchups, next buy with its components, spells, power spikes), the no-game
 // hint, the customize drawer with its order, hidden widgets, toast and undo,
 // the keyboard and the drag reorder, and the lifecycle writes of the `live`
-// listener. The cases of ui/tests/customize.test.mjs run here against the
-// real page.
+// listener.
 
 const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
 const order = (page) =>
@@ -122,10 +121,8 @@ test("a stored order and hidden widgets come back when the board applies the lay
   // from the backend; opening the drawer applies them.
   await page.reload();
   await expect(page.locator("#live-runes-card")).toBeVisible();
-  await page.evaluate(([layoutValue, hiddenValue]) => {
-    window.previewRuntime.emit("app-storage-changed", { key: "liveLayout_v1", value: layoutValue, sourceId: "backend" });
-    window.previewRuntime.emit("app-storage-changed", { key: "liveHidden_v1", value: hiddenValue, sourceId: "backend" });
-  }, [layout, hidden]);
+  await emit(page, "app-storage-changed", { key: "liveLayout_v1", value: layout, sourceId: "backend" });
+  await emit(page, "app-storage-changed", { key: "liveHidden_v1", value: hidden, sourceId: "backend" });
   // The fresh page starts in the default order.
   expect((await order(page))[1]).toEqual(["live-card", "live-spells-card", "live-power-card"]);
   await page.locator("#customize-btn").click();

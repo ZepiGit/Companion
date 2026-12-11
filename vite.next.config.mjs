@@ -5,15 +5,15 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 // Serves the staged Dioxus web build (dist-next/, scripts/next-build.mjs) on
-// port 5174 for the Playwright project family "next". The routes mirror
-// vite.config.mjs so /?preview=<scenario> behaves exactly as with the old UI:
-// the preview bootstrap (fixtures.js + mock-bootstrap.js) is injected before
-// the app, and the paths the mock fetches (tests/fixtures, ui/assets) resolve.
+// port 5174 for the Playwright project family "next". The routes below make
+// /?preview=<scenario> work: the preview bootstrap (fixtures.js +
+// mock-bootstrap.js) is injected before the app, and the paths the mock
+// fetches (/tests/fixtures/…, /assets/…) resolve.
 const port = Number(process.env.NEXT_PORT || process.env.VITE_PORT || 5174);
 const root = resolve(process.env.NEXT_DIST_DIR || "dist-next");
 const previewRoot = fileURLToPath(new URL("./tools/preview/", import.meta.url));
 // The mock's /tests/fixtures/ URL maps to the checked-in item fixtures, which
-// live in the core crate's test folder (the old UI server rooted them at ui/).
+// live in the core crate's test folder.
 const fixturesRoot = fileURLToPath(new URL("./crates/companion-core/tests/fixtures/", import.meta.url));
 // The shell's own images and fonts, now beside the app crate. dx copies the
 // assets folder into its build when it knows them; this fallback serves the
@@ -21,6 +21,15 @@ const fixturesRoot = fileURLToPath(new URL("./crates/companion-core/tests/fixtur
 const uiAssetsRoot = fileURLToPath(new URL("./crates/companion-app/assets/", import.meta.url));
 // Mount-gate tokens, one per served index.html (see configureServer below).
 let mountGateCounter = 0;
+
+const pathnameOf = (request) => new URL(request.url || "/", "http://preview.local").pathname;
+
+function respond(response, type, body) {
+  response.statusCode = 200;
+  if (type) response.setHeader("Content-Type", type);
+  response.setHeader("Cache-Control", "no-store");
+  response.end(body);
+}
 
 function previewOnlyRoutes() {
   const routes = new Map([
@@ -64,13 +73,10 @@ function previewOnlyRoutes() {
         }
         if (url.pathname === "/dev/mount-ready") {
           const gate = url.searchParams.get("gate");
-          response.statusCode = 200;
           // The app reports readiness through an image beacon; a completed
           // 200 image request never shows up as requestfailed in the suite's
           // runtime failure collector.
-          response.setHeader("Content-Type", "image/png");
-          response.setHeader("Cache-Control", "no-store");
-          response.end("");
+          respond(response, "image/png", "");
           const pending = gate != null ? mountGates.get(gate) : undefined;
           if (pending) {
             mountGates.delete(gate);
@@ -85,17 +91,14 @@ function previewOnlyRoutes() {
         next();
       });
       server.middlewares.use(async (request, response, next) => {
-        const pathname = new URL(request.url || "/", "http://preview.local").pathname;
+        const pathname = pathnameOf(request);
         // The mock fetches its item metadata by absolute path
-        // (/tests/fixtures/items-preview-16.18.1.json), like the old UI server.
+        // (/tests/fixtures/items-preview-16.18.1.json).
         if (pathname.startsWith("/tests/fixtures/")) {
           try {
             const file = resolve(fixturesRoot, pathname.slice("/tests/fixtures/".length));
             if (!file.startsWith(fixturesRoot)) return next();
-            response.statusCode = 200;
-            response.setHeader("Content-Type", "application/json; charset=utf-8");
-            response.setHeader("Cache-Control", "no-store");
-            response.end(await readFile(file));
+            respond(response, "application/json; charset=utf-8", await readFile(file));
           } catch (error) {
             next(error);
           }
@@ -104,35 +107,30 @@ function previewOnlyRoutes() {
         const route = routes.get(pathname);
         if (!route) return next();
         try {
-          response.statusCode = 200;
-          response.setHeader("Content-Type", route.type);
-          response.setHeader("Cache-Control", "no-store");
           if (route.empty) {
-            response.end();
+            respond(response, route.type, undefined);
           } else if (route.files) {
             const parts = await Promise.all(route.files.map((file) => readFile(`${previewRoot}${file}`)));
-            response.end(Buffer.concat(parts.map((part, index) => index ? Buffer.concat([Buffer.from("\n"), part]) : part)));
+            respond(response, route.type, Buffer.concat(parts.map((part, index) => index ? Buffer.concat([Buffer.from("\n"), part]) : part)));
           } else {
-            response.end(await readFile(`${previewRoot}${route.file}`));
+            respond(response, route.type, await readFile(`${previewRoot}${route.file}`));
           }
         } catch (error) {
           next(error);
         }
       });
-      // Fallback for the UI assets the shell references but the dx build does
+      // Fallback for the assets the shell references but the dx build does
       // not contain (brand mark, fonts): dx owns dist-next/assets, so this hook
-      // runs after vite's own static middleware and only serves what is left —
-      // exactly the /ui/assets mapping of vite.config.mjs.
+      // runs after vite's own static middleware and only serves what is left
+      // under /assets/.
       return () => {
         server.middlewares.use(async (request, response, next) => {
-          const pathname = new URL(request.url || "/", "http://preview.local").pathname;
+          const pathname = pathnameOf(request);
           if (!pathname.startsWith("/assets/")) return next();
           try {
             const file = resolve(uiAssetsRoot, pathname.slice("/assets/".length));
             if (!file.startsWith(uiAssetsRoot) || !existsSync(file)) return next();
-            response.statusCode = 200;
-            response.setHeader("Cache-Control", "no-store");
-            response.end(await readFile(file));
+            respond(response, null, await readFile(file));
           } catch (error) {
             next(error);
           }
@@ -163,7 +161,7 @@ export default defineConfig({
         handler() {
           // The web build's template loads fixtures.js and
           // mock-bootstrap.js BEFORE the app, so window.__TAURI__ exists when
-          // WebMockBackend invokes and /?preview=<scenario> works like the old UI.
+          // WebMockBackend invokes and /?preview=<scenario> works.
           // The mount-gate stylesheet (see configureServer) keeps the load
           // event waiting until the mounted app reports readiness, with a
           // fresh token per served page.

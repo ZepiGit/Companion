@@ -242,7 +242,7 @@ async function releaseMeta(page) {
 // The old case clears `LolData.version` before Jinx is selected: the first
 // load of the champion starts while the manifest version is unresolved. Here
 // Jinx comes back from the storage before the first names load answers.
-test("SS10 cold manifest resolution finishes the browsed champion item quick picks", async ({ page }) => {
+test("cold manifest resolution finishes the browsed champion item quick picks", async ({ page }) => {
   await openBuilds(page, { cold: true });
   await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
   await expect.poll(() => page.evaluate(() => window.contextRepair.meta.length)).toBeGreaterThan(0);

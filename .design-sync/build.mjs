@@ -92,11 +92,19 @@ for (const m of entry.matchAll(/@import url\("([^"]+)"\)/g)) {
 }
 // [CSS_BUNDLE_UNREACHABLE]: component CSS must be reachable from styles.css.
 if (!entry.includes('_ds_bundle.css')) errs.push('[CSS_BUNDLE_UNREACHABLE] styles.css importiert _ds_bundle.css nicht');
+// [APP_COVERAGE]: every sheet app.rs names must be imported by the entry
+// stylesheet and present in the bundle.
+const covered = APP_STYLESHEETS.filter(f => entry.includes(`"${f}"`) && existsSync(join(out, f)));
+if (covered.length !== APP_STYLESHEETS.length) {
+  const missing = APP_STYLESHEETS.filter(f => !covered.includes(f));
+  errs.push(`[APP_COVERAGE] styles.css fehlen: ${missing.join(', ')}`);
+}
 
-console.log(`  coverage: ${appCss.length}/${appCss.length} App-Stylesheets aus app.rs übernommen`);
+console.log(`  coverage: ${covered.length}/${APP_STYLESHEETS.length} App-Stylesheets aus app.rs übernommen`);
 
 const tokens = readFileSync(join(out, 'tokens/tokens.css'), 'utf8');
-// Guards the CSP: the app may not load remote fonts (tauri-config.spec).
+// Guards the CSP: the app may not load remote fonts (the shipped-CSP test
+// in crates/companion-app/tests/desktop_shell.rs pins font-src 'self').
 if (/fonts\.googleapis|fonts\.gstatic/.test(tokens)) errs.push('[FONT_REMOTE] tokens.css lädt Remote-Fonts — CSP verbietet das');
 // Guards WCAG: the old --off value was below AA.
 if (/--off:\s*#6c6c7c/.test(tokens)) errs.push('[A11Y] --off steht auf dem alten Wert #6c6c7c (3.88:1, unter AA)');

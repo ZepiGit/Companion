@@ -6,12 +6,12 @@
   const params = new URLSearchParams(window.location.search);
   const scenarioName = params.get("preview") || "disconnected";
   let loadscreenLive = scenarioName === "loading-live", loadscreenLiveOnly = false;
-  document.documentElement.dataset.preview = scenarioName;
   const listeners = new Map();
   const storage = new Map();
   const invokeCalls = [];
   const commandFailures = new Map(), commandDelays = new Map();
   const overlayControlKey = "__preview_overlay_control";
+  const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   let overlayControl = { enabled: true, revision: 0 };
   try { overlayControl = JSON.parse(localStorage.getItem(overlayControlKey)) || overlayControl; } catch {}
   window.addEventListener("storage", event => {
@@ -232,13 +232,13 @@
       perChamp: { [championId]: { builds: [{ name: "Preview Build", items, off: [], fav: true }], active: 0 } },
     }));
     storage.set("overlayHold_v1", JSON.stringify({
-      panel: { mode: "always", key: "Tab" },
-      skills: { mode: "always", key: "Tab" },
-      itemdiff: { mode: "always", key: "Tab" },
-      timers: { mode: "always", key: "Tab" },
-      inhibitors: { mode: "always", key: "Tab" },
-      jungler: { mode: "always", key: "Tab" },
-      mayhem: { mode: "always", key: "Tab" },
+      panel: fixtureCatalog.holdAlways,
+      skills: fixtureCatalog.holdAlways,
+      itemdiff: fixtureCatalog.holdAlways,
+      timers: fixtureCatalog.holdAlways,
+      inhibitors: fixtureCatalog.holdAlways,
+      jungler: fixtureCatalog.holdAlways,
+      mayhem: fixtureCatalog.holdAlways,
     }));
   }
 
@@ -337,9 +337,7 @@
     for (const [event, payload] of activeScenario()) emit(event, scenarioPayload(event, payload));
   }
 
-  // `?replayGap=<ms>` stretches the pause between the two replays (default 250);
-  // the theme oracle uses it to prove it does not depend on replay timing.
-  const replayGapMs = params.has("replayGap") ? Number(params.get("replayGap")) : 250;
+  const replayGapMs = 250;
   const replayWaiters = [];
 
   function scheduleScenario() {
@@ -535,7 +533,7 @@
       // Ward emblem as a data URI. A transparent 1×1 PNG is enough in the preview, because looks
       // and counts matter, not the asset. The Rust path is the CSP-free route in production.
       case "get_collection_asset":
-        return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        return `data:image/png;base64,${PNG_1X1}`;
       // Ticket 25. The preview has no Rust loader, so the handlers answer from
       // the fixtures the page already ships. The JS still loads Data Dragon
       // itself; these commands exist so a caller can ask the backend shape.
@@ -590,7 +588,7 @@
         return args?.withStatus === true ? { ...meta, ...previewManifest(version) } : meta;
       }
       case "get_image":
-        return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        return PNG_1X1;
       case "get_loadscreen_enabled": return true;
       // The live-tab loading view is on only in its dedicated scenario (default off).
       case "get_loadscreen_live_enabled": return loadscreenLive;
@@ -616,7 +614,7 @@
         return null;
       }
       case "check_game_config": return false;
-        case "get_game_window_mode": return 2;
+      case "get_game_window_mode": return 2;
       case "set_borderless_windowed": return false;
       case "restore_game_config": return null;
       case "riot_backfill": return { synced: 0, total: 0, stoppedAt: 0 };
@@ -818,22 +816,9 @@
   window.__TAURI__ = {
     core: { invoke },
     event: { listen },
-    window: {
-      getCurrentWindow() {
-        return {
-          innerPosition: async () => ({ x: 0, y: 0 }),
-          scaleFactor: async () => window.devicePixelRatio || 1,
-          minimize: async () => {},
-          toggleMaximize: async () => {},
-          isMaximized: async () => false,
-          close: async () => {},
-        };
-      },
-    },
   };
 
   window.previewRuntime = Object.freeze({
-    scenario: scenarioName,
     runtime: "Mock",
     emit,
     invoke,
@@ -841,18 +826,11 @@
     replaySettled,
     setCommandFailure(command, message) { if (message == null) commandFailures.delete(command); else commandFailures.set(command, message); },
     setCommandDelay(command, milliseconds) { commandDelays.set(command, milliseconds); },
-    scenarios: Object.keys(scenarios),
     // Test hook for the relic mock: takes a synthetic snapshot (e.g.
-    // __LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicSnapshot()) and sends it at once as relic-timers.
+    // __LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicDefault()) and sends it at once as relic-timers.
     // No validation, so tests can also check invalid snapshots. It is no evidence of real image recognition.
     relic: Object.freeze({
       set(snapshot) { relic.snapshot = structuredClone(snapshot); return relicEmit(); },
-      state: () => ({ enabled: relic.enabled, snapshot: structuredClone(relic.snapshot) }),
-    }),
-    // Test hook for the jungler mock: sets the state and sends it at once.
-    jungle: Object.freeze({
-      set(patch) { Object.assign(jungle, patch); return jungleEmit(); },
-      state: () => structuredClone(jungle),
     }),
   });
 

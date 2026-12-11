@@ -64,23 +64,32 @@ async function refuseWrites(page) {
   });
 }
 
+async function openBond(page) {
+  const bond = '{"schemaVersion":1,"mealsAccepted":5,"firstTouch":false,"milestones":{}}';
+  await openPet(page, `${seed}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});`);
+  return bond;
+}
+
+async function feedToIdle(page) {
+  await page.locator("[data-pet-grass]:visible").first().click();
+  await page.locator("#pet-touch").click();
+  await expect.poll(async () => (await state(page)).activity).toBe("idle");
+}
+
 // The refused queued write is the store's own report and the only runtime
 // error these cases expect (`state.rs` logs a failed `storage_set` once).
 const REFUSED = { type: "console.error", message: "storage write storage_set failed: refused" };
 
 test("a store that rolls the write back keeps the meal out and returns the grass", async ({ page, runtimeFailures }) => {
-  const bond = '{"schemaVersion":1,"mealsAccepted":5,"firstTouch":false,"milestones":{}}';
   // The real store seeds the page first; the wrapper then fails the bond's
   // queued write, the way a rolled-back queue does.
-  await openPet(page, `${seed}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});`);
+  const bond = await openBond(page);
   expect((await state(page)).bond.mealsAccepted).toBe(5);
   await refuseWrites(page);
 
   const food = await page.locator("[data-pet-grass]:visible").first().getAttribute("data-food-id");
   await runtimeFailures.expect(REFUSED, async () => {
-    await page.locator("[data-pet-grass]:visible").first().click();
-    await page.locator("#pet-touch").click();
-    await expect.poll(async () => (await state(page)).activity).toBe("idle");
+    await feedToIdle(page);
   });
 
   const after = await state(page);
@@ -96,8 +105,7 @@ test("a store that rolls the write back keeps the meal out and returns the grass
 // hand the returned tuft a new id, so the next drop would address another
 // tuft than the one the page shows.
 test("a refused write returns the bitten tuft and keeps the second one", async ({ page, runtimeFailures }) => {
-  const bond = '{"schemaVersion":1,"mealsAccepted":5,"firstTouch":false,"milestones":{}}';
-  await openPet(page, `${seed}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});`);
+  const bond = await openBond(page);
   await refuseWrites(page);
   // The machine's own one-second tick grows the second tuft; its window is
   // 45-75 s, so the sample calls the tick instead of waiting it out.
@@ -106,9 +114,7 @@ test("a refused write returns the bitten tuft and keeps the second one", async (
   expect(ids).toHaveLength(2);
 
   await runtimeFailures.expect(REFUSED, async () => {
-    await page.locator("[data-pet-grass]:visible").first().click();
-    await page.locator("#pet-touch").click();
-    await expect.poll(async () => (await state(page)).activity).toBe("idle");
+    await feedToIdle(page);
   });
 
   const after = await state(page);

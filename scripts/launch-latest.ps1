@@ -1,7 +1,8 @@
 # LoL Companion: live build folder and launcher.
 # Fixed path of the always-current exe:
 #   <repo>\%OUT%\lol-companion.exe
-# plus WebView2Loader.dll (required sibling) and %OUT%\LoL Companion (latest).lnk
+# plus WebView2Loader.dll (copied when present; current MSVC builds link it
+# statically) and %OUT%\LoL Companion (latest).lnk
 #
 # The overlay process is the same exe started with its `overlay` subcommand:
 # the live folder and every fresh build-<nr> archive contain one executable
@@ -37,7 +38,7 @@ function Get-SearchRoots {
         (Join-Path $repoRoot "target\release"),
         (Join-Path $repoRoot "target\x86_64-pc-windows-msvc\release"),
         (Join-Path $repoRoot "target\x86_64-pc-windows-gnu\release"),
-        (Join-Path $repoRoot "target\dx\companion-app\release\desktop"),
+        (Join-Path $repoRoot "target\dx\lol-companion\release\desktop"),
         $outDir
     ) | Where-Object { Test-Path $_ -PathType Container }
 }
@@ -57,15 +58,26 @@ function Find-NewestSource {
         Select-Object -First 1
 }
 
+function Get-BuildDirNumber([string]$name) {
+    if ($name -match '^build-(\d+)$') { return [int]$Matches[1] }
+    return $null
+}
+
+function Ensure-Directory([string]$path) {
+    if (-not (Test-Path $path)) { New-Item -ItemType Directory -Path $path | Out-Null }
+}
+
 function Get-NextBuildNumber {
     $nums = @()
     if (Test-Path $outDir) {
         Get-ChildItem -Path $outDir -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($_.Name -match '^build-(\d+)$') { $nums += [int]$Matches[1] }
+            $n = Get-BuildDirNumber $_.Name
+            if ($null -ne $n) { $nums += $n }
         }
     }
     Find-AllCompanionExes | ForEach-Object {
-        if ($_.Name -match 'build\.(\d+)\.exe$') { $nums += [int]$Matches[1] }
+        $n = Get-BuildNumberFromName $_.Name
+        if ($null -ne $n) { $nums += $n }
     }
     if ($nums.Count -eq 0) { return 1 }
     return (($nums | Measure-Object -Maximum).Maximum + 1)
@@ -78,7 +90,7 @@ function Get-BuildNumberFromName([string]$name) {
 
 function Copy-LockedSafe([string]$from, [string]$to) {
     $dir = Split-Path $to -Parent
-    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    Ensure-Directory $dir
     $tmp = "$to.new"
     Copy-Item -LiteralPath $from -Destination $tmp -Force
     try {
@@ -90,7 +102,7 @@ function Copy-LockedSafe([string]$from, [string]$to) {
 }
 
 function Write-LiveShortcut {
-    if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+    Ensure-Directory $outDir
     if (-not (Test-Path $liveExe)) {
         throw "Live-Exe fehlt: $liveExe — zuerst -Sync ausfuehren."
     }
@@ -119,25 +131,23 @@ function Sync-LiveBuild {
 
 
     # One version source: the app crate's manifest, which the exe embeds as
-    # CARGO_PKG_VERSION.
-    $version = "0.2.0"
+    # CARGO_PKG_VERSION. No fallback copy is kept here; a manifest that does
+    # not parse is a broken checkout, not a reason to stamp a stale version.
     $appManifest = Join-Path $repoRoot "crates\companion-app\Cargo.toml"
+    $version = $null
     if (Test-Path $appManifest) {
         $m = Select-String -Path $appManifest -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
         if ($m) { $version = $m.Matches[0].Groups[1].Value }
     }
+    if (-not $version) { throw "Version in $appManifest nicht gefunden — Sync abgebrochen." }
 
     $buildNr = Get-BuildNumberFromName $src.Name
     if (-not $buildNr) {
-        $parent = Split-Path $src.DirectoryName -Leaf
-        if ($parent -match '^build-(\d+)$') {
-            $buildNr = [int]$Matches[1]
-        } else {
-            $buildNr = Get-NextBuildNumber
-        }
+        $buildNr = Get-BuildDirNumber (Split-Path $src.DirectoryName -Leaf)
+        if (-not $buildNr) { $buildNr = Get-NextBuildNumber }
     }
 
-    if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+    Ensure-Directory $outDir
 
     $buildDir = Join-Path $outDir "build-$buildNr"
     $versioned = Join-Path $src.DirectoryName "lol-companion-v$version-build.$buildNr.exe"
@@ -166,7 +176,7 @@ function Sync-LiveBuild {
         Copy-Item -LiteralPath $dllSrc -Destination $liveDll -Force
         Copy-Item -LiteralPath $dllSrc -Destination (Join-Path $buildDir "WebView2Loader.dll") -Force
     } else {
-        Write-Warning "WebView2Loader.dll nicht gefunden — Exe startet ohne Sibling oft nicht."
+        Write-Warning "WebView2Loader.dll nicht gefunden — aktuelle MSVC-Builds linken ihn statisch ein; nur ältere Builds brauchen die Sibling-Datei."
     }
 
     Write-LiveShortcut

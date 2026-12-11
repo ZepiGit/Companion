@@ -1,4 +1,4 @@
-import { DICTIONARY, expect, invokeCalls as callsOf, test } from "../live-suite.fixture.js";
+import { DICTIONARY, expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
 
 // The right column of the Champs tab of the Dioxus app against the preview
 // mock: the continuous champion page with its jump anchors, the visibility per
@@ -110,6 +110,9 @@ async function setMode(page, mode) {
   if (mode === "rift") await expect(page.locator("#mode-alt-options")).toBeHidden();
 }
 
+// The client switches its locale the way the language switch does it.
+const emitGermanLocale = (page) => page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+
 // Another window of the app stores the region (`app-storage-changed`).
 const syncRegionFromOtherWindow = (page) =>
   page.evaluate(() =>
@@ -117,32 +120,6 @@ const syncRegionFromOtherWindow = (page) =>
   );
 
 const shownChampion = (page) => page.evaluate(() => window.lastRec?.championId ?? null);
-
-// The screenshot helper of champ-detail.spec.js: no animations, no caret, the
-// images, the preview badge, the "updated" stamps and the pet hidden. The
-// baseline belongs to the Dioxus build (`-next-…-linux.png`).
-async function expectStableScreenshot(page, name) {
-  await page.addStyleTag({
-    content: `
-    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
-    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
-    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
-  `,
-  });
-  await page.waitForTimeout(300);
-  await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
-}
-
-async function expectInViewport(page, selector) {
-  await expect
-    .poll(async () => {
-      const box = await page.locator(selector).boundingBox();
-      if (!box) return false;
-      const viewport = page.viewportSize();
-      return box.y < viewport.height && box.y + box.height > 0;
-    })
-    .toBe(true);
-}
 
 test("the champion page is one continuous page; the anchors scroll and only Trends swaps the panel", async ({ page }) => {
   // The anchors scroll smoothly unless the user asks for reduced motion; the
@@ -382,7 +359,7 @@ test("a load that starts while the names load again does not leave the page load
   await openPage(page);
   // The client switches its locale: the catalogs load again, the meta is held.
   await setHeld(page, ["get_static_meta"]);
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emitGermanLocale(page);
   await expect.poll(() => heldCount(page, "get_static_meta")).toBeGreaterThan(0);
   const asked = async () => (await callsOf(page, "fetch_recommendations")).filter((args) => args.championId === 103 && args.position === "ARAM").length;
   // The ARAM load joins the running meta load and asks only after it.
@@ -404,7 +381,7 @@ test("a mode switch while the item table loads cannot publish the previous Rift 
   await expect.poll(() => heldCount(page, "fetch_recommendations", { championId: 103 })).toBeGreaterThan(0);
   // A locale switch of the client reloads the item table, which stays held.
   await setHeld(page, ["fetch_recommendations", "get_item_db"]);
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emitGermanLocale(page);
   await expect.poll(() => heldCount(page, "get_item_db")).toBeGreaterThan(0);
   await settle(page, "fetch_recommendations", { championId: 103 });
   await setMode(page, "mayhem");
@@ -423,7 +400,7 @@ test("a region synchronized while the item table loads rejects the obsolete prov
   await pick(page, "Ahri");
   await expect.poll(() => heldCount(page, "fetch_recommendations", { region: "GLOBAL" })).toBeGreaterThan(0);
   await setHeld(page, ["fetch_recommendations", "get_item_db"]);
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emitGermanLocale(page);
   await expect.poll(() => heldCount(page, "get_item_db")).toBeGreaterThan(0);
   await settle(page, "fetch_recommendations", { region: "GLOBAL" });
   await syncRegionFromOtherWindow(page);
@@ -513,9 +490,10 @@ test("Auto-Import writes to the client only on the click and reports through the
 });
 
 // The recommendation of the load, changed by `patch` on its way.
-async function openPatchedPage(page, patch) {
+async function openPatchedPage(page, patch, mode) {
   await holdCommands(page, ["fetch_recommendations"]);
   await openChamps(page);
+  if (mode) await setMode(page, mode);
   await pick(page, "Ahri");
   await settle(page, "fetch_recommendations", { championId: 103 }, { patch });
   await expect(page.locator("#rec-content")).toBeVisible();
@@ -541,12 +519,7 @@ test("Auto-Import names only what it sent: runes alone", async ({ page }) => {
 });
 
 test("Auto-Import names only what it sent: spells alone in a mode without a rune page", async ({ page }) => {
-  await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
-  await setMode(page, "aram");
-  await pick(page, "Ahri");
-  await settle(page, "fetch_recommendations", { championId: 103 }, { patch: (rec) => ({ ...rec, runePages: [] }) });
-  await expect(page.locator("#rec-content")).toBeVisible();
+  await openPatchedPage(page, (rec) => ({ ...rec, runePages: [] }), "aram");
   expect(await importAndRead(page)).toEqual({ runes: 0, spells: 1, toast: "Summoner spells sent to the client" });
 });
 
@@ -656,9 +629,9 @@ test("a pro row opens as an accordion and Escape closes it on the champion page"
   await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);
 });
 
-// probuilds.js closes `document.querySelector(".pb-row.open")` once per key:
-// with a row open in both lists, one Escape closes the first in the document
-// (the Champs tab comes before the Builds tab), the next one the other.
+// The pro-builds Escape handling closes `.pb-row.open` once per key: with a
+// row open in both lists, one Escape closes the first in the document (the
+// Champs tab comes before the Builds tab), the next one the other.
 test("one Escape closes only the first open pro row of the document, the next one the other", async ({ page }) => {
   await openPage(page);
   const champsOpen = page.locator("#rec-probuilds .pb-row.open");
@@ -673,30 +646,29 @@ test("one Escape closes only the first open pro row of the document, the next on
     await expect(champsOpen).toHaveCount(1);
   };
 
+  const escapeInOrder = async () => {
+    await page.keyboard.press("Escape");
+    await expect(champsOpen).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(buildsOpen).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(buildsOpen).toHaveCount(0);
+  };
+
   // From a field of the shell.
   await openBoth();
   await page.locator("#item-search").focus();
-  await page.keyboard.press("Escape");
-  await expect(champsOpen).toHaveCount(0);
-  await page.waitForTimeout(300);
-  await expect(buildsOpen).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await expect(buildsOpen).toHaveCount(0);
+  await escapeInOrder();
 
   // With the focus on the page.
   await openBoth();
   await page.evaluate(() => document.activeElement?.blur());
-  await page.keyboard.press("Escape");
-  await expect(champsOpen).toHaveCount(0);
-  await page.waitForTimeout(300);
-  await expect(buildsOpen).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await expect(buildsOpen).toHaveCount(0);
+  await escapeInOrder();
 });
 
-// main.js empties #rec-probuilds when a load passes its names (outside Rift
-// the list stays empty) and builds new rows when a pro answer arrives: no row
-// of the old list stays open, also not for the Escape key.
+// A load that passes its names empties #rec-probuilds (outside Rift the list
+// stays empty) and builds new rows when a pro answer arrives: no row of the
+// old list stays open, also not for the Escape key.
 test("a load that empties the pro list leaves no open row behind", async ({ page }) => {
   await holdCommands(page, []);
   await openPage(page);
@@ -769,7 +741,7 @@ test("a pro detail is built on its first opening with the names of then and only
   const row = page.locator("#rec-probuilds .pb-row").first();
   await expect(row.locator(".pb-vs-icon")).toHaveAttribute("title", "Jinx");
   await expect(row.locator(".pb-detail .rune-icon")).toHaveCount(0);
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emitGermanLocale(page);
   await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
 
   const keystone = await breakImage(page, /Renamed\/Keystone\.png/);
@@ -792,8 +764,7 @@ test("a pro detail is built on its first opening with the names of then and only
 
 test("the language switch retranslates the page", async ({ page }) => {
   await openPage(page);
-  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await setUiLang(page, "de");
   await expect(page.locator("#champion-view-runes")).toHaveText("Runen");
   await expect(page.locator("#champion-detail-tabs")).toHaveAttribute("aria-label", "Champion-Details");
   await expect(page.locator("#rec-act-live")).toHaveText("Im Live-Tab nutzen");
@@ -814,8 +785,8 @@ test("the language switch retranslates the page", async ({ page }) => {
   }
 });
 
-// `await LolData.load()` before a recommendation renders (ui/main.js:2357):
-// a partial item table is fresh for a minute; the first load of the page
+// The item table loads before a recommendation renders: a partial table is
+// fresh for a minute; the first load of the page
 // after it asks for the table again before it renders, without any language
 // switch. A load that a newer champion replaced while it waited for the
 // table never renders.

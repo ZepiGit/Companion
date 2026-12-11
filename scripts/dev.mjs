@@ -24,6 +24,9 @@ const WATCHED = [
   "crates/companion-app/index.html",
   "crates/companion-app/Dioxus.toml",
   "crates/companion-core/src",
+  // i18n.json is embedded with include_str! (i18n.rs), so a catalog change
+  // must restage the web build like a source change.
+  "crates/companion-core/assets",
   "crates/companion-ipc/src",
 ];
 
