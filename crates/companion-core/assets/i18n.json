@@ -929,12 +929,6 @@
     "es": "Planificación",
     "ko": "계획"
   },
-  "draft.trinket.blue": {
-    "en": "Farsight Alteration (blue)",
-    "de": "Weitsicht-Alteration (blau)",
-    "es": "Alteración de vista lejana (azul)",
-    "ko": "원시 시야 개조 (파란색)"
-  },
   "draft.trinket.reason.burstSwap": {
     "en": "Swap to sweeper after laning against heavy burst",
     "de": "Nach der Lane-Phase gegen viel Burst auf Sweeper wechseln",
@@ -1703,12 +1697,6 @@
     "es": "Cargando",
     "ko": "불러오는 중"
   },
-  "jungle.status.loadingBody": {
-    "en": "Waiting for the tracker state from the app backend…",
-    "de": "Warte auf den Tracker-Zustand vom App-Backend…",
-    "es": "Esperando el estado del rastreador del backend…",
-    "ko": "앱 백엔드의 추적기 상태를 기다리는 중…"
-  },
   "jungle.status.loading_icons": {
     "en": "Loading champion icons",
     "de": "Lade Champion-Symbole",
@@ -1732,18 +1720,6 @@
     "de": "Kalibriere den Minimap-Rahmen unter Einstellungen › Overlay. Es wird nichts geraten.",
     "es": "Calibra el marco del minimapa en Ajustes › Overlay. No se adivina nada.",
     "ko": "설정 › 오버레이에서 미니맵 프레임을 보정하세요. 추측하지 않습니다."
-  },
-  "jungle.status.stale": {
-    "en": "No fresh game data",
-    "de": "Keine aktuellen Spieldaten",
-    "es": "Sin datos de partida recientes",
-    "ko": "최신 게임 데이터 없음"
-  },
-  "jungle.status.staleBody": {
-    "en": "The game clock has not advanced recently; showing nothing until data is fresh again.",
-    "de": "Die Spieluhr lief zuletzt nicht weiter; es wird nichts angezeigt, bis wieder frische Daten vorliegen.",
-    "es": "El reloj de la partida no avanza; no se muestra nada hasta tener datos recientes.",
-    "ko": "게임 시계가 최근 갱신되지 않아 데이터가 갱신될 때까지 표시하지 않습니다."
   },
   "jungle.status.tracking": {
     "en": "Tracking",
@@ -1937,12 +1913,6 @@
     "es": "¡comprable!",
     "ko": "구매 가능!"
   },
-  "live.champion": {
-    "en": "Champion",
-    "de": "Champion",
-    "es": "Campeón",
-    "ko": "챔피언"
-  },
   "live.compTitle": {
     "en": "Team composition",
     "de": "Teamkomposition",
@@ -1978,12 +1948,6 @@
     "de": "Vorteilhaft",
     "es": "Favorables",
     "ko": "유리"
-  },
-  "live.gameTime": {
-    "en": "Game time",
-    "de": "Spielzeit",
-    "es": "Tiempo de juego",
-    "ko": "게임 시간"
   },
   "live.gold": {
     "en": "Gold",
@@ -2087,83 +2051,17 @@
     "es": "Iniciando LoL Companion...",
     "ko": "LoL Companion 시작 중..."
   },
-  "loadingView.blueSide": {
-    "en": "Blue side",
-    "de": "Blaue Seite",
-    "es": "Lado azul",
-    "ko": "블루 진영"
-  },
-  "loadingView.bot": {
-    "en": "Bot",
-    "de": "Bot",
-    "es": "Bot",
-    "ko": "봇"
-  },
-  "loadingView.enemyTeam": {
-    "en": "Enemy team",
-    "de": "Gegnerteam",
-    "es": "Equipo rival",
-    "ko": "적군"
-  },
-  "loadingView.loadingRoster": {
-    "en": "Loading player list",
-    "de": "Spielerliste wird geladen",
-    "es": "Cargando jugadores",
-    "ko": "플레이어 목록 로딩 중"
-  },
-  "loadingView.loadingRosterBody": {
-    "en": "Player statistics appear as the League client supplies them.",
-    "de": "Spielerstatistiken erscheinen, sobald der League-Client sie liefert.",
-    "es": "Las estadísticas aparecen a medida que las entrega el cliente de League.",
-    "ko": "League 클라이언트에서 제공하는 순서대로 통계가 표시됩니다."
-  },
   "loadingView.loss": {
     "en": "Loss",
     "de": "Niederlage",
     "es": "Derrota",
     "ko": "패배"
   },
-  "loadingView.mastery": {
-    "en": "Mastery points",
-    "de": "Mastery-Punkte",
-    "es": "Puntos de maestría",
-    "ko": "숙련도 점수"
-  },
-  "loadingView.ownTeam": {
-    "en": "Your team",
-    "de": "Dein Team",
-    "es": "Tu equipo",
-    "ko": "아군"
-  },
-  "loadingView.provenance": {
-    "en": "Local League client · loading phase only",
-    "de": "Lokaler League-Client · nur während des Ladens",
-    "es": "Cliente local de League · solo durante la carga",
-    "ko": "로컬 League 클라이언트 · 로딩 중에만 표시"
-  },
-  "loadingView.rankPrevSeason": {
-    "en": "Previous season",
-    "de": "Vorsaison",
-    "es": "Temporada anterior",
-    "ko": "지난 시즌"
-  },
   "loadingView.recent": {
     "en": "Recent matches, newest first",
     "de": "Letzte Partien, neueste zuerst",
     "es": "Partidas recientes, más reciente primero",
     "ko": "최근 경기, 최신순"
-  },
-  "loadingView.redSide": {
-    "en": "Red side",
-    "de": "Rote Seite",
-    "es": "Lado rojo",
-    "ko": "레드 진영"
-  },
-  "loadingView.title": {
-    "en": "Loading match",
-    "de": "Partie lädt",
-    "es": "Cargando partida",
-    "ko": "게임 로딩 중"
   },
   "loadingView.unknownName": {
     "en": "Name unavailable",
@@ -2717,18 +2615,6 @@
     "es": "Selección",
     "ko": "선택률"
   },
-  "overlay.fullscreenDesc1": {
-    "en": "Windows reported a possible display conflict. If Companion is visible over the game, you can dismiss this message.",
-    "de": "Windows meldet einen möglichen Anzeigekonflikt. Wenn Companion über dem Spiel sichtbar ist, kannst du diesen Hinweis schließen.",
-    "es": "Windows indica un posible conflicto de visualización. Si Companion aparece sobre el juego, puedes cerrar este aviso.",
-    "ko": "Windows에서 화면 표시 충돌 가능성을 감지했습니다. 게임 위에 Companion이 보이면 이 안내를 닫아도 됩니다."
-  },
-  "overlay.fullscreenDesc2": {
-    "en": "Please switch the League of Legends window mode in the Video settings to Borderless or Windowed so the Vanguard-safe overlays can work.",
-    "de": "Bitte wechsle in den League of Legends Einstellungen unter \"Video\" den Fenster-Modus auf Randlos (Borderless) oder Fenstermodus (Windowed), damit die Vanguard-sicheren Overlays funktionieren können.",
-    "es": "Cambia el modo de ventana de League of Legends en Ajustes → Video a Sin bordes o Ventana para que funcionen los overlays seguros de Vanguard.",
-    "ko": "Vanguard 안전 오버레이가 작동하도록 LoL 설정의 영상에서 창 모드를 테두리 없음/창 모드로 바꾸세요."
-  },
   "overlay.fullscreenTitle": {
     "en": "Possible fullscreen conflict",
     "de": "Möglicher Vollbild-Konflikt",
@@ -2740,12 +2626,6 @@
     "de": "Vollbild",
     "es": "Pantalla completa",
     "ko": "전체 화면"
-  },
-  "overlay.hintTooltip": {
-    "en": "Possible fullscreen conflict. If the overlay is missing, choose “Borderless” or “Windowed” in League’s Video settings (click to dismiss).",
-    "de": "Möglicher Vollbild-Konflikt. Falls das Overlay fehlt, in Leagues Video-Einstellungen „Randlos“ oder „Fenstermodus“ wählen (Klick blendet den Hinweis aus).",
-    "es": "Posible conflicto de pantalla completa. Si falta el overlay, elige “Sin bordes” o “Ventana” en los ajustes de vídeo de League (clic para cerrar).",
-    "ko": "전체 화면 충돌 가능성이 있습니다. 오버레이가 보이지 않으면 리그 영상 설정에서 테두리 없음 또는 창 모드를 선택하세요 (클릭하면 닫힘)."
   },
   "overlay.hold.always": {
     "en": "Always show",
@@ -2963,53 +2843,11 @@
     "es": "Hierba aceptada.",
     "ko": "풀을 받아먹었습니다."
   },
-  "pet.bond.connected": {
-    "en": "Bonded",
-    "de": "Verbunden",
-    "es": "Unido",
-    "ko": "유대 형성"
-  },
-  "pet.bond.familiar": {
-    "en": "Familiar",
-    "de": "Vertraut",
-    "es": "Familiar",
-    "ko": "익숙함"
-  },
-  "pet.bond.label": {
-    "en": "Trust",
-    "de": "Vertrauen",
-    "es": "Confianza",
-    "ko": "신뢰"
-  },
-  "pet.bond.skeptical": {
-    "en": "Skeptical",
-    "de": "Skeptisch",
-    "es": "Desconfiado",
-    "ko": "경계 중"
-  },
-  "pet.bond.stranger": {
-    "en": "Stranger",
-    "de": "Fremd",
-    "es": "Desconocido",
-    "ko": "낯선 사이"
-  },
-  "pet.bond.tame": {
-    "en": "Trusting",
-    "de": "Zutraulich",
-    "es": "Confiado",
-    "ko": "잘 따름"
-  },
   "pet.bubbles": {
     "en": "Thought bubbles",
     "de": "Gedankenblasen",
     "es": "Burbujas de pensamiento",
     "ko": "생각 말풍선"
-  },
-  "pet.cancelled": {
-    "en": "Grass put back.",
-    "de": "Gras zurückgelegt.",
-    "es": "Hierba guardada de nuevo.",
-    "ko": "풀을 제자리에 돌려놓았습니다."
   },
   "pet.e1": {
     "en": "Time-of-day background",
@@ -3034,12 +2872,6 @@
     "de": "Nachtbesucher",
     "es": "Visitante nocturno",
     "ko": "밤손님"
-  },
-  "pet.footer": {
-    "en": "Main window only · settings and companion relationship are saved locally · no data is sent · no additional League queries.",
-    "de": "Nur im Hauptfenster · Einstellungen und die Beziehung zum Begleiter werden lokal gespeichert · keine Daten werden gesendet · keine neuen League-Abfragen.",
-    "es": "Solo en la ventana principal · los ajustes y la relación con el compañero se guardan localmente · no se envían datos · no se hacen nuevas consultas a League.",
-    "ko": "메인 창에서만 · 설정과 동반자 관계는 로컬에 저장 · 데이터 전송 없음 · 새로운 League 조회 없음."
   },
   "pet.freq": {
     "en": "Frequency:",
@@ -3089,12 +2921,6 @@
     "es": "Horizonte de la Grieta (silueta en píxeles)",
     "ko": "협곡 지평선 (픽셀 스카이라인)"
   },
-  "pet.instructions": {
-    "en": "Drag a tuft of grass to the Scuttler, or click the grass first and then the Scuttler. You can also use Tab and Enter. Press Escape to cancel.",
-    "de": "Ziehe ein Grasbüschel zum Scuttler oder klicke erst Gras und dann Scuttler. Auch mit Tab und Enter bedienbar. Escape bricht ab.",
-    "es": "Arrastra un manojo de hierba hasta el Scuttler o haz clic primero en la hierba y después en el Scuttler. También se puede usar con Tab e Intro. Escape cancela.",
-    "ko": "풀 한 포기를 스커틀러에게 끌어다 놓거나, 풀을 먼저 클릭한 다음 스커틀러를 클릭하세요. Tab 키와 Enter 키로도 조작할 수 있습니다. Escape 키를 누르면 취소됩니다."
-  },
   "pet.invalidBond": {
     "en": "The saved memory is unknown or corrupted. It remains unchanged; new progress is locked for now.",
     "de": "Gespeicherte Erinnerung ist unbekannt oder beschädigt. Sie bleibt unverändert; neue Fortschritte sind vorerst gesperrt.",
@@ -3107,47 +2933,11 @@
     "es": "Se queda contigo. Otro clic permite acariciarlo.",
     "ko": "곁에 머뭅니다. 한 번 더 클릭하면 쓰다듬을 수 있습니다."
   },
-  "pet.meals": {
-    "en": "{n} meals accepted",
-    "de": "{n} angenommene Mahlzeiten",
-    "es": "{n} comidas aceptadas",
-    "ko": "받아먹은 식사 {n}회"
-  },
   "pet.memoryOnly": {
     "en": "This session only: persistent storage is unavailable.",
     "de": "Nur für diese Sitzung: dauerhafter Speicher nicht verfügbar.",
     "es": "Solo durante esta sesión: el almacenamiento permanente no está disponible.",
     "ko": "이번 세션에만 적용됩니다. 영구 저장소를 사용할 수 없습니다."
-  },
-  "pet.milestone.invitation": {
-    "en": "Approached on its own",
-    "de": "Eigene Annäherung",
-    "es": "Se acercó por su cuenta",
-    "ko": "스스로 다가옴"
-  },
-  "pet.milestone.meal": {
-    "en": "First grass",
-    "de": "Erstes Gras",
-    "es": "Primera hierba",
-    "ko": "첫 풀"
-  },
-  "pet.milestone.touch": {
-    "en": "First touch",
-    "de": "Erste Berührung",
-    "es": "Primer contacto",
-    "ko": "첫 손길"
-  },
-  "pet.milestones": {
-    "en": "Memories",
-    "de": "Erinnerungen",
-    "es": "Recuerdos",
-    "ko": "추억"
-  },
-  "pet.offer": {
-    "en": "Scuttler – offer grass",
-    "de": "Scuttler – Gras anbieten",
-    "es": "Scuttler – ofrecer hierba",
-    "ko": "스커틀러 – 풀 주기"
   },
   "pet.on": {
     "en": "Show companion",
@@ -3166,18 +2956,6 @@
     "de": "Bewegung reduzieren — Ruhige Reaktionen, keine Laufanimation",
     "es": "Reducir movimiento — reacciones tranquilas, sin animación al caminar",
     "ko": "움직임 줄이기 — 차분한 반응, 걷기 애니메이션 없음"
-  },
-  "pet.reunion": {
-    "en": "Good to see you again.",
-    "de": "Schön, dich wiederzusehen.",
-    "es": "Qué alegría volver a verte.",
-    "ko": "다시 만나서 반갑습니다."
-  },
-  "pet.selected": {
-    "en": "Grass selected. Click the Scuttler, or focus it with Tab and press Enter. Press Escape to cancel.",
-    "de": "Gras ausgewählt. Klicke auf den Scuttler oder fokussiere ihn mit Tab und drücke Enter. Escape bricht ab.",
-    "es": "Hierba seleccionada. Haz clic en el Scuttler o enfócalo con Tab y pulsa Intro. Escape cancela.",
-    "ko": "풀이 선택되었습니다. 스커틀러를 클릭하거나 Tab 키로 포커스를 옮긴 뒤 Enter 키를 누르세요. Escape 키를 누르면 취소됩니다."
   },
   "pet.shy": {
     "en": "Still a little shy. Grass helps you get acquainted.",
@@ -5123,12 +4901,6 @@
     "es": "Opacidad",
     "ko": "불투명도"
   },
-  "settings.overlay": {
-    "en": "Overlay",
-    "de": "Overlay",
-    "es": "Overlay",
-    "ko": "오버레이"
-  },
   "settings.overlay.actionFailed": {
     "en": "The overlay action failed. Try again.",
     "de": "Overlay-Aktion fehlgeschlagen. Bitte erneut versuchen.",
@@ -5777,12 +5549,6 @@
     "es": "Tasa de victorias",
     "ko": "승률"
   },
-  "stat.winrateShort": {
-    "en": "WR",
-    "de": "WR",
-    "es": "WR",
-    "ko": "승률"
-  },
   "state.diagnostics": {
     "en": "Technical details",
     "de": "Technische Details",
@@ -5794,12 +5560,6 @@
     "de": "Etwas ist schiefgelaufen",
     "es": "Algo salió mal",
     "ko": "문제가 발생했습니다"
-  },
-  "state.heuristic": {
-    "en": "Heuristic",
-    "de": "Heuristik",
-    "es": "Heurística",
-    "ko": "휴리스틱"
   },
   "state.loading": {
     "en": "Loading",
@@ -5824,12 +5584,6 @@
     "de": "Erneut versuchen",
     "es": "Reintentar",
     "ko": "다시 시도"
-  },
-  "state.stale": {
-    "en": "Cached",
-    "de": "Zwischengespeichert",
-    "es": "En caché",
-    "ko": "캐시됨"
   },
   "state.unavailable": {
     "en": "Not available in this mode",
@@ -6190,42 +5944,6 @@
     "de": "Rückgängig",
     "es": "Deshacer",
     "ko": "실행 취소"
-  },
-  "update.available": {
-    "en": "Update {v}",
-    "de": "Update {v}",
-    "es": "Actualización {v}",
-    "ko": "업데이트 {v}"
-  },
-  "update.tooltip": {
-    "en": "A new version is available — click to open the release page.",
-    "de": "Eine neue Version ist verfügbar — klicken, um die Release-Seite zu öffnen.",
-    "es": "Hay una nueva versión disponible — haz clic para abrir la página de la versión.",
-    "ko": "새 버전이 있습니다 — 클릭하면 릴리스 페이지가 열립니다."
-  },
-  "update.tooltipInstaller": {
-    "en": "A new version is available with a ready Windows installer — click to open the release page.",
-    "de": "Eine neue Version mit fertigem Windows-Installer ist verfügbar — klicken, um die Release-Seite zu öffnen.",
-    "es": "Hay una nueva versión con instalador de Windows listo — haz clic para abrir la página de la versión.",
-    "ko": "Windows 설치 파일이 포함된 새 버전이 있습니다 — 클릭하면 릴리스 페이지가 열립니다."
-  },
-  "version.patch": {
-    "en": "Patch {version}",
-    "de": "Patch {version}",
-    "es": "Parche {version}",
-    "ko": "패치 {version}"
-  },
-  "version.patchHint": {
-    "en": "Patch of the loaded game item data; statistics may use an older source patch",
-    "de": "Patch der geladenen Spiel-Items; Statistiken können einen älteren Quellpatch verwenden",
-    "es": "Parche de los objetos cargados; las estadísticas pueden usar un parche anterior",
-    "ko": "로드된 아이템 패치; 통계는 이전 패치를 사용할 수 있습니다"
-  },
-  "window.actionFailed": {
-    "en": "Window action failed",
-    "de": "Fensteraktion fehlgeschlagen",
-    "es": "Falló la acción de ventana",
-    "ko": "창 작업 실패"
   },
   "window.close": {
     "en": "Close",
