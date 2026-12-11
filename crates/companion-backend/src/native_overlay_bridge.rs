@@ -1,5 +1,12 @@
 //! A narrow, outbound-only snapshot channel to our own DX11 renderer. It has no
 //! attach or injection command and adds no game or memory access.
+//!
+//! The pipe server ([`start`]) is opt-in: `startup` launches it only when
+//! `COMPANION_NATIVE_BRIDGE=1`, because the renderer under `native-overlay/`
+//! is frozen and nothing shipped starts it. The bridge state works either
+//! way — `record_live`, `publish_native_overlay_minimap` and `invalidate`
+//! only touch the bounded in-memory snapshot, so they stay harmless while
+//! no server is listening.
 use crate::augment_selection::Snapshot;
 use crate::host::Handle;
 use crate::lock_ext::LockExt;

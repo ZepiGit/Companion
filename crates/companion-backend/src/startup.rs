@@ -80,6 +80,16 @@ pub fn start(backend: &InProcBackend) -> Result<(), String> {
     Ok(())
 }
 
+/// The native overlay bridge serves only the frozen DirectX renderer under
+/// `native-overlay/`, which nothing shipped starts, so it stays off unless
+/// explicitly opted in. Only the exact value `1` enables it; unset, empty or
+/// padded values leave the pipe server unstarted. The bridge state itself is
+/// independent of the server thread, so recording and publishing stay usable
+/// (and harmless) while no server listens.
+fn native_bridge_enabled(value: Option<&str>) -> bool {
+    value == Some("1")
+}
+
 fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
     let handle = backend.handle();
     match task {
@@ -121,8 +131,16 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
             crate::augment_overlay::spawn_observer(handle.clone());
         }
         Task::NativeOverlayBridge => {
-            #[cfg(windows)]
-            crate::native_overlay_bridge::start(handle.clone());
+            // Opt-in only (see `native_bridge_enabled`): the frozen native
+            // renderer is not shipped, so no pipe server runs unless
+            // `COMPANION_NATIVE_BRIDGE=1` asks for it. Only the server thread
+            // is skipped; the bridge state keeps working either way.
+            if native_bridge_enabled(std::env::var("COMPANION_NATIVE_BRIDGE").ok().as_deref()) {
+                #[cfg(windows)]
+                tracing::info!("Native-Overlay-Bridge per COMPANION_NATIVE_BRIDGE gestartet");
+                #[cfg(windows)]
+                crate::native_overlay_bridge::start(handle.clone());
+            }
         }
     }
     Ok(())
@@ -367,6 +385,16 @@ mod tests {
         stuck.join().unwrap();
         assert!(flush_caches_within(&backend.handle().backend(), Duration::from_secs(5)).await);
         assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
+    }
+
+    #[test]
+    fn native_bridge_starts_only_on_exactly_one() {
+        assert!(!native_bridge_enabled(None));
+        assert!(!native_bridge_enabled(Some("")));
+        assert!(!native_bridge_enabled(Some("0")));
+        assert!(native_bridge_enabled(Some("1")));
+        assert!(!native_bridge_enabled(Some("true")));
+        assert!(!native_bridge_enabled(Some(" 1 ")));
     }
 
     #[test]
