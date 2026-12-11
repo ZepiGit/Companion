@@ -24,7 +24,11 @@ function fragmentFiles() {
 }
 
 const docs = [...TABLES, ...fragmentFiles()];
-const reference = /(crates\/[A-Za-z0-9_.\/-]+\.rs)(?:::([A-Za-z0-9_]+))?/g;
+// A reference may carry a line anchor, as `file.rs:123::name` or
+// `file.rs:123 name`; the name is resolved either way, the line number
+// itself is not checked. The space form requires an underscore in the
+// name so following prose words are not mistaken for test names.
+const reference = /(crates\/[A-Za-z0-9_.\/-]+\.rs)(?:(?::\d+)?::([A-Za-z0-9_]+)|:\d+\s+([A-Za-z][A-Za-z0-9_]*_[A-Za-z0-9_]+))?/g;
 const problems = [];
 let references = 0;
 for (const file of docs) {
@@ -36,8 +40,9 @@ for (const file of docs) {
       problems.push(`${file}: ${match[1]} fehlt`);
       continue;
     }
-    if (match[2] && !readFileSync(target, "utf8").includes(match[2])) {
-      problems.push(`${file}: ${match[1]}::${match[2]} nicht gefunden`);
+    const name = match[2] ?? match[3];
+    if (name && !readFileSync(target, "utf8").includes(name)) {
+      problems.push(`${file}: ${match[0]} nicht gefunden`);
     }
   }
 }

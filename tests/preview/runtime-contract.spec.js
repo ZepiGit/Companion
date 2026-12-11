@@ -12,12 +12,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import vm from "node:vm";
-
-const repo = resolve(import.meta.dirname, "../..");
-const read = (path) => readFileSync(resolve(repo, path), "utf8");
+import { read, repo } from "./node-helpers.js";
 
 /// The wire spellings of one enum's `as_str` match arms.
 function wireNames(source, enumName) {

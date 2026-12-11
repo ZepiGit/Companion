@@ -4,30 +4,7 @@
 // a layout rebuild, and a degraded store reports itself and writes nothing
 // durable. The cases restore `pet-curiosity.test.mjs:75-99,139`,
 // `pet-bond.test.mjs:129,183,209,276,305,315`.
-import { expect, test } from "../live-suite.fixture.js";
-
-const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: "off" };
-const settingsSeed = (extra = {}) =>
-  `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify({ ...settings, ...extra }))});`;
-
-const state = (page) => page.evaluate(() => window.LoLPet.state());
-const grass = (page) => page.locator("[data-pet-grass]:visible").first();
-const touch = (page) => page.locator("#pet-touch");
-const pixel = (page) => page.locator("#pet-layer i[data-k]");
-
-async function openPet(page, seed = "") {
-  await page.setViewportSize({ width: 1080, height: 720 });
-  if (seed) {
-    await page.route("**/pet.js", async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: `${seed}\n${await response.text()}` });
-    });
-  }
-  await page.goto("/?preview=dashboard&pethour=12");
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
-  await page.waitForFunction(() => !document.getElementById("pet-touch").hidden);
-  await expect(pixel(page)).toHaveCount(1);
-}
+import { expect, openPet, petGrass as grass, petSettingsSeed, petState as state, petTouch as touch, test } from "../live-suite.fixture.js";
 
 // The page's own draw decides the roam stretch and the gesture; pinning it
 // makes the sample compare a sequence instead of a coincidence.
@@ -39,7 +16,7 @@ test("the idle loop paints its keys with one frame each and both facings", async
   // preceded by a walk of up to 15 ticks. The stay is 45 visible seconds and
   // the sample has to end before it, or the away sprite freezes the last key.
   test.setTimeout(150_000);
-  await openPet(page);
+  await openPet(page, { wait: "pixel" });
   await pinDraw(page);
   // The route opens with the one-second hold, walks a stretch of at most 25
   // cells and stands, holding the idle drawing for a second and playing a
@@ -136,7 +113,7 @@ test("the idle loop paints its keys with one frame each and both facings", async
 });
 
 test("a control that newly covers the pose sends the pet off and back", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "pixel" });
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   const before = await state(page);
   expect(before.op).toBe(1);
@@ -162,7 +139,7 @@ test("a control that newly covers the pose sends the pet off and back", async ({
 });
 
 test("a lost capture cancels the held drag, and a finished drop counts once", async ({ page }) => {
-  await openPet(page, `${settingsSeed()}`);
+  await openPet(page, { wait: "pixel", body: petSettingsSeed({ reduce: "off" }) });
 
   // Held: the lost capture of this pointer is a cancel (ui/pet.js:583).
   const from = await grass(page).boundingBox();
@@ -228,7 +205,7 @@ test("a lost capture cancels the held drag, and a finished drop counts once", as
 });
 
 test("a rebuild between down and up keeps the capture and the selection", async ({ page }) => {
-  await openPet(page, `${settingsSeed()}`);
+  await openPet(page, { wait: "pixel", body: petSettingsSeed({ reduce: "off" }) });
   const from = await tuftPoint(page);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -259,7 +236,7 @@ test("a memory store keeps the session, says so and writes nothing durable", asy
       flush: async () => {},
     };
   });
-  await openPet(page, `${settingsSeed()}`);
+  await openPet(page, { wait: "pixel", body: petSettingsSeed({ reduce: "off" }) });
 
   await expect.poll(async () => (await state(page)).storage).toBe("memory");
   expect((await state(page)).writable).toBe(true);
@@ -298,10 +275,7 @@ test("a static drawing holds the sprite still and still takes a meal", async ({ 
   for (const drawing of staticDrawings) {
     await page.unroute("**/pet.js");
     await page.emulateMedia({ reducedMotion: drawing.media });
-    await openPet(
-      page,
-      settingsSeed(drawing.stored)
-    );
+    await openPet(page, { wait: "pixel", body: petSettingsSeed(drawing.stored) });
     if (drawing.noAnim) await page.evaluate(() => document.documentElement.classList.add("no-anim"));
     await expect.poll(async () => (await state(page)).mode).not.toBe("normal");
     // The first pass poses the sprite; from there the two seconds watch the
@@ -358,7 +332,7 @@ async function coverPose(page) {
 // selected tuft is returned, a held pointer is released, and neither counts a
 // meal behind the control that hides the pet.
 test("a cover during a selection returns the tuft and ends the input", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "pixel" });
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   // The keyboard door of the tuft: a selection, no pointer.
   await grass(page).focus();
@@ -398,7 +372,7 @@ test("a cover during a selection returns the tuft and ends the input", async ({ 
 // free pocket left, the old pose has to stay covered instead of returning: the
 // coverage is lifted only after a pass installed a new pose.
 test("a second pass under the cover installs no stale pose", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "pixel" });
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   // A control over the whole field: no free pocket anywhere, so the trap has
   // nothing to escape to.
@@ -443,7 +417,7 @@ test("a second pass under the cover installs no stale pose", async ({ page }) =>
 // the return needs a free place again.
 test("an away pass under a cover waits for the pose it installs", async ({ page }) => {
   test.setTimeout(240_000);
-  await openPet(page);
+  await openPet(page, { wait: "pixel" });
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   // The pass poses the route's first cell and the walk goes on from there, so
   // the cover is wide enough to hold every cell the walk reaches within its
@@ -499,10 +473,7 @@ test("an away pass under a cover waits for the pose it installs", async ({ page 
 // pose the sprite, while the drawing stands still.
 test("an offered tuft brings the away pet back and the held drop counts", async ({ page }) => {
   test.setTimeout(180_000);
-  await openPet(
-    page,
-    settingsSeed({ reduce: "auto" })
-  );
+  await openPet(page, { wait: "pixel", body: petSettingsSeed({ reduce: "auto" }) });
   await expect.poll(async () => (await state(page)).phase).toBe("in");
   await expect.poll(async () => (await state(page)).mode).toBe("normal");
   await expect.poll(async () => (await state(page)).phase, { timeout: 90_000 }).toBe("off");

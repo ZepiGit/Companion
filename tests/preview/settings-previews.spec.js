@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./live-suite.fixture.js";
+import { VIEWPORTS, expect, openOverlaySettings, test } from "./live-suite.fixture.js";
 
 const toggles = [
   ["item-progress", "itemProgress_v1"], ["skills", "skills_v1"],
@@ -10,12 +10,6 @@ const toggles = [
 const cardIds = ["items", "skills", "itemdiff", "timers", "inhibitors", "augments", "loadscreen", "jungler", "wards", "aram-heal", "jungle-route"];
 const GRID_CHILDREN = 12; // Expected count, set independently of the DOM and the registry.
 
-async function openOverlaySettings(page, url = "/?preview=dashboard&pet=off") {
-  await page.goto(url);
-  await page.locator('.tab[data-tab="settings"]').click();
-  await page.locator("#subtab-btn-overlay").click();
-  await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(GRID_CHILDREN);
-}
 const disclosure = (page, id) => page.locator(`#overlay-card-${id}-customize`);
 async function openDetails(page, id) {
   const button = disclosure(page, id);
@@ -25,7 +19,7 @@ async function openDetails(page, id) {
   await expect(page.locator(`#overlay-card-${id}-details`)).toBeVisible();
 }
 
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`Settings graphics fit and retain toggle behavior at ${viewport.width}`, async ({ page }, testInfo) => {
     // The case drives every control of the grid, scans the tall page twice with axe and
     // screenshots it: 31-35 s on the Dioxus build, so the 30 s limit cuts it off in the

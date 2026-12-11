@@ -1,32 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./live-suite.fixture.js";
-
-async function openPet(page, { meals = 0, firstTouch = false, reduced = true, width = 1080, height = 720 } = {}) {
-  await page.setViewportSize({ width, height });
-  let snapshot = { schemaVersion: 1, mealsAccepted: meals, firstTouch, milestones: {} };
-  await page.route("**/pet.js", async (route) => {
-    const response = await route.fetch();
-    const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: reduced ? "on" : "off" };
-    // The test sets only the initial state; the real storage and pet chain stays active.
-    await route.fulfill({ response, body: `AppStorage.setItem('petBond_v1', ${JSON.stringify(JSON.stringify(snapshot))});AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});\n${await response.text()}` });
-  });
-  await page.goto("/?preview=dashboard&pethour=12");
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
-  await expect(page.locator('[data-pet-grass="0"]')).toBeVisible();
-  return { async saveSnapshot() { snapshot = JSON.parse(await page.evaluate(() => AppStorage.getItem("petBond_v1"))); } };
-}
-const state = (page) => page.evaluate(() => window.LoLPet.state());
-const grass = (page) => page.locator("[data-pet-grass]:visible").first();
-const touch = (page) => page.locator("#pet-touch");
-
-async function drag(page, valid) {
-  const from = await grass(page).boundingBox();
-  const to = await touch(page).boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(valid ? to.x + to.width / 2 : 500, valid ? to.y + to.height / 2 : 400, { steps: 8 });
-  await page.mouse.up();
-}
+import { expect, openPet, petDrag as drag, petGrass as grass, petState as state, petTouch as touch, test } from "./live-suite.fixture.js";
 
 test("grass click and keyboard share the bite; unlock requires a new touch and survives reload", async ({ page }) => {
   const fixture = await openPet(page, { meals: 5 });

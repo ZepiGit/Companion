@@ -1,4 +1,4 @@
-import { expect, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
+import { bootedApp, expect, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
 
 // The Builds tab of the Dioxus build against the preview mock: several builds
 // per champion, the item search and quick pick, ordering by mouse and
@@ -7,15 +7,10 @@ import { expect, invokeCalls as callsOf, setUiLang, test } from "../live-suite.f
 // see the bytes the old UI and the overlays would read. The file runs inside
 // the manifest-registered project family "app".
 
-async function bootedApp(page, scenario = "dashboard") {
-  await page.goto(`/?preview=${scenario}`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-  // The catalogs the tab builds its item table from.
-  await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
-}
-
 async function openBuilds(page, scenario) {
   await bootedApp(page, scenario);
+  // The catalogs the tab builds its item table from.
+  await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
 }
@@ -557,6 +552,8 @@ test("Escape without an open pro row leaves the page alone", async ({ page }) =>
 // so the open row is prepared with dispatched events.
 test("one Escape closes the first-start dialog and the open pro row together", async ({ page }) => {
   await bootedApp(page, "onboarding");
+  // The catalogs the tab builds its item table from.
+  await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   await expect(page.locator("#onboarding-overlay")).toBeVisible();
   await page.locator('.tab[data-tab="builds"]').dispatchEvent("click");
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);

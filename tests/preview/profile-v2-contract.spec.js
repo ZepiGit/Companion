@@ -1,17 +1,8 @@
 // Interaction contract, accessibility and overflow gates for the profile overview,
 // match detail and collection. The profile renders only after navigation, so it uses
 // its own exact counts; interaction-contract.spec.js scans the dashboard.
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./live-suite.fixture.js";
+import { VIEWPORTS, axeScan, expect, openProfilePage as openProfile, overflowGate, test } from "./live-suite.fixture.js";
 import { profileInteractionManifest } from "./interaction-manifest.js";
-
-async function openProfile(page) {
-  await page.goto("/?preview=dashboard");
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // Teammate aggregates load late. The overview is only complete and count-stable after they arrive.
-  await expect(page.locator(".teammate-row").first()).toBeVisible();
-}
 
 function expectCounts(page, entries) {
   return Promise.all(
@@ -209,7 +200,7 @@ test("champion pool rows expand to detail panels with mastery, stats, matches, a
 });
 
 test("collection grid holds 5–8 skin card tracks per row on both viewports", async ({ page }) => {
-  for (const vp of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await openProfile(page);
     await page.locator(".profile-subtab").nth(2).click();
@@ -227,43 +218,23 @@ test("collection grid holds 5–8 skin card tracks per row on both viewports", a
 
 // Overflow gate: no horizontal overflow in the overview, the open detail or the
 // collection, at both the base and the reference viewport.
-for (const vp of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const vp of VIEWPORTS) {
   test(`profile v2 has no horizontal overflow at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp);
     await openProfile(page);
     await page.locator(".match-row.expandable").nth(1).click();
     await expect(page.locator(".md-skill-grid .lv")).toHaveCount(18);
 
-    const overflowing = await page.evaluate(() => {
-      const out = [];
-      const sels = [
-        ".profile-overview-grid", ".profile-sidebar", ".profile-main",
-        ".rank-card", ".most-played-list", ".teammate-list",
-        ".match-detail", ".md-main", ".md-side", ".md-rune-board", ".md-skill-grid",
-      ];
-      for (const sel of sels) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (el.scrollWidth > el.clientWidth + 2) out.push({ sel, sw: el.scrollWidth, cw: el.clientWidth });
-        }
-      }
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
-        out.push({ sel: "document", sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth });
-      }
-      return out;
-    });
+    const overflowing = await overflowGate(page, [
+      ".profile-overview-grid", ".profile-sidebar", ".profile-main",
+      ".rank-card", ".most-played-list", ".teammate-list",
+      ".match-detail", ".md-main", ".md-side", ".md-rune-board", ".md-skill-grid",
+    ]);
     expect(overflowing).toEqual([]);
 
     await page.locator(".profile-subtab").nth(2).click();
     await expect(page.locator(".col-page")).toBeVisible();
-    const colOverflow = await page.evaluate(() => {
-      const out = [];
-      for (const sel of [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid"]) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (el.scrollWidth > el.clientWidth + 2) out.push({ sel, sw: el.scrollWidth, cw: el.clientWidth });
-        }
-      }
-      return out;
-    });
+    const colOverflow = await overflowGate(page, [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid"], { document: false });
     expect(colOverflow).toEqual([]);
   });
 }
@@ -274,14 +245,8 @@ test("profile v2 overview and collection have no axe violations", async ({ page 
   await openProfile(page);
   await page.locator(".match-row.expandable").nth(1).click();
   await expect(page.locator(".md-skill-grid .lv")).toHaveCount(18);
-  const scan = async () => {
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    return results.violations;
-  };
-  expect(await scan(), "overview+detail").toEqual([]);
+  expect(await axeScan(page), "overview+detail").toEqual([]);
   await page.locator(".profile-subtab").nth(2).click();
   await expect(page.locator(".col-page")).toBeVisible();
-  expect(await scan(), "collection").toEqual([]);
+  expect(await axeScan(page), "collection").toEqual([]);
 });

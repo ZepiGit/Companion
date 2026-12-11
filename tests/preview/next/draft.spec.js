@@ -1,4 +1,4 @@
-import { DICTIONARY, expect, test } from "../live-suite.fixture.js";
+import { DICTIONARY, emit, expect, test } from "../live-suite.fixture.js";
 
 const tr = (key, lang) => DICTIONARY[key]?.[lang] ?? DICTIONARY[key]?.en ?? key;
 
@@ -59,10 +59,6 @@ async function settle(page, command, { fail = null, index = null } = {}) {
 
 const scenarioEvents = (page, name) =>
   page.evaluate((scenario) => window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios[scenario], name);
-
-async function emit(page, event, payload) {
-  await page.evaluate(([name, value]) => window.previewRuntime.emit(name, value), [event, payload]);
-}
 
 test("the draft board condenses champ select into one surface of the live tab", async ({ page }) => {
   await page.goto("/?preview=champ-select-prepick");

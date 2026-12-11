@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { invokeCalls as callsOf } from "../live-suite.fixture.js";
+import { bootedApp, invokeCalls as callsOf, stored } from "../live-suite.fixture.js";
 
 // The overlay settings of the Dioxus app against the preview mock: what the
 // cards write, which commands they run and how they follow the backend. The
@@ -11,15 +11,13 @@ import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 // family "app".
 
 async function openOverlay(page, scenario = "dashboard") {
-  await page.goto(`/?preview=${scenario}&pet=off`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await bootedApp(page, `${scenario}&pet=off`);
   await page.locator('.tab[data-tab="settings"]').click();
   await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
   // The cards are bound once the master state is known.
   await expect(page.locator("#overlay-master-toggle")).toBeEnabled();
 }
 
-const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
 // The jungle config is written by the backend, so it is read from the backend's store, not the page's mirror.
 const backendStored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);

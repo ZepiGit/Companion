@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const appDir = resolve(root, "crates/companion-app");
 const publicDir = resolve(root, "target/dx/lol-companion/debug/web/public");
-const outDir = resolve(root, "dist-next");
+const outDir = resolve(root, process.env.NEXT_DIST_DIR || "dist-next");
 
 const result = spawnSync("dx", ["build", "--platform", "web"], {
   cwd: appDir,

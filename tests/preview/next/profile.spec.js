@@ -1,5 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, invokeCalls, test } from "../live-suite.fixture.js";
+import { VIEWPORTS, axeScan, expect, invokeCalls, openProfilePage as openProfile, overflowGate, overrideCommands, test } from "../live-suite.fixture.js";
 
 // The profile overview of the Dioxus build against the preview mock: identity,
 // ranks with the LP sparkline, most played, recurring teammates, the recap and
@@ -10,14 +9,6 @@ import { expect, invokeCalls, test } from "../live-suite.fixture.js";
 // profile-repair.spec.js run unchanged through the manifest. The web build
 // publishes the JS globals those specs read (displayedProfileData,
 // displayedProfileCached, profileView, renderProfile).
-
-async function openProfile(page) {
-  await page.goto("/?preview=dashboard");
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // Teammate aggregates load late; the overview is count-stable once they arrive.
-  await expect(page.locator(".teammate-row").first()).toBeVisible();
-}
 
 test("the overview classifies its touchpoints with exact counts", async ({ page }) => {
   await openProfile(page);
@@ -95,23 +86,8 @@ test("the profile skin background uses the Data-Dragon slug, not the localized n
   // is MonkeyKing_1.jpg. The static meta answer gets his row on its way into
   // the app, so the URL comes from the production path (catalog -> Assets ->
   // profile background).
-  await page.addInitScript(() => {
-    let tauri;
-    Object.defineProperty(window, "__TAURI__", {
-      configurable: true,
-      get: () => tauri,
-      set: (value) => {
-        const invoke = value.core.invoke;
-        value.core.invoke = async (command, args) => {
-          const answer = await invoke(command, args);
-          if (command === "get_static_meta") {
-            answer.champions[62] = { slug: "MonkeyKing", name: "Wukong", title: "the Monkey King", tags: [] };
-          }
-          return answer;
-        };
-        tauri = value;
-      },
-    });
+  await overrideCommands(page, {
+    get_static_meta: "(answer) => { answer.champions[62] = { slug: 'MonkeyKing', name: 'Wukong', title: 'the Monkey King', tags: [] }; return answer; }",
   });
   await openProfile(page);
   await page.evaluate(() => renderProfile({ ...displayedProfileData, backgroundSkinId: 62001 }));
@@ -383,22 +359,11 @@ test("a rail click returns from a foreign profile to the own account with one fe
   await expect.poll(async () => (await invokeCalls(page, "get_profile")).length).toBe(before + 1);
 });
 
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`the overview has no horizontal overflow at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openProfile(page);
-    const overflowing = await page.evaluate(() => {
-      const out = [];
-      for (const sel of [".profile-overview-grid", ".profile-sidebar", ".profile-main", ".rank-card", ".most-played-list", ".teammate-list", ".profile-hero"]) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (el.scrollWidth > el.clientWidth + 2) out.push({ sel, sw: el.scrollWidth, cw: el.clientWidth });
-        }
-      }
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
-        out.push({ sel: "document", sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth });
-      }
-      return out;
-    });
+    const overflowing = await overflowGate(page, [".profile-overview-grid", ".profile-sidebar", ".profile-main", ".rank-card", ".most-played-list", ".teammate-list", ".profile-hero"]);
     expect(overflowing).toEqual([]);
   });
 }
@@ -406,25 +371,15 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
 test("the overview has no axe violations, with the search open and on the welcome card", async ({ page }) => {
   // Three full axe scans: 9-11 s idle, 2-3x that next to a Rust build.
   test.slow(true, "three full axe scans");
-  const scan = async () => {
-    // Panels and cards fade in; axe samples the settled colors.
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      const animations = document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
-      await Promise.allSettled(animations.map((animation) => animation.finished));
-    });
-    return (await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze()).violations;
-  };
+  // Panels and cards fade in; axe samples the settled colors.
   await openProfile(page);
-  expect(await scan(), "overview").toEqual([]);
+  expect(await axeScan(page, { settle: true }), "overview").toEqual([]);
   await page.locator(".profile-name-search").click();
   await expect(page.locator(".profile-search-input")).toBeVisible();
-  expect(await scan(), "overview with the search open").toEqual([]);
+  expect(await axeScan(page, { settle: true }), "overview with the search open").toEqual([]);
 
   await page.goto("/?preview=disconnected");
   await page.locator('.tab[data-tab="profile"]').click();
   await expect(page.locator(".state-card--nodata")).toBeVisible();
-  expect(await scan(), "welcome card").toEqual([]);
+  expect(await axeScan(page, { settle: true }), "welcome card").toEqual([]);
 });

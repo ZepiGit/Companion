@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { invokeCalls as callsOf } from "../live-suite.fixture.js";
+import { bootedApp, emit, invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The data layer of the Dioxus app against the preview mock: the item DB and
 // the static meta load through the Backend seam once the storage snapshot is
@@ -7,11 +7,6 @@ import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 // outcome as window.__companionData (the counterpart of the LolData global of
 // the old UI); the mock's invokeCalls prove which commands ran with which
 // locale. The file runs inside the manifest-registered project family "app".
-
-async function bootedApp(page) {
-  await page.goto("/?preview=dashboard");
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-}
 
 test("the app loads the item DB and the static meta from the preview mock", async ({ page }) => {
   await bootedApp(page);
@@ -39,7 +34,7 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
   await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   const before = (await callsOf(page, "get_item_db")).length;
 
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emit(page, "locale", { locale: "de_DE" });
   await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
   const itemCalls = await callsOf(page, "get_item_db");
   const metaCalls = await callsOf(page, "get_static_meta");
@@ -49,7 +44,7 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
 
   // The same locale again does not start another load: the table and the
   // meta of that language are fresh.
-  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await emit(page, "locale", { locale: "de_DE" });
   await page.waitForTimeout(300);
   expect(await callsOf(page, "get_item_db")).toHaveLength(before + 1);
   expect(await callsOf(page, "get_static_meta")).toHaveLength(metaCalls.length);

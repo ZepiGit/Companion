@@ -3,44 +3,21 @@
 // and a write the queue rolled back does not count a meal. The Dioxus build
 // starts the hook from `/ui/pet.js`; the route rewrite seeds the store before
 // the hook reads it, exactly like `pet-bond.spec.js` does.
-import { expect, test } from "../live-suite.fixture.js";
+import { expect, openPet, petDrag, petGrass, petSettingsSeed, petState as state, petTouch, test } from "../live-suite.fixture.js";
 
-const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: "on" };
-const seed = `AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});`;
-const state = (page) => page.evaluate(() => window.LoLPet.state());
 const stored = (page) => page.evaluate(() => AppStorage.getItem("petBond_v1"));
-
-async function openPet(page, body) {
-  await page.setViewportSize({ width: 1080, height: 720 });
-  await page.route("**/pet.js", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${body}\n${await response.text()}` });
-  });
-  await page.goto("/?preview=dashboard&pethour=12");
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
-  await page.waitForFunction(() => !document.getElementById("pet-touch").hidden);
-  await expect(page.locator("[data-pet-grass]:visible").first()).toBeVisible();
-}
 
 test("a bond of a newer app survives the drag and the offer byte for byte", async ({ page }) => {
   const foreign = '{"schemaVersion":99,"mealsAccepted":77}';
-  await openPet(
-    page,
-    `${seed}AppStorage.setItem('petBond_v1', ${JSON.stringify(foreign)});`
-  );
+  await openPet(page, { wait: "grassFirst", body: `${petSettingsSeed()}AppStorage.setItem('petBond_v1', ${JSON.stringify(foreign)});` });
   expect(await stored(page)).toBe(foreign);
   const view = await state(page);
   expect(view.writable).toBe(false);
   expect(view.notice).toBe("pet.invalidBond");
   expect(view.bond.mealsAccepted).toBe(0);
 
-  const from = await page.locator("[data-pet-grass]:visible").first().boundingBox();
-  const to = await page.locator("#pet-touch").boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-  await page.mouse.up();
-  await page.locator("#pet-touch").focus();
+  await petDrag(page, true);
+  await petTouch(page).focus();
   await page.keyboard.press("Enter");
   await page.evaluate(() => window.LoLPet.offer());
 
@@ -66,13 +43,13 @@ async function refuseWrites(page) {
 
 async function openBond(page) {
   const bond = '{"schemaVersion":1,"mealsAccepted":5,"firstTouch":false,"milestones":{}}';
-  await openPet(page, `${seed}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});`);
+  await openPet(page, { wait: "grassFirst", body: `${petSettingsSeed()}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});` });
   return bond;
 }
 
 async function feedToIdle(page) {
-  await page.locator("[data-pet-grass]:visible").first().click();
-  await page.locator("#pet-touch").click();
+  await petGrass(page).click();
+  await petTouch(page).click();
   await expect.poll(async () => (await state(page)).activity).toBe("idle");
 }
 

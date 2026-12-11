@@ -1,5 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, inside, invokeCalls, separateChildren, test } from "../live-suite.fixture.js";
+import { VIEWPORTS, axeScan, expect, inside, invokeCalls, openProfilePage, overflowGate, overrideCommands, profilePage, separateChildren, test } from "../live-suite.fixture.js";
 
 // The match history of the Dioxus build against the preview mock: the filter
 // bar, the sync and backfill buttons, the list with its stored-first source
@@ -13,35 +12,7 @@ import { expect, inside, invokeCalls, separateChildren, test } from "../live-sui
 // empty list, so the history shows the client's window unless a test makes the
 // store answer.
 
-// Rewrites the answer of commands before the app sees it: each override is the
-// source of a function (answer, args) => value.
-async function overrideCommands(page, overrides) {
-  await page.addInitScript((sources) => {
-    const patches = Object.fromEntries(Object.entries(sources).map(([command, source]) => [command, (0, eval)(`(${source})`)]));
-    let tauri;
-    Object.defineProperty(window, "__TAURI__", {
-      configurable: true,
-      get: () => tauri,
-      set: (value) => {
-        const invoke = value.core.invoke;
-        value.core.invoke = async (command, args) => {
-          const answer = await invoke(command, args);
-          return patches[command] ? patches[command](answer, args) : answer;
-        };
-        tauri = value;
-      },
-    });
-  }, overrides);
-}
-
-async function openProfile(page) {
-  await page.goto("/?preview=dashboard");
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // Teammate aggregates load late; the overview is count-stable once they arrive.
-  await expect(page.locator(".teammate-row").first()).toBeVisible();
-  await expect(page.locator(".match-row").first()).toBeVisible();
-}
+const openProfile = (page) => openProfilePage(page, { waitMatchRow: true });
 
 // The fixture window: eight games — one ARAM (450), five solo (420), two flex (440).
 const ROWS = 8;
@@ -334,22 +305,7 @@ test("a row image that fails once is retried with a cache-buster", async ({ page
 
 // The long-row, scroll, overflow and accessibility gates of the two old specs.
 
-async function profile(page, scale = 1) {
-  await page.goto(`/?preview=dashboard&scale=${scale}`);
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // The initial cached view is deliberately immediate. Wait for its actual
-  // local response and sidebar before injecting a stress profile.
-  await expect.poll(() => page.evaluate(() => displayedProfileCached)).toBe(false);
-  await expect(page.locator(".teammate-row")).toHaveCount(3);
-  await expect(page.locator(".match-row").first()).toBeVisible();
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    const animations = document.getAnimations().filter((animation) =>
-      animation.effect?.target?.closest?.("#tab-profile") && animation.effect.getTiming().iterations !== Infinity);
-    await Promise.allSettled(animations.map((animation) => animation.finished));
-  });
-}
+const profile = (page, scale = 1) => profilePage(page, scale, { waitMatchRow: true });
 
 const LONG_NAME = "AnExtremelyLongRiotIdentifier #LONG5";
 const viewports = [{ width: 1080, height: 720 }, { width: 1280, height: 800 }, { width: 1568, height: 1029 }, { width: 1080, height: 1920 }];
@@ -498,28 +454,16 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
 
 // Overflow gate: no horizontal overflow in the overview with an open detail,
 // at both the base and the reference viewport.
-for (const vp of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const vp of VIEWPORTS) {
   test(`the history with an open detail has no horizontal overflow at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp);
     await openProfile(page);
     await page.locator(".match-row.expandable").nth(1).click();
     await expect(page.locator(".md-skill-grid .lv")).toHaveCount(18);
-    const overflowing = await page.evaluate(() => {
-      const out = [];
-      const sels = [
-        ".profile-overview-grid", ".profile-sidebar", ".profile-main", ".profile-history", ".history-bar", ".perf-block",
-        ".profile-matches", ".match-row", ".match-detail", ".md-main", ".md-side", ".md-rune-board", ".md-skill-grid",
-      ];
-      for (const sel of sels) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (el.scrollWidth > el.clientWidth + 2) out.push({ sel, sw: el.scrollWidth, cw: el.clientWidth });
-        }
-      }
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
-        out.push({ sel: "document", sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth });
-      }
-      return out;
-    });
+    const overflowing = await overflowGate(page, [
+      ".profile-overview-grid", ".profile-sidebar", ".profile-main", ".profile-history", ".history-bar", ".perf-block",
+      ".profile-matches", ".match-row", ".match-detail", ".md-main", ".md-side", ".md-rune-board", ".md-skill-grid",
+    ]);
     expect(overflowing).toEqual([]);
   });
 }
@@ -531,11 +475,8 @@ test("the history has no axe violations with an open detail", async ({ page }) =
   await page.locator(".match-row.expandable").nth(1).click();
   await expect(page.locator(".md-skill-grid .lv")).toHaveCount(18);
   await page.locator("#match-detail-9000001 .md-player-icon-btn").first().click();
-  const scan = async () => (await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze()).violations;
-  expect(await scan(), "own history + detail").toEqual([]);
+  expect(await axeScan(page), "own history + detail").toEqual([]);
   await page.evaluate(() => renderProfile(displayedProfileData, true));
   await expect(page.locator(".profile-matches .match-row")).toHaveCount(ROWS);
-  expect(await scan(), "foreign list").toEqual([]);
+  expect(await axeScan(page), "foreign list").toEqual([]);
 });

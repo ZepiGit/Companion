@@ -15,7 +15,6 @@ import { resolve } from "node:path";
 const repo = resolve(import.meta.dirname, "..");
 // 5173 is the documented dev port; the app suite runs its own server on 5174.
 const port = process.env.NEXT_PORT || process.env.VITE_PORT || "5173";
-const host = process.env.VITE_HOST || "127.0.0.1";
 
 // The crates the web build compiles: a change in any of them restages it.
 const WATCHED = [
@@ -103,8 +102,8 @@ for (const path of WATCHED) {
 }
 
 const server = startServer();
-console.log(`dev: mock and preview scenarios on http://${host}:${port}/`);
-console.log(`dev: scenario panel on http://${host}:${port}/dev-preview.html`);
+console.log(`dev: mock and preview scenarios on http://127.0.0.1:${port}/`);
+console.log(`dev: scenario panel on http://127.0.0.1:${port}/dev-preview.html`);
 console.log("dev: watching the Rust sources — Ctrl+C stops server and watcher.");
 
 const stop = () => {

@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
-import { DICTIONARY, expect, invokeCalls as calls, test } from "../live-suite.fixture.js";
+import { DICTIONARY, VIEWPORTS, axeScan, bootedApp, expect, invokeCalls as calls, setMode, test } from "../live-suite.fixture.js";
 
 // The trends view of the champion page in the Dioxus app: win, pick and ban
 // rate by patch and the win rate by game length as SVG charts, the summary
@@ -63,8 +62,7 @@ async function answer(page, command, nth, { ok = null, err = null }) {
 }
 
 async function openChamps(page, hash = "") {
-  await page.goto(`/?preview=champ-select-ahri${hash}`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await bootedApp(page, `champ-select-ahri${hash}`);
 }
 
 async function pick(page, name) {
@@ -79,13 +77,6 @@ async function openPage(page, name = "Ahri") {
   await openChamps(page);
   await pick(page, name);
   await expect(page.locator("#rec-content")).toBeVisible();
-}
-
-async function setMode(page, mode) {
-  if (mode !== "rift" && (await page.locator("#mode-alt-options").isHidden())) await page.locator("#mode-alt-toggle").click();
-  await page.locator(`.mode-btn[data-mode="${mode}"]`).click();
-  await expect(page.locator(`.mode-btn[data-mode="${mode}"]`)).toHaveAttribute("aria-pressed", "true");
-  if (mode === "rift") await expect(page.locator("#mode-alt-options")).toBeHidden();
 }
 
 // Another window of the app stores a setting (`app-storage-changed`).
@@ -730,16 +721,10 @@ test("the trends page has no WCAG violations", async ({ page }) => {
   await openHeldTrends(page);
   await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
   await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    const animations = document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
-    await Promise.allSettled(animations.map((animation) => animation.finished));
-  });
-  const violations = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
-  expect(violations).toEqual([]);
+  expect(await axeScan(page, { settle: true })).toEqual([]);
 });
 
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`the charts fit the column without horizontal overflow at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openHeldTrends(page);

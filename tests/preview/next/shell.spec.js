@@ -1,18 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { bootedApp, emit } from "../live-suite.fixture.js";
 
 // DOM contract of the Dioxus shell against the preview mock: keyboard routing
 // of the rail, theme reactivity on the storage keys, and the height chain that
 // keeps the rail full height, pushes the settings entry to the bottom edge and
 // makes #main the only scroll container. The file runs inside the manifest-
 // registered project family "app" against the Dioxus web build.
-
-async function bootedApp(page) {
-  await page.goto("/?preview=dashboard");
-  // The preview runtime registers the event stream once the storage snapshot
-  // is in; the loader leaves the DOM right after that (fade-out delay 600 ms),
-  // so storage events emitted later always find their listeners.
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-}
 
 test("arrow keys move the active tab and the roving focus together", async ({ page }) => {
   await bootedApp(page);
@@ -97,23 +90,15 @@ test("the theme reacts to uiAnim_v1 and uiAutoscale_v1 storage changes", async (
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-autoscale", "1");
 
-  await page.evaluate(() =>
-    window.previewRuntime.emit("app-storage-changed", { key: "uiAnim_v1", value: "0", sourceId: "backend" })
-  );
+  await emit(page, "app-storage-changed", { key: "uiAnim_v1", value: "0", sourceId: "backend" });
   await expect(html).toHaveClass(/no-anim/);
-  await page.evaluate(() =>
-    window.previewRuntime.emit("app-storage-changed", { key: "uiAnim_v1", value: "1", sourceId: "backend" })
-  );
+  await emit(page, "app-storage-changed", { key: "uiAnim_v1", value: "1", sourceId: "backend" });
   await expect(html).not.toHaveClass(/no-anim/);
 
-  await page.evaluate(() =>
-    window.previewRuntime.emit("app-storage-changed", { key: "uiAutoscale_v1", value: "0", sourceId: "backend" })
-  );
+  await emit(page, "app-storage-changed", { key: "uiAutoscale_v1", value: "0", sourceId: "backend" });
   await expect(html).toHaveAttribute("data-autoscale", "0");
   expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe("");
-  await page.evaluate(() =>
-    window.previewRuntime.emit("app-storage-changed", { key: "uiAutoscale_v1", value: "1", sourceId: "backend" })
-  );
+  await emit(page, "app-storage-changed", { key: "uiAutoscale_v1", value: "1", sourceId: "backend" });
   await expect(html).toHaveAttribute("data-autoscale", "1");
   // The Playwright default 1280×720 viewport pins the autoscale golden case.
   expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe("1.07");

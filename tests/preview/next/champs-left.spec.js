@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { invokeCalls as callsOf } from "../live-suite.fixture.js";
+import { bootedApp, invokeCalls as callsOf } from "../live-suite.fixture.js";
 
 // The left column of the Champs tab of the Dioxus app against the preview
 // mock: champion search, rank and position choice, the quick pick, the tier
@@ -12,8 +12,7 @@ import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 // registered project family "app".
 
 async function openChamps(page, scenario = "dashboard") {
-  await page.goto(`/?preview=${scenario}`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await bootedApp(page, scenario);
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#champion-overview-panel")).toBeVisible();
 }

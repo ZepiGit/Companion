@@ -1,21 +1,4 @@
-import { expect, inside, separateChildren, test } from "./live-suite.fixture.js";
-
-async function profile(page, scale = 1) {
-  await page.goto(`/?preview=dashboard&scale=${scale}`);
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // The initial cached view is deliberately immediate. Wait for its actual
-  // local response and sidebar before injecting a stress profile; otherwise
-  // the still-pending initial request replaces the test's profile mid-measurement.
-  await expect.poll(() => page.evaluate(() => displayedProfileCached)).toBe(false);
-  await expect(page.locator(".teammate-row")).toHaveCount(3);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    const animations = document.getAnimations().filter((animation) =>
-      animation.effect?.target?.closest?.("#tab-profile") && animation.effect.getTiming().iterations !== Infinity);
-    await Promise.allSettled(animations.map((animation) => animation.finished));
-  });
-}
+import { expect, inside, profilePage as profile, separateChildren, test } from "./live-suite.fixture.js";
 
 for (const account of ["own", "foreign", "cached"]) for (const hasRanks of [false, true]) {
   test(`identity actions precede historical ranks and tabs: ${account}, ranks=${hasRanks}`, async ({ page }) => {

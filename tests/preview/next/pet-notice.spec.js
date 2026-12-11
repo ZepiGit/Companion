@@ -4,25 +4,9 @@
 // counterpart, because its solid pet never refuses a meal, never reports a
 // phase and never wrote those milestones in one run. The route rewrite seeds
 // the store before the hook reads it, exactly like `pet-bond.spec.js` does.
-import { expect, test } from "../live-suite.fixture.js";
+import { expect, openPet, petGrass as grass, petState as state, petTouch as touch, test } from "../live-suite.fixture.js";
 
-async function openPet(page, { meals = 0, bond } = {}) {
-  await page.setViewportSize({ width: 1080, height: 720 });
-  const snapshot = bond || { schemaVersion: 1, mealsAccepted: meals, firstTouch: false, milestones: {} };
-  await page.route("**/pet.js", async (route) => {
-    const response = await route.fetch();
-    const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: "on" };
-    // The test sets only the initial state; the real storage and pet chain stays active.
-    await route.fulfill({ response, body: `AppStorage.setItem('petBond_v1', ${JSON.stringify(JSON.stringify(snapshot))});AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});\n${await response.text()}` });
-  });
-  await page.goto("/?preview=dashboard&pethour=12");
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
-  await expect(page.locator('[data-pet-grass="0"]')).toBeVisible();
-}
-const state = (page) => page.evaluate(() => window.LoLPet.state());
 const storedBond = (page) => page.evaluate(() => JSON.parse(AppStorage.getItem("petBond_v1")));
-const grass = (page) => page.locator("[data-pet-grass]:visible").first();
-const touch = (page) => page.locator("#pet-touch");
 
 // `ui/pet.js:459` refuses a second meal inside FEED_COOLDOWN (30 s) and keeps
 // the tuft. The stamp travels in the record (`lastMealAt`, ui/pet.js:299), so

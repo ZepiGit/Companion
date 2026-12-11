@@ -4,16 +4,10 @@
 // viewport. `state().passes` counts the passes that started. The URL opt-out
 // and the mount/release pair live here too: both decide whether a pass, a
 // clock or a listener exists at all.
-import { expect, test } from "../live-suite.fixture.js";
-
-async function openPet(page, { width = 1080, height = 720, scenario = "dashboard&pethour=12" } = {}) {
-  await page.setViewportSize({ width, height });
-  await page.goto(`/?preview=${scenario}`);
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
-}
+import { expect, openPet, test } from "../live-suite.fixture.js";
 
 test("a measure pass the shell cannot read stops after the capped retries", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
   // A page whose text rectangles the JSON bridge rejects: every pass answers,
   // the shell cannot read the answer (a BigInt beyond u64), and the channel
@@ -57,7 +51,7 @@ test("a wheel over the pet's targets scrolls the page under them", async ({ page
   // The targets sit on the fixed layer above the app: the wheel they receive
   // must reach the scrollable content under the point, like a wheel over the
   // page itself — otherwise the page under the cursor goes dead.
-  await openPet(page, { width: 1568, height: 1029 });
+  await openPet(page, { width: 1568, height: 1029, wait: "none" });
   await page.locator('.tab[data-tab="profile"]').click();
   await expect(page.locator(".match-row").first()).toBeVisible();
   await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
@@ -100,7 +94,7 @@ test("one mount owns one interval and one listener set", async ({ page }) => {
     };
     window.__liveIntervals = () => live.size;
   });
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   const first = await page.evaluate(() => window.LoLPet.state());
   expect(first.intervals).toBe(1);
   expect(first.listeners).toBeGreaterThan(0);
@@ -129,7 +123,7 @@ test("one mount owns one interval and one listener set", async ({ page }) => {
 // card runs the machine's `applyMode()` with an unknown match and unhides
 // `#pet-root` above the game.
 test("a running match stays off across a settings switch", async ({ page }) => {
-  await openPet(page, { scenario: "ingame-jinx&pethour=12" });
+  await openPet(page, { scenario: "ingame-jinx&pethour=12", wait: "none" });
   await expect.poll(() => page.evaluate(() => window.__companionMatch)).toBe(true);
   await expect(page.locator("#pet-root")).toBeHidden();
   const during = await page.evaluate(() => window.LoLPet.state());
@@ -153,7 +147,7 @@ test("a running match stays off across a settings switch", async ({ page }) => {
 // resize was swallowed. The body is guarded and answers an empty list, so one
 // throw is one answered pass and the next request measures again.
 test("a throwing measure answers and leaves the next pass possible", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
   const before = await page.evaluate(() => {
     Range.prototype.getClientRects = function () {
@@ -186,7 +180,7 @@ const matchPayload = (page) => page.evaluate(() => {
 // (`ui/pet.js:745`) and writes `data-k`, `box-shadow` and `transform` only
 // when the frame changed.
 test("the scuttler walks its measured path and stands still while a match runs", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   await expect(page.locator("#pet-touch")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(0);
   // One sample per ~100 ms: the stride key and the sprite's place. A repeated
@@ -218,7 +212,7 @@ test("the scuttler walks its measured path and stands still while a match runs",
 // hidden, `state()` reported a sprite that paints nothing, and a feed took the
 // `invite()` path instead of counting the meal (`ui/pet.js:876` resumes at once).
 test("the end of a match brings the pet back at once", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   await expect(page.locator("#pet-touch")).toBeVisible();
   const match = await matchPayload(page);
   await page.evaluate((payload) => window.previewRuntime.emit("live", payload), match);
@@ -238,7 +232,7 @@ test("the end of a match brings the pet back at once", async ({ page }) => {
 // the target that shows the tuft, read in one task so a walk step cannot slip
 // between the two reads.
 test("the reported tuft is the target that shows it", async ({ page }) => {
-  await openPet(page);
+  await openPet(page, { wait: "none" });
   await expect(page.locator("[data-pet-grass]:visible").first()).toBeVisible();
   const report = await page.evaluate(() => {
     const { food } = window.LoLPet.state();

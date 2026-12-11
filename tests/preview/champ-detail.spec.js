@@ -1,15 +1,7 @@
 // Champs detail page: continuous scroll, the ProBuilds list toggle, the two-step
 // mode selector, alternate-mode variants, the overview refresh, and dropdowns
 // that stay usable with variants.
-import AxeBuilder from "@axe-core/playwright";
-import { expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, test } from "./live-suite.fixture.js";
-
-async function axeViolations(page, selector) {
-  const builder = new AxeBuilder({ page });
-  if (selector) builder.include(selector);
-  const results = await builder.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  return results.violations;
-}
+import { VIEWPORTS, axeScan, expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, test } from "./live-suite.fixture.js";
 
 // Live detection does not fill the browse scope. The real search sets the
 // champion the same way a deliberate user selection does.
@@ -135,7 +127,7 @@ test("Nautilus Skill-Order lädt alle vier manifestierten Ability-Icons", async 
   ]);
 });
 
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`Terminal-Layout hält Runen und Items bei ${viewport.width}px räumlich getrennt`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openChampsDetail(page);
@@ -368,14 +360,14 @@ test("Champs-Continuous-Seite bleibt frei von WCAG-Verstößen", async ({ page }
   // Scoped to the champs panel. The live tab that was just left stays in the
   // render tree for a moment during its display transition (allow-discrete),
   // and would otherwise be scanned too.
-  expect(await axeViolations(page, "#tab-recs")).toEqual([]);
+  expect(await axeScan(page, { selector: "#tab-recs" })).toEqual([]);
 });
 
 test("Live-Board bleibt frei von WCAG-Verstößen", async ({ page }) => {
   await page.goto("/?preview=champ-select-ahri");
   await expect(page.locator("#champ")).toHaveText("Ahri");
   await expect(page.locator("#tab-live")).toBeVisible();
-  expect(await axeViolations(page, "#tab-live")).toEqual([]);
+  expect(await axeScan(page, { selector: "#tab-live" })).toEqual([]);
 });
 
 // First-launch onboarding: an overlay with language and region, focus trapped
@@ -544,7 +536,7 @@ test("ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenher
   await expect(provenance).toContainText(/Base tier|Basis-Tier|Tier base|기본 티어/);
 });
 
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`Mayhem item tiers form compact wrapping icon rows at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openChampsDetail(page);
@@ -587,7 +579,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     await page.keyboard.press("Tab");
     await expect(tiers.locator(".item-line").nth(1)).toBeFocused();
     await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
-    expect(await axeViolations(page, "#rec-completed")).toEqual([]);
+    expect(await axeScan(page, { selector: "#rec-completed" })).toEqual([]);
 
     // A narrower card wraps icons locally, never stretching the page.
     await tiers.evaluate(port => { port.style.width = "160px"; });

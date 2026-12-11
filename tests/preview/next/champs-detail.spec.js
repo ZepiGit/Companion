@@ -1,4 +1,4 @@
-import { DICTIONARY, expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
+import { DICTIONARY, bootedApp, expect, expectInViewport, expectStableScreenshot, invokeCalls as callsOf, setMode, setUiLang, test } from "../live-suite.fixture.js";
 
 // The right column of the Champs tab of the Dioxus app against the preview
 // mock: the continuous champion page with its jump anchors, the visibility per
@@ -84,8 +84,7 @@ const stored = (page, key) =>
 async function openChamps(page, scenario = "champ-select-ahri") {
   // The pet is an ambient overlay on every page; keeping it out makes these
   // snapshots about the champion page and stable when its pose loop lands.
-  await page.goto(`/?preview=${scenario}&pet=off`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await bootedApp(page, `${scenario}&pet=off`);
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
 }
@@ -100,14 +99,6 @@ async function openPage(page, name = "Ahri", scenario) {
   await openChamps(page, scenario);
   await pick(page, name);
   await expect(page.locator("#rec-content")).toBeVisible();
-}
-
-async function setMode(page, mode) {
-  if (mode !== "rift" && (await page.locator("#mode-alt-options").isHidden())) await page.locator("#mode-alt-toggle").click();
-  await page.locator(`.mode-btn[data-mode="${mode}"]`).click();
-  await expect(page.locator(`.mode-btn[data-mode="${mode}"]`)).toHaveAttribute("aria-pressed", "true");
-  // Rift closes the subgroup; the next switch must see it closed.
-  if (mode === "rift") await expect(page.locator("#mode-alt-options")).toBeHidden();
 }
 
 // The client switches its locale the way the language switch does it.

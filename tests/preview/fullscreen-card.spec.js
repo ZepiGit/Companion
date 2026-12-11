@@ -1,19 +1,12 @@
 // Browser probes for the non-switchable fullscreen info card. The proxies only
 // trigger the existing main buttons. game.cfg effects are mock responses and are
 // explicitly not proof of native fullscreen output.
-import { expect, test } from "./live-suite.fixture.js";
+import { VIEWPORTS, expect, openOverlaySettings, test } from "./live-suite.fixture.js";
 
 const CONFIG_COMMANDS = ["check_game_config", "get_game_window_mode", "set_borderless_windowed", "restore_game_config"];
 const configCalls = (page) => page.evaluate((names) => previewRuntime.invokeCalls.filter((c) => names.includes(c.command)).map((c) => c.command), CONFIG_COMMANDS);
 
-async function openOverlaySettings(page) {
-  await page.goto("/?preview=dashboard&pet=off");
-  await page.locator('.tab[data-tab="settings"]').click();
-  await page.locator("#subtab-btn-overlay").click();
-  await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
-}
-
-for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+for (const viewport of VIEWPORTS) {
   test(`grid has 11 card switches plus one info card with exactly 3 proxies at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openOverlaySettings(page);

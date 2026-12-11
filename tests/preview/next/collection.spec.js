@@ -1,5 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-import { PNG_1X1, expect, invokeCalls, setUiLang, test } from "../live-suite.fixture.js";
+import { PNG_1X1, VIEWPORTS, axeScan, expect, invokeCalls, openProfilePage as openProfile, overflowGate, overrideCommands, setUiLang, test } from "../live-suite.fixture.js";
 
 // The champion pool and the collection of the Dioxus build against the preview
 // mock: the pool rows and their panels, the collection page with its search,
@@ -8,34 +7,6 @@ import { PNG_1X1, expect, invokeCalls, setUiLang, test } from "../live-suite.fix
 // spec (profile-v2-contract.spec.js, which runs unchanged through the manifest)
 // does not reach. The mock answers the preview fixture: six owned skins, a
 // catalog of eleven, six icons, two wards and three emotes.
-
-// Rewrites the answer of commands before the app sees it: each override is the
-// source of a function (answer, args) => value, which may be async.
-async function overrideCommands(page, overrides) {
-  await page.addInitScript((sources) => {
-    const patches = Object.fromEntries(Object.entries(sources).map(([command, source]) => [command, (0, eval)(`(${source})`)]));
-    let tauri;
-    Object.defineProperty(window, "__TAURI__", {
-      configurable: true,
-      get: () => tauri,
-      set: (value) => {
-        const invoke = value.core.invoke;
-        value.core.invoke = async (command, args) => {
-          const answer = await invoke(command, args);
-          return patches[command] ? patches[command](answer, args) : answer;
-        };
-        tauri = value;
-      },
-    });
-  }, overrides);
-}
-
-async function openProfile(page) {
-  await page.goto("/?preview=dashboard");
-  await page.locator('.tab[data-tab="profile"]').click();
-  await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  await expect(page.locator(".teammate-row").first()).toBeVisible();
-}
 
 async function openPool(page) {
   await openProfile(page);
@@ -50,32 +21,11 @@ async function openCollection(page) {
 }
 
 const category = (page, index) => page.locator(".col-seg:not(.right) button").nth(index);
-const VIEWPORTS = [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }];
 
 // An override that only changes the catalog answer (args.catalog), leaving
 // the owned-collection answer untouched.
 const catalogOnly = (body) => `async (answer, args) => { if (args?.catalog) ${body} return answer; }`;
 
-async function axeViolations(page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  return results.violations;
-}
-
-// No element of the named containers (plus the document itself) may be wider
-// than its box, allowing 2px of rounding.
-async function overflowingElements(page, selectors) {
-  const overflowing = await page.evaluate((sels) => {
-    const out = [];
-    for (const selector of sels) {
-      for (const el of document.querySelectorAll(selector)) {
-        if (el.scrollWidth > el.clientWidth + 2) out.push({ selector, sw: el.scrollWidth, cw: el.clientWidth });
-      }
-    }
-    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) out.push({ selector: "document" });
-    return out;
-  }, selectors);
-  return overflowing;
-}
 const SLOW = "async (answer) => { await new Promise((resolve) => setTimeout(resolve, 600)); return answer; }";
 const VERY_SLOW = "async (answer) => { await new Promise((resolve) => setTimeout(resolve, 3000)); return answer; }";
 
@@ -145,9 +95,9 @@ test("the pool stays inside its card and passes the accessibility scan with pane
     await openPool(page);
     for (const id of [222, 15, 40, 51]) await page.locator(`#champ-pool-row-${id}`).click();
     await expect(page.locator(".champ-pool-detail:visible")).toHaveCount(4);
-    const overflowing = await overflowingElements(page, [".champ-pool", ".champ-pool-entry", ".champ-pool-row", ".champ-pool-detail", ".cp-head", ".cp-stats", ".cp-matches"]);
+    const overflowing = await overflowGate(page, [".champ-pool", ".champ-pool-entry", ".champ-pool-row", ".champ-pool-detail", ".cp-head", ".cp-stats", ".cp-matches"]);
     expect(overflowing, `${viewport.width}px`).toEqual([]);
-    expect(await axeViolations(page), `${viewport.width}px`).toEqual([]);
+    expect(await axeScan(page), `${viewport.width}px`).toEqual([]);
   }
 });
 
@@ -508,7 +458,7 @@ test("the lightbox passes the accessibility scan", async ({ page }) => {
   await openCollection(page);
   await page.locator(".col-preview").first().click();
   await expect(page.locator(".col-lightbox")).toBeVisible();
-  expect(await axeViolations(page)).toEqual([]);
+  expect(await axeScan(page)).toEqual([]);
 });
 
 test("the collection stays inside its columns with every category and passes the scan", async ({ page }) => {
@@ -521,9 +471,9 @@ test("the collection stays inside its columns with every category and passes the
     for (const index of [0, 1, 2, 3]) {
       await category(page, index).click();
       await expect(page.locator(".col-card").first()).toBeVisible();
-      const overflowing = await overflowingElements(page, [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid", ".col-group", ".col-card"]);
+      const overflowing = await overflowGate(page, [".col-page", ".col-body", ".col-rail", ".col-content", ".col-champ-grid", ".col-rarity-grid", ".col-grid", ".col-group", ".col-card"]);
       expect(overflowing, `category ${index} at ${viewport.width}px`).toEqual([]);
-      expect(await axeViolations(page), `category ${index} at ${viewport.width}px`).toEqual([]);
+      expect(await axeScan(page), `category ${index} at ${viewport.width}px`).toEqual([]);
     }
   }
 });

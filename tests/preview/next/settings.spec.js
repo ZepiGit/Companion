@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { invokeCalls as callsOf } from "../live-suite.fixture.js";
+import { bootedApp, invokeCalls as callsOf, stored } from "../live-suite.fixture.js";
 
 // The settings tab and the first-start dialog of the Dioxus app against the
 // preview mock: the sub-tab bar with its persisted choice, the card search,
@@ -9,18 +9,11 @@ import { invokeCalls as callsOf } from "../live-suite.fixture.js";
 // publishes the read surface of the old AppStorage global for the specs that
 // prove what was persisted.
 
-async function bootedApp(page, scenario = "dashboard") {
-  await page.goto(`/?preview=${scenario}`);
-  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-}
-
 async function openSettings(page, subtab, scenario = "dashboard") {
   await bootedApp(page, scenario);
   await page.locator('.tab[data-tab="settings"]').click();
   if (subtab) await page.locator(`#subtab-btn-${subtab}`).click();
 }
-
-const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
 
 test("Overlay is the start sub-tab; a click selects, persists and moves the tab order", async ({ page }) => {
   await openSettings(page);

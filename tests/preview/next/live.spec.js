@@ -1,4 +1,4 @@
-import { expect, test } from "../live-suite.fixture.js";
+import { emit, expect, stored, test } from "../live-suite.fixture.js";
 
 // The live board of the live tab in the Dioxus app against the preview mock:
 // the cards of the running game and of the champ select (runes, skill order,
@@ -7,17 +7,12 @@ import { expect, test } from "../live-suite.fixture.js";
 // the keyboard and the drag reorder, and the lifecycle writes of the `live`
 // listener.
 
-const stored = (page, key) => page.evaluate((name) => AppStorage.getItem(name), key);
 const order = (page) =>
   page.evaluate(() =>
     ["left", "right"].map((side) =>
       [...document.querySelectorAll(`#live-rec [data-live-column="${side}"] > [data-reorder]`)].map((card) => card.dataset.reorder)
     )
   );
-
-async function emit(page, event, payload) {
-  await page.evaluate(([name, value]) => window.previewRuntime.emit(name, value), [event, payload]);
-}
 
 const scenarioLive = (page, name) =>
   page.evaluate((scenario) => window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios[scenario].find(([event, payload]) => event === "live" && payload.inGame)[1], name);

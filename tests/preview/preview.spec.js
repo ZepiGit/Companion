@@ -1,16 +1,8 @@
-import { expect, test } from "./live-suite.fixture.js";
+import { expect, expectStableScreenshot, test } from "./live-suite.fixture.js";
 
-async function expectStableScreenshot(page, name) {
-  await page.addStyleTag({ content: `
-    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
-    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
-    /* Begleiter (pet.js): Position, Tageszeit und Sternfeld sind nicht deterministisch. */
-    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }
-    .trk { opacity: 1 !important; animation: none !important; }
-  ` });
-  await page.waitForTimeout(300);
-  await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
-}
+// The tracker layer is held at full opacity for the baselines; every other
+// nondeterministic layer is hidden by the shared helper.
+const TRK_CSS = "    .trk { opacity: 1 !important; animation: none !important; }\n";
 
 test("main preview boots without Tauri and exposes navigation", async ({ page }) => {
   await page.goto("/?preview=disconnected&pet=off");
@@ -20,7 +12,7 @@ test("main preview boots without Tauri and exposes navigation", async ({ page })
   // Without a role or whitelisted phase, the line shows the map label of the
   // selected mode, never a raw "None".
   await expect(page.locator("#phase")).toHaveText("Summoner's Rift");
-  await expectStableScreenshot(page, "dashboard-disconnected.png");
+  await expectStableScreenshot(page, "dashboard-disconnected.png", { extraCss: TRK_CSS });
 
   // Without a match, the two empty-state buttons lead to Champs and Builds.
   await expect(page.locator("#live-empty")).toBeVisible();
@@ -137,7 +129,7 @@ test("champion-select fixtures render Ahri and Jinx recommendations", async ({ p
     // CI runners are slow enough that they would otherwise land after the image.
     await expect(page.locator("#draft-lane .verdict-chip")).not.toHaveCount(0);
     await expect(page.locator(".draft-plan-cell")).toHaveCount(18);
-    if (scenario === "champ-select-ahri") await expectStableScreenshot(page, "champ-select-ahri.png");
+    if (scenario === "champ-select-ahri") await expectStableScreenshot(page, "champ-select-ahri.png", { extraCss: TRK_CSS });
   }
 });
 
@@ -151,7 +143,7 @@ test("in-game Jinx fixture renders the live tab in the tight Terminal look", asy
   await expect(page.locator("#live-rec")).toBeVisible();
   await expect(page.locator("#live-runes .rune-page")).not.toHaveCount(0);
   await expect(page.locator("#draft-lane .verdict-chip")).not.toHaveCount(0);
-  await expectStableScreenshot(page, "live-ingame-jinx.png");
+  await expectStableScreenshot(page, "live-ingame-jinx.png", { extraCss: TRK_CSS });
 });
 
 test("champ-select surfaces the enemy bot duo before the game starts", async ({ page }) => {
