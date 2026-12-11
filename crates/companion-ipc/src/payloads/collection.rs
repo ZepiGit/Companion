@@ -19,9 +19,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use companion_core::profile_collection::data::{
-    Collection, InventoryEntry, InventoryItem, SkinEntry,
-};
+pub use companion_core::profile_collection::data::{Collection, InventoryEntry};
 
 /// Arguments of `get_collection`. The old UI always names both keys, with an
 /// explicit `null` for "the own account" and for "owned items only", so the

@@ -499,7 +499,7 @@ pub struct MayhemAugment {
 }
 
 impl MayhemAugment {
-    pub fn to_entry(&self) -> companion_core::champs_model::AugmentEntry {
+    pub(crate) fn to_entry(&self) -> companion_core::champs_model::AugmentEntry {
         companion_core::champs_model::AugmentEntry {
             id: self.id,
             name: self.name.clone(),
@@ -587,8 +587,9 @@ impl MayhemChampionAugmentsPayload {
     }
 }
 
-/// `mayhem-tiers` — emitted when the startup preload or a refresh finished.
-/// The command stays authoritative; the event only says "ask again".
+/// `mayhem-tiers` — emitted by the startup preload once its refresh
+/// finished. The command stays authoritative; the event only says
+/// "ask again".
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MayhemTiersEventPayload {

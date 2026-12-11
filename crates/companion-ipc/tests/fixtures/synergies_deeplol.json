@@ -1,8 +1,12 @@
 {
   "synergies": [],
-  "favored": [],
+  "favored": [
+    { "championId": 51, "winRate": 0.52, "matchRate": 0.01, "games": 400 }
+  ],
   "counters": [],
-  "matchups": [],
+  "matchups": [
+    { "championId": 51, "winRate": 0.52, "matchRate": 0.01, "games": 400 }
+  ],
   "context": {
     "championId": null,
     "mode": "RIFT",

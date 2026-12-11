@@ -1,7 +1,6 @@
 //! Command names and the argument objects of the overlay commands.
-//! The command strings are the wire contract (`contract.md` section 1,
-//! taken from `tauri::generate_handler!`); `tests/names.rs` pins every
-//! spelling against the source of truth.
+//! The command strings are the wire contract (`contract.md` section 1);
+//! `tests/names.rs` pins every spelling against the source of truth.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
@@ -77,7 +76,7 @@ pub enum CommandName {
     StorageRemove,
     ExportSettings,
     ImportSettings,
-    // Static catalogs (ticket 25)
+    // Static catalogs
     GetItemDb,
     GetStaticMeta,
     GetImage,
@@ -253,8 +252,8 @@ impl<'de> Deserialize<'de> for CommandName {
     }
 }
 
-/// Mirror of `src-tauri/src/jungle_route.rs::JungleRouteSide` on the wire:
-/// lowercase `"blue"` / `"red"`.
+/// The jungle side on the wire: lowercase `"blue"` / `"red"`. The backend
+/// re-exports this type instead of keeping a second spelling of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum JungleRouteSide {
@@ -263,11 +262,11 @@ pub enum JungleRouteSide {
 }
 
 // The twelve overlay commands from `contract.md` section 3 and their argument
-// objects. Tauri rewrites Rust argument names to camelCase (contract.md
+// objects. The backend reads its arguments by camelCase key (contract.md
 // section 1), so every multi-word field carries that spelling; the unit test
 // below pins the JSON keys.
 
-/// Arguments of `get_overlay_control` (none — Tauri still receives `{}`).
+/// Arguments of `get_overlay_control` (none — the call sends `{}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetOverlayControlArgs {}
 
@@ -278,9 +277,8 @@ pub struct SetOverlayMoveModeArgs {
     pub enable: bool,
 }
 
-/// Arguments of `publish_native_overlay_minimap`. The frame type itself is
-/// modelled when the native overlay ticket adds it; until then it passes
-/// through untyped.
+/// Arguments of `publish_native_overlay_minimap`. The frame itself passes
+/// through untyped as raw JSON.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublishNativeOverlayMinimapArgs {
@@ -295,23 +293,15 @@ pub struct GetJungleRouteArgs {
     pub side: JungleRouteSide,
 }
 
-/// Arguments of `get_relic_timers_snapshot` (none — Tauri still receives `{}`).
+/// Arguments of `get_relic_timers_snapshot` (none — the call sends `{}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetRelicTimersSnapshotArgs {}
 
-/// Arguments of `get_jungle_tracker_snapshot` (none — Tauri still receives `{}`).
+/// Arguments of `get_jungle_tracker_snapshot` (none — the call sends `{}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetJungleTrackerSnapshotArgs {}
 
-/// Arguments of `set_jungle_tracker_config`. The tracker `Config` type itself
-/// is modelled with the tracker ticket; until then it passes through untyped.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SetJungleTrackerConfigArgs {
-    pub config: Value,
-}
-
-/// Arguments of `get_augment_selection_snapshot` (none — Tauri still receives `{}`).
+/// Arguments of `get_augment_selection_snapshot` (none — the call sends `{}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetAugmentSelectionSnapshotArgs {}
 
@@ -340,7 +330,7 @@ pub struct StorageRemoveArgs {
     pub source_id: String,
 }
 
-/// Arguments of `replay_runtime_snapshot` (none — Tauri still receives `{}`).
+/// Arguments of `replay_runtime_snapshot` (none — the call sends `{}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplayRuntimeSnapshotArgs {}
 
@@ -349,9 +339,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Tauri expects camelCase argument keys; the structs must produce them.
+    /// The backend expects camelCase argument keys; the structs must
+    /// produce them.
     #[test]
-    fn argument_structs_serialize_the_camel_case_keys_tauri_expects() {
+    fn argument_structs_serialize_the_camel_case_keys_the_backend_expects() {
         assert_eq!(
             serde_json::to_value(SetOverlayMoveModeArgs { enable: true }).unwrap(),
             json!({ "enable": true })
@@ -391,7 +382,8 @@ mod tests {
         );
     }
 
-    /// Argument-free commands serialize to the empty object Tauri receives.
+    /// Argument-free commands serialize to the empty object the backend
+    /// receives.
     #[test]
     fn argument_free_commands_serialize_an_empty_object() {
         assert_eq!(

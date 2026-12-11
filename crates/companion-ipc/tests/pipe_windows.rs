@@ -1,11 +1,12 @@
-//! Oracle for the user-bound named pipe (ticket 23). Named pipes exist only on
-//! Windows, so the whole file is gated; `scripts/gates.sh win` proves the
+//! Oracle for the user-bound named pipe. Named pipes exist only on Windows,
+//! so the whole file is gated; `scripts/gates.sh win` proves the
 //! cross-compile, and the cases themselves run in the Windows CI.
 //!
-//! Three cases: the session from ticket 22 travels `Hello` and one event over
-//! a pipe whose client PID is this process, a client that connects with a PID
-//! the server does not expect is disconnected and never completes a
-//! handshake, and a client refuses a pipe that its host does not serve.
+//! The pipe cases: the session travels `Hello` and one event over a pipe
+//! whose client PID is this process, a client that connects with a PID the
+//! server does not expect is disconnected and never completes a handshake,
+//! and a client refuses a pipe that its host does not serve. Two further
+//! checks pin the pipe name and the session codec it carries.
 
 #![cfg(windows)]
 
@@ -84,9 +85,8 @@ fn server_and_client_exchange_hello_and_one_event() {
         });
 
         // Every step carries its own budget: a step that hangs must fail with a
-        // message that names it, not park the whole test binary (run 45977213309
-        // sat here for two hours without printing a line). The server runs in
-        // this process, so this process is the host the client expects.
+        // message that names it, not park the whole test binary. The server
+        // runs in this process, so this process is the host the client expects.
         let client = tokio::time::timeout(Duration::from_secs(10), connect(expected))
             .await
             .expect("the client reaches the pipe within the test budget")

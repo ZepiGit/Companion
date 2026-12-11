@@ -22,47 +22,37 @@ pub mod payloads;
 pub mod pipe;
 pub mod protocol;
 
-// The wire vocabulary at the crate root: UI tickets and backends reach the
-// names, envelope, payloads and argument structs without module paths.
-pub use commands::JungleRouteSide;
-pub use commands::{
-    CommandName, GetAugmentSelectionSnapshotArgs, GetJungleRouteArgs, GetJungleTrackerSnapshotArgs,
-    GetOverlayControlArgs, GetRelicTimersSnapshotArgs, PublishNativeOverlayMinimapArgs,
-    ReplayRuntimeSnapshotArgs, SetJungleTrackerConfigArgs, SetOverlayMoveModeArgs,
-    StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs,
-};
+// The wire vocabulary at the crate root: UI code and backends reach the
+// names, envelope and payloads they read without module paths. The argument
+// structs stay under `commands` / their payload module, where their callers
+// already name them.
+pub use commands::{CommandName, JungleRouteSide};
 pub use events::{AppEvent, EventName};
 pub use payloads::{
-    ActiveLiveSnapshot, AppStorageChangedPayload, Field, GameflowPayload, GlobalKeyPayload,
-    LivePayload, LoadingChampKda, LoadingLifecycle, LoadingPlayer, LoadingPresentation,
-    LoadingReason, LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MayhemAugment,
-    MayhemChampionAugmentsPayload, MayhemPoolStatus, MayhemPoolStatuses, MayhemTiersEventPayload,
-    MayhemTiersPayload, MoveModePayload, OverlayControlPayload, StatusPayload, SummonerPayload,
-    TierEntry, TierListPayload,
+    AppStorageChangedPayload, Field, GameflowPayload, GlobalKeyPayload, LivePayload,
+    LoadingChampKda, LoadingLifecycle, LoadingPlayer, LoadingPresentation, LoadingReason,
+    LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MayhemAugment,
+    MayhemChampionAugmentsPayload, MayhemTiersEventPayload, MayhemTiersPayload, MoveModePayload,
+    OverlayControlPayload, StatusPayload, SummonerPayload, TierEntry, TierListPayload,
 };
 // The collection commands (profile tab).
-pub use payloads::augments::{AugmentPicksPayload, AugmentPicksPlayer};
+pub use payloads::augments::AugmentPicksPayload;
 pub use payloads::collection::{
-    Collection, GetCollectionArgs, GetCollectionAssetArgs, InventoryEntry, InventoryItem, SkinEntry,
+    Collection, GetCollectionArgs, GetCollectionAssetArgs, InventoryEntry,
 };
 // The match history commands (profile tab).
 pub use payloads::history::{
-    GameIdArgs, GetMatchHistoryArgs, GoldPoint, HistoryRow, MatchDetail, MatchHistoryPayload,
-    Participant, ParticipantTimeline, RiotBackfillArgs, SkillPoint, SyncAnswer, Timeline, V5Event,
-    V5Participant, V5Timeline,
+    GameIdArgs, GetMatchHistoryArgs, HistoryRow, MatchDetail, RiotBackfillArgs, SyncAnswer,
+    Timeline, V5Timeline,
 };
 // The champion select (`champ-select`, `get_draft_intel`, `get_pick_suggestions`).
-pub use payloads::draft::{
-    ChampSelectSnapshot, DraftAction, DraftBans, DraftCell, DraftChampion, DraftIntelPayload,
-    DraftTimer, IntelMatchup, PickSuggestion, PickSuggestionsPayload, TeamTraits,
-};
+pub use payloads::draft::{ChampSelectSnapshot, DraftIntelPayload, PickSuggestionsPayload};
 // The static catalogs (`get_static_meta`).
-pub use payloads::meta::{RuneOption, RuneSlot, RuneTree, StaticMetaPayload};
+pub use payloads::meta::StaticMetaPayload;
 // The profile commands (profile tab).
 pub use payloads::profile::{
     ChampionPerformance, GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs,
-    GetSeasonRanksArgs, MasteryEntry, ProfilePayload, ProfileStatsPayload, RankHistoryPayload,
-    RankedPair, SearchHit, SearchSummonerArgs, TeammateWindow,
+    GetSeasonRanksArgs, ProfilePayload, ProfileStatsPayload, SearchHit, SearchSummonerArgs,
 };
 
 use std::fmt;

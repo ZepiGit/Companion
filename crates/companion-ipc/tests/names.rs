@@ -1,8 +1,6 @@
 //! Oracle for the wire names. The two enums must carry exactly the names
 //! `contract.md` documents. Any spelling drift breaks one of these assertions
-//! before it can break a window. (Ticket 63 deleted the shell whose
-//! `generate_handler!` list this file also compared against; the command set is
-//! `CommandName::ALL` now.)
+//! before it can break a window. (The command set is `CommandName::ALL` now.)
 
 // Only `repo_root` of the shared module is used by this oracle.
 #[allow(dead_code)]

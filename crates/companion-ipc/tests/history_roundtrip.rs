@@ -7,11 +7,11 @@
 //!   `parse_v5_timeline`, `sync` and `riot_backfill`): every unknown value is
 //!   left out, never written as `null`. A typed payload read and written
 //!   again must keep exactly those keys.
-//! - the preview fixtures (recorded into `golden/profile_history.json` by
-//!   `tools/oracle/cases/profile_history.mjs`) stand in for the same answers
-//!   in the Live Suite. The mock writes an explicit `null` where the backend
-//!   leaves a key out (`position: null` of an ARAM row), so these read
-//!   without error and write back the same JSON minus the nulls.
+//! - the preview fixtures (recorded in `golden/profile_history.json`) stand
+//!   in for the same answers in the Live Suite. The mock writes an explicit
+//!   `null` where the backend leaves a key out (`position: null` of an ARAM
+//!   row), so these read without error and write back the same JSON minus
+//!   the nulls.
 
 #[allow(dead_code)]
 mod common;
@@ -219,8 +219,8 @@ fn a_mistyped_row_still_reads_and_a_mistyped_timeline_point_reads_as_unknown() {
 
 #[test]
 fn the_arguments_match_the_calls_the_old_ui_makes() {
-    // ui/main.js:1353 names `queueId` even for all queues, as an explicit
-    // null; the recorded calls of the running JS are the oracle.
+    // The old UI named `queueId` even for all queues, as an explicit null;
+    // the recorded calls of the running JS are the oracle.
     let call =
         |id: &str, index: usize| golden_case(HISTORY_GOLDEN, id)["calls"][index]["args"].clone();
     let all = serde_json::to_value(GetMatchHistoryArgs {

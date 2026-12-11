@@ -1,9 +1,9 @@
 //! Payloads of the profile commands (`get_profile`, `get_profile_for`,
 //! `get_season_ranks`, `get_profile_stats`, `get_rank_history`,
 //! `search_summoner`) and their arguments. The shapes follow the mappers in
-//! `src-tauri/src/profile_parser.rs`, `game_watcher.rs` and `match_history.rs`;
-//! `tests/profile_roundtrip.rs` pins them against the recorded preview
-//! fixtures.
+//! `crates/companion-backend/src/profile_parser.rs`, `game_watcher.rs` and
+//! `match_history.rs`; `tests/profile_roundtrip.rs` pins them against the
+//! recorded preview fixtures.
 //!
 //! Three of the six `Option<T>` commands (DECISIONS D-27) belong here and
 //! answer `null` while the client is disconnected, which the UI reads as
@@ -11,9 +11,8 @@
 //! type as `Option<ProfilePayload>`, `search_summoner` as `Option<SearchHit>`
 //! (`null` is also its miss). `get_season_ranks` answers a plain array of
 //! season rows; `get_profile_stats` ([`ProfileStatsPayload`]) and
-//! `get_rank_history` ([`RankHistoryPayload`]) answer
-//! `Result<Value, String>` (`.scratch/rust-rewrite/contract.md`, "Profil und
-//! Historie").
+//! `get_rank_history` answer `Result<Value, String>`
+//! (`.scratch/rust-rewrite/contract.md`, "Profil und Historie").
 //!
 //! The producers omit what they do not have; the one explicit `null` among
 //! these types is `wins` of a teammate whose shared games are not all
@@ -24,7 +23,7 @@
 //! fields this crate has no type for yet (the match rows, owned by the match
 //! history tab) must not be dropped.
 
-use companion_core::profile::{LpPoint, Teammate};
+use companion_core::profile::Teammate;
 use companion_core::profile_overview::ranks::RankedEntry;
 use companion_core::profile_overview::AccountIdentity;
 pub use companion_core::profile_pool::ChampionPerformance;
@@ -112,16 +111,35 @@ pub struct ProfilePayload {
     pub extra: Map<String, Value>,
 }
 
+/// The one construction both payloads share: a profile carries its fields
+/// as options already, a summoner event carries them plainly and wraps
+/// each one in `Some`.
+fn account_identity(
+    puuid: Option<String>,
+    game_name: Option<String>,
+    tag_line: Option<String>,
+    profile_icon_id: Option<i64>,
+    level: Option<i64>,
+) -> AccountIdentity {
+    AccountIdentity {
+        puuid,
+        game_name,
+        tag_line,
+        profile_icon_id,
+        level,
+    }
+}
+
 impl ProfilePayload {
     /// The identity fields the account helpers read.
     pub fn identity(&self) -> AccountIdentity {
-        AccountIdentity {
-            puuid: self.puuid.clone(),
-            game_name: self.game_name.clone(),
-            tag_line: self.tag_line.clone(),
-            profile_icon_id: self.profile_icon_id,
-            level: self.level,
-        }
+        account_identity(
+            self.puuid.clone(),
+            self.game_name.clone(),
+            self.tag_line.clone(),
+            self.profile_icon_id,
+            self.level,
+        )
     }
 
     /// The match window of the payload (empty while the client reports none).
@@ -133,13 +151,13 @@ impl ProfilePayload {
 impl SummonerPayload {
     /// The identity fields the account helpers read.
     pub fn identity(&self) -> AccountIdentity {
-        AccountIdentity {
-            puuid: Some(self.puuid.clone()),
-            game_name: Some(self.game_name.clone()),
-            tag_line: Some(self.tag_line.clone()),
-            profile_icon_id: Some(self.profile_icon_id),
-            level: Some(self.level),
-        }
+        account_identity(
+            Some(self.puuid.clone()),
+            Some(self.game_name.clone()),
+            Some(self.tag_line.clone()),
+            Some(self.profile_icon_id),
+            Some(self.level),
+        )
     }
 }
 
@@ -173,9 +191,6 @@ pub struct ProfileStatsPayload {
     #[serde(default)]
     pub recent_by_queue: Map<String, Value>,
 }
-
-/// `get_rank_history`: the snapshot series of one queue, oldest first.
-pub type RankHistoryPayload = Vec<LpPoint>;
 
 /// `search_summoner`: the compact hit of a Riot ID or name lookup.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

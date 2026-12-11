@@ -17,7 +17,7 @@ use serde_json::Value;
 use super::catalog::ManifestStatus;
 use super::Field;
 
-pub use companion_core::rune_trees::{RuneOption, RuneSlot, RuneTree};
+pub use companion_core::rune_trees::RuneTree;
 
 /// The answer of `get_static_meta`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -1,9 +1,9 @@
 //! The backend seam: how UI code reaches commands and events.
 //!
-//! The trait stays free of Tauri, window and I/O types so it compiles
-//! unchanged for native (Tauri invoke/emit, ticket 23) and for
-//! `wasm32-unknown-unknown` (the pipe backend of ticket 23). Implementors
-//! pick their own future and stream types via return-position `impl Trait`.
+//! The trait stays free of window and I/O types so it compiles unchanged
+//! for native and for `wasm32-unknown-unknown` (the preview backend).
+//! Implementors pick their own future and stream types via return-position
+//! `impl Trait`.
 
 use crate::commands::CommandName;
 use crate::events::AppEvent;

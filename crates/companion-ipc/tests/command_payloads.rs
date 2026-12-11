@@ -122,7 +122,18 @@ fn the_mayhem_pools_roundtrip() {
 
 #[test]
 fn a_pool_error_marks_the_pools_as_partial() {
-    let partial: MayhemTiersPayload = roundtrip(&fixture_in(FIXTURES, "mayhem_tiers_partial.json"));
+    // The partial snapshot is the healthy one with the arena pool failed:
+    // derived here instead of stored as a second copy of the whole payload.
+    let mut partial = fixture_in(FIXTURES, "mayhem_tiers.json");
+    partial["arena"] = json!([]);
+    partial["arenaUpdated"] = json!(0);
+    partial["status"]["arena"]["ready"] = json!(false);
+    partial["status"]["arena"]["error"] = json!("blitz.gg: HTTP 503");
+    partial["metadata"]
+        .as_object_mut()
+        .expect("the metadata object")
+        .remove("arena");
+    let partial: MayhemTiersPayload = roundtrip(&partial);
     let status = partial
         .status
         .value()

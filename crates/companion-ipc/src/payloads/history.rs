@@ -23,14 +23,8 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use companion_core::profile_history::data::{
-    GoldPoint, HistoryRow, MatchDetail, Participant, ParticipantTimeline, SkillPoint, Timeline,
-    V5Event, V5Participant, V5Timeline,
-};
+pub use companion_core::profile_history::data::{HistoryRow, MatchDetail, Timeline, V5Timeline};
 pub use companion_core::profile_history::source::SyncAnswer;
-
-/// The answer of `get_match_history`: the stored matches, newest first.
-pub type MatchHistoryPayload = Vec<HistoryRow>;
 
 /// Arguments of `get_match_history`. The old UI always names `queueId`, with
 /// an explicit `null` for all queues, so the field is written even when it

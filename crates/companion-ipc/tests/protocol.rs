@@ -1,5 +1,5 @@
-//! Oracle for the overlay protocol: the seven session cases from the ticket,
-//! driven over `tokio::io::duplex`, plus the exact wire form of every message.
+//! Oracle for the overlay protocol: the seven session cases, driven over
+//! `tokio::io::duplex`, plus the exact wire form of every message.
 //! The wire spellings (`{"t":"hello",…}`) are part of the contract; the golden
 //! strings below pin them byte for byte.
 
@@ -312,7 +312,7 @@ async fn mirrored_windows_arrive_as_window_messages() {
     }
 }
 
-/// Ticket 27: a real `ClientSession` must survive a `Window` message. The
+/// A real `ClientSession` must survive a `Window` message. The
 /// client routes the mirror into its window stream, and the session keeps
 /// carrying events and answering requests afterwards.
 #[tokio::test]
@@ -421,9 +421,8 @@ impl Stream for FixedWindows {
 /// through a channel as the third parameter of `serve_with_windows` — as the
 /// `Window` message they already are, never as a wrapped event — while the
 /// tapped backend events stay the second stream.
-/// Regression for the ticket-24 review follow-up that stayed behind: the host
-/// used to pack the mirror into a `move-mode` event, which the client routed
-/// as a plain event and dropped the session on.
+/// Regression: the host used to pack the mirror into a `move-mode` event,
+/// which the client routed as a plain event and dropped the session on.
 #[tokio::test]
 async fn the_host_mirror_channel_reaches_the_client_window_stream() {
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
@@ -631,8 +630,9 @@ async fn responses_are_matched_by_id_even_when_reordered() {
 }
 
 /// Case 5: an invoke whose response never comes gives up after the 5 s
-/// timeout instead of waiting forever.
-#[tokio::test]
+/// timeout instead of waiting forever. The clock is paused, so the test does
+/// not spend the five seconds it measures.
+#[tokio::test(start_paused = true)]
 async fn invoke_gives_up_after_five_seconds() {
     assert_eq!(INVOKE_TIMEOUT, Duration::from_secs(5));
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
@@ -658,7 +658,7 @@ async fn invoke_gives_up_after_five_seconds() {
         .await
         .expect("the client handshake succeeds");
 
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let error = client
         .invoke("never", json!({}))
         .await
@@ -803,25 +803,10 @@ fn peer_answering_between_two_events(
         let mut server_io = server_io;
         let hello = read_line(&mut server_io).await.expect("client hello");
         assert!(hello.contains(r#""t":"hello""#), "{hello}");
-        write_line(
-            &mut server_io,
-            &encode(&Message::Hello {
-                protocol: PROTOCOL,
-                role: Role::Host,
-                pid: 1,
-                hwnds: Vec::new(),
-            }),
-        )
-        .await;
+        write_line(&mut server_io, &host_hello()).await;
         let request = read_line(&mut server_io).await.expect("a request");
         let request: Value = serde_json::from_str(&request).expect("JSON");
         let id = request["id"].as_u64().expect("an id");
-        let event = |down: bool| {
-            encode(&Message::Event {
-                name: EventName::GlobalKey,
-                payload: raw(&format!(r#"{{"key":"Tab","down":{down}}}"#)),
-            })
-        };
         let response = encode(&Message::Response {
             id,
             ok: Some(json!({ "answer": id })),
@@ -829,7 +814,7 @@ fn peer_answering_between_two_events(
         });
         write_line(
             &mut server_io,
-            &format!("{}{response}{}", event(true), event(false)),
+            &format!("{}{response}{}", key_event(true), key_event(false)),
         )
         .await;
         server_io
@@ -950,16 +935,7 @@ fn peer_holding_ordered_requests(
         let mut server_io = server_io;
         let hello = read_line(&mut server_io).await.expect("client hello");
         assert!(hello.contains(r#""t":"hello""#), "{hello}");
-        write_line(
-            &mut server_io,
-            &encode(&Message::Hello {
-                protocol: PROTOCOL,
-                role: Role::Host,
-                pid: 1,
-                hwnds: Vec::new(),
-            }),
-        )
-        .await;
+        write_line(&mut server_io, &host_hello()).await;
         loop {
             tokio::select! {
                 request = read_line(&mut server_io) => {

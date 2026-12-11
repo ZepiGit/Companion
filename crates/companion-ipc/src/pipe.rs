@@ -1,4 +1,4 @@
-//! The user-bound named pipe the overlay session (ticket 22) travels over.
+//! The user-bound named pipe the overlay session travels over.
 //! Windows only: the pipe name carries the current user's SID and the security
 //! descriptor grants that SID alone, the same derivation the native overlay
 //! bridge uses. A client whose process id is not the one `accept` was told to
@@ -110,11 +110,15 @@ enum PipeEnd {
     Client(NamedPipeClient),
 }
 
+/// The prefix every form of this pipe's name starts with, the logged form
+/// included; the user SID is the only variable part.
+const PIPE_PREFIX: &str = r"\\.\pipe\LoLCompanion.Overlay.";
+
 /// `\\.\pipe\LoLCompanion.Overlay.<SID>` for the current user. Fails when the
 /// process token has no readable SID.
 pub fn pipe_name() -> Result<String, &'static str> {
     let sid = current_user_sid()?;
-    Ok(format!(r"\\.\pipe\LoLCompanion.Overlay.{sid}"))
+    Ok(format!("{PIPE_PREFIX}{sid}"))
 }
 
 /// Binds the listener for the current user. The pipe instance itself is
@@ -122,7 +126,7 @@ pub fn pipe_name() -> Result<String, &'static str> {
 /// `connect` succeed before anyone is waiting for it.
 pub fn listen() -> io::Result<PipeServer> {
     let sid = current_user_sid().map_err(io::Error::other)?;
-    let name = format!(r"\\.\pipe\LoLCompanion.Overlay.{sid}");
+    let name = format!("{PIPE_PREFIX}{sid}");
     Ok(PipeServer {
         name,
         sid,
@@ -133,11 +137,27 @@ pub fn listen() -> io::Result<PipeServer> {
 
 /// The pipe name with the user SID redacted. Diagnostics keep the prefix that
 /// identifies the pipe family; the account identifier stays out of the logs.
-const LOG_NAME: &str = r"\\.\pipe\LoLCompanion.Overlay.<sid>";
+fn log_name() -> String {
+    format!("{PIPE_PREFIX}<sid>")
+}
 
 impl PipeServer {
-    fn log_name(&self) -> &'static str {
-        LOG_NAME
+    /// The instance this wait holds. `accept` creates it before waiting and
+    /// refills it after every reset, so it is `Some` at every read here.
+    fn held_instance(&self) -> &NamedPipeServer {
+        match self.instance.as_ref() {
+            Some(pipe) => pipe,
+            None => unreachable!("the accept wait always holds an instance"),
+        }
+    }
+
+    /// Takes the held instance out for handover or reset; see
+    /// [`held_instance`](Self::held_instance) for why it is always there.
+    fn take_instance(&mut self) -> NamedPipeServer {
+        match self.instance.take() {
+            Some(pipe) => pipe,
+            None => unreachable!("the accept wait always holds an instance"),
+        }
     }
 
     /// Waits until a client connects whose process id is `expected_pid`, and
@@ -174,7 +194,7 @@ impl PipeServer {
         // happened before the wait began.
         eprintln!(
             "companion-ipc: listening on {} for pid {expected_pid}",
-            self.log_name()
+            log_name()
         );
         let mut rejected = 0_u32;
         let mut failed_connects = 0_u32;
@@ -186,20 +206,17 @@ impl PipeServer {
             // fail late with an op error that says nothing about the peer. The
             // client process id is the state that counts, so it is read on
             // every path and decides on its own.
-            let waited = match self.instance.as_ref() {
-                Some(pipe) => pipe.connect().await,
-                // Only reachable through the branch below, which refills it.
-                None => unreachable!("the accept wait always holds an instance"),
-            };
+            let waited = self.held_instance().connect().await;
             // A client counts only when the instance is connected *and*
             // Windows names a live process for it. `PeekNamedPipe` is the
             // connection test: it succeeds on a connected instance and fails
             // once the client end is gone. Without it, mio's `ERROR_NO_DATA`
             // answer — "a client attached and left" — would look exactly like
             // a connect, and the dead instance would be handed to a session.
-            let observed = match self.instance.as_ref() {
-                Some(pipe) if peer_attached(pipe) => client_pid(pipe),
-                _ => None,
+            let observed = if peer_attached(self.held_instance()) {
+                client_pid(self.held_instance())
+            } else {
+                None
             };
             if observed == Some(expected_pid) {
                 // A matching pid wins over the wait's result: the peer Windows
@@ -207,10 +224,7 @@ impl PipeServer {
                 // alive right now. Handing it out on an `Err` is what keeps a
                 // late op error from cutting off the client we were waiting
                 // for; the pid check is the security gate either way.
-                let pipe = match self.instance.take() {
-                    Some(pipe) => pipe,
-                    None => unreachable!("the accept wait always holds an instance"),
-                };
+                let pipe = self.take_instance();
                 return Ok(PipeClient {
                     inner: PipeEnd::Server(pipe),
                 });
@@ -222,20 +236,20 @@ impl PipeServer {
                 if !is_transient_connect(error) {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("connecting a client to {} failed: {error}", self.log_name()),
+                        format!("connecting a client to {} failed: {error}", log_name()),
                     ));
                 }
                 failed_connects += 1;
                 if failed_connects >= MAX_CONNECT_FAILURES {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {failed_connects} connects failed in a row, last error: {error}",
-                        self.log_name()
+                        log_name()
                     );
                     return Err(io::Error::new(
                         error.kind(),
                         format!(
                             "{} connects failed {failed_connects} times in a row, last error: {error}",
-                            self.log_name()
+                            log_name()
                         ),
                     ));
                 }
@@ -252,18 +266,18 @@ impl PipeServer {
                 rejected += 1;
                 eprintln!(
                     "companion-ipc: rejecting a client on {}: its process id is {pid} (expected pid {expected_pid})",
-                    self.log_name()
+                    log_name()
                 );
                 if rejected >= MAX_REJECTIONS {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {rejected} rejected clients; the expected pid {expected_pid} never connected",
-                        self.log_name()
+                        log_name()
                     );
                     return Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
                         format!(
                             "{} turned away {rejected} clients without seeing pid {expected_pid}",
-                            self.log_name()
+                            log_name()
                         ),
                     ));
                 }
@@ -275,18 +289,18 @@ impl PipeServer {
                 failed_connects += 1;
                 eprintln!(
                     "companion-ipc: resetting the listener on {}: no client is attached after the wait ({waited:?})",
-                    self.log_name()
+                    log_name()
                 );
                 if failed_connects >= MAX_CONNECT_FAILURES {
                     eprintln!(
                         "companion-ipc: stopping the wait on {} after {failed_connects} spent instances in a row",
-                        self.log_name()
+                        log_name()
                     );
                     return Err(io::Error::new(
                         io::ErrorKind::TimedOut,
                         format!(
                             "{} spent {failed_connects} instances in a row without a client that stayed",
-                            self.log_name()
+                            log_name()
                         ),
                     ));
                 }
@@ -294,7 +308,7 @@ impl PipeServer {
             if let Err(error) = self.reset_instance().await {
                 eprintln!(
                     "companion-ipc: replacing the listener on {}: {error}",
-                    self.log_name()
+                    log_name()
                 );
                 self.instance = Some(self.create_instance().await?);
             }
@@ -308,10 +322,7 @@ impl PipeServer {
     /// wanted here, not a failure. A reset that fails at all leaves the
     /// instance in `self`, so the caller decides whether to replace it.
     async fn reset_instance(&mut self) -> io::Result<()> {
-        let pipe = match self.instance.take() {
-            Some(pipe) => pipe,
-            None => unreachable!("the accept wait always holds an instance"),
-        };
+        let pipe = self.take_instance();
         let (mut pipe, disconnected) = match disconnect(pipe).await {
             Ok(parts) => parts,
             Err(error) => return Err(error),
@@ -323,10 +334,7 @@ impl PipeServer {
                 self.instance = Some(pipe);
                 return Err(io::Error::new(
                     error.kind(),
-                    format!(
-                        "disconnecting a client on {} failed: {error}",
-                        self.log_name()
-                    ),
+                    format!("disconnecting a client on {} failed: {error}", log_name()),
                 ));
             }
         }
@@ -357,20 +365,20 @@ impl PipeServer {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("creating {} failed: {error}", self.log_name()),
+                        format!("creating {} failed: {error}", log_name()),
                     ));
                 }
             }
         }
         eprintln!(
             "companion-ipc: creating {} failed {CREATE_ATTEMPTS} times, the name is still held: {last}",
-            self.log_name()
+            log_name()
         );
         Err(io::Error::new(
             last.kind(),
             format!(
                 "creating {} failed after {CREATE_ATTEMPTS} attempts, the name is still held: {last}",
-                self.log_name()
+                log_name()
             ),
         ))
     }
@@ -449,7 +457,8 @@ pub async fn connect(host_pid: u32) -> io::Result<PipeClient> {
         served_by => Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!(
-                "{LOG_NAME} is served by {}, not by the host (pid {host_pid}); the connection is refused",
+                "{} is served by {}, not by the host (pid {host_pid}); the connection is refused",
+                log_name(),
                 served_by.map_or_else(
                     || "a process Windows does not name".to_owned(),
                     |pid| format!("pid {pid}")
@@ -682,16 +691,26 @@ fn peer_attached(pipe: &NamedPipeServer) -> bool {
 /// Process id of the client connected to `pipe`; `None` when Windows cannot
 /// tell or reports 0.
 pub fn client_pid(pipe: &NamedPipeServer) -> Option<u32> {
-    let mut pid = 0;
-    // `AsRawHandle` yields `*mut c_void`; the windows crate wraps it in `HANDLE`.
-    unsafe { GetNamedPipeClientProcessId(HANDLE(pipe.as_raw_handle().cast()), &mut pid) }.ok()?;
-    (pid > 0).then_some(pid)
+    pipe_pid(pipe.as_raw_handle(), false)
 }
 
 /// Process id of the server `pipe` is connected to; `None` when Windows
 /// cannot tell or reports 0.
 fn server_pid(pipe: &NamedPipeClient) -> Option<u32> {
+    pipe_pid(pipe.as_raw_handle(), true)
+}
+
+/// The one PID query behind both ends; only the Win32 call differs.
+/// `AsRawHandle` yields `*mut c_void`; the windows crate wraps it in `HANDLE`.
+fn pipe_pid(handle: std::os::windows::io::RawHandle, server: bool) -> Option<u32> {
     let mut pid = 0;
-    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle().cast()), &mut pid) }.ok()?;
+    let result = unsafe {
+        if server {
+            GetNamedPipeServerProcessId(HANDLE(handle.cast()), &mut pid)
+        } else {
+            GetNamedPipeClientProcessId(HANDLE(handle.cast()), &mut pid)
+        }
+    };
+    result.ok()?;
     (pid > 0).then_some(pid)
 }

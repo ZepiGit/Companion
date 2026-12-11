@@ -1,7 +1,7 @@
 //! Event names and the event envelope. The strings are the wire contract
-//! (`contract.md` section 2, taken from the `app.emit(...)` call sites):
-//! windows listen for them byte for byte, so a renamed event silently
-//! reaches nobody. `tests/names.rs` pins every spelling.
+//! (`contract.md` section 2): windows listen for them byte for byte, so a
+//! renamed event silently reaches nobody. `tests/names.rs` pins every
+//! spelling.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;

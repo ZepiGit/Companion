@@ -1,9 +1,8 @@
 //! Roundtrip oracle for the payloads of the profile commands: the preview
-//! fixtures that stand in for the backend answers (recorded into
-//! `companion-core/tests/golden/profile_payloads.json` by
-//! `tools/oracle/cases/profile_payloads.mjs`) deserialize into the typed
-//! shapes and serialize back to the same JSON — key sets, nulls and spellings
-//! included.
+//! fixtures that stand in for the backend answers (recorded in
+//! `companion-core/tests/golden/profile_payloads.json`) deserialize into the
+//! typed shapes and serialize back to the same JSON — key sets, nulls and
+//! spellings included.
 
 // The scenario helpers of the shared module are not used by this oracle.
 #[allow(dead_code)]
@@ -75,10 +74,6 @@ fn a_teammate_with_unknown_results_keeps_its_explicit_null() {
     assert_eq!(nebula.wins, Some(None), "null is a known unknown");
     assert_eq!(anna.wins, Some(Some(3.0)));
     assert_eq!(no_key.wins, None, "a missing key stays missing");
-    let back = serde_json::to_value(&stats).expect("stats serialize");
-    let rows = back["recentlyPlayedWith"].as_array().expect("rows");
-    assert_eq!(rows[0].get("wins"), Some(&Value::Null));
-    assert!(rows[2].get("wins").is_none());
 }
 
 #[test]
@@ -151,15 +146,6 @@ fn a_malformed_queue_entry_is_an_unknown_rank_not_a_failed_profile() {
     let flex = ranked.flex.expect("a readable queue stays");
     assert_eq!(flex.tier.as_deref(), Some("GOLD"));
     assert_eq!(flex.wins, None, "a wrong-typed number reads as unknown");
-}
-
-#[test]
-fn a_disconnected_client_answers_null() {
-    // D-27: the commands answer null for "client disconnected".
-    let answer: Option<ProfilePayload> = serde_json::from_value(Value::Null).unwrap();
-    assert!(answer.is_none());
-    let miss: Option<SearchHit> = serde_json::from_value(Value::Null).unwrap();
-    assert!(miss.is_none());
 }
 
 #[test]

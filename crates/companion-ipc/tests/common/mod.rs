@@ -101,7 +101,7 @@ pub fn fixture_in(relative_dir: &str, name: &str) -> Value {
 }
 
 /// One recorded case (`cases` entry with this `id`) of a golden file, as its
-/// `result`. The goldens are recorded by `tools/oracle/run.mjs`.
+/// `result`.
 pub fn golden_case(relative_path: &str, id: &str) -> Value {
     let path = repo_root().join(relative_path);
     let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{relative_path}: {error}"));

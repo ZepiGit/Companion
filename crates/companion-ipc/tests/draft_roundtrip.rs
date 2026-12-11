@@ -54,6 +54,27 @@ fn the_snapshot_keeps_absent_null_and_values_apart() {
     assert_eq!(enemies[2].name, Field::Null);
     assert!(rift.seq.copied().is_some_and(|seq| seq > 0));
 
+    // Before the own lock the snapshot carries the hover as the pick intent:
+    // the own cell has no champion yet, its intent points at the hovered one,
+    // and the single pick action is in progress but not completed.
+    let prepick: ChampSelectSnapshot = roundtrip(&fixture_in(DRAFT, "champ_select_prepick.json"));
+    assert_eq!(
+        prepick.champion_id,
+        Field::Value(84),
+        "the snapshot names the hovered champion before the lock"
+    );
+    let own_team = prepick.my_team.value().expect("the own team");
+    let own = own_team
+        .iter()
+        .find(|cell| matches!(cell.is_local, Field::Value(true)))
+        .expect("the local cell");
+    assert_eq!(own.champion_id, Field::Value(0), "no lock yet");
+    assert_eq!(own.champion_pick_intent, Field::Value(84));
+    let actions = prepick.actions.value().expect("the pick actions");
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].completed, Field::Value(false));
+    assert_eq!(actions[0].is_in_progress, Field::Value(true));
+
     let ended: ChampSelectSnapshot = roundtrip(&fixture_in(DRAFT, "champ_select_ended.json"));
     assert_eq!(ended.active, Field::Value(false));
     assert_eq!(ended.name, Field::Absent, "the end carries no name");

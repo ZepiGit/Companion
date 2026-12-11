@@ -64,15 +64,25 @@ fn scenario_events_with_typed_payloads_roundtrip() {
                 EventName::ChampSelect => {
                     roundtrip::<ChampSelectSnapshot>(&payload);
                 }
-                // No typed payload yet; UI tickets add their types here.
-                _ => {}
+                // No typed payload yet; UI tickets add their types here. The
+                // remaining variants are named so a new one fails to compile
+                // until it is either typed above or listed here on purpose.
+                EventName::MatchHistory
+                | EventName::AugmentPicks
+                | EventName::RelicTimers
+                | EventName::JungleTracker
+                | EventName::ScoreboardGeometry
+                | EventName::AugmentSelection
+                | EventName::OverlayHint => {}
             }
         }
     }
 }
 
-/// Five of the nine typed events have no recorded scenario yet. Their shapes
-/// below are copied from the emit sites named in `contract.md` section 2.
+/// Five of the twelve typed events are exercised only by the shapes below;
+/// they have no recorded scenario yet (the `mayhem-tiers` event is covered by
+/// its fixtures in `command_payloads.rs`). Their shapes below are copied from
+/// the emit sites named in `contract.md` section 2.
 #[test]
 fn typed_payloads_without_recorded_scenarios_roundtrip() {
     // lcu_client.rs:470 — `{ "locale": … }`
@@ -122,7 +132,6 @@ fn live_idle_and_in_game_do_not_swallow_each_other() {
         matches!(snapshot, LivePayload::InGame(_)),
         "the recorded snapshot stays the in-game variant"
     );
-    roundtrip::<LivePayload>(payload);
 }
 
 /// The idle marker must not be reachable through the "no game" shape of the

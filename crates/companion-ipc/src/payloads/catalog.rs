@@ -49,7 +49,7 @@ pub fn status_args(locale: Option<&str>) -> Value {
 }
 
 /// The argument that names the patch to load.
-pub const VERSION: &str = "version";
+pub(crate) const VERSION: &str = "version";
 
 /// The argument that names the predecessor a cold load of `version` takes.
 pub(crate) const FALLBACK_VERSION: &str = "fallbackVersion";
