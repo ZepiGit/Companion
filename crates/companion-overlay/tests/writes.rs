@@ -239,7 +239,14 @@ async fn a_failed_write_rolls_back_when_no_newer_write_is_pending() {
     );
     chain.push(QueuedWrite {
         command: mutation.write.command(),
-        args: json!({ "key": "overlayPanelPos_v1" }),
+        args: match &mutation.write {
+            companion_core::prefs::WriteCommand::Set { key, value } => {
+                json!({ "key": key, "value": value, "sourceId": "overlay" })
+            }
+            companion_core::prefs::WriteCommand::Remove { key } => {
+                json!({ "key": key, "sourceId": "overlay" })
+            }
+        },
         ticket: mutation.ticket,
     });
     tokio::spawn(WriteChain::run(receiver, host, confirm));

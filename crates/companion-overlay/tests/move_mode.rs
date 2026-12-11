@@ -86,13 +86,17 @@ fn every_scene_of_the_page_is_decided_like_the_page() {
 #[test]
 fn the_page_shows_every_movable_panel_in_move_mode() {
     // The golden's own claim, so the table above cannot shrink into one
-    // outcome: in every scene all seven panels are displayed with the outline.
+    // outcome: in every scene all six movable panels are displayed with the
+    // outline. The page outlines itemdiff too, though it is not movable.
     for (name, scene) in move_mode_scenes() {
         for panel in Panel::MOVABLE {
             let during = &scene["during"][panel.hold_id()];
             assert_eq!(during["display"], "block", "{name}: {panel:?}");
             assert_eq!(during["outline"], "2px dashed", "{name}: {panel:?}");
         }
+        let itemdiff = &scene["during"]["itemdiff"];
+        assert_eq!(itemdiff["display"], "block", "{name}: itemdiff");
+        assert_eq!(itemdiff["outline"], "2px dashed", "{name}: itemdiff");
     }
 }
 

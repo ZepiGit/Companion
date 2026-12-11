@@ -19,6 +19,7 @@ use common::{event, install_test_fonts_plain, repo_root};
 use companion_ipc::events::EventName;
 use companion_ipc::protocol::message::{WindowRect, WindowTarget};
 use companion_ipc::protocol::session::WindowMessage;
+use companion_overlay::cli::OVERLAY_TITLE;
 use companion_overlay::panels::loadscreen::{
     self, entry_of, Entry, LoadscreenWindow, DIM, EDGE, HOT, INK, INK2, INK3, RULE, RUN,
 };
@@ -37,6 +38,18 @@ fn at(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
+/// The master switch on at revision 1, at time zero: the snapshot every
+/// store in this file boots from.
+fn master_on(state: &mut OverlayState) {
+    state.apply(
+        &event(
+            EventName::OverlayControl,
+            json!({ "enabled": true, "revision": 1 }),
+        ),
+        at(0),
+    );
+}
+
 fn scenario(name: &str) -> Scenario {
     let dir = FixturesDir::new(repo_root().join("crates/companion-core/tests/fixtures/scenarios"));
     Scenario::load(&dir, name).expect("the scenario fixture loads")
@@ -45,13 +58,7 @@ fn scenario(name: &str) -> Scenario {
 /// A store with the master switch on and `name` played into it.
 fn state_of(name: &str) -> OverlayState {
     let mut state = OverlayState::new();
-    state.apply(
-        &event(
-            EventName::OverlayControl,
-            json!({ "enabled": true, "revision": 1 }),
-        ),
-        at(0),
-    );
+    master_on(&mut state);
     scenario(name).play_into(&mut state, at(0));
     state
 }
@@ -194,13 +201,7 @@ fn an_inactive_loading_screen_paints_nothing() {
 
     // No snapshot at all (the window before the first event) is the same.
     let mut empty = OverlayState::new();
-    empty.apply(
-        &event(
-            EventName::OverlayControl,
-            json!({ "enabled": true, "revision": 1 }),
-        ),
-        at(0),
-    );
+    master_on(&mut empty);
     assert_eq!(tracks(&harness(empty, SIZE_1080, "en")), 0);
 }
 
@@ -228,6 +229,15 @@ fn load_payload(name: &str) -> Value {
         .find(|event| event.name == EventName::LoadingScreen)
         .expect("the scenario records a loading-screen event");
     serde_json::from_str(raw.payload.get()).expect("the payload is JSON")
+}
+
+/// The `loading-live` snapshot as generation 2 at revision 1: the next
+/// generation that may show again after generation 1 ended.
+fn generation2_payload() -> Value {
+    let mut payload = load_payload("loading-live");
+    payload["generation"] = json!(2);
+    payload["revision"] = json!(1);
+    payload
 }
 
 #[test]
@@ -346,9 +356,10 @@ fn an_ended_generation_stays_dead_through_the_store() {
     state.apply(&event(EventName::LoadingScreen, late.clone()), at(4));
     assert_eq!(tracks(&harness(state.clone(), SIZE_1080, "en")), 0);
     // Only the next generation shows again.
-    late["generation"] = json!(2);
-    late["revision"] = json!(1);
-    state.apply(&event(EventName::LoadingScreen, late.clone()), at(5));
+    state.apply(
+        &event(EventName::LoadingScreen, generation2_payload()),
+        at(5),
+    );
     assert_eq!(tracks(&harness(state, SIZE_1080, "en")), 10);
 }
 
@@ -431,13 +442,7 @@ impl Frames {
         let state = Rc::new(RefCell::new(
             OverlayState::new().with_page_clock(page_clock),
         ));
-        state.borrow_mut().apply(
-            &event(
-                EventName::OverlayControl,
-                json!({ "enabled": true, "revision": 1 }),
-            ),
-            at(0),
-        );
+        master_on(&mut state.borrow_mut());
         // The host shows the window over the loading screen.
         state.borrow_mut().set_loadscreen_shown(true);
         let shared = Rc::clone(&state);
@@ -534,10 +539,7 @@ fn the_motion_preference_follows_the_source_each_frame() {
 
     // The next generation flies in again as soon as the source allows motion.
     MOTION_REDUCED.store(false, Ordering::SeqCst);
-    let mut next = load_payload("loading-live");
-    next["generation"] = json!(2);
-    next["revision"] = json!(1);
-    frames.receive(EventName::LoadingScreen, &next);
+    frames.receive(EventName::LoadingScreen, &generation2_payload());
     assert_eq!(frames.frame(), 0, "motion allowed again: the fly-in starts");
     MOTION_REDUCED.store(true, Ordering::SeqCst);
     assert_eq!(frames.frame(), 10, "and stops when the source says so");
@@ -672,10 +674,7 @@ fn a_new_generation_flies_in_again_after_the_old_one_was_ended() {
     frames.storage("lsField_rank", Some("1"));
     assert_eq!(frames.frame(), 10);
 
-    let mut next = load_payload("loading-live");
-    next["generation"] = json!(2);
-    next["revision"] = json!(1);
-    frames.receive(EventName::LoadingScreen, &next);
+    frames.receive(EventName::LoadingScreen, &generation2_payload());
     assert_eq!(frames.frame(), 0, "the new generation's first frame");
     let later = frames.frame();
     assert!(later > 0 && later < 10, "and it is in flight: {later}");
@@ -893,7 +892,7 @@ fn the_loadscreen_message_is_never_interactive() {
         "the rect and visibility follow the host"
     );
     assert_ne!(
-        LOADSCREEN_TITLE, "LoL Companion Overlay",
+        LOADSCREEN_TITLE, OVERLAY_TITLE,
         "the applier finds the two windows by different titles"
     );
 }

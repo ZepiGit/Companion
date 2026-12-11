@@ -72,10 +72,14 @@ fn an_unknown_url_is_pending_and_asked_for_exactly_once() {
 }
 
 #[test]
-fn a_detached_cache_never_asks_anyone() {
+fn a_detached_cache_stays_pending_until_an_image_is_delivered() {
     let ctx = egui::Context::default();
     let cache = IconCache::detached();
     assert!(matches!(cache.icon(&ctx, URL), Icon::Pending));
+    assert!(
+        matches!(cache.icon(&ctx, URL), Icon::Pending),
+        "no look queues a request a detached cache could be asked through"
+    );
     cache.deliver(URL, Ok(rgba_png(4, 4)));
     assert!(matches!(cache.icon(&ctx, URL), Icon::Ready(_)));
 }

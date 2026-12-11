@@ -7,7 +7,7 @@
 //! The rows, texts and positions come from `companion_core::overlay::timeline`,
 //! whose golden file pins them to the JS; this module only draws them.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use companion_core::overlay::timeline::{Axis, EventRow, Quiet, Tone};
 use egui::text::LayoutJob;
@@ -83,6 +83,9 @@ impl Colors {
 
     /// `.tmx-mark`, `.tmx-mark.ally`, `.tmx-mark.soon|enemy`.
     pub fn mark_of(&self, tone: Tone) -> Color32 {
+        if is_urgent(tone) {
+            return self.urgent;
+        }
         match tone {
             Tone::Plain => self.mark,
             Tone::Ally => self.mark_ally,
@@ -92,11 +95,25 @@ impl Colors {
 
     /// `.tmx-row .tmx-val` and its `soon|enemy` rule.
     pub fn value_of(&self, tone: Tone) -> Color32 {
-        match tone {
-            Tone::Soon | Tone::Enemy => self.urgent,
-            Tone::Plain | Tone::Ally => self.value,
+        if is_urgent(tone) {
+            self.urgent
+        } else {
+            self.value
         }
     }
+}
+
+/// The `soon|enemy` tones, which the CSS paints with the urgent colour and
+/// the wider mark.
+fn is_urgent(tone: Tone) -> bool {
+    matches!(tone, Tone::Soon | Tone::Enemy)
+}
+
+/// The CSS colours, parsed once: the hex strings never change, so a frame
+/// must not pay for re-reading them.
+fn css_colors() -> Colors {
+    static COLORS: LazyLock<Colors> = LazyLock::new(Colors::css);
+    *COLORS
 }
 
 /// Paints the axis at the top left of `ui`'s cursor. The axis box is
@@ -104,7 +121,8 @@ impl Colors {
 /// the page. The colours are fixed in the CSS and the texts are already in
 /// the UI language, so there is no theme or language to pass.
 pub fn paint(ui: &mut egui::Ui, axis: &Axis) {
-    let colors = Colors::css();
+    let colors = css_colors();
+    let bold_family = mono_bold(ui.ctx());
     let (width, height) = axis.size();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width as f32, height as f32), Sense::hover());
     let at = |x: f32, y: f32| Pos2::new(rect.left() + x, rect.top() + y);
@@ -133,7 +151,7 @@ pub fn paint(ui: &mut egui::Ui, axis: &Axis) {
         NOW_LABEL_FONT,
         colors.now_label,
         NOW_LABEL_SPACING,
-        false,
+        FontFamily::Monospace,
     );
     // `bottom: -19px`: the label's lower edge hangs 19 px below the axis.
     let now_top = rect.height() + NOW_LABEL_BOTTOM - now.size().y;
@@ -143,7 +161,7 @@ pub fn paint(ui: &mut egui::Ui, axis: &Axis) {
         paint_quiet(ui, &at, index, quiet, &colors);
     }
     for (index, row) in axis.events.iter().enumerate() {
-        paint_event(ui, &at, index, row, &colors);
+        paint_event(ui, &at, index, row, &colors, &bold_family);
     }
 }
 
@@ -168,7 +186,7 @@ fn paint_quiet(
         QUIET_FONT,
         colors.quiet,
         QUIET_SPACING,
-        false,
+        FontFamily::Monospace,
     );
     let top = y - galley.size().y / 2.0;
     place(ui, "quiet", index, at(QUIET_LEFT, top), galley, &quiet.text);
@@ -182,10 +200,12 @@ fn paint_event(
     index: usize,
     row: &EventRow,
     colors: &Colors,
+    bold_family: &FontFamily,
 ) {
-    let mark_width = match row.tone {
-        Tone::Soon | Tone::Enemy => URGENT_MARK_WIDTH,
-        Tone::Plain | Tone::Ally => MARK_WIDTH,
+    let mark_width = if is_urgent(row.tone) {
+        URGENT_MARK_WIDTH
+    } else {
+        MARK_WIDTH
     };
     ui.painter().rect_filled(
         Rect::from_min_size(at(0.0, row.mark_y as f32), Vec2::new(mark_width, 1.0)),
@@ -193,14 +213,21 @@ fn paint_event(
         colors.mark_of(row.tone),
     );
 
-    let label = text(ui, &row.label, ROW_FONT, colors.label, 0.0, false);
+    let label = text(
+        ui,
+        &row.label,
+        ROW_FONT,
+        colors.label,
+        0.0,
+        FontFamily::Monospace,
+    );
     let value = text(
         ui,
         &row.value,
         ROW_FONT,
         colors.value_of(row.tone),
         0.0,
-        true,
+        bold_family.clone(),
     );
     let inner = ROW_BORDER + ROW_PADDING_X;
     let width = inner * 2.0 + label.size().x + ROW_GAP + value.size().x;
@@ -221,14 +248,13 @@ fn paint_event(
     let value_x = label_x + label.size().x + ROW_GAP;
     let label_top = middle - label.size().y / 2.0;
     let value_top = middle - value.size().y / 2.0;
-    let (label_text, value_text) = (row.label.clone(), row.value.clone());
     place(
         ui,
         "label",
         index,
         Pos2::new(label_x, label_top),
         label,
-        &label_text,
+        &row.label,
     );
     place(
         ui,
@@ -236,26 +262,21 @@ fn paint_event(
         index,
         Pos2::new(value_x, value_top),
         value,
-        &value_text,
+        &row.value,
     );
 }
 
-/// One line of text, with the letter spacing of the CSS in em.
+/// One line of text, with the letter spacing of the CSS in em. The caller
+/// resolves the family once per frame: without the bundled bold face (a
+/// context that never installed the fonts) the regular one stands in.
 fn text(
     ui: &egui::Ui,
     text: &str,
     size: f32,
     color: Color32,
     spacing_em: f32,
-    bold: bool,
+    family: FontFamily,
 ) -> Arc<Galley> {
-    // Without the bundled bold face (a context that never installed the
-    // fonts) the regular one stands in.
-    let family = if bold {
-        mono_bold(ui.ctx())
-    } else {
-        FontFamily::Monospace
-    };
     let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::new(size, family), color);
     for section in &mut job.sections {
         section.format.extra_letter_spacing = spacing_em * size;

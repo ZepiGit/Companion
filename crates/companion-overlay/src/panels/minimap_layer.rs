@@ -24,10 +24,10 @@ use crate::theme::{css_color, css_mono, css_mono_bold, css_sans_bold, Theme};
 
 /// `.minimap-timer { font: 600 12px/1.4 Consolas, monospace }`.
 pub const MARKER_FONT: f32 = 12.0;
-pub const MARKER_LINE: f32 = 1.4;
+const MARKER_LINE: f32 = 1.4;
 /// `padding: 1px 4px; border: 1px solid`.
-pub const MARKER_PAD_X: f32 = 4.0;
-pub const MARKER_PAD_Y: f32 = 1.0;
+const MARKER_PAD_X: f32 = 4.0;
+const MARKER_PAD_Y: f32 = 1.0;
 pub const MARKER_BORDER: f32 = 1.0;
 
 /// Paints the three layers in the page's stacking order: markers, then
@@ -48,28 +48,55 @@ pub fn paint(ui: &mut egui::Ui, view: &LayerView, ctx: &PanelCtx<'_>) {
     }
 }
 
-/// The badge box of a marker: its text plus padding and border, centred on
-/// the marker's point.
-pub fn marker_rect(ui: &egui::Ui, badge: &MarkerBadge) -> Rect {
-    let galley = marker_galley(ui, badge, Color32::WHITE);
-    let size = Vec2::new(
-        galley.size().x + 2.0 * (MARKER_PAD_X + MARKER_BORDER),
-        MARKER_FONT * MARKER_LINE + 2.0 * (MARKER_PAD_Y + MARKER_BORDER),
-    );
-    Rect::from_center_size(Pos2::new(badge.left as f32, badge.top as f32), size)
+/// The box of a centred label: its text width and line height plus padding
+/// and border on each side, centred on `center`.
+pub(crate) fn centered_box(
+    center: Pos2,
+    text_width: f32,
+    line_height: f32,
+    pad_x: f32,
+    pad_y: f32,
+    border: f32,
+) -> Rect {
+    Rect::from_center_size(
+        center,
+        Vec2::new(
+            text_width + 2.0 * (pad_x + border),
+            line_height + 2.0 * (pad_y + border),
+        ),
+    )
+}
+
+fn text_galley(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(text.to_owned(), font, color)
 }
 
 fn marker_galley(ui: &egui::Ui, badge: &MarkerBadge, color: Color32) -> Arc<Galley> {
     // `600 … Consolas, monospace`: the bold Consolas face where Windows has
     // it, not the JetBrains Mono of the plate panels.
     let family = css_mono_bold(ui.ctx());
-    ui.painter()
-        .layout_no_wrap(badge.text.clone(), FontId::new(MARKER_FONT, family), color)
+    text_galley(ui, &badge.text, FontId::new(MARKER_FONT, family), color)
+}
+
+/// The badge box of a marker whose text is `galley`: its text plus padding
+/// and border, centred on the marker's point.
+fn marker_rect(badge: &MarkerBadge, galley: &Galley) -> Rect {
+    centered_box(
+        Pos2::new(badge.left as f32, badge.top as f32),
+        galley.size().x,
+        MARKER_FONT * MARKER_LINE,
+        MARKER_PAD_X,
+        MARKER_PAD_Y,
+        MARKER_BORDER,
+    )
 }
 
 fn paint_marker(ui: &mut egui::Ui, badge: &MarkerBadge, theme: &Theme) {
     let palette = &theme.minimap;
-    let rect = marker_rect(ui, badge);
+    // One layout serves the box and the painting; the colour does not
+    // change the measured size.
+    let text = marker_galley(ui, badge, palette.marker_text);
+    let rect = marker_rect(badge, &text);
     // `[data-source="manual"]` borders in `--state-warning`.
     let border = if badge.source == "manual" {
         theme.warn
@@ -84,9 +111,8 @@ fn paint_marker(ui: &mut egui::Ui, badge: &MarkerBadge, theme: &Theme) {
         Stroke::new(MARKER_BORDER, border),
         StrokeKind::Inside,
     );
-    let galley = marker_galley(ui, badge, palette.marker_text);
-    let at = rect.center() - galley.size() / 2.0;
-    ui.painter().galley(at, galley, palette.marker_text);
+    let at = rect.center() - text.size() / 2.0;
+    ui.painter().galley(at, text, palette.marker_text);
     label(ui, ("marker", badge.id.as_str()), rect, &badge.text);
 }
 
@@ -94,6 +120,10 @@ fn paint_marker(ui: &mut egui::Ui, badge: &MarkerBadge, theme: &Theme) {
 /// box from its top edge, `translate(-50%, -50%)` centres it on a point.
 pub fn inhibitor_rect(ui: &egui::Ui, host: &LayerHost, span: &InhibitorSpan) -> Rect {
     let galley = inhibitor_galley(ui, span, Color32::WHITE);
+    inhibitor_box(host, span, &galley)
+}
+
+fn inhibitor_box(host: &LayerHost, span: &InhibitorSpan, galley: &Galley) -> Rect {
     let width = span.width as f32;
     let height = galley.size().y;
     let left = (host.left + span.left) as f32 - width / 2.0;
@@ -110,27 +140,40 @@ fn inhibitor_galley(ui: &egui::Ui, span: &InhibitorSpan, color: Color32) -> Arc<
     // `font-weight: bold; font-family: Roboto, sans-serif`: what the webview
     // draws that with on this machine.
     let family = css_sans_bold(ui.ctx());
-    ui.painter().layout_no_wrap(
-        span.label.clone(),
+    text_galley(
+        ui,
+        &span.label,
         FontId::new(span.font_px as f32, family),
         color,
     )
 }
 
+/// The zero-blur shadow copies of a text at `at`, in the model's order.
+fn shadow_text(
+    ui: &egui::Ui,
+    at: Pos2,
+    galley: &Arc<Galley>,
+    offsets: &[[f64; 2]],
+    color: Color32,
+) {
+    for [dx, dy] in offsets {
+        ui.painter().galley_with_override_text_color(
+            at + Vec2::new(*dx as f32, *dy as f32),
+            galley.clone(),
+            color,
+        );
+    }
+}
+
 fn paint_inhibitor(ui: &mut egui::Ui, host: &LayerHost, span: &InhibitorSpan, theme: &Theme) {
     let palette = &theme.minimap;
-    let rect = inhibitor_rect(ui, host, span);
+    // One layout serves the box and the painting.
     let galley = inhibitor_galley(ui, span, palette.inhibitor_text);
+    let rect = inhibitor_box(host, span, &galley);
     // `text-align: center` inside the box.
     let at = Pos2::new(rect.center().x - galley.size().x / 2.0, rect.top());
     // Eight zero-blur shadows in the OP.GG order, then the text.
-    for [dx, dy] in span.shadow {
-        ui.painter().galley_with_override_text_color(
-            at + Vec2::new(dx as f32, dy as f32),
-            galley.clone(),
-            palette.inhibitor_shadow,
-        );
-    }
+    shadow_text(ui, at, &galley, &span.shadow, palette.inhibitor_shadow);
     ui.painter().galley(at, galley, palette.inhibitor_text);
     label(ui, ("inhibitor", span.key.as_str()), rect, &span.label);
 }
@@ -138,16 +181,26 @@ fn paint_inhibitor(ui: &mut egui::Ui, host: &LayerHost, span: &InhibitorSpan, th
 /// The box of a heal countdown: `line-height: 1`, centred on its point.
 pub fn heal_rect(ui: &egui::Ui, host: &LayerHost, span: &HealSpan) -> Rect {
     let galley = heal_galley(ui, span, Color32::WHITE);
-    let size = Vec2::new(galley.size().x, span.font_px as f32);
-    let center = Pos2::new((host.left + span.left) as f32, (host.top + span.top) as f32);
-    Rect::from_center_size(center, size)
+    heal_box(host, span, &galley)
+}
+
+fn heal_box(host: &LayerHost, span: &HealSpan, galley: &Galley) -> Rect {
+    centered_box(
+        Pos2::new((host.left + span.left) as f32, (host.top + span.top) as f32),
+        galley.size().x,
+        span.font_px as f32,
+        0.0,
+        0.0,
+        0.0,
+    )
 }
 
 fn heal_galley(ui: &egui::Ui, span: &HealSpan, color: Color32) -> Arc<Galley> {
     // `font: 400 …px Consolas, monospace`.
     let family = css_mono(ui.ctx());
-    ui.painter().layout_no_wrap(
-        span.label.clone(),
+    text_galley(
+        ui,
+        &span.label,
         FontId::new(span.font_px as f32, family),
         color,
     )
@@ -156,16 +209,11 @@ fn heal_galley(ui: &egui::Ui, span: &HealSpan, color: Color32) -> Arc<Galley> {
 fn paint_heal(ui: &mut egui::Ui, host: &LayerHost, span: &HealSpan, theme: &Theme) {
     // The number's colour is part of the model row (normal, gold below 30 s).
     let color = css_color(&span.color);
-    let rect = heal_rect(ui, host, span);
+    // One layout serves the box and the painting.
     let galley = heal_galley(ui, span, color);
+    let rect = heal_box(host, span, &galley);
     let at = rect.center() - galley.size() / 2.0;
-    for [dx, dy] in span.shadow {
-        ui.painter().galley_with_override_text_color(
-            at + Vec2::new(dx as f32, dy as f32),
-            galley.clone(),
-            theme.minimap.heal_outline,
-        );
-    }
+    shadow_text(ui, at, &galley, &span.shadow, theme.minimap.heal_outline);
     ui.painter().galley(at, galley, color);
     label(ui, ("heal", span.id.as_str()), rect, &span.label);
 }

@@ -18,7 +18,7 @@ use crate::gate::Panel;
 
 /// The JS fallback panel size (overlay.js:136-137): the placeholder panels
 /// have no measured size yet, so the shell uses the same default.
-pub const DEFAULT_PANEL_SIZE: (f64, f64) = (160.0, 60.0);
+pub(crate) const DEFAULT_PANEL_SIZE: (f64, f64) = (160.0, 60.0);
 
 /// Old stack geometry (overlay.js:97, 132-133): start at 62% of the viewport
 /// width, 8px from the top, with the 4px gap of the old vertical stack.

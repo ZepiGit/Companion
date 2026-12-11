@@ -1,6 +1,6 @@
-//! Overlay panels. Tickets 28-38 fill these; the shell only asks whether a
-//! panel may paint and then calls it. An empty panel still has an accessible
-//! name, so the snapshot test can find it.
+//! Overlay panels: each module paints one panel. The shell decides whether
+//! a panel may paint and then calls it directly. An empty panel still has an
+//! accessible name, so the snapshot test can find it.
 
 pub mod augment_badges;
 pub mod heatmap;
@@ -38,6 +38,25 @@ pub struct PanelCtx<'a> {
 /// panel draws one of its parts into.
 pub(crate) fn child_at(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout) -> egui::Ui {
     ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
+}
+
+/// Paints a laid-out text at `at` and, when `label` is `Some`, gives it the
+/// accessible name `label` under `id`. An empty name stays the caller's
+/// `None`, so a line carried by a parent node gets no node of its own.
+pub(crate) fn paint_labelled_text(
+    ui: &mut egui::Ui,
+    at: egui::Pos2,
+    galley: std::sync::Arc<egui::Galley>,
+    id: egui::Id,
+    label: Option<&str>,
+) {
+    let rect = egui::Rect::from_min_size(at, galley.size());
+    ui.painter().galley(at, galley, egui::Color32::WHITE);
+    if let Some(label) = label {
+        let response = ui.interact(rect, id, egui::Sense::hover());
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, label));
+    }
 }
 
 /// A labelled region and nothing else: the render smoke of

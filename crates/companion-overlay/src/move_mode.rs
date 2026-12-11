@@ -26,7 +26,7 @@ pub const HINT_FONT: f32 = 11.0;
 pub const HINT_SPACING: f32 = 0.04 * HINT_FONT;
 
 /// The width the `⠿ ` of the hint takes before the name.
-pub const HINT_PREFIX: f64 = 16.0;
+pub(crate) const HINT_PREFIX: f64 = 16.0;
 
 /// Whether the panel is a plate (background, border and padding) around its
 /// content. `#wards` draw their own surface, and the

@@ -8,6 +8,7 @@
 
 mod common;
 
+use common::{preview_fixture, preview_items};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -26,14 +27,6 @@ use companion_overlay::catalog::{
 use companion_overlay::writes::WriteHost;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
-
-fn preview_fixture() -> Value {
-    common::preview_fixture()
-}
-
-fn preview_items() -> Value {
-    common::preview_items()
-}
 
 /// The table in German: one name differs, which is all the tests read.
 fn german_items() -> Value {

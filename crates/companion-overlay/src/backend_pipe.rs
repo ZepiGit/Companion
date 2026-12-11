@@ -102,12 +102,9 @@ impl StartupSnapshots {
     }
 }
 
-/// The storage snapshot is a string map. The host may wrap it in `entries`.
+/// The storage snapshot is a string map.
 fn storage_entries(value: &Value) -> Option<Vec<(String, String)>> {
-    let object = value
-        .get("entries")
-        .and_then(Value::as_object)
-        .or_else(|| value.as_object())?;
+    let object = value.as_object()?;
     Some(string_map(object))
 }
 

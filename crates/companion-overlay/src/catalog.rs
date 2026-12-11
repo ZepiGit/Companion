@@ -239,7 +239,12 @@ impl Claim<'_> {
     /// [`Installed::Overtaken`] when the manifest moved past the patch the
     /// load asked for meanwhile, [`Installed::Refused`] for a table of the
     /// predecessor while a table is in use: then nothing is installed.
-    pub fn install_reported(mut self, db: ItemDb, report: &ItemReport, now: Duration) -> Installed {
+    pub(crate) fn install_reported(
+        mut self,
+        db: ItemDb,
+        report: &ItemReport,
+        now: Duration,
+    ) -> Installed {
         let inner = &mut *self.inner;
         let manifest = inner.loads.manifest().clone();
         let installed =
@@ -267,7 +272,7 @@ impl Claim<'_> {
     /// said about the failure: a server's longer wait blocks the key for
     /// that long. No event or tick asks for the same locale again before
     /// the backoff has passed. The tables in use stay.
-    pub fn fail_reported(mut self, report: &FailureReport, now: Duration) {
+    pub(crate) fn fail_reported(mut self, report: &FailureReport, now: Duration) {
         let inner = &mut *self.inner;
         let manifest = inner.loads.manifest().clone();
         inner
@@ -647,21 +652,33 @@ impl ItemCatalog {
         )
     }
 
-    /// The arguments of the item load `generation`: its patch, whether it
-    /// may take the predecessor, and the predecessor its manifest named.
+    /// The arguments of a load: its patch, whether it may take the
+    /// predecessor, and the predecessor its manifest named.
+    fn load_args_of(
+        locale: Option<&str>,
+        load: Option<(Option<&str>, bool)>,
+        fallback: Option<&str>,
+    ) -> Value {
+        let (version, cold) = load.unwrap_or((None, false));
+        load_args(locale, version, cold, fallback)
+    }
+
+    /// The arguments of the item load `generation`.
     fn item_load_args(&self, locale: Option<&str>, generation: u64) -> Value {
         let inner = self.lock();
         let items = inner.loads.items();
-        let (version, cold) = items.load_of(generation).unwrap_or((None, false));
-        load_args(locale, version, cold, items.fallback_of(generation))
+        Self::load_args_of(
+            locale,
+            items.load_of(generation),
+            items.fallback_of(generation),
+        )
     }
 
     /// The same for the champion load `chain`.
     fn meta_load_args(&self, locale: Option<&str>, chain: u64) -> Value {
         let inner = self.lock();
         let meta = inner.loads.meta();
-        let (version, cold) = meta.load_of(chain).unwrap_or((None, false));
-        load_args(locale, version, cold, meta.fallback_of(chain))
+        Self::load_args_of(locale, meta.load_of(chain), meta.fallback_of(chain))
     }
 }
 
@@ -732,7 +749,7 @@ pub fn asset_versions_of(db: &ItemDb) -> AssetVersions {
 /// snapshot's, which `get_static_meta` carries as `version`. The newest patch
 /// comes from the manifest the answers name, not from here: the snapshot may
 /// be the predecessor's.
-pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
+pub(crate) fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
     AssetVersions {
         meta_version: meta
             .and_then(|meta| meta["version"].as_str())
@@ -747,7 +764,7 @@ pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
 /// table names the manifest's patch as the latest and its own as installed,
 /// when the reply says them; a bare table takes the patch most of its items
 /// name for both (see [`item_db_from_replies`]).
-pub fn item_db_of_reply(
+pub(crate) fn item_db_of_reply(
     reply: Value,
     meta: Option<&Value>,
 ) -> Result<(ItemDb, ItemReport), String> {

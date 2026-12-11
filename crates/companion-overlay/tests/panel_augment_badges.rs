@@ -235,36 +235,38 @@ fn a_4k_client_at_double_scale_draws_half_size_plates_in_the_same_places() {
 // The panel alone: one frame of the plates on a canvas.
 // ---------------------------------------------------------------------------
 
+/// Flattens nested shape groups, keeping the clip rect each leaf was
+/// painted under.
+fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes
+            .into_iter()
+            .for_each(|inner| flatten(clip, inner, into)),
+        other => into.push((clip, other)),
+    }
+}
+
 /// Every shape one frame of `augment_badges::paint` put on the canvas,
 /// flattened.
-fn painted_shapes(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<egui::Shape> {
-    painted_clipped(theme, plates, scale)
+fn painted_shapes(theme: &Theme, plates: &[Badge]) -> Vec<egui::Shape> {
+    painted_clipped(theme, plates)
         .into_iter()
         .map(|(_, shape)| shape)
         .collect()
 }
 
 /// [`painted_shapes`] with the clip rect each shape was painted under.
-fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Rect, egui::Shape)> {
-    painted_in(theme, plates, scale, egui::vec2(1920.0, 1080.0), 1.0)
+fn painted_clipped(theme: &Theme, plates: &[Badge]) -> Vec<(egui::Rect, egui::Shape)> {
+    painted_in(theme, plates, egui::vec2(1920.0, 1080.0), 1.0)
 }
 
 /// [`painted_clipped`] in a window of `size` points at `pixels_per_point`.
 fn painted_in(
     theme: &Theme,
     plates: &[Badge],
-    scale: f32,
     size: egui::Vec2,
     pixels_per_point: f32,
 ) -> Vec<(egui::Rect, egui::Shape)> {
-    fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
-        match shape {
-            egui::Shape::Vec(shapes) => shapes
-                .into_iter()
-                .for_each(|inner| flatten(clip, inner, into)),
-            other => into.push((clip, other)),
-        }
-    }
     let ctx = egui::Context::default();
     install_test_fonts(&ctx);
     let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
@@ -286,7 +288,7 @@ fn painted_in(
             let panel = PanelCtx {
                 theme,
                 language: "en",
-                scale,
+                scale: 1.0,
             };
             augment_badges::paint(ui, plates, &panel);
         });
@@ -315,7 +317,7 @@ fn a_plate_hangs_centred_from_its_top_and_stays_inside_its_maximum_width() {
     // .aug-badge: `translateX(-50%)`, `width: max-content`, `max-width`.
     let theme = Theme::overlay();
     let plates = plates_of(&scenario_snapshot(), &env_1080p());
-    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let shapes = painted_shapes(&theme, &plates);
     let background = augment_badges::Colors::from_theme(&theme).background;
     let rects = rects_filled_with(&shapes, background);
     assert_eq!(rects.len(), 3);
@@ -338,15 +340,7 @@ fn text_of(
     shapes: &[(egui::Rect, egui::Shape)],
     text: &str,
 ) -> (egui::Pos2, egui::Vec2, egui::Rect) {
-    shapes
-        .iter()
-        .find_map(|(clip, shape)| match shape {
-            egui::Shape::Text(shape) if shape.galley.text() == text => {
-                Some((shape.pos, shape.galley.size(), *clip))
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no text {text:?} was painted"))
+    text_was_painted(shapes, text).unwrap_or_else(|| panic!("no text {text:?} was painted"))
 }
 
 #[test]
@@ -358,7 +352,7 @@ fn both_copy_lines_start_at_the_left_edge_of_the_copy_block_without_a_gap() {
     // not centred under "General".
     let theme = Theme::overlay();
     let plates = plates_of(&scenario_snapshot(), &env_1080p());
-    let shapes = painted_clipped(&theme, &plates, 1.0);
+    let shapes = painted_clipped(&theme, &plates);
     let general = text_of(&shapes, "General");
     let provider = text_of(&shapes, "Blitz");
     let m = &plates[1].metrics;
@@ -389,7 +383,7 @@ fn a_long_provider_row_is_cut_at_the_plate_and_the_context_line_ends_in_an_ellip
     let plates = plates_of(&snapshot, &env_1080p());
     assert!(plates.iter().all(|plate| !plate.compact), "{plates:?}");
     let theme = Theme::overlay();
-    let shapes = painted_clipped(&theme, &plates, 1.0);
+    let shapes = painted_clipped(&theme, &plates);
     let background = augment_badges::Colors::from_theme(&theme).background;
     let plate_rects = rects_filled_with(
         &shapes
@@ -474,7 +468,7 @@ fn a_compact_plate_is_the_tier_letter_alone_in_its_minimum_width() {
     assert_eq!(plates.len(), 3);
     assert!(plates.iter().all(|plate| plate.compact));
     let theme = Theme::overlay();
-    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let shapes = painted_shapes(&theme, &plates);
     let rects = rects_filled_with(
         &shapes,
         augment_badges::Colors::from_theme(&theme).background,
@@ -503,7 +497,7 @@ fn a_long_champion_name_ends_in_an_ellipsis_and_the_plate_keeps_its_maximum_widt
     snapshot["championName"] = json!("Aurelion Sol \u{2013} deliberately long preview name");
     let plates = plates_of(&snapshot, &env_1080p());
     let theme = Theme::overlay();
-    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let shapes = painted_shapes(&theme, &plates);
     let rects = rects_filled_with(
         &shapes,
         augment_badges::Colors::from_theme(&theme).background,
@@ -553,7 +547,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
         theme.tier_mayhem[index] = css_color(&tone.replace('0', "a"));
     }
     let arena = plates_of(&scenario_snapshot(), &env_1080p());
-    let shapes = painted_shapes(&theme, &arena, 1.0);
+    let shapes = painted_shapes(&theme, &arena);
     let fills = |color: egui::Color32| rects_filled_with(&shapes, color).len();
 
     let [r, g, b, _] = theme.card.to_array();
@@ -603,7 +597,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
         plates_of(&snapshot, &env_1080p())
     };
     assert_eq!(mayhem.len(), 3);
-    let shapes = painted_shapes(&theme, &mayhem, 1.0);
+    let shapes = painted_shapes(&theme, &mayhem);
     assert_eq!(
         rects_filled_with(&shapes, theme.tier_mayhem[0]).len(),
         1,
@@ -621,7 +615,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
         let mut snapshot = scenario_snapshot();
         snapshot["choices"][0]["rating"]["tierId"] = tier_id;
         let plates = plates_of(&snapshot, &env_1080p());
-        let shapes = painted_shapes(&theme, &plates[..1], 1.0);
+        let shapes = painted_shapes(&theme, &plates[..1]);
         shapes
             .iter()
             .find_map(|shape| match shape {
@@ -703,7 +697,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
         }
         Source::Blitz => panic!("label A with tier id 1 still has a pick rate"),
     }
-    let shapes = painted_shapes(&theme, &plates[..1], 1.0);
+    let shapes = painted_shapes(&theme, &plates[..1]);
     let section_color = |text: &str, last: bool| -> egui::Color32 {
         shapes
             .iter()
@@ -725,7 +719,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
     assert_eq!(section_color("Pick Rate 9.59%", false), theme.text);
     assert_eq!(section_color("S", false), theme.text);
     assert_eq!(section_color("Blitz \u{b7} For Ahri", false), theme.text);
-    let a_shapes = painted_shapes(&theme, &plates[2..], 1.0);
+    let a_shapes = painted_shapes(&theme, &plates[2..]);
     assert_eq!(
         a_shapes
             .iter()
@@ -750,7 +744,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
         plates.iter().map(|plate| plate.tier).collect::<Vec<_>>(),
         ["S", "B", "A"]
     );
-    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let shapes = painted_shapes(&theme, &plates);
     let value_color = |text: &str| -> egui::Color32 {
         shapes
             .iter()
@@ -772,7 +766,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
         .remove("tierId");
     snapshot["choices"][0]["rating"]["pickRate"] = json!(0);
     let plates = plates_of(&snapshot, &env_1080p());
-    let shapes = painted_shapes(&theme, &plates[..1], 1.0);
+    let shapes = painted_shapes(&theme, &plates[..1]);
     assert_eq!(
         shapes
             .iter()
@@ -801,7 +795,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
             .collect::<Vec<_>>(),
         ["For Ahri", "General", "For Ahri"]
     );
-    let shapes = painted_shapes(&theme, &plates, 1.0);
+    let shapes = painted_shapes(&theme, &plates);
     assert!(
         shapes.iter().all(|shape| match shape {
             egui::Shape::Text(painted) => !painted.galley.text().contains('%'),
@@ -823,7 +817,7 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
     assert!(mayhem
         .iter()
         .all(|plate| matches!(plate.source, Source::Blitz)));
-    let shapes = painted_shapes(&theme, &mayhem, 1.0);
+    let shapes = painted_shapes(&theme, &mayhem);
     assert!(shapes.iter().all(|shape| match shape {
         egui::Shape::Text(painted) => {
             let text = painted.galley.text();
@@ -883,35 +877,6 @@ fn the_colours_are_what_the_overlay_document_computes_for_the_plates() {
             overlay_element("augment.edge_arena_b"),
             overlay_element("augment.edge_arena_a"),
         ]
-    );
-
-    // The rules the numbers in the panel come from: the frozen text of the
-    // deleted `ui/overlay.html` (Ticket 63).
-    let overlay = std::fs::read_to_string(
-        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
-    )
-    .expect("the frozen overlay rules");
-    let rule = &overlay[overlay.find("    .aug-badge {").expect("the plate rule")..];
-    let rule = &rule[..rule.find('}').expect("rule ends")];
-    for declaration in [
-        "background: color-mix(in srgb, var(--card) 96%, transparent);",
-        "border: 1px solid var(--line-strong);",
-        "border-left: 2px solid var(--aug-tone, var(--line-strong));",
-        "border-radius: 0;",
-        "width: max-content;",
-        "box-sizing: border-box;",
-    ] {
-        assert!(
-            rule.contains(declaration),
-            "`{declaration}` is gone from .aug-badge"
-        );
-    }
-    for token in ["--tier-s", "--tier-a", "--tier-b", "--tier-c", "--tier-d"] {
-        assert!(overlay.contains(&format!("--aug-tone: var({token});")));
-    }
-    assert!(
-        overlay.contains("color: var(--muted)"),
-        "the source line is --muted"
     );
 }
 
@@ -1340,16 +1305,6 @@ fn a_wrong_patch_keeps_s_and_a_then_missing_population_wrong_patch_and_unavailab
 /// The shapes the last Rig frame actually painted, clip rect included.
 /// A query before `frame` would only see the blank start.
 fn flattened_frame(rig: &Rig) -> Vec<(egui::Rect, egui::Shape)> {
-    fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
-        match shape {
-            egui::Shape::Vec(shapes) => {
-                shapes
-                    .into_iter()
-                    .for_each(|inner| flatten(clip, inner, into));
-            }
-            other => into.push((clip, other)),
-        }
-    }
     let mut out = Vec::new();
     for clipped in &rig.harness.output().shapes {
         flatten(clipped.clip_rect, clipped.shape.clone(), &mut out);
@@ -1419,12 +1374,7 @@ fn a_4k_client_paints_the_same_plates_at_double_scale() {
 fn a_window_that_has_not_reported_its_position_draws_no_plate() {
     // overlay.js:833 — `!overlayOrigin` hides the layer.
     let mut rig = Rig::hd();
-    rig.harness
-        .input_mut()
-        .viewports
-        .get_mut(&egui::ViewportId::ROOT)
-        .expect("the root viewport")
-        .inner_rect = None;
+    rig.lose_window_position();
     rig.offer(scenario_snapshot());
     rig.frame();
     assert!(!rig.visible());
@@ -1438,15 +1388,7 @@ fn a_window_away_from_the_desktop_origin_shifts_the_plates_with_it() {
     rig.offer(scenario_snapshot());
     rig.frame();
     let at_origin = rig.harness.get_by_label("S").rect();
-    rig.harness
-        .input_mut()
-        .viewports
-        .get_mut(&egui::ViewportId::ROOT)
-        .expect("the root viewport")
-        .inner_rect = Some(egui::Rect::from_min_size(
-        egui::pos2(100.0, 50.0),
-        egui::vec2(1920.0, 1080.0),
-    ));
+    rig.move_window_to(egui::pos2(100.0, 50.0));
     rig.frame();
     let moved = rig.harness.get_by_label("S").rect();
     assert_eq!(moved.left(), at_origin.left() - 100.0);
@@ -1552,18 +1494,14 @@ fn a_snapshot_the_consumer_drops_does_not_renew_the_evidence() {
 
 /// The preview offer with ratings that are good for `seconds` from the wall
 /// clock of the rig.
-fn short_lived_ratings(revision: u64, seconds: u64) -> Value {
-    let mut snapshot = revision_of(revision);
+fn short_lived_ratings(number: u64, seconds: u64) -> Value {
+    let mut snapshot = revision(number);
     for card in snapshot["choices"].as_array_mut().expect("cards") {
         card["rating"]["ttlSeconds"] = json!(seconds);
         card["rating"]["retrievedAtUnixSeconds"] = json!((WALL_MS / 1000.0) as u64);
         card["rating"]["evaluatedAtUnixSeconds"] = json!((WALL_MS / 1000.0) as u64);
     }
     snapshot
-}
-
-fn revision_of(number: u64) -> Value {
-    revision(number)
 }
 
 #[test]
@@ -2149,6 +2087,11 @@ fn texts_inside(shapes: &[(egui::Rect, egui::Shape)], plate: egui::Rect) -> Vec<
         .collect()
 }
 
+/// Asserts two layout coordinates agree to the pixel grid's fraction.
+fn close_enough(a: f64, b: f64, what: &str) {
+    assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
+}
+
 /// preview.spec.js:587-613 for one window size, ratio and language: three
 /// readable plates, apart, inside the client and their cards, at the place
 /// and in the size of the formula, every text whole.
@@ -2192,7 +2135,7 @@ fn small_client_layout(viewport: (f64, f64), dpr: f64, language: &str) {
 
     let theme = Theme::overlay();
     let size = egui::vec2(viewport.0 as f32, viewport.1 as f32);
-    let shapes = painted_in(&theme, &plates, 1.0, size, dpr as f32);
+    let shapes = painted_in(&theme, &plates, size, dpr as f32);
     let rects = rects_filled_with(
         &shapes
             .iter()
@@ -2201,7 +2144,6 @@ fn small_client_layout(viewport: (f64, f64), dpr: f64, language: &str) {
         augment_badges::Colors::from_theme(&theme).background,
     );
     assert_eq!(rects.len(), 3, "one plate per card");
-    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
     for (index, (rect, plate)) in rects.iter().zip(&plates).enumerate() {
         let e = expected_plate(
             client,
@@ -2225,8 +2167,8 @@ fn small_client_layout(viewport: (f64, f64), dpr: f64, language: &str) {
         assert!(left >= 0.0 && right <= client.2 / dpr, "{at}");
         assert!(top >= 0.0 && bottom <= e.client_bottom, "{at}");
         // At the place and in the height of the formula.
-        close(top, e.desc_bottom - 0.2 * e.height, &at);
-        close(f64::from(rect.height()), e.height, &at);
+        close_enough(top, e.desc_bottom - 0.2 * e.height, &at);
+        close_enough(f64::from(rect.height()), e.height, &at);
         // Inside the card, and above the client's lower edge.
         assert!(
             left >= e.card_left + 7.9 && right <= e.card_right - 7.9,
@@ -2452,10 +2394,9 @@ fn mayhem_plates_then_shifted(surface: Surface) {
     );
     let theme = Theme::overlay();
     let size = egui::vec2(surface.viewport.0 as f32, surface.viewport.1 as f32);
-    let shapes = painted_in(&theme, &plates, 1.0, size, surface.dpr as f32);
+    let shapes = painted_in(&theme, &plates, size, surface.dpr as f32);
     let rects = plate_backgrounds(&shapes, &theme);
     assert_eq!(rects.len(), 3, "one Mayhem plate per card");
-    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.05, "{what}: {a} vs {b}");
     for (index, (rect, plate)) in rects.iter().zip(&plates).enumerate() {
         let e = expected_plate(
             client,
@@ -2472,8 +2413,8 @@ fn mayhem_plates_then_shifted(surface: Surface) {
         assert!(!plate.compact, "{at}");
         assert!(f64::from(rect.width()) <= e.max_width + 0.5, "{at}");
         assert!(f64::from(rect.width()) >= e.min_width - 0.5, "{at}");
-        close(f64::from(rect.top()), e.top, &at);
-        close(f64::from(rect.height()), e.height, &at);
+        close_enough(f64::from(rect.top()), e.top, &at);
+        close_enough(f64::from(rect.height()), e.height, &at);
         assert!(
             f64::from(rect.left()) >= e.card_left + 7.9
                 && f64::from(rect.right()) <= e.card_right - 7.9,
@@ -2531,7 +2472,7 @@ fn mayhem_plates_then_shifted(surface: Surface) {
             ..env_1080p()
         },
     );
-    let shifted_shapes = painted_in(&theme, &shifted_plates, 1.0, size, surface.dpr as f32);
+    let shifted_shapes = painted_in(&theme, &shifted_plates, size, surface.dpr as f32);
     let shifted_rects = plate_backgrounds(&shifted_shapes, &theme);
     assert_eq!(
         shifted_rects.len(),
@@ -2551,7 +2492,7 @@ fn mayhem_plates_then_shifted(surface: Surface) {
             surface.viewport
         );
         assert!(f64::from(rect.top()) >= 8.0, "{at}");
-        close(f64::from(rect.top()), e.top, &at);
+        close_enough(f64::from(rect.top()), e.top, &at);
         assert!(
             f64::from(rect.bottom()) <= surface.viewport.1.min(e.client_bottom) - 8.0 + 0.6,
             "{at}"
@@ -2622,7 +2563,7 @@ fn arena_pick_rate_fits(surface: Surface) {
         };
         let plates = plates_of(&snapshot, &env);
         assert_eq!(plates.len(), 3, "{language}");
-        let shapes = painted_in(&theme, &plates, 1.0, size, surface.dpr as f32);
+        let shapes = painted_in(&theme, &plates, size, surface.dpr as f32);
         let rects = plate_backgrounds(&shapes, &theme);
         // Cards 0 and 2 carry the champion pick rate; card 1 is mode-wide.
         for slot in [0, 2] {

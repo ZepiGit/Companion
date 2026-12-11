@@ -60,7 +60,6 @@ type Clock = common::helpers::MicrosClock;
 #[derive(Default)]
 struct Calls {
     snapshots: Mutex<Vec<Snapshot>>,
-    jungler: Mutex<Vec<HydrationId>>,
 }
 
 impl Calls {
@@ -74,9 +73,7 @@ impl Shell for Calls {
 
     fn finish_move_mode(&self) {}
 
-    fn fetch_jungler_snapshot(&self, id: HydrationId) {
-        self.jungler.lock().expect("calls").push(id);
-    }
+    fn fetch_jungler_snapshot(&self, _id: HydrationId) {}
 
     fn fetch_snapshot(&self, request: Snapshot) {
         self.snapshots.lock().expect("calls").push(request);

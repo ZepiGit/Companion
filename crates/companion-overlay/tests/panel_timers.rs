@@ -56,6 +56,14 @@ fn base_prefs() -> BTreeMap<String, String> {
     BTreeMap::from([("overlayHold_v1".to_owned(), holds(always(), always()))])
 }
 
+/// Timers on Tab, inhibitors on X: each group behind its own hold key.
+fn hold_prefs() -> BTreeMap<String, String> {
+    BTreeMap::from([(
+        "overlayHold_v1".to_owned(),
+        holds(hold_on("Tab"), hold_on("X")),
+    )])
+}
+
 fn with_prefs(extra: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut prefs = base_prefs();
     for (key, value) in extra {
@@ -395,10 +403,7 @@ fn the_timer_switch_leaves_the_inhibitors_and_the_inhibitor_switch_leaves_the_ti
 #[test]
 fn each_group_follows_its_own_hold_key() {
     // overlay-w2-integration.test.mjs:326 — timers on Tab, inhibitors on X.
-    let prefs = BTreeMap::from([(
-        "overlayHold_v1".to_owned(),
-        holds(hold_on("Tab"), hold_on("X")),
-    )]);
+    let prefs = hold_prefs();
     let press = |keys: &[&str]| {
         let mut state = play("ingame-mid", prefs.clone(), with_evidence, Duration::ZERO);
         for key in keys {
@@ -423,10 +428,7 @@ fn move_mode_does_not_open_a_row_group() {
     // overlay.js:534 — `renderTimers` returns in move mode and leaves the
     // panel as it was; the gate's "movable panels are visible" rule belongs to
     // the placeholder frame, not to the rows.
-    let prefs = BTreeMap::from([(
-        "overlayHold_v1".to_owned(),
-        holds(hold_on("Tab"), hold_on("X")),
-    )]);
+    let prefs = hold_prefs();
     let mut state = play("ingame-mid", prefs, with_evidence, Duration::ZERO);
     state.apply(
         &event(EventName::MoveMode, json!({ "on": true })),
@@ -1077,10 +1079,7 @@ fn the_shell_paints_no_axis_without_a_row_to_show() {
 #[test]
 fn a_hold_key_released_takes_its_group_away_at_once() {
     // overlay-w2-integration.test.mjs:344 — "X released: empty at once".
-    let prefs = BTreeMap::from([(
-        "overlayHold_v1".to_owned(),
-        holds(hold_on("Tab"), hold_on("X")),
-    )]);
+    let prefs = hold_prefs();
     let mut rig = shell_rig(play("ingame-mid", prefs, with_evidence, Duration::ZERO));
     rig.harness.run_steps(2);
     assert!(rig.harness.query_by_label("NOW").is_none());

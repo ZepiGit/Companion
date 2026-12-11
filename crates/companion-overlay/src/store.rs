@@ -9,6 +9,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,8 +18,8 @@ use companion_core::items::ItemDb;
 use companion_core::overlay::augments::Controller;
 use companion_core::overlay::callouts::Callouts;
 use companion_core::overlay::jungle_route::{
-    Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
-    RouteRequest, Snapshot as RouteSnapshot,
+    Controller as RouteController, Gates as RouteGates, RequestId, RouteRequest,
+    Snapshot as RouteSnapshot,
 };
 use companion_core::overlay::jungler_page::{
     Clocks as JunglerClocks, Env as JunglerEnv, HydrationId, IconLookup, Page as JunglerPage,
@@ -40,11 +41,9 @@ use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
 };
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::app::lang_of;
 use crate::gate::{Panel, PanelGate};
 use crate::hydration::Snapshot;
 use crate::speech::{Silent, Speaker, SpeakerHandle};
@@ -68,6 +67,8 @@ pub struct Received<T> {
 }
 
 impl<T> Received<T> {
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn received_at(&self) -> Duration {
         self.received_at
     }
@@ -80,6 +81,9 @@ pub struct RawPayload;
 
 /// Typed view of an event the shell itself reads. A payload that does not
 /// match the type stays `None` in the fields; `raw` always holds what arrived.
+/// The typed payload is read once while parsing and not kept: the fields
+/// above are the only view the shell reads, so storing a second copy next
+/// to `raw` would only duplicate what arrived.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parsed<T> {
     pub raw: Arc<Value>,
@@ -89,15 +93,11 @@ pub struct Parsed<T> {
     pub down: Option<bool>,
     pub enabled: Option<bool>,
     pub revision: Option<u64>,
-    typed: Option<T>,
+    marker: PhantomData<T>,
 }
 
 impl<T> Parsed<T> {
-    fn from_value(raw: Value) -> Self
-    where
-        T: DeserializeOwned,
-    {
-        let typed = T::deserialize(&raw).ok();
+    fn blank(raw: Value) -> Self {
         Self {
             raw: Arc::new(raw),
             locale: None,
@@ -106,32 +106,36 @@ impl<T> Parsed<T> {
             down: None,
             enabled: None,
             revision: None,
-            typed,
+            marker: PhantomData,
         }
     }
 }
 
 impl Parsed<LocalePayload> {
     fn parse(raw: Value) -> Self {
-        let mut parsed = Self::from_value(raw);
-        parsed.locale = parsed.typed.as_ref().map(|payload| payload.locale.clone());
+        let mut parsed = Self::blank(raw);
+        parsed.locale = LocalePayload::deserialize(parsed.raw.as_ref())
+            .ok()
+            .map(|payload| payload.locale);
         parsed
     }
 }
 
 impl Parsed<MoveModePayload> {
     fn parse(raw: Value) -> Self {
-        let mut parsed = Self::from_value(raw);
-        parsed.on = parsed.typed.as_ref().map(|payload| payload.on);
+        let mut parsed = Self::blank(raw);
+        parsed.on = MoveModePayload::deserialize(parsed.raw.as_ref())
+            .ok()
+            .map(|payload| payload.on);
         parsed
     }
 }
 
 impl Parsed<GlobalKeyPayload> {
     fn parse(raw: Value) -> Self {
-        let mut parsed = Self::from_value(raw);
-        if let Some(payload) = &parsed.typed {
-            parsed.key = Some(payload.key.clone());
+        let mut parsed = Self::blank(raw);
+        if let Ok(payload) = GlobalKeyPayload::deserialize(parsed.raw.as_ref()) {
+            parsed.key = Some(payload.key);
             parsed.down = Some(payload.down);
         }
         parsed
@@ -140,8 +144,8 @@ impl Parsed<GlobalKeyPayload> {
 
 impl Parsed<OverlayControlPayload> {
     fn parse(raw: Value) -> Self {
-        let mut parsed = Self::from_value(raw);
-        if let Some(payload) = &parsed.typed {
+        let mut parsed = Self::blank(raw);
+        if let Ok(payload) = OverlayControlPayload::deserialize(parsed.raw.as_ref()) {
             parsed.enabled = Some(payload.enabled);
             parsed.revision = Some(payload.revision);
         }
@@ -160,7 +164,7 @@ impl Parsed<RawPayload> {
             down: None,
             enabled: None,
             revision: None,
-            typed: None,
+            marker: PhantomData,
         }
     }
 }
@@ -191,7 +195,7 @@ impl FrameAnchor {
 
     /// Seconds since the first read. That read is the origin of both clocks
     /// that share this anchor; a source that moved backwards reports zero.
-    pub fn elapsed_secs(&self) -> f64 {
+    fn elapsed_secs(&self) -> f64 {
         let origin = *self.origin.get_or_init(|| (self.now)());
         (self.now)().saturating_duration_since(origin).as_secs_f64()
     }
@@ -299,14 +303,21 @@ fn next_revision() -> u64 {
 /// A stored pref read as a typed value. It is parsed again only when the
 /// stored text differs from the one of the last read: a frame asks the gate
 /// of every panel, and each of them reads the hold config.
+/// The stored text of the last read and its parsed value.
+type CachedParse<T> = Option<(Option<String>, Arc<T>)>;
+
+#[derive(Clone)]
 struct PrefCache<T> {
-    slot: Mutex<Option<(Option<String>, Arc<T>)>>,
+    // Shared between a state and its frame copies: the cached parse is a
+    // pure function of the stored text, so a copy may reuse it instead of
+    // locking and cloning the slot for every cache on every clone.
+    slot: Arc<Mutex<CachedParse<T>>>,
 }
 
 impl<T> PrefCache<T> {
     fn new() -> Self {
         Self {
-            slot: Mutex::new(None),
+            slot: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -322,15 +333,6 @@ impl<T> PrefCache<T> {
         let value = Arc::new(parse());
         *slot = Some((raw.map(str::to_owned), Arc::clone(&value)));
         value
-    }
-}
-
-impl<T> Clone for PrefCache<T> {
-    fn clone(&self) -> Self {
-        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        Self {
-            slot: Mutex::new(slot.clone()),
-        }
     }
 }
 
@@ -523,6 +525,8 @@ impl OverlayState {
 
     /// Replaces the monotonic clock: the one the loadscreen page renders on
     /// and evidence age is judged on.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_page_clock(mut self, clock: PageClock) -> Self {
         self.touch();
         self.page_clock = clock;
@@ -530,6 +534,7 @@ impl OverlayState {
     }
 
     /// Replaces the wall clock the Unix half of the evidence check reads.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
         self.touch();
         self.wall_clock = clock;
@@ -709,7 +714,7 @@ impl OverlayState {
     fn jungler_env(&self) -> JunglerEnv {
         let config = PanelGate::hold_for(&self.hold(), Panel::Jungler);
         JunglerEnv {
-            lang: lang_of(&self.language()),
+            lang: companion_core::i18n::ui_lang(&self.prefs),
             allowed: self.overlays_allowed(),
             hold_open: PanelGate::hold_allows(&config, &self.down_keys),
             moving: self.moving(),
@@ -779,13 +784,13 @@ impl OverlayState {
         let timer = self.jungler.next_timer_ms();
         let frame = self.jungler.next_frame_ms(now_ms);
         let due = [timer, frame].into_iter().flatten().reduce(f64::min)?;
-        Some(Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0) + WAKE_MARGIN)
+        Some(wake_after(due, now))
     }
 
     /// Snapshot retries still need the host while the window is hidden.
     pub(crate) fn jungler_retry_wake(&self, now: Duration) -> Option<Duration> {
         let due = self.jungler.next_retry_ms()?;
-        Some(Duration::from_secs_f64((due - millis(now)).max(0.0) / 1000.0) + WAKE_MARGIN)
+        Some(wake_after(due, now))
     }
 
     /// How the catalogue names the icon of a champion. The page asks when it
@@ -977,7 +982,7 @@ impl OverlayState {
     /// the jungler renders (`speech.onState(renderJungle)`).
     fn consider_callout(&mut self, source: JunglerSource, now: Duration) {
         let allowed = self.overlays_allowed();
-        let lang = lang_of(&self.language());
+        let lang = companion_core::i18n::ui_lang(&self.prefs);
         let wall_ms = self.wall_now_ms();
         let speaker = self.speaker.clone();
         let outcome = self.callouts.consider(
@@ -1016,19 +1021,10 @@ impl OverlayState {
             enabled: self.prefs.get(keys::JUNGLE_ROUTE_V1) == Some("1"),
             master_enabled: self.overlays_allowed(),
         };
-        let clocks = self.route_clocks(now);
+        let clocks = self.jungler_clocks(now);
         let live = self.live.as_ref().map(|live| live.value.raw.as_ref());
         if let Some(request) = Arc::make_mut(&mut self.jungle_route).observe(live, gates, clocks) {
             self.route_requests.push(request);
-        }
-    }
-
-    /// The two clocks the route judges its evidence on: the wall clock and
-    /// the monotonic line of the store at `now`.
-    fn route_clocks(&self, now: Duration) -> RouteClocks {
-        RouteClocks {
-            wall_ms: self.wall_now_ms(),
-            mono_ms: millis(now),
         }
     }
 
@@ -1049,13 +1045,13 @@ impl OverlayState {
     /// newest, whichever way it went.
     pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
         self.touch();
-        let clocks = self.route_clocks(self.evidence_now());
+        let clocks = self.jungler_clocks(self.evidence_now());
         Arc::make_mut(&mut self.jungle_route).commit(id, answer.ok().as_ref(), clocks);
     }
 
     /// `jungleRoute.get()` at `now`.
     pub fn jungle_route(&self, now: Duration) -> RouteSnapshot {
-        self.jungle_route.get(self.route_clocks(now))
+        self.jungle_route.get(self.jungler_clocks(now))
     }
 
     /// The page draws the augment plates now: the plates are rated as of this
@@ -1416,18 +1412,23 @@ impl OverlayState {
         &self.augments
     }
 
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn move_mode(&self) -> Option<&Received<Parsed<MoveModePayload>>> {
         self.move_mode.as_ref()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn overlay_control(&self) -> Option<&Received<Parsed<OverlayControlPayload>>> {
         self.overlay_control.as_ref()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn global_key(&self) -> Option<&Received<Parsed<GlobalKeyPayload>>> {
         self.global_key.as_ref()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.loading_screen.as_ref()
     }
@@ -1437,6 +1438,7 @@ impl OverlayState {
         &self.wards
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.app_storage_changed.as_ref()
     }
@@ -1465,6 +1467,7 @@ impl OverlayState {
     }
 
     /// The window's size as the last frame reported it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn loadscreen_view(&self) -> Option<(f64, f64)> {
         self.loadscreen_view
     }
@@ -1571,7 +1574,13 @@ fn received<T>(value: T, received_at: Duration) -> Received<T> {
 /// Added to the moment the jungler asks the shell to wake for.
 const WAKE_MARGIN: Duration = Duration::from_millis(1);
 
-pub(crate) fn visibility_repaint(was_visible: bool, visible: bool) -> bool {
+/// The wake a deadline at `due_ms` asks the shell for: the moment itself,
+/// at least now, plus the margin above.
+fn wake_after(due_ms: f64, now: Duration) -> Duration {
+    Duration::from_secs_f64((due_ms - millis(now)).max(0.0) / 1000.0) + WAKE_MARGIN
+}
+
+fn visibility_repaint(was_visible: bool, visible: bool) -> bool {
     !was_visible && visible
 }
 

@@ -30,7 +30,8 @@ use std::time::Duration;
 
 use crate::app::OverlayApp;
 use crate::preview;
-pub(crate) use crate::renderer::{is_glow_initialisation_error, RendererChoice};
+use crate::renderer::is_glow_initialisation_error;
+pub(crate) use crate::renderer::RendererChoice;
 use crate::store::OverlayState;
 use eframe::egui;
 
@@ -128,6 +129,7 @@ const LIVE_FRESH: Duration = Duration::from_secs(5);
 /// visibility gates every panel off and the frame clears to transparent, while
 /// the click-through window stays where it is. Outside a game, or before the
 /// window was shown at all, a hide is a real hide.
+#[cfg(any(windows, test))]
 pub(crate) fn keep_window_shown(wanted: bool, game_live: bool, shown_now: bool) -> bool {
     wanted || (game_live && shown_now)
 }
@@ -141,7 +143,7 @@ fn game_live(state: &OverlayState) -> bool {
     })
 }
 
-pub(crate) struct Args {
+struct Args {
     selftest: bool,
     /// `--selftest-speech`: synthesize one callout, play nothing, report.
     selftest_speech: bool,
@@ -160,7 +162,7 @@ pub(crate) struct Args {
     licenses: bool,
 }
 
-pub(crate) fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
+fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     let mut parsed = Args {
         selftest: false,
         selftest_speech: false,
@@ -646,12 +648,6 @@ impl Shell for LateShell {
         }
     }
 
-    fn save_pref(&self, mutation: Mutation) {
-        if let Some(shell) = self.inner.get() {
-            shell.save_pref(mutation);
-        }
-    }
-
     fn finish_move_mode(&self) {
         if let Some(shell) = self.inner.get() {
             shell.finish_move_mode();
@@ -761,7 +757,7 @@ fn apply_live_window(
 /// Returns the window's visibility after the call, `None` when no window
 /// carries `title` yet (the selftest asserts on the answer).
 #[cfg(windows)]
-pub fn reassert_root_visibility(title: &str, desired: bool) -> Option<bool> {
+pub(crate) fn reassert_root_visibility(title: &str, desired: bool) -> Option<bool> {
     use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
     let hwnd = crate::window::hwnd_by_title(title)?;
     if crate::window::is_visible(hwnd) == desired {
@@ -1106,11 +1102,9 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
     });
 }
 
-/// Preview window: normal, opaque, not click-through. The live overlay keeps
-/// the hardening; the preview has to be readable on its own.
 /// The largest recorded `hud.gameClientRectPx` of `scenario`, else 1920×1080.
 /// The window stays resizable; a smaller screen maximises it.
-pub(crate) fn preview_window_size(scenario: &str) -> egui::Vec2 {
+fn preview_window_size(scenario: &str) -> egui::Vec2 {
     let dir = preview::fixtures_dir(
         None,
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1144,7 +1138,9 @@ pub(crate) fn preview_window_size(scenario: &str) -> egui::Vec2 {
     largest
 }
 
-pub(crate) fn preview_builder(title: &str) -> egui::ViewportBuilder {
+/// Preview window: normal, opaque, not click-through. The live overlay keeps
+/// the hardening; the preview has to be readable on its own.
+fn preview_builder(title: &str) -> egui::ViewportBuilder {
     egui::ViewportBuilder::default()
         .with_title(format!("{title} (preview)"))
         .with_decorations(true)
@@ -1154,7 +1150,7 @@ pub(crate) fn preview_builder(title: &str) -> egui::ViewportBuilder {
 
 /// Borderless, transparent, topmost, no taskbar entry, click-through: the
 /// minimal rebuild of the hardening `src-tauri` applies to its `overlay`
-/// window (win_overlay.rs; ticket 27 moves the real hardening here).
+/// window (win_overlay.rs).
 ///
 /// The window starts hidden: the host's first `Window` message decides when
 /// the overlay shows, and an unpainted, unplaced window must never flash up

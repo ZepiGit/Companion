@@ -27,6 +27,8 @@ pub struct FaceFile {
     pub coords: Coords,
 }
 
+// Test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 impl From<Vec<u8>> for FaceFile {
     fn from(bytes: Vec<u8>) -> Self {
         Self {
@@ -133,11 +135,7 @@ pub fn is_usable(bytes: &[u8], index: u32, coords: &[([u8; 4], f32)], script: Sc
     if !headers {
         return false;
     }
-    let location = font.axes().location(
-        coords
-            .iter()
-            .filter_map(|(tag, value)| Some((skrifa::Tag::new_checked(tag).ok()?, *value))),
-    );
+    let location = font.axes().location(skrifa_coords(coords));
     let metrics = font.glyph_metrics(Size::unscaled(), &location);
     let outlines = font.outline_glyphs();
     let charmap = font.charmap();
@@ -174,6 +172,16 @@ pub fn usable(bytes: Option<Vec<u8>>, script: Script) -> Option<Vec<u8>> {
 /// `face` when epaint can install it and it draws `script`, else nothing.
 pub fn usable_face(face: Option<FaceFile>, script: Script) -> Option<FaceFile> {
     face.filter(|face| is_usable(&face.bytes, face.index, &face.coords, script))
+}
+
+/// The variation coordinates `coords` select, as skrifa tags: a tag that is
+/// no valid OpenType tag is dropped, exactly as [`coords_from_axis_values`]
+/// drops the ones DirectWrite reports.
+pub(crate) fn skrifa_coords(coords: &[([u8; 4], f32)]) -> Vec<(skrifa::Tag, f32)> {
+    coords
+        .iter()
+        .filter_map(|(tag, value)| Some((skrifa::Tag::new_checked(tag).ok()?, *value)))
+        .collect()
 }
 
 /// Axis tags and values as DirectWrite reports them to variation coordinates:
@@ -241,7 +249,7 @@ pub struct FamilyFiles {
 }
 
 /// The file of `location`, when it can be read and draws `script`.
-pub fn read_face(location: &FaceLocation, script: Script) -> Option<FaceFile> {
+fn read_face(location: &FaceLocation, script: Script) -> Option<FaceFile> {
     usable_face(
         std::fs::read(&location.path).ok().map(|bytes| FaceFile {
             bytes: Arc::new(bytes),
@@ -302,7 +310,7 @@ pub fn read_hangul(
 
 /// The installed font collection of Windows, asked for families by name.
 #[cfg(windows)]
-pub mod directwrite {
+pub(crate) mod directwrite {
     use std::ffi::{c_void, OsString};
     use std::os::windows::ffi::OsStringExt as _;
 

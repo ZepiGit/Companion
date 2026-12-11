@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::protocol::codec::encode;
-use companion_ipc::protocol::message::{Message, PROTOCOL};
+use companion_ipc::protocol::message::{Message, Role, PROTOCOL};
 use companion_ipc::protocol::session::{ClientSession, EventStream, Ordered};
 use companion_overlay::hydration::{Call, OpenCalls};
 use serde_json::Value;
@@ -21,12 +21,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 /// then its answer.
 #[derive(Clone, Debug)]
 pub struct Reply {
-    pub before: Vec<(EventName, Value)>,
-    pub answer: Result<Value, String>,
+    before: Vec<(EventName, Value)>,
+    answer: Result<Value, String>,
     /// Events published right behind the answer, in the same write.
-    pub behind: Vec<(EventName, Value)>,
+    behind: Vec<(EventName, Value)>,
     /// The host hangs up after this write.
-    pub hang_up: bool,
+    hang_up: bool,
 }
 
 impl Reply {
@@ -120,9 +120,12 @@ pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<Duplex
     assert!(hello.contains("\"t\":\"hello\""), "{hello}");
     peer_write
         .write_all(
-            format!(
-                "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"host\",\"pid\":1,\"hwnds\":[]}}\n"
-            )
+            encode(&Message::Hello {
+                protocol: PROTOCOL,
+                role: Role::Host,
+                pid: 1,
+                hwnds: Vec::new(),
+            })
             .as_bytes(),
         )
         .await

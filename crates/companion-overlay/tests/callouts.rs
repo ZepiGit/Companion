@@ -89,7 +89,12 @@ fn page_cases() -> Vec<PageCase> {
 
 /// The speech note of the card as it is built now.
 fn note(run: &Run) -> Option<String> {
-    match &run.state.jungler().node().content.as_ref()?.body {
+    note_of(&run.state)
+}
+
+/// The speech note of a store's jungler card as it is built now.
+fn note_of(state: &OverlayState) -> Option<String> {
+    match &state.jungler().node().content.as_ref()?.body {
         Body::Tracking(tracking) => tracking.speech.clone(),
         Body::State { .. } => None,
     }
@@ -331,12 +336,7 @@ fn an_engine_error_shows_on_the_card_until_a_callout_succeeds() {
         json!(r#"{"jungler":{"mode":"always","key":"Tab"}}"#),
     );
     shell.tracker(1, json!({}));
-    let speech =
-        |state: &OverlayState| match &state.jungler().node().content.as_ref().expect("card").body {
-            Body::Tracking(tracking) => tracking.speech.clone(),
-            Body::State { .. } => None,
-        };
-    assert_eq!(speech(&shell.state), None);
+    assert_eq!(note_of(&shell.state), None);
     let built = shell.state.jungler().node().rebuilds;
     shell.state.speech_error(Some("interrupted"));
     assert_eq!(
@@ -346,11 +346,11 @@ fn an_engine_error_shows_on_the_card_until_a_callout_succeeds() {
     );
     shell.state.speech_error(Some("audio-hardware"));
     assert_eq!(
-        speech(&shell.state).as_deref(),
+        note_of(&shell.state).as_deref(),
         Some("Voice callout failed: audio-hardware")
     );
     shell.tracker(2, json!({}));
-    assert_eq!(speech(&shell.state), None);
+    assert_eq!(note_of(&shell.state), None);
 }
 
 #[test]
@@ -363,21 +363,10 @@ fn without_a_speaker_nothing_is_said_and_the_card_says_why() {
     );
     shell.tracker(1, json!({}));
     assert_eq!(shell.recorder.take(), vec![]);
-    match &shell
-        .state
-        .jungler()
-        .node()
-        .content
-        .as_ref()
-        .expect("card")
-        .body
-    {
-        Body::Tracking(tracking) => assert_eq!(
-            tracking.speech.as_deref(),
-            Some("Voice callouts unavailable: this system has no speech synthesis.")
-        ),
-        other => panic!("{other:?}"),
-    }
+    assert_eq!(
+        note_of(&shell.state).as_deref(),
+        Some("Voice callouts unavailable: this system has no speech synthesis.")
+    );
 }
 
 #[test]

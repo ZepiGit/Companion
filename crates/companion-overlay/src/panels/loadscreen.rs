@@ -6,8 +6,9 @@
 //! `companion_core::overlay::loadscreen`; this module only draws. Sizes are CSS
 //! px at `--s` (window height / 1440), which the render result carries as
 //! `scale`. The style scope of the page does not use the app tokens, so the
-//! colours are its own `:root` variables; `tests/panel_loadscreen.rs` reads
-//! the HTML and fails when one of them drifts.
+//! colours are its own `:root` variables; `tests/panel_loadscreen.rs` pins
+//! them against the computed inks of the golden loadscreen document and
+//! fails when one of them drifts.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -301,7 +302,7 @@ pub fn paint(ui: &mut egui::Ui, render: &Render, ctx: &PanelCtx<'_>) {
 }
 
 /// Paints every track of `render`, each at the state `entry_of` reports.
-pub fn paint_with(
+fn paint_with(
     ui: &mut egui::Ui,
     render: &Render,
     ctx: &PanelCtx<'_>,
@@ -311,8 +312,18 @@ pub fn paint_with(
         return;
     };
     let origin = ui.ctx().content_rect().min;
+    // One scan per frame, not per track: the answer cannot change in a frame.
+    let bold_family = has_bold(ui.ctx());
     for track in &render.tracks {
-        paint_track(ui, origin, track, scale as f32, ctx, entry_of(track));
+        paint_track(
+            ui,
+            origin,
+            track,
+            scale as f32,
+            ctx,
+            entry_of(track),
+            bold_family,
+        );
     }
 }
 
@@ -393,6 +404,7 @@ fn paint_track(
     scale: f32,
     ctx: &PanelCtx<'_>,
     entry: Entry,
+    bold_family: bool,
 ) {
     if entry.alpha <= 0.0 {
         return;
@@ -457,7 +469,6 @@ fn paint_track(
     });
 
     // The fields stack from the top padding, centred, with the rule between.
-    let bold_family = has_bold(ui.ctx());
     let content = Rect::from_min_max(
         rect.min + Vec2::new(0.0, PAD_TOP * scale),
         rect.max - Vec2::new(0.0, PAD_BOTTOM * scale),
@@ -505,15 +516,14 @@ fn paint_run(
     let spacing = 2.5 * scale;
     let font = FontId::new(size, FontFamily::Monospace);
     let color = RUN.gamma_multiply(alpha);
+    // Only two glyphs exist; lay each out once and clone the galley.
+    let plus = ui
+        .painter()
+        .layout_no_wrap("+".to_owned(), font.clone(), color);
+    let dot = ui.painter().layout_no_wrap(".".to_owned(), font, color);
     let glyphs: Vec<_> = run
         .iter()
-        .map(|won| {
-            ui.painter().layout_no_wrap(
-                if *won { "+" } else { "." }.to_owned(),
-                font.clone(),
-                color,
-            )
-        })
+        .map(|won| if *won { plus.clone() } else { dot.clone() })
         .collect();
     let advance = glyphs.first().map_or(0.0, |glyph| glyph.size().x);
     let pitch = advance + spacing;

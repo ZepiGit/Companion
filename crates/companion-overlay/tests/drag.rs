@@ -132,14 +132,25 @@ fn move_mode_shows_the_panel_name_in_its_placeholder() {
 }
 
 /// A shell that records the finish call, the way the JS test watches the
-/// `set_overlay_move_mode` invoke.
+/// `set_overlay_move_mode` invoke, and the positions saved for it.
 #[derive(Default)]
 struct RecordingShell {
     finished: Mutex<bool>,
+    saved: Mutex<Vec<(String, String)>>,
 }
 
 impl companion_overlay::app::Shell for RecordingShell {
-    fn save_panel_pos(&self, _mutation: companion_core::prefs::Mutation) {}
+    fn save_panel_pos(&self, mutation: companion_core::prefs::Mutation) {
+        match &mutation.write {
+            companion_core::prefs::WriteCommand::Set { key, value } => {
+                self.saved
+                    .lock()
+                    .expect("recording mutex poisoned")
+                    .push((key.clone(), value.clone()));
+            }
+            companion_core::prefs::WriteCommand::Remove { .. } => {}
+        }
+    }
 
     fn finish_move_mode(&self) {
         *self.finished.lock().expect("recording mutex poisoned") = true;
@@ -178,29 +189,6 @@ fn the_finish_button_clicks_the_shell() {
 // machine, and the recording shell (which used to be a stub) carries the
 // mutation the release saves.
 
-/// The recording shell, now real: `save_panel_pos` keeps the stored map's
-/// JSON so the test can read the saved position back.
-#[derive(Default)]
-struct RecordingPositionShell {
-    saved: Mutex<Vec<(String, String)>>,
-}
-
-impl companion_overlay::app::Shell for RecordingPositionShell {
-    fn save_panel_pos(&self, mutation: companion_core::prefs::Mutation) {
-        match &mutation.write {
-            companion_core::prefs::WriteCommand::Set { key, value } => {
-                self.saved
-                    .lock()
-                    .expect("recording mutex poisoned")
-                    .push((key.clone(), value.clone()));
-            }
-            companion_core::prefs::WriteCommand::Remove { .. } => {}
-        }
-    }
-
-    fn finish_move_mode(&self) {}
-}
-
 /// A release at a pointer position no move frame has seen must save that
 /// final position, not the previous frame's. The reviewer's case is even
 /// sharper: the move and the release land in the SAME egui frame, where
@@ -208,82 +196,25 @@ impl companion_overlay::app::Shell for RecordingPositionShell {
 /// position.
 #[test]
 fn a_release_frame_saves_the_final_pointer_position() {
-    let rect = egui::Rect::from_min_size(egui::pos2(50.0, 50.0), egui::vec2(160.0, 60.0));
-    let view = (1920.0, 1080.0);
-    let shared = Arc::new(Mutex::new(companion_overlay::store::OverlayState::new()));
-    let recording = Arc::new(RecordingPositionShell::default());
-    let recording_assert = Arc::clone(&recording);
-    // The unsize coercion happens on the moved value.
-    let shell: Arc<dyn companion_overlay::app::Shell> = recording;
-    let mut app = companion_overlay::app::OverlayApp::new(
-        companion_overlay::store::OverlayState::new(),
-        true,
-    )
-    .with_shared(shared)
-    .with_shell(shell);
-
-    let ctx = egui::Context::default();
-    let input_of = |events: Vec<egui::Event>, time: f64| egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(1920.0, 1080.0),
-        )),
-        events,
-        time: Some(time),
-        ..Default::default()
-    };
-
-    let slots = [(Panel::Items, rect)];
-    let mut output = ctx.run_ui(input_of(vec![], 0.0), |ui| app.wire_drag(ui, &slots, view));
-    // A headless run never paints, so the texture updates are dropped.
-    output.textures_delta.clear();
-
+    let mut rig = DragRig::new();
+    rig.frame(vec![]);
     // Press inside the panel starts the drag; the grab offset is
     // (80 - 50, 80 - 50) = (30, 30).
-    let pressed = input_of(
-        vec![egui::Event::PointerButton {
-            pos: egui::pos2(80.0, 80.0),
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::default(),
-        }],
-        1.0,
-    );
-    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, &slots, view));
-    output.textures_delta.clear();
-
+    rig.frame(vec![press(80.0, 80.0)]);
     // The pointer moves to (200, 100) and releases at (260, 160) in the
     // SAME frame — one pointer event frame never sees the release pos, so
     // only the release response still carries it.
-    let moved_and_released = input_of(
-        vec![
-            egui::Event::PointerMoved(egui::pos2(200.0, 100.0)),
-            egui::Event::PointerButton {
-                pos: egui::pos2(260.0, 160.0),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::default(),
-            },
-        ],
-        2.0,
-    );
-    let mut output = ctx.run_ui(moved_and_released, |ui| app.wire_drag(ui, &slots, view));
-    output.textures_delta.clear();
+    rig.frame(vec![moved(200.0, 100.0), release(260.0, 160.0)]);
 
     // The release position is what gets saved: (260 - 30, 160 - 30).
-    let saved = recording_assert
-        .saved
-        .lock()
-        .expect("recording mutex poisoned");
-    assert_eq!(saved.len(), 1, "one release saves one position");
-    assert_eq!(saved[0].0, "overlayPanelPos_v1");
-    let map: serde_json::Value =
-        serde_json::from_str(&saved[0].1).expect("the saved map is valid JSON");
     assert_eq!(
-        map["panel"],
-        serde_json::json!({ "x": 230.0, "y": 130.0 }),
+        rig.saves(),
+        vec![(230.0, 130.0)],
         "the release position (not the previous frame's) is saved"
     );
+    let saved = rig.saved.saved.lock().expect("recording mutex poisoned");
+    assert_eq!(saved.len(), 1, "one release saves one position");
+    assert_eq!(saved[0].0, "overlayPanelPos_v1");
 }
 
 /// The shell of the gesture cases: a store the frame writes the saved
@@ -291,7 +222,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
 struct DragRig {
     ctx: egui::Context,
     app: companion_overlay::app::OverlayApp,
-    saved: Arc<RecordingPositionShell>,
+    saved: Arc<RecordingShell>,
     time: f64,
     /// The panels of every frame, in DOM order.
     slots: Vec<(Panel, egui::Rect)>,
@@ -300,7 +231,7 @@ struct DragRig {
 impl DragRig {
     fn new() -> Self {
         let shared = Arc::new(Mutex::new(companion_overlay::store::OverlayState::new()));
-        let saved = Arc::new(RecordingPositionShell::default());
+        let saved = Arc::new(RecordingShell::default());
         let shell: Arc<dyn companion_overlay::app::Shell> = saved.clone();
         let app = companion_overlay::app::OverlayApp::new(
             companion_overlay::store::OverlayState::new(),

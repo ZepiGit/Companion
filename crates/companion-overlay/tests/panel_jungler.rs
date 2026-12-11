@@ -510,29 +510,29 @@ fn the_card_asks_for_frames_only_while_something_moves() {
         rig.repaint_delay()
     );
     // Hidden by its hold, a danger card is not on the screen: no frames.
-    let golden = case("status-mia-danger");
-    let mut setup = golden.setup.clone();
-    setup["storage"] = json!({});
-    let mut rig = Rig::new(&setup, egui::vec2(1920.0, 1080.0));
-    rig.play_case(&golden, 1);
-    rig.harness.run_steps(3);
-    assert!(
-        rig.repaint_delay() > Duration::from_millis(100),
-        "{:?}",
-        rig.repaint_delay()
-    );
     // Reduced motion leaves it standing still as well.
     let golden = case("status-mia-danger");
-    let mut setup = golden.setup.clone();
-    setup["reducedMotion"] = json!(true);
-    let mut rig = Rig::new(&setup, egui::vec2(1920.0, 1080.0));
-    rig.play_case(&golden, 1);
-    rig.harness.run_steps(3);
-    assert!(
-        rig.repaint_delay() > Duration::from_millis(100),
-        "{:?}",
-        rig.repaint_delay()
-    );
+    for setup in [
+        {
+            let mut setup = golden.setup.clone();
+            setup["storage"] = json!({});
+            setup
+        },
+        {
+            let mut setup = golden.setup.clone();
+            setup["reducedMotion"] = json!(true);
+            setup
+        },
+    ] {
+        let mut rig = Rig::new(&setup, egui::vec2(1920.0, 1080.0));
+        rig.play_case(&golden, 1);
+        rig.harness.run_steps(3);
+        assert!(
+            rig.repaint_delay() > Duration::from_millis(100),
+            "{:?}",
+            rig.repaint_delay()
+        );
+    }
 }
 
 #[test]
@@ -753,7 +753,7 @@ impl BoxSet {
                 put("name_left", name[0] - head[0]);
                 put("name_middle", middle(&name) - middle(&head));
                 if let Some(chip) = self.chip {
-                    put("chip_right", right(&card) - right(&chip) - 13.0 + 13.0);
+                    put("chip_right", right(&card) - right(&chip));
                     put("chip_middle", middle(&chip) - middle(&head));
                 }
             } else {
@@ -916,7 +916,6 @@ fn the_card_has_the_boxes_the_page_has() {
 
 #[test]
 fn the_card_is_as_wide_as_its_widest_element_between_190_and_320() {
-    let theme = Theme::overlay();
     let measure = |content: &Content| painted_boxes(content).1;
     // The page's plate is 340 wide for a text that does not fit (Chromium:
     // 320 of content and 20 of plate); a short card is 190 plus the plate.
@@ -946,7 +945,6 @@ fn the_card_is_as_wide_as_its_widest_element_between_190_and_320() {
         "the name wraps: {:?}",
         boxes.name
     );
-    let _ = theme;
 }
 
 // -- Pictures --------------------------------------------------------------

@@ -7,7 +7,7 @@
 //! golden file pins them to the JS; this module only turns the model into
 //! widgets.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use companion_core::overlay::skills::{Line, SkillKey, Skills, SkillsModel, View};
 use egui::text::{LayoutJob, TextFormat};
@@ -73,6 +73,13 @@ impl Colors {
             line_key: css_color(CSS_BRIGHT_TEXT),
         }
     }
+}
+
+/// The CSS colours, parsed once: the hex strings never change, so a frame
+/// must not pay for re-reading them.
+fn css_colors() -> Colors {
+    static COLORS: LazyLock<Colors> = LazyLock::new(Colors::css);
+    *COLORS
 }
 
 /// What the plate needs before anything is placed: the text of every part laid
@@ -189,7 +196,7 @@ fn key_colors(key: &SkillKey, colors: &Colors) -> (Color32, Color32) {
 pub fn plate_size(ui: &egui::Ui, model: &SkillsModel) -> Option<Vec2> {
     match &model.view {
         View::Hidden => None,
-        View::Shown(skills) => Some(plan(ui, skills, &Colors::css()).plate_size),
+        View::Shown(skills) => Some(plan(ui, skills, &css_colors()).plate_size),
     }
 }
 
@@ -198,7 +205,7 @@ pub fn paint(ui: &mut egui::Ui, model: &SkillsModel, ctx: &PanelCtx<'_>) {
     let View::Shown(skills) = &model.view else {
         return;
     };
-    let colors = Colors::css();
+    let colors = css_colors();
     let Plan {
         title,
         keys,
@@ -239,17 +246,14 @@ pub fn paint(ui: &mut egui::Ui, model: &SkillsModel, ctx: &PanelCtx<'_>) {
     }
 
     let line_top = keys_top + KEY_SIZE.y + LINE_MARGIN_TOP;
-    let line_text = match &skills.line {
-        Line::Maxed(text) => text.clone(),
-        Line::Next { label, key } => format!("{label}{key}"),
-    };
-    paint_text(
-        ui,
-        Rect::from_min_size(Pos2::new(origin.x, line_top), line.size()),
-        line,
-        "skills_line",
-        &line_text,
-    );
+    let line_rect = Rect::from_min_size(Pos2::new(origin.x, line_top), line.size());
+    match &skills.line {
+        Line::Maxed(text) => paint_text(ui, line_rect, line, "skills_line", text),
+        Line::Next { label, key } => {
+            let line_text = format!("{label}{key}");
+            paint_text(ui, line_rect, line, "skills_line", &line_text);
+        }
+    }
 }
 
 /// A laid-out text at `rect` with its accessible name.

@@ -78,7 +78,7 @@ pub fn compose(canvas: &Canvas, scale: f32) -> ([usize; 2], Vec<[f32; 4]>) {
 
 /// The canvas as the element shows it: composed, then at the element's
 /// opacity.
-pub fn image(canvas: &Canvas, scale: f32) -> ColorImage {
+fn image(canvas: &Canvas, scale: f32) -> ColorImage {
     let (size, pixels) = compose(canvas, scale);
     let bytes = |value: f32| (value * CANVAS_OPACITY * 255.0).round().clamp(0.0, 255.0) as u8;
     ColorImage::new(

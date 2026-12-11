@@ -24,10 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use companion_core::overlay::jungler_page::HydrationId;
-use companion_ipc::commands::{
-    CommandName, GetAugmentSelectionSnapshotArgs, GetJungleTrackerSnapshotArgs,
-    GetRelicTimersSnapshotArgs,
-};
+use companion_ipc::commands::CommandName;
 use companion_ipc::protocol::session::{ClientSession, SessionError};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -54,7 +51,7 @@ pub enum Call {
 }
 
 impl Call {
-    pub fn command(self) -> CommandName {
+    fn command(self) -> CommandName {
         match self {
             Self::Jungler(_) => CommandName::GetJungleTrackerSnapshot,
             Self::Snapshot(Snapshot::Relics(_)) => CommandName::GetRelicTimersSnapshot,
@@ -63,16 +60,8 @@ impl Call {
     }
 
     fn args(self) -> Value {
-        match self {
-            Self::Jungler(_) => serde_json::to_value(GetJungleTrackerSnapshotArgs {}),
-            Self::Snapshot(Snapshot::Relics(_)) => {
-                serde_json::to_value(GetRelicTimersSnapshotArgs {})
-            }
-            Self::Snapshot(Snapshot::Augments(_)) => {
-                serde_json::to_value(GetAugmentSelectionSnapshotArgs {})
-            }
-        }
-        .expect("snapshot args serialize")
+        // Every snapshot call takes no arguments.
+        serde_json::json!({})
     }
 }
 
@@ -100,7 +89,7 @@ impl OpenCalls {
     }
 
     /// How many calls wait for their answer.
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 

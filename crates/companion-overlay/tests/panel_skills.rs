@@ -817,16 +817,6 @@ fn rule(html: &str, selector: &str) -> String {
     body[..body.find('}').expect("rule ends")].to_owned()
 }
 
-/// The value of `property` in the rule, up to the semicolon.
-fn declared(rule: &str, property: &str) -> String {
-    let (_, body) = rule.split_once('{').expect("a rule has a body");
-    body.split(';')
-        .filter_map(|declaration| declaration.split_once(':'))
-        .find(|(name, _)| name.trim() == property)
-        .map(|(_, value)| value.trim().to_owned())
-        .unwrap_or_else(|| panic!("`{property}` is not declared in {rule}"))
-}
-
 #[test]
 fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let colors = skills::Colors::css();
@@ -856,30 +846,6 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let plate = rule(&html, "#panel, #timers, .opanel");
     assert!(plate.contains("padding: 7px 9px"));
     assert_eq!(skills::PLATE_PADDING, egui::vec2(9.0, 7.0));
-}
-
-#[test]
-fn the_panel_measures_match_overlay_html() {
-    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
-    let html = std::fs::read_to_string(
-        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
-    )
-    .expect("the frozen overlay rules");
-    let key = rule(&html, ".sk-key");
-    assert_eq!(declared(&key, "width"), "22px");
-    assert_eq!(declared(&key, "height"), "20px");
-    assert_eq!(declared(&key, "font-size"), "11px");
-    assert_eq!(declared(&rule(&html, ".sk-keys"), "gap"), "5px");
-    assert_eq!(declared(&rule(&html, ".sk-key.max"), "opacity"), "0.4");
-    let line = rule(&html, ".sk-next");
-    assert_eq!(declared(&line, "margin-top"), "5px");
-    assert_eq!(declared(&line, "font-size"), "10px");
-    let title = rule(&html, ".op-title");
-    assert_eq!(declared(&title, "font-size"), "10px");
-    assert_eq!(declared(&title, "letter-spacing"), "0.08em");
-    assert_eq!(declared(&title, "text-transform"), "uppercase");
-    assert_eq!(declared(&title, "margin"), "0 0 6px");
-    assert_eq!(declared(&title, "padding-bottom"), "5px");
 }
 
 /// Records the storage writes the shell hands to its host.

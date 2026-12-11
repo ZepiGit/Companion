@@ -686,8 +686,11 @@ mod win {
             if let Some(error) = &read.error {
                 eprintln!("speech voices listed in part: {error}");
             }
-            let (tokens, listed): (Vec<_>, Vec<_>) = read.tokens.into_iter().unzip();
-            let voices = sapi::voices(&listed, locale_of);
+            let VoiceSet {
+                tokens,
+                listed,
+                voices,
+            } = VoiceSet::from_pairs(read.tokens);
             Ok(Self {
                 voice,
                 notify,
@@ -816,6 +819,27 @@ mod win {
         }
     }
 
+    /// The tokens of one enumeration, split into the COM tokens, their
+    /// listed descriptions and the voices built from them: the shape both
+    /// the engine and the self-test probe hold.
+    struct VoiceSet {
+        tokens: Vec<ISpObjectToken>,
+        listed: Vec<Token>,
+        voices: Vec<Voice>,
+    }
+
+    impl VoiceSet {
+        fn from_pairs(pairs: Vec<(ISpObjectToken, Token)>) -> Self {
+            let (tokens, listed): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
+            let voices = sapi::voices(&listed, locale_of);
+            Self {
+                tokens,
+                listed,
+                voices,
+            }
+        }
+    }
+
     /// `GetVoiceTokens`: the OneCore category if it opens, else
     /// `SPCAT_VOICES`; every token read with what `GetVoices` reads of it.
     /// `Err` when neither category opens.
@@ -885,28 +909,27 @@ mod win {
         }
     }
 
-    /// `LCIDToLocaleName(lcid, …, 0)` as Chromium calls it for a voice.
-    fn locale_of(lcid: u32) -> Option<String> {
+    /// `LCIDToLocaleName(lcid, …, flags)` into a stack buffer.
+    fn lcid_to_locale(lcid: u32, flags: u32) -> Option<String> {
         let mut buffer = [0u16; MAX_LOCALE_NAME as usize];
         // SAFETY: the buffer outlives the call and its length is passed with it.
-        let written = unsafe { LCIDToLocaleName(lcid, Some(&mut buffer), 0) };
+        let written = unsafe { LCIDToLocaleName(lcid, Some(&mut buffer), flags) };
         locale_name(&buffer, written)
+    }
+
+    /// `LCIDToLocaleName(lcid, …, 0)` as Chromium calls it for a voice.
+    fn locale_of(lcid: u32) -> Option<String> {
+        lcid_to_locale(lcid, 0)
     }
 
     /// The user's default UI language as a locale name, the way the shell
     /// handed it to WebView2 (wry: `LCIDToLocaleName(GetUserDefaultUILanguage(),
     /// LOCALE_ALLOW_NEUTRAL_NAMES)`); `None` when the conversion fails.
     fn user_ui_language() -> Option<String> {
-        let mut buffer = [0u16; MAX_LOCALE_NAME as usize];
-        // SAFETY: the buffer outlives the call and its length is passed with it.
-        let written = unsafe {
-            LCIDToLocaleName(
-                u32::from(GetUserDefaultUILanguage()),
-                Some(&mut buffer),
-                LOCALE_ALLOW_NEUTRAL_NAMES,
-            )
-        };
-        locale_name(&buffer, written)
+        lcid_to_locale(
+            u32::from(unsafe { GetUserDefaultUILanguage() }),
+            LOCALE_ALLOW_NEUTRAL_NAMES,
+        )
     }
 
     /// 16 kHz, 16 bit, mono PCM: what the self-test's memory stream takes.
@@ -948,9 +971,12 @@ mod win {
             // A list cut short by a failing `Next` is an error here, never an
             // empty or partial list that skips or passes.
             |probe| {
-                let (tokens, listed): (Vec<_>, Vec<_>) =
-                    voice_tokens()?.complete()?.into_iter().unzip();
-                probe.voices = sapi::voices(&listed, locale_of);
+                let VoiceSet {
+                    tokens,
+                    listed,
+                    voices,
+                } = VoiceSet::from_pairs(voice_tokens()?.complete()?);
+                probe.voices = voices;
                 probe.tokens = tokens;
                 probe.listed = listed;
                 Ok(probe.voices.len())

@@ -76,22 +76,11 @@ pub fn placement(
     if !window.contains_rect(panel.union(tab)) {
         return None;
     }
+    let row_y = |i: usize| board.rows[i].y as f32 + 22.0 * scale;
     Some(Placement {
-        left: std::array::from_fn(|i| {
-            point(
-                seam + half(Side::Left) * scale,
-                board.rows[i].y as f32 + 22.0 * scale,
-            )
-        }),
-        right: std::array::from_fn(|i| {
-            point(
-                seam + half(Side::Right) * scale,
-                board.rows[i].y as f32 + 22.0 * scale,
-            )
-        }),
-        pair: std::array::from_fn(|i| {
-            point(seam - 10.0 * scale, board.rows[i].y as f32 + 22.0 * scale)
-        }),
+        left: std::array::from_fn(|i| point(seam + half(Side::Left) * scale, row_y(i))),
+        right: std::array::from_fn(|i| point(seam + half(Side::Right) * scale, row_y(i))),
+        pair: std::array::from_fn(|i| point(seam - 10.0 * scale, row_y(i))),
         tab,
         unit: scale / pixels_per_point,
     })
@@ -121,14 +110,13 @@ fn half(side: Side) -> f32 {
     }
 }
 
-// Preserve Live Client order within each team, including manually unsorted roles.
-fn row_order(
-    view: &ItemDiffView,
-) -> impl Iterator<Item = &companion_core::overlay::item_diff::view::RowView> {
-    view.rows.iter().take(5)
-}
-
 const GOLD: Color32 = Color32::from_rgb(0xC8, 0xAA, 0x6E);
+/// The halo behind outlined text and its arrow, and the offset shadow of the
+/// plain ones.
+fn halo() -> Color32 {
+    Color32::from_rgba_unmultiplied(1, 10, 19, 217)
+}
+const SHADOW: Color32 = Color32::from_black_alpha(179);
 const ALLY: Color32 = Color32::from_rgb(0x51, 0xA2, 0xE6);
 const ENEMY: Color32 = Color32::from_rgb(0xF0, 0x55, 0x4A);
 const UNKNOWN: Color32 = Color32::from_rgb(0x8C, 0x88, 0x7C);
@@ -143,9 +131,24 @@ fn text(
     color: Color32,
     outline: bool,
 ) {
-    let ppp = painter.ctx().pixels_per_point();
     let family = crate::theme::league_sans(painter.ctx());
     let galley = painter.layout_no_wrap(value.to_owned(), FontId::new(size, family), color);
+    paint_galley(painter, anchor, align, galley, size, color, outline);
+}
+
+/// Paints an already-laid-out `galley`: the caller that measured its width
+/// for an arrow hands the same layout in instead of laying the label out a
+/// second time.
+fn paint_galley(
+    painter: &egui::Painter,
+    anchor: Pos2,
+    align: Align2,
+    galley: std::sync::Arc<egui::Galley>,
+    size: f32,
+    color: Color32,
+    outline: bool,
+) {
+    let ppp = painter.ctx().pixels_per_point();
     let rect = align.anchor_rect(Rect::from_min_size(anchor, galley.size()));
     let pos = Pos2::new(
         (rect.min.x * ppp).round() / ppp,
@@ -166,14 +169,14 @@ fn text(
             painter.galley_with_override_text_color(
                 pos + Vec2::new(x * d, y * d),
                 galley.clone(),
-                Color32::from_rgba_unmultiplied(1, 10, 19, 217),
+                halo(),
             );
         }
     } else {
         painter.galley_with_override_text_color(
             pos + Vec2::new(0.0, 1.0 / ppp),
             galley.clone(),
-            Color32::from_black_alpha(179),
+            SHADOW,
         );
     }
     painter.galley_with_override_text_color(pos, galley, color);
@@ -218,11 +221,11 @@ fn difference(
         } else {
             0.0
         };
-    text(
+    paint_galley(
         painter,
         Pos2::new(text_x, anchor.y),
         Align2::LEFT_CENTER,
-        &label,
+        galley,
         size,
         color,
         outline,
@@ -250,10 +253,7 @@ fn difference(
             painter.add(Shape::convex_polygon(
                 points.clone(),
                 Color32::TRANSPARENT,
-                Stroke::new(
-                    2.0 / painter.ctx().pixels_per_point(),
-                    Color32::from_rgba_unmultiplied(1, 10, 19, 217),
-                ),
+                Stroke::new(2.0 / painter.ctx().pixels_per_point(), halo()),
             ));
         } else {
             painter.add(Shape::convex_polygon(
@@ -261,7 +261,7 @@ fn difference(
                     .iter()
                     .map(|p| *p + Vec2::new(0.0, 1.0 / painter.ctx().pixels_per_point()))
                     .collect(),
-                Color32::from_black_alpha(179),
+                SHADOW,
                 Stroke::NONE,
             ));
         }
@@ -298,7 +298,8 @@ pub fn paint(
         return false;
     };
     let painter = ui.painter();
-    for (i, row) in row_order(view).enumerate() {
+    // Preserve Live Client order within each team, including manually unsorted roles.
+    for (i, row) in view.rows.iter().take(5).enumerate() {
         for (player, anchor) in [(&row.left, place.left[i]), (&row.right, place.right[i])] {
             if let Some(player) = player {
                 let label = player
@@ -426,7 +427,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn differences_use_raw_values_and_point_toward_the_richer_half() {
+    fn delta_points_toward_the_richer_half() {
         assert_eq!(
             delta(Some(1100.0), "de"),
             ("1,1k".into(), Some(Side::Left), ALLY)

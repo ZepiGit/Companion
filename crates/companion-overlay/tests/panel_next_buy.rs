@@ -9,7 +9,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use common::{event, install_test_fonts, preview_item_db, repo_root};
@@ -37,9 +37,12 @@ use egui_kittest::{
 use serde_json::{json, Value};
 
 /// The preview catalog behind the Playwright overlay specs, pushed through the
-/// same reply shape `get_item_db` answers with.
+/// same reply shape `get_item_db` answers with. Built once per test binary:
+/// the fixture file does not change while the tests run, and no caller
+/// mutates the table it gets.
 fn item_db() -> ItemDb {
-    preview_item_db(None)
+    static DB: LazyLock<ItemDb> = LazyLock::new(|| preview_item_db(None));
+    (*DB).clone()
 }
 
 /// `seedStorage` of tools/preview/mock-bootstrap.js:222: the champion's
@@ -1405,7 +1408,7 @@ fn shell_rig_with(state: OverlayState, catalog: ItemCatalog) -> ShellRig {
 }
 
 #[test]
-fn the_shell_paints_the_panel_for_fresh_evidence() {
+fn the_shell_paints_the_panel() {
     let mut rig = shell_rig(scenario("ingame-early"));
     rig.harness.run_steps(2);
     rig.harness.get_by_label("Liandry's Torment");

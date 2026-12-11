@@ -154,12 +154,12 @@ fn natural_width(ui: &egui::Ui, job: &LayoutJob) -> f32 {
     ui.painter().layout_job(job.clone()).size().x
 }
 
-/// The width a plate takes: `width: max-content` under `max-width`. The two
-/// borders, the padding and the tier cell are always there; a compact plate
-/// has nothing else, the others the gap and the wider of their two lines.
-pub fn plate_width(ui: &egui::Ui, badge: &Badge, theme: &Theme) -> f32 {
+/// The width a plate takes for its already-built `lines`: `width:
+/// max-content` under `max-width`. The two borders, the padding and the tier
+/// cell are always there; a compact plate has nothing else, the others the
+/// gap and the wider of their two lines.
+fn width_of(ui: &egui::Ui, badge: &Badge, lines: &Lines) -> f32 {
     let m = &badge.metrics;
-    let lines = lines_of(badge, &Colors::from_theme(theme), &Faces::of(ui.ctx()));
     let icon = m.icon as f32;
     let content = if badge.compact {
         icon
@@ -170,23 +170,13 @@ pub fn plate_width(ui: &egui::Ui, badge: &Badge, theme: &Theme) -> f32 {
     (TONE_EDGE + BORDER + 2.0 * m.padding as f32 + content).min(badge.max_width as f32)
 }
 
-/// The rect of a plate: centred on its `left` (`translateX(-50%)`), hanging
-/// from its `top`.
-pub fn plate_rect(ui: &egui::Ui, badge: &Badge, theme: &Theme) -> Rect {
-    let width = plate_width(ui, badge, theme);
-    Rect::from_min_size(
-        egui::pos2(badge.left as f32 - width / 2.0, badge.top as f32),
-        Vec2::new(width, badge.height as f32),
-    )
-}
-
 /// Where the overlay window's client area sits on the desktop
 /// (`refreshOverlayOrigin`, ui/overlay.js:811): the position the window
 /// reports, in physical pixels, and the scale that makes a CSS pixel. The
 /// window reports its inner rect in points, so the points are scaled back by
 /// the same ratio the plates are divided by. `None` until the window has
 /// reported a position.
-pub fn origin_of(ctx: &egui::Context) -> Option<Origin> {
+fn origin_of(ctx: &egui::Context) -> Option<Origin> {
     let scale = f64::from(ctx.pixels_per_point());
     let inner = ctx.input(|input| input.viewport().inner_rect)?;
     Origin::new(
@@ -277,17 +267,31 @@ pub fn plates(
 /// decorative and take no input (`pointer-events: none`): no text can be
 /// selected and nothing answers a pointer.
 pub fn paint(ui: &mut egui::Ui, badges: &[Badge], ctx: &PanelCtx<'_>) {
+    // One font lookup for the whole frame, not one per plate.
+    let colors = Colors::from_theme(ctx.theme);
+    let faces = Faces::of(ui.ctx());
     for badge in badges {
-        paint_plate(ui, badge, ctx);
+        paint_plate(ui, badge, &colors, &faces, ctx);
     }
 }
 
-fn paint_plate(ui: &mut egui::Ui, badge: &Badge, ctx: &PanelCtx<'_>) {
-    let colors = Colors::from_theme(ctx.theme);
-    let faces = Faces::of(ui.ctx());
+fn paint_plate(
+    ui: &mut egui::Ui,
+    badge: &Badge,
+    colors: &Colors,
+    faces: &Faces,
+    ctx: &PanelCtx<'_>,
+) {
     let m = &badge.metrics;
     let (icon, gap, pad) = (m.icon as f32, m.gap as f32, m.padding as f32);
-    let rect = plate_rect(ui, badge, ctx.theme);
+    // The lines are built once: their width sizes the plate, and the labels
+    // below paint them.
+    let lines = lines_of(badge, colors, faces);
+    let width = width_of(ui, badge, &lines);
+    let rect = Rect::from_min_size(
+        egui::pos2(badge.left as f32 - width / 2.0, badge.top as f32),
+        Vec2::new(width, badge.height as f32),
+    );
     let painter = ui.painter().clone();
 
     painter.rect_filled(rect, 0.0, colors.background);
@@ -346,7 +350,6 @@ fn paint_plate(ui: &mut egui::Ui, badge: &Badge, ctx: &PanelCtx<'_>) {
     // directly under the first, on the CSS line heights. The glyphs of a 10 px
     // line on a 10.91 px line box reach past the box above and below, so the
     // clip only cuts the text at the right edge and at the plate's borders.
-    let lines = lines_of(badge, &colors, &faces);
     let (context_line, source_line) = (m.context_line as f32, m.source_line as f32);
     let left = tier.right() + gap;
     let top = inner.center().y - (context_line + source_line) / 2.0;

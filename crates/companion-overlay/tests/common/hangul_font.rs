@@ -32,7 +32,7 @@ pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
 }
 
 /// [`install_fonts`] for any set of font files.
-pub fn install_files(ctx: &egui::Context, files: FontFiles) {
+fn install_files(ctx: &egui::Context, files: FontFiles) {
     install_fonts_and_faces(
         ctx,
         files,

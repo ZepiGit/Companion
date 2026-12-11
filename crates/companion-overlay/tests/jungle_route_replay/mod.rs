@@ -55,11 +55,22 @@ impl Host {
 }
 
 pub fn cases() -> Vec<Case> {
-    helpers::golden_cases(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../companion-core/tests/golden/overlay_jungle_route_panel.json"),
-        "overlay_jungle_route_panel",
-    )
+    static CACHE: std::sync::LazyLock<Vec<Case>> = std::sync::LazyLock::new(|| {
+        helpers::golden_cases(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../companion-core/tests/golden/overlay_jungle_route_panel.json"),
+            "overlay_jungle_route_panel",
+        )
+    });
+    CACHE
+        .iter()
+        .map(|case| Case {
+            id: case.id.clone(),
+            setup: case.setup.clone(),
+            ops: case.ops.clone(),
+            snapshots: case.snapshots.clone(),
+        })
+        .collect()
 }
 
 pub fn case(id: &str) -> Case {
@@ -68,7 +79,7 @@ pub fn case(id: &str) -> Case {
 
 /// The store of a case's setup: both clocks by hand, the master switch on,
 /// the stored values the case seeds.
-pub fn state_of(setup: &Value, clock: &HandClock) -> OverlayState {
+fn state_of(setup: &Value, clock: &HandClock) -> OverlayState {
     let mut state = OverlayState::new()
         .with_page_clock(clock.page_clock())
         .with_wall_clock(clock.wall_clock());
@@ -79,7 +90,7 @@ pub fn state_of(setup: &Value, clock: &HandClock) -> OverlayState {
 
 /// The window's place on the desktop: at the corner unless the case says
 /// otherwise; a coordinate the oracle could not write (NaN) reads as null.
-pub fn origin_of(setup: &Value) -> Origin {
+fn origin_of(setup: &Value) -> Origin {
     let coordinate = |value: &Value| value.as_f64().unwrap_or(f64::NAN);
     let (x, y) = match setup.get("origin") {
         Some(origin) => (coordinate(&origin["x"]), coordinate(&origin["y"])),
@@ -94,7 +105,7 @@ pub fn origin_of(setup: &Value) -> Origin {
 
 /// One op of the oracle on `state`, the way the shell meets it. The window's
 /// own moves (`window`) are the caller's.
-pub fn apply_op(state: &mut OverlayState, clock: &HandClock, host: &Arc<Host>, op: &Value) {
+fn apply_op(state: &mut OverlayState, clock: &HandClock, host: &Arc<Host>, op: &Value) {
     let mut receive = |name: EventName, payload: Value| {
         receive_event(state, &event(name, payload), None, &**host);
     };

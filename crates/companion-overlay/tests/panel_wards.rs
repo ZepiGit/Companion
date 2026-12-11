@@ -582,9 +582,9 @@ fn the_panel_paints_its_korean_texts() {
 }
 
 #[test]
-fn a_longer_title_takes_more_lines_and_the_plate_follows() {
-    // German "Kontrollaugen verbraucht" wraps like the English title, and a
-    // long word cannot make the plate wider than its 140 px.
+fn a_longer_title_keeps_the_plate_width_and_seen_size_agreeing() {
+    // The German title is longer than the English one; the plate stays
+    // 140 px wide, and the size the shell places with is the painted size.
     let model = model_in(&running_game(), Lang::De, &Tables::none()).expect("shown");
     let (_, painted) = panel_harness(model.clone(), IconCache::detached(), "de");
     let painted = painted.get();
@@ -615,6 +615,15 @@ fn the_rows_sit_centered_with_a_portrait_beside_a_square_field() {
         2.0 * 44.0,
         "Ahri is the third ally, Garen the first"
     );
+}
+
+/// Every image address asked for so far, in arrival order.
+fn drain(requests: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<String> {
+    let mut asked = Vec::new();
+    while let Ok(url) = requests.try_recv() {
+        asked.push(url);
+    }
+    asked
 }
 
 /// A PNG of one colour, base64, the way `get_image` answers.
@@ -649,22 +658,12 @@ fn the_images_are_asked_for_once_by_their_address() {
     // control ward item (2055) once for every field that shows it.
     let (cache, mut requests) = IconCache::new();
     let (mut harness, _) = panel_harness(running_model(), cache.clone(), "en");
-    let mut asked = Vec::new();
-    while let Ok(url) = requests.try_recv() {
-        asked.push(url);
-    }
+    let mut asked = drain(&mut requests);
     asked.sort();
-    assert_eq!(
-        asked,
-        vec![
-            format!("{CDN}/champion/Ahri.png"),
-            format!("{CDN}/champion/Ezreal.png"),
-            format!("{CDN}/champion/Garen.png"),
-            format!("{CDN}/champion/Janna.png"),
-            format!("{CDN}/champion/LeeSin.png"),
-            format!("{CDN}/item/2055.png"),
-        ]
-    );
+    let mut expected = portraits_at("16.18.1");
+    expected.push(ward_at("16.18.1"));
+    expected.sort();
+    assert_eq!(asked, expected);
     for url in &asked {
         cache.deliver(url, Ok(png_of(32, [0xc8, 0x96, 0x3c, 0xff])));
     }
@@ -707,7 +706,7 @@ fn snapshot(name: &str, model: WardsModel, language: &'static str, deliver: bool
     let (cache, mut requests) = IconCache::new();
     let (mut harness, _) = panel_harness(model, cache.clone(), language);
     if deliver {
-        while let Ok(url) = requests.try_recv() {
+        for url in drain(&mut requests) {
             let color = if url.contains("/champion/") {
                 [0x4a, 0x6f, 0xa5, 0xff]
             } else {
@@ -1211,10 +1210,7 @@ fn a_catalog_that_arrives_later_is_used_by_the_next_frame() {
     );
     load_everything(&rig.catalog);
     rig.harness.run_steps(2);
-    let mut asked = Vec::new();
-    while let Ok(url) = requests.try_recv() {
-        asked.push(url);
-    }
+    let asked = drain(&mut requests);
     assert!(asked.contains(&format!("{CDN}/item/2055.png")), "{asked:?}");
     assert!(
         asked.contains(&format!("{CDN}/champion/Ahri.png")),
@@ -1230,22 +1226,12 @@ fn the_shell_asks_for_the_images_the_roster_names() {
     feed(&mut state, tick(Some(1)));
     let mut rig = shell_rig_with(state, cache);
     rig.harness.run_steps(2);
-    let mut asked = Vec::new();
-    while let Ok(url) = requests.try_recv() {
-        asked.push(url);
-    }
+    let mut asked = drain(&mut requests);
     asked.sort();
-    assert_eq!(
-        asked,
-        vec![
-            format!("{CDN}/champion/Ahri.png"),
-            format!("{CDN}/champion/Ezreal.png"),
-            format!("{CDN}/champion/Garen.png"),
-            format!("{CDN}/champion/Janna.png"),
-            format!("{CDN}/champion/LeeSin.png"),
-            format!("{CDN}/item/2055.png"),
-        ]
-    );
+    let mut expected = portraits_at("16.18.1");
+    expected.push(ward_at("16.18.1"));
+    expected.sort();
+    assert_eq!(asked, expected);
 }
 
 /// A rig on a running game whose catalog `set_up` fills, after two frames:
@@ -1257,10 +1243,7 @@ fn asked_with(set_up: impl FnOnce(&ItemCatalog)) -> Vec<String> {
     feed(&mut state, tick(Some(1)));
     let mut rig = shell_rig_set_up(state, cache, set_up);
     rig.harness.run_steps(2);
-    let mut asked = Vec::new();
-    while let Ok(url) = requests.try_recv() {
-        asked.push(url);
-    }
+    let mut asked = drain(&mut requests);
     asked.sort();
     asked
 }

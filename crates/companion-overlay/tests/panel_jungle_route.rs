@@ -2,8 +2,9 @@
 //! `#jungle-route-minimap` with its ring.
 //!
 //! First the production path of the shell against the real page in the oracle
-//! (`tests/golden/overlay_jungle_route_panel.json`): the list, the path, the
-//! requests and the ring's restarts after every op. Then the colours and the
+//! (`crates/companion-core/tests/golden/overlay_jungle_route_panel.json`):
+//! the list, the path, the requests and the ring's restarts after every op.
+//! Then the colours and the
 //! ring's animation against Chromium (`tests/golden/overlay_theme.json`), and
 //! the egui side: the shell paints exactly those texts where the model puts
 //! them, in a window of any size, and keeps repainting only while the ring
@@ -41,11 +42,6 @@ fn the_route_reproduces_the_js_golden() {
             run.apply(op);
             let (view, restarted) = run.view();
             let requests = run.new_requests();
-            // The page draws at its own events; a bare clock move that lands
-            // on a boundary leaves it as it was, while a frame shows the moment.
-            if op["check"].as_bool() == Some(false) {
-                continue;
-            }
             let layer = view.as_ref().map_or(Value::Null, layer_json);
             assert_close(
                 &view.as_ref().map_or(Value::Null, panel_json),
@@ -358,16 +354,18 @@ fn shell_after(id: &str, count: usize, size: (f32, f32)) -> Rig {
 
 const TITLE: &str = "Recommended jungle route";
 
+const ROUTE_ROWS: [&str; 3] = [
+    "1 Red buff Expected 1:45",
+    "2 Raptors Expected 1:59",
+    "3 Gromp Expected 2:32",
+];
+
 #[test]
 fn the_shell_paints_the_blue_route() {
     let mut rig = shell_after("blue-route-appears-with-the-answer", 2, (1920.0, 1080.0));
     assert!(rig.painted(TITLE));
     assert!(rig.painted("Static recommendation \u{2014} no camp completion tracking"));
-    for row in [
-        "1 Red buff Expected 1:45",
-        "2 Raptors Expected 1:59",
-        "3 Gromp Expected 2:32",
-    ] {
+    for row in ROUTE_ROWS {
         assert!(rig.painted(row), "{row}");
     }
     assert!(rig.painted("Source: Blitz junglePaths"));
@@ -388,18 +386,15 @@ fn the_shell_paints_the_korean_route() {
     run.play(&golden, 2);
     let title = run.view().0.expect("route").texts.title;
     assert_ne!(title, TITLE, "the title is Korean");
-    let mut rig = shell_after("language-ko", 2, (1920.0, 1080.0));
+    let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
     assert!(rig.painted(&title), "{title}");
 }
 
 #[test]
 fn the_shell_paints_the_red_route() {
     let mut rig = shell_after("red-route-appears-with-the-answer", 2, (1920.0, 1080.0));
-    for row in [
-        "1 Red buff Expected 1:45",
-        "2 Raptors Expected 1:59",
-        "3 Gromp Expected 2:32",
-    ] {
+    for row in ROUTE_ROWS {
         assert!(rig.painted(row), "{row}");
     }
     let golden = case("red-route-appears-with-the-answer");

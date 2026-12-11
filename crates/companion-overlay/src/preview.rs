@@ -44,7 +44,7 @@ impl FixturesDir {
         Self(path.into())
     }
 
-    pub fn scenario_path(&self, name: &str) -> PathBuf {
+    fn scenario_path(&self, name: &str) -> PathBuf {
         self.0.join(format!("{name}.json"))
     }
 }
@@ -146,16 +146,16 @@ fn parse_pair(name: &str, index: usize, pair: &Value) -> Result<AppEvent, String
 ///
 /// `--fixtures <dir>` wins. Without it the preview looks next to the
 /// executable's crate, which is where the core tests keep the files.
-pub fn fixtures_dir(flag: Option<&Path>, manifest_relative: &Path) -> FixturesDir {
+pub(crate) fn fixtures_dir(flag: Option<&Path>, manifest_relative: &Path) -> FixturesDir {
     FixturesDir::new(flag.unwrap_or(manifest_relative))
 }
 
 /// The file the browser preview's runtime is recorded in, next to the
-/// scenario folder (`tools/oracle/export-preview-runtime.mjs`).
-pub const RUNTIME_FILE: &str = "preview-runtime.json";
+/// scenario folder (the frozen fixture in `companion-core/tests/fixtures`).
+const RUNTIME_FILE: &str = "preview-runtime.json";
 
 /// The backend's item table of the preview catalog, next to the runtime file.
-pub const ITEM_DB_FILE: &str = "item-db-preview-16.18.1.json";
+const ITEM_DB_FILE: &str = "item-db-preview-16.18.1.json";
 
 /// What the browser preview hands the overlay page of one scenario: the
 /// storage it boots with, the master switch, the first round of events its
@@ -224,7 +224,7 @@ impl PreviewRuntime {
         Self::parse(&read(RUNTIME_FILE)?, &read(ITEM_DB_FILE)?)
     }
 
-    pub fn parse(runtime: &str, item_db: &str) -> Result<Self, String> {
+    fn parse(runtime: &str, item_db: &str) -> Result<Self, String> {
         let runtime: Value =
             serde_json::from_str(runtime).map_err(|error| format!("{RUNTIME_FILE}: {error}"))?;
         let item_db: Value =
@@ -443,16 +443,8 @@ enum PendingKind {
 /// and the receipt wait for the first frame. A name the runtime does not know
 /// is held as its scenario file, the way the preview did before the runtime
 /// was recorded.
-pub fn preview_app(
-    dir: &FixturesDir,
-    runtime: Option<&PreviewRuntime>,
-    name: &str,
-    state: OverlayState,
-) -> Result<OverlayApp, String> {
-    preview_app_at(dir, runtime, name, state, Instant::now)
-}
-
-/// [`preview_app`] on a monotonic source the caller moves. The source is not
+///
+/// The preview uses a monotonic source the caller moves. The source is not
 /// read while the window is built. The first frame samples it, and that
 /// sample is the origin of the page clock, the wall clock and the receipt.
 /// A harness can advance the source by two seconds between this call and the

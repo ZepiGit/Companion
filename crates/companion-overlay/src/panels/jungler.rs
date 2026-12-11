@@ -20,14 +20,14 @@ use egui::{
 };
 
 use super::text::lay_out;
-use super::PanelCtx;
+use super::{paint_labelled_text, PanelCtx};
 use crate::theme::{mono_bold, JunglerLevelPalette, Theme};
 
 /// `#jungler { min-width: 190px; max-width: 320px }`, the content box.
-pub const MIN_WIDTH: f32 = 190.0;
-pub const MAX_WIDTH: f32 = 320.0;
+pub(crate) const MIN_WIDTH: f32 = 190.0;
+const MAX_WIDTH: f32 = 320.0;
 /// `padding: 7px 9px` and `border: 1px solid` of the plate.
-pub const PADDING: Vec2 = Vec2::new(9.0, 7.0);
+const PADDING: Vec2 = Vec2::new(9.0, 7.0);
 const BORDER: f32 = 1.0;
 /// The title, `.op-title` of ui/overlay.html: 10 px, uppercase, spaced by
 /// `0.08em`, a rule 5 px below it and 6 px of margin under that.
@@ -109,6 +109,8 @@ struct HeadPlan {
     name: Text,
     chip: Option<(Text, Vec2)>,
     height: f32,
+    /// The width the head wants: icon, name and chip with their gaps.
+    wanted_width: f32,
 }
 
 struct CardPlan {
@@ -179,13 +181,14 @@ impl Layout<'_> {
         let head = card.head.as_ref()?;
         let palette = &self.theme.jungler;
         let ctx = self.ui.ctx();
+        let bold = mono_bold(ctx);
         let chip = head.chip.as_ref().map(|chip| {
             let color =
                 level_palette(card.level, self.theme).map_or(palette.detail, |level| level.chip);
             let text = lay_out(
                 self.ui,
                 &chip.to_uppercase(),
-                FontId::new(CHIP_FONT, mono_bold(ctx)),
+                FontId::new(CHIP_FONT, bold.clone()),
                 color,
                 f32::INFINITY,
                 false,
@@ -214,7 +217,7 @@ impl Layout<'_> {
             galley: lay_out(
                 self.ui,
                 &head.name.to_uppercase(),
-                FontId::new(NAME_FONT, mono_bold(ctx)),
+                FontId::new(NAME_FONT, bold),
                 palette.name,
                 name_width,
                 true,
@@ -229,11 +232,13 @@ impl Layout<'_> {
         ]
         .into_iter()
         .fold(0.0, f32::max);
+        let wanted_width = icon_width + name.galley.size().x + chip_width;
         Some(HeadPlan {
             icon,
             name,
             chip,
             height,
+            wanted_width,
         })
     }
 
@@ -265,18 +270,7 @@ impl Layout<'_> {
             };
         let head_height = head.as_ref().map_or(0.0, |head| head.height);
         let wanted = [
-            head.as_ref().map_or(0.0, |head| {
-                let icon = if head.icon {
-                    ICON_SIZE + 2.0 * BORDER + HEAD_GAP
-                } else {
-                    0.0
-                };
-                let chip = head
-                    .chip
-                    .as_ref()
-                    .map_or(0.0, |(_, size)| HEAD_GAP + size.x);
-                icon + head.name.galley.size().x + chip
-            }),
+            head.as_ref().map_or(0.0, |head| head.wanted_width),
             detail.galley.size().x,
         ]
         .into_iter()
@@ -479,10 +473,14 @@ pub fn plate_size_with(
 
 /// The size of a text with its accessible name.
 fn text_at(ui: &mut egui::Ui, at: Pos2, text: Text, id: impl std::hash::Hash + std::fmt::Debug) {
-    let rect = Rect::from_min_size(at, text.galley.size());
-    ui.painter().galley(at, text.galley, Color32::WHITE);
-    let response = ui.interact(rect, ui.scope_id().with(("jungler", id)), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text.label));
+    let Text { galley, label } = text;
+    paint_labelled_text(
+        ui,
+        at,
+        galley,
+        ui.scope_id().with(("jungler", id)),
+        Some(&label),
+    );
 }
 
 /// The vertical gradient of a tinted card: `linear-gradient(top, bottom)`,

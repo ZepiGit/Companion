@@ -16,15 +16,15 @@ use egui::{
 };
 
 use super::text::lay_out;
-use super::PanelCtx;
+use super::{paint_labelled_text, PanelCtx};
 use crate::jungle_route::RingPose;
 use crate::theme::{css_mono, css_mono_bold, Theme};
 
 /// `#jungle-route { min-width: 190px; max-width: 320px }`, the content box.
-pub const MIN_WIDTH: f32 = 190.0;
-pub const MAX_WIDTH: f32 = 320.0;
+const MIN_WIDTH: f32 = 190.0;
+const MAX_WIDTH: f32 = 320.0;
 /// `padding: 7px 9px` and `border: 1px solid` of the plate.
-pub const PADDING: Vec2 = Vec2::new(9.0, 7.0);
+const PADDING: Vec2 = Vec2::new(9.0, 7.0);
 const BORDER: f32 = 1.0;
 /// `font-size: 12px` of the plate; the title and the numbers are bold.
 const FONT: f32 = 12.0;
@@ -80,8 +80,11 @@ struct Plan {
 
 fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
     let palette = &theme.jungle_route;
-    let regular = |size: f32| FontId::new(size, css_mono(ui.ctx()));
-    let bold = |size: f32| FontId::new(size, css_mono_bold(ui.ctx()));
+    // Resolved once per plan: the families do not change while laying out.
+    let regular_family = css_mono(ui.ctx());
+    let bold_family = css_mono_bold(ui.ctx());
+    let regular = |size: f32| FontId::new(size, regular_family.clone());
+    let bold = |size: f32| FontId::new(size, bold_family.clone());
     let texts = &view.texts;
     // `text-transform: uppercase`; the accessible name keeps the text the JS
     // puts in the DOM.
@@ -334,17 +337,13 @@ fn text_at(
     id: impl std::hash::Hash + std::fmt::Debug,
     name: &str,
 ) {
-    let rect = Rect::from_min_size(at, galley.size());
-    ui.painter().galley(at, galley, Color32::WHITE);
-    if name.is_empty() {
-        return;
-    }
-    let response = ui.interact(
-        rect,
+    paint_labelled_text(
+        ui,
+        at,
+        galley,
         ui.scope_id().with(("jungle_route", id)),
-        Sense::hover(),
+        (!name.is_empty()).then_some(name),
     );
-    response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, name));
 }
 
 fn tone_color(tone: Tone, theme: &Theme) -> Color32 {
@@ -426,13 +425,12 @@ fn capsule(from: Pos2, to: Pos2, radius: f32, color: Color32) -> Shape {
     let mut points = Vec::with_capacity(2 * (CAP_STEPS + 1));
     // Half a turn around each end, the one at `to` bulging forward and the
     // one at `from` backward, so the outline closes along the line's sides.
-    for step in 0..=CAP_STEPS {
-        let angle = std::f32::consts::PI * step as f32 / CAP_STEPS as f32;
-        points.push(to + (side * angle.cos() + direction * angle.sin()) * radius);
-    }
-    for step in 0..=CAP_STEPS {
-        let angle = std::f32::consts::PI * step as f32 / CAP_STEPS as f32;
-        points.push(from - (side * angle.cos() + direction * angle.sin()) * radius);
+    for (end, forward) in [(to, true), (from, false)] {
+        for step in 0..=CAP_STEPS {
+            let angle = std::f32::consts::PI * step as f32 / CAP_STEPS as f32;
+            let offset = (side * angle.cos() + direction * angle.sin()) * radius;
+            points.push(if forward { end + offset } else { end - offset });
+        }
     }
     Shape::convex_polygon(points, color, Stroke::NONE)
 }

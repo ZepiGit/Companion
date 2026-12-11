@@ -790,6 +790,15 @@ fn the_overlay_install_takes_the_faces_this_machine_has() {
     }
 }
 
+/// A temp directory removed on drop, including a failing assert's unwind.
+struct FacesDir(std::path::PathBuf);
+
+impl Drop for FacesDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
 fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     let paths = system_face_paths(
@@ -828,6 +837,7 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
     // The first readable, non-empty file wins: Arial Bold without Roboto,
     // Roboto when it is installed; an empty file is no font.
     let dir = std::env::temp_dir().join(format!("overlay-faces-{}", std::process::id()));
+    let _cleanup = FacesDir(dir.clone());
     std::fs::create_dir_all(dir.join("Fonts")).expect("temp folder");
     let at = |name: &str| dir.join("Fonts").join(name);
     // A real font file with a tag behind its tables, so that the files differ
@@ -863,7 +873,7 @@ fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
 }
 
 #[test]
-fn every_label_is_centred_with_its_measured_size() {
+fn every_centred_label_is_centred_with_its_measured_size() {
     let ctx = egui::Context::default();
     install_test_fonts(&ctx);
     let view = map12_measured();
@@ -891,7 +901,9 @@ fn every_label_is_centred_with_its_measured_size() {
         output.drop_without_applying_deltas();
     }
     for (rect, left, top) in checks {
-        // `translate(-50%, -50%)`: the point is the box centre.
+        // `translate(-50%, -50%)`: the point is the box centre. A
+        // `translateX(-50%)` box hangs from its top edge instead; this view
+        // carries none, so only the centred boxes are checked here.
         assert!((f64::from(rect.center().x) - left).abs() < 1e-3, "{rect:?}");
         assert!((f64::from(rect.center().y) - top).abs() < 1e-3, "{rect:?}");
         assert!(rect.width() > 0.0 && rect.height() > 0.0);

@@ -27,7 +27,7 @@ use crate::common::helpers;
 pub use crate::common::helpers::{assert_close, event, install_test_fonts, seeded_storage, Case};
 
 /// A display's refresh interval, the page oracle's `FRAME_MS`.
-pub const FRAME_MS: f64 = 1000.0 / 60.0;
+const FRAME_MS: f64 = 1000.0 / 60.0;
 
 /// Both clocks, moved by hand. The monotonic one reads fractional
 /// milliseconds: a display refresh does not land on a whole one.
@@ -123,7 +123,7 @@ pub fn case(id: &str) -> Case {
 
 /// The window's place on the desktop: at the corner unless the case says
 /// otherwise; a coordinate the oracle could not write (NaN) reads as null.
-pub fn origin_of(setup: &Value) -> Origin {
+fn origin_of(setup: &Value) -> Origin {
     let coordinate = |value: &Value| value.as_f64().unwrap_or(f64::NAN);
     let (x, y) = match setup.get("origin") {
         Some(origin) => (coordinate(&origin["x"]), coordinate(&origin["y"])),
@@ -138,7 +138,7 @@ pub fn origin_of(setup: &Value) -> Origin {
 
 /// The store of a case's setup: both clocks by hand, the master switch on,
 /// the stored values the case seeds, the speech engine it has.
-pub fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
+fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
     let mut state = OverlayState::new()
         .with_page_clock(clock.page_clock())
         .with_wall_clock(clock.wall_clock());
@@ -153,7 +153,7 @@ pub fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
 
 /// One op of the oracle, except the ones that move time or the window, on
 /// `state` through the entries the shell has.
-pub fn apply_event_op(state: &mut OverlayState, clock: &Clock, host: &Host, op: &Value) {
+fn apply_event_op(state: &mut OverlayState, clock: &Clock, host: &Host, op: &Value) {
     let mut receive = |name: EventName, payload: Value| {
         receive_event(state, &event(name, payload), None, host);
     };
@@ -372,7 +372,7 @@ impl Run {
 }
 
 /// The card as the DOM carries it.
-pub fn panel_json(node: &PanelNode) -> Value {
+fn panel_json(node: &PanelNode) -> Value {
     json!({
         "hidden": node.hidden,
         "tree": node.content.as_ref().map(content_tree),
@@ -405,7 +405,7 @@ fn level_class(level: Level) -> &'static str {
 }
 
 /// The children of `#jungler` in the shape of the oracle's `treeOf`.
-pub fn content_tree(content: &Content) -> Value {
+fn content_tree(content: &Content) -> Value {
     let mut children = vec![element(
         "div",
         Some("op-title"),
@@ -498,7 +498,7 @@ pub fn content_tree(content: &Content) -> Value {
 
 /// The commands in the oracle's shape; a draw that repeats the one before it
 /// at the same moment is the same image.
-pub fn draws_json(draws: &[Draw]) -> Value {
+fn draws_json(draws: &[Draw]) -> Value {
     let mut out: Vec<Value> = Vec::new();
     for draw in draws {
         let shape = json!({

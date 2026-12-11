@@ -12,20 +12,16 @@ use std::time::Duration;
 
 use common::{event, install_test_fonts, preview_item_db, repo_root};
 use companion_core::i18n::{t as tr, Lang};
-use companion_core::items::ItemDb;
 use companion_core::overlay::skills::ChampionTable;
 use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
 use companion_overlay::app::{OverlayApp, Shell};
 use companion_overlay::catalog::ItemCatalog;
+use companion_overlay::gate::Panel;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
-
-fn item_db() -> ItemDb {
-    preview_item_db(None)
-}
 
 fn champion_table() -> ChampionTable {
     ChampionTable::from_meta(&json!({ "champions": {
@@ -83,11 +79,16 @@ fn prefs(hold: &str) -> BTreeMap<String, String> {
     prefs
 }
 
-fn play(scenario: &str, prefs: BTreeMap<String, String>) -> OverlayState {
+/// The text of a recorded scenario fixture.
+fn scenario_text(scenario: &str) -> String {
     let path = repo_root()
         .join("crates/companion-core/tests/fixtures/scenarios")
         .join(format!("{scenario}.json"));
-    let text = std::fs::read_to_string(&path).expect("scenario exists");
+    std::fs::read_to_string(&path).expect("scenario exists")
+}
+
+fn play(scenario: &str, prefs: BTreeMap<String, String>) -> OverlayState {
+    let text = scenario_text(scenario);
     let scenario = Scenario::parse(scenario, &text).expect("the scenario parses");
     // Both clocks stand still. Live evidence is fresh for 1.2 s from its
     // receipt, and the real clocks go on while a test builds its window and
@@ -134,7 +135,7 @@ impl Rig {
         let shared = Arc::new(Mutex::new(state.clone()));
         let shell = Arc::new(RecordingShell::default());
         let catalog = ItemCatalog::new();
-        catalog.set(item_db());
+        catalog.set(preview_item_db(None));
         catalog.set_champions(champion_table());
         let app = OverlayApp::new(state, true)
             .with_shared(Arc::clone(&shared))
@@ -213,6 +214,16 @@ fn name(key: &str) -> String {
     tr(key, Lang::En).into_owned()
 }
 
+/// The keys of the movable panels' placeholder names.
+const PLACEHOLDER_KEYS: [&str; 6] = [
+    "overlay.panel.items",
+    "overlay.panel.skills",
+    "overlay.panel.wards",
+    "overlay.panel.timers",
+    "jungle.panel.title",
+    "jungleRoute.title",
+];
+
 fn has_label(rig: &Rig, label: &str) -> bool {
     rig.harness.query_by_label(label).is_some()
 }
@@ -226,14 +237,7 @@ fn an_empty_panel_shows_its_name_in_move_mode() {
     assert!(!has_label(&rig, &name("overlay.panel.skills")));
 
     rig.move_mode(true);
-    for key in [
-        "overlay.panel.items",
-        "overlay.panel.skills",
-        "overlay.panel.wards",
-        "overlay.panel.timers",
-        "jungle.panel.title",
-        "jungleRoute.title",
-    ] {
+    for key in PLACEHOLDER_KEYS {
         rig.harness.get_by_label(&name(key));
     }
     rig.harness.snapshot("move_mode_empty");
@@ -247,14 +251,7 @@ fn the_placeholders_paint_their_names_in_korean() {
     prefs.insert("uiLang_v1".to_owned(), "ko".to_owned());
     let mut rig = Rig::new(play("overlay-hidden", prefs), WINDOW);
     rig.move_mode(true);
-    for key in [
-        "overlay.panel.items",
-        "overlay.panel.skills",
-        "overlay.panel.wards",
-        "overlay.panel.timers",
-        "jungle.panel.title",
-        "jungleRoute.title",
-    ] {
+    for key in PLACEHOLDER_KEYS {
         let korean = tr(key, Lang::Ko).into_owned();
         assert_ne!(korean, name(key), "{key} has a Korean name");
         rig.harness.get_by_label(&korean);
@@ -361,12 +358,8 @@ fn a_dropped_placeholder_is_clamped_with_its_own_box() {
 
 /// The `live` payload of a scenario, edited.
 fn live_of(scenario: &str, edit: impl FnOnce(&mut Value)) -> Value {
-    let path = repo_root()
-        .join("crates/companion-core/tests/fixtures/scenarios")
-        .join(format!("{scenario}.json"));
     let pairs: Vec<Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
-            .expect("scenario is JSON");
+        serde_json::from_str(&scenario_text(scenario)).expect("scenario is JSON");
     let mut live = pairs
         .into_iter()
         .find(|pair| pair[0] == "live")
@@ -578,23 +571,13 @@ fn with_opacity(mut stored: BTreeMap<String, String>, percent: &str) -> BTreeMap
 /// A slider moved in the main window while move mode is on reaches the plate
 /// the way it reaches every plate: `applyOpacity` has no move-mode guard
 /// (overlay.js:78-87), and the data, language and geometry stay as they were.
-fn assert_opacity_follows(scenario: &str, stored: BTreeMap<String, String>, plates: &[&str]) {
-    use companion_overlay::gate::Panel;
-    let panels = |names: &[&str]| -> Vec<Panel> {
-        names
-            .iter()
-            .map(|name| match *name {
-                "items" => Panel::Items,
-                "skills" => Panel::Skills,
-                other => panic!("no plate {other}"),
-            })
-            .collect()
-    };
+fn assert_opacity_follows(scenario: &str, stored: BTreeMap<String, String>, plates: &[Panel]) {
     let mut moved = Rig::new(play(scenario, stored.clone()), WINDOW);
     moved.harness.run_steps(3);
     moved.move_mode(true);
-    let before: Vec<_> = panels(plates)
-        .into_iter()
+    let before: Vec<_> = plates
+        .iter()
+        .copied()
         .map(|panel| plate_pixel(&mut moved, panel))
         .collect();
     storage_changed(&moved, "overlayOpacity_v1", "100");
@@ -603,7 +586,7 @@ fn assert_opacity_follows(scenario: &str, stored: BTreeMap<String, String>, plat
     let mut fresh = Rig::new(play(scenario, with_opacity(stored, "100")), WINDOW);
     fresh.harness.run_steps(3);
     fresh.move_mode(true);
-    for (panel, before) in panels(plates).into_iter().zip(before) {
+    for (panel, before) in plates.iter().copied().zip(before) {
         let after = plate_pixel(&mut moved, panel);
         assert_ne!(after, before, "{panel:?} did not follow the slider");
         assert_eq!(
@@ -616,12 +599,20 @@ fn assert_opacity_follows(scenario: &str, stored: BTreeMap<String, String>, plat
 
 #[test]
 fn the_opacity_slider_reaches_filled_plates_in_move_mode() {
-    assert_opacity_follows("ingame-early", prefs("always"), &["items", "skills"]);
+    assert_opacity_follows(
+        "ingame-early",
+        prefs("always"),
+        &[Panel::Items, Panel::Skills],
+    );
 }
 
 #[test]
 fn the_opacity_slider_reaches_empty_plates_in_move_mode() {
-    assert_opacity_follows("overlay-hidden", prefs("always"), &["items", "skills"]);
+    assert_opacity_follows(
+        "overlay-hidden",
+        prefs("always"),
+        &[Panel::Items, Panel::Skills],
+    );
 }
 
 /// The panels a game fills, as labels the content has and a placeholder has
@@ -630,6 +621,21 @@ const POPULATED: [&str; 2] = [TARGET_GOLD, "Next: Q"];
 
 fn populated(rig: &Rig) -> [bool; 2] {
     POPULATED.map(|label| has_label(rig, label))
+}
+
+/// The window hidden, the game ended there, then move mode on and the
+/// window shown again: what the page kept is what the mode shows.
+fn hidden_window_round(rig: &mut Rig, scenario: &str) {
+    rig.shared.lock().expect("state").set_window_visible(false);
+    rig.harness.run_steps(2);
+    rig.feed(
+        EventName::Live,
+        live_of(scenario, |live| live["inGame"] = json!(false)),
+    );
+    rig.harness.run_steps(2);
+    rig.move_mode(true);
+    rig.shared.lock().expect("state").set_window_visible(true);
+    rig.harness.run_steps(3);
 }
 
 #[test]
@@ -641,16 +647,7 @@ fn a_window_hidden_through_the_update_keeps_the_content_the_page_kept() {
     rig.harness.run_steps(3);
     assert_eq!(populated(&rig), [true; 2]);
 
-    rig.shared.lock().expect("state").set_window_visible(false);
-    rig.harness.run_steps(2);
-    rig.feed(
-        EventName::Live,
-        live_of("ingame-early", |live| live["inGame"] = json!(false)),
-    );
-    rig.harness.run_steps(2);
-    rig.move_mode(true);
-    rig.shared.lock().expect("state").set_window_visible(true);
-    rig.harness.run_steps(3);
+    hidden_window_round(&mut rig, "ingame-early");
     assert_eq!(populated(&rig), [true; 2], "what the page kept stays");
 
     rig.move_mode(false);
@@ -663,16 +660,7 @@ fn a_populated_timeline_stays_through_a_hidden_window_in_move_mode() {
     rig.harness.run_steps(3);
     assert!(has_label(&rig, "NOW"));
 
-    rig.shared.lock().expect("state").set_window_visible(false);
-    rig.harness.run_steps(2);
-    rig.feed(
-        EventName::Live,
-        live_of("ingame-mid", |live| live["inGame"] = json!(false)),
-    );
-    rig.harness.run_steps(2);
-    rig.move_mode(true);
-    rig.shared.lock().expect("state").set_window_visible(true);
-    rig.harness.run_steps(3);
+    hidden_window_round(&mut rig, "ingame-mid");
     assert!(has_label(&rig, "NOW"), "the axis the page kept stays");
 
     rig.move_mode(false);

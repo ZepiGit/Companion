@@ -72,10 +72,7 @@ impl WriteChain {
         C: Fn(&WriteTicket, &Result<Value, String>),
     {
         while let Some(write) = receiver.recv().await {
-            let outcome = host
-                .invoke(write.command, write.args)
-                .await
-                .map_err(|error| error.to_string());
+            let outcome = host.invoke(write.command, write.args).await;
             confirm(&write.ticket, &outcome);
         }
     }

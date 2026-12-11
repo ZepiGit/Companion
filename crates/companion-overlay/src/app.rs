@@ -1,6 +1,5 @@
 //! The eframe app. Each frame reads the store, asks `PanelGate` and calls the
-//! panels. The panels are empty until tickets 28-38; the shell still decides
-//! which of them may paint.
+//! panels; the shell decides which of them may paint.
 //!
 //! Panels sit absolutely positioned like the JS ones: the start position per
 //! panel comes from `layout` (anchors, saved `overlayPanelPos_v1`, stack).
@@ -26,6 +25,7 @@ use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::{ChampionTable, SkillsModel};
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::overlay::wards::WardsModel;
+use companion_core::overlay_cards::registry::OVERLAY_PANELS;
 use companion_core::prefs::{keys, HoldMode, Mutation};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
@@ -59,19 +59,15 @@ pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFA
 /// The frame interval while nothing is due earlier.
 const IDLE_REPAINT: Duration = Duration::from_millis(250);
 
-fn periodic_repaint(visible: bool, after: Duration) -> Option<Duration> {
-    visible.then_some(after)
-}
-
 /// Added to the whole milliseconds left of the evidence: the boundary itself
 /// is still fresh, so the frame has to land after it (`+ 1` of
 /// ui/overlay.js:976).
-const EXPIRY_MARGIN: Duration = Duration::from_millis(1);
+pub(crate) const EXPIRY_MARGIN: Duration = Duration::from_millis(1);
 
 /// `duration` rounded down to whole milliseconds, the `Math.floor` of
 /// ui/overlay.js:976. Down plus the margin still lands after the boundary
 /// (199.5 ms left asks for 200 ms); rounding up first would ask for 201 ms.
-fn whole_ms(duration: Duration) -> Duration {
+pub(crate) fn whole_ms(duration: Duration) -> Duration {
     Duration::from_millis(duration.as_millis() as u64)
 }
 
@@ -121,15 +117,13 @@ pub trait Shell: Send + Sync {
 /// move-mode hint. Only the movable panels carry a name; the layer panels
 /// render inside others and have none.
 fn name_key(panel: Panel) -> Option<&'static str> {
-    match panel {
-        Panel::Items => Some("overlay.panel.items"),
-        Panel::Skills => Some("overlay.panel.skills"),
-        Panel::Wards => Some("overlay.panel.wards"),
-        Panel::Timers => Some("overlay.panel.timers"),
-        Panel::Jungler => Some("jungle.panel.title"),
-        Panel::JungleRoute => Some("jungleRoute.title"),
-        _ => None,
+    if !Panel::MOVABLE.contains(&panel) {
+        return None;
     }
+    OVERLAY_PANELS
+        .iter()
+        .find(|entry| entry.id == panel.hold_id())
+        .map(|entry| entry.name_key)
 }
 
 /// `observedAtUnixMs` of an evidence payload (ui/overlay.js:953). Anything but
@@ -156,7 +150,6 @@ pub struct OverlayApp {
     /// Preview runs in a normal opaque window. The live overlay stays
     /// transparent so the game shows through.
     opaque: bool,
-    gate: PanelGate,
     /// Set by the pipe reader. The frame copies it in; preview leaves it empty.
     shared: Option<Arc<Mutex<OverlayState>>>,
     /// Host commands; the pipe side installs one, preview runs without.
@@ -228,7 +221,6 @@ impl OverlayApp {
             state,
             theme: Theme::overlay(),
             opaque,
-            gate: PanelGate::new(),
             shared: None,
             shell: None,
             drag: PanelDrag::new(),
@@ -304,7 +296,7 @@ impl OverlayApp {
             // the whole mode; whether the window shows is looked at per frame.
             let mut input = self.gate_input(panel, now);
             input.window_hidden = false;
-            let view = self.gate.move_view(panel, &input, measured.is_some());
+            let view = PanelGate::new().move_view(panel, &input, measured.is_some());
             let size = match (view, measured) {
                 (MoveView::Content, Some(measured)) => move_mode::content_size(panel, measured),
                 (MoveView::Placeholder, _) => {
@@ -323,7 +315,7 @@ impl OverlayApp {
     /// to draw (the item plate decides by its own view).
     fn render_node(&mut self, panel: Panel, has_model: bool, models: &Models<'_>, now: Duration) {
         let input = self.gate_input(panel, now);
-        let render = move_mode::panel_render(self.gate.renders(panel, &input), has_model);
+        let render = move_mode::panel_render(PanelGate::new().renders(panel, &input), has_model);
         match panel {
             Panel::Items => {
                 if let Some(model) = models.next_buy {
@@ -372,7 +364,7 @@ impl OverlayApp {
     }
 
     /// Opens the loadscreen viewport next to the overlay window.
-    pub fn with_loadscreen_window(mut self) -> Self {
+    pub(crate) fn with_loadscreen_window(mut self) -> Self {
         self.loadscreen = Some(panels::loadscreen::LoadscreenWindow::new());
         self
     }
@@ -407,7 +399,7 @@ impl OverlayApp {
     }
 
     /// Opacity percent from `overlayOpacity_v1`, falling back to 55.
-    pub fn opacity_percent(&self) -> f64 {
+    pub(crate) fn opacity_percent(&self) -> f64 {
         self.state
             .prefs()
             .get_number(keys::OVERLAY_OPACITY_V1)
@@ -416,7 +408,7 @@ impl OverlayApp {
 
     /// Clear colour for this frame: the plate at the slider opacity when the
     /// window is opaque (preview), fully transparent otherwise.
-    pub fn clear(&self) -> [f32; 4] {
+    pub(crate) fn clear(&self) -> [f32; 4] {
         if self.opaque {
             let plate = self.theme.plate(self.opacity_percent());
             let [r, g, b, a] = plate.to_array();
@@ -450,7 +442,7 @@ impl OverlayApp {
         let open = |panel: Panel| {
             let mut input = self.gate_input(panel, now);
             input.moving = false;
-            self.gate.visible(panel, &input)
+            PanelGate::new().visible(panel, &input)
         };
         TimelineKey {
             revision: self.state.revision(),
@@ -494,7 +486,7 @@ impl OverlayApp {
         }
         let due = Panel::ALL
             .into_iter()
-            .filter_map(|panel| self.gate.next_expiry(panel, &self.gate_input(panel, now)))
+            .filter_map(|panel| PanelGate::new().next_expiry(panel, &self.gate_input(panel, now)))
             .map(|left| whole_ms(left) + EXPIRY_MARGIN)
             .fold(IDLE_REPAINT, Duration::min);
         // The minimap view renders when its evidence runs out, whether a
@@ -590,12 +582,14 @@ impl OverlayApp {
         }
     }
 
-    /// The move-mode finish button. The settings card of the main window
-    /// flips its own button text to "Save position" while the mode is on
-    /// (overlay-cards.js:779); the overlay process needs its own copy,
-    /// because the game covers the card.
-    fn paint_finish_button(&self, ui: &mut egui::Ui, language: &str) {
-        paint_finish_button(ui, language, self.shell.as_ref());
+    /// The context one panel of this frame is painted with: the theme, the
+    /// frame's language and egui's scale, the same for every panel.
+    fn panel_ctx<'a>(theme: &'a Theme, ui: &egui::Ui, language: &'a str) -> PanelCtx<'a> {
+        PanelCtx {
+            theme,
+            language,
+            scale: ui.ctx().pixels_per_point(),
+        }
     }
 
     /// The minimap layer of this frame and, in move mode, its calibration
@@ -608,8 +602,8 @@ impl OverlayApp {
         language: &str,
         route: Option<&RouteView>,
         animates: bool,
+        origin: Option<crate::minimap::Origin>,
     ) {
-        let origin = crate::minimap::origin_of(ui.ctx());
         if let Some(shared) = &self.shared {
             if let Ok(mut state) = shared.lock() {
                 let shell = self.shell.as_deref().unwrap_or(&NoShell);
@@ -621,17 +615,7 @@ impl OverlayApp {
         }
         let view = crate::minimap::layer_view(&self.state, now, origin);
         let tool = crate::minimap::tool_view(&self.state, origin);
-        let texts = panels::minimap_tool::ToolTexts {
-            fields: crate::minimap::Field::ALL
-                .map(|field| self.state.minimap_tool().field_text(field).to_owned()),
-            duration: self.state.minimap_tool().duration_text().to_owned(),
-        };
-        let dragging = self.state.minimap_tool().dragging();
-        let ctx = PanelCtx {
-            theme: &self.theme,
-            language,
-            scale: ui.ctx().pixels_per_point(),
-        };
+        let ctx = Self::panel_ctx(&self.theme, ui, language);
         panels::minimap_layer::paint(ui, &view, &ctx);
         if !view.markers.is_empty() {
             self.painted.insert("minimap-timers");
@@ -668,17 +652,19 @@ impl OverlayApp {
             let pose = self.route_ring.pose(now, path.ring.scale0, animates);
             route_panel::paint_path(ui, &path, pose, &self.theme);
             self.painted.insert("jungle-route-minimap");
-            if animates {
-                if let Some(after) =
-                    periodic_repaint(self.state.window_visible(), jungle_route::RING_FRAME)
-                {
-                    ui.ctx().request_repaint_after(after);
-                }
+            if animates && self.state.window_visible() {
+                ui.ctx().request_repaint_after(jungle_route::RING_FRAME);
             }
         }
         let Some(tool) = tool else {
             return;
         };
+        let texts = panels::minimap_tool::ToolTexts {
+            fields: crate::minimap::Field::ALL
+                .map(|field| self.state.minimap_tool().field_text(field).to_owned()),
+            duration: self.state.minimap_tool().duration_text().to_owned(),
+        };
+        let dragging = self.state.minimap_tool().dragging();
         let actions = panels::minimap_tool::paint(ui, &tool, &texts, dragging, &ctx);
         if actions.is_empty() {
             return;
@@ -931,14 +917,7 @@ pub fn apply_event(
     for request in state.take_route_requests() {
         shell.fetch_jungle_route(request);
     }
-    // The tracker asked the host for its snapshot, or for it again.
-    for id in state.take_jungler_requests() {
-        shell.fetch_jungler_snapshot(id);
-    }
-    // The relic consumer asks again when its switch changed.
-    for request in state.take_snapshot_requests() {
-        shell.fetch_snapshot(request);
-    }
+    drain_snapshot_requests(state, shell);
     // Every event the page answers with a render reaches the minimap view:
     // its frame, its bridge publish and its read of the calibrations.
     crate::bridge_frame::after_event(state, now, shell);
@@ -953,9 +932,18 @@ pub fn connect_consumers(state: &mut OverlayState, shell: &dyn Shell) {
     state.connect_jungler();
     state.connect_augments();
     state.connect_relics();
+    drain_snapshot_requests(state, shell);
+}
+
+/// Sends the snapshot requests the store has queued to the host, in the
+/// order the consumers connect: the tracker first, then the snapshot
+/// consumers (relics, augments).
+fn drain_snapshot_requests(state: &mut OverlayState, shell: &dyn Shell) {
+    // The tracker asked the host for its snapshot, or for it again.
     for id in state.take_jungler_requests() {
         shell.fetch_jungler_snapshot(id);
     }
+    // The relic consumer asks again when its switch changed.
     for request in state.take_snapshot_requests() {
         shell.fetch_snapshot(request);
     }
@@ -964,7 +952,7 @@ pub fn connect_consumers(state: &mut OverlayState, shell: &dyn Shell) {
 /// The host's answer to a snapshot call, committed to the store the way the
 /// page accepts it. An accepted relic snapshot renders the minimap view as
 /// the event would (`acceptRelicSnapshot` → `renderMinimapTimers`).
-pub fn commit_snapshot(
+pub(crate) fn commit_snapshot(
     state: &mut OverlayState,
     request: Snapshot,
     answer: Result<serde_json::Value, String>,
@@ -1022,7 +1010,7 @@ pub fn paint_move_chrome(
 
 /// The dashed accent outline `body.moving` gives every movable panel, over
 /// whatever the panel shows (ui/overlay.html:77, `outline: 2px dashed`).
-pub fn paint_move_outline(ui: &mut egui::Ui, rect: egui::Rect, theme: &Theme) {
+pub(crate) fn paint_move_outline(ui: &mut egui::Ui, rect: egui::Rect, theme: &Theme) {
     // color-mix(in srgb, var(--accent) 80%, transparent) — accent at 80%
     // alpha, painted inside the border box.
     let accent = theme.accent;
@@ -1125,8 +1113,10 @@ fn paint_move_hint(
     hint.add(egui::Label::new(job).extend());
 }
 
-/// The move-mode finish button. Free function so the kittest oracle clicks
-/// the exact code the shell runs.
+/// The move-mode finish button: the settings card flips its own button to
+/// "Save position" while the mode is on, but the overlay process needs its
+/// own copy because the game covers the card. Free function so the kittest
+/// oracle clicks the exact code the shell runs.
 pub fn paint_finish_button(ui: &mut egui::Ui, language: &str, shell: Option<&Arc<dyn Shell>>) {
     let label = tr("settings.moveSave", lang_of(language)).to_string();
     egui::Area::new(egui::Id::unique("move_finish"))
@@ -1251,17 +1241,18 @@ impl eframe::App for OverlayApp {
         };
         // The route of this frame: its list takes a slot among the panels,
         // its path goes over the minimap.
-        let route = jungle_route::view(&self.state, now, crate::minimap::origin_of(ui.ctx()));
+        let route = jungle_route::view(&self.state, now, origin);
         // The state already carries both inputs (`uiAnim_v1` and the system's
-        // reduced-motion answer, `store.rs:824`); asking `window` again here
-        // ignored the test seam and turned a runner with animations switched
-        // off into a red test.
-        let animates = jungle_route::ring_animates(&self.state, !self.state.animates());
+        // reduced-motion answer); asking `window` again here ignored the test
+        // seam and turned a runner with animations switched off into a red
+        // test. `animates()` is the ring's own rule with its reduced-motion
+        // input already negated into it.
+        let animates = self.state.animates();
         self.route_ring.observe(route.as_ref(), animates, now);
 
         if let (Some(model), Some(origin), Some(geometry)) = (
             panel_models.item_diff.as_ref(),
-            crate::minimap::origin_of(ui.ctx()),
+            origin,
             self.state.scoreboard_geometry(),
         ) {
             let client = self.state.scoreboard_client_rect();
@@ -1280,8 +1271,7 @@ impl eframe::App for OverlayApp {
                 size,
                 live_origin,
                 egui::pos2(origin.x as f32, origin.y as f32),
-                self.gate
-                    .visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
+                PanelGate::new().visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
                 &language,
                 self.state
                     .prefs()
@@ -1351,7 +1341,7 @@ impl eframe::App for OverlayApp {
                 Some(frozen) => {
                     let (view, size) = frozen.panels[&panel];
                     // Whether the page is on screen at all is not frozen.
-                    let shown = self.gate.visible(panel, &self.gate_input(panel, now));
+                    let shown = PanelGate::new().visible(panel, &self.gate_input(panel, now));
                     (Some(if shown { view } else { MoveView::Hidden }), size)
                 }
                 None => {
@@ -1395,11 +1385,7 @@ impl eframe::App for OverlayApp {
                 egui::pos2(pos.x as f32, pos.y as f32),
                 egui::vec2(size.0 as f32, size.1 as f32),
             );
-            let ctx = PanelCtx {
-                theme: &self.theme,
-                language,
-                scale: ui.ctx().pixels_per_point(),
-            };
+            let ctx = Self::panel_ctx(&self.theme, ui, language);
             match in_move_mode {
                 Some(MoveView::Content) => {
                     // What the panel showed outside move mode, then the
@@ -1423,7 +1409,7 @@ impl eframe::App for OverlayApp {
                         self.painted.insert(panel.hold_id());
                     }
                 }
-                None if self.gate.visible(panel, &self.gate_input(panel, now)) => {
+                None if PanelGate::new().visible(panel, &self.gate_input(panel, now)) => {
                     models.paint(ui, rect, panel, &ctx, &self.icons);
                     if has_content {
                         self.painted.insert(panel.hold_id());
@@ -1436,8 +1422,7 @@ impl eframe::App for OverlayApp {
         let language = self.state.language();
 
         // The minimap layers (markers, inhibitors, relics) and the tool.
-        self.paint_minimap(ui, now, &language, route.as_ref(), animates);
-        self.boxes = slots.clone();
+        self.paint_minimap(ui, now, &language, route.as_ref(), animates, origin);
         if moving {
             self.wire_drag(ui, &slots, view_size);
         } else {
@@ -1445,21 +1430,15 @@ impl eframe::App for OverlayApp {
             // the `pointerup` that still reaches the page.
             self.end_drag();
         }
+        self.boxes = slots;
 
         // The live stream itself has no host of its own: what it carries is
         // drawn by the panels and layers that read it, so nothing paints for
         // `Panel::Live` here.
-        let ctx = PanelCtx {
-            theme: &self.theme,
-            language: &language,
-            scale: ui.ctx().pixels_per_point(),
-        };
+        let ctx = Self::panel_ctx(&self.theme, ui, &language);
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
-        if self
-            .gate
-            .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
-        {
+        if PanelGate::new().visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
             let plates =
                 augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);
@@ -1469,7 +1448,7 @@ impl eframe::App for OverlayApp {
         }
 
         if moving {
-            self.paint_finish_button(ui, &language);
+            paint_finish_button(ui, &language, self.shell.as_ref());
         }
 
         if self.inline_loadscreen {
@@ -1495,17 +1474,15 @@ impl eframe::App for OverlayApp {
 
         // A card that pulses asks for a frame every `PULSE_FRAME` (30 Hz), and
         // only while it shows and something moves.
-        let jungler_shows = self
-            .gate
-            .visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
+        let jungler_shows =
+            PanelGate::new().visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
         if jungler_shows
             && jungler_content
                 .as_ref()
                 .is_some_and(|content| self.jungler_pulse.moves(content, animates, now_ms))
+            && self.state.window_visible()
         {
-            if let Some(after) = periodic_repaint(self.state.window_visible(), PULSE_FRAME) {
-                ui.ctx().request_repaint_after(after);
-            }
+            ui.ctx().request_repaint_after(PULSE_FRAME);
         }
         let after = self.repaint_after(now);
         if after != Duration::MAX {
@@ -1648,42 +1625,57 @@ impl Models<'_> {
         match panel {
             Panel::Items => {
                 if let Some(next_buy) = self.next_buy {
-                    paint_next_buy_at(ui, rect, next_buy, ctx, icons, self.min_plate_width());
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    next_buy::paint_with(
+                        &mut panel_ui,
+                        next_buy,
+                        ctx,
+                        icons,
+                        self.min_plate_width(),
+                    );
                 }
             }
             Panel::Skills => {
                 if let Some(skills) = self.skills {
-                    paint_skills_at(ui, rect, skills, ctx);
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    skills::paint(&mut panel_ui, skills, ctx);
                 }
             }
             // A hidden counter has no model and draws nothing.
             Panel::Wards => {
                 if let Some(wards) = self.wards {
-                    paint_wards_at(ui, rect, wards, ctx, icons);
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    wards::paint(&mut panel_ui, wards, ctx, icons);
                 }
             }
             Panel::Timers => {
                 if let Some(axis) = self.timeline.and_then(|timeline| timeline.axis.as_ref()) {
-                    paint_timers_at(ui, rect, axis);
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    timers::paint(&mut panel_ui, axis);
                 }
             }
             // The route decides for itself whether it shows (its view is
             // `None` otherwise), and draws no placeholder.
             Panel::JungleRoute => {
                 if let Some(route) = self.route {
-                    paint_jungle_route_at(ui, rect, route, ctx, self.opacity_percent);
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    route_panel::paint(&mut panel_ui, route, ctx, self.opacity_percent);
                 }
             }
             // The card draws what the page built, and nothing before it did.
             Panel::Jungler => {
                 if let Some(content) = self.jungler {
                     let icon = self.card_icon(ui, icons, content);
-                    let look = CardLook {
-                        opacity_percent: self.opacity_percent,
-                        pulse: self.pulse,
-                        min_width: self.min_card_width(),
-                    };
-                    paint_jungler_at(ui, rect, content, &icon, ctx, look);
+                    let mut panel_ui = panel_child(ui, rect, panel);
+                    jungler_panel::paint_with(
+                        &mut panel_ui,
+                        content,
+                        &icon,
+                        ctx,
+                        self.opacity_percent,
+                        self.pulse,
+                        self.min_card_width(),
+                    );
                 }
             }
             // Only the movable panels reach this match (the caller iterates
@@ -1817,111 +1809,14 @@ impl Frozen {
     }
 }
 
-/// Paints the next-buy plate inside its positioned slot, the same child Ui on
-/// the fixed rect as every other panel.
-fn paint_next_buy_at(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    model: &NextBuyModel,
-    ctx: &PanelCtx<'_>,
-    icons: &IconCache,
-    min_content_width: f32,
-) {
-    let mut panel_ui = ui.new_child(
+/// A panel's content inside its positioned slot: the child Ui on the fixed
+/// rect every panel paints into, salted by the panel's id.
+fn panel_child(ui: &mut egui::Ui, rect: egui::Rect, panel: Panel) -> egui::Ui {
+    ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .id_salt(("panel_at", Panel::Items.hold_id())),
-    );
-    next_buy::paint_with(&mut panel_ui, model, ctx, icons, min_content_width);
-}
-
-/// Paints the skill order plate inside its positioned slot.
-fn paint_skills_at(ui: &mut egui::Ui, rect: egui::Rect, model: &SkillsModel, ctx: &PanelCtx<'_>) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::Skills.hold_id())),
-    );
-    skills::paint(&mut panel_ui, model, ctx);
-}
-
-/// Paints the timeline axis inside its positioned slot, the same child Ui on
-/// the fixed rect as every other panel.
-fn paint_timers_at(ui: &mut egui::Ui, rect: egui::Rect, axis: &timeline::Axis) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::Timers.hold_id())),
-    );
-    timers::paint(&mut panel_ui, axis);
-}
-
-/// Paints the jungle route's list inside its positioned slot, the same child
-/// Ui on the fixed rect as every other panel.
-fn paint_jungle_route_at(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    view: &RouteView,
-    ctx: &PanelCtx<'_>,
-    opacity_percent: f64,
-) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::JungleRoute.hold_id())),
-    );
-    route_panel::paint(&mut panel_ui, view, ctx, opacity_percent);
-}
-
-/// How the enemy jungler's card is drawn this frame.
-#[derive(Clone, Copy)]
-struct CardLook {
-    opacity_percent: f64,
-    pulse: jungler_panel::Pulse,
-    min_width: f32,
-}
-
-/// Paints the enemy jungler's card inside its positioned slot, the same child
-/// Ui on the fixed rect as every other panel.
-fn paint_jungler_at(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    content: &JunglerContent,
-    icon: &jungler_panel::CardIcon,
-    ctx: &PanelCtx<'_>,
-    look: CardLook,
-) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::Jungler.hold_id())),
-    );
-    jungler_panel::paint_with(
-        &mut panel_ui,
-        content,
-        icon,
-        ctx,
-        look.opacity_percent,
-        look.pulse,
-        look.min_width,
-    );
-}
-
-/// Paints the control ward counter inside its positioned slot, the same child
-/// Ui on the fixed rect as every other panel.
-fn paint_wards_at(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    model: &WardsModel,
-    ctx: &PanelCtx<'_>,
-    icons: &IconCache,
-) {
-    let mut panel_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("panel_at", Panel::Wards.hold_id())),
-    );
-    wards::paint(&mut panel_ui, model, ctx, icons);
+            .id_salt(("panel_at", panel.hold_id())),
+    )
 }
 
 #[cfg(test)]

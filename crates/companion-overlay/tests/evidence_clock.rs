@@ -68,32 +68,7 @@ impl Rig {
             .with_page_clock(clock.page_clock())
             .with_wall_clock(clock.wall_clock());
         state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
-        let always = |key: &str| json!({ "mode": "always", "key": key });
-        state.apply_storage_snapshot([
-            (
-                "overlayHold_v1",
-                json!({
-                    "timers": always("Tab"),
-                    "inhibitors": always("Tab"),
-                    "itemdiff": always("Tab"),
-                    "augment-badges": always("Tab"),
-                })
-                .to_string(),
-            ),
-            ("timers_v1", "0".to_owned()),
-            ("mayhemTier_v1", "1".to_owned()),
-            ("relicTracker_v1", json!({ "enabled": true }).to_string()),
-            // A frame for the bridge map in this window, with the relic's
-            // point, so the heal layer has a geometry on screen.
-            (
-                "minimapCalibration_v1",
-                json!({ "12:Default:1280:720:1000:1000:0": {
-                    "rect": { "x": 1000, "y": 440, "width": 260, "height": 260 },
-                    "anchors": { "heal:1": { "x": 0.5, "y": 0.5 } },
-                } })
-                .to_string(),
-            ),
-        ]);
+        state.apply_storage_snapshot(storage_of(None));
         state
     }
 

@@ -1,30 +1,27 @@
-//! Win32 application of the host's `Window` messages (ticket 27, step 1).
+//! Win32 application of the host's `Window` messages.
 //!
 //! The hardened ex-style computation is pure and runs on every target so the
 //! non-interactive → interactive transition is pinned natively; the Win32
 //! calls are `#[cfg(windows)]` and only the Windows CI can run them —
-//! `--selftest` proves them on real Win32 ("Offen bis Push").
-//!
+//! `--selftest` proves them on real Win32.
+//
 //! The loadscreen viewport goes through the same applier with
 //! [`loadscreen_message`]: it is always click-through.
-//!
-//! One call of [`native::apply`] is the minimal rebuild of what `src-tauri`
-//! does to its overlay windows today (`win_overlay.rs:300-340`,
-//! `overlay_window.rs`): `SetWindowPos` onto the mirrored rect, show without
-//! activation or hide, click-through per `interactive`, and afterwards the
-//! hand-set hardening `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` plus the topmost
-//! re-assert. While move mode makes the window interactive, BOTH hand-set
-//! bits come off — `set_focusable(true)` clears `WS_EX_NOACTIVATE` and
-//! `set_ignore_cursor_events(false)` clears `WS_EX_TRANSPARENT`
-//! (src-tauri/src/overlay_window.rs:143-152) — so clicks reach the panels and
-//! the window can take focus.
+//
+//! One call of [`native::apply`] applies one mirrored `Window` message:
+//! `SetWindowPos` onto the mirrored rect, show without activation or hide,
+//! click-through per `interactive`, and afterwards the hand-set hardening
+//! `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` plus the topmost re-assert. While
+//! move mode makes the window interactive, BOTH hand-set bits come off —
+//! `set_focusable(true)` clears `WS_EX_NOACTIVATE` and
+//! `set_ignore_cursor_events(false)` clears `WS_EX_TRANSPARENT` — so clicks
+//! reach the panels and the window can take focus.
 //!
 //! The applier owns the window's native state. It never sends egui viewport
 //! commands for these changes: winit rewrites the whole `GWL_EXSTYLE` from
 //! its own flags on every window change (winit 0.30 `window_state.rs`,
 //! `apply_diff`), which would drop the hand-set bits, so the hardening runs
-//! again right after every change — the same reason `reassert_hardening`
-//! exists in `src-tauri`.
+//! again right after every change.
 
 use companion_ipc::protocol::session::WindowMessage;
 
@@ -33,7 +30,7 @@ pub const LOADSCREEN_TITLE: &str = "LoL Companion Loadscreen";
 
 /// Inner size of the loadscreen viewport when it is created, in points. It is
 /// also the size the page model assumes until a frame has reported the real one.
-pub const LOADSCREEN_INITIAL_SIZE: (f32, f32) = (1280.0, 720.0);
+pub(crate) const LOADSCREEN_INITIAL_SIZE: (f32, f32) = (1280.0, 720.0);
 
 /// The `Window` message the loadscreen window applies. The loadscreen never
 /// takes input, so whatever interactivity the host mirrored (it follows the
@@ -51,12 +48,12 @@ pub fn loadscreen_message(message: &WindowMessage) -> WindowMessage {
 /// same preference through `prefers-reduced-motion: reduce`. Other targets have
 /// no such switch; there motion stays on.
 #[cfg(windows)]
-pub fn reduced_motion() -> bool {
+pub(crate) fn reduced_motion() -> bool {
     native::client_area_animation_off()
 }
 
 #[cfg(not(windows))]
-pub fn reduced_motion() -> bool {
+pub(crate) fn reduced_motion() -> bool {
     false
 }
 
@@ -64,9 +61,9 @@ pub fn reduced_motion() -> bool {
 /// crate is a target-only dependency, and the hardened ex-style must be pure
 /// so the transition is testable natively; the compile-time pins at the
 /// bottom of this file keep the raw values from drifting off the real flags.
-pub const WS_EX_TRANSPARENT_BIT: u32 = 0x0000_0020;
-pub const WS_EX_TOOLWINDOW_BIT: u32 = 0x0000_0080;
-pub const WS_EX_NOACTIVATE_BIT: u32 = 0x0800_0000;
+pub(crate) const WS_EX_TRANSPARENT_BIT: u32 = 0x0000_0020;
+pub(crate) const WS_EX_TOOLWINDOW_BIT: u32 = 0x0000_0080;
+pub(crate) const WS_EX_NOACTIVATE_BIT: u32 = 0x0800_0000;
 
 /// The hardened `GWL_EXSTYLE` for one mirrored `Window` message, computed
 /// from the current style. Pure: same inputs, same bits.

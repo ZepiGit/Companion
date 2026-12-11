@@ -65,10 +65,21 @@ pub fn repo_root() -> PathBuf {
 }
 
 pub fn cases() -> Vec<Case> {
-    helpers::golden_cases(
-        repo_root().join("crates/companion-core/tests/golden/overlay_minimap.json"),
-        "overlay_minimap",
-    )
+    static CACHE: std::sync::LazyLock<Vec<Case>> = std::sync::LazyLock::new(|| {
+        helpers::golden_cases(
+            repo_root().join("crates/companion-core/tests/golden/overlay_minimap.json"),
+            "overlay_minimap",
+        )
+    });
+    CACHE
+        .iter()
+        .map(|case| Case {
+            id: case.id.clone(),
+            setup: case.setup.clone(),
+            ops: case.ops.clone(),
+            snapshots: case.snapshots.clone(),
+        })
+        .collect()
 }
 
 /// One case by its id.
@@ -139,7 +150,7 @@ impl Replay {
 /// through `receive_event`, tool actions through `apply_tool_action`, the
 /// clocks by hand; then a frame (`on_frame`), the rejection of a refused
 /// publish and the host's confirmation of every write.
-pub fn apply_op(
+fn apply_op(
     state: &mut OverlayState,
     clock: &HandClock,
     shell: &Arc<Recorder>,

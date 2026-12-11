@@ -62,8 +62,7 @@ pub fn css_color(hex: &str) -> Color32 {
 /// the base values of ui/tokens.css, with `--accent2`, `--ok` and `--danger`
 /// lightened by the page's own `:root` block (ui/overlay.html:16-20). The
 /// main window shows the terminal block instead; that is not this palette.
-/// `tests/theme.rs` compares every field with `tests/golden/overlay_theme.json`
-/// (`npm run oracle`).
+/// `tests/theme.rs` compares every field with `tests/golden/overlay_theme.json`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub bg: Color32,
@@ -168,16 +167,16 @@ impl JunglerPalette {
     pub fn overlay() -> Self {
         let bottom = css_color("#0a0b0de6");
         Self {
-            plate_border: css_color("#262626"),
-            title: css_color("#8c8c8c"),
+            plate_border: css_color(CSS_PLATE_BORDER),
+            title: css_color(CSS_MUTED_TEXT),
             title_rule: css_color("#1c1c1c"),
             icon_border: css_color("#3a3a3a"),
-            name: css_color("#ffffff"),
+            name: css_color(CSS_BRIGHT_TEXT),
             detail: css_color("#a9a9a9"),
             none: css_color("#a9a9a9"),
             note: css_color("#a9a9a9"),
             note_error: css_color("#f5c451"),
-            strip_rule: css_color("#262626"),
+            strip_rule: css_color(CSS_PLATE_BORDER),
             strip: css_color("#f5c451"),
             strip_ago: css_color("#a9a9a9"),
             warning: JunglerLevelPalette {
@@ -306,13 +305,13 @@ impl MinimapPalette {
     pub fn overlay() -> Self {
         Self {
             marker_fill: css_color("#050607"),
-            marker_border: css_color("#8c8c8c"),
+            marker_border: css_color(CSS_MUTED_TEXT),
             marker_text: css_color("#fff"),
             inhibitor_text: css_color("#fff"),
             inhibitor_shadow: css_color("#1c1c1f"),
             heal_outline: css_color("#000000"),
             tool_fill: css_color("#07090b"),
-            tool_border: css_color("#8c8c8c"),
+            tool_border: css_color(CSS_MUTED_TEXT),
             tool_text: css_color("#fff"),
             control_fill: css_color("#14181b"),
             control_border: css_color("#727a80"),
@@ -323,7 +322,7 @@ impl MinimapPalette {
             handle_border: css_color("#111"),
             target_fill: css_color("#0b1115"),
             target_text: css_color("#fff"),
-            target_border: css_color("#8c8c8c"),
+            target_border: css_color(CSS_MUTED_TEXT),
         }
     }
 }
@@ -403,7 +402,7 @@ impl Theme {
         visuals.extreme_bg_color = self.card;
         visuals.faint_bg_color = self.card;
         visuals.override_text_color = Some(self.plate_text);
-        visuals.window_stroke = Stroke::new(1.0, css_color("#262626"));
+        visuals.window_stroke = Stroke::new(1.0, css_color(CSS_PLATE_BORDER));
         visuals.window_corner_radius = CornerRadius::from(0.0);
         let widgets = &mut visuals.widgets;
         for visual in [
@@ -414,7 +413,7 @@ impl Theme {
             &mut widgets.open,
         ] {
             visual.fg_stroke.color = self.plate_text;
-            visual.bg_stroke = Stroke::new(1.0, css_color("#262626"));
+            visual.bg_stroke = Stroke::new(1.0, css_color(CSS_PLATE_BORDER));
             visual.corner_radius = CornerRadius::from(0.0);
         }
         widgets.noninteractive.bg_fill = self.plate(55.0);
@@ -444,14 +443,17 @@ impl Theme {
 /// The overlay plate spells `font-family: "JetBrains Mono", …` (ui/overlay.html:65).
 /// The files live in `crates/companion-app/assets/fonts`; the caller passes the bytes so this
 /// module does no I/O of its own.
+// Test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
-    install_fonts_with(
+    install_fonts_and_faces(
         ctx,
         FontFiles {
             regular: Some(regular),
             bold: Some(bold),
             system_mono: None,
         },
+        SystemFaces::default(),
     );
 }
 
@@ -522,9 +524,12 @@ pub fn install_overlay_fonts_from(
 /// generic monospace elsewhere.
 pub const CSS_MONO_FAMILY: &str = "CssMono";
 
+/// Name of the family the scoreboard's values are drawn with.
+pub const LEAGUE_SANS_FAMILY: &str = "LeagueSans";
+
 /// The sans-serif family used for values inside League's scoreboard.
 pub fn league_sans(ctx: &egui::Context) -> FontFamily {
-    installed_or(ctx, "LeagueSans", FontFamily::Monospace)
+    installed_or(ctx, LEAGUE_SANS_FAMILY, FontFamily::Monospace)
 }
 
 /// The family a panel that follows `--font-mono` draws with: [`CSS_MONO_FAMILY`]
@@ -534,13 +539,34 @@ pub fn css_mono(ctx: &egui::Context) -> FontFamily {
     installed_or(ctx, CSS_MONO_FAMILY, FontFamily::Monospace)
 }
 
+/// The Windows directory: `windir` when given, else `C:\Windows`.
+fn windows_dir(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new(r"C:\Windows")))
+}
+
+/// The Fonts folder of the Windows directory.
+fn windows_fonts_dir(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    windows_dir(windir).join("Fonts")
+}
+
+/// The Windows directory the environment names (`SystemRoot`, then `WINDIR`).
+#[cfg(windows)]
+fn env_windir() -> Option<std::ffi::OsString> {
+    std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"))
+}
+
+/// The file at `path` when epaint can install it and it draws Latin, else
+/// nothing: a damaged system file must never reach epaint.
+fn read_usable(path: &std::path::Path) -> Option<Vec<u8>> {
+    usable(std::fs::read(path).ok(), Script::Latin)
+}
+
 /// Where Windows keeps Consolas, the third name of the `--font-mono` stack
 /// and the face the webview ends up with there. `windir` is the Windows
 /// directory (`SystemRoot`); it falls back to `C:\Windows`.
-pub fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
-    std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new(r"C:\Windows")))
-        .join("Fonts")
-        .join("consola.ttf")
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    windows_fonts_dir(windir).join("consola.ttf")
 }
 
 /// The Consolas file on Windows, `None` elsewhere or when it cannot be read or
@@ -549,11 +575,8 @@ pub fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf 
 /// character only and cannot be asked for a family by name.
 #[cfg(windows)]
 pub fn read_system_mono() -> Option<Vec<u8>> {
-    let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"));
-    usable(
-        std::fs::read(system_mono_path(windir.as_deref())).ok(),
-        Script::Latin,
-    )
+    let windir = env_windir();
+    read_usable(&system_mono_path(windir.as_deref()))
 }
 
 /// The Consolas file on Windows, `None` elsewhere or when it cannot be read.
@@ -562,15 +585,17 @@ pub fn read_system_mono() -> Option<Vec<u8>> {
     None
 }
 
-/// [`install_fonts`] for whatever files there are, with the system face behind
-/// `--font-mono` (see [`read_system_mono`]) among them. [`CSS_MONO_FAMILY`]
-/// exists in every case: without the system face it is egui's own monospace,
-/// the stand-in for the generic `monospace` of the stack.
-pub(crate) fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
-    install_fonts_and_faces(ctx, files, SystemFaces::default());
+/// Registers `bytes` under `name`: every face the installer puts into the
+/// definitions went through the usable check in
+/// [`install_fonts_and_faces`], by owned bytes.
+fn register_font(definitions: &mut egui::FontDefinitions, name: &str, bytes: Vec<u8>) {
+    definitions.font_data.insert(
+        name.to_owned(),
+        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+    );
 }
 
-/// [`install_fonts_with`] plus the system faces of the minimap's two other
+/// Installs `files` plus the system faces of the minimap's two other
 /// stacks ([`read_system_faces`]). [`CSS_MONO_BOLD_FAMILY`] and
 /// [`CSS_SANS_BOLD_FAMILY`] exist in every case, built like
 /// [`CSS_MONO_FAMILY`]: the system face first, egui's own family of the
@@ -605,10 +630,7 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
     // stand-in for the generic `sans-serif`.
     let mut css_sans_bold = generic(&definitions, FontFamily::Proportional);
     if let Some(bytes) = system_mono {
-        definitions.font_data.insert(
-            SYSTEM_MONO.to_owned(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-        );
+        register_font(&mut definitions, SYSTEM_MONO, bytes);
         // First, so its glyphs win; what it lacks falls through to egui's.
         css_mono.insert(0, SYSTEM_MONO.to_owned());
         // Without a bold face the browser emboldens the regular one; egui
@@ -620,10 +642,7 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
         (SYSTEM_SANS_BOLD, faces.sans_bold, &mut css_sans_bold),
     ] {
         if let Some(bytes) = bytes {
-            definitions.font_data.insert(
-                name.to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
+            register_font(&mut definitions, name, bytes);
             family.insert(0, name.to_owned());
         }
     }
@@ -637,10 +656,7 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
         .families
         .insert(FontFamily::Name(CSS_SANS_BOLD_FAMILY.into()), css_sans_bold);
     if let Some(regular) = regular {
-        definitions.font_data.insert(
-            "JetBrainsMono".to_owned(),
-            std::sync::Arc::new(egui::FontData::from_owned(regular)),
-        );
+        register_font(&mut definitions, "JetBrainsMono", regular);
         for family in [FontFamily::Monospace, FontFamily::Proportional] {
             definitions
                 .families
@@ -650,10 +666,7 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
         }
     }
     if let Some(bold) = bold {
-        definitions.font_data.insert(
-            "JetBrainsMono-Bold".to_owned(),
-            std::sync::Arc::new(egui::FontData::from_owned(bold)),
-        );
+        register_font(&mut definitions, "JetBrainsMono-Bold", bold);
         definitions.families.insert(
             FontFamily::Name(BOLD_FAMILY.into()),
             vec!["JetBrainsMono-Bold".to_owned()],
@@ -665,25 +678,17 @@ pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: Sys
     }
     #[cfg(windows)]
     {
-        let root = std::env::var_os("SystemRoot")
-            .or_else(|| std::env::var_os("WINDIR"))
-            .unwrap_or_else(|| r"C:\Windows".into());
+        let fonts = windows_fonts_dir(env_windir().as_deref());
         for name in ["arialbd.ttf", "seguisb.ttf"] {
-            if let Some(bytes) = usable(
-                std::fs::read(std::path::PathBuf::from(&root).join("Fonts").join(name)).ok(),
-                Script::Latin,
-            ) {
-                definitions.font_data.insert(
-                    name.to_owned(),
-                    std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-                );
+            if let Some(bytes) = read_usable(&fonts.join(name)) {
+                register_font(&mut definitions, name, bytes);
                 league.insert(0, name.to_owned());
             }
         }
     }
     definitions
         .families
-        .insert(FontFamily::Name("LeagueSans".into()), league);
+        .insert(FontFamily::Name(LEAGUE_SANS_FAMILY.into()), league);
     append_hangul_fallback(&mut definitions, faces.hangul, faces.hangul_bold);
     ctx.set_fonts(definitions);
 }
@@ -708,9 +713,7 @@ fn append_hangul_fallback(
         let mut data = egui::FontData::from_blob(face.bytes, face.index);
         // `VariationCoords::new` panics on a tag that is no OpenType tag.
         data.tweak.coords = egui::epaint::text::VariationCoords::new(
-            face.coords
-                .iter()
-                .filter_map(|(tag, value)| Some((skrifa::Tag::new_checked(tag).ok()?, *value))),
+            crate::system_fonts::skrifa_coords(&face.coords),
         );
         definitions
             .font_data
@@ -736,7 +739,7 @@ fn append_hangul_fallback(
                 FontFamily::Name(BOLD_FAMILY.into()),
                 FontFamily::Name(CSS_MONO_BOLD_FAMILY.into()),
                 FontFamily::Name(CSS_SANS_BOLD_FAMILY.into()),
-                FontFamily::Name("LeagueSans".into()),
+                FontFamily::Name(LEAGUE_SANS_FAMILY.into()),
             ]
             .as_slice(),
             &bold_name,
@@ -826,9 +829,7 @@ pub fn system_face_paths(
     windir: Option<&std::ffi::OsStr>,
     local_app_data: Option<&std::ffi::OsStr>,
 ) -> SystemFacePaths {
-    let fonts =
-        std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new(r"C:\Windows")))
-            .join("Fonts");
+    let fonts = windows_fonts_dir(windir);
     let mut sans_bold = vec![fonts.join("Roboto-Bold.ttf")];
     if let Some(local) = local_app_data {
         sans_bold.push(
@@ -861,11 +862,11 @@ pub fn read_system_faces_from(paths: &SystemFacePaths) -> SystemFaces {
 /// [`crate::system_fonts::HANGUL_FAMILIES`], and `lookup` says where a family
 /// keeps its files. The Malgun Gothic files of `paths` are what is left when
 /// no family can be used.
-pub fn read_system_faces_with(
+pub(crate) fn read_system_faces_with(
     paths: &SystemFacePaths,
     lookup: impl FnMut(&str) -> Option<crate::system_fonts::FamilyFiles>,
 ) -> SystemFaces {
-    let read = |path: &std::path::Path| usable(std::fs::read(path).ok(), Script::Latin);
+    let read = |path: &std::path::Path| read_usable(path);
     let (hangul, hangul_bold) =
         crate::system_fonts::read_hangul(lookup, &paths.hangul, &paths.hangul_bold);
     SystemFaces {
@@ -879,7 +880,7 @@ pub fn read_system_faces_with(
 /// The faces of this Windows machine, none elsewhere.
 #[cfg(windows)]
 pub fn read_system_faces() -> SystemFaces {
-    let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"));
+    let windir = env_windir();
     let local = std::env::var_os("LOCALAPPDATA");
     let paths = system_face_paths(windir.as_deref(), local.as_deref());
     let collection = crate::system_fonts::directwrite::Collection::system();

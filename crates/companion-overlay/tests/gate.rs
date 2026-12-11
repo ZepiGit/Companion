@@ -508,6 +508,25 @@ fn panels_the_js_paints_without_an_age_check_ignore_the_evidence_entirely() {
 }
 
 #[test]
+fn the_scoreboard_ignores_evidence_age_once_its_key_is_down() {
+    // ItemDiff has no age check of its own (Freshness::None), but the gate
+    // special-cases its hold: with Tab down it stays visible on stale or
+    // missing evidence and plans no expiry.
+    let mut stale = base();
+    stale.received_at = Some(stale_at());
+    stale.observed = observed(60_000.0);
+    stale.down_keys.insert("Tab".to_owned());
+    let mut nothing = base();
+    nothing.received_at = None;
+    nothing.observed = None;
+    nothing.down_keys.insert("Tab".to_owned());
+    for input in [stale, nothing] {
+        assert!(decide(Panel::ItemDiff, input.clone()));
+        assert_eq!(expiry(Panel::ItemDiff, &input), None);
+    }
+}
+
+#[test]
 fn hold_mode_hides_a_panel_until_its_key_is_down() {
     let mut input = base();
     input.hold_mode = HoldMode::Hold;
@@ -934,6 +953,8 @@ fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off(
         Panel::ItemDiff,
         Panel::Timers,
         Panel::Inhibitors,
+        Panel::Minimap,
+        Panel::Live,
     ] {
         assert!(gate.switch_on(panel, None), "{panel:?} defaults on");
         assert!(gate.switch_on(panel, Some("1")));
@@ -943,7 +964,13 @@ fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off(
         );
     }
     // Opt-in: only the literal "1" enables the panel.
-    for panel in [Panel::Wards, Panel::JungleRoute, Panel::Augments] {
+    for panel in [
+        Panel::Wards,
+        Panel::JungleRoute,
+        Panel::Augments,
+        Panel::Jungler,
+        Panel::Relics,
+    ] {
         assert!(!gate.switch_on(panel, None), "{panel:?} defaults off");
         assert!(!gate.switch_on(panel, Some("0")));
         assert!(gate.switch_on(panel, Some("1")), "{panel:?} is on at \"1\"");

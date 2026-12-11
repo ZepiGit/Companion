@@ -1,7 +1,6 @@
-//! Snapshot of one empty panel (ticket 26 step 7).
-//!
-//! Proves the shell can render on this VM's lavapipe. If the render fails, the
-//! error is what the panel tickets fall back on: AccessKit queries only.
+//! Snapshot of one empty panel: the labelled region `panels::paint` draws
+//! for `Panel::Items`, with its AccessKit name present, on the test
+//! renderer.
 
 use companion_overlay::gate::Panel;
 use companion_overlay::panels::{self, PanelCtx, PanelModel};

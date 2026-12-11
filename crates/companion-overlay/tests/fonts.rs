@@ -767,19 +767,26 @@ fn the_guard_reads_strings_as_strings() {
 fn no_source_reads_the_font_folder_at_run_time() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut checked = 0;
-    for entry in std::fs::read_dir(&src).expect("src folder") {
-        let path = entry.expect("dir entry").path();
-        if path.extension().is_none_or(|ext| ext != "rs") {
-            continue;
+    let mut pending = vec![src];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("src folder") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("source file");
+            let lines = font_folder_reads(&text);
+            assert!(
+                lines.is_empty(),
+                "{} reads the font folder at run time on line(s) {lines:?}",
+                path.display()
+            );
+            checked += 1;
         }
-        let text = std::fs::read_to_string(&path).expect("source file");
-        let lines = font_folder_reads(&text);
-        assert!(
-            lines.is_empty(),
-            "{} reads the font folder at run time on line(s) {lines:?}",
-            path.display()
-        );
-        checked += 1;
     }
     assert!(checked > 5, "the guard saw the sources: {checked}");
 }

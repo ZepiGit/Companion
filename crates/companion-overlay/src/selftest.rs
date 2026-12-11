@@ -1,10 +1,10 @@
 //! Windows selftest for the overlay window mechanics (`--selftest`).
 //!
-//! Proves on real Win32 (ticket 08, steps 3a-3g): the ex-style flags
+//! Proves on real Win32: the ex-style flags
 //! (LAYERED, TRANSPARENT, TOPMOST plus the hand-set TOOLWINDOW|NOACTIVATE
 //! hardening), click-through toggling via `ViewportCommand::MousePassthrough`,
 //! desktop transparency through a `BitBlt` capture, and a second viewport
-//! with its own HWND. Ticket 27 adds the `Window`-message phases: simulated
+//! with its own HWND. The `Window`-message phases follow: simulated
 //! mirrors drive `window::apply` and the check then pins rect, visibility and
 //! ex-styles on real Win32, with and without interactivity. The loadscreen
 //! phases follow: the real `LoadscreenWindow` viewport is opened late, the
@@ -24,12 +24,11 @@
 //! "everything this renderer promises holds" — the same run is green on the
 //! GPU-less CI with `--renderer wgpu`.
 
-#[cfg(not(windows))]
-pub fn run(renderer: crate::cli::RendererChoice) -> i32 {
-    imp::run(renderer)
-}
+/// The selftest window's title in the string form `window::hwnd_by_title`
+/// takes: one literal feeds every viewport builder and probe below, so the
+/// two cannot drift apart.
+const OVERLAY_TITLE_NAME: &str = "Companion Selftest Overlay";
 
-#[cfg(windows)]
 pub fn run(renderer: crate::cli::RendererChoice) -> i32 {
     imp::run(renderer)
 }
@@ -54,7 +53,7 @@ mod imp {
 
     pub fn run(requested: RendererChoice) -> i32 {
         let options = eframe::NativeOptions {
-            viewport: crate::cli::overlay_builder("Companion Selftest Overlay")
+            viewport: crate::cli::overlay_builder(super::OVERLAY_TITLE_NAME)
                 .with_position(egui::pos2(100.0, 100.0))
                 .with_inner_size(egui::vec2(400.0, 300.0)),
             ..Default::default()
@@ -109,12 +108,12 @@ mod imp {
         BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
-        GetLayeredWindowAttributes, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
-        RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE,
-        GWL_EXSTYLE, HCURSOR, HICON, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOW,
-        WINDOW_EX_STYLE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow,
+        GetLayeredWindowAttributes, GetWindowLongPtrW, GetWindowRect, RegisterClassW,
+        SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR,
+        HICON, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE,
+        WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     use crate::panels::loadscreen::LoadscreenWindow;
@@ -124,12 +123,8 @@ mod imp {
     use companion_ipc::protocol::session::WindowMessage;
     use companion_ipc::protocol::{WindowRect, WindowTarget};
 
+    use super::OVERLAY_TITLE_NAME;
     use crate::cli::RendererChoice;
-
-    /// Distinct titles so `FindWindowW` can anchor each window unambiguously.
-    const OVERLAY_TITLE: PCWSTR = w!("Companion Selftest Overlay");
-    /// The same title in the string form `window::hwnd_by_title` takes.
-    const OVERLAY_TITLE_NAME: &str = "Companion Selftest Overlay";
     /// The deferred placeholder's title in the string form
     /// `window::hwnd_by_title` takes: one literal feeds both the viewport
     /// builder and the probe, so the two cannot drift apart.
@@ -160,9 +155,16 @@ mod imp {
         width: 480,
         height: 270,
     };
+    /// The rect both window phases show the overlay at.
+    const SHOW_RECT: WindowRect = WindowRect {
+        x: 120,
+        y: 120,
+        width: 280,
+        height: 180,
+    };
 
-    /// All checks of ticket 08 steps 3c-3f plus the ticket 27 window-apply
-    /// phases. Every field must hold for the selftest to exit 0; `edge_magenta`
+    /// All checks of the style, passthrough and window-apply phases.
+    /// Every field must hold for the selftest to exit 0; `edge_magenta`
     /// is the one exception, required only where the renderer can deliver
     /// alpha (see `all_ok`).
     #[derive(Clone, Copy, Default)]
@@ -180,8 +182,8 @@ mod imp {
         focus_kept_on_show: Option<bool>,
         focus_skip_reason: Option<&'static str>,
         second_viewport: bool,
-        // Ticket 27: one simulated `Window` message per phase, checked on
-        // real Win32 (rect, visibility and ex-styles).
+        // One simulated `Window` message per phase, checked on real Win32
+        // (rect, visibility and ex-styles).
         window_rect_while_hidden: bool,
         window_hidden: bool,
         window_rect: bool,
@@ -363,6 +365,14 @@ mod imp {
             }
         }
 
+        fn lock_checks(&self) -> std::sync::MutexGuard<'_, Checks> {
+            self.checks.lock().expect("checks mutex poisoned")
+        }
+
+        fn lock_evidence(&self) -> std::sync::MutexGuard<'_, Evidence> {
+            self.evidence.lock().expect("evidence mutex poisoned")
+        }
+
         /// 3b: the selftest scene — one opaque green rectangle in the middle,
         /// everything else fully transparent. Painted directly into the root
         /// Ui (eframe 0.37 gives it no margin or background).
@@ -381,7 +391,7 @@ mod imp {
         fn step_init(&mut self, ctx: &egui::Context) {
             // Retry a few frames in case the native window is not registered
             // yet; give up and report failure after roughly a second.
-            let Some(hwnd) = find_by_title(OVERLAY_TITLE).ok() else {
+            let Some(hwnd) = window::hwnd_by_title(OVERLAY_TITLE_NAME) else {
                 self.retries += 1;
                 if self.retries > 20 {
                     self.set_phase(Phase::Done, 0);
@@ -390,6 +400,8 @@ mod imp {
             };
             self.overlay_hwnd = Some(hwnd);
 
+            // The guard borrows only the field: the helper window is assigned
+            // while it is held.
             let mut checks = self.checks.lock().expect("checks mutex poisoned");
             // 3c, first half: builder set transparent + passthrough +
             // always-on-top, so the window must carry all three bits.
@@ -456,10 +468,7 @@ mod imp {
             if let Some(hwnd) = self.overlay_hwnd {
                 let style = ex_style(hwnd);
                 let cleared = style & WS_EX_TRANSPARENT.0 == 0;
-                self.checks
-                    .lock()
-                    .expect("checks mutex poisoned")
-                    .passthrough_off_clears = cleared;
+                self.lock_checks().passthrough_off_clears = cleared;
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::MousePassthrough(true));
             self.set_phase(Phase::PassthroughOn, 2);
@@ -469,10 +478,7 @@ mod imp {
             if let Some(hwnd) = self.overlay_hwnd {
                 let style = ex_style(hwnd);
                 let set = style & WS_EX_TRANSPARENT.0 != 0;
-                self.checks
-                    .lock()
-                    .expect("checks mutex poisoned")
-                    .passthrough_on_sets = set;
+                self.lock_checks().passthrough_on_sets = set;
             }
             self.set_phase(Phase::Settle(3), 3);
         }
@@ -483,7 +489,7 @@ mod imp {
                 // the image because of CAPTUREBLT.
                 let captured = unsafe { capture_pixel_checks(hwnd) };
                 {
-                    let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                    let mut checks = self.lock_checks();
                     checks.center_green = captured.center_green;
                     checks.edge_magenta = captured.edge_magenta;
                 }
@@ -491,7 +497,7 @@ mod imp {
                 // whether the overlay composited opaquely (black edge next to a
                 // magenta helper) or the helper is not where the probe expects
                 // it (no magenta beside the overlay either).
-                *self.evidence.lock().expect("evidence mutex poisoned") = Evidence {
+                *self.lock_evidence() = Evidence {
                     edge_rgb: captured.edge_rgb,
                     beside_rgb: captured.beside_rgb,
                     overlay_rect: Self::window_rect(hwnd),
@@ -527,10 +533,7 @@ mod imp {
             // The production lookup the loadscreen phase uses too, so the title
             // probed is exactly the one the builder was given.
             let found = window::hwnd_by_title(SECOND_TITLE);
-            self.checks
-                .lock()
-                .expect("checks mutex poisoned")
-                .second_viewport = match (found, self.overlay_hwnd) {
+            self.lock_checks().second_viewport = match (found, self.overlay_hwnd) {
                 (Some(second), Some(overlay)) => second != overlay,
                 _ => false,
             };
@@ -553,7 +556,7 @@ mod imp {
         }
 
         fn check_focus_on_show(&self) {
-            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            let mut checks = self.lock_checks();
             checks.focus_attempted = true;
             let (Some(helper), Some(overlay)) = (self.helper_hwnd, self.overlay_hwnd) else {
                 checks.focus_skip_reason = Some("no_window");
@@ -628,28 +631,19 @@ mod imp {
                 let rect = Self::window_rect(hwnd);
                 checks.window_rect_while_hidden =
                     rect == Some((hide_rect.x, hide_rect.y, hide_rect.width, hide_rect.height));
-                checks.window_hidden = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+                checks.window_hidden = !window::is_visible(hwnd);
             }));
             self.set_phase(Phase::WindowShow, 2);
         }
 
         fn step_window_show(&mut self) {
-            let show_rect = WindowRect {
-                x: 120,
-                y: 120,
-                width: 280,
-                height: 180,
-            };
-            self.apply_window_message(true, show_rect, false);
+            self.apply_window_message(true, SHOW_RECT, false);
             self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
                 let style = ex_style(hwnd);
                 checks.window_rect = Self::window_rect(hwnd)
-                    == Some((show_rect.x, show_rect.y, show_rect.width, show_rect.height));
-                checks.window_shown = unsafe { IsWindowVisible(hwnd) }.as_bool();
-                checks.window_hardened = style & WS_EX_TOOLWINDOW.0 != 0
-                    && style & WS_EX_NOACTIVATE.0 != 0
-                    && style & WS_EX_TRANSPARENT.0 != 0
-                    && style & WS_EX_TOPMOST.0 != 0;
+                    == Some((SHOW_RECT.x, SHOW_RECT.y, SHOW_RECT.width, SHOW_RECT.height));
+                checks.window_shown = window::is_visible(hwnd);
+                checks.window_hardened = Self::hardened_click_through(hwnd);
                 let (mut alpha, mut flags) = (0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
                 let read = unsafe {
                     GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags))
@@ -661,13 +655,7 @@ mod imp {
         }
 
         fn step_window_interactive(&mut self) {
-            let show_rect = WindowRect {
-                x: 120,
-                y: 120,
-                width: 280,
-                height: 180,
-            };
-            self.apply_window_message(true, show_rect, true);
+            self.apply_window_message(true, SHOW_RECT, true);
             self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
                 let style = ex_style(hwnd);
                 // Move mode clears both bits by hand (the NOACTIVATE clears
@@ -677,7 +665,7 @@ mod imp {
                     && style & WS_EX_NOACTIVATE.0 == 0
                     && style & WS_EX_TOOLWINDOW.0 != 0
                     && style & WS_EX_TOPMOST.0 != 0
-                    && unsafe { IsWindowVisible(hwnd) }.as_bool();
+                    && window::is_visible(hwnd);
             }));
             self.set_phase(Phase::WindowFinalCheck, 2);
         }
@@ -698,7 +686,7 @@ mod imp {
                 let _ = ShowWindow(hwnd, SW_SHOW);
             }
             let after = crate::cli::reassert_root_visibility(OVERLAY_TITLE_NAME, false);
-            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            let mut checks = self.lock_checks();
             checks.window_reassert = after == Some(false);
             // A second tick must find nothing to do: idempotent, no re-show.
             checks.window_reassert &=
@@ -720,8 +708,8 @@ mod imp {
         }
 
         /// Click-through, out of Alt-Tab, topmost and never activating: the
-        /// four bits the loadscreen must keep whatever the host mirrors.
-        fn loadscreen_click_through(hwnd: HWND) -> bool {
+        /// four bits a hardened window must keep whatever the host mirrors.
+        fn hardened_click_through(hwnd: HWND) -> bool {
             let style = ex_style(hwnd);
             style & WS_EX_TRANSPARENT.0 != 0
                 && style & WS_EX_NOACTIVATE.0 != 0
@@ -739,10 +727,7 @@ mod imp {
             self.loadscreen_pending = Some(Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
             let _ =
                 crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
-            self.checks
-                .lock()
-                .expect("checks mutex poisoned")
-                .loadscreen_deferred = self.loadscreen_pending.is_some()
+            self.lock_checks().loadscreen_deferred = self.loadscreen_pending.is_some()
                 && window::hwnd_by_title(LOADSCREEN_TITLE).is_none();
             self.loadscreen = Some(LoadscreenWindow::new());
             self.retries = 0;
@@ -765,10 +750,10 @@ mod imp {
             self.loadscreen_hwnd = Some(hwnd);
             // Seen before the host's message touched it: the viewport starts
             // hidden.
-            let hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+            let hidden_start = !window::is_visible(hwnd);
             let _ =
                 crate::cli::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
-            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            let mut checks = self.lock_checks();
             checks.loadscreen_hidden_start = hidden_start;
             checks.loadscreen_applied = self.loadscreen_pending.is_none();
             drop(checks);
@@ -781,10 +766,10 @@ mod imp {
                 return;
             };
             {
-                let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                let mut checks = self.lock_checks();
                 checks.loadscreen_rect = Self::loadscreen_at(hwnd, LOADSCREEN_SHOWN);
-                checks.loadscreen_shown = unsafe { IsWindowVisible(hwnd) }.as_bool();
-                checks.loadscreen_click_through = Self::loadscreen_click_through(hwnd);
+                checks.loadscreen_shown = window::is_visible(hwnd);
+                checks.loadscreen_click_through = Self::hardened_click_through(hwnd);
                 // SW_SHOWNOACTIVATE: showing the window must not make it the
                 // foreground window.
                 checks.loadscreen_inactive = unsafe { GetForegroundWindow() } != hwnd;
@@ -802,10 +787,10 @@ mod imp {
                 return;
             };
             {
-                let mut checks = self.checks.lock().expect("checks mutex poisoned");
-                checks.loadscreen_hidden = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+                let mut checks = self.lock_checks();
+                checks.loadscreen_hidden = !window::is_visible(hwnd);
                 checks.loadscreen_rect_while_hidden = Self::loadscreen_at(hwnd, LOADSCREEN_HIDDEN);
-                checks.loadscreen_click_through_hidden = Self::loadscreen_click_through(hwnd);
+                checks.loadscreen_click_through_hidden = Self::hardened_click_through(hwnd);
             }
             window::apply(hwnd, &Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
             self.set_phase(Phase::LoadscreenReshown, 2);
@@ -813,11 +798,11 @@ mod imp {
 
         fn step_loadscreen_reshown(&mut self) {
             if let Some(hwnd) = self.loadscreen_hwnd {
-                let mut checks = self.checks.lock().expect("checks mutex poisoned");
-                checks.loadscreen_reshown = unsafe { IsWindowVisible(hwnd) }.as_bool()
+                let mut checks = self.lock_checks();
+                checks.loadscreen_reshown = window::is_visible(hwnd)
                     && Self::loadscreen_at(hwnd, LOADSCREEN_SHOWN)
                     && unsafe { GetForegroundWindow() } != hwnd;
-                checks.loadscreen_click_through_reshown = Self::loadscreen_click_through(hwnd);
+                checks.loadscreen_click_through_reshown = Self::hardened_click_through(hwnd);
             }
             // Always report and close, like the overlay phases.
             self.set_phase(Phase::Done, 0);
@@ -826,7 +811,7 @@ mod imp {
         fn run_pending_check(&mut self) {
             if let Some(check) = self.pending_check.take() {
                 if let Some(hwnd) = self.overlay_hwnd {
-                    let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                    let mut checks = self.lock_checks();
                     check(&mut checks, hwnd);
                 }
             }
@@ -935,7 +920,7 @@ mod imp {
                     start_checks
                         .lock()
                         .expect("checks mutex poisoned")
-                        .window_hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+                        .window_hidden_start = !window::is_visible(hwnd);
                 }
             },
             None,
@@ -1035,10 +1020,6 @@ mod imp {
 
     fn ex_style(hwnd: HWND) -> u32 {
         unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 }
-    }
-
-    fn find_by_title(title: PCWSTR) -> windows::core::Result<HWND> {
-        unsafe { FindWindowW(PCWSTR::null(), title) }
     }
 
     /// The overlay's own module handle, read from its HWND. Saves the

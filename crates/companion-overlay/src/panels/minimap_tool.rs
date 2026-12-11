@@ -34,23 +34,23 @@ pub const TOOL_LEFT: f32 = 18.0;
 pub const TOOL_TOP: f32 = 18.0;
 pub const TOOL_WIDTH: f32 = 340.0;
 pub const TOOL_PADDING: f32 = 14.0;
-pub const TOOL_BORDER: f32 = 1.0;
+const TOOL_BORDER: f32 = 1.0;
 pub const TOOL_FONT: f32 = 13.0;
-pub const HEADING_FONT: f32 = 15.0;
+const HEADING_FONT: f32 = 15.0;
 /// `.minimap-fields { gap: 6px }`, `.minimap-actions { gap: 6px;
 /// margin-top: 12px }`, `label { margin-top: 8px }`.
-pub const GAP: f32 = 6.0;
-pub const ACTIONS_TOP: f32 = 12.0;
-pub const LABEL_TOP: f32 = 8.0;
+const GAP: f32 = 6.0;
+const ACTIONS_TOP: f32 = 12.0;
+const LABEL_TOP: f32 = 8.0;
 /// `.minimap-calibration { border: 2px dashed }`, `.minimap-resize { width:
 /// 24px; height: 24px; border: 1px }`.
-pub const FRAME_BORDER: f32 = 2.0;
+const FRAME_BORDER: f32 = 2.0;
 pub const HANDLE_SIZE: f32 = 24.0;
 /// `.minimap-target { font: 11px/1.3 …; padding: 2px 4px; border: 1px }`.
-pub const TARGET_FONT: f32 = 11.0;
-pub const TARGET_LINE: f32 = 1.3;
-pub const TARGET_PAD_X: f32 = 4.0;
-pub const TARGET_PAD_Y: f32 = 2.0;
+const TARGET_FONT: f32 = 11.0;
+const TARGET_LINE: f32 = 1.3;
+const TARGET_PAD_X: f32 = 4.0;
+const TARGET_PAD_Y: f32 = 2.0;
 
 /// The raw text of the inputs, which the user edits; the view carries what
 /// the page reads from them.
@@ -342,7 +342,7 @@ pub fn paint_panel(
 }
 
 /// The frame rect of the view in window points.
-pub fn frame_rect(frame: FrameView) -> Rect {
+fn frame_rect(frame: FrameView) -> Rect {
     Rect::from_min_size(
         Pos2::new(frame.left as f32, frame.top as f32),
         Vec2::new(frame.width as f32, frame.height as f32),
@@ -350,7 +350,7 @@ pub fn frame_rect(frame: FrameView) -> Rect {
 }
 
 /// The resize handle in the frame's bottom-right corner, inside its border.
-pub fn handle_rect(frame: FrameView) -> Rect {
+fn handle_rect(frame: FrameView) -> Rect {
     let rect = frame_rect(frame).shrink(FRAME_BORDER);
     Rect::from_min_max(rect.max - Vec2::splat(HANDLE_SIZE), rect.max)
 }
@@ -420,11 +420,14 @@ fn target_galley(ui: &egui::Ui, target: &TargetButton, palette: &MinimapPalette)
 /// The box of a target button: its label plus padding and border, centred
 /// on the target's point.
 fn target_rect(target: &TargetButton, galley: &Galley) -> Rect {
-    let size = Vec2::new(
-        galley.size().x + 2.0 * (TARGET_PAD_X + 1.0),
-        TARGET_FONT * TARGET_LINE + 2.0 * (TARGET_PAD_Y + 1.0),
-    );
-    Rect::from_center_size(Pos2::new(target.left as f32, target.top as f32), size)
+    super::minimap_layer::centered_box(
+        Pos2::new(target.left as f32, target.top as f32),
+        galley.size().x,
+        TARGET_FONT * TARGET_LINE,
+        TARGET_PAD_X,
+        TARGET_PAD_Y,
+        1.0,
+    )
 }
 
 /// Paints a target button. Returns whether it was clicked without the

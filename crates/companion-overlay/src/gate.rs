@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use companion_core::overlay_cards::registry::read_switch;
 use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 
 /// Evidence older than this is not fresh.
@@ -117,7 +118,7 @@ impl Panel {
     /// Only the panels the JS ties to `evidenceRemainingMs` (overlay.js:952)
     /// or to a TTL of their own carry an age; the rest paint whatever the
     /// last event said, so an old observation must never hide them.
-    pub fn freshness(self) -> Freshness {
+    pub(crate) fn freshness(self) -> Freshness {
         match self {
             // Next buy (`render`, overlay.js:356), item diff, skills, wards,
             // the objective and death rows of the timeline (`renderTimers`
@@ -211,7 +212,7 @@ pub struct WallObservation {
 }
 
 impl WallObservation {
-    pub fn age_ms(self) -> f64 {
+    pub(crate) fn age_ms(self) -> f64 {
         self.now_ms - self.observed_ms
     }
 }
@@ -411,14 +412,11 @@ impl PanelGate {
     /// on only at the literal `"1"`. The jungler and relic switches are owned
     /// by the backend; absent means off, same as the other opt-ins.
     pub fn switch_on(self, panel: Panel, stored: Option<&str>) -> bool {
-        match panel {
-            Panel::Wards
-            | Panel::JungleRoute
-            | Panel::Augments
-            | Panel::Jungler
-            | Panel::Relics => stored == Some("1"),
-            _ => stored != Some("0"),
-        }
+        let default_on = !matches!(
+            panel,
+            Panel::Wards | Panel::JungleRoute | Panel::Augments | Panel::Jungler | Panel::Relics
+        );
+        read_switch(stored, default_on)
     }
 
     /// Hold config for a panel, via the shared default (hold on Tab).

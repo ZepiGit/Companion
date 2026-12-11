@@ -213,12 +213,6 @@ fn the_frame_moves_and_resizes_under_the_pointer() {
     // points, the frame in physical pixels.
     let golden = case("tool-drag-and-resize");
     let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
-    let field = |rig: &ShellRig, label: &str| {
-        rig.harness
-            .get(by().label(label).role(Role::TextInput))
-            .value()
-            .unwrap_or_default()
-    };
     // The oracle presses at (1100, 500); in a window a target button may
     // sit there and would own the press, so the same moves start from a
     // free spot in the frame's top-left corner.
@@ -231,16 +225,13 @@ fn the_frame_moves_and_resizes_under_the_pointer() {
     rig.harness.run_steps(2);
     rig.harness.hover_at(press - egui::vec2(100.0, 50.0));
     rig.harness.run_steps(2);
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("1370".into(), "605".into())
-    );
+    assert_eq!(xy(&rig), ("1370".into(), "605".into()));
     rig.harness.hover_at(press + egui::vec2(200.0, 400.0));
     rig.harness.run_steps(2);
     rig.harness.drop_at(press + egui::vec2(200.0, 400.0));
     rig.harness.run_steps(2);
     assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
+        xy(&rig),
         ("1540".into(), "700".into()),
         "kept inside the client"
     );
@@ -345,12 +336,6 @@ fn a_drag_that_starts_on_a_target_does_not_move_the_frame() {
     let golden = case("tool-anchor-pick");
     let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
     rig.play_case(&golden, 2);
-    let field = |rig: &ShellRig, label: &str| {
-        rig.harness
-            .get(by().label(label).role(Role::TextInput))
-            .value()
-            .unwrap_or_default()
-    };
     let start = rig.centre_of("Dragon");
     rig.harness.drag_at(start);
     rig.harness.run_steps(2);
@@ -359,11 +344,11 @@ fn a_drag_that_starts_on_a_target_does_not_move_the_frame() {
     rig.harness.drop_at(start - egui::vec2(150.0, 120.0));
     rig.harness.run_steps(2);
     assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
+        xy(&rig),
         ("1640".into(), "800".into()),
         "the frame stays where it was"
     );
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert!(!is_dragging(&rig));
 }
 
 #[test]
@@ -390,10 +375,7 @@ fn a_press_and_its_release_in_one_batch_still_place_the_point() {
         Some(golden.snapshots[5]["storage"]["calibration"].clone())
     );
     assert!(rig.painted(&en("minimap.saved")));
-    assert!(
-        !rig.shared.lock().expect("state").minimap_tool().dragging(),
-        "the release ended the press"
-    );
+    assert!(!is_dragging(&rig), "the release ended the press");
 }
 
 /// A whole gesture in a single batch of input: the press at `from`, the
@@ -520,14 +502,10 @@ fn a_whole_gesture_on_the_bare_frame_over_a_panel_moves_the_frame_only() {
     rig.play_case(&golden, 2);
     let at = panel_under_the_bare_frame(&mut rig);
     let panels = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
-    let frame = (field(&rig, "X"), field(&rig, "Y"));
+    let frame = xy(&rig);
 
     gesture_in_one_batch(&mut rig, at, at - egui::vec2(100.0, 50.0));
-    assert_ne!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        frame,
-        "the frame followed the pointer"
-    );
+    assert_ne!(xy(&rig), frame, "the frame followed the pointer");
     assert_eq!(
         stored(&rig, keys::OVERLAY_PANEL_POS_V1),
         panels,
@@ -542,7 +520,7 @@ fn a_split_gesture_on_the_bare_frame_over_a_panel_moves_the_frame_only() {
     rig.play_case(&golden, 2);
     let at = panel_under_the_bare_frame(&mut rig);
     let panels = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
-    let frame = (field(&rig, "X"), field(&rig, "Y"));
+    let frame = xy(&rig);
     let to = at - egui::vec2(100.0, 50.0);
 
     rig.harness.hover_at(at);
@@ -553,7 +531,7 @@ fn a_split_gesture_on_the_bare_frame_over_a_panel_moves_the_frame_only() {
     rig.harness.run_steps(2);
     rig.harness.drop_at(to);
     rig.harness.run_steps(2);
-    assert_ne!((field(&rig, "X"), field(&rig, "Y")), frame);
+    assert_ne!(xy(&rig), frame);
     assert_eq!(stored(&rig, keys::OVERLAY_PANEL_POS_V1), panels);
 }
 
@@ -603,7 +581,7 @@ fn a_press_that_moves_on_in_its_batch_still_places_the_point() {
         Some(golden.snapshots[5]["storage"]["calibration"].clone())
     );
     assert!(rig.painted(&en("minimap.saved")));
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert!(!is_dragging(&rig));
 }
 
 #[test]
@@ -613,20 +591,17 @@ fn a_drag_inside_one_batch_still_moves_and_resizes_the_frame() {
     let press = egui::pos2(1030.0, 470.0);
     assert!(free_of_targets(&rig, press));
     gesture_in_one_batch(&mut rig, press, press - egui::vec2(100.0, 50.0));
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("1370".into(), "605".into())
-    );
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert_eq!(xy(&rig), ("1370".into(), "605".into()));
+    assert!(!is_dragging(&rig));
     let handle = rig.centre_of(&en("minimap.resize"));
     gesture_in_one_batch(&mut rig, handle, handle - egui::vec2(200.0, 200.0));
     assert_eq!(field(&rig, "Width"), "80");
     assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
+        xy(&rig),
         ("1370".into(), "605".into()),
         "the handle resizes; it does not move"
     );
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert!(!is_dragging(&rig));
 }
 
 #[test]
@@ -638,11 +613,8 @@ fn a_drag_inside_one_batch_from_beside_the_frame_leaves_it_alone() {
         .rect();
     let start = egui::pos2(frame.left() - 20.0, frame.top() + 20.0);
     gesture_in_one_batch(&mut rig, start, start + egui::vec2(60.0, 40.0));
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("1520".into(), "680".into())
-    );
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert_eq!(xy(&rig), ("1520".into(), "680".into()));
+    assert!(!is_dragging(&rig));
 }
 
 #[test]
@@ -661,10 +633,7 @@ fn a_press_just_outside_the_frame_is_not_its() {
     rig.harness.run_steps(2);
     rig.harness.drop_at(start + egui::vec2(60.0, 40.0));
     rig.harness.run_steps(2);
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("1520".into(), "680".into())
-    );
+    assert_eq!(xy(&rig), ("1520".into(), "680".into()));
 }
 
 #[test]
@@ -703,11 +672,8 @@ fn a_drag_inside_one_batch_from_the_tool_panel_leaves_the_frame_alone() {
         "and under the tool panel"
     );
     gesture_in_one_batch(&mut rig, start, start + egui::vec2(100.0, 100.0));
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("0".into(), "0".into())
-    );
-    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    assert_eq!(xy(&rig), ("0".into(), "0".into()));
+    assert!(!is_dragging(&rig));
 }
 
 fn primary(pos: egui::Pos2, pressed: bool) -> egui::Event {
@@ -975,10 +941,7 @@ fn a_press_after_a_cancellation_in_the_same_batch_holds() {
     rig.harness.run_steps(2);
     rig.harness.hover_at(press - egui::vec2(100.0, 50.0));
     rig.harness.run_steps(2);
-    assert_eq!(
-        (field(&rig, "X"), field(&rig, "Y")),
-        ("1370".into(), "605".into())
-    );
+    assert_eq!(xy(&rig), ("1370".into(), "605".into()));
 }
 
 /// "Blue Wolves" pressed with the pointer, then `cancel` before any release.
@@ -1037,7 +1000,8 @@ fn xy(rig: &ShellRig) -> (String, String) {
 }
 
 fn is_dragging(rig: &ShellRig) -> bool {
-    rig.shared.lock().expect("state").minimap_tool().dragging()
+    let state = rig.shared.lock().expect("state");
+    state.minimap_tool().dragging()
 }
 
 /// `tool-drag-and-resize` with the frame held: pressed on a free spot and
@@ -1155,14 +1119,7 @@ fn the_end_of_move_mode_ends_a_frame_drag() {
     assert!(!rig.painted(&en("minimap.title")), "the tool is gone");
     rig.play(&serde_json::json!({ "op": "move", "on": true }));
     assert!(rig.painted(&en("minimap.frame")));
-    let before = xy(&rig);
-    let away = press - egui::vec2(150.0, 80.0);
-    frame_with(&mut rig, &[egui::Event::PointerMoved(away)]);
-    rig.harness.run_steps(2);
-    assert_eq!(xy(&rig), before, "the old press moves nothing");
-    assert!(!is_dragging(&rig));
-    frame_with(&mut rig, &[primary(away, false)]);
-    assert_fresh_press_drags(&mut rig);
+    assert_old_press_ended(&mut rig, press);
 }
 
 #[test]
@@ -1173,14 +1130,20 @@ fn a_frame_that_goes_away_ends_its_drag() {
     assert!(!rig.painted(&en("minimap.frame")), "no frame");
     type_into(&mut rig, "Width", &width);
     assert!(rig.painted(&en("minimap.frame")));
-    let before = xy(&rig);
+    assert_old_press_ended(&mut rig, press);
+}
+
+/// The press that held the frame when it went away moves nothing when the
+/// pointer moves on, its release ends nothing, and a fresh press drags.
+fn assert_old_press_ended(rig: &mut ShellRig, press: egui::Pos2) {
+    let before = xy(rig);
     let away = press - egui::vec2(150.0, 80.0);
-    frame_with(&mut rig, &[egui::Event::PointerMoved(away)]);
+    frame_with(rig, &[egui::Event::PointerMoved(away)]);
     rig.harness.run_steps(2);
-    assert_eq!(xy(&rig), before, "the old press moves nothing");
-    assert!(!is_dragging(&rig));
-    frame_with(&mut rig, &[primary(away, false)]);
-    assert_fresh_press_drags(&mut rig);
+    assert_eq!(xy(rig), before, "the old press moves nothing");
+    assert!(!is_dragging(rig));
+    frame_with(rig, &[primary(away, false)]);
+    assert_fresh_press_drags(rig);
 }
 
 /// A new press on a free spot of the frame, moved by 20 pt, moves it by
@@ -1400,7 +1363,7 @@ fn the_tool_colours_are_what_the_overlay_document_computes() {
 
 #[test]
 fn the_tool_measures_are_the_pages() {
-    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
+    // The rules of the deleted `ui/overlay.html`, frozen in the fixture.
     let html = std::fs::read_to_string(
         minimap_replay::repo_root()
             .join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
