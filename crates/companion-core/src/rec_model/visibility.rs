@@ -57,9 +57,10 @@ pub fn is_alt_game_mode(mode: Mode, rec_pos: &str) -> bool {
 }
 
 /// `modeHidesRunes(position)`: the alternate modes use the rune area for the
-/// build variants.
+/// build variants. This is the same alternate-mode test as
+/// [`is_alt_game_mode`], kept under the name the rune area reads.
 pub fn mode_hides_runes(mode: Mode, position: &str) -> bool {
-    mode != Mode::Rift || alt_position(position)
+    is_alt_game_mode(mode, position)
 }
 
 /// What `applyElementVisibility` reads besides the switches.
@@ -101,7 +102,11 @@ impl Default for Visibility {
     /// for data (`#sec-matchups` starts hidden in the markup).
     fn default() -> Self {
         let mut hidden = [false; 8];
-        hidden[7] = true;
+        let matchups = ELEMENTS
+            .iter()
+            .position(|elem| *elem == "matchups")
+            .expect("ELEMENTS lists matchups");
+        hidden[matchups] = true;
         Self {
             hidden,
             runes_view_key: "champions.view.runes",
@@ -113,8 +118,7 @@ impl Default for Visibility {
 
 /// `applyElementVisibility` over the switches `on`.
 pub fn visibility(input: &VisibilityInput<'_>, on: impl Fn(&str) -> bool) -> Visibility {
-    let no_runes = mode_hides_runes(input.mode, input.rec_pos);
-    let alt = is_alt_game_mode(input.mode, input.rec_pos);
+    let no_runes = is_alt_game_mode(input.mode, input.rec_pos);
     let hidden = &input.hidden;
     let shows = |elem: &str| match elem {
         "runes" => on("runes") && !no_runes,
@@ -123,7 +127,7 @@ pub fn visibility(input: &VisibilityInput<'_>, on: impl Fn(&str) -> bool) -> Vis
         "variants" => on("variants") && !hidden.variants,
         "starter" => on("starter") && !hidden.starter,
         "completed" => on("completed"),
-        "probuilds" => on("probuilds") && !alt,
+        "probuilds" => on("probuilds") && !no_runes,
         "matchups" => on("matchups") && input.matchups_have_data,
         _ => true,
     };
@@ -139,7 +143,7 @@ pub fn visibility(input: &VisibilityInput<'_>, on: impl Fn(&str) -> bool) -> Vis
         } else {
             "sec-runes"
         },
-        matchups_view_hidden: alt,
+        matchups_view_hidden: no_runes,
     }
 }
 

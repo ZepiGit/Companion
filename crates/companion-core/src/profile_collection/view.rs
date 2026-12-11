@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::assets_url::Assets;
 use crate::profile_overview::{js_trim, replace_tokens};
 
-use super::collator::{champion_name, Collator};
+use super::collator::{catalog_name, champion_name, Collator};
 use super::data::{Collection, InventoryEntry, SkinEntry};
 use super::lightbox::LightboxSkin;
 use super::rarity::{rarity_bucket, Rarity};
@@ -528,45 +528,52 @@ fn icon_card(entry: &InventoryEntry, env: &Env<'_>) -> PlainCard {
     }
 }
 
-/// `wardCard`: the emblem from the metadata, else a monogram until the
-/// backend's data URI arrives.
-fn ward_card(entry: &InventoryEntry, env: &Env<'_>) -> PlainCard {
+/// The card of a named inventory entry (ward or emote): the emblem from the
+/// metadata when the page may load it, else a monogram until it arrives.
+fn named_card(
+    entry: &InventoryEntry,
+    art_class: &'static str,
+    sub: String,
+    hydrate: Option<i64>,
+) -> PlainCard {
     let name = entry.name().unwrap_or_default().to_owned();
     let img = entry.img().and_then(allowed_image_url).map(str::to_owned);
     PlainCard {
-        art_class: "col-art ward",
-        hydrate: match (&img, entry.img(), entry.id()) {
-            (None, None, Some(id)) => Some(id),
-            _ => None,
-        },
+        art_class,
+        hydrate,
         // The monogram stands in while there is no image (a hydrated emblem
         // joins it later, like the old UI adds it next to the monogram).
         mono: img.is_none().then(|| monogram(&name)),
         img,
         alt: name.clone(),
-        sub: Some(
-            entry
-                .group()
-                .map_or_else(|| (env.t)("profile.collection.wards"), str::to_owned),
-        ),
+        sub: Some(sub),
         name: (!name.is_empty()).then_some(name),
         title: None,
     }
 }
 
+/// `wardCard`: the emblem from the metadata, else a monogram until the
+/// backend's data URI arrives. The backend hydrates only an entry that
+/// carries no image path of its own.
+fn ward_card(entry: &InventoryEntry, env: &Env<'_>) -> PlainCard {
+    let sub = entry
+        .group()
+        .map_or_else(|| (env.t)("profile.collection.wards"), str::to_owned);
+    let hydrate = if entry.img().is_none() {
+        entry.id()
+    } else {
+        None
+    };
+    named_card(entry, "col-art ward", sub, hydrate)
+}
+
 fn emote_card(entry: &InventoryEntry, env: &Env<'_>) -> PlainCard {
-    let name = entry.name().unwrap_or_default().to_owned();
-    let img = entry.img().and_then(allowed_image_url).map(str::to_owned);
-    PlainCard {
-        art_class: "col-art square",
-        mono: img.is_none().then(|| monogram(&name)),
-        img,
-        alt: name.clone(),
-        sub: Some((env.t)("profile.collection.emotes")),
-        name: (!name.is_empty()).then_some(name),
-        title: None,
-        hydrate: None,
-    }
+    named_card(
+        entry,
+        "col-art square",
+        (env.t)("profile.collection.emotes"),
+        None,
+    )
 }
 
 /// `groupBy`: the row indices by key, the groups in `order` (or in the order
@@ -605,6 +612,31 @@ fn single_group(
         grid_class,
         cards,
     }
+}
+
+/// The groups of a category built from group keys: one `Group` per key of
+/// `group_by(keys, order)`, its cards wrapped by `wrap`.
+fn grouped_cards<T>(
+    keys: &[String],
+    order: Option<Vec<String>>,
+    cards: &[T],
+    grid_class: &'static str,
+    unit_key: &str,
+    env: &Env<'_>,
+    wrap: impl Fn(&T) -> Card,
+) -> Vec<Group> {
+    group_by(keys, order)
+        .into_iter()
+        .map(|(title, members)| Group {
+            count: unit_label(members.len(), unit_key, env.t),
+            title,
+            grid_class,
+            cards: members
+                .into_iter()
+                .map(|index| wrap(&cards[index]))
+                .collect(),
+        })
+        .collect()
 }
 
 /// `renderContent`, `renderRail`, `renderTopbar` and `renderChampGrid` for one
@@ -678,13 +710,14 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
         .iter()
         .map(|skin| skin.champion_id.get())
         .collect();
+    let total_box = SumBox {
+        label: t(&state.category.sum_key()),
+        value: list_total,
+        unit: None,
+    };
     let sum = if skins {
         [
-            SumBox {
-                label: t(&state.category.sum_key()),
-                value: list_total,
-                unit: None,
-            },
+            total_box,
             SumBox {
                 label: t("profile.col.sum.champs"),
                 value: champion_ids.len(),
@@ -693,11 +726,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
         ]
     } else {
         [
-            SumBox {
-                label: t(&state.category.sum_key()),
-                value: list_total,
-                unit: None,
-            },
+            total_box,
             SumBox {
                 label: t("profile.col.sum.shown"),
                 value: shown_count,
@@ -733,14 +762,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
             .champs
             .iter()
             .flat_map(|champs| champs.iter())
-            .map(|(id, champ)| {
-                let name = if champ.name.is_empty() {
-                    format!("#{id}")
-                } else {
-                    champ.name.clone()
-                };
-                (*id, name)
-            })
+            .map(|(id, champ)| (*id, catalog_name(*id, &champ.name)))
             .collect();
         all.sort_by(|a, b| env.collator.compare(&a.1, &b.1));
         let hits: Vec<&(i64, String)> = all
@@ -794,13 +816,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                     ],
                 )
             } else {
-                replace_tokens(
-                    &t("profile.col.hits.owned"),
-                    &[
-                        ("n", rows.len().to_string()),
-                        ("total", owned_total.to_string()),
-                    ],
-                )
+                owned_hits(rows.len())
             };
             let (keys, order): (Vec<String>, Vec<String>) = match state.grouping {
                 Grouping::Rarity => {
@@ -844,18 +860,15 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                 }
             };
             let cards: Vec<SkinCard> = rows.iter().map(|row| skin_card(row, env)).collect();
-            let groups = group_by(&keys, Some(order))
-                .into_iter()
-                .map(|(title, members)| Group {
-                    count: unit_label(members.len(), &unit_key, t),
-                    title,
-                    grid_class: "col-grid",
-                    cards: members
-                        .into_iter()
-                        .map(|index| Card::Skin(cards[index].clone()))
-                        .collect(),
-                })
-                .collect();
+            let groups = grouped_cards(
+                &keys,
+                Some(order),
+                &cards,
+                "col-grid",
+                &unit_key,
+                env,
+                |card: &SkinCard| Card::Skin(card.clone()),
+            );
             (hits_text, groups)
         }
         Category::Icons => {
@@ -890,18 +903,15 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
                 .iter()
                 .map(|entry| Card::Plain(ward_card(entry, env)))
                 .collect();
-            let groups = group_by(&keys, None)
-                .into_iter()
-                .map(|(title, members)| Group {
-                    count: unit_label(members.len(), &unit_key, t),
-                    title,
-                    grid_class: "col-grid",
-                    cards: members
-                        .into_iter()
-                        .map(|index| cards[index].clone())
-                        .collect(),
-                })
-                .collect();
+            let groups = grouped_cards(
+                &keys,
+                None,
+                &cards,
+                "col-grid",
+                &unit_key,
+                env,
+                Clone::clone,
+            );
             let hits_text = owned_hits(wards.len());
             (hits_text, groups)
         }

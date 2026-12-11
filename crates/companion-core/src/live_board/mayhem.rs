@@ -59,7 +59,7 @@ impl Default for MayhemView {
 }
 
 /// What a render decides for the card's runtime visibility.
-pub enum Shown {
+pub(crate) enum Shown {
     Visible,
     Hidden,
     /// No change.
@@ -67,7 +67,7 @@ pub enum Shown {
 }
 
 /// `LolData.modeLabel(mode)`.
-pub fn mode_label(mode: &str, lang: Lang) -> String {
+pub(crate) fn mode_label(mode: &str, lang: Lang) -> String {
     let key = match mode {
         "RIFT" => "queue.rift",
         "ARAM" => "queue.aram",
@@ -90,8 +90,23 @@ fn scope_key(rating: Option<&Value>) -> &'static str {
     }
 }
 
+/// The rows of the last render, with an epoch step when they changed.
+fn commit_rows(view: &mut MayhemView, rows: Vec<MayhemRow>) {
+    let same = view.rows == rows;
+    view.rows = rows;
+    view.renders += 1;
+    if !same {
+        view.rows_epoch += 1;
+    }
+}
+
 /// `renderPickedAugments(picks)` for the game `observed`.
-pub fn picked(view: &mut MayhemView, picks: &Value, observed: Option<i64>, lang: Lang) -> Shown {
+pub(crate) fn picked(
+    view: &mut MayhemView,
+    picks: &Value,
+    observed: Option<i64>,
+    lang: Lang,
+) -> Shown {
     let players = picks.get("players").and_then(Value::as_array);
     let same_game = observed.is_some_and(|observed| {
         let game = picks.get("gameId");
@@ -149,28 +164,23 @@ pub fn picked(view: &mut MayhemView, picks: &Value, observed: Option<i64>, lang:
     ))
     .chain(labels.into_iter().map(MayhemRow::Picked))
     .collect();
-    let same = view.rows == rows;
-    view.rows = rows;
-    view.renders += 1;
-    if !same {
-        view.rows_epoch += 1;
-    }
+    commit_rows(view, rows);
     Shown::Visible
 }
 
 /// What the offer render reads.
-pub struct OfferInputs<'a> {
-    pub assets: &'a Assets,
-    pub selection: &'a Controller,
+pub(crate) struct OfferInputs<'a> {
+    pub(crate) assets: &'a Assets,
+    pub(crate) selection: &'a Controller,
     /// `performance.now()` and `Date.now() / 1000`.
-    pub now_ms: f64,
-    pub wall_now_s: f64,
-    pub enabled: bool,
-    pub lang: Lang,
+    pub(crate) now_ms: f64,
+    pub(crate) wall_now_s: f64,
+    pub(crate) enabled: bool,
+    pub(crate) lang: Lang,
 }
 
 /// `renderLiveMayhem(p)` for a running game: the offer of this game.
-pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Shown {
+pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Shown {
     let mut payload = live.clone();
     let id = number_simple_opt(live.get("championId"));
     let champion_id = if id != 0.0 && !id.is_nan() {
@@ -278,12 +288,7 @@ pub fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Sh
         base: t("overlay.augments.baseTier", input.lang).into_owned(),
         rating,
     });
-    let same_rows = view.rows == rows;
-    view.rows = rows;
-    view.renders += 1;
-    if !same_rows {
-        view.rows_epoch += 1;
-    }
+    commit_rows(view, rows);
     Shown::Visible
 }
 

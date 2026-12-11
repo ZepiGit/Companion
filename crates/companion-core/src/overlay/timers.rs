@@ -8,7 +8,7 @@
 //! starts, the 1200 ms freshness gate) and the view keep clocks and DOM and
 //! belong to the integration tickets.
 
-use super::{lenient, lenient_list};
+use super::{lenient, lenient_list, map_matches};
 use crate::minimap::Point;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -17,6 +17,12 @@ use std::collections::BTreeMap;
 pub(crate) const SR_QUEUES: [f64; 6] = [400.0, 420.0, 430.0, 440.0, 490.0, 700.0];
 pub(crate) const BRIDGE_QUEUES: [f64; 4] = [450.0, 720.0, 2400.0, 3270.0];
 const DRAGON_TYPES: [&str; 6] = ["Fire", "Water", "Air", "Earth", "Hextech", "Chemtech"];
+/// Respawn after a dragon kill, an Elder kill and a Baron kill.
+const DRAGON_RESPAWN_S: f64 = 300.0;
+const ELDER_RESPAWN_S: f64 = 360.0;
+const BARON_RESPAWN_S: f64 = 360.0;
+/// The default map skin spans 14850 x 14850 world units.
+const WORLD_SIZE: f64 = 14850.0;
 
 /// `clockText(seconds)`: `m:ss` after one ceil, clamped at 0.
 pub fn clock_text(seconds: f64) -> String {
@@ -336,9 +342,9 @@ pub fn timer_rows_data(live: &TimerLive, strict_minimap: bool) -> Vec<TimerRow> 
     if let Some(dragon) = latest(&events, "DragonKill", now) {
         if let Some(elder) = next_is_elder(live, &events, dragon, strict_minimap, now) {
             let (duration, label_key) = if elder {
-                (360.0, "minimap.elder")
+                (ELDER_RESPAWN_S, "minimap.elder")
             } else {
-                (300.0, "minimap.dragon")
+                (DRAGON_RESPAWN_S, "minimap.dragon")
             };
             rows.extend(objective(
                 dragon,
@@ -354,7 +360,7 @@ pub fn timer_rows_data(live: &TimerLive, strict_minimap: bool) -> Vec<TimerRow> 
     if let Some(baron) = latest(&events, "BaronKill", now) {
         rows.extend(objective(
             baron,
-            360.0,
+            BARON_RESPAWN_S,
             "👑",
             "minimap.baron",
             "obj:Baron",
@@ -520,18 +526,17 @@ const SR_LOCATORS: [(&str, &str, Option<&str>, f64, f64); 14] = [
     ("BaronEelCamp", "riverCamp", None, 4400.0, 9600.0),
 ];
 
-/// The default map skin spans 14850 x 14850 world units.
 fn world_point(x: f64, z: f64) -> Point {
     Point {
-        x: x / 14850.0,
-        y: 1.0 - z / 14850.0,
+        x: x / WORLD_SIZE,
+        y: 1.0 - z / WORLD_SIZE,
     }
 }
 
 /// New inhibitor and relic targets need a numeric `mapNumber` equal to
 /// `mapId`; `mapNumber` is the raw map approval.
 fn map_number_matches(live: &TimerLive, map: f64) -> bool {
-    live.map_number == Some(map) && live.map_id == live.map_number
+    map_matches(live.map_number, live.map_id, map)
 }
 
 fn target(id: &str, kind: &'static str, label_key: &str, point: Option<Point>) -> Target {

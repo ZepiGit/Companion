@@ -72,6 +72,8 @@ pub enum Kind {
 }
 
 impl Kind {
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub const ALL: [Kind; 12] = [
         Kind::Items,
         Kind::Skills,
@@ -88,6 +90,8 @@ impl Kind {
     ];
 
     /// The id of the card the graphic belongs to (`data-overlay-card`).
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn id(self) -> &'static str {
         match self {
             Kind::Items => "items",
@@ -133,12 +137,6 @@ pub struct Illustration {
 
 pub const VIEW_BOX: &str = "0 0 280 120";
 pub const SVG_CLASS: &str = "overlay-card-illustration";
-
-macro_rules! legend_key {
-    ($name:literal) => {
-        concat!("settings.preview.legend.", $name)
-    };
-}
 
 /// How a legend swatch is drawn. The swatch follows the shape it explains:
 /// `Bar` is a line drawn as a fill so the timeline keeps its line count.
@@ -228,7 +226,7 @@ impl Builder {
     /// loading screen and fullscreen are not in-game HUDs, so they skip the
     /// landmarks. The minimap landmark takes the class that tells whether the
     /// minimap is the main location.
-    fn skeleton(&mut self, kind: Kind, hud: bool, minimap_class: &'static str) {
+    fn skeleton(&mut self, kind: Kind, minimap_class: Option<&'static str>) {
         self.note(4.0, 11.0, kind.anchor());
         self.keyed(
             276.0,
@@ -238,7 +236,7 @@ impl Builder {
             "preview-label",
         );
         self.rect(4.0, 18.0, 72.0, 40.0, "preview-frame");
-        if hud {
+        if let Some(minimap_class) = minimap_class {
             self.rect(26.0, 53.0, 20.0, 5.0, "preview-outline");
             self.rect(65.0, 47.0, 11.0, 11.0, minimap_class);
         }
@@ -257,6 +255,16 @@ impl Builder {
             Swatch::Rect => self.rect(4.0, baseline - 7.0, 7.0, 7.0, class),
         }
         self.note(14.0, baseline, key);
+    }
+
+    /// Legend row 0 of the in-game graphics: where the module appears.
+    fn location_legend(&mut self) {
+        self.legend(
+            0,
+            "settings.preview.legend.location",
+            "preview-accent-fill",
+            Swatch::Rect,
+        );
     }
 }
 
@@ -281,7 +289,7 @@ pub fn illustration(kind: Kind) -> Illustration {
 }
 
 fn items(b: &mut Builder) {
-    b.skeleton(Kind::Items, true, "preview-outline");
+    b.skeleton(Kind::Items, Some("preview-outline"));
     b.rect(44.0, 43.0, 16.0, 8.0, "preview-accent-fill");
     b.magnifier();
     b.rect(100.0, 28.0, 164.0, 76.0, "preview-frame");
@@ -300,22 +308,17 @@ fn items(b: &mut Builder) {
     b.rect(138.0, 87.0, 72.0, 3.0, "preview-outline");
     b.rect(138.0, 87.0, 29.0, 3.0, "preview-value-fill");
     b.label(256.0, 91.0, "\u{2212}575 g", "preview-text", "end");
-    b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
-        Swatch::Rect,
-    );
+    b.location_legend();
     b.legend(
         1,
-        legend_key!("progress"),
+        "settings.preview.legend.progress",
         "preview-value-fill",
         Swatch::Rect,
     );
 }
 
 fn skills(b: &mut Builder) {
-    b.skeleton(Kind::Skills, true, "preview-outline");
+    b.skeleton(Kind::Skills, Some("preview-outline"));
     b.rect(28.0, 46.0, 18.0, 5.0, "preview-accent-fill");
     b.magnifier();
     b.rect(112.0, 30.0, 140.0, 72.0, "preview-frame");
@@ -347,17 +350,17 @@ fn skills(b: &mut Builder) {
         );
     }
     b.note(122.0, 92.0, "settings.preview.next");
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.next",
+        "preview-accent",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("next"), "preview-accent", Swatch::Rect);
 }
 
 fn item_diff(b: &mut Builder) {
-    b.skeleton(Kind::ItemDiff, true, "preview-outline");
+    b.skeleton(Kind::ItemDiff, Some("preview-outline"));
     b.rect(16.0, 27.0, 48.0, 19.0, "preview-outline");
     b.line(40.0, 27.0, 40.0, 46.0, "preview-muted");
     b.rect(31.0, 46.0, 18.0, 4.0, "preview-accent-fill");
@@ -376,22 +379,17 @@ fn item_diff(b: &mut Builder) {
     b.label(136.0, 106.0, "12.4k", "preview-text", "start");
     b.label(182.0, 106.0, "2.3k", "preview-accent-text", "middle");
     b.label(228.0, 106.0, "10.1k", "preview-text", "end");
-    b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
-        Swatch::Rect,
-    );
+    b.location_legend();
     b.legend(
         1,
-        legend_key!("difference"),
+        "settings.preview.legend.difference",
         "preview-accent-fill",
         Swatch::Rect,
     );
 }
 
 fn timers(b: &mut Builder) {
-    b.skeleton(Kind::Timers, true, "preview-accent");
+    b.skeleton(Kind::Timers, Some("preview-accent"));
     b.rect(6.0, 26.0, 4.0, 21.0, "preview-accent-fill");
     b.magnifier();
     b.line(104.0, 26.0, 104.0, 96.0, "preview-frame");
@@ -407,21 +405,26 @@ fn timers(b: &mut Builder) {
     b.rect(122.0, 91.0, 56.0, 4.0, "preview-muted-fill");
     b.label(260.0, 97.0, "0:18", "preview-accent-text", "end");
     b.note(104.0, 108.0, "overlay.timers.now");
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.alsoHere",
+        "preview-accent",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("alsoHere"), "preview-accent", Swatch::Rect);
-    b.legend(2, legend_key!("enemy"), "preview-accent-fill", Swatch::Bar);
+    b.legend(
+        2,
+        "settings.preview.legend.enemy",
+        "preview-accent-fill",
+        Swatch::Bar,
+    );
 }
 
 /// The overlay draws only the number on the minimap, so there are no building
 /// or destroyed symbols. Both times stay neutral because only the timeline
 /// row is coloured in the real overlay.
 fn inhibitors(b: &mut Builder) {
-    b.skeleton(Kind::Inhibitors, true, "preview-accent-fill");
+    b.skeleton(Kind::Inhibitors, Some("preview-accent-fill"));
     b.rect(6.0, 26.0, 4.0, 21.0, "preview-accent");
     b.magnifier();
     b.rect(140.0, 24.0, 84.0, 84.0, "preview-outline");
@@ -431,17 +434,17 @@ fn inhibitors(b: &mut Builder) {
     // x 198 instead of the label anchor 200 keeps the time clear of the red
     // base square.
     b.label(198.0, 40.0, "4:12", "preview-text", "middle");
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.alsoHere",
+        "preview-accent",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("alsoHere"), "preview-accent", Swatch::Rect);
 }
 
 fn augments(b: &mut Builder) {
-    b.skeleton(Kind::Augments, true, "preview-outline");
+    b.skeleton(Kind::Augments, Some("preview-outline"));
     for x in [25.0, 33.0, 41.0] {
         b.rect(x, 26.0, 6.0, 14.0, "preview-accent-fill");
     }
@@ -467,19 +470,19 @@ fn augments(b: &mut Builder) {
         b.label(x + 10.0, 99.0, tier, tone, "middle");
         b.rect(x + 18.0, 93.0, 20.0, 3.0, "preview-muted-fill");
     }
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.tier",
+        "preview-tier-s",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("tier"), "preview-tier-s", Swatch::Rect);
 }
 
 /// Own window over the loading screen, so there is no HUD. The card grid
 /// follows the real card geometry; the own team is always the top row.
 fn loadscreen(b: &mut Builder) {
-    b.skeleton(Kind::Loadscreen, false, "preview-outline");
+    b.skeleton(Kind::Loadscreen, None);
     let columns = [13.0, 24.0, 35.0, 46.0, 57.0];
     for y in [20.5, 40.0] {
         for x in columns {
@@ -502,16 +505,11 @@ fn loadscreen(b: &mut Builder) {
     b.label(166.0, 80.0, "3/5", "preview-text", "middle");
     b.label(166.0, 94.0, "3.4", "preview-text", "middle");
     b.label(166.0, 106.0, "+.++.", "preview-label", "middle");
-    b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
-        Swatch::Rect,
-    );
+    b.location_legend();
 }
 
 fn jungler(b: &mut Builder) {
-    b.skeleton(Kind::Jungler, true, "preview-accent");
+    b.skeleton(Kind::Jungler, Some("preview-accent"));
     b.rect(31.0, 24.0, 16.0, 6.0, "preview-accent-fill");
     b.magnifier();
     // The title is a full-width heading above the panel/minimap split, so the
@@ -531,18 +529,23 @@ fn jungler(b: &mut Builder) {
         "M214 62L232 50L252 58L254 76L236 88L216 80Z",
         "preview-estimate",
     );
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.alsoHere",
+        "preview-accent",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("alsoHere"), "preview-accent", Swatch::Rect);
-    b.legend(2, legend_key!("estimate"), "preview-estimate", Swatch::Rect);
+    b.legend(
+        2,
+        "settings.preview.legend.estimate",
+        "preview-estimate",
+        Swatch::Rect,
+    );
 }
 
 fn wards(b: &mut Builder) {
-    b.skeleton(Kind::Wards, true, "preview-outline");
+    b.skeleton(Kind::Wards, Some("preview-outline"));
     b.rect(12.0, 40.0, 8.0, 12.0, "preview-accent-fill");
     b.magnifier();
     b.rect(120.0, 22.0, 140.0, 90.0, "preview-frame");
@@ -558,17 +561,17 @@ fn wards(b: &mut Builder) {
     b.rect(160.0, 92.0, 16.0, 16.0, "preview-outline");
     b.rect(182.0, 92.0, 16.0, 16.0, "preview-outline");
     b.label(190.0, 104.0, "\u{2014}", "preview-muted-text", "middle");
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.decreases",
+        "preview-outline",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("decreases"), "preview-outline", Swatch::Rect);
 }
 
 fn aram_heal(b: &mut Builder) {
-    b.skeleton(Kind::AramHeal, true, "preview-accent-fill");
+    b.skeleton(Kind::AramHeal, Some("preview-accent-fill"));
     b.magnifier();
     b.rect(140.0, 24.0, 84.0, 84.0, "preview-outline");
     b.line(146.0, 102.0, 194.0, 54.0, "preview-outline");
@@ -580,19 +583,19 @@ fn aram_heal(b: &mut Builder) {
     b.circle(198.0, 56.0, 3.0, "preview-accent");
     b.label(160.0, 72.0, "29", "preview-text", "end");
     b.label(222.0, 50.0, "1:12", "preview-text", "end");
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
-        Swatch::Rect,
+        1,
+        "settings.preview.legend.relic",
+        "preview-accent",
+        Swatch::Circle,
     );
-    b.legend(1, legend_key!("relic"), "preview-accent", Swatch::Circle);
 }
 
 /// Static schema: no clock, source, percent or done values, so camp names and
 /// expected times stay placeholders.
 fn jungle_route(b: &mut Builder) {
-    b.skeleton(Kind::JungleRoute, true, "preview-accent-fill");
+    b.skeleton(Kind::JungleRoute, Some("preview-accent-fill"));
     b.rect(49.0, 19.0, 14.0, 6.0, "preview-accent-fill");
     b.magnifier();
     b.rect(94.0, 24.0, 82.0, 82.0, "preview-frame");
@@ -620,19 +623,19 @@ fn jungle_route(b: &mut Builder) {
         b.circle(cx, cy, 6.0, class);
         b.label(cx, cy + 4.0, number, "preview-text", "middle");
     }
+    b.location_legend();
     b.legend(
-        0,
-        legend_key!("location"),
-        "preview-accent-fill",
+        1,
+        "settings.preview.legend.start",
+        "preview-accent",
         Swatch::Rect,
     );
-    b.legend(1, legend_key!("start"), "preview-accent", Swatch::Rect);
 }
 
 /// Own windows on top of the game, not part of it. Dashed means not
 /// guaranteed.
 fn fullscreen(b: &mut Builder) {
-    b.skeleton(Kind::Fullscreen, false, "preview-outline");
+    b.skeleton(Kind::Fullscreen, None);
     b.line(40.0, 58.0, 40.0, 62.0, "preview-outline");
     b.rect(8.0, 22.0, 64.0, 32.0, "preview-outline");
     b.rect(40.0, 26.0, 28.0, 18.0, "preview-window");
@@ -653,7 +656,22 @@ fn fullscreen(b: &mut Builder) {
     b.rect(224.0, 44.0, 40.0, 26.0, "preview-estimate");
     b.label(136.0, 104.0, "\u{2713}", "preview-text", "middle");
     b.label(228.0, 104.0, "?", "preview-muted-text", "middle");
-    b.legend(0, legend_key!("ownWindow"), "preview-window", Swatch::Rect);
-    b.legend(1, legend_key!("game"), "preview-outline", Swatch::Rect);
-    b.legend(2, legend_key!("mayHide"), "preview-estimate", Swatch::Rect);
+    b.legend(
+        0,
+        "settings.preview.legend.ownWindow",
+        "preview-window",
+        Swatch::Rect,
+    );
+    b.legend(
+        1,
+        "settings.preview.legend.game",
+        "preview-outline",
+        Swatch::Rect,
+    );
+    b.legend(
+        2,
+        "settings.preview.legend.mayHide",
+        "preview-estimate",
+        Swatch::Rect,
+    );
 }

@@ -39,6 +39,8 @@ pub struct LiveWrite {
 
 impl LiveWrite {
     /// The command the write runs.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn command(&self) -> &'static str {
         if self.parent {
             "set_loadscreen_live_enabled"
@@ -53,8 +55,6 @@ struct Live {
     enabled: Option<bool>,
     exclusive: Option<bool>,
     busy: bool,
-    hydrated: bool,
-    request: bool,
     write: Option<u64>,
     title_live: bool,
     title_only: bool,
@@ -74,10 +74,6 @@ pub struct LoadscreenModel {
     /// The `loading-view:enabled-changed` notifications the live page switch
     /// raised, in order. The live page listens to them.
     events: Vec<bool>,
-}
-
-fn boolean(value: &Value) -> Option<bool> {
-    value.as_bool()
 }
 
 impl LoadscreenModel {
@@ -105,7 +101,7 @@ impl LoadscreenModel {
         let current = number == self.hydration;
         let mut report = None;
         if current {
-            match reply.map(boolean) {
+            match reply.map(|value| value.as_bool()) {
                 Ok(Some(value)) => {
                     self.enabled = Some(value);
                     record.refresh(self.enabled, true, false);
@@ -141,11 +137,10 @@ impl LoadscreenModel {
     /// The first step of the live switches' hydration. `false` when they are
     /// known or a request already runs.
     pub fn begin_live_hydration(&mut self) -> bool {
-        if self.live.hydrated || self.live.request {
+        if self.live.enabled.is_some() || self.live.busy {
             return false;
         }
         self.live.busy = true;
-        self.live.request = true;
         true
     }
 
@@ -158,11 +153,10 @@ impl LoadscreenModel {
     ) -> Option<String> {
         let mut report = None;
         match reply {
-            Ok((on, just_live)) => match (boolean(on), boolean(just_live)) {
+            Ok((on, just_live)) => match (on.as_bool(), just_live.as_bool()) {
                 (Some(on), Some(just_live)) => {
                     self.live.enabled = Some(on);
                     self.live.exclusive = Some(on && just_live);
-                    self.live.hydrated = true;
                     record.live_error = false;
                 }
                 _ => {
@@ -176,7 +170,6 @@ impl LoadscreenModel {
             }
         }
         self.live.busy = false;
-        self.live.request = false;
         report
     }
 

@@ -13,7 +13,7 @@
 //! they read.
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 use crate::rune_trees::{parse_rune_trees, RuneTree};
@@ -124,6 +124,12 @@ fn id_table<T: serde::de::DeserializeOwned>(
         .get(key)
         .and_then(Value::as_object)
         .ok_or_else(|| format!("get_static_meta ohne {key}"))?;
+    Ok(parse_id_rows(rows))
+}
+
+/// Parses id-keyed rows into a table, skipping rows whose id is no integer
+/// or whose shape does not deserialize.
+fn parse_id_rows<T: serde::de::DeserializeOwned>(rows: &Map<String, Value>) -> BTreeMap<i64, T> {
     let mut table = BTreeMap::new();
     for (id, row) in rows {
         let Ok(id) = id.parse::<i64>() else {
@@ -133,7 +139,7 @@ fn id_table<T: serde::de::DeserializeOwned>(
             table.insert(id, entry);
         }
     }
-    Ok(table)
+    table
 }
 
 /// Parses a `get_item_db` response: the item table keyed by id. An empty
@@ -143,15 +149,7 @@ pub fn parse_item_db(value: &Value) -> Result<BTreeMap<i64, ItemEntry>, String> 
     let rows = value
         .as_object()
         .ok_or_else(|| "get_item_db ohne Item-Tabelle".to_owned())?;
-    let mut items = BTreeMap::new();
-    for (id, row) in rows {
-        let Ok(id) = id.parse::<i64>() else {
-            continue;
-        };
-        if let Ok(entry) = serde_json::from_value::<ItemEntry>(row.clone()) {
-            items.insert(id, entry);
-        }
-    }
+    let items = parse_id_rows(rows);
     if items.is_empty() {
         return Err("get_item_db lieferte keine Items".to_owned());
     }
@@ -261,10 +259,25 @@ impl Assets {
         None
     }
 
+    /// `metaVersion || version`: the patch the champion and spell images
+    /// of the meta catalog are served under.
+    fn portrait_version(&self) -> Option<&str> {
+        fallback(self.meta_version.as_deref(), self.version.as_deref())
+    }
+
+    /// `assetVersion || itemVersion || version`: the patch an item image
+    /// is served under, with the row's own patch first when there is one.
+    fn item_asset_version<'a>(&'a self, own: Option<&'a str>) -> Option<&'a str> {
+        fallback(
+            own,
+            fallback(self.item_version.as_deref(), self.version.as_deref()),
+        )
+    }
+
     /// `champIconUrl` (ui/shared.js:643).
     pub fn champ_icon_url(&self, champion_id: i64) -> Option<String> {
         let champ = self.champ_by_id(champion_id)?;
-        let version = fallback(self.meta_version.as_deref(), self.version.as_deref())?;
+        let version = self.portrait_version()?;
         Some(format!(
             "{DDRAGON_CDN}/{version}/img/champion/{}.png",
             champ.slug
@@ -287,7 +300,7 @@ impl Assets {
             .abilities
             .get(key.to_ascii_uppercase().as_str())
             .filter(|file| !file.is_empty())?;
-        let version = fallback(self.meta_version.as_deref(), self.version.as_deref())?;
+        let version = self.portrait_version()?;
         Some(format!("{DDRAGON_CDN}/{version}/img/spell/{file}"))
     }
 
@@ -296,10 +309,7 @@ impl Assets {
     pub fn icon_url(&self, id: i64) -> Option<String> {
         let entry = self.items.as_ref()?.get(&id)?;
         let image = entry.image.as_deref().filter(|image| !image.is_empty())?;
-        let version = fallback(
-            entry.asset_version.as_deref(),
-            fallback(self.item_version.as_deref(), self.version.as_deref()),
-        )?;
+        let version = self.item_asset_version(entry.asset_version.as_deref())?;
         Some(format!("{DDRAGON_CDN}/{version}/img/item/{image}"))
     }
 
@@ -315,10 +325,7 @@ impl Assets {
             .as_ref()
             .and_then(|items| items.get(&id))
             .and_then(|entry| entry.asset_version.as_deref());
-        let version = fallback(
-            asset_version,
-            fallback(self.item_version.as_deref(), self.version.as_deref()),
-        )?;
+        let version = self.item_asset_version(asset_version)?;
         Some(format!("{DDRAGON_CDN}/{version}/img/item/{id}.png"))
     }
 
@@ -342,7 +349,7 @@ impl Assets {
     /// `spellIconUrl` (ui/shared.js:679).
     pub fn spell_icon_url(&self, spell_id: i64) -> Option<String> {
         let spell = self.spells.as_ref()?.get(&spell_id)?;
-        let version = fallback(self.meta_version.as_deref(), self.version.as_deref())?;
+        let version = self.portrait_version()?;
         Some(format!("{DDRAGON_CDN}/{version}/img/spell/{}", spell.img))
     }
 

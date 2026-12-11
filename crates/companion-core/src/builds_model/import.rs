@@ -4,27 +4,14 @@
 
 use crate::context::is_js_whitespace;
 use crate::items::{ItemContext, ItemDb};
+#[cfg(any(test, feature = "test-support"))]
 use serde_json::{json, Value};
-
-/// Where the imported items came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportSource {
-    /// A League item-set JSON export.
-    ItemSet,
-    /// One item per line, by name or id.
-    Text,
-}
 
 /// The result of reading the import box.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportOutcome {
-    pub source: ImportSource,
     /// The item ids in purchase order; empty when nothing was recognized.
     pub ids: Vec<i64>,
-    /// The title of the item set, when it has one.
-    pub title: Option<String>,
-    /// Lines that named no item (text import only).
-    pub unrecognized: Vec<String>,
 }
 
 /// Reads the import box: a League item-set JSON first, otherwise one item per
@@ -32,31 +19,19 @@ pub struct ImportOutcome {
 pub fn parse_import(db: &ItemDb, context: &ItemContext, raw: &str) -> ImportOutcome {
     let trimmed = raw.trim_matches(is_js_whitespace);
     if let Some(set) = db.parse_item_set(trimmed, context) {
-        return ImportOutcome {
-            source: ImportSource::ItemSet,
-            ids: set.ids,
-            title: set.title,
-            unrecognized: Vec::new(),
-        };
+        return ImportOutcome { ids: set.ids };
     }
     let mut ids = Vec::new();
-    let mut unrecognized = Vec::new();
     for line in raw
         .split('\n')
         .map(|line| line.trim_matches(is_js_whitespace))
         .filter(|line| !line.is_empty())
     {
-        match db.match_item(line, context) {
-            Some(id) => ids.push(id),
-            None => unrecognized.push(line.to_owned()),
+        if let Some(id) = db.match_item(line, context) {
+            ids.push(id);
         }
     }
-    ImportOutcome {
-        source: ImportSource::Text,
-        ids,
-        title: None,
-        unrecognized,
-    }
+    ImportOutcome { ids }
 }
 
 /// The items of a pro build the active build takes over: known items that
@@ -71,6 +46,8 @@ pub fn pro_import_ids(db: &ItemDb, final_build: &[i64]) -> Vec<i64> {
 
 /// One item name per line, the form the text import reads back. An id the
 /// table does not know is written as its number, which the import also reads.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn export_text(db: &ItemDb, ids: &[i64]) -> String {
     ids.iter()
         .map(|id| {
@@ -85,6 +62,8 @@ pub fn export_text(db: &ItemDb, ids: &[i64]) -> String {
 /// consecutive copies of an item folded into its count. `champions` become
 /// the associated champions; the client reads the file from its item-set
 /// folder.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn export_item_set(title: &str, champions: &[i64], ids: &[i64]) -> String {
     let mut entries: Vec<(i64, u64)> = Vec::new();
     for id in ids {
@@ -141,9 +120,7 @@ mod tests {
     #[test]
     fn lines_resolve_by_name_and_by_id() {
         let outcome = parse_import(&db(), &rift(), "Ravenous Hydra\n 3003 \n\nNo Such Item\n");
-        assert_eq!(outcome.source, ImportSource::Text);
         assert_eq!(outcome.ids, [3074, 3003]);
-        assert_eq!(outcome.unrecognized, ["No Such Item"]);
     }
 
     #[test]
@@ -151,9 +128,7 @@ mod tests {
         let set =
             r#"{"title":"Carry","blocks":[{"items":[{"id":"3003","count":1},{"id":"3040"}]}]}"#;
         let outcome = parse_import(&db(), &rift(), set);
-        assert_eq!(outcome.source, ImportSource::ItemSet);
         assert_eq!(outcome.ids, [3003, 3040]);
-        assert_eq!(outcome.title.as_deref(), Some("Carry"));
     }
 
     #[test]
@@ -187,9 +162,7 @@ mod tests {
             json!({ "id": "3003", "count": 2 })
         );
         let outcome = parse_import(&db(), &rift(), &set);
-        assert_eq!(outcome.source, ImportSource::ItemSet);
         assert_eq!(outcome.ids, ids);
-        assert_eq!(outcome.title.as_deref(), Some("Mid"));
     }
 
     #[test]

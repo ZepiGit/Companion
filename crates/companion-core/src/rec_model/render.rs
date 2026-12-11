@@ -16,7 +16,7 @@ use super::skills::{skills_view, SkillsView};
 use crate::assets_url::{Assets, ChampionAsset};
 use crate::format::pct;
 use crate::i18n::{t, Lang};
-use crate::items::{Acquisition, ItemDb};
+use crate::items::{Acquisition, Item, ItemDb};
 use crate::shell::Mode;
 
 /// An `img` the way `imgEl(url, cls, title)` builds it: no `src` without a
@@ -89,11 +89,12 @@ impl Stat {
     }
 }
 
-/// `statTag(r, opts)`.
-fn stat_tag(row: &Value, rich: bool, lang: Lang) -> Stat {
-    let wr = row
-        .get("winRate")
-        .and_then(finite)
+/// `statTag(r, opts)`; `ignore_win_rate` reads the row as if its win rate
+/// were nulled (the Arena rows), without copying the row.
+fn stat_tag(row: &Value, rich: bool, lang: Lang, ignore_win_rate: bool) -> Stat {
+    let wr = (!ignore_win_rate)
+        .then(|| row.get("winRate").and_then(finite))
+        .flatten()
         .map(|wr| format!("WR {}", pct(wr)));
     let mut rest = Vec::new();
     if let Some(pick) = row.get("pickRate").and_then(Value::as_f64) {
@@ -108,12 +109,19 @@ fn stat_tag(row: &Value, rich: bool, lang: Lang) -> Stat {
 }
 
 /// A row with the win rate taken out (`{ ...row, winRate: null }`).
-fn without_win_rate(row: &Value) -> Value {
+pub(super) fn without_win_rate(row: &Value) -> Value {
     let mut row = row.clone();
     if let Some(object) = row.as_object_mut() {
         object.insert("winRate".to_owned(), Value::Null);
     }
     row
+}
+
+/// The title of an item icon row: the item name, else `Item <id>`.
+fn item_title(item: Option<&Item>, id: &Value) -> String {
+    item.map(|item| item.name.clone())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("Item {}", js_text(id)))
 }
 
 /// One line of item options: the icons and, when known, the statistics.
@@ -336,10 +344,7 @@ pub(crate) fn icon_row(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> 
                 .icon_url(id)
                 .or_else(|| ctx.assets.item_icon_url(id))
         });
-        let title = item
-            .map(|item| item.name.clone())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| format!("Item {}", js_text(id)));
+        let title = item_title(item, id);
         parts.push(IconPart::Img(Img::new(
             url,
             Some("rec-item-icon"),
@@ -380,20 +385,15 @@ fn item_options(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> Vec<Opti
                 .get("ids")?
                 .as_array()
                 .filter(|ids| !ids.is_empty())?;
-            let stats = if arena {
-                without_win_rate(option)
-            } else {
-                option.clone()
-            };
-            let shows = stats.get("winRate").and_then(finite).is_some()
-                || stats.get("pickRate").and_then(finite).is_some()
-                || stats
+            let shows = (!arena && option.get("winRate").and_then(finite).is_some())
+                || option.get("pickRate").and_then(finite).is_some()
+                || option
                     .get("games")
                     .and_then(Value::as_f64)
                     .is_some_and(|games| games > 0.0);
             Some(OptionRow {
                 icons: icon_row(ctx, ids, false),
-                stat: shows.then(|| stat_tag(&stats, false, ctx.lang)),
+                stat: shows.then(|| stat_tag(option, false, ctx.lang, arena)),
             })
         })
         .collect()
@@ -407,7 +407,7 @@ pub fn item_options_for(ctx: &RenderCtx<'_>, options: &[Value], arena: bool) -> 
 
 /// `statTag(row, { rich })`.
 pub fn stat_tag_of(row: &Value, rich: bool, lang: Lang) -> Stat {
-    stat_tag(row, rich, lang)
+    stat_tag(row, rich, lang, false)
 }
 
 /// `itemIconRow(ids, withArrow)`.
@@ -420,8 +420,7 @@ fn spell_rows(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<SpellRow> {
     list(rec, "spells")
         .iter()
         .map(|spell| {
-            let mut names = Vec::new();
-            let icons = spell
+            let icons: Vec<Img> = spell
                 .get("ids")
                 .and_then(Value::as_array)
                 .into_iter()
@@ -432,9 +431,6 @@ fn spell_rows(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<SpellRow> {
                         .and_then(|id| ctx.assets.spells.as_ref()?.get(&id))
                         .map(|spell| spell.name.clone())
                         .filter(|name| !name.is_empty());
-                    if let Some(name) = &name {
-                        names.push(name.clone());
-                    }
                     Img::new(
                         id.and_then(|id| ctx.assets.spell_icon_url(id)),
                         Some("spell-icon"),
@@ -442,9 +438,14 @@ fn spell_rows(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<SpellRow> {
                     )
                 })
                 .collect();
+            let names: Vec<&str> = icons
+                .iter()
+                .filter_map(|icon| icon.title.as_deref())
+                .collect();
+            let label = (!names.is_empty()).then(|| names.join(" \u{b7} "));
             SpellRow {
                 icons,
-                label: (!names.is_empty()).then(|| names.join(" \u{b7} ")),
+                label,
                 wr: spell.get("winRate").and_then(finite).map(pct),
                 games: spell
                     .get("games")
@@ -477,14 +478,9 @@ fn variants(ctx: &RenderCtx<'_>, rec: &Value, arena: bool) -> Option<VariantsVie
                     .get("games")
                     .and_then(Value::as_f64)
                     .is_some_and(|games| games > 0.0);
-            let stats = if arena {
-                without_win_rate(core)
-            } else {
-                core.clone()
-            };
             VariantCard {
                 name: t("live.variantN", ctx.lang).replacen("{n}", &(index + 1).to_string(), 1),
-                stat: has_stats.then(|| stat_tag(&stats, true, ctx.lang)),
+                stat: has_stats.then(|| stat_tag(core, true, ctx.lang, arena)),
                 icons: icon_row(ctx, &ids, with_arrow),
             }
         })
@@ -505,29 +501,32 @@ fn tiers(ctx: &RenderCtx<'_>, rec: &Value) -> Option<TiersView> {
             .filter(|tier| truthy(tier))
             .map_or_else(|| "?".to_owned(), js_text)
     };
+    let tiered: Vec<(String, &Value)> = entries
+        .iter()
+        .map(|entry| (tier_of(entry), entry))
+        .collect();
     let groups = ["S", "A", "B", "C", "D", "?"]
         .into_iter()
         .filter_map(|tier| {
-            let rows: Vec<&Value> = entries
+            let rows: Vec<&Value> = tiered
                 .iter()
-                .filter(|entry| tier_of(entry) == tier)
+                .filter(|(known, _)| known.as_str() == tier)
+                .map(|(_, entry)| *entry)
                 .collect();
             if rows.is_empty() {
                 return None;
             }
             let shown = if tier == "?" { "\u{2013}" } else { tier };
-            let label = super::js::replace_token(&t("rec.itemTierGroup", ctx.lang), "tier", shown);
+            let label = crate::champs_model::replace_tokens(
+                &t("rec.itemTierGroup", ctx.lang),
+                &[("tier", shown)],
+            );
             let items = rows
                 .iter()
                 .map(|entry| {
                     let id = entry.get("id").cloned().unwrap_or(Value::Null);
                     let item = id.as_i64().and_then(|id| ctx.db.item(id));
-                    let mut title = format!(
-                        "{} \u{b7} {label}",
-                        item.map(|item| item.name.clone())
-                            .filter(|name| !name.is_empty())
-                            .unwrap_or_else(|| format!("Item {}", js_text(&id)))
-                    );
+                    let mut title = format!("{} \u{b7} {label}", item_title(item, &id));
                     if let Some(gold) = item.map(|item| item.gold).filter(|gold| *gold != 0) {
                         title.push_str(&format!(" \u{b7} {gold} {}", t("profile.gold", ctx.lang)));
                     }

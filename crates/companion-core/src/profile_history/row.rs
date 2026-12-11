@@ -12,16 +12,14 @@ use serde_json::json;
 use super::data::HistoryRow;
 use super::runes::{runes_preview, RunesPreview};
 use super::time::profile_time_ago;
-use super::Icon;
+use super::{Icon, UNKNOWN};
 use crate::assets_url::Assets;
 use crate::context::{normalize_context, GameContext};
 use crate::format::{fmt_time, js_fixed, js_number_string};
 use crate::profile::{
-    fmt_compact, match_badges, profile_duration_minutes, profile_kda, profile_number, KdaTriple,
+    fmt_compact, match_badges, profile_duration_minutes, profile_kda, profile_number,
 };
 use crate::profile_overview::replace_tokens;
-
-const UNKNOWN: &str = "\u{2013}";
 
 /// What a row needs besides the row itself: the icon catalog, the UI
 /// language and the clock.
@@ -181,6 +179,8 @@ pub struct RowView {
 
 impl RowView {
     /// A row with a game id opens its detail; without one it only displays.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn expandable(&self) -> bool {
         self.game_id.is_some()
     }
@@ -238,13 +238,10 @@ pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) 
         row.position.as_deref(),
     );
     let (state, result) = match_result(row.win.get(), row.placement.get(), context.mode, t);
-    let triple = KdaTriple {
-        kills: row.kills.get(),
-        deaths: row.deaths.get(),
-        assists: row.assists.get(),
-    };
+    let match_row = row.match_row();
+    let triple = match_row.kda_triple();
 
-    let badges = match_badges(&row.match_row(), context.mode)
+    let badges = match_badges(&match_row, context.mode)
         .into_iter()
         .map(|key| Badge { key, text: t(key) })
         .collect();

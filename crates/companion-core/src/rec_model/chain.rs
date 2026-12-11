@@ -23,6 +23,7 @@ use super::visibility::{visibility, Visibility, VisibilityInput};
 use crate::assets_url::{Assets, ChampionAsset};
 use crate::i18n::{t, Lang};
 use crate::items::ItemDb;
+use crate::sequence::LoadSequence;
 use crate::shell::Mode;
 
 /// Rows the ProBuilds list shows before its toggle expands it.
@@ -68,6 +69,7 @@ impl ProToggle {
     }
 
     /// Whether the row at `index` is hidden.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn row_hidden(&self, index: usize) -> bool {
         index >= PRO_INITIAL_ROWS && !self.expanded
     }
@@ -166,7 +168,7 @@ pub struct PageInputs<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetailPage<P> {
     /// `recSeq`.
-    seq: u64,
+    seq: LoadSequence,
     /// `recChampId`.
     pub champion: Option<i64>,
     attempt: Option<Attempt>,
@@ -209,7 +211,7 @@ impl<P> DetailPage<P> {
     /// The page at start, the hero drawn in `lang`.
     pub fn new(lang: Lang) -> Self {
         Self {
-            seq: 0,
+            seq: LoadSequence::default(),
             champion: None,
             attempt: None,
             empty_key: Some("rec.empty"),
@@ -241,15 +243,20 @@ impl<P> DetailPage<P> {
     }
 }
 
-fn error_card(text: String, lang: Lang) -> CardView {
+fn error_card(
+    text: String,
+    lang: Lang,
+    tag: &'static str,
+    action_key: Option<&'static str>,
+) -> CardView {
     CardView {
         kind: "error",
         title_key: "state.error",
         body: Some(BodyText::Frozen {
-            tag: "p",
+            tag,
             text: t("rec.failed", lang).into_owned(),
         }),
-        action_key: Some("state.retry"),
+        action_key,
         diagnostic: Some(Diagnostic {
             summary: t("state.diagnostics", lang).into_owned(),
             text,
@@ -259,16 +266,18 @@ fn error_card(text: String, lang: Lang) -> CardView {
 
 impl<P> DetailPage<P> {
     /// `recSeq`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn seq(&self) -> u64 {
-        self.seq
+        self.seq.current()
     }
 
     /// Whether the load `seq` is the newest.
     pub fn is_current(&self, seq: u64) -> bool {
-        seq == self.seq
+        seq == self.seq.current()
     }
 
     /// The context the running load asked for.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn requested(&self) -> Option<&BrowseContext> {
         self.attempt.as_ref().map(|attempt| &attempt.requested)
     }
@@ -276,10 +285,10 @@ impl<P> DetailPage<P> {
     /// `loadRecommendations(championId)`: a new load with a new number. The
     /// page shows the loading card and forgets the shown recommendation.
     pub fn begin(&mut self, champion: i64, requested: BrowseContext) -> u64 {
-        self.seq += 1;
+        let seq = self.seq.begin();
         self.champion = Some(champion);
         self.attempt = Some(Attempt {
-            seq: self.seq,
+            seq,
             champion,
             requested,
             key: None,
@@ -299,7 +308,7 @@ impl<P> DetailPage<P> {
         };
         self.empty_key = None;
         self.content_hidden = true;
-        self.seq
+        seq
     }
 
     /// The load starts over for the current context.
@@ -308,10 +317,15 @@ impl<P> DetailPage<P> {
         self.begin(champion, now.clone())
     }
 
+    /// Whether `seq`/`key` still name the running load under context `now`.
+    fn load_current(&self, seq: u64, key: &str, now: &BrowseContext) -> bool {
+        seq == self.seq.current() && key == now.key(true)
+    }
+
     fn attempt_of(&self, seq: u64) -> Option<&Attempt> {
         self.attempt
             .as_ref()
-            .filter(|attempt| attempt.seq == seq && seq == self.seq)
+            .filter(|attempt| attempt.seq == seq && seq == self.seq.current())
     }
 
     /// The `catch` of the chain: a context that moved starts over, anything
@@ -325,7 +339,7 @@ impl<P> DetailPage<P> {
         }
         self.empty_key = None;
         self.empty = EmptyBox::Card {
-            card: error_card(cause, lang),
+            card: error_card(cause, lang, "p", Some("state.retry")),
             diagnostics: Vec::new(),
         };
         None
@@ -534,24 +548,14 @@ impl<P> DetailPage<P> {
 
     /// `updateRecActionMeta(rec)`: the head with the recommendation, the data
     /// line and its provenance.
-    pub fn update_meta(&mut self, rec: &Value, page: &PageInputs<'_>) {
+    pub(crate) fn update_meta(&mut self, rec: &Value, page: &PageInputs<'_>) {
         self.update_head(Some(rec), page);
         self.meta = meta_view(rec, &self.hidden, page.lang);
     }
 
     /// `updateRecChampionHead(rec)`.
     pub fn update_head(&mut self, rec: Option<&Value>, page: &PageInputs<'_>) {
-        self.head = head_view(
-            &self.head,
-            self.champion,
-            rec,
-            page.input,
-            page.mode,
-            page.rec_pos,
-            page.rec_tier,
-            page.assets,
-            page.lang,
-        );
+        self.head = head_view(&self.head, self.champion, rec, page);
         self.head_gen += 1;
     }
 
@@ -580,7 +584,7 @@ impl<P> DetailPage<P> {
         now_ms: u64,
         lang: Lang,
     ) -> bool {
-        if !(seq == self.seq && key == now.key(true)) {
+        if !self.load_current(seq, key, now) {
             return false;
         }
         match result {
@@ -597,19 +601,7 @@ impl<P> DetailPage<P> {
                 self.pro_gen += 1;
             }
             Err(error) => {
-                self.pro = ProArea::Card(CardView {
-                    kind: "error",
-                    title_key: "state.error",
-                    body: Some(BodyText::Frozen {
-                        tag: "div",
-                        text: t("rec.failed", lang).into_owned(),
-                    }),
-                    action_key: None,
-                    diagnostic: Some(Diagnostic {
-                        summary: t("state.diagnostics", lang).into_owned(),
-                        text: error,
-                    }),
-                });
+                self.pro = ProArea::Card(error_card(error, lang, "div", None));
             }
         }
         true
@@ -631,7 +623,7 @@ impl<P> DetailPage<P> {
         now: &BrowseContext,
         page: &PageInputs<'_>,
     ) -> bool {
-        if !(seq == self.seq && key == now.key(true)) {
+        if !self.load_current(seq, key, now) {
             return false;
         }
         let Ok(syn) = result else {

@@ -11,6 +11,7 @@ pub mod view;
 use super::{lenient, lenient_list, raw_list};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(any(test, feature = "test-support"))]
 use std::collections::BTreeMap;
 
 /// Slots 0..=5 are items, slot 6 is the trinket.
@@ -33,12 +34,14 @@ fn flat_value(id: f64) -> Option<f64> {
 /// One catalog entry: only `gold` is read. It must already be the normalised
 /// Data Dragon `gold.total` (see `normalizeItemData`); the raw
 /// `{ total: n }` form, a negative price or a non-number reads as unknown.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(from = "Value")]
 pub struct CatalogEntry {
     gold: Option<f64>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl From<Value> for CatalogEntry {
     fn from(value: Value) -> Self {
         Self {
@@ -48,6 +51,7 @@ impl From<Value> for CatalogEntry {
 }
 
 /// `LolData.items`: the normalised item catalog keyed by the decimal item id.
+#[cfg(any(test, feature = "test-support"))]
 pub type ItemCatalog = BTreeMap<String, CatalogEntry>;
 
 /// Where the catalog gold of an item id comes from: `None` for an id the
@@ -252,6 +256,7 @@ fn team_totals(team: &str, players: &[PlayerModel]) -> TeamTotals {
 /// foreign team codes are ignored. `None` for no game, an unknown own team, a
 /// missing half or more than five players on a side (fail closed, so totals
 /// and rows never disagree).
+#[cfg(any(test, feature = "test-support"))]
 pub fn compute(live: &ItemDiffLive, items: Option<&ItemCatalog>) -> Option<ItemDiffModel> {
     compute_priced(live, &|id| items?.get(&format!("{id}"))?.gold)
 }

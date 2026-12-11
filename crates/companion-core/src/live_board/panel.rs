@@ -11,9 +11,10 @@ use crate::assets_url::{Assets, ChampionAsset};
 use crate::format::pct;
 use crate::i18n::{t, Lang};
 use crate::items::ItemDb;
+use crate::live_board::next_buy::item_icon;
 use crate::rec_model::{
-    recommendation_mode, runes_view, skills_view, CardView, IconPart, Img, OptionRow, RenderCtx,
-    RunesView, SkillsView, Stat,
+    finite, recommendation_mode, runes_view, skills_view, CardView, IconPart, Img, OptionRow,
+    RenderCtx, RunesView, SkillsView, Stat,
 };
 use crate::shell::Mode;
 
@@ -181,10 +182,6 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-fn finite(value: Option<&Value>) -> Option<f64> {
-    value.and_then(Value::as_f64).filter(|v| v.is_finite())
-}
-
 /// `String(x)` of an id.
 fn text_of(value: &Value) -> String {
     match value {
@@ -198,7 +195,10 @@ fn text_of(value: &Value) -> String {
 
 /// `LolData.getFavoriteBuild(champId)`: the favourite build of a champion and
 /// its index.
-pub fn favorite_build(builds: Option<&Value>, champion: Option<i64>) -> Option<(Value, usize)> {
+pub(crate) fn favorite_build(
+    builds: Option<&Value>,
+    champion: Option<i64>,
+) -> Option<(Value, usize)> {
     let champion = champion?;
     let list = builds?
         .get("perChamp")?
@@ -210,7 +210,7 @@ pub fn favorite_build(builds: Option<&Value>, champion: Option<i64>) -> Option<(
 }
 
 /// `recFromPro(pro)`: a recommendation-like object from a saved pro build.
-pub fn rec_from_pro(pro: &Value) -> Value {
+pub(crate) fn rec_from_pro(pro: &Value) -> Value {
     let order: Vec<Value> = list(pro, "skillOrder")
         .iter()
         .filter(|key| truthy(Some(key)))
@@ -263,7 +263,7 @@ pub fn rec_from_pro(pro: &Value) -> Value {
 }
 
 /// `renderLiveSpellCombos(rec)`: at most two combos.
-pub fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<SpellCombo> {
+pub(crate) fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<SpellCombo> {
     list(rec, "spells")
         .iter()
         .take(2)
@@ -291,8 +291,8 @@ pub fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<SpellCombo>
                 icons,
                 names: names.join(" \u{b7} "),
                 note: t("live.spellRationale", lang).into_owned(),
-                pick: finite(combo.get("pickRate")).map(pct),
-                wr: finite(combo.get("winRate")).map(pct),
+                pick: combo.get("pickRate").and_then(finite).map(pct),
+                wr: combo.get("winRate").and_then(finite).map(pct),
             }
         })
         .collect()
@@ -300,7 +300,7 @@ pub fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<SpellCombo>
 
 /// `renderLivePowerSpikes(rec)`: the first core and the late items, at most
 /// four distinct ones, with the meta tag of the first core.
-pub fn power_spikes(
+pub(crate) fn power_spikes(
     assets: &Assets,
     db: Option<&ItemDb>,
     rec: &Value,
@@ -332,7 +332,7 @@ pub fn power_spikes(
     }
     let mut meta = String::new();
     if let Some(primary) = primary {
-        let wr = finite(primary.get("winRate"));
+        let wr = primary.get("winRate").and_then(finite);
         let games = primary.get("games").filter(|games| truthy(Some(games)));
         if wr.is_some() || games.is_some() {
             let mut parts = Vec::new();
@@ -362,8 +362,7 @@ pub fn power_spikes(
                 .map(|item| item.name.clone())
                 .filter(|name| !name.is_empty())
                 .unwrap_or(fallback);
-            let url =
-                number.and_then(|id| assets.icon_url(id).or_else(|| assets.item_icon_url(id)));
+            let url = number.and_then(|id| item_icon(assets, id));
             let value = match item.map(|item| item.gold).filter(|gold| *gold != 0) {
                 Some(gold) => format!("{} g", crate::builds_model::grouped_number(gold, lang)),
                 None => format!("#{}", index + 1),
@@ -379,7 +378,7 @@ pub fn power_spikes(
 }
 
 /// `renderItemsInto($("live-items"), rec)`.
-pub fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
+pub(crate) fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
     let late = list(rec, "late");
     let situational = if late.is_empty() {
         Vec::new()
@@ -405,7 +404,7 @@ pub fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
 
 /// `renderLiveBuildVariants(rec)`: up to three cores of an alternative mode,
 /// shown only with at least two. `mode` is the selected browse mode.
-pub fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<LiveVariant>> {
+pub(crate) fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<LiveVariant>> {
     let mode = recommendation_mode(rec);
     let alt = matches!(mode.as_str(), "ARAM" | "MAYHEM" | "ARENA");
     let cores: Vec<&Value> = list(rec, "core").iter().take(3).collect();
@@ -419,7 +418,8 @@ pub fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<LiveVariant
             .iter()
             .enumerate()
             .map(|(index, core)| {
-                let has_stats = finite(core.get("winRate")).is_some() || truthy(core.get("games"));
+                let has_stats =
+                    core.get("winRate").and_then(finite).is_some() || truthy(core.get("games"));
                 let stats = if arena {
                     let mut copy = (*core).clone();
                     if let Some(object) = copy.as_object_mut() {
@@ -441,7 +441,7 @@ pub fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<LiveVariant
 }
 
 /// The text of a source note (`sourceText` of `renderRecommendationProvenance`).
-pub fn source_text(rec: &Value, section: &str, lang: Lang) -> String {
+pub(crate) fn source_text(rec: &Value, section: &str, lang: Lang) -> String {
     let entry = rec
         .get("provenance")
         .and_then(|provenance| provenance.get(section))
@@ -480,7 +480,7 @@ pub fn source_text(rec: &Value, section: &str, lang: Lang) -> String {
 
 /// The meta line of the panel: the favourite's name, or the champion and the
 /// lane of the recommendation.
-pub fn meta_line(champ: &ChampionAsset, rec: &Value) -> String {
+pub(crate) fn meta_line(champ: &ChampionAsset, rec: &Value) -> String {
     let position = rec
         .get("position")
         .filter(|position| truthy(Some(position)))
@@ -490,7 +490,12 @@ pub fn meta_line(champ: &ChampionAsset, rec: &Value) -> String {
 }
 
 /// `renderSkillsInto($("live-skills"), rec, champ, head)`.
-pub fn skills_host(assets: &Assets, rec: &Value, champ: &ChampionAsset, lang: Lang) -> SkillsHost {
+pub(crate) fn skills_host(
+    assets: &Assets,
+    rec: &Value,
+    champ: &ChampionAsset,
+    lang: Lang,
+) -> SkillsHost {
     match skills_view(assets, rec, Some(champ), lang) {
         Some(view) => SkillsHost::Grid(view),
         None => SkillsHost::Card(CardView::section_unavailable()),
@@ -498,7 +503,7 @@ pub fn skills_host(assets: &Assets, rec: &Value, champ: &ChampionAsset, lang: La
 }
 
 /// `renderRunesInto($("live-runes"), rec, head)`.
-pub fn runes_of(assets: &Assets, rec: &Value, lang: Lang) -> RunesView {
+pub(crate) fn runes_of(assets: &Assets, rec: &Value, lang: Lang) -> RunesView {
     runes_view(assets, rec, lang)
 }
 

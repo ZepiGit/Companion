@@ -84,7 +84,7 @@ struct Drag {
 
 /// What a customize action asks the page for besides its own state.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Actions {
+pub(crate) struct Actions {
     pub mutations: Vec<Mutation>,
     pub logs: Vec<String>,
     pub focus: Vec<Focus>,
@@ -137,7 +137,11 @@ impl Default for Dashboard {
 /// `LolData.readJSON(key, fallback)`: an absent key or `null` reads as the
 /// fallback; a value that does not parse is removed and reads as the
 /// fallback too.
-pub fn read_json(store: &mut PrefStore, key: &str, out: &mut Vec<Mutation>) -> Option<Value> {
+pub(crate) fn read_json(
+    store: &mut PrefStore,
+    key: &str,
+    out: &mut Vec<Mutation>,
+) -> Option<Value> {
     let text = store.get(key)?.to_owned();
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Null) => None,
@@ -230,7 +234,7 @@ impl Dashboard {
     }
 
     /// The runtime visibility of a card (`dashboardRuntimeVisible`).
-    pub fn runtime_visible(&self, id: &str) -> bool {
+    fn runtime_visible(&self, id: &str) -> bool {
         self.runtime.get(id) == Some(&true)
     }
 
@@ -241,9 +245,9 @@ impl Dashboard {
 
     // ---- visibility ---------------------------------------------------------------------
 
-    /// `isWidgetUserHidden(id)`.
-    fn user_hidden(store: &mut PrefStore, id: &str, out: &mut Vec<Mutation>) -> bool {
-        match read_json(store, keys::LIVE_HIDDEN_V1, out) {
+    /// `isWidgetUserHidden(id)` over an already-read stored value.
+    fn user_hidden_listed(value: Option<&Value>, id: &str) -> bool {
+        match value {
             Some(Value::Array(items)) => items.iter().any(|item| item.as_str() == Some(id)),
             // `String#includes` of a stored string.
             Some(Value::String(text)) => text.contains(id),
@@ -251,8 +255,13 @@ impl Dashboard {
         }
     }
 
+    /// `isWidgetUserHidden(id)`.
+    fn user_hidden(store: &mut PrefStore, id: &str, out: &mut Vec<Mutation>) -> bool {
+        Self::user_hidden_listed(read_json(store, keys::LIVE_HIDDEN_V1, out).as_ref(), id)
+    }
+
     /// `syncLiveBoardVisibility()`.
-    pub fn sync_board(&mut self) {
+    pub(crate) fn sync_board(&mut self) {
         let any_shown = LAYOUT_DEFAULT
             .iter()
             .copied()
@@ -270,7 +279,7 @@ impl Dashboard {
     }
 
     /// `setDashboardCardRuntimeVisible(id, visible)`.
-    pub fn set_runtime(
+    pub(crate) fn set_runtime(
         &mut self,
         store: &mut PrefStore,
         id: &str,
@@ -281,10 +290,15 @@ impl Dashboard {
         self.apply_card(store, id, out);
     }
 
-    /// `applyDashboardRuntimeVisibility()`.
-    pub fn apply_runtime(&mut self, store: &mut PrefStore, out: &mut Vec<Mutation>) {
+    /// `applyDashboardRuntimeVisibility()`. The stored hidden list is read
+    /// once for the whole pass; a corrupt entry is removed by that one read,
+    /// before any card's visibility is recomputed from it.
+    fn apply_runtime(&mut self, store: &mut PrefStore, out: &mut Vec<Mutation>) {
+        let stored = read_json(store, keys::LIVE_HIDDEN_V1, out);
         for id in LAYOUT_DEFAULT {
-            self.apply_card(store, id, out);
+            let hidden = Self::user_hidden_listed(stored.as_ref(), id)
+                || crate::layout::card_hidden(false, self.editing, self.runtime_visible(id));
+            self.hidden.insert(id.to_owned(), hidden);
         }
         self.sync_board();
     }
@@ -315,7 +329,7 @@ impl Dashboard {
     /// `applyLayoutOrder(order)`: the stored order (or `order`) is mounted,
     /// the user's hidden cards get their drawer entries — in the DOM order the
     /// cards had before the mount — and the runtime visibility applies.
-    pub fn apply_layout(
+    fn apply_layout(
         &mut self,
         store: &mut PrefStore,
         order: Option<&[String]>,
@@ -337,8 +351,9 @@ impl Dashboard {
         let final_order = sanitize_live_order(Some(&saved), &cards);
         self.mount(&final_order);
         for id in &cards {
+            // The hidden flags recompute in apply_runtime below; writing
+            // them here would only be overwritten for every card in `cards`.
             let user_hidden = hidden.contains(id) && final_order.contains(id);
-            self.hidden.insert(id.clone(), user_hidden);
             if user_hidden {
                 self.widgets.push(Widget {
                     id: id.clone(),
@@ -377,7 +392,7 @@ impl Dashboard {
     }
 
     /// `showDashboardToast(key, withUndo)`.
-    pub fn show_toast(&mut self, key: &'static str, undo: bool, actions: &mut Actions) {
+    fn show_toast(&mut self, key: &'static str, undo: bool, actions: &mut Actions) {
         self.toast.key = Some(key);
         self.toast.undo = undo;
         self.toast.hidden = false;
@@ -386,14 +401,14 @@ impl Dashboard {
     }
 
     /// The five seconds of the toast ran out.
-    pub fn toast_expired(&mut self, generation: u64) {
+    pub(crate) fn toast_expired(&mut self, generation: u64) {
         if generation == self.toast.generation {
             self.toast.hidden = true;
         }
     }
 
     /// The undo button of the toast.
-    pub fn undo_clicked(&mut self, store: &mut PrefStore, lang: Lang) -> Actions {
+    pub(crate) fn undo_clicked(&mut self, store: &mut PrefStore, lang: Lang) -> Actions {
         let mut actions = Actions::default();
         self.toast.hidden = true;
         let Some((layout, hidden)) = self.pending_undo.take() else {
@@ -414,7 +429,7 @@ impl Dashboard {
     }
 
     /// `resetLayout()` (the reset button of the settings).
-    pub fn reset(&mut self, store: &mut PrefStore, lang: Lang) -> Actions {
+    pub(crate) fn reset(&mut self, store: &mut PrefStore, lang: Lang) -> Actions {
         let mut actions = Actions::default();
         self.snapshot(store);
         actions
@@ -442,18 +457,18 @@ impl Dashboard {
         };
     }
 
-    /// `setupDashboard()` at the start of the page: the stored layout and
-    /// the button state.
     /// The drawer lists the hidden widgets by their language-dependent title
     /// (`card_title`); a live language switch retitles them without rebuilding
     /// the layout. Without this the customize drawer kept the build language
-    /// until the tab was reopened (ticket 79, gap: dashboard).
-    pub fn relabel(&mut self, lang: Lang) {
+    /// until the tab was reopened.
+    pub(crate) fn relabel(&mut self, lang: Lang) {
         for widget in &mut self.widgets {
             widget.label = card_title(&widget.id, lang);
         }
     }
 
+    /// `setupDashboard()` at the start of the page: the stored layout and
+    /// the button state.
     pub fn setup(&mut self, store: &mut PrefStore, lang: Lang) -> Vec<Mutation> {
         let mut out = Vec::new();
         self.apply_layout(store, None, lang, &mut out);
@@ -462,7 +477,12 @@ impl Dashboard {
     }
 
     /// The customize button: edit mode on (the drawer opens) or off.
-    pub fn toggle(&mut self, store: &mut PrefStore, lang: Lang, live_active: bool) -> Actions {
+    pub(crate) fn toggle(
+        &mut self,
+        store: &mut PrefStore,
+        lang: Lang,
+        live_active: bool,
+    ) -> Actions {
         self.editing = !self.editing;
         if self.editing {
             let mut actions = Actions::default();
@@ -481,7 +501,7 @@ impl Dashboard {
 
     /// `closeCustomizeDrawer()` (`focus` = `Restore`) and the document's
     /// Escape of ui/tab-router.js (`focus` = `Button`).
-    pub fn close(&mut self, store: &mut PrefStore, focus: Focus) -> Actions {
+    pub(crate) fn close(&mut self, store: &mut PrefStore, focus: Focus) -> Actions {
         let mut actions = Actions::default();
         self.editing = false;
         self.drawer_open = false;
@@ -493,12 +513,12 @@ impl Dashboard {
     }
 
     /// The drawer's own Escape (`drawer.onkeydown`).
-    pub fn escape_in_drawer(&mut self, store: &mut PrefStore) -> Actions {
+    pub(crate) fn escape_in_drawer(&mut self, store: &mut PrefStore) -> Actions {
         self.close(store, Focus::Restore)
     }
 
     /// The document's Escape of ui/tab-router.js: only an open drawer closes.
-    pub fn escape_in_document(&mut self, store: &mut PrefStore) -> Actions {
+    pub(crate) fn escape_in_document(&mut self, store: &mut PrefStore) -> Actions {
         if !self.drawer_open {
             return Actions::default();
         }
@@ -507,7 +527,7 @@ impl Dashboard {
 
     /// `switchTab(name)` away from the live tab ends the edit mode without
     /// touching the button.
-    pub fn left_live_tab(&mut self, store: &mut PrefStore) -> Vec<Mutation> {
+    pub(crate) fn left_live_tab(&mut self, store: &mut PrefStore) -> Vec<Mutation> {
         let mut out = Vec::new();
         if !self.editing {
             return out;
@@ -520,7 +540,7 @@ impl Dashboard {
     }
 
     /// The ✕ of a card.
-    pub fn hide_card(&mut self, store: &mut PrefStore, id: &str, lang: Lang) -> Actions {
+    pub(crate) fn hide_card(&mut self, store: &mut PrefStore, id: &str, lang: Lang) -> Actions {
         let mut actions = Actions::default();
         if !self.editing {
             return actions;
@@ -540,7 +560,7 @@ impl Dashboard {
     }
 
     /// The "Add" of a drawer entry.
-    pub fn restore_card(&mut self, store: &mut PrefStore, id: &str, lang: Lang) -> Actions {
+    pub(crate) fn restore_card(&mut self, store: &mut PrefStore, id: &str, lang: Lang) -> Actions {
         let mut actions = Actions::default();
         let Some(widget) = self.widgets.iter().find(|widget| widget.id == id).cloned() else {
             return actions;
@@ -562,7 +582,7 @@ impl Dashboard {
     }
 
     /// ▲ (`dir` −1) and ▼ (`dir` 1): one place among the visible cards.
-    pub fn move_card(&mut self, store: &mut PrefStore, id: &str, dir: i64) -> Actions {
+    pub(crate) fn move_card(&mut self, store: &mut PrefStore, id: &str, dir: i64) -> Actions {
         let mut actions = Actions::default();
         if !self.editing {
             return actions;
@@ -590,7 +610,7 @@ impl Dashboard {
     // ---- the drag -----------------------------------------------------------------------
 
     /// `pointerdown` on the drag handle of `card`.
-    pub fn drag_start(&mut self, card: &str, x: f64, y: f64) -> bool {
+    pub(crate) fn drag_start(&mut self, card: &str, x: f64, y: f64) -> bool {
         if self.drag.is_some() || !self.editing {
             return false;
         }
@@ -606,7 +626,7 @@ impl Dashboard {
     /// `pointermove`: past four pixels the card follows the pointer; the
     /// closest visible card decides the place, its upper or lower half before
     /// or after it. `rects` are the boxes of the cards as laid out now.
-    pub fn drag_move(&mut self, x: f64, y: f64, rects: &BTreeMap<String, Rect>) {
+    pub(crate) fn drag_move(&mut self, x: f64, y: f64, rects: &BTreeMap<String, Rect>) {
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
@@ -642,7 +662,7 @@ impl Dashboard {
     }
 
     /// `pointerup` / `pointercancel`: a moved card is saved.
-    pub fn drag_end(&mut self, store: &mut PrefStore) -> Actions {
+    pub(crate) fn drag_end(&mut self, store: &mut PrefStore) -> Actions {
         let mut actions = Actions::default();
         let Some(drag) = self.drag.take() else {
             return actions;

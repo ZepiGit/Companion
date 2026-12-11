@@ -410,6 +410,15 @@ pub(crate) fn item_icon_url(
     ))
 }
 
+/// The champion portrait URL for a slug, at the `metaVersion || version`
+/// patch.
+fn champion_png(slug: &str, versions: &AssetVersions) -> Option<String> {
+    let version = versions.portrait()?;
+    Some(format!(
+        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
+    ))
+}
+
 /// `champIconUrl(championId)` (ui/shared.js:643): the portrait of a champion by
 /// its id, from the champion table's slug and the patch of `metaVersion ||
 /// version`. A Jade match reports ids with a `+60000` offset; the base id
@@ -426,10 +435,7 @@ pub fn champion_icon_url(
             .then(|| slugs.get(&(champion_id - 60000)))
             .flatten()
     })?;
-    let version = versions.portrait()?;
-    Some(format!(
-        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
-    ))
+    champion_png(slug, versions)
 }
 
 /// `portraitUrl(championKey)` of ui/item-diff.js: only a known slug match
@@ -447,8 +453,5 @@ pub(crate) fn portrait_url(
         .slugs()
         .values()
         .find(|slug| slug.eq_ignore_ascii_case(key))?;
-    let version = versions.portrait()?;
-    Some(format!(
-        "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png"
-    ))
+    champion_png(slug, versions)
 }

@@ -1,8 +1,6 @@
 //! Context helpers from the `LolData` global (`ui/shared.js`): the shared
-//! name key, role normalisation and the game-context admission. The context
-//! logic used to live a second time in `src-tauri/src/game_context.rs`; that
-//! file now forwards here, and the golden file `tests/golden/context.json`
-//! pins both sides to the running JS.
+//! name key, role normalisation and the game-context admission. The golden
+//! file `tests/golden/context.json` pins this module to the running JS.
 
 use serde::Serialize;
 use serde_json::Value;

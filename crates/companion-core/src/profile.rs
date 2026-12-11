@@ -97,12 +97,13 @@ pub fn profile_aggregate_kda(c: &AggregateKda) -> Option<f64> {
     if sample <= 0 {
         return None;
     }
-    let kda = profile_kda(&KdaTriple {
+    // The guard only admits complete, finite, non-negative triples; the
+    // scaled totals below recompute the ratio from the raw fields.
+    profile_kda(&KdaTriple {
         kills: c.kills,
         deaths: c.deaths,
         assists: c.assists,
     })?;
-    let _ = kda;
     let kills = c.kills?;
     let assists = c.assists?;
     let deaths = c.deaths?;
@@ -168,6 +169,17 @@ pub struct MatchRow {
     pub gold: Option<f64>,
 }
 
+impl MatchRow {
+    /// The (kills, deaths, assists) triple of this row for `profile_kda`.
+    pub(crate) fn kda_triple(&self) -> KdaTriple {
+        KdaTriple {
+            kills: self.kills,
+            deaths: self.deaths,
+            assists: self.assists,
+        }
+    }
+}
+
 /// ui/profile-view.js:1796 `championSummaryFromMatches`: most-played champions
 /// over the local match window, deduped by gameId. Ties go to known wins, then
 /// champion id; the sort is stable like the JS.
@@ -213,12 +225,7 @@ pub fn champion_summary_from_matches(rows: Option<&[MatchRow]>) -> Vec<ChampionS
                 entry.wins = Some(entry.wins.unwrap_or(0) + 1);
             }
         }
-        if let Some(kda) = profile_kda(&KdaTriple {
-            kills: m.kills,
-            deaths: m.deaths,
-            assists: m.assists,
-        }) {
-            let _ = kda;
+        if profile_kda(&m.kda_triple()).is_some() {
             entry.kda_games += 1;
             entry.k += m.kills.unwrap_or(0.0);
             entry.d += m.deaths.unwrap_or(0.0);
@@ -344,11 +351,7 @@ pub fn match_badges(m: &MatchRow, mode: &str) -> Vec<&'static str> {
         return Vec::new();
     }
     let mut badges = Vec::new();
-    if let Some(kda) = profile_kda(&KdaTriple {
-        kills: m.kills,
-        deaths: m.deaths,
-        assists: m.assists,
-    }) {
+    if let Some(kda) = profile_kda(&m.kda_triple()) {
         let clutch = m.kills.unwrap_or(f64::NAN) + m.assists.unwrap_or(f64::NAN);
         if kda >= 4.0 && clutch >= 10.0 {
             badges.push("badge.highKda");
@@ -426,13 +429,7 @@ pub fn profile_recap(matches: &[MatchRow], modes: &[&str]) -> Recap {
                 wins += 1;
             }
         }
-        if profile_kda(&KdaTriple {
-            kills: m.kills,
-            deaths: m.deaths,
-            assists: m.assists,
-        })
-        .is_some()
-        {
+        if profile_kda(&m.kda_triple()).is_some() {
             kda_games += 1;
             k += m.kills.unwrap_or(0.0);
             d += m.deaths.unwrap_or(0.0);
@@ -719,13 +716,7 @@ pub fn perf_segments(values: Vec<Option<f64>>) -> Vec<Vec<(f64, f64)>> {
 pub fn perf_axes(games: &[MatchRow]) -> (f64, f64) {
     let kmax = games
         .iter()
-        .filter_map(|g| {
-            profile_kda(&KdaTriple {
-                kills: g.kills,
-                deaths: g.deaths,
-                assists: g.assists,
-            })
-        })
+        .filter_map(|g| profile_kda(&g.kda_triple()))
         .fold(0.0_f64, f64::max)
         .ceil()
         .max(1.0);

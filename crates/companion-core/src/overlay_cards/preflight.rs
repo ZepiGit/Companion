@@ -9,10 +9,11 @@ use crate::i18n::{t, Lang};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Row {
     /// The row asks for a look: shown as `CHECK` instead of `OK`.
-    pub warn: bool,
+    warn: bool,
     /// The dictionary key of the sentence; `{n}` stands for the row's count.
-    pub key: &'static str,
-    count: Option<usize>,
+    /// Rows whose sentence carries no `{n}` (the fullscreen row) keep 0.
+    key: &'static str,
+    count: usize,
 }
 
 impl Row {
@@ -35,10 +36,7 @@ impl Row {
 
     /// The sentence with its count.
     pub fn text(&self, lang: Lang) -> String {
-        let count = self
-            .count
-            .map_or_else(|| "undefined".to_owned(), |n| n.to_string());
-        t(self.key, lang).replace("{n}", &count)
+        t(self.key, lang).replace("{n}", &self.count.to_string())
     }
 }
 
@@ -50,7 +48,7 @@ pub struct Preflight {
     /// The "Change" button of the hold row is shown only while a panel needs a key.
     pub change_hidden: bool,
     /// The overlays will show in the next game.
-    pub will_show: bool,
+    will_show: bool,
 }
 
 impl Preflight {
@@ -83,7 +81,7 @@ pub fn preflight(modules: usize, hold: usize, fullscreen: bool, master_on: bool)
             } else {
                 "settings.preflight.modulesOff"
             },
-            count: Some(modules),
+            count: modules,
         },
         hold: Row {
             warn: hold > 0,
@@ -92,7 +90,7 @@ pub fn preflight(modules: usize, hold: usize, fullscreen: bool, master_on: bool)
             } else {
                 "settings.preflight.holdAlways"
             },
-            count: Some(hold),
+            count: hold,
         },
         fullscreen: Row {
             warn: fullscreen,
@@ -101,7 +99,7 @@ pub fn preflight(modules: usize, hold: usize, fullscreen: bool, master_on: bool)
             } else {
                 "settings.preflight.fullscreenOk"
             },
-            count: None,
+            count: 0,
         },
         change_hidden: hold == 0,
         will_show: master_on && modules > 0 && !fullscreen,

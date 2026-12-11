@@ -10,6 +10,8 @@
 //! `liveRecSeq`); an answer whose counter is no longer current, success or
 //! failure, changes nothing.
 
+use std::collections::BTreeMap;
+
 use serde_json::{json, Value};
 
 use crate::assets_url::Assets;
@@ -18,7 +20,7 @@ use crate::draft::{
     aggregate_matchup_adv, derive_bot_duo, draft_team_known, draft_team_unknown,
     draft_trait_compare, game_prediction, generate_level_plan, lane_opponents,
     matchup_verdict_class, matchup_win_rates, normalize_draft_intel, trinket_advice, ward_tips,
-    DraftIntel, MatchupAdv,
+    DraftIntel, LaneOpponent, MatchupAdv, WinRate,
 };
 use crate::format::{js_number_string, pct};
 use crate::i18n::{has_key, t, Lang};
@@ -190,8 +192,6 @@ struct LiveRec {
     syn: Option<Value>,
     plan_skill: Option<(u64, Vec<String>)>,
     plan_adv: Option<(u64, MatchupAdv)>,
-    /// `#live-rec-meta` says the recommendation is unavailable.
-    unavailable: bool,
 }
 
 /// The champion select of the old page.
@@ -328,15 +328,6 @@ fn map_assigned_pos(value: Option<&Value>) -> Option<&'static str> {
     canonical_role(&template(value))
 }
 
-/// `LolData.normalizeRole(value)` over any member.
-fn normalize_role_of(value: Option<&Value>) -> String {
-    if truthy(value) {
-        crate::context::normalize_role(&template(value))
-    } else {
-        String::new()
-    }
-}
-
 /// The name of a champion id in JS number form (`#${id}`).
 fn hash_name(id: f64) -> String {
     format!("#{}", js_number_string(id))
@@ -351,6 +342,24 @@ fn champ_name(assets: &Assets, id: f64) -> Option<String> {
         .champ_by_id(id as i64)
         .map(|champ| champ.name.clone())
         .filter(|name| !name.is_empty())
+}
+
+/// The display name of a champion: the catalog name, else a truthy payload
+/// name, else `#id`.
+fn champ_display_name(catalog: Option<String>, fallback: Option<&Value>, id: f64) -> String {
+    catalog
+        .or_else(|| Some(or_empty(fallback)).filter(|name| !name.is_empty()))
+        .unwrap_or_else(|| hash_name(id))
+}
+
+/// The ids of a champion list as JSON values (`Number(entry.championId)`),
+/// dropping zero and NaN.
+fn champion_id_values(list: &[Value]) -> Vec<Value> {
+    list.iter()
+        .map(|entry| js_num(entry.get("championId")))
+        .filter(|id| *id != 0.0 && !id.is_nan())
+        .map(|id| json!(id as i64))
+        .collect()
 }
 
 fn champ_icon(assets: &Assets, id: f64) -> Option<String> {
@@ -403,7 +412,7 @@ fn pick_state(cell: &Value, actions: &[Value]) -> (f64, &'static str) {
 /// `draftSquare(id, { state, key, unknown })`.
 fn square(assets: &Assets, lang: Lang, id: f64, state: &str, key: bool, unknown: bool) -> Square {
     if id > 0.0 {
-        let name = champ_name(assets, id).unwrap_or_else(|| hash_name(id));
+        let name = champ_display_name(champ_name(assets, id), None, id);
         let mut class = "draft-champ-square".to_owned();
         if !state.is_empty() && state != "locked" {
             class.push_str(" hovered");
@@ -463,7 +472,7 @@ fn team_cell(assets: &Assets, lang: Lang, cell: &Value, actions: &[Value], mine:
         .and_then(position_key)
         .map(|key| t(key, lang).into_owned());
     let name = if known {
-        champ_name(assets, id).unwrap_or_else(|| hash_name(id))
+        champ_display_name(champ_name(assets, id), None, id)
     } else {
         t(
             if mine {
@@ -516,14 +525,20 @@ fn has_length(value: Option<&Value>) -> bool {
     }
 }
 
+/// The tone class of a win rate (`good` from an even rate).
+fn wr_tone(win_rate: f64) -> &'static str {
+    if win_rate >= 0.5 {
+        "good"
+    } else {
+        "bad"
+    }
+}
+
 /// `draftWrCell(entry)`.
 fn wr_cell(entry: Option<&crate::draft::WinRate>, lang: Lang) -> WrCell {
     match entry.filter(|entry| entry.win_rate.is_finite()) {
         Some(entry) => WrCell {
-            class: format!(
-                "draft-wr {}",
-                if entry.win_rate >= 0.5 { "good" } else { "bad" }
-            ),
+            class: format!("draft-wr {}", wr_tone(entry.win_rate)),
             pct: pct(entry.win_rate),
             games: (entry.games != 0.0 && !entry.games.is_nan()).then(|| {
                 format!(
@@ -728,16 +743,21 @@ impl DraftSession {
     /// then the matchup.
     pub fn refresh_banner(&mut self, env: &Env) {
         let resolved = resolve_champion(self, env.assets, &env.banner);
+        let own_id = resolved.as_ref().map(|(id, _)| *id);
         self.banner.champ = crate::shell::banner_text(resolved.as_ref(), env.lang);
         self.banner.phase = second_line(self, env.banner.mode, env.lang);
-        self.banner_icon = resolved.map(|(id, _)| id);
+        self.banner_icon = own_id;
         self.banner_refreshes += 1;
-        self.refresh_banner_matchup(env);
+        self.refresh_banner_matchup_for(env, own_id);
     }
 
     /// `refreshBannerMatchup()`: the lane line and the chips, built anew.
     pub fn refresh_banner_matchup(&mut self, env: &Env) {
         let own_id = resolve_champion(self, env.assets, &env.banner).map(|(id, _)| id);
+        self.refresh_banner_matchup_for(env, own_id);
+    }
+
+    fn refresh_banner_matchup_for(&mut self, env: &Env, own_id: Option<i64>) {
         let inputs = BannerInputs {
             assets: env.assets,
             lang: env.lang,
@@ -771,24 +791,13 @@ impl DraftSession {
         self.rec.syn.as_ref()
     }
 
-    /// Whether the live recommendation is unavailable (`#live-rec-meta`).
-    pub fn live_unavailable(&self) -> bool {
-        self.rec.unavailable
-    }
-
     /// `activeRole`: the lane of the match in Rift, the recommendation's lane
     /// for a blind pick.
     fn active_role(&self) -> Option<String> {
         let context = self.context.as_ref().filter(|c| c.mode() == "RIFT")?;
         match context.role() {
             Some(role) => Some(role.to_owned()),
-            None => self
-                .rec
-                .rec
-                .as_ref()
-                .and_then(|rec| rec.get("position"))
-                .filter(|position| truthy(Some(position)))
-                .map(|position| template(Some(position))),
+            None => self.live_rec_position(),
         }
     }
 
@@ -863,6 +872,8 @@ impl DraftSession {
     /// match context from the snapshot (`updateMatchContext(p)`), the end of
     /// the game drops it. The live board's part of the listener runs in
     /// between (`live_board::live_event`); this is the order without it.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn live_match(&mut self, payload: &Value, env: &Env) -> Outcome {
         self.live_snapshot(payload, env);
         if truthy(payload.get("inGame")) {
@@ -925,13 +936,7 @@ impl DraftSession {
         }
         let ended = payload.get("active") == Some(&Value::Bool(false));
         if ended {
-            if self.context.take().is_some() {
-                out.effects.push(Effect::MatchContext);
-            }
-            self.first_version = None;
-            self.rec.key.clear();
-            self.rec.seq += 1;
-            self.clear_live_recommendations(&mut out);
+            self.end_match(&mut out);
             out.live.push(LiveSignal::AugmentReset { hide: false });
         } else {
             self.update_match_context(payload, env, &mut out);
@@ -1026,15 +1031,8 @@ impl DraftSession {
         }
         self.render_matchups(env);
         if picked {
-            let ids = |list: &[Value]| -> Vec<Value> {
-                list.iter()
-                    .map(|entry| js_num(entry.get("championId")))
-                    .filter(|id| *id != 0.0 && !id.is_nan())
-                    .map(|id| json!(id as i64))
-                    .collect()
-            };
-            let allies = ids(array(payload.get("allies")));
-            let enemies = ids(&self.enemies);
+            let allies = champion_id_values(array(payload.get("allies")));
+            let enemies = champion_id_values(&self.enemies);
             self.load_intel(
                 payload.get("championId").cloned().unwrap_or(Value::Null),
                 allies,
@@ -1125,14 +1123,12 @@ impl DraftSession {
         self.rec.syn = None;
         self.rec.plan_skill = None;
         self.rec.plan_adv = None;
-        self.rec.unavailable = false;
         self.plan = None;
         out.live.push(LiveSignal::Clear);
     }
 
     /// `$("live-rec-meta").textContent = I18N.t("rec.liveUnavailable")`.
     fn mark_unavailable(&mut self, out: &mut Outcome) {
-        self.rec.unavailable = true;
         out.live.push(LiveSignal::Unavailable);
     }
 
@@ -1429,7 +1425,7 @@ impl DraftSession {
             || has_length(payload.pointer("/bans/myTeamBans"))
             || has_length(payload.pointer("/bans/theirTeamBans"));
         self.waiting = (!known).then(|| env.tr("draft.waiting"));
-        self.render_pick_card(me.cloned().as_ref(), actions, env);
+        self.render_pick_card(me.cloned().as_ref(), actions, env, None);
         let sorted = |team: &[Value]| -> Vec<Value> {
             let mut team = team.to_vec();
             team.sort_by(|a, b| {
@@ -1556,13 +1552,22 @@ impl DraftSession {
     }
 
     /// `renderDraftPickCard(me, actions)`.
-    fn render_pick_card(&mut self, me: Option<&Value>, actions: &[Value], env: &Env) {
-        let (id, state) = me.map_or((0.0, ""), |me| pick_state(me, actions));
+    fn render_pick_card(
+        &mut self,
+        me: Option<&Value>,
+        actions: &[Value],
+        env: &Env,
+        precomputed: Option<(&[LaneOpponent], &BTreeMap<String, WinRate>)>,
+    ) {
+        let Some(me) = me else {
+            self.pick = None;
+            return;
+        };
+        let (id, state) = pick_state(me, actions);
         if id == 0.0 {
             self.pick = None;
             return;
         }
-        let me = me.expect("a pick has its cell");
         let mut squares = vec![square(env.assets, env.lang, id, state, true, false)];
         let intent = {
             let intent = js_num(me.get("championPickIntent"));
@@ -1592,7 +1597,7 @@ impl DraftSession {
             .map(|key| env.tr(key))
             .unwrap_or_default();
         let sub = [
-            champ_name(env.assets, id).unwrap_or_else(|| hash_name(id)),
+            champ_display_name(champ_name(env.assets, id), None, id),
             role,
             env.tr(&format!("draft.state.{state}")),
         ]
@@ -1600,50 +1605,51 @@ impl DraftSession {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        let active_role = self.active_role();
-        let opponents = lane_opponents(
-            &normalize_role_of(active_role.clone().map(Value::from).as_ref()),
-            &self.enemy_positions,
-        );
         let own = self
             .context
             .as_ref()
             .and_then(MatchContext::champion_id)
             .is_some_and(|own| own as f64 == id);
-        let rates = if own {
-            matchup_win_rates(
-                self.rec.syn.as_ref().unwrap_or(&Value::Null),
-                active_role.as_deref().unwrap_or(""),
-            )
-        } else {
-            Default::default()
-        };
-        let wr = opponents.iter().find_map(|opponent| {
-            let entry = rates.get(&js_number_string(opponent.champion_id))?;
-            entry.win_rate.is_finite().then(|| PickWr {
-                value: pct(entry.win_rate),
-                value_class: format!(
-                    "draft-pick-wr-value {}",
-                    if entry.win_rate >= 0.5 { "good" } else { "bad" }
-                ),
-                sub: champ_name(env.assets, opponent.champion_id)
-                    .unwrap_or_else(|| or_empty(Some(&opponent.name))),
+        let wr = if own {
+            let active_role = self.active_role();
+            let computed_opponents;
+            let computed_rates;
+            let (opponents, rates) = match precomputed {
+                Some((opponents, rates)) => (opponents, rates),
+                None => {
+                    computed_opponents = lane_opponents(
+                        &active_role
+                            .as_deref()
+                            .map(crate::context::normalize_role)
+                            .unwrap_or_default(),
+                        &self.enemy_positions,
+                    );
+                    computed_rates = matchup_win_rates(
+                        self.rec.syn.as_ref().unwrap_or(&Value::Null),
+                        active_role.as_deref().unwrap_or(""),
+                    );
+                    (computed_opponents.as_slice(), &computed_rates)
+                }
+            };
+            opponents.iter().find_map(|opponent| {
+                let entry = rates.get(&js_number_string(opponent.champion_id))?;
+                entry.win_rate.is_finite().then(|| PickWr {
+                    value: pct(entry.win_rate),
+                    value_class: format!("draft-pick-wr-value {}", wr_tone(entry.win_rate)),
+                    sub: champ_name(env.assets, opponent.champion_id)
+                        .unwrap_or_else(|| or_empty(Some(&opponent.name))),
+                })
             })
-        });
+        } else {
+            None
+        };
         self.pick = Some(PickCardView { squares, sub, wr });
         self.epochs.pick += 1;
     }
 
     /// `draftBoardTag()`.
     fn board_tag(&self, env: &Env) -> String {
-        let role = self
-            .context
-            .as_ref()
-            .filter(|context| context.mode() == "RIFT")
-            .and_then(|context| match context.role() {
-                Some(role) => Some(role.to_owned()),
-                None => self.live_rec_position(),
-            });
+        let role = self.active_role();
         let role = role
             .as_deref()
             .and_then(position_key)
@@ -1694,7 +1700,10 @@ impl DraftSession {
         } else {
             Default::default()
         };
-        let my_role = normalize_role_of(active_role.map(Value::from).as_ref());
+        let my_role = active_role
+            .as_deref()
+            .map(crate::context::normalize_role)
+            .unwrap_or_default();
         let opponents = if me_name.is_some() {
             lane_opponents(&my_role, &self.enemy_positions)
         } else {
@@ -1717,11 +1726,11 @@ impl DraftSession {
                     .iter()
                     .map(|opponent| {
                         let id = opponent.champion_id;
-                        let name = champ_name(env.assets, id)
-                            .or_else(|| {
-                                Some(or_empty(Some(&opponent.name))).filter(|n| !n.is_empty())
-                            })
-                            .unwrap_or_else(|| hash_name(id));
+                        let name = champ_display_name(
+                            champ_name(env.assets, id),
+                            Some(&opponent.name),
+                            id,
+                        );
                         let mut side = lane_side(env.assets, env.lang, id, &name, &opponent.role);
                         side.opponent = true;
                         side.wr = Some(wr_cell(rates.get(&js_number_string(id)), env.lang));
@@ -1752,9 +1761,7 @@ impl DraftSession {
                         "draft-enemy".to_owned()
                     },
                     icon: img(champ_icon(env.assets, id), Some("draft-enemy-icon"), &title),
-                    name: name
-                        .or_else(|| Some(or_empty(entry.get("name"))).filter(|n| !n.is_empty()))
-                        .unwrap_or_else(|| hash_name(id)),
+                    name: champ_display_name(name, entry.get("name"), id),
                     wr: me_name
                         .is_some()
                         .then(|| wr_cell(rates.get(&js_number_string(id)), env.lang)),
@@ -1762,12 +1769,16 @@ impl DraftSession {
             })
             .collect();
         self.enemies_strip = beyond_lane.then_some(chips);
-        if let Some(snapshot) = self.snapshot.clone() {
+        let pick_inputs = self.snapshot.as_ref().map(|snapshot| {
             let me = array(snapshot.get("myTeam"))
                 .iter()
                 .find(|cell| truthy(cell.get("isLocal")))
                 .cloned();
-            self.render_pick_card(me.as_ref(), array(snapshot.get("actions")), env);
+            let actions = array(snapshot.get("actions")).to_vec();
+            (me, actions)
+        });
+        if let Some((me, actions)) = pick_inputs.as_ref() {
+            self.render_pick_card(me.as_ref(), actions, env, Some((&opponents, &rates)));
         }
     }
 
@@ -1784,13 +1795,7 @@ impl DraftSession {
         self.pick_seq += 1;
         let seq = self.pick_seq;
         self.advisor = Some(AdvisorView::Loading);
-        let enemy_ids: Vec<Value> = self
-            .enemies
-            .iter()
-            .map(|entry| js_num(entry.get("championId")))
-            .filter(|id| *id != 0.0 && !id.is_nan())
-            .map(|id| json!(id as i64))
-            .collect();
+        let enemy_ids = champion_id_values(&self.enemies);
         out.requests.push(Request::PickSuggestions {
             seq,
             args: json!({
@@ -1846,10 +1851,7 @@ impl DraftSession {
             .map(|s| {
                 let id = js_num(s.get("championId"));
                 let catalog = champ_name(env.assets, id);
-                let name = catalog
-                    .clone()
-                    .or_else(|| Some(or_empty(s.get("name"))).filter(|n| !n.is_empty()))
-                    .unwrap_or_else(|| hash_name(id));
+                let name = champ_display_name(catalog.clone(), s.get("name"), id);
                 let mut stats = Vec::new();
                 let own_games = s.get("ownGames");
                 let own_rate = s.get("ownWinRate").filter(|v| !v.is_null());
@@ -1892,11 +1894,11 @@ impl DraftSession {
                         Some("champ-icon"),
                         catalog.as_deref().unwrap_or(""),
                     ),
-                    name: name.clone(),
+                    name,
                     fill: format!("{}%", js_number_string(js_round(score(s) / max * 100.0))),
                     stats,
                     chip,
-                    pick: (if id.is_finite() { id as i64 } else { 0 }, name),
+                    pick: if id.is_finite() { id as i64 } else { 0 },
                 }
             })
             .collect();
@@ -1908,7 +1910,7 @@ impl DraftSession {
     /// The champion a click on an advisor row selects.
     pub fn advisor_pick(&self, row: usize) -> Option<(i64, String)> {
         match self.advisor.as_ref()? {
-            AdvisorView::Rows(rows) => rows.get(row).map(|row| row.pick.clone()),
+            AdvisorView::Rows(rows) => rows.get(row).map(|row| (row.pick, row.name.clone())),
             AdvisorView::Loading => None,
         }
     }
@@ -2316,9 +2318,7 @@ fn rank_text(profile: &Value, lang: Lang) -> String {
 fn draw_scout_row(row: &mut ScoutRow, assets: &Assets) {
     let ally = &row.ally;
     let id = js_num(ally.get("championId"));
-    let name = champ_name(assets, id)
-        .or_else(|| Some(or_empty(ally.get("name"))).filter(|n| !n.is_empty()))
-        .unwrap_or_else(|| hash_name(id));
+    let name = champ_display_name(champ_name(assets, id), ally.get("name"), id);
     row.icon = img(champ_icon(assets, id), Some("scout-icon"), &name);
     row.name = name;
     row.stat = match &row.answer {
@@ -2530,7 +2530,6 @@ mod tests {
             session.settle_recommendation(seq, &key, Err("late".into())),
             Outcome::default()
         );
-        assert!(!session.live_unavailable());
         // The new version stays: the same version again starts nothing.
         assert!(session
             .champ_select(&payload, &env(&next))

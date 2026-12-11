@@ -38,7 +38,7 @@ pub struct OverlayControl {
 
 /// Number.isSafeInteger: |v| <= 2^53 - 1.
 fn is_safe_integer(value: i64) -> bool {
-    value.unsigned_abs() <= 9_007_199_254_740_991
+    crate::overlay::js_safe_integer(&Value::Number(value.into())).is_some()
 }
 
 impl OverlayControl {

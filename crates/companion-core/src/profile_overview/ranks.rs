@@ -189,7 +189,10 @@ pub fn rank_card(entry: Option<&RankedEntry>, history: Option<&[LpPoint]>) -> Ra
         };
     };
     let code = raw_tier.to_uppercase();
-    let apex = ["MASTER", "GRANDMASTER", "CHALLENGER"].contains(&code.as_str());
+    let apex = TIER_ORDER
+        .iter()
+        .position(|known| *known == code)
+        .is_some_and(|index| index >= 7);
     let division = match entry.division.as_deref() {
         Some(division) if !apex && !division.is_empty() => format!(" {division}"),
         _ => String::new(),

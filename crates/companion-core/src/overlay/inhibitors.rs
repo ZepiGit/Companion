@@ -19,7 +19,7 @@ const DURATION_S: f64 = 300.0;
 const TEAMS: [&str; 2] = ["ORDER", "CHAOS"];
 const LANES: [&str; 3] = ["top", "mid", "bot"];
 /// Stable output order: ORDER top/mid/bot, then CHAOS top/mid/bot.
-pub const KEYS: [&str; 6] = [
+pub(crate) const KEYS: [&str; 6] = [
     "ORDER:top",
     "ORDER:mid",
     "ORDER:bot",
@@ -91,17 +91,6 @@ pub struct InhibitorTimer {
     pub expires_at_game_time: f64,
     pub remaining: f64,
     pub label: String,
-}
-
-/// m:ss without a leading zero on minutes. `remaining > 0` guarantees
-/// seconds >= 1, so it never shows 0:00.
-fn format_label(remaining: f64) -> String {
-    let seconds = remaining.ceil();
-    format!(
-        "{}:{:02}",
-        (seconds / 60.0).floor(),
-        (seconds % 60.0) as i64
-    )
 }
 
 #[derive(Clone, Copy)]
@@ -186,7 +175,7 @@ pub fn model(live: &InhibitorLive, now_game_time: f64) -> Vec<InhibitorTimer> {
             anchor_key: anchor_key(team, lane),
             expires_at_game_time,
             remaining,
-            label: format_label(remaining),
+            label: super::timers::clock_text(remaining),
         });
     }
     timers
@@ -253,7 +242,7 @@ impl From<&Geometry> for PlacementGeometry {
 
 /// Where one label sits, in css px inside the host.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Placement {
+pub(crate) struct Placement {
     pub left: f64,
     pub top: f64,
     /// Only the Map11 text box carries its own width.
@@ -272,7 +261,7 @@ fn table_anchor(key: &str) -> Option<&'static Anchor280> {
 /// measure points) win and mark the centre. Without a point, only Map11 falls
 /// back to the OP.GG 280-unit text box (`top` is its upper edge). Otherwise
 /// `None`, no substitute.
-pub fn placement(
+pub(crate) fn placement(
     key: &str,
     anchor_key: &str,
     map_id: f64,

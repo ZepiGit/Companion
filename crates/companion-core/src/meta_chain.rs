@@ -45,10 +45,11 @@
 use std::collections::BTreeMap;
 
 use crate::champs_model::MetaStart;
+use crate::item_status::failed_until_ms;
 
 /// How long a failed load blocks new requests for its key
 /// (`REVALIDATE_BACKOFF_MS`).
-pub const FAILURE_LOCK_MS: u64 = 60_000;
+pub const FAILURE_LOCK_MS: u64 = crate::item_status::REVALIDATE_BACKOFF_MS;
 
 /// The key of a request and of a load: the manifest patch and the language
 /// (`${version}:${loc}`). The patch is `None` while no manifest is known.
@@ -350,13 +351,9 @@ impl MetaChain {
         self.desired.as_ref() == Some(&key.into())
     }
 
-    /// The key of the newest decided request.
-    pub fn desired(&self) -> Option<&MetaKey> {
-        self.desired.as_ref()
-    }
-
     /// The key of the catalog the caller holds: its language and the patch it
     /// is of.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn installed(&self) -> Option<&MetaKey> {
         self.installed.as_ref().map(|(key, _)| key)
     }
@@ -384,6 +381,7 @@ impl MetaChain {
 
     /// The load `chain` is done with `result` at `now_ms`, without the
     /// version guard; see [`complete_result`](Self::complete_result).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn complete(&mut self, chain: u64, result: Result<(), String>, now_ms: u64) -> Applied {
         self.complete_with(chain, result.into(), None, now_ms)
     }
@@ -430,32 +428,23 @@ impl MetaChain {
     /// a fresh number.
     fn decide(&mut self, key: MetaKey, number: Option<u64>, now_ms: u64) -> MetaOpen {
         self.desired = Some(key.clone());
-        match self.ask(&key, now_ms) {
-            MetaAsk::Begin => {
-                let chain = number.unwrap_or_else(|| {
-                    self.numbers += 1;
-                    self.numbers
-                });
-                self.begin(key, chain);
-                MetaOpen {
-                    start: MetaStart::Chain(chain),
-                    began: Some(chain),
-                }
-            }
-            // The three terminal asks carry their start explicitly; only
-            // `Begin` starts a load (handled above).
-            MetaAsk::Loaded => MetaOpen {
-                start: MetaStart::Loaded,
-                began: None,
-            },
-            MetaAsk::Join(chain) => MetaOpen {
+        let ask = self.ask(&key, now_ms);
+        if ask == MetaAsk::Begin {
+            let chain = number.unwrap_or_else(|| {
+                self.numbers += 1;
+                self.numbers
+            });
+            self.begin(key, chain);
+            return MetaOpen {
                 start: MetaStart::Chain(chain),
-                began: None,
-            },
-            MetaAsk::Refused(error) => MetaOpen {
-                start: MetaStart::Failed(error),
-                began: None,
-            },
+                began: Some(chain),
+            };
+        }
+        // Only `Begin` starts a load (handled above); the terminal asks
+        // carry their start.
+        MetaOpen {
+            start: ask.start().expect("a terminal ask"),
+            began: None,
         }
     }
 
@@ -518,11 +507,7 @@ impl MetaChain {
                 error,
                 retry_after_ms,
             } => {
-                self.failure = Some(Failure {
-                    key: key.clone(),
-                    error,
-                    until_ms: lock_end(now_ms, retry_after_ms),
-                });
+                self.failure = Some(failure(&key, error, retry_after_ms, now_ms));
                 let held = MetaKey {
                     version: Some(version),
                     locale: key.locale,
@@ -533,11 +518,7 @@ impl MetaChain {
                 error,
                 retry_after_ms,
             } => {
-                self.failure = Some(Failure {
-                    key: key.clone(),
-                    error,
-                    until_ms: lock_end(now_ms, retry_after_ms),
-                });
+                self.failure = Some(failure(&key, error, retry_after_ms, now_ms));
                 let held = self
                     .installed
                     .as_ref()
@@ -586,9 +567,13 @@ impl MetaChain {
     }
 }
 
-/// When a failure at `now_ms` stops locking its key: the backoff, or the
-/// server's longer wait (`Math.max(Date.now() + REVALIDATE_BACKOFF_MS,
-/// error.retryAt)`).
-fn lock_end(now_ms: u64, retry_after_ms: Option<u64>) -> u64 {
-    now_ms.saturating_add(FAILURE_LOCK_MS.max(retry_after_ms.unwrap_or(0)))
+/// The lock a failure at `now_ms` puts on its key: it ends after the
+/// backoff, or the server's longer wait (`Math.max(Date.now() +
+/// REVALIDATE_BACKOFF_MS, error.retryAt)`).
+fn failure(key: &MetaKey, error: String, retry_after_ms: Option<u64>, now_ms: u64) -> Failure {
+    Failure {
+        key: key.clone(),
+        error,
+        until_ms: failed_until_ms(now_ms, retry_after_ms),
+    }
 }

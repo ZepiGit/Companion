@@ -57,10 +57,7 @@ pub(crate) mod int {
     }
 
     pub fn serialize<S: Serializer>(value: &Field<i64>, serializer: S) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(number) => serializer.serialize_i64(*number),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 
     /// `Number.isInteger` over a JSON number (the safe-integer range keeps
@@ -87,10 +84,7 @@ pub(crate) mod text {
         value: &Field<String>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(text) => serializer.serialize_str(text),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 
@@ -107,17 +101,14 @@ pub(crate) mod flag {
     }
 
     pub fn serialize<S: Serializer>(value: &Field<bool>, serializer: S) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(flag) => serializer.serialize_bool(*flag),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 
 /// The integral entries of an array of ids (items); the list keeps its order,
 /// an entry that is no integer carries no icon either way and drops out.
 mod ids {
-    use serde::{Deserializer, Serialize, Serializer};
+    use serde::{Deserializer, Serializer};
 
     use super::Field;
 
@@ -139,17 +130,14 @@ mod ids {
         value: &Field<Vec<i64>>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(list) => list.serialize(serializer),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 
 /// An array of ids that keeps its slots (summoner spells): the player minis
 /// show the first two slots, so an empty slot must hold its place.
 mod slots {
-    use serde::{Deserializer, Serialize, Serializer};
+    use serde::{Deserializer, Serializer};
 
     use super::Field;
 
@@ -171,10 +159,7 @@ mod slots {
         value: &Field<Vec<Option<i64>>>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(list) => list.serialize(serializer),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 
@@ -206,16 +191,13 @@ pub(crate) mod records {
         value: &Field<Vec<T>>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(list) => list.serialize(serializer),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 
 /// Any JSON value (the rune set): kept raw, normalized where it is shown.
 mod object {
-    use serde::{Deserializer, Serialize, Serializer};
+    use serde::{Deserializer, Serializer};
     use serde_json::Value;
 
     use super::Field;
@@ -230,10 +212,7 @@ mod object {
         value: &Field<Value>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match value {
-            Field::Value(raw) => raw.serialize(serializer),
-            _ => serializer.serialize_none(),
-        }
+        crate::profile_history::field::serialize_value(value, serializer)
     }
 }
 

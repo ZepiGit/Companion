@@ -15,7 +15,7 @@ use crate::i18n::{t, Lang};
 use crate::js_value::number_simple_opt;
 
 /// Opponents a side shows at most.
-pub const SIDE_ROWS: usize = 4;
+pub(crate) const SIDE_ROWS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MatchupRow {
@@ -54,7 +54,7 @@ fn side(entries: &[&Value], assets: &Assets, lang: Lang) -> MatchupSide {
             let name = champion
                 .map(|champion| champion.name.clone())
                 .filter(|name| !name.is_empty())
-                .unwrap_or_else(|| shown_id.clone());
+                .unwrap_or(shown_id);
             MatchupRow {
                 img: Img::new(
                     integer.and_then(|id| assets.champ_icon_url(id)),
@@ -81,7 +81,7 @@ fn side(entries: &[&Value], assets: &Assets, lang: Lang) -> MatchupSide {
 
 /// `renderSynergies(syn)` with the lane scope of the page: the tab's lane, or
 /// on AUTO the lane the recommendation answered for.
-pub fn matchups_view(
+pub(super) fn matchups_view(
     syn: &Value,
     rec_pos: &str,
     last_rec: Option<&Value>,

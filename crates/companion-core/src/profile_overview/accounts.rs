@@ -15,10 +15,10 @@ use crate::prefs::PrefStore;
 use crate::profile_overview::{js_trim, lenient, valid_puuid, valid_puuid_value, AccountIdentity};
 
 /// The cap of the recently seen list; older accounts lose their snapshot.
-pub const MAX_RECENT_PROFILE_ACCOUNTS: usize = 12;
+const MAX_RECENT_PROFILE_ACCOUNTS: usize = 12;
 /// A snapshot above this many UTF-16 units is not stored (the SQLite store
 /// caps single values); the account stays in the recents list.
-pub const MAX_CACHED_PROFILE_UNITS: usize = 900_000;
+const MAX_CACHED_PROFILE_UNITS: usize = 900_000;
 
 /// The read side of the raw string storage of the window (`AppStorage`): the
 /// synchronous mirror. Components read through this seam so a render never
@@ -38,10 +38,6 @@ impl StringRead for PrefStore {
     fn get(&self, key: &str) -> Option<String> {
         PrefStore::get(self, key).map(str::to_owned)
     }
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn read_array(store: &impl StringRead, key: &str) -> Vec<Value> {
@@ -94,6 +90,19 @@ pub struct OwnAccount {
     pub level: Option<i64>,
 }
 
+impl OwnAccount {
+    /// The stored form of an identity whose puuid was already validated.
+    fn from_identity(puuid: String, identity: &AccountIdentity) -> Self {
+        Self {
+            puuid,
+            game_name: identity.game_name.clone(),
+            tag_line: identity.tag_line.clone(),
+            profile_icon_id: identity.profile_icon_id,
+            level: identity.level,
+        }
+    }
+}
+
 /// `ownProfileAccount`: the stored account, only with a valid puuid.
 pub fn own_account(store: &impl StringRead) -> Option<OwnAccount> {
     let value =
@@ -107,13 +116,7 @@ pub fn remember_own_profile(store: &mut impl StringStore, identity: &AccountIden
     let Some(puuid) = identity.puuid.as_deref().and_then(valid_puuid) else {
         return;
     };
-    let account = OwnAccount {
-        puuid,
-        game_name: identity.game_name.clone(),
-        tag_line: identity.tag_line.clone(),
-        profile_icon_id: identity.profile_icon_id,
-        level: identity.level,
-    };
+    let account = OwnAccount::from_identity(puuid, identity);
     write_json(store, PrefKeys::PROFILE_OWN_ACCOUNT_V1, &account);
 }
 
@@ -128,6 +131,18 @@ pub struct FavoriteAccount {
     pub tag_line: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_icon_id: Option<i64>,
+}
+
+impl FavoriteAccount {
+    /// The stored form of an identity whose puuid was already validated.
+    fn from_identity(puuid: String, identity: &AccountIdentity) -> Self {
+        Self {
+            puuid,
+            game_name: identity.game_name.clone(),
+            tag_line: identity.tag_line.clone(),
+            profile_icon_id: identity.profile_icon_id,
+        }
+    }
 }
 
 /// `favoriteProfileAccounts`: the stored rows with a valid, unique puuid.
@@ -158,12 +173,7 @@ pub fn set_profile_favorite(
         .filter(|row| row.puuid != puuid)
         .collect();
     if favorite {
-        rows.push(FavoriteAccount {
-            puuid,
-            game_name: identity.game_name.clone(),
-            tag_line: identity.tag_line.clone(),
-            profile_icon_id: identity.profile_icon_id,
-        });
+        rows.push(FavoriteAccount::from_identity(puuid, identity));
     }
     write_json(store, PrefKeys::PROFILE_FAVORITES_V1, &rows);
 }
@@ -193,11 +203,6 @@ pub fn recent_accounts(store: &impl StringRead) -> Vec<RecentAccount> {
         .filter_map(|row| serde_json::from_value(row).ok())
         .take(MAX_RECENT_PROFILE_ACCOUNTS)
         .collect()
-}
-
-/// `profile_cache_v1_<puuid>`.
-pub fn cache_key(puuid: &str) -> String {
-    PrefKeys::profile_cache(puuid)
 }
 
 fn non_empty(text: Option<&str>) -> Option<&str> {
@@ -244,7 +249,7 @@ pub fn remember_profile_account(
         let favorite = is_favorite(&favorite_accounts(store), &removed.puuid);
         let own = own_account(store).is_some_and(|own| own.puuid == removed.puuid);
         if !favorite && !own {
-            store.remove(&cache_key(&removed.puuid));
+            store.remove(&PrefKeys::profile_cache(&removed.puuid));
         }
     }
     Some(account)
@@ -261,7 +266,7 @@ pub fn forget_profile_account(store: &mut impl StringStore, puuid: &str) {
         .filter(|account| account.puuid != valid)
         .collect();
     write_json(store, PrefKeys::PROFILE_RECENT_ACCOUNTS_V1, &rest);
-    store.remove(&cache_key(&valid));
+    store.remove(&PrefKeys::profile_cache(&valid));
 }
 
 /// `cacheProfile`: stores the profile as `{...data, puuid, cachedAt}` and
@@ -281,11 +286,11 @@ pub fn cache_profile(store: &mut impl StringStore, data: &Value, now: i64) -> bo
     snapshot.insert("cachedAt".to_owned(), Value::from(now));
     let serialized =
         serde_json::to_string(&Value::Object(snapshot)).expect("a JSON object serializes");
-    if utf16_len(&serialized) > MAX_CACHED_PROFILE_UNITS {
+    if serialized.encode_utf16().count() > MAX_CACHED_PROFILE_UNITS {
         remember_profile_account(store, &identity, None, now);
         return false;
     }
-    store.set(&cache_key(&puuid), &serialized);
+    store.set(&PrefKeys::profile_cache(&puuid), &serialized);
     remember_profile_account(store, &identity, Some(now), now);
     true
 }
@@ -293,6 +298,7 @@ pub fn cache_profile(store: &mut impl StringStore, data: &Value, now: i64) -> bo
 /// `getCachedProfile`: the stored snapshot of the account, only when it
 /// really belongs to that puuid.
 pub fn cached_profile(store: &impl StringRead, puuid: &str) -> Option<Value> {
-    let profile = serde_json::from_str::<Value>(&store.get(&cache_key(puuid))?).ok()?;
+    let profile =
+        serde_json::from_str::<Value>(&store.get(&PrefKeys::profile_cache(puuid))?).ok()?;
     (profile.get("puuid").and_then(valid_puuid_value).as_deref() == Some(puuid)).then_some(profile)
 }

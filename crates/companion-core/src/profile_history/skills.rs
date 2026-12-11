@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use super::data::SkillPoint;
+use super::UNKNOWN;
 use crate::profile_overview::replace_tokens;
 
 /// The skill slots of the timeline contract.
@@ -152,7 +153,7 @@ pub fn skill_panel(points: &[SkillPoint], t: &dyn Fn(&str) -> String) -> Option<
         "{}: {}{}",
         t("profile.match.skillOrder"),
         if priority.is_empty() {
-            "\u{2013}".to_owned()
+            UNKNOWN.to_owned()
         } else {
             priority.join(" \u{203a} ")
         },

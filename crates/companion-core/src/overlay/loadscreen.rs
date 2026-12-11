@@ -119,52 +119,52 @@ fn division_digit(division: Option<&str>) -> &'static str {
 
 /// One entry of `recentResults`: the track reads only `win`.
 #[derive(Deserialize, Clone, Debug, Default)]
-pub struct RecentResult {
+struct RecentResult {
     #[serde(default, deserialize_with = "lenient")]
-    pub win: Option<bool>,
+    win: Option<bool>,
 }
 
 /// `champKda`: the three averages the KDA ratio is made of.
 #[derive(Deserialize, Clone, Debug, Default)]
-pub struct ChampKda {
+struct ChampKda {
     #[serde(default, deserialize_with = "lenient")]
-    pub k: Option<f64>,
+    k: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub d: Option<f64>,
+    d: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub a: Option<f64>,
+    a: Option<f64>,
 }
 
 /// One row of `players`, with exactly the fields the tracks read.
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct Player {
+struct Player {
     #[serde(default, deserialize_with = "lenient")]
-    pub team: Option<f64>,
+    team: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub slot: Option<f64>,
+    slot: Option<f64>,
     #[serde(default, rename = "self", deserialize_with = "lenient")]
-    pub is_self: Option<bool>,
+    is_self: Option<bool>,
     #[serde(default, deserialize_with = "lenient")]
-    pub main_role: Option<String>,
+    main_role: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub bot: Option<bool>,
+    bot: Option<bool>,
     #[serde(default, deserialize_with = "lenient")]
-    pub tier: Option<String>,
+    tier: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub division: Option<String>,
+    division: Option<String>,
     #[serde(default, deserialize_with = "lenient_list")]
-    pub recent_results: Option<Vec<Option<RecentResult>>>,
+    recent_results: Option<Vec<Option<RecentResult>>>,
     #[serde(default, deserialize_with = "lenient")]
-    pub recent_games: Option<f64>,
+    recent_games: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub recent_win_rate: Option<f64>,
+    recent_win_rate: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub champ_games: Option<f64>,
+    champ_games: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub champ_wins: Option<f64>,
+    champ_wins: Option<f64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub champ_kda: Option<ChampKda>,
+    champ_kda: Option<ChampKda>,
 }
 
 impl Player {
@@ -381,6 +381,7 @@ pub enum FieldKind {
 
 impl FieldKind {
     /// The i18n key of the field's tooltip (`settings.ls.<field>`).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn title_key(self) -> &'static str {
         match self {
             Self::Role => "settings.ls.role",
@@ -392,6 +393,7 @@ impl FieldKind {
     }
 
     /// The CSS class of the field in loadscreen.html.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn class(self) -> &'static str {
         match self {
             Self::Role => "f-role",
@@ -463,6 +465,16 @@ struct Layout {
     left: f64,
     pitch: f64,
     team_order: [u8; 2],
+    /// Index of the own player in the snapshot's roster, found by `layout`.
+    own_index: usize,
+}
+
+/// Whether the window geometry is one the verified card grid cannot fit:
+/// no size at all, or the wrong aspect ratio without a calibration.
+fn unsupported_geometry(env: &Env) -> bool {
+    env.width <= 0.0
+        || env.height <= 0.0
+        || (!env.calibration.enabled && (env.width - env.height * BASE_W / BASE_H).abs() > 2.0)
 }
 
 /// The `trk-in` animation on the nodes of a generation's first render that
@@ -536,11 +548,13 @@ impl Controller {
     }
 
     /// The generation of the accepted snapshot, `-1` before the first.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn generation(&self) -> i64 {
         self.generation
     }
 
     /// The revision of the accepted snapshot, `-1` before the first.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn revision(&self) -> i64 {
         self.revision
     }
@@ -645,17 +659,14 @@ impl Controller {
     }
 
     /// `layout(players)`.
-    fn layout(&self, snapshot: &Snapshot, env: &Env) -> Option<Layout> {
+    fn layout(snapshot: &Snapshot, env: &Env) -> Option<Layout> {
         let Env {
             width,
             height,
             calibration,
             ..
         } = *env;
-        if width <= 0.0 || height <= 0.0 {
-            return None;
-        }
-        if !calibration.enabled && (width - height * BASE_W / BASE_H).abs() > 2.0 {
+        if unsupported_geometry(env) {
             return None;
         }
         if !snapshot.mode_supported {
@@ -682,8 +693,8 @@ impl Controller {
             }
         }
         // The own team's client card is always at the top, even on the red side.
-        let mut selves = players.iter().filter(|p| p.is_self());
-        let own = selves.next()?;
+        let mut selves = players.iter().enumerate().filter(|(_, p)| p.is_self());
+        let (own_index, own) = selves.next()?;
         if selves.next().is_some() {
             return None;
         }
@@ -709,6 +720,7 @@ impl Controller {
             left: origin_x + CARD_LEFT * scale,
             pitch: (CARD_W + CARD_GAP_X) * scale,
             team_order: [own_team, if own_team == 1 { 2 } else { 1 }],
+            own_index,
         })
     }
 
@@ -766,12 +778,8 @@ impl Controller {
             return Render::cleared(reason);
         }
         let players = &snapshot.players;
-        let Some(layout) = self.layout(snapshot, env) else {
-            let unsupported_geometry = env.width <= 0.0
-                || env.height <= 0.0
-                || (!env.calibration.enabled
-                    && (env.width - env.height * BASE_W / BASE_H).abs() > 2.0);
-            let diagnosis = if unsupported_geometry {
+        let Some(layout) = Self::layout(snapshot, env) else {
+            let diagnosis = if unsupported_geometry(env) {
                 "unsupportedLayout"
             } else if players.len() < 10 {
                 "rosterPending"
@@ -789,10 +797,7 @@ impl Controller {
         } else {
             reason
         };
-        let own = players
-            .iter()
-            .find(|p| p.is_self())
-            .expect("the layout found the own player");
+        let own = &players[layout.own_index];
         let own_letter = role_letter(own.main_role.as_deref());
         let mut opponents = players.iter().enumerate().filter(|(_, p)| {
             own_letter.is_some()

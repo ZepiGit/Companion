@@ -2,14 +2,14 @@
 //! chips, the item rows with their progress state and the gold total
 //! (`renderBuild`, `renderChips`, `renderTags` of ui/main.js).
 
-use super::{as_index, truthy};
-use crate::build::{effective_build, next_targets, owned_counts, BuildData};
+use super::{as_index, truthy, DEFAULT_BUILD_NAME};
+use crate::build::{effective_build, next_targets, owned_counts, take_one, BuildData};
 use crate::i18n::Lang;
 use crate::items::{ItemContext, ItemDb, Purpose};
 use serde_json::Value;
 
 /// The preset tag chips, in the order the manager shows them.
-pub const TAG_PRESETS: [&str; 5] = ["SoloQ", "Pro", "ARAM", "Splitpush", "Flex"];
+const TAG_PRESETS: [&str; 5] = ["SoloQ", "Pro", "ARAM", "Splitpush", "Flex"];
 
 /// One saved build as the manager reads it. Fields the manager does not show
 /// (`pro`, `assetVersion`, ...) stay in the document; this is a read model.
@@ -81,15 +81,10 @@ impl BuildList {
     /// The champion's container. A champion without one reads as the single
     /// empty `Build 1` the JS `scopeContainer` would create, without saving.
     pub fn of(data: &BuildData, champion: i64) -> Self {
-        let root = serde_json::to_value(data).unwrap_or(Value::Null);
-        let container = root
-            .get("perChamp")
-            .and_then(|per_champ| per_champ.get(champion.to_string()))
-            .filter(|container| truthy(container));
-        let Some(container) = container else {
+        let Some(container) = data.per_champ_container(champion) else {
             return Self {
                 builds: vec![BuildEntry {
-                    name: "Build 1".to_owned(),
+                    name: DEFAULT_BUILD_NAME.to_owned(),
                     items: Vec::new(),
                     off: Vec::new(),
                     fav: false,
@@ -120,7 +115,7 @@ impl BuildList {
 
 /// The i18n key of the neutral source label: the stored provider name stays
 /// internal, the chip says Custom, Pro or Statistics (`neutralSourceLabel`).
-pub fn neutral_source_key(src: Option<&str>) -> &'static str {
+pub(crate) fn neutral_source_key(src: Option<&str>) -> &'static str {
     match src {
         None | Some("") => "builds.origin.custom",
         Some(src) if src.to_ascii_lowercase().contains("probuild") => "builds.origin.pro",
@@ -289,8 +284,7 @@ pub fn row_views(
             let item = db.item(id);
             let state = if entry.off.contains(&position) {
                 RowState::Off
-            } else if counts.get(&id).copied().unwrap_or(0) > 0 {
-                *counts.entry(id).or_default() -= 1;
+            } else if take_one(&mut counts, id) {
                 RowState::Owned
             } else if Some(id) == next && !next_marked {
                 next_marked = true;
@@ -315,7 +309,7 @@ pub fn row_views(
 }
 
 /// The gold of the rows that count: not switched off and a legal target.
-pub fn gold_total(db: &ItemDb, context: &ItemContext, entry: &BuildEntry) -> i64 {
+fn gold_total(db: &ItemDb, context: &ItemContext, entry: &BuildEntry) -> i64 {
     entry
         .items
         .iter()

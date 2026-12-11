@@ -11,7 +11,7 @@ use crate::i18n::{t, Lang};
 pub(crate) use crate::js_value::truthy;
 
 /// `typeof x === "number" && isFinite(x)`.
-pub fn finite(value: &Value) -> Option<f64> {
+pub(crate) fn finite(value: &Value) -> Option<f64> {
     value.as_f64().filter(|number| number.is_finite())
 }
 
@@ -26,20 +26,6 @@ pub(crate) fn js_text(value: &Value) -> String {
         Value::String(text) => text.clone(),
         // Arrays and objects never reach the joined texts of the page.
         other => other.to_string(),
-    }
-}
-
-/// `replaceTokens(template, { [key]: value })` of ui/profile-view.js.
-pub(crate) fn replace_token(template: &str, key: &str, value: &str) -> String {
-    crate::champs_model::replace_tokens(template, &[(key, value)])
-}
-
-/// The value of `a || b`: the first truthy one, else the last.
-pub(crate) fn or_else<'a>(first: &'a Value, second: &'a Value) -> &'a Value {
-    if truthy(first) {
-        first
-    } else {
-        second
     }
 }
 

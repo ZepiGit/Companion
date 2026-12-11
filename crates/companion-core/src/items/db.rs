@@ -1,6 +1,6 @@
 //! Item table types and `normalizeItemData` (ui/shared.js:287).
 
-use super::{js_integer, js_number, non_empty_str};
+use super::{js_integer, js_number, non_empty_str, present_version};
 use crate::context::normalize;
 use crate::js_value::truthy;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,10 @@ const PROVENANCE_SCHEMA: &str = "dd-item+cdragon-itemdata-v1";
 /// Largest key JS keeps in numeric order (array-index keys end at 2^32 - 2);
 /// the item table is ordered by id, so larger keys cannot be mirrored.
 const MAX_ITEM_KEY: u64 = 4_294_967_294;
+
+/// Boots over this price count as finished items although they build into
+/// the enchanted variants (`normalizeItemData`).
+const FINISHED_BOOTS_GOLD: i64 = 900;
 
 /// Why `normalizeItemData` refused a document. The `Display` texts are the
 /// messages of the JS errors.
@@ -178,16 +182,12 @@ impl ItemDb {
     /// `LolData.version`, `None` while unset or empty (the JS reads both as
     /// absent).
     pub fn version(&self) -> Option<&str> {
-        self.version
-            .as_deref()
-            .filter(|version| !version.is_empty())
+        present_version(&self.version)
     }
 
     /// `LolData.itemVersion`, `None` while unset or empty.
     pub fn item_version(&self) -> Option<&str> {
-        self.item_version
-            .as_deref()
-            .filter(|version| !version.is_empty())
+        present_version(&self.item_version)
     }
 
     /// The patch the rules of this table judge with: `LolData.itemVersion ||
@@ -202,9 +202,7 @@ impl ItemDb {
 
     /// `LolData.metaVersion`, `None` while unset or empty.
     pub fn meta_version(&self) -> Option<&str> {
-        self.meta_version
-            .as_deref()
-            .filter(|version| !version.is_empty())
+        present_version(&self.meta_version)
     }
 
     pub fn item(&self, id: i64) -> Option<&Item> {
@@ -324,11 +322,9 @@ impl ItemDb {
             // Data Dragon covers normal Rift and ARAM purchases itself. A missing optional
             // catalog is not counter-evidence; an existing ItemData restriction still applies.
             let required_level = &bin["mRequiredLevel"];
-            let below_level_99 = js_number(if truthy(required_level) {
-                required_level
-            } else {
-                &Value::Null
-            }) < 99.0;
+            // Every falsy level coerces to 0 here, so the JS truthiness guard
+            // needs no branch of its own.
+            let below_level_99 = js_number(required_level) < 99.0;
             let catalog_purchase = verified
                 && is_true(&bin["mItemDataAvailability"]["mInStore"])
                 && below_level_99
@@ -359,7 +355,7 @@ impl ItemDb {
                 maps,
                 from,
                 special_recipe,
-                is_final: !builds_into || (has_tag("Boots") && gold >= 900),
+                is_final: !builds_into || (has_tag("Boots") && gold >= FINISHED_BOOTS_GOLD),
                 purchasable,
                 in_store,
                 consumable,

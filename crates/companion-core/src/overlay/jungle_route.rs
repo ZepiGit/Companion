@@ -4,7 +4,7 @@
 //! The route is a static public recommendation. This module never claims a camp
 //! is cleared, computes no remaining time and never recolours a step. It holds
 //! the pure decisions: whether a live snapshot may see a route
-//! ([`admit_live`]), whether a backend response is usable
+//! ([`admit`]), whether a backend response is usable
 //! ([`validate_response`]), where the camps land on the minimap
 //! ([`compute_points`]), the controller that asks for the route once per
 //! session and keeps it until its evidence or its time runs out
@@ -22,16 +22,16 @@ use serde_json::{Map, Value};
 use super::minimap_layer::{self, Calibrations, Origin};
 use super::timeline;
 use crate::i18n::{t, Lang};
+use crate::minimap::MAP11_WORLD_SIZE;
 
 const SOURCE: &str = "blitz-junglePaths";
 /// How old the live evidence may be on either clock (`TTL_MS`).
 const TTL_MS: f64 = 1200.0;
 /// How long after its last step a route stays (`TIMEOUT_GRACE_S`).
 const TIMEOUT_GRACE_S: f64 = 45.0;
-const WORLD_SIZE: f64 = 14850.0;
-/// `toISOString` throws past this, so a fetch time above it is rejected.
-const MAX_DATE_MS: f64 = 8_640_000_000_000_000.0;
+#[cfg(any(test, feature = "test-support"))]
 const ORANGE: &str = "rgba(255,148,23,0.47058823529411764)";
+#[cfg(any(test, feature = "test-support"))]
 const WHITE: &str = "rgba(255,255,255,0.47058823529411764)";
 
 /// One camp locator: the Riot id, world position and the i18n label key.
@@ -173,7 +173,11 @@ fn valid_champion(value: &str) -> bool {
 /// A fetch time `Date` can represent. Anything else would throw in `toISOString`.
 fn fetched_at_ok(n: f64) -> bool {
     // Number.isSafeInteger: the integer must survive a round trip through f64.
-    n.is_finite() && (0.0..=MAX_DATE_MS).contains(&n) && n.fract() == 0.0 && (n as i64) as f64 == n
+    // `toISOString` throws past MAX_DATE_MS, so a fetch time above it is rejected.
+    n.is_finite()
+        && (0.0..=crate::profile_history::time::MAX_DATE_MS).contains(&n)
+        && n.fract() == 0.0
+        && (n as i64) as f64 == n
 }
 
 fn valid_fetched_at(value: &Value) -> Option<f64> {
@@ -184,7 +188,7 @@ fn valid_fetched_at(value: &Value) -> Option<f64> {
 /// which needs the source time for its intake ledger, and false for the
 /// renderer, which has no clock of its own. Returns the admitted identity or
 /// `None`. An unknown team is not red: only exactly `ORDER` or `CHAOS`.
-fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
+fn admit(live: &Value, need_observed: bool) -> Option<Admitted> {
     let live = live.as_object()?;
     if live.get("inGame") != Some(&Value::Bool(true)) {
         return None;
@@ -268,23 +272,15 @@ fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
     // (ui/jungle-route.js:108); serialising keeps its escaping for quotes and
     // backslashes instead of hand-pasting the strings.
     let tuple = serde_json::to_string(&[session, player_key, champion, side]).ok()?;
-    let mut out = Map::new();
-    out.insert("sessionKey".to_string(), Value::String(session.to_string()));
-    out.insert(
-        "playerKey".to_string(),
-        Value::String(player_key.to_string()),
-    );
-    out.insert(
-        "championKey".to_string(),
-        Value::String(champion.to_string()),
-    );
-    out.insert("side".to_string(), Value::String(side.to_string()));
-    out.insert("tupleKey".to_string(), Value::String(tuple));
-    out.insert("gameTime".to_string(), num(game_time));
-    if let Some(observed) = observed {
-        out.insert("observedAt".to_string(), num(observed));
-    }
-    Some(Value::Object(out))
+    Some(Admitted {
+        session_key: session.to_string(),
+        player_key: player_key.to_string(),
+        champion_key: champion.to_string(),
+        side: Side::of_word(side)?,
+        tuple_key: tuple,
+        game_time,
+        observed_at: observed,
+    })
 }
 
 /// One validated step. An independent copy: extra fields on the input are dropped.
@@ -401,6 +397,7 @@ fn camp_locators() -> Value {
     Value::Object(out)
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn valid_geometry(geometry: &Value) -> Option<&Map<String, Value>> {
     let obj = geometry.as_object()?;
     let physical = obj.get("physical")?.as_object()?;
@@ -452,6 +449,60 @@ fn point_steps(steps: &Value) -> Option<Vec<Step>> {
     Some(out)
 }
 
+/// What a projection maps into: the game client's origin, the minimap's
+/// physical rectangle and the overlay's origin with its scale.
+#[derive(Clone, Copy)]
+struct Frame {
+    client_x: f64,
+    client_y: f64,
+    px0: f64,
+    py0: f64,
+    width: f64,
+    height: f64,
+    origin_x: f64,
+    origin_y: f64,
+    scale: f64,
+}
+
+/// The anchor of a camp key, see [`project_points`].
+type AnchorOf<'a> = &'a dyn Fn(&str) -> Option<Option<(f64, f64)>>;
+
+/// The projection every path shares. `anchor(key)` is `None` when the
+/// profile has no anchor for the camp (the locator answers), `Some(None)`
+/// when it has an unusable one (the whole projection fails), and
+/// `Some(Some((u, v)))` for a usable anchor.
+fn project_points(steps: &[Step], frame: &Frame, anchor: AnchorOf<'_>) -> Option<Vec<At>> {
+    let Frame {
+        client_x,
+        client_y,
+        px0,
+        py0,
+        width,
+        height,
+        origin_x,
+        origin_y,
+        scale,
+    } = *frame;
+    let mut points = Vec::with_capacity(steps.len());
+    for step in steps {
+        let loc = camp(step.camp_id)?;
+        let key = format!("jungle:{}", loc.id);
+        let (u, v) = match anchor(&key) {
+            None => (loc.x / MAP11_WORLD_SIZE.x, 1.0 - loc.z / MAP11_WORLD_SIZE.z),
+            Some(Some(uv)) => uv,
+            Some(None) => return None,
+        };
+        let x = (client_x + px0 + u * width - origin_x) / scale;
+        let y = (client_y + py0 + v * height - origin_y) / scale;
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        points.push(At { x, y });
+    }
+    Some(points)
+}
+
+#[cfg(any(test, feature = "test-support"))]
 fn compute_points_owned(
     steps: &[Step],
     geometry: &Value,
@@ -477,43 +528,83 @@ fn compute_points_owned(
     let origin_x = finite(origin.get("x")?)?;
     let origin_y = finite(origin.get("y")?)?;
     let scale = finite(origin.get("scale")?)?;
-    let mut points = Vec::with_capacity(steps.len());
-    for step in steps {
-        let loc = camp(step.camp_id)?;
-        let key = format!("jungle:{}", loc.id);
-        let (u, v) = if anchors.is_some_and(|a| a.contains_key(&key)) {
-            let anchor = anchors?.get(&key)?.as_object()?;
+    let anchor = |key: &str| -> Option<Option<(f64, f64)>> {
+        let anchors = anchors?;
+        anchors.contains_key(key).then(|| {
+            let anchor = anchors.get(key)?.as_object()?;
             let u = finite(anchor.get("x")?)?;
             let v = finite(anchor.get("y")?)?;
-            if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
-                return None;
-            }
-            (u, v)
-        } else {
-            (loc.x / WORLD_SIZE, 1.0 - loc.z / WORLD_SIZE)
-        };
-        let x = (client_x + px0 + u * width - origin_x) / scale;
-        let y = (client_y + py0 + v * height - origin_y) / scale;
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-        points.push(json_map(&[("x", num(x)), ("y", num(y))]));
-    }
-    Some(points)
+            ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some((u, v))
+        })
+    };
+    let frame = Frame {
+        client_x,
+        client_y,
+        px0,
+        py0,
+        width,
+        height,
+        origin_x,
+        origin_y,
+        scale,
+    };
+    project_points(steps, &frame, &anchor).map(|points| {
+        points
+            .into_iter()
+            .map(|point| json_map(&[("x", num(point.x)), ("y", num(point.y))]))
+            .collect()
+    })
 }
 
-/// ui/jungle-route.js `formatClock`: ceil to whole seconds, then `m:ss`.
-fn format_clock(seconds: f64) -> String {
-    let total = seconds.ceil() as i64;
-    let minutes = total.div_euclid(60);
-    let rest = total.rem_euclid(60);
-    format!("{minutes}:{rest:02}")
+/// [`project_points`] over a resolved geometry, for [`view`].
+fn points_typed(
+    steps: &[Step],
+    geometry: &crate::minimap::Geometry,
+    live: &Value,
+    origin: &Origin,
+) -> Option<Vec<At>> {
+    let physical = &geometry.physical;
+    if !(physical.width > 0.0
+        && physical.height > 0.0
+        && physical.x.is_finite()
+        && physical.y.is_finite())
+    {
+        return None;
+    }
+    let client = live
+        .as_object()?
+        .get("hud")?
+        .as_object()?
+        .get("gameClientRectPx")?
+        .as_object()?;
+    let client_x = finite(client.get("x")?)?;
+    let client_y = finite(client.get("y")?)?;
+    let frame = Frame {
+        client_x,
+        client_y,
+        px0: physical.x,
+        py0: physical.y,
+        width: physical.width,
+        height: physical.height,
+        origin_x: origin.x,
+        origin_y: origin.y,
+        scale: origin.scale,
+    };
+    project_points(steps, &frame, &|key: &str| {
+        geometry.anchors.get(key).map(|point| {
+            (point.x.is_finite()
+                && point.y.is_finite()
+                && (0.0..=1.0).contains(&point.x)
+                && (0.0..=1.0).contains(&point.y))
+            .then_some((point.x, point.y))
+        })
+    })
 }
 
 /// The sizes `buildMarkers` draws with. `S` is the Blitz drawing scale; only
 /// the 7 px and 10 px floors are Companion's own.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Metrics {
+pub(crate) struct Metrics {
     pub s: f64,
     /// The dot radius and the digit font size of every step.
     pub radii: Vec<f64>,
@@ -526,13 +617,13 @@ pub struct Metrics {
 /// (`radius + 1`), so its 2 px border sits where the centred stroke did, and
 /// the animation scales it up from the dot radius (`scale0`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RingMetrics {
+pub(crate) struct RingMetrics {
     pub radius: f64,
     pub size: f64,
     pub scale0: f64,
 }
 
-pub fn metrics(step_count: usize, scale_base: f64) -> Metrics {
+pub(crate) fn metrics(step_count: usize, scale_base: f64) -> Metrics {
     let s = 0.0031 * scale_base;
     let radii: Vec<f64> = (0..step_count)
         .map(|i| (13.0 * s * if i == 0 { 1.0 } else { 0.9 }).max(7.0))
@@ -585,12 +676,14 @@ fn marker_metrics(step_count: usize, scale_base: f64) -> Value {
     ])
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn num(value: f64) -> Value {
     serde_json::Number::from_f64(value)
         .map(Value::Number)
         .unwrap_or(Value::Null)
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn json_map(entries: &[(&str, Value)]) -> Value {
     let mut map = Map::new();
     for (key, value) in entries {
@@ -608,6 +701,7 @@ pub enum Side {
 
 impl Side {
     /// The word of the `get_jungle_route` argument and of the snapshot.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Blue => "blue",
@@ -636,6 +730,7 @@ pub enum Status {
 }
 
 impl Status {
+    #[cfg(any(test, feature = "test-support"))]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Disabled => "disabled",
@@ -718,19 +813,30 @@ struct Admitted {
     observed_at: Option<f64>,
 }
 
-/// [`admit_live`] with its answer read back into fields.
-fn admit(live: &Value, need_observed: bool) -> Option<Admitted> {
-    let admitted = admit_live(live, need_observed)?;
-    let text = |key: &str| admitted.get(key)?.as_str().map(str::to_owned);
-    Some(Admitted {
-        session_key: text("sessionKey")?,
-        player_key: text("playerKey")?,
-        champion_key: text("championKey")?,
-        side: Side::of_word(admitted.get("side")?.as_str()?)?,
-        tuple_key: text("tupleKey")?,
-        game_time: admitted.get("gameTime")?.as_f64()?,
-        observed_at: admitted.get("observedAt").and_then(Value::as_f64),
-    })
+/// [`admit`] as the JSON object the golden dispatcher records.
+#[cfg(any(test, feature = "test-support"))]
+fn admit_live(live: &Value, need_observed: bool) -> Option<Value> {
+    let admitted = admit(live, need_observed)?;
+    let mut out = Map::new();
+    out.insert(
+        "sessionKey".to_string(),
+        Value::String(admitted.session_key),
+    );
+    out.insert("playerKey".to_string(), Value::String(admitted.player_key));
+    out.insert(
+        "championKey".to_string(),
+        Value::String(admitted.champion_key),
+    );
+    out.insert(
+        "side".to_string(),
+        Value::String(admitted.side.as_str().to_string()),
+    );
+    out.insert("tupleKey".to_string(), Value::String(admitted.tuple_key));
+    out.insert("gameTime".to_string(), num(admitted.game_time));
+    if let Some(observed) = admitted.observed_at {
+        out.insert("observedAt".to_string(), num(observed));
+    }
+    Some(Value::Object(out))
 }
 
 /// The private intake ledger: the last tuple admitted, its source time, when
@@ -991,6 +1097,7 @@ impl Tone {
     }
 
     /// The colour as the script writes it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn css(self) -> &'static str {
         match self {
             Self::First => ORANGE,
@@ -1201,14 +1308,9 @@ pub fn view(input: &ViewInput<'_>) -> Option<RouteView> {
         .collect::<Option<_>>()?;
 
     let geometry = minimap_layer::resolve(Some(live), input.calibrations, origin.scale);
-    let points = geometry.as_ref().and_then(|geometry| {
-        compute_points_owned(
-            &snapshot.steps,
-            &geometry_value(geometry),
-            live,
-            &origin_value(&origin),
-        )
-    });
+    let points = geometry
+        .as_ref()
+        .and_then(|geometry| points_typed(&snapshot.steps, geometry, live, &origin));
     let tr = |key: &str| t(key, input.lang).into_owned();
     let iso = iso_string(fetched_at);
     let template = tr("jungleRoute.fetched");
@@ -1232,7 +1334,10 @@ pub fn view(input: &ViewInput<'_>) -> Option<RouteView> {
                 camp_id: step.camp_id,
                 number: index + 1,
                 name: tr(camp.label_key),
-                time: format!("{expected} {}", format_clock(step.expected_time)),
+                time: format!(
+                    "{expected} {}",
+                    super::timers::clock_text(step.expected_time)
+                ),
             })
             .collect(),
     };
@@ -1242,53 +1347,9 @@ pub fn view(input: &ViewInput<'_>) -> Option<RouteView> {
     };
     Some(RouteView {
         texts,
-        points: points.map(|points| {
-            points
-                .iter()
-                .map(|point| At {
-                    x: point["x"].as_f64().unwrap_or(f64::NAN),
-                    y: point["y"].as_f64().unwrap_or(f64::NAN),
-                })
-                .collect()
-        }),
+        points,
         scale_base,
     })
-}
-
-/// The geometry as `compute_points` reads it: the physical frame and the
-/// anchors of the profile.
-fn geometry_value(geometry: &crate::minimap::Geometry) -> Value {
-    let anchors: Map<String, Value> = geometry
-        .anchors
-        .iter()
-        .map(|(id, point)| {
-            (
-                id.clone(),
-                json_map(&[("x", num(point.x)), ("y", num(point.y))]),
-            )
-        })
-        .collect();
-    let physical = &geometry.physical;
-    json_map(&[
-        (
-            "physical",
-            json_map(&[
-                ("x", num(physical.x)),
-                ("y", num(physical.y)),
-                ("width", num(physical.width)),
-                ("height", num(physical.height)),
-            ]),
-        ),
-        ("anchors", Value::Object(anchors)),
-    ])
-}
-
-fn origin_value(origin: &Origin) -> Value {
-    json_map(&[
-        ("x", num(origin.x)),
-        ("y", num(origin.y)),
-        ("scale", num(origin.scale)),
-    ])
 }
 
 /// `new Date(ms).toISOString()` for a time `fetched_at_ok` accepts: years past
@@ -1344,7 +1405,7 @@ pub fn dispatch(args: &Value) -> Value {
             .map(Value::Array)
             .unwrap_or(Value::Null),
         "campLocators" => camp_locators(),
-        "formatClock" => Value::String(format_clock(args[1].as_f64().unwrap_or(0.0))),
+        "formatClock" => Value::String(super::timers::clock_text(args[1].as_f64().unwrap_or(0.0))),
         "markerMetrics" => {
             let count = args[1].as_array().map(Vec::len).unwrap_or(0);
             marker_metrics(count, args[2].as_f64().unwrap_or(0.0))

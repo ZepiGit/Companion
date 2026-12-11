@@ -14,6 +14,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::format::js_fixed;
 use crate::i18n::Lang;
 use crate::js_value::{js_trim, truthy_opt};
 
@@ -57,6 +58,7 @@ fn rect(value: Option<&Value>) -> Option<[f64; 4]> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn origin_of(origin: Option<&Value>) -> Option<[f64; 3]> {
     let obj = origin?.as_object()?;
     let x = obj.get("x")?.as_f64()?;
@@ -87,11 +89,9 @@ pub struct Metrics {
     pub compact_threshold: f64,
 }
 
-/// ui/augment-selection.js `scaleMetrics`. Returns `None` when the client rect
-/// or the origin cannot be trusted.
-fn scale_metrics(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Metrics> {
-    let client = rect(geometry?.as_object()?.get("gameClientRectPx"))?;
-    let [_, _, scale] = origin_of(origin)?;
+/// ui/augment-selection.js `scaleMetrics`, from a validated client rect and
+/// origin scale.
+fn scale_metrics(client: [f64; 4], scale: f64) -> Metrics {
     let resolution_scale = clamp(
         0.5 * (client[2] / RESOLUTION_W + client[3] / RESOLUTION_H),
         0.4,
@@ -111,7 +111,7 @@ fn scale_metrics(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Met
     let min_width = round2(icon + 2.0 * padding + 3.0);
     // 65 is the minimum copy width of the old 164-wide plate at 12 px.
     let compact_threshold = round2(min_width + gap + 65.0 * context_font / 12.0);
-    Some(Metrics {
+    Metrics {
         resolution_scale,
         icon,
         tier_font,
@@ -124,7 +124,7 @@ fn scale_metrics(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Met
         source_line,
         min_width,
         compact_threshold,
-    })
+    }
 }
 
 // Replay/test support kept out of the shipped build.
@@ -146,14 +146,14 @@ fn metrics_json(m: &Metrics) -> Value {
     ])
 }
 
-/// ui/augment-selection.js `cardAnchor`. The card centre and top, mapped from
-/// capture pixels through the client rect and the overlay origin.
-fn card_anchor(snapshot: &Value, choice: &Value, origin: &Value) -> Option<Value> {
+/// The card centre and top, mapped from capture pixels through the client
+/// rect and the overlay origin, before any JSON encoding.
+fn anchor_typed(snapshot: &Value, choice: &Value, origin: [f64; 3]) -> Option<(f64, f64)> {
     let geometry = snapshot.as_object()?.get("geometry")?;
     let g = geometry.as_object()?;
     let client = rect(g.get("gameClientRectPx"))?;
     let card = rect(choice.as_object()?.get("cardRectPx"))?;
-    let [ox, oy, scale] = origin_of(Some(origin))?;
+    let [ox, oy, scale] = origin;
     let capture_w = g.get("captureWidthPx")?.as_f64()?;
     let capture_h = g.get("captureHeightPx")?.as_f64()?;
     if capture_w <= 0.0 || capture_h <= 0.0 {
@@ -161,6 +161,13 @@ fn card_anchor(snapshot: &Value, choice: &Value, origin: &Value) -> Option<Value
     }
     let left = (client[0] + (card[0] + card[2] / 2.0) * client[2] / capture_w - ox) / scale;
     let top = (client[1] + card[1] * client[3] / capture_h - oy) / scale;
+    Some((left, top))
+}
+
+/// ui/augment-selection.js `cardAnchor`.
+#[cfg(any(test, feature = "test-support"))]
+fn card_anchor(snapshot: &Value, choice: &Value, origin: &Value) -> Option<Value> {
+    let (left, top) = anchor_typed(snapshot, choice, origin_of(Some(origin))?)?;
     Some(json_map(&[
         ("left", json_num(left)),
         ("top", json_num(top)),
@@ -200,32 +207,35 @@ fn badge_layout(
     ]))
 }
 
-/// [`badge_layout`] with typed numbers, for the plate model.
-pub fn layout(
+/// `badgeLayout` with typed numbers, for the plate model. `None` when the
+/// plate cannot fit, exactly as [`layout`] decides.
+fn layout_typed(
     snapshot: &Value,
     choice: &Value,
-    origin: &Value,
-    viewport: &Value,
+    origin: [f64; 3],
+    viewport: (f64, f64),
 ) -> Option<Layout> {
-    let anchor = card_anchor(snapshot, choice, origin)?;
+    if !origin.iter().all(|n| finite(*n)) || origin[2] <= 0.0 {
+        return None;
+    }
+    let (anchor_left, anchor_top) = anchor_typed(snapshot, choice, origin)?;
+    if !anchor_left.is_finite() || !anchor_top.is_finite() {
+        return None;
+    }
     let geometry = snapshot.as_object()?.get("geometry")?;
     let card = rect(choice.as_object()?.get("cardRectPx"))?;
-    let view = viewport.as_object()?;
-    let view_w = view.get("width")?.as_f64()?;
-    let view_h = view.get("height")?.as_f64()?;
+    let (view_w, view_h) = viewport;
     if !finite(view_w) || !finite(view_h) {
         return None;
     }
-    let metrics = scale_metrics(Some(geometry), Some(origin))?;
     let g = geometry.as_object()?;
     let client = rect(g.get("gameClientRectPx"))?;
+    let metrics = scale_metrics(client, origin[2]);
     let capture_w = g.get("captureWidthPx")?.as_f64()?;
     let capture_h = g.get("captureHeightPx")?.as_f64()?;
-    let [_ox, oy, scale] = origin_of(Some(origin))?;
+    let [_ox, oy, scale] = origin;
     let card_width = card[2] * client[2] / capture_w / scale;
     let card_height = card[3] * client[3] / capture_h / scale;
-    let anchor_left = anchor.get("left")?.as_f64()?;
-    let anchor_top = anchor.get("top")?.as_f64()?;
     // The card and the viewport share CSS pixels. The margin stays 8.
     let first = (anchor_left - card_width / 2.0 + 8.0).max(8.0);
     let last = (anchor_left + card_width / 2.0 - 8.0).min(view_w - 8.0);
@@ -262,6 +272,20 @@ pub fn layout(
         compact,
         metrics,
     })
+}
+
+/// [`layout_typed`] over JSON inputs, for the golden dispatcher only.
+#[cfg(any(test, feature = "test-support"))]
+pub fn layout(
+    snapshot: &Value,
+    choice: &Value,
+    origin: &Value,
+    viewport: &Value,
+) -> Option<Layout> {
+    let origin = origin_of(Some(origin))?;
+    let view = viewport.as_object()?;
+    let viewport = (view.get("width")?.as_f64()?, view.get("height")?.as_f64()?);
+    layout_typed(snapshot, choice, origin, viewport)
 }
 
 fn json_num(value: f64) -> Value {
@@ -897,14 +921,6 @@ impl Origin {
     pub fn new(x: f64, y: f64, scale: f64) -> Option<Self> {
         ([x, y, scale].iter().all(|n| n.is_finite()) && scale > 0.0).then_some(Self { x, y, scale })
     }
-
-    fn json(self) -> Value {
-        json_map(&[
-            ("x", json_num(self.x)),
-            ("y", json_num(self.y)),
-            ("scale", json_num(self.scale)),
-        ])
-    }
 }
 
 /// Everything `renderAugmentBadges` reads besides the controller.
@@ -988,21 +1004,6 @@ pub struct Badge {
     pub source: Source,
 }
 
-/// `Number.prototype.toFixed(2)` of a non-negative number: the exact decimal
-/// value of the double, ties rounded up. Rust's `{:.2}` rounds a tie to even
-/// (0.125 gives 0.12) where the script gives 0.13.
-fn to_fixed_2(value: f64) -> String {
-    let exact = format!("{value:.40}");
-    let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
-    let digits: Vec<u8> = fraction.bytes().map(|digit| digit - b'0').collect();
-    let mut cents =
-        whole.parse::<u64>().unwrap_or(0) * 100 + u64::from(digits[0]) * 10 + u64::from(digits[1]);
-    if digits[2] >= 5 {
-        cents += 1;
-    }
-    format!("{}.{:02}", cents / 100, cents % 100)
-}
-
 /// `template.replace("{champion}", name)`: the name is a replacement string,
 /// so `$$`, `$&`, `` $` `` and `$'` in it are patterns, as in the script.
 fn replace_champion(template: &str, name: &str) -> String {
@@ -1052,8 +1053,8 @@ fn badge_of(
     snapshot: &Value,
     controller: &Controller,
     slot: usize,
-    origin: &Value,
-    viewport: &Value,
+    origin: [f64; 3],
+    viewport: (f64, f64),
     env: &Env,
 ) -> Option<Badge> {
     // The controller's validated label is the only rating source. Without a
@@ -1063,7 +1064,7 @@ fn badge_of(
     let rating = choice
         .get("rating")
         .filter(|rating| truthy_opt(Some(rating)))?;
-    let layout = layout(snapshot, choice, origin, viewport)?;
+    let layout = layout_typed(snapshot, choice, origin, viewport)?;
     let t = |key: &str| crate::i18n::t(key, env.lang).into_owned();
     let champion = text(snapshot.get("championName")).map_or("", js_trim);
     let scope = if text(rating.get("scope")) == Some("mode") {
@@ -1079,7 +1080,7 @@ fn badge_of(
             format!("Blitz · {scope}"),
             Source::PickRate {
                 label: format!("{} ", t("overlay.augments.pickRate")),
-                value: format!("{}%", to_fixed_2(rate * 100.0)),
+                value: format!("{}%", js_fixed(rate * 100.0, 2)),
                 color: PickRateColor::of(rating.get("tierId")),
             },
         ),
@@ -1124,17 +1125,14 @@ pub fn badges(controller: &Controller, env: &Env) -> Vec<Badge> {
     {
         return Vec::new();
     }
-    let origin = origin.json();
-    let viewport = json_map(&[
-        ("width", json_num(env.viewport.0)),
-        ("height", json_num(env.viewport.1)),
-    ]);
+    let origin = [origin.x, origin.y, origin.scale];
+    let viewport = env.viewport;
     let slots = snapshot
         .get("choices")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     (0..slots)
-        .filter_map(|slot| badge_of(&snapshot, controller, slot, &origin, &viewport, env))
+        .filter_map(|slot| badge_of(&snapshot, controller, slot, origin, viewport, env))
         .collect()
 }
 

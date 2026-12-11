@@ -31,6 +31,13 @@ use crate::prefs::{keys, BuildHotkeys, Mutation, PrefStore};
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
 pub const DEFAULT_OPACITY_PERCENT: f64 = 55.0;
 
+/// The plate's opacity slider (`overlayOpacity_v1`), with its default.
+pub(crate) fn opacity_percent(prefs: &PrefStore) -> f64 {
+    prefs
+        .get_number(keys::OVERLAY_OPACITY_V1)
+        .unwrap_or(DEFAULT_OPACITY_PERCENT)
+}
+
 /// One row: the item, its bar and its gold text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -89,9 +96,7 @@ impl NextBuyModel {
             view,
             emptied,
             icon_mode,
-            opacity_percent: prefs
-                .get_number(keys::OVERLAY_OPACITY_V1)
-                .unwrap_or(DEFAULT_OPACITY_PERCENT),
+            opacity_percent: opacity_percent(prefs),
         }
     }
 }
@@ -114,7 +119,8 @@ fn view_of(
     let game = normalize_context(live);
     let context = ItemContext::from(&game);
     let champion = live["champion"].as_str();
-    let build = active_build(db, prefs, champion, &context);
+    let source = active_build_source(prefs, champion);
+    let build = build_from_source(db, prefs, &source, &context);
 
     let target = resolve_target(db, prefs, &build, &owned, &context)
         .filter(|id| db.item_allowed(*id, &context, Purpose::Target));
@@ -127,7 +133,7 @@ fn view_of(
         // unknown or the item data does not vouch for it.
         let reason = if game.mode == "UNKNOWN" {
             "live.buildContextUnknown"
-        } else if !active_build_source(prefs, champion).list.is_empty() {
+        } else if !source.list.is_empty() {
             "live.buildUnverified"
         } else {
             "live.noBuild"
@@ -257,29 +263,7 @@ fn icon_url(db: &ItemDb, id: i64) -> Option<String> {
 /// Korean group by comma, German by dot, Spanish only from five digits (its
 /// minimum grouping is two) and French with a narrow no-break space.
 pub fn locale_int(value: i64, lang: Lang) -> String {
-    let (separator, min_digits) = match lang {
-        Lang::En | Lang::Ko => (",", 4),
-        Lang::De => (".", 4),
-        Lang::Es => (".", 5),
-        Lang::Fr => ("\u{202f}", 4),
-    };
-    let digits = value.unsigned_abs().to_string();
-    let mut grouped = String::new();
-    if digits.len() >= min_digits {
-        for (index, digit) in digits.chars().enumerate() {
-            if index > 0 && (digits.len() - index).is_multiple_of(3) {
-                grouped.push_str(separator);
-            }
-            grouped.push(digit);
-        }
-    } else {
-        grouped = digits;
-    }
-    if value < 0 {
-        format!("-{grouped}")
-    } else {
-        grouped
-    }
+    crate::builds_model::grouped_number(value, lang)
 }
 
 /// The `get_item_db` reply (the item table keyed by id, the shape
@@ -306,36 +290,25 @@ pub fn item_db_from_replies(items: &Value, meta: Option<&Value>) -> Option<ItemD
     Some(
         ItemDb::from_parts(items, BTreeMap::new())
             .with_versions(Some(version.clone()), Some(version))
-            .with_champion_slugs(meta.map(champion_slugs).unwrap_or_default()),
+            .with_champion_slugs(
+                meta.and_then(crate::overlay::skills::ChampionTable::from_meta)
+                    .map(|table| table.slugs().clone())
+                    .unwrap_or_default(),
+            ),
     )
 }
 
 /// `LolData.REVALIDATE_BACKOFF_MS` (ui/shared.js:160): how long after a failed
 /// or incomplete load no live tick asks again.
-pub const REVALIDATE_BACKOFF: Duration = Duration::from_secs(60);
+pub const REVALIDATE_BACKOFF: Duration =
+    Duration::from_millis(crate::item_status::REVALIDATE_BACKOFF_MS);
 
 /// `LolData.itemStatus.state`; the rules that set it live in
 /// [`crate::item_status`].
 pub use crate::item_status::CatalogStatus;
 
-/// `LolData.champs` reduced to what items read: champion id -> slug.
-fn champion_slugs(meta: &Value) -> BTreeMap<i64, String> {
-    meta["champions"]
-        .as_object()
-        .map(|champions| {
-            champions
-                .iter()
-                .filter_map(|(id, champion)| {
-                    let slug = champion["slug"].as_str().filter(|slug| !slug.is_empty())?;
-                    Some((id.parse().ok()?, slug.to_owned()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// The item ids of the live payload's `items` (`p.items || []`).
-pub fn owned_ids(live: &Value) -> Vec<i64> {
+pub(crate) fn owned_ids(live: &Value) -> Vec<i64> {
     ids_of(&live["items"])
 }
 
@@ -348,9 +321,9 @@ fn ids_of(value: &Value) -> Vec<i64> {
 
 /// The saved build behind the panel: its item list and the deselected
 /// positions into that list.
-pub struct BuildSource {
-    pub list: Vec<i64>,
-    pub off: Vec<i64>,
+struct BuildSource {
+    list: Vec<i64>,
+    off: Vec<i64>,
 }
 
 /// The picked champion's own build (favourite over active, with items):
@@ -425,6 +398,17 @@ pub fn active_build(
     context: &ItemContext,
 ) -> Vec<i64> {
     let source = active_build_source(prefs, live_champion);
+    build_from_source(db, prefs, &source, context)
+}
+
+/// [`active_build`] over a source the caller already read, so one view of a
+/// frame does not parse the stored builds twice.
+fn build_from_source(
+    db: &ItemDb,
+    prefs: &PrefStore,
+    source: &BuildSource,
+    context: &ItemContext,
+) -> Vec<i64> {
     let kept: Vec<i64> = source
         .list
         .iter()

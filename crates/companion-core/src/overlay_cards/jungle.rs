@@ -13,13 +13,14 @@ use serde_json::{json, Map, Value};
 use crate::builds_model::js_ordered;
 use crate::i18n::{t, Lang};
 use crate::overlay::jungler::{build_config, validate_snapshot};
+use crate::rec_model::finite;
 
 /// A game counts as live while its clock moved at most this long ago.
 const GAME_STALE_MS: f64 = 15_000.0;
 
 /// The slider covers 10 to 30 s in steps of 5; the backend accepts 10 to 300.
-pub const LOST_AFTER_MIN: f64 = 10.0;
-pub const LOST_AFTER_MAX: f64 = 30.0;
+const LOST_AFTER_MIN: f64 = 10.0;
+const LOST_AFTER_MAX: f64 = 30.0;
 
 const LIVE_STATUSES: [&str; 4] = [
     "unsupported",
@@ -134,10 +135,6 @@ pub struct Controller {
     clock: Option<Clock>,
 }
 
-fn message_of(cause: &str) -> String {
-    cause.to_owned()
-}
-
 impl Controller {
     pub fn get(&self) -> Option<&Snapshot> {
         self.current.as_ref()
@@ -228,7 +225,7 @@ impl Controller {
             }
             Err(cause) => {
                 if self.current.is_none() {
-                    self.error = Some(message_of(cause));
+                    self.error = Some(cause.to_owned());
                 }
             }
         }
@@ -273,7 +270,7 @@ impl Controller {
                 Ok(())
             }
             Ok(_) => Err("Invalid jungle tracker response".to_owned()),
-            Err(cause) => Err(message_of(&cause)),
+            Err(cause) => Err(cause),
         };
         if ticket.sequence == self.sequence {
             self.pending = None;
@@ -314,10 +311,6 @@ pub struct Proposal {
     pub confidence: f64,
 }
 
-fn finite(value: Option<&Value>) -> Option<f64> {
-    value?.as_f64().filter(|number| number.is_finite())
-}
-
 /// `validateProposal`: a layout key, a frame between 64 and 1200 px at a
 /// non-negative origin and a confidence between 0 and 100.
 pub fn validate_proposal(raw: &Value) -> Option<Proposal> {
@@ -326,12 +319,13 @@ pub fn validate_proposal(raw: &Value) -> Option<Proposal> {
         .as_str()
         .filter(|key| !key.is_empty())?;
     let rect = raw.get("rect")?;
-    let [x, y, width, height] = ["x", "y", "width", "height"].map(|name| finite(rect.get(name)));
+    let [x, y, width, height] =
+        ["x", "y", "width", "height"].map(|name| rect.get(name).and_then(finite));
     let (x, y, width, height) = (x?, y?, width?, height?);
     if x < 0.0 || y < 0.0 || width < 64.0 || height < 64.0 || width > 1200.0 || height > 1200.0 {
         return None;
     }
-    let confidence = finite(raw.get("confidence"))?;
+    let confidence = raw.get("confidence").and_then(finite)?;
     if !(0.0..=100.0).contains(&confidence) {
         return None;
     }
@@ -389,7 +383,7 @@ pub fn merge_calibration(all: &Value, proposal: &Proposal) -> Value {
         .collect();
     let old = previous.get(&proposal.layout_key);
     let old_rect = old.and_then(|entry| entry.get("rect")).and_then(|rect| {
-        let numbers = ["x", "y", "width", "height"].map(|name| finite(rect.get(name)));
+        let numbers = ["x", "y", "width", "height"].map(|name| rect.get(name).and_then(finite));
         Some([numbers[0]?, numbers[1]?, numbers[2]?, numbers[3]?])
     });
     let same_frame = old_rect.is_some_and(|rect| rects_close(rect, proposal.rect()));
@@ -591,7 +585,7 @@ impl JungleSettings {
     /// The first half of `render()`: a proposal whose context is gone expires.
     /// Runs on every render, visible or not, so a context that changed and
     /// came back cannot make an expired proposal confirmable again.
-    pub fn sync(&mut self, inputs: &Inputs) {
+    fn sync(&mut self, inputs: &Inputs) {
         let context = Self::context(inputs);
         if self.proposal.is_some() && self.proposal_context != context {
             self.invalidate(inputs.lang);

@@ -21,7 +21,10 @@ mod import;
 
 pub use availability::{Availability, ItemContext, ItemMode, Purpose, Reason};
 pub use db::{majority_patch, Acquisition, Item, ItemDataError, ItemDb, Provenance};
-pub use import::{ItemSet, SearchHit, DEFAULT_SEARCH_LIMIT, MAX_ENTRY_COUNT};
+pub use import::{ItemSet, SearchHit, DEFAULT_SEARCH_LIMIT};
+// Only the integration tests name the cap; the product code reads it in-module.
+#[cfg(any(test, feature = "test-support"))]
+pub use import::MAX_ENTRY_COUNT;
 
 use serde_json::Value;
 
@@ -63,4 +66,9 @@ fn js_integer(value: &Value) -> Option<i64> {
 /// A non-empty string, the way `value || null` keeps one.
 fn non_empty_str(value: &Value) -> Option<&str> {
     value.as_str().filter(|text| !text.is_empty())
+}
+
+/// A version string the way JS `a || b` sees it: empty counts as absent.
+fn present_version(version: &Option<String>) -> Option<&str> {
+    version.as_deref().filter(|version| !version.is_empty())
 }

@@ -2,14 +2,10 @@
 //! (ui/shared.js:687-731).
 
 use super::db::{Acquisition, ItemDb};
+use super::present_version;
 use crate::context::{normalize, normalize_context, GameContext};
 use serde::Serialize;
 use serde_json::Value;
-
-/// A version string the way JS `a || b` sees it: empty counts as absent.
-fn present(version: &Option<String>) -> Option<&str> {
-    version.as_deref().filter(|v| !v.is_empty())
-}
 
 /// What an item is asked for. The JS takes a string and answers
 /// `unknown-purpose` for anything else; see [`ItemDb::availability_named`].
@@ -243,10 +239,10 @@ impl ItemDb {
         // Items always carry an acquisition here; the JS fallback to
         // "unavailable" only exists for hand-built items without one.
         let acquisition = item.acquisition;
-        let version = present(&context.asset_version)
-            .or(present(&self.item_version))
-            .or(present(&self.version));
-        let item_version = present(&self.item_version);
+        let version = present_version(&context.asset_version)
+            .or_else(|| present_version(&self.item_version))
+            .or_else(|| present_version(&self.version));
+        let item_version = present_version(&self.item_version);
         if version != Some(item.asset_version.as_str())
             || item_version.is_some_and(|installed| item.asset_version != installed)
         {

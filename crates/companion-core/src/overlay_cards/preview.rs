@@ -19,7 +19,6 @@ use crate::build::{
 };
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb, Purpose};
-use crate::js_value::truthy;
 use crate::overlay::next_buy::{active_build, flex_target, manual_mode, resolve_target};
 use crate::prefs::keys as K;
 use crate::prefs::PrefStore;
@@ -245,24 +244,25 @@ impl PreviewState {
         (cost as f64 - self.page.gold).max(0.0)
     }
 
-    /// `getBuild(liveName, context)` of the gold-target pass.
-    fn live_build(&self, store: &PrefStore) -> Vec<i64> {
-        let live = self.page.live_champion.as_deref();
+    /// `getBuild(name, context)` for one champion name.
+    fn build_for(&self, store: &PrefStore, champion: Option<&str>) -> Vec<i64> {
         self.page
             .db
             .as_deref()
-            .map(|db| active_build(db, store, live, self.page.context()))
+            .map(|db| active_build(db, store, champion, self.page.context()))
             .unwrap_or_default()
+    }
+
+    /// `getBuild(liveName, context)` of the gold-target pass.
+    fn live_build(&self, store: &PrefStore) -> Vec<i64> {
+        let live = self.page.live_champion.as_deref();
+        self.build_for(store, live)
     }
 
     /// `getBuild(champName, context)` of the settings.
     fn settings_build(&self, store: &PrefStore) -> Vec<i64> {
         let champion = current_champion_name(store);
-        self.page
-            .db
-            .as_deref()
-            .map(|db| active_build(db, store, champion.as_deref(), self.page.context()))
-            .unwrap_or_default()
+        self.build_for(store, champion.as_deref())
     }
 
     /// `updateOverlayDiagram(target, missing, build)`.
@@ -351,11 +351,7 @@ impl PreviewState {
             total: if listed != 0 { listed } else { net },
             progress: progress / 100.0,
             components,
-            hold_key: if hold_key.is_empty() {
-                "Tab".to_owned()
-            } else {
-                hold_key
-            },
+            hold_key,
         }
     }
 }
@@ -388,9 +384,8 @@ fn current_champion_name(store: &PrefStore) -> Option<String> {
 /// `LolData.getFavoriteBuild(champId)?.build?.name`: the favourite of the
 /// champion; a nameless favourite reads as none (`||` falls through).
 fn favorite_name(store: &PrefStore, champion: Option<i64>) -> Option<String> {
-    let builds: Value = store.get_json(K::BUILDS_V2)?;
-    let list = builds["perChamp"][champion?.to_string()]["builds"].as_array()?;
-    let favorite = list.iter().find(|build| truthy(&build["fav"]))?;
+    let builds: Option<Value> = store.get_json(K::BUILDS_V2);
+    let (favorite, _) = crate::live_board::panel::favorite_build(builds.as_ref(), champion)?;
     favorite["name"]
         .as_str()
         .filter(|name| !name.is_empty())

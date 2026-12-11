@@ -12,7 +12,7 @@
 //! Web Speech defaults.
 //!
 //! Every decision is pinned to the running page by
-//! `tests/golden/overlay_callouts.json` (`tools/oracle/cases/overlay_callouts.mjs`).
+//! `crates/companion-core/tests/golden/overlay_callouts.json`.
 //! Nothing here reads a clock or talks to an engine: the caller hands in the
 //! wall clock and the function that speaks.
 
@@ -80,6 +80,8 @@ impl Outcome {
 pub struct Callouts {
     available: bool,
     state: Speech,
+    // Read only through the test-support `spoken()` getter.
+    #[allow(dead_code)]
     spoken: u64,
     seen: VecDeque<String>,
 }
@@ -106,6 +108,7 @@ impl Callouts {
     }
 
     /// How many utterances the engine took.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn spoken(&self) -> u64 {
         self.spoken
     }

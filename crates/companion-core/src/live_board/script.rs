@@ -21,12 +21,11 @@ use super::board::{live_event, Effect, Env, LiveBoard, Outcome};
 use super::dashboard::{Focus, Rect};
 
 /// The pinned clocks of the oracle.
-pub const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
-pub const ORACLE_VERSION: &str = "16.18.1";
+pub use crate::draft_board::script::{ORACLE_NOW_MS, ORACLE_VERSION};
 
 /// The fixed grid the oracle lays the cards out in for a drag: two columns
 /// 500 px apart, visible cards stacked 100 px apart, 400 × 80 each.
-pub fn card_rects(board: &LiveBoard) -> BTreeMap<String, Rect> {
+fn card_rects(board: &LiveBoard) -> BTreeMap<String, Rect> {
     let mut rects = BTreeMap::new();
     for (side, column) in [&board.dashboard.left, &board.dashboard.right]
         .into_iter()
@@ -92,7 +91,6 @@ pub struct ScriptStep {
     pub label: String,
     pub lang: Lang,
     pub board: LiveBoard,
-    pub session: DraftSession,
     pub invokes: Vec<(String, Value)>,
     pub writes: Vec<(String, Option<String>)>,
     pub logs: Vec<String>,
@@ -326,6 +324,13 @@ impl<'a> Page<'a> {
         let visible = self.session.view(self.lang).visible;
         self.board.sync_draft(visible);
     }
+
+    /// A `gameflow` phase of the session and the board's part of it.
+    fn gameflow(&mut self, record: &mut Record, phase: &str) {
+        let outcome =
+            self.with_env(|session, _, _, draft_env, _| session.gameflow(phase, draft_env));
+        self.take_draft(record, outcome);
+    }
 }
 
 fn result_of(step: &Value) -> Result<Value, String> {
@@ -411,9 +416,7 @@ pub fn run(spec: &Value, assets: &Assets, db: &ItemDb) -> Vec<ScriptStep> {
         match op {
             "phase" => {
                 let phase = step["phase"].as_str().unwrap_or_default().to_owned();
-                let outcome = page
-                    .with_env(|session, _, _, draft_env, _| session.gameflow(&phase, draft_env));
-                page.take_draft(&mut record, outcome);
+                page.gameflow(&mut record, &phase);
             }
             "select" => {
                 let payload = step["payload"].clone();
@@ -428,10 +431,7 @@ pub fn run(spec: &Value, assets: &Assets, db: &ItemDb) -> Vec<ScriptStep> {
                 match step["name"].as_str().unwrap_or_default() {
                     "gameflow" => {
                         let phase = payload["phase"].as_str().unwrap_or_default().to_owned();
-                        let outcome = page.with_env(|session, _, _, draft_env, _| {
-                            session.gameflow(&phase, draft_env)
-                        });
-                        page.take_draft(&mut record, outcome);
+                        page.gameflow(&mut record, &phase);
                     }
                     "augment-selection" => {
                         let outcome = page.with_env(|session, board, store, _, env| {
@@ -745,7 +745,6 @@ fn snapshot(page: &Page<'_>, label: String, record: Record) -> ScriptStep {
         label,
         lang: page.lang,
         board: page.board.clone(),
-        session: page.session.clone(),
         invokes: record.invokes,
         writes: record.writes,
         logs: record.logs,

@@ -24,11 +24,7 @@ use super::minimap_layer::Origin;
 
 /// The two clocks of one moment: `Date.now()` and the monotonic line, both in
 /// milliseconds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Clocks {
-    pub wall_ms: f64,
-    pub mono_ms: f64,
-}
+pub use super::jungle_route::Clocks;
 
 /// A request for the tracker's snapshot that the host has not answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,7 +259,6 @@ pub struct Draw {
 pub struct Canvas {
     /// CSS size of the layer.
     pub size: (f64, f64),
-    pub dpr: f64,
     pub blobs: Vec<Blob>,
 }
 
@@ -514,16 +509,21 @@ impl Tracker {
         });
     }
 
+    /// The receipt key of a sighting: its session and sensor stamp.
+    fn receipt_key(session: &str, sighting: &Value) -> String {
+        format!(
+            "{session}|{}",
+            sighting["timestamp"].as_f64().unwrap_or(0.0)
+        )
+    }
+
     /// `noteReceipt`: a sighting is received once per session and stamp.
     fn note_sighting(&mut self, held: &Held, source: Source, clocks: Clocks) {
         let (Some(sighting), Some(session)) = (held.present("sighting"), held.sighting_session())
         else {
             return;
         };
-        let key = format!(
-            "{session}|{}",
-            sighting["timestamp"].as_f64().unwrap_or(0.0)
-        );
+        let key = Self::receipt_key(session, sighting);
         if self.receipts.iter().any(|(known, _)| *known == key) {
             return;
         }
@@ -575,10 +575,7 @@ impl Tracker {
         let held = self.current.as_ref()?;
         let sighting = held.present("sighting")?;
         let session = held.sighting_session()?;
-        let key = format!(
-            "{session}|{}",
-            sighting["timestamp"].as_f64().unwrap_or(0.0)
-        );
+        let key = Self::receipt_key(session, sighting);
         self.receipts
             .iter()
             .find(|(known, _)| *known == key)
@@ -640,11 +637,6 @@ fn tr(lang: Lang, key: &str, vars: &[(&str, String)]) -> String {
     fill(&i18n::t(key, lang), vars)
 }
 
-/// A whole number of seconds as the script prints it.
-fn whole(seconds: f64) -> String {
-    format!("{seconds}")
-}
-
 /// What `describeJungler` makes of a status: the card's level, its chip and
 /// its detail line.
 pub struct Described {
@@ -678,7 +670,7 @@ pub fn describe(status: &Value, lang: Lang) -> Described {
                 Some(seconds) => tr(
                     lang,
                     "jungle.panel.respawnIn",
-                    &[("seconds", whole(seconds))],
+                    &[("seconds", crate::format::js_number_string(seconds))],
                 ),
             },
         },
@@ -704,7 +696,13 @@ pub fn describe(status: &Value, lang: Lang) -> Described {
             chip: Some(tr(
                 lang,
                 "jungle.panel.agoShort",
-                &[("time", format!("{}s", whole(seconds.unwrap_or(0.0))))],
+                &[(
+                    "time",
+                    format!(
+                        "{}s",
+                        crate::format::js_number_string(seconds.unwrap_or(0.0))
+                    ),
+                )],
             )),
             detail: last_seen(location.unwrap_or("")),
         },
@@ -718,6 +716,24 @@ pub fn describe(status: &Value, lang: Lang) -> Described {
 
 // ---------------------------------------------------------------------------
 // The card.
+
+/// The context `heatmap_plan` is judged under: the card and the layer ask
+/// the same question with the gates each side owns.
+fn heatmap_context(
+    now_ms: f64,
+    game_live: bool,
+    received: Option<f64>,
+    moving: bool,
+    allowed: bool,
+) -> Value {
+    json!({
+        "nowMs": now_ms,
+        "gameLive": game_live,
+        "probabilityReceivedAt": received,
+        "moving": moving,
+        "allowed": allowed,
+    })
+}
 
 /// `describeTracker`: which state the tracker is in, as far as the card
 /// needs it.
@@ -762,13 +778,13 @@ fn describe_tracker(tracker: &Tracker, now_ms: f64) -> Model {
     if status == "tracking" {
         let plan = pure::heatmap_plan(
             Some(&held.value),
-            &json!({
-                "nowMs": now_ms,
-                "gameLive": game_live,
-                "probabilityReceivedAt": tracker.probability_received_at(),
-                "moving": false,
-                "allowed": true,
-            }),
+            &heatmap_context(
+                now_ms,
+                game_live,
+                tracker.probability_received_at(),
+                false,
+                true,
+            ),
         );
         model.heatmap_active = plan["mode"] == "cells";
     }
@@ -819,7 +835,10 @@ fn build_body(model: &Model, held: &Held, env: &Env) -> Body {
         ago: tr(
             lang,
             "jungle.strip.ago",
-            &[("seconds", whole(strip["seconds"].as_f64().unwrap_or(0.0)))],
+            &[(
+                "seconds",
+                crate::format::js_number_string(strip["seconds"].as_f64().unwrap_or(0.0)),
+            )],
         ),
         fresh: strip["fresh"] == Value::Bool(true),
     });
@@ -938,13 +957,20 @@ impl Fade {
             ));
         }
         blobs.extend(Self::blobs(&to.cells, size, to.factor * progress));
+        // The recorded copy is only kept while recording; without a log the
+        // draw is discarded by `record` anyway.
+        let recorded = if self.log.is_some() {
+            blobs.clone()
+        } else {
+            Vec::new()
+        };
         self.record(Draw {
             at_ms: now_ms,
             transform: [dpr, 0.0, 0.0, dpr, 0.0, 0.0],
             clear: Some([0.0, 0.0, size.0, size.1]),
-            blobs: blobs.clone(),
+            blobs: recorded,
         });
-        self.canvas = Some(Canvas { size, dpr, blobs });
+        self.canvas = Some(Canvas { size, blobs });
         self.generation += 1;
     }
 
@@ -1126,9 +1152,9 @@ impl Timers {
 /// The controller's dealings with the host: one request at a time.
 #[derive(Clone, Debug, Default)]
 struct Hydration {
-    /// A request is out, or wanted (`connecting`).
-    connecting: bool,
-    /// A request is wanted and not yet taken.
+    /// A request is wanted and not yet taken. A request in flight is the
+    /// other half of `connecting`: wanting once covers both, because a
+    /// second `connect` is refused while either holds.
     wanted: bool,
     next: u64,
     in_flight: Option<u64>,
@@ -1194,10 +1220,9 @@ impl Page {
     /// `connect()` of the controller: the page wants its snapshot from the
     /// host. It takes no second request while one is out.
     pub fn connect(&mut self) {
-        if self.hydration.connecting {
+        if self.hydration.wanted || self.hydration.in_flight.is_some() {
             return;
         }
-        self.hydration.connecting = true;
         self.hydration.wanted = true;
     }
 
@@ -1229,7 +1254,6 @@ impl Page {
             return false;
         }
         self.hydration.in_flight = None;
-        self.hydration.connecting = false;
         let taken = match answer {
             Ok(raw) => self.accept_from(raw, Source::Snapshot, env, clocks),
             Err(()) => false,
@@ -1317,13 +1341,13 @@ impl Page {
         let received = self.tracker.probability_received_at();
         let plan = pure::heatmap_plan(
             held.map(|held| &held.value),
-            &json!({
-                "nowMs": now,
-                "gameLive": self.tracker.is_game_live(now),
-                "probabilityReceivedAt": received,
-                "moving": env.moving,
-                "allowed": env.allowed,
-            }),
+            &heatmap_context(
+                now,
+                self.tracker.is_game_live(now),
+                received,
+                env.moving,
+                env.allowed,
+            ),
         );
         let mode = plan["mode"].as_str().unwrap_or("hidden");
         let css = held.filter(|_| mode != "hidden").and_then(|held| {
@@ -1358,7 +1382,7 @@ impl Page {
                         Some(seconds) => tr(
                             env.lang,
                             "jungle.heatmap.respawning",
-                            &[("seconds", whole(seconds))],
+                            &[("seconds", crate::format::js_number_string(seconds))],
                         ),
                     };
                 } else {

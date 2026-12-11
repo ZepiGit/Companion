@@ -33,10 +33,8 @@ impl Grid {
         let gh = (height / CELL).ceil() as usize;
         let mut blocked = vec![0u8; gw * gh];
         for rect in hard {
-            let x0 = (rect.x / CELL).floor().max(0.0) as usize;
-            let x1 = ((rect.x + rect.w) / CELL).ceil().min(gw as f64) as usize;
-            let y0 = (rect.y / CELL).floor().max(0.0) as usize;
-            let y1 = ((rect.y + rect.h) / CELL).ceil().min(gh as f64) as usize;
+            let (x0, x1) = cell_range(rect.x, rect.x + rect.w, gw as f64);
+            let (y0, y1) = cell_range(rect.y, rect.y + rect.h, gh as f64);
             for y in y0..y1 {
                 for x in x0..x1 {
                     blocked[y * gw + x] = 1;
@@ -54,41 +52,16 @@ impl Grid {
                 if ax - 12.0 < 0.0 || ax + 12.0 > width || ay - 14.0 < 0.0 {
                     continue;
                 }
-                if area(
-                    &sat,
-                    gw,
-                    gh,
-                    ax - 12.0 - HARD_M,
-                    ay - 14.0 - HARD_M,
-                    24.0 + 2.0 * HARD_M,
-                    14.0 + HARD_M + 1.0,
-                ) > 0
-                {
+                if footprint_blocked(&sat, gw, gh, ax, ay, HARD_M, 14.0 + HARD_M + 1.0) {
                     continue;
                 }
                 let i = cy * gw + cx;
                 walk[i] = 1;
-                let soft = area(
-                    &sat,
-                    gw,
-                    gh,
-                    ax - 12.0 - SOFT_M,
-                    ay - 14.0 - SOFT_M,
-                    24.0 + 2.0 * SOFT_M,
-                    14.0 + 2.0 * SOFT_M,
-                ) > 0;
+                let soft = footprint_blocked(&sat, gw, gh, ax, ay, SOFT_M, 14.0 + 2.0 * SOFT_M);
                 cost[i] = if soft { 3 } else { 1 };
-                if !soft
-                    && area(
-                        &sat,
-                        gw,
-                        gh,
-                        ax - 12.0 - QUIET_M,
-                        ay - 14.0 - QUIET_M,
-                        24.0 + 2.0 * QUIET_M,
-                        14.0 + 2.0 * QUIET_M,
-                    ) == 0
-                {
+                let quiet_blocked =
+                    footprint_blocked(&sat, gw, gh, ax, ay, QUIET_M, 14.0 + 2.0 * QUIET_M);
+                if !soft && !quiet_blocked {
                     quiet.push(i);
                 }
             }
@@ -118,12 +91,41 @@ fn sums(blocked: &[u8], gw: usize, gh: usize) -> Vec<i32> {
     sat
 }
 
+/// The cell range a pixel span `[start, end)` covers, clamped to `limit`
+/// cells: the floor of the start, the ceiling of the end.
+fn cell_range(start: f64, end: f64, limit: f64) -> (usize, usize) {
+    (
+        (start / CELL).floor().max(0.0) as usize,
+        (end / CELL).ceil().min(limit) as usize,
+    )
+}
+
+/// Whether the footprint of one cell at `(ax, ay)` with the given `margin`
+/// and `height` covers a blocked cell.
+fn footprint_blocked(
+    sat: &[i32],
+    gw: usize,
+    gh: usize,
+    ax: f64,
+    ay: f64,
+    margin: f64,
+    height: f64,
+) -> bool {
+    area(
+        sat,
+        gw,
+        gh,
+        ax - 12.0 - margin,
+        ay - 14.0 - margin,
+        24.0 + 2.0 * margin,
+        height,
+    ) > 0
+}
+
 fn area(sat: &[i32], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> i32 {
     let sw = gw + 1;
-    let x0 = (x / CELL).floor().max(0.0) as usize;
-    let y0 = (y / CELL).floor().max(0.0) as usize;
-    let x1 = ((x + w) / CELL).ceil().min(gw as f64) as usize;
-    let y1 = ((y + h) / CELL).ceil().min(gh as f64) as usize;
+    let (x0, x1) = cell_range(x, x + w, gw as f64);
+    let (y0, y1) = cell_range(y, y + h, gh as f64);
     if x1 <= x0 || y1 <= y0 {
         return 0;
     }
@@ -134,6 +136,41 @@ fn area(sat: &[i32], gw: usize, gh: usize, x: f64, y: f64, w: f64, h: f64) -> i3
 /// while a game is running, so the caller must not ask for rectangles then.
 pub fn may_measure(in_game: bool) -> bool {
     !in_game
+}
+
+/// The eight neighbours of `cell` that a step may enter, in row-major order:
+/// in-bounds walkable cells; a diagonal also needs both orthogonal cells
+/// walkable. `visit` receives the cell and whether the step is diagonal.
+fn for_each_neighbor(grid: &Grid, cell: usize, visit: &mut impl FnMut(usize, bool)) {
+    let gw = grid.gw;
+    let gh = grid.gh;
+    let cx = cell % gw;
+    let cy = cell / gw;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let nx = cx as isize + dx;
+            let ny = cy as isize + dy;
+            if nx < 0 || ny < 0 || nx >= gw as isize || ny >= gh as isize {
+                continue;
+            }
+            let next = ny as usize * gw + nx as usize;
+            if grid.walk[next] != 1 {
+                continue;
+            }
+            let diagonal = dx != 0 && dy != 0;
+            if diagonal {
+                let side = cy * gw + nx as usize;
+                let other = ny as usize * gw + cx;
+                if grid.walk[side] != 1 || grid.walk[other] != 1 {
+                    continue;
+                }
+            }
+            visit(next, diagonal);
+        }
+    }
 }
 
 /// Eight-neighbour A*. A diagonal step needs both orthogonal cells free.
@@ -183,42 +220,23 @@ pub fn astar(grid: &Grid, from: usize, to: usize) -> Option<Vec<usize>> {
             continue;
         }
         closed[cur] = true;
-        let cx = cur % gw;
-        let cy = cur / gw;
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                if dx == 0 && dy == 0 {
-                    continue;
-                }
-                let nx = cx as isize + dx;
-                let ny = cy as isize + dy;
-                if nx < 0 || ny < 0 || nx >= gw as isize || ny >= gh as isize {
-                    continue;
-                }
-                let next = ny as usize * gw + nx as usize;
-                if grid.walk[next] != 1 || closed[next] {
-                    continue;
-                }
-                if dx != 0 && dy != 0 {
-                    let side = cy * gw + nx as usize;
-                    let other = ny as usize * gw + cx;
-                    if grid.walk[side] != 1 || grid.walk[other] != 1 {
-                        continue;
-                    }
-                }
-                // pet.js uses 1.4142, not the longer SQRT_2. The golden path
-                // is recorded with that shorter step, so the lint stays off.
-                #[allow(clippy::approx_constant)]
-                let step = if dx != 0 && dy != 0 { 1.4142 } else { 1.0 };
-                let next_score = score[cur] as f64 + grid.cost[next] as f64 * step;
-                if next_score < score[next] as f64 {
-                    score[next] = next_score as f32;
-                    prev[next] = cur;
-                    estimate[next] = (next_score + heuristic(next)) as f32;
-                    push_open(&mut open, &estimate, next);
-                }
+        let mut visit = |next: usize, diagonal: bool| {
+            if closed[next] {
+                return;
             }
-        }
+            // pet.js uses 1.4142, not the longer SQRT_2. The golden path
+            // is recorded with that shorter step, so the lint stays off.
+            #[allow(clippy::approx_constant)]
+            let step = if diagonal { 1.4142 } else { 1.0 };
+            let next_score = score[cur] as f64 + grid.cost[next] as f64 * step;
+            if next_score < score[next] as f64 {
+                score[next] = next_score as f32;
+                prev[next] = cur;
+                estimate[next] = (next_score + heuristic(next)) as f32;
+                push_open(&mut open, &estimate, next);
+            }
+        };
+        for_each_neighbor(grid, cur, &mut visit);
     }
     if prev[to] == usize::MAX {
         return None;
@@ -297,33 +315,14 @@ pub fn largest_region(grid: &Grid) -> Option<(usize, usize)> {
             count += 1;
             first = first.min(cell);
             last = last.max(cell);
-            let cx = cell % grid.gw;
-            let cy = cell / grid.gw;
-            for dy in -1..=1 {
-                for dx in -1..=1 {
-                    if dx == 0 && dy == 0 {
-                        continue;
-                    }
-                    let nx = cx as isize + dx;
-                    let ny = cy as isize + dy;
-                    if nx < 0 || ny < 0 || nx >= grid.gw as isize || ny >= grid.gh as isize {
-                        continue;
-                    }
-                    let next = ny as usize * grid.gw + nx as usize;
-                    if grid.walk[next] != 1 || seen[next] {
-                        continue;
-                    }
-                    if dx != 0 && dy != 0 {
-                        let side = cy * grid.gw + nx as usize;
-                        let other = ny as usize * grid.gw + cx;
-                        if grid.walk[side] != 1 || grid.walk[other] != 1 {
-                            continue;
-                        }
-                    }
-                    seen[next] = true;
-                    stack.push(next);
+            let mut visit = |next: usize, _diagonal: bool| {
+                if seen[next] {
+                    return;
                 }
-            }
+                seen[next] = true;
+                stack.push(next);
+            };
+            for_each_neighbor(grid, cell, &mut visit);
         }
         if count > best_count {
             best_count = count;
@@ -356,7 +355,7 @@ pub fn cell_of(grid: &Grid, x: f64, y: f64) -> Option<usize> {
 
 /// Whether a pose still stands on a walkable cell, `walkAt` of
 /// `ui/pet.js:304`. `available()` of the page needs it besides `op > 0`.
-pub fn stands(grid: &Grid, pose: &Pose) -> bool {
+fn stands(grid: &Grid, pose: &Pose) -> bool {
     cell_of(grid, pose.x, pose.y).is_some_and(|cell| grid.walk[cell] == 1)
 }
 
@@ -792,6 +791,7 @@ impl Gesture {
     }
 
     /// The page's `lastAct` name, for the record and for tests.
+    #[cfg(test)]
     pub fn name(self) -> &'static str {
         match self {
             Gesture::Greet => "greet",
@@ -1093,14 +1093,20 @@ pub fn second_offer(now: f64, last_meal: f64, meals: u32, food: u32) -> Tufts {
     }
 }
 
+/// The `(name, value)` pairs of a query string; a pair without `=` has no
+/// value. Leading `?` characters are stripped like the page's search string.
+fn query_pairs(search: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
+    search.trim_start_matches('?').split('&').map(|pair| {
+        pair.split_once('=')
+            .map_or((pair, None), |(name, value)| (name, Some(value)))
+    })
+}
+
 /// `?pethour` is its own parameter. A longer name that merely contains the
 /// letters does not count, matching `URLSearchParams.has`.
 #[cfg(any(test, feature = "test-support"))]
 pub fn hour_override(search: &str) -> bool {
-    search
-        .trim_start_matches('?')
-        .split('&')
-        .any(|pair| pair.split('=').next() == Some("pethour"))
+    query_pairs(search).any(|(name, _)| name == "pethour")
 }
 
 /// What the settings draw. `reduce: "on"` and a reduced-motion query are
@@ -1375,10 +1381,7 @@ impl Presence {
 /// `?pet=off` is the URL opt-out of `ui/pet.js:5`. It is its own parameter:
 /// `pethour` and `pet=debug` are not the off switch.
 pub fn pet_off(search: &str) -> bool {
-    search.trim_start_matches('?').split('&').any(|pair| {
-        let mut parts = pair.splitn(2, '=');
-        parts.next() == Some("pet") && parts.next() == Some("off")
-    })
+    query_pairs(search).any(|(name, value)| name == "pet" && value == Some("off"))
 }
 
 /// `bondStage`: meals and the first touch decide the stage.

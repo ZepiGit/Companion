@@ -19,9 +19,7 @@ use crate::prefs::PrefStore;
 
 use super::card::{status_text, CardRecord, CardView, External};
 use super::control::{ActionKind, ControlModel};
-use super::hold::{
-    build_hotkeys, hold_count, hold_rows, monitored_keys, select_value, HoldDoc, MonitorSync,
-};
+use super::hold::{build_hotkeys, hold_count, monitored_keys, select_value, HoldDoc, MonitorSync};
 use super::illustration::{illustration, Content, Shape};
 use super::jungle::{
     CalContext, Controller, Inputs, JungleSettings, LiveContext, Proposal, SettingsView,
@@ -259,10 +257,10 @@ impl OverlayModel {
     }
 
     /// `render()` of the jungle settings binder.
-    pub fn render_settings(&mut self, ctx: &ViewCtx) -> SettingsView {
+    pub fn render_settings(&mut self, ctx: &ViewCtx) {
         let can_open = self.control.can_change(ActionKind::Move, ctx.in_game);
         let inputs = Self::inputs(&self.jungle, can_open, ctx);
-        self.settings.render(&inputs)
+        self.settings.render(&inputs);
     }
 
     /// The binder's current view.
@@ -602,12 +600,12 @@ pub fn opacity(store: &PrefStore) -> String {
 
 /// `LolData.overlayBgColor`: the sample's background. The terminal design is
 /// fixed and its `--bg2` is black, so the colour is black at the opacity.
-pub fn overlay_bg_color(percent: f64) -> String {
+pub(crate) fn overlay_bg_color(percent: f64) -> String {
     format!("rgba(0, 0, 0, {})", loadscreen::js_number(percent / 100.0))
 }
 
 /// The opacity as the preview reads it: `Number(value) || 55`.
-pub fn opacity_percent(store: &PrefStore) -> f64 {
+pub(crate) fn opacity_percent(store: &PrefStore) -> f64 {
     store
         .get(K::OVERLAY_OPACITY_V1)
         .and_then(|value| value.trim().parse::<f64>().ok())
@@ -670,11 +668,6 @@ fn fullscreen_text(ctx: &ViewCtx) -> String {
 pub fn hotkey_selects(store: &PrefStore) -> (String, String) {
     let (previous, next) = build_hotkeys(store.get(K::BUILD_HOTKEYS_V1));
     (select_value(&previous), select_value(&next))
-}
-
-/// The hold rows for the stored document.
-pub fn rows(store: &PrefStore) -> Vec<super::hold::HoldRowState> {
-    hold_rows(&HoldDoc::read(store.get(K::OVERLAY_HOLD_V1)).0)
 }
 
 #[cfg(test)]

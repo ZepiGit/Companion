@@ -8,8 +8,8 @@
 
 use serde_json::Value;
 
-use super::chart::{y_bounds, ChartSpec, MetricStyle, Tooltip, LENGTH_STYLE, METRICS};
-use super::{ordinal, percent, rank_tone, tier_label, TrendsContext};
+use super::chart::{ChartSpec, MetricStyle, Tooltip, LENGTH_STYLE, METRICS};
+use super::{axis_bounds, ordinal, percent, rank_tone, rate, tier_label, TrendsContext};
 use crate::format::js_number_string;
 use crate::js_value::{number_simple_opt, truthy};
 
@@ -40,7 +40,7 @@ fn js_string(value: Option<&Value>) -> String {
 
 /// `rate(value)`: a number from 0 to 100.
 fn rate_of(value: &Value) -> Option<f64> {
-    number(value).filter(|rate| (0.0..=100.0).contains(rate))
+    number(value).and_then(rate)
 }
 
 fn percent_of(value: &Value) -> String {
@@ -66,11 +66,11 @@ fn length_label(point: &Value) -> String {
 
 /// `template(key, values)`: the translation with `{name}` replaced.
 fn template(t: Translate<'_>, key: &str, name: &str, value: &str) -> String {
-    t(key).replace(&format!("{{{name}}}"), value)
+    crate::champs_model::replace_tokens(&t(key), &[(name, value)])
 }
 
 /// The answer is a page: `metrics` is there and `gameLength` is a list.
-pub fn has_page_shape(data: &Value) -> bool {
+pub(crate) fn has_page_shape(data: &Value) -> bool {
     truthy(member(data, "metrics")) && member(data, "gameLength").is_array()
 }
 
@@ -87,7 +87,7 @@ fn game_length(data: &Value) -> &[Value] {
 }
 
 /// Whether the answer has nothing to chart.
-pub fn has_no_series(data: &Value) -> bool {
+pub(crate) fn has_no_series(data: &Value) -> bool {
     METRICS
         .iter()
         .all(|metric| series(data, metric.key).is_empty())
@@ -272,7 +272,7 @@ fn chart_card(input: ChartInput<'_>, description_id: String, t: Translate<'_>) -
         })
         .collect();
 
-    let (y_min, y_max) = y_bounds(&values, game_length);
+    let (y_min, y_max) = axis_bounds(&values, game_length);
     let markers = points
         .iter()
         .map(|point| {
@@ -324,7 +324,7 @@ fn chart_card(input: ChartInput<'_>, description_id: String, t: Translate<'_>) -
 /// The page of `data` for the shown `context`; `icon` is the champion icon
 /// URL as it was when the page was built, `first_description` the number the
 /// description ids start after.
-pub fn build(
+pub(crate) fn build(
     data: &Value,
     context: &TrendsContext,
     icon: &str,
@@ -362,7 +362,7 @@ pub fn build(
             .or_else(|| role_label(Some(&context.position)))
             .map(str::to_owned)
     } else {
-        Some(t(mode_key(&context.mode)))
+        Some(crate::profile_history::row::mode_label(&context.mode, t))
     };
     let region = first_string([
         member(data_context, "region").as_str(),
@@ -440,7 +440,7 @@ pub fn build(
 }
 
 /// How many description ids a page of `data` uses.
-pub fn description_count(data: &Value) -> u64 {
+pub(crate) fn description_count(data: &Value) -> u64 {
     let metrics = METRICS
         .iter()
         .filter(|metric| !series(data, metric.key).is_empty())
@@ -456,16 +456,5 @@ fn role_label(position: Option<&str>) -> Option<&'static str> {
         "ADC" => Some("ADC"),
         "SUPPORT" => Some("Support"),
         _ => None,
-    }
-}
-
-/// `LolData.modeLabel`'s key.
-fn mode_key(mode: &str) -> &'static str {
-    match mode {
-        "RIFT" => "queue.rift",
-        "ARAM" => "queue.aram",
-        "MAYHEM" => "queue.mayhem",
-        "ARENA" => "queue.arena",
-        _ => "queue.unknown",
     }
 }

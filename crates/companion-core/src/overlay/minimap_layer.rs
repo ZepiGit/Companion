@@ -42,7 +42,7 @@ fn number(value: Option<&Value>) -> Option<f64> {
 /// A number the way `JSON.stringify` writes it: an integral value has no
 /// fraction ("1750", not "1750.0"). The backend reads `remainingSeconds` as
 /// an integer and would refuse "100.0".
-pub fn js_number(value: f64) -> Value {
+pub(crate) fn js_number(value: f64) -> Value {
     if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
         // `-0` prints as "0" in JS as well.
         Value::Number(Number::from(value as i64))
@@ -80,8 +80,7 @@ fn rect_of(value: &Value) -> Option<Rect> {
 
 /// An anchor that is usable as a normalised point (`point` of the scripts).
 fn unit_point(value: &Value) -> Option<Point> {
-    let (x, y) = (number(value.get("x"))?, number(value.get("y"))?);
-    ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some(Point { x, y })
+    super::unit_point(value)
 }
 
 fn valid_unit(point: &Point) -> bool {
@@ -126,7 +125,7 @@ fn geometry_live(raw: Option<&Value>) -> Option<minimap::Live> {
 
 /// `live.hud.gameClientRectPx` with four numbers, the desktop rect of the
 /// game client.
-pub fn client_rect(live: Option<&Value>) -> Option<Rect> {
+pub(crate) fn client_rect(live: Option<&Value>) -> Option<Rect> {
     rect_of(live?.get("hud")?.get("gameClientRectPx")?)
 }
 
@@ -221,7 +220,7 @@ impl Calibrations {
 
     /// `values[key] = value`, then at most 20 entries, oldest first out
     /// (minimap-timers.js:221-223), as the text `AppStorage.setItem` gets.
-    pub fn saved_with(&self, key: &str, value: Value) -> String {
+    pub(crate) fn saved_with(&self, key: &str, value: Value) -> String {
         let mut map = match &self.stored {
             Stored::Object(map) => map.clone(),
             Stored::Nothing => Map::new(),
@@ -275,12 +274,16 @@ fn calibration_of(entry: &Value) -> Calibration {
 }
 
 /// `MinimapGeometry.resolveGeometry(live, calibrations, { dpi })`.
-pub fn resolve(live: Option<&Value>, calibrations: &Calibrations, dpi: f64) -> Option<Geometry> {
+pub(crate) fn resolve(
+    live: Option<&Value>,
+    calibrations: &Calibrations,
+    dpi: f64,
+) -> Option<Geometry> {
     minimap::resolve_geometry(&geometry_live(live)?, calibrations.table(), dpi)
 }
 
 /// `MinimapGeometry.layoutKey(live)`.
-pub fn layout_key(live: Option<&Value>) -> Option<String> {
+pub(crate) fn layout_key(live: Option<&Value>) -> Option<String> {
     minimap::layout_key(&geometry_live(live)?)
 }
 
@@ -293,7 +296,7 @@ pub struct Reference {
 }
 
 impl Reference {
-    pub fn anchor(&self, id: &str) -> Option<Point> {
+    pub(crate) fn anchor(&self, id: &str) -> Option<Point> {
         self.anchors
             .iter()
             .find(|(key, _)| key == id)
@@ -303,7 +306,10 @@ impl Reference {
 
 /// `legacyReference` (minimap-timers.js:107): only a user frame or the
 /// measured profile; the Map11 formula unlocks nothing.
-pub fn legacy_reference(live: Option<&Value>, calibrations: &Calibrations) -> Option<Reference> {
+pub(crate) fn legacy_reference(
+    live: Option<&Value>,
+    calibrations: &Calibrations,
+) -> Option<Reference> {
     let geometry = resolve(live, calibrations, 1.0)?;
     let anchors = match geometry.source {
         GeometrySource::User => calibrations.anchors_of(geometry.key.as_deref()?),
@@ -321,13 +327,13 @@ pub fn legacy_reference(live: Option<&Value>, calibrations: &Calibrations) -> Op
 }
 
 /// `targets(live)`.
-pub fn targets(live: Option<&Value>) -> Vec<timers::Target> {
+pub(crate) fn targets(live: Option<&Value>) -> Vec<timers::Target> {
     live.map(|live| timers::targets(&timers::TimerLive::map_fields(live)))
         .unwrap_or_default()
 }
 
 /// `label(target)` of the view: side, name, relic index, lane.
-pub fn target_label(target: &timers::Target, lang: Lang) -> String {
+pub(crate) fn target_label(target: &timers::Target, lang: Lang) -> String {
     let side = match target.side {
         Some(Some(side)) => format!("{} ", t(&format!("minimap.{side}"), lang)),
         _ => String::new(),
@@ -338,13 +344,9 @@ pub fn target_label(target: &timers::Target, lang: Lang) -> String {
 }
 
 /// The overlay window: its client origin on the desktop (physical pixels)
-/// and its CSS scale (`devicePixelRatio`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Origin {
-    pub x: f64,
-    pub y: f64,
-    pub scale: f64,
-}
+/// and its CSS scale (`devicePixelRatio`). Defined with the augments
+/// overlay, which reads the same origin.
+pub use super::augments::Origin;
 
 impl Origin {
     /// The origin `renderObservedMinimapLayers` accepts.
@@ -361,7 +363,7 @@ impl Origin {
 
 /// One manual camp timer, `{ id, kind, expiresAtGameTime }`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ManualTimer {
+pub(crate) struct ManualTimer {
     pub id: String,
     pub kind: &'static str,
     pub expires_at_game_time: f64,
@@ -846,15 +848,11 @@ fn inhibitor_layer(
     (!spans.is_empty()).then_some(InhibitorLayer { host, spans })
 }
 
-/// `healContextAllowed`: the bridge queues on Map12's default terrain.
+/// `healContextAllowed`: the bridge queues on Map12's default terrain. That
+/// is the Map12 branch of `timeline::context_allowed` (which reads the same
+/// BRIDGE_QUEUES), fenced to Map12 so the Map11 branch never admits a heal.
 fn heal_context_allowed(live: &Map<String, Value>) -> bool {
-    timeline::map_allowed(live, 12.0)
-        && matches!(
-            live.get("gameMode").and_then(Value::as_str),
-            Some("ARAM" | "KIWI")
-        )
-        && number(live.get("queueId")).is_some_and(|q| timers::BRIDGE_QUEUES.contains(&q))
-        && live.get("mapTerrain").and_then(Value::as_str) == Some("Default")
+    timeline::context_allowed(live) && timeline::map_allowed(live, 12.0)
 }
 
 fn heal_layer(input: &LayerInput<'_>, geometry: &OnceCell<Option<Geometry>>) -> Option<HealLayer> {

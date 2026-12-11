@@ -18,15 +18,15 @@ use super::chart::Rect;
 use crate::format::js_number_string;
 
 /// The tick font size (`ticks.font.size`).
-pub const TICK_FONT_SIZE: f64 = 10.0;
+pub(crate) const TICK_FONT_SIZE: f64 = 10.0;
 /// The size of the axis title (the library's default font size).
-pub const TITLE_FONT_SIZE: f64 = 12.0;
+pub(crate) const TITLE_FONT_SIZE: f64 = 12.0;
 /// `grid.tickLength`; it counts even where the grid is hidden (`drawTicks`).
 pub const TICK_LENGTH: f64 = 8.0;
 /// `ticks.padding`.
 pub const TICK_PADDING: f64 = 3.0;
 /// `title.padding` above and below the axis title.
-pub const TITLE_PADDING: f64 = 4.0;
+pub(crate) const TITLE_PADDING: f64 = 4.0;
 /// `ticks.autoSkipPadding`.
 const AUTO_SKIP_PADDING: f64 = 3.0;
 /// The default `maxTicksLimit` of a linear scale.
@@ -35,7 +35,7 @@ const MAX_TICKS_LIMIT: f64 = 11.0;
 const GRACE: f64 = 3.0 / 100.0;
 
 /// The line height of a font of `size` (`lineHeight: 1.2`).
-pub fn line_height(size: f64) -> f64 {
+pub(crate) fn line_height(size: f64) -> f64 {
     size * 1.2
 }
 
@@ -62,7 +62,7 @@ fn advance(character: char) -> f64 {
 }
 
 /// `ctx.measureText(text).width` in a Helvetica font of `size`.
-pub fn text_width(text: &str, size: f64) -> f64 {
+pub(crate) fn text_width(text: &str, size: f64) -> f64 {
     text.chars().fold(0.0, |width, character| {
         width + advance(character) * size / 1000.0
     })
@@ -76,6 +76,14 @@ fn js_round(value: f64) -> f64 {
     } else {
         floor
     }
+}
+
+/// The category scale's fraction for label `index` of `count`: the first
+/// label on the left edge, the last on the right one, a lone label on the
+/// left edge. Both axes of the chart read their x positions from it.
+pub(crate) fn category_fraction(count: usize, index: usize) -> f64 {
+    let range = (count.saturating_sub(1) as f64).max(1.0);
+    index as f64 / range
 }
 
 /// `almostEquals`.
@@ -354,8 +362,7 @@ impl Input<'_> {
         let height = max_height.min(TICK_LENGTH + title + label_height + 2.0 * TICK_PADDING);
         // `_calculatePadding`: half of the first and the last kept label may
         // stick out beyond the first and the last tick.
-        let range = (count.saturating_sub(1) as f64).max(1.0);
-        let pixel = |index: usize| index as f64 / range * width;
+        let pixel = |index: usize| category_fraction(count, index) * width;
         let (first, last) = match (ticks.first(), ticks.last()) {
             (Some(first), Some(last)) => (*first, *last),
             _ => {

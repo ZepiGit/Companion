@@ -59,8 +59,7 @@ pub struct NextBuyView {
     pub tag: String,
     pub components: Vec<ComponentRow>,
     /// Remount key for `#next-components`. A gold pass that rebuilds the same
-    /// rows must not remount them; `renders` still counts every pass so a
-    /// failed target icon can retry.
+    /// rows must not remount them.
     pub components_epoch: u64,
     pub held: String,
     pub then: Vec<Img>,
@@ -109,11 +108,7 @@ pub struct GoldInputs<'a> {
     pub gold: f64,
 }
 
-fn legal(db: &ItemDb, id: i64, context: &ItemContext) -> bool {
-    db.availability(id, context, Purpose::Target).legal
-}
-
-fn item_icon(assets: &Assets, id: i64) -> Option<String> {
+pub(crate) fn item_icon(assets: &Assets, id: i64) -> Option<String> {
     assets.icon_url(id).or_else(|| assets.item_icon_url(id))
 }
 
@@ -160,7 +155,8 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     if let Some(db) = input.db {
         if store.get(keys::TARGET_MODE_V1) == Some("manual") {
             let manual: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
-            if let Some(manual) = manual.filter(|id| legal(db, *id, context)) {
+            if let Some(manual) = manual.filter(|id| db.item_allowed(*id, context, Purpose::Target))
+            {
                 target = Some(manual);
             }
         }
@@ -169,7 +165,9 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         }
     }
     let shown = match (target, input.db) {
-        (Some(id), Some(db)) if legal(db, id, context) => db.item(id).map(|item| (id, item, db)),
+        (Some(id), Some(db)) if db.item_allowed(id, context, Purpose::Target) => {
+            db.item(id).map(|item| (id, item, db))
+        }
         _ => None,
     };
     let Some((target, item, db)) = shown else {
@@ -211,46 +209,43 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     view.icon_sets += 1;
     view.tag = live_build_label(store, input.live_champion, lang);
 
-    let previous_identity: Vec<_> = view
-        .components
-        .iter()
-        .map(|row| (row.img.clone(), row.name.clone()))
-        .collect();
-    view.components = component_gold_rows(db, target, input.owned, Some(gold), Some(context))
-        .into_iter()
-        .map(|row| {
-            let text = if row.owned {
-                t("live.componentOwned", lang).into_owned()
-            } else if row.affordable {
-                t("live.buyable", lang).into_owned()
-            } else {
-                t("live.goldToGo", lang).replace(
-                    "{g}",
-                    &crate::rec_model::locale_number(row.missing.ceil(), lang),
-                )
-            };
-            let pct = if row.cost > 0 {
-                (row.gold_before / row.cost as f64 * 100.0).clamp(0.0, 100.0)
-            } else {
-                100.0
-            };
-            ComponentRow {
-                affordable: row.affordable,
-                img: Img::new(item_icon(input.assets, row.id), None, Some(&row.name)),
-                label: format!("{} \u{b7} {text}", row.name),
-                name: row.name,
-                text,
-                now: js_number_string(pct.round()),
-                width: format!("width: {}%;", js_number_string(pct)),
-            }
-        })
-        .collect();
-    let identity: Vec<_> = view
-        .components
-        .iter()
-        .map(|row| (row.img.clone(), row.name.clone()))
-        .collect();
-    if identity != previous_identity {
+    let rows: Vec<ComponentRow> =
+        component_gold_rows(db, target, input.owned, Some(gold), Some(context))
+            .into_iter()
+            .map(|row| {
+                let text = if row.owned {
+                    t("live.componentOwned", lang).into_owned()
+                } else if row.affordable {
+                    t("live.buyable", lang).into_owned()
+                } else {
+                    t("live.goldToGo", lang).replace(
+                        "{g}",
+                        &crate::rec_model::locale_number(row.missing.ceil(), lang),
+                    )
+                };
+                let pct = if row.cost > 0 {
+                    (row.gold_before / row.cost as f64 * 100.0).clamp(0.0, 100.0)
+                } else {
+                    100.0
+                };
+                ComponentRow {
+                    affordable: row.affordable,
+                    img: Img::new(item_icon(input.assets, row.id), None, Some(&row.name)),
+                    label: format!("{} \u{b7} {text}", row.name),
+                    name: row.name,
+                    text,
+                    now: js_number_string(pct.round()),
+                    width: format!("width: {}%;", js_number_string(pct)),
+                }
+            })
+            .collect();
+    let same_identity = rows.len() == view.components.len()
+        && rows
+            .iter()
+            .zip(&view.components)
+            .all(|(new, old)| new.img == old.img && new.name == old.name);
+    view.components = rows;
+    if !same_identity {
         view.components_epoch += 1;
     }
     view.components_hidden = view.components.is_empty();
@@ -262,8 +257,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         Some(index) => remaining[index + 1..].to_vec(),
         None => remaining,
     };
-    let previous_then = view.then.clone();
-    view.then = then
+    let next_then: Vec<Img> = then
         .iter()
         .map(|id| {
             let name = db
@@ -274,8 +268,9 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
             Img::new(item_icon(input.assets, *id), None, Some(&name))
         })
         .collect();
-    if view.then != previous_then {
+    if next_then != view.then {
         view.then_epoch += 1;
     }
+    view.then = next_then;
     view.then_hidden = view.then.is_empty();
 }

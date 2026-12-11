@@ -41,7 +41,7 @@ pub const FALLBACK: &str = "en-US";
 /// A language tag: language, script, region and the sorted variants, each
 /// subtag in its canonical case. Extensions are dropped; the fallback drops
 /// them first.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone)]
 struct Tag {
     language: String,
     script: Option<String>,
@@ -113,8 +113,7 @@ fn subtags(text: &str) -> Option<Tag> {
     let mut variants: Vec<String> = parts
         .map_while(|part| is_variant(part).then(|| part.to_ascii_lowercase()))
         .collect();
-    variants.sort();
-    variants.dedup();
+    sort_variants(&mut variants);
     Some(Tag {
         language,
         script,
@@ -163,31 +162,29 @@ fn lookup<'a, V>(table: &'a [(&str, V)], key: &str) -> Option<&'a V> {
         .map(|index| &table[index].1)
 }
 
+fn sort_variants(variants: &mut Vec<String>) {
+    variants.sort();
+    variants.dedup();
+}
+
 /// UTS #35 replacement (ICU4X `uts35_replacement`): a subtag the rule names
 /// is replaced, one it does not name is only filled where `tag` lacks it;
 /// the rule's variants make way for the replacement's.
-fn replace(
-    tag: &mut Tag,
-    has_language: bool,
-    has_region: bool,
-    variants: Option<&[&str]>,
-    replacement: &Tag,
-) {
+fn replace(tag: &mut Tag, has_language: bool, variants: Option<&[&str]>, replacement: &Tag) {
     if has_language || (tag.language == "und" && replacement.language != "und") {
         tag.language.clone_from(&replacement.language);
     }
     if tag.script.is_none() && replacement.script.is_some() {
         tag.script.clone_from(&replacement.script);
     }
-    if has_region || (tag.region.is_none() && replacement.region.is_some()) {
+    if tag.region.is_none() && replacement.region.is_some() {
         tag.region.clone_from(&replacement.region);
     }
     if let Some(variants) = variants {
         tag.variants
             .retain(|variant| !variants.contains(&variant.as_str()));
         tag.variants.extend(replacement.variants.iter().cloned());
-        tag.variants.sort();
-        tag.variants.dedup();
+        sort_variants(&mut tag.variants);
     }
 }
 
@@ -213,7 +210,7 @@ fn canonicalize(tag: &mut Tag) {
                     subtags(replacement).map(|replacement| (*language, *variants, replacement))
                 });
             if let Some((language, variants, replacement)) = rule {
-                replace(tag, language != "und", false, Some(variants), &replacement);
+                replace(tag, language != "und", Some(variants), &replacement);
                 continue;
             }
         }
@@ -231,7 +228,7 @@ fn canonicalize(tag: &mut Tag) {
             }
             let replacement = lookup(&LANGUAGE_ALIASES, &tag.language).and_then(|r| subtags(r));
             if let Some(replacement) = replacement {
-                replace(tag, true, false, None, &replacement);
+                replace(tag, true, None, &replacement);
                 continue;
             }
         }
@@ -266,8 +263,7 @@ fn canonicalize(tag: &mut Tag) {
             }
         }
         if variants != tag.variants {
-            variants.sort();
-            variants.dedup();
+            sort_variants(&mut variants);
             tag.variants = variants;
             continue;
         }
@@ -364,7 +360,6 @@ fn edge_weight(source: &str, target: &str) -> f32 {
 
 /// `LanguageTagMatcher`: for every node of the graph its closest shipped
 /// locale.
-#[derive(Clone, Debug)]
 pub struct Matcher {
     /// The shipped locales, canonical form to the name they were given as.
     shipped: HashMap<String, String>,
@@ -425,25 +420,32 @@ impl Matcher {
         Self { shipped, closest }
     }
 
+    /// `LanguageTagMatcher::Match` of an already parsed tag: the node
+    /// itself, else the first of its fallbacks in the graph; the shipped
+    /// locale under the name it was given as.
+    fn find_tag(&self, tag: &Tag) -> Option<String> {
+        let chain = fallbacks(tag);
+        std::iter::once(tag)
+            .chain(chain.iter())
+            .find_map(|candidate| self.closest.get(&candidate.text()))
+            .and_then(|found| self.shipped.get(found).cloned())
+    }
+
     /// `LanguageTagMatcher::Match`: the node itself, else the first of its
     /// fallbacks in the graph; the shipped locale under the name it was
     /// given as.
     pub fn find(&self, requested: &str) -> Option<String> {
-        let tag = parse(requested)?;
-        std::iter::once(tag.clone())
-            .chain(fallbacks(&tag))
-            .find_map(|candidate| self.closest.get(&candidate.text()))
-            .and_then(|found| self.shipped.get(found).cloned())
+        self.find_tag(&parse(requested)?)
     }
 
     /// `CheckAndResolveLocale(…, kVerifyLocalizationDataExists)`: a shipped
     /// locale as it is, else its match.
     pub fn resolve(&self, requested: &str) -> Option<String> {
-        let text = parse(requested)?.text();
-        if let Some(name) = self.shipped.get(&text) {
+        let tag = parse(requested)?;
+        if let Some(name) = self.shipped.get(&tag.text()) {
             return Some(name.clone());
         }
-        self.find(requested)
+        self.find_tag(&tag)
     }
 }
 

@@ -11,6 +11,7 @@ use crate::build::{credit_tree, owned_counts};
 use crate::draft_board::{self, DraftSession, LiveSignal};
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb};
+use crate::js_value::truthy_opt;
 use crate::overlay::augments::Controller;
 use crate::overlay::next_buy::{active_build, resolve_target};
 use crate::prefs::{keys, Mutation, PrefStore};
@@ -19,7 +20,7 @@ use crate::rec_model::{
 };
 use crate::shell::Mode;
 
-use super::dashboard::{Actions, Dashboard, Focus, Rect, MAYHEM_CARD};
+use super::dashboard::{Actions, Dashboard, Focus, Rect, CARDS, MAYHEM_CARD};
 use super::mayhem::{self, MayhemView, OfferInputs, Shown};
 use super::next_buy::{update_gold_target, GoldInputs, NextBuyView};
 use super::panel::{self, Note, PanelView, SkillsHost, SourceBar, NOTE_CARDS};
@@ -83,6 +84,19 @@ impl Env<'_> {
 
     fn champion(&self, id: Option<i64>) -> Option<ChampionAsset> {
         self.assets.champs.as_ref()?.get(&id?).cloned()
+    }
+
+    /// The render context of this page, over the loaded item table or the
+    /// empty fallback the caller keeps for the not-yet-loaded state.
+    fn render_ctx<'s>(&'s self, empty_db: &'s ItemDb) -> RenderCtx<'s> {
+        let db: Option<&'s ItemDb> = self.db;
+        RenderCtx {
+            assets: self.assets,
+            db: db.unwrap_or(empty_db),
+            lang: self.lang,
+            mode: self.mode,
+            rec_pos: self.rec_pos,
+        }
     }
 }
 
@@ -153,7 +167,7 @@ pub struct LiveBoard {
     pub next: NextBuyView,
     pub mayhem: MayhemView,
     /// The live augment selection (`liveSelection`).
-    pub selection: Controller,
+    pub(crate) selection: Controller,
     /// `lastAugmentPicks` and `lastObservedGameId`.
     picks: Option<Value>,
     observed_game: Option<i64>,
@@ -163,10 +177,10 @@ pub struct LiveBoard {
     /// `#live-empty[hidden]`.
     pub empty_hidden: bool,
     /// `ownedIds` and `lastGold`.
-    pub owned: Vec<i64>,
-    pub last_gold: f64,
+    pub(crate) owned: Vec<i64>,
+    pub(crate) last_gold: f64,
     /// `hotkeyTargetActive`: the manual target came from a build hotkey.
-    pub hotkey_target_active: bool,
+    pub(crate) hotkey_target_active: bool,
     /// How often `renderLivePanel` and `renderLiveMayhem` were called.
     pub panel_calls: u64,
     pub mayhem_calls: u64,
@@ -352,7 +366,7 @@ impl LiveBoard {
         let pro = favourite.as_ref().and_then(|(build, _)| {
             build
                 .get("pro")
-                .filter(|pro| panel::truthy(Some(pro)))
+                .filter(|pro| truthy_opt(Some(pro)))
                 .cloned()
         });
         let has_pro = mode == "RIFT" && pro.is_some();
@@ -426,13 +440,7 @@ impl LiveBoard {
         self.set_runtime(store, "live-power-card", has_power, out);
 
         let empty_db = ItemDb::default();
-        let ctx = RenderCtx {
-            assets: env.assets,
-            db: env.db.unwrap_or(&empty_db),
-            lang,
-            mode: env.mode,
-            rec_pos: env.rec_pos,
-        };
+        let ctx = env.render_ctx(&empty_db);
         self.panel.items = panel::item_groups(&ctx, &effective);
         self.render_variants(&ctx, &effective);
         // The augment list of the power card is the live tab's augment display.
@@ -498,7 +506,7 @@ impl LiveBoard {
     // ---- the matchups -------------------------------------------------------------------
 
     /// `renderLiveMatchups()`.
-    pub fn render_matchups(
+    fn render_matchups(
         &mut self,
         store: &mut PrefStore,
         session: &DraftSession,
@@ -589,20 +597,13 @@ impl LiveBoard {
         let Some(db) = env.db else {
             return out;
         };
-        let item_name = |id: i64| {
-            db.item(id)
-                .map_or_else(|| "undefined".to_owned(), |item| item.name.clone())
-        };
         if store.get(keys::TARGET_MODE_V1) == Some("manual") {
             let manual: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
             let Some(manual) = manual else {
                 return out;
             };
-            out.mutations
-                .extend(store.remove_item(keys::FLEX_TARGET_V1));
-            out.mutations
-                .extend(store.set_item(keys::TARGET_MODE_V1, "build"));
-            out.log(format!("Ziel erledigt: {}", item_name(manual)));
+            out.mutations.extend(back_to_build_order(store));
+            out.log(format!("Ziel erledigt: {}", item_name(db, manual)));
         } else {
             let live_name = session.was_in_game().then(|| self.hosts.champ.clone());
             let rules = env.item_rules(session);
@@ -622,7 +623,7 @@ impl LiveBoard {
                     break;
                 }
             }
-            out.log(format!("Ziel erledigt: {}", item_name(target)));
+            out.log(format!("Ziel erledigt: {}", item_name(db, target)));
         }
         self.update_gold(store, session, env);
         out
@@ -631,7 +632,7 @@ impl LiveBoard {
     // ---- the Mayhem card ----------------------------------------------------------------
 
     /// `renderLiveMayhem(p)`.
-    pub fn render_mayhem(
+    fn render_mayhem(
         &mut self,
         store: &mut PrefStore,
         live: Option<&Value>,
@@ -639,7 +640,7 @@ impl LiveBoard {
         out: &mut Outcome,
     ) {
         self.mayhem_calls += 1;
-        let shown = match live.filter(|live| panel::truthy(live.get("inGame"))) {
+        let shown = match live.filter(|live| truthy_opt(live.get("inGame"))) {
             None => match self.picks.clone() {
                 Some(picks) => {
                     mayhem::picked(&mut self.mayhem, &picks, self.observed_game, env.lang)
@@ -772,28 +773,18 @@ impl LiveBoard {
         let mut out = Outcome::default();
         // The customize drawer's widget titles are language-dependent and are
         // built once by `setup`; retitle them so a live switch does not leave
-        // the build language behind (ticket 79).
+        // the build language behind.
         self.dashboard.relabel(env.lang);
-        // applyElementVisibility() lets the live matchups follow.
+        // applyElementVisibility() lets the live matchups follow. The
+        // signature gate makes further calls in this pass no-ops, so the
+        // matchups render exactly once here.
         self.render_matchups(store, session, env, &mut out);
         if let Some(rec) = env.browse_rec {
             let empty_db = ItemDb::default();
-            let ctx = RenderCtx {
-                assets: env.assets,
-                db: env.db.unwrap_or(&empty_db),
-                lang: env.lang,
-                mode: env.mode,
-                rec_pos: env.rec_pos,
-            };
+            let ctx = env.render_ctx(&empty_db);
             self.render_variants(&ctx, rec);
         }
         self.render_mayhem(store, session.live(), env, &mut out);
-        if env.live_tab_visible {
-            self.render_matchups(store, session, env, &mut out);
-        }
-        if env.browse_syn.is_some() {
-            self.render_matchups(store, session, env, &mut out);
-        }
         out
     }
 
@@ -914,7 +905,7 @@ pub fn live_event(
 ) -> LiveEvent {
     let mut event = LiveEvent::default();
     let before = TickStamp::of(board);
-    let in_game = panel::truthy(payload.get("inGame"));
+    let in_game = truthy_opt(payload.get("inGame"));
     // `lastLive = p`, and the banner of the snapshot.
     session.live_snapshot(payload, draft_env);
     if env.live_tab_visible {
@@ -1001,18 +992,9 @@ pub fn live_event(
                     credit_tree(db, *id, &mut counts);
                 }
                 if counts.get(&flex).copied().unwrap_or(0) > 0 {
-                    event
-                        .board
-                        .mutations
-                        .extend(store.remove_item(keys::FLEX_TARGET_V1));
-                    event
-                        .board
-                        .mutations
-                        .extend(store.set_item(keys::TARGET_MODE_V1, "build"));
+                    event.board.mutations.extend(back_to_build_order(store));
                     board.hotkey_target_active = false;
-                    let name = db
-                        .item(flex)
-                        .map_or_else(|| "undefined".to_owned(), |item| item.name.clone());
+                    let name = item_name(db, flex);
                     event
                         .board
                         .log(format!("{name} gekauft — zurück zur Build-Reihenfolge."));
@@ -1026,14 +1008,7 @@ pub fn live_event(
         let end = session.live_end();
         board.apply_signals(&end.live, store, session, env, &mut event.board);
         if ended && board.hotkey_target_active {
-            event
-                .board
-                .mutations
-                .extend(store.remove_item(keys::FLEX_TARGET_V1));
-            event
-                .board
-                .mutations
-                .extend(store.set_item(keys::TARGET_MODE_V1, "build"));
+            event.board.mutations.extend(back_to_build_order(store));
             board.hotkey_target_active = false;
         }
         event.draft.requests.extend(end.requests);
@@ -1046,13 +1021,14 @@ pub fn live_event(
 /// What one `live` tick paints, taken before the tick runs. Diagnostic
 /// counters (`renders`, `panel_calls`, `mayhem_calls`, icon attempts) stay
 /// out: a tick that only bumps them must not wake a reader.
+#[derive(PartialEq)]
 struct TickStamp {
     hosts: Hosts,
     owned: Vec<i64>,
     shown_gold: String,
     empty_hidden: bool,
     board_hidden: bool,
-    hidden: [bool; TICK_CARDS.len()],
+    hidden: [bool; CARDS.len()],
     panel_paint: String,
     matchup: Option<MatchupsView>,
     matchup_sig: Option<String>,
@@ -1060,16 +1036,6 @@ struct TickStamp {
     mayhem_mode: String,
     mayhem_rows: Vec<crate::live_board::MayhemRow>,
 }
-
-const TICK_CARDS: [&str; 7] = [
-    "live-runes-card",
-    "live-skills-card",
-    "live-matchups",
-    "live-card",
-    "live-spells-card",
-    "live-power-card",
-    MAYHEM_CARD,
-];
 
 impl TickStamp {
     fn of(board: &LiveBoard) -> Self {
@@ -1079,7 +1045,7 @@ impl TickStamp {
             shown_gold: shown_gold(board.last_gold),
             empty_hidden: board.empty_hidden,
             board_hidden: board.dashboard.board_hidden,
-            hidden: TICK_CARDS.map(|id| board.dashboard.is_hidden(id)),
+            hidden: CARDS.map(|id| board.dashboard.is_hidden(id)),
             panel_paint: panel_paint(&board.panel),
             matchup: board.matchups.view.clone(),
             matchup_sig: board.matchups.sig.clone(),
@@ -1090,19 +1056,24 @@ impl TickStamp {
     }
 
     fn same(&self, board: &LiveBoard) -> bool {
-        self.hosts == board.hosts
-            && self.owned == board.owned
-            && self.shown_gold == shown_gold(board.last_gold)
-            && self.empty_hidden == board.empty_hidden
-            && self.board_hidden == board.dashboard.board_hidden
-            && self.hidden == TICK_CARDS.map(|id| board.dashboard.is_hidden(id))
-            && self.matchup == board.matchups.view
-            && self.matchup_sig == board.matchups.sig
-            && self.panel_paint == panel_paint(&board.panel)
-            && self.next_paint == next_paint(&board.next)
-            && self.mayhem_mode == board.mayhem.mode
-            && self.mayhem_rows == board.mayhem.rows
+        *self == Self::of(board)
     }
+}
+
+/// Back to the build order: drop the manual target, then name the mode.
+/// The two writes stay in this order at every call site.
+fn back_to_build_order(store: &mut PrefStore) -> Vec<Mutation> {
+    let mut mutations = Vec::new();
+    mutations.extend(store.remove_item(keys::FLEX_TARGET_V1));
+    mutations.extend(store.set_item(keys::TARGET_MODE_V1, "build"));
+    mutations
+}
+
+/// The item's name as the log lines spell it; an unknown id is `undefined`,
+/// as in JS.
+fn item_name(db: &ItemDb, id: i64) -> String {
+    db.item(id)
+        .map_or_else(|| "undefined".to_owned(), |item| item.name.clone())
 }
 
 /// `900.1` and `900.2` both paint `900 G`. The raw value stays on the board.

@@ -11,7 +11,10 @@
 //! Blitz legacy number style (spec-aram-heal.md 7/9): ceil, plain seconds
 //! under 60, four diagonal physical 1 px shadows.
 
-use super::{anchor_map, anchor_values, lenient, lenient_list, unit_point, valid_rect};
+use super::{
+    anchor_map, anchor_values, lenient, lenient_list, map_matches, unit_point, valid_rect,
+    MAX_SAFE_INTEGER,
+};
 use crate::minimap::{Geometry, GeometrySource, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -152,6 +155,23 @@ fn timer_from(row: &RelicRow, session_key: &str, game_time: f64) -> Option<HealT
     })
 }
 
+/// Rows by their id, the first of each id kept: a duplicate id is
+/// contradictory, so every row of that id maps to `None`.
+fn dedupe_ids<'a, T>(
+    rows: impl Iterator<Item = &'a T>,
+    id_of: impl Fn(&'a T) -> Option<&'a str>,
+) -> BTreeMap<&'a str, Option<&'a T>> {
+    let mut by_id: BTreeMap<&'a str, Option<&'a T>> = BTreeMap::new();
+    for row in rows {
+        let Some(id) = id_of(row) else {
+            continue;
+        };
+        let duplicate = by_id.contains_key(id);
+        by_id.insert(id, if duplicate { None } else { Some(row) });
+    }
+    by_id
+}
+
 /// `AramHealTimers.model(snapshot, live)`. Session identity comes only from
 /// `sessionKey`, never from game id, map or wall clock. A duplicate id is
 /// contradictory: every row with that id is dropped. Output order is the
@@ -159,7 +179,7 @@ fn timer_from(row: &RelicRow, session_key: &str, game_time: f64) -> Option<HealT
 pub fn model(snapshot: &RelicSnapshot, live: &HealLive) -> Vec<HealTimer> {
     let revision_ok = snapshot
         .revision
-        .is_some_and(|r| r >= 0.0 && r.fract() == 0.0 && r <= 9_007_199_254_740_991.0);
+        .is_some_and(|r| r >= 0.0 && r.fract() == 0.0 && r <= MAX_SAFE_INTEGER);
     let Some(relics) = &snapshot.relics else {
         return Vec::new();
     };
@@ -171,8 +191,7 @@ pub fn model(snapshot: &RelicSnapshot, live: &HealLive) -> Vec<HealTimer> {
     }
     // The live context: in game on Map12, map number equal to map id, a
     // session key and a game time.
-    if live.in_game != Some(true) || live.map_number != Some(12.0) || live.map_id != live.map_number
-    {
+    if live.in_game != Some(true) || !map_matches(live.map_number, live.map_id, 12.0) {
         return Vec::new();
     }
     let session_key = live.session_key.as_deref().filter(|k| !k.is_empty());
@@ -184,14 +203,9 @@ pub fn model(snapshot: &RelicSnapshot, live: &HealLive) -> Vec<HealTimer> {
         return Vec::new();
     }
 
-    let mut by_id: BTreeMap<&str, Option<&RelicRow>> = BTreeMap::new();
-    for row in relics.iter().flatten() {
-        let Some(id) = row.id.as_deref().filter(|id| IDS.contains(id)) else {
-            continue;
-        };
-        let duplicate = by_id.contains_key(id);
-        by_id.insert(id, if duplicate { None } else { Some(row) });
-    }
+    let by_id = dedupe_ids(relics.iter().flatten(), |row| {
+        row.id.as_deref().filter(|id| IDS.contains(id))
+    });
     IDS.iter()
         .filter_map(|id| by_id.get(id).copied().flatten())
         .filter_map(|row| timer_from(row, session_key, game_time))
@@ -246,7 +260,7 @@ impl HealTimerRow {
             return false;
         }
         // Number.isSafeInteger(seconds) && seconds > 0
-        if seconds.fract() != 0.0 || seconds <= 0.0 || seconds > 9_007_199_254_740_991.0 {
+        if seconds.fract() != 0.0 || seconds <= 0.0 || seconds > MAX_SAFE_INTEGER {
             return false;
         }
         if remaining.ceil() != seconds {
@@ -292,7 +306,7 @@ impl From<&Geometry> for RelicGeometry {
 /// What the geometry yields for drawing: the css rect, the valid anchors and
 /// the sizes in css px.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HealView {
+struct HealView {
     pub css: Rect,
     pub anchors: BTreeMap<String, crate::minimap::Point>,
     pub font_px: f64,
@@ -366,14 +380,9 @@ fn drawables(timers: &[HealTimerRow], view: Option<&HealView>) -> Vec<HealSpan> 
     let Some(view) = view else {
         return Vec::new();
     };
-    let mut seen: BTreeMap<&str, Option<&HealTimerRow>> = BTreeMap::new();
-    for timer in timers {
-        let Some(id) = timer.id.as_deref().filter(|id| IDS.contains(id)) else {
-            continue;
-        };
-        let duplicate = seen.contains_key(id);
-        seen.insert(id, if duplicate { None } else { Some(timer) });
-    }
+    let seen = dedupe_ids(timers.iter(), |timer| {
+        timer.id.as_deref().filter(|id| IDS.contains(id))
+    });
     let shadow = outline_shadow(view.outline);
     let mut out = Vec::new();
     for id in IDS {

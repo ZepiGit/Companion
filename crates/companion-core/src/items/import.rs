@@ -3,7 +3,7 @@
 
 use super::availability::{ItemContext, Purpose};
 use super::db::{Acquisition, ItemDb};
-use super::js_number;
+use super::{js_integer, js_number};
 use crate::context::normalize;
 use crate::js_value::truthy;
 use serde::Serialize;
@@ -57,11 +57,7 @@ pub struct ItemSet {
 /// also stringify one-element arrays, which no item-set export contains.
 fn item_key(value: &Value) -> Option<i64> {
     match value {
-        Value::Number(_) => {
-            let number = js_number(value);
-            (number.is_finite() && number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_991.0)
-                .then_some(number as i64)
-        }
+        Value::Number(_) => js_integer(value),
         Value::String(text) => text
             .parse::<i64>()
             .ok()

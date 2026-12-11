@@ -5,12 +5,11 @@
 //! values; a measured 0 still counts.
 
 use super::data::HistoryRow;
-use super::SvgShape;
+use super::{SvgShape, UNKNOWN};
 use crate::assets_url::Assets;
 use crate::format::{js_fixed, js_number_string};
 use crate::profile::{
-    fmt_compact, perf_axes, perf_segments, perf_window, perf_y, profile_kda, profile_number,
-    KdaTriple, MatchRow,
+    fmt_compact, perf_segments, perf_window, perf_y, profile_kda, profile_number, MatchRow,
 };
 
 const WIDTH: f64 = 600.0;
@@ -104,13 +103,7 @@ pub fn perf_chart(
     let games = perf_window(&rows)?;
     let kdas: Vec<Option<f64>> = games
         .iter()
-        .map(|game| {
-            profile_kda(&KdaTriple {
-                kills: game.kills,
-                deaths: game.deaths,
-                assists: game.assists,
-            })
-        })
+        .map(|game| profile_kda(&game.kda_triple()))
         .collect();
     let damages: Vec<Option<f64>> = games
         .iter()
@@ -118,7 +111,19 @@ pub fn perf_chart(
         .collect();
     let has_kda = kdas.iter().any(Option::is_some);
     let has_damage = damages.iter().any(Option::is_some);
-    let (kmax, dmax) = perf_axes(&games);
+    // The axes of `perf_axes`, read off the series above instead of
+    // recomputing them: the KDA maximum (at least 1, never a clamp) and the
+    // damage maximum (at least 1, from the measured values only).
+    let kmax = kdas
+        .iter()
+        .filter_map(|kda| *kda)
+        .fold(0.0_f64, f64::max)
+        .ceil()
+        .max(1.0);
+    let dmax = damages
+        .iter()
+        .filter_map(|damage| *damage)
+        .fold(1.0_f64, f64::max);
 
     let mut legend = Vec::new();
     if has_damage {
@@ -136,7 +141,7 @@ pub fn perf_chart(
     shapes.extend(series(&games, &kdas, kmax, "kda", "var(--accent2)"));
 
     let fractions = [1.0, 0.75, 0.5, 0.25, 0.0];
-    let unknown = || "\u{2013}".to_owned();
+    let unknown = || UNKNOWN.to_owned();
     let left = fractions
         .iter()
         .map(|fraction| {

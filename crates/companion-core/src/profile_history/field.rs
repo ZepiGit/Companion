@@ -98,6 +98,18 @@ impl<T: Serialize> Serialize for Field<T> {
     }
 }
 
+/// The `serialize_with` of the tolerant field types: writes the value as it
+/// is, and `null` for a missing key or an explicit `null` (the `skip_serializing_if`
+/// of the owning fields keeps a missing key out entirely). Pair it with a
+/// module's own tolerant `deserialize` where the plain `Deserialize` of
+/// `Field<T>` would reject a mistyped value instead of reading it as missing.
+pub fn serialize_value<T: Serialize, S: Serializer>(
+    value: &Field<T>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    value.serialize(serializer)
+}
+
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Field<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Option::<T>::deserialize(deserializer)?.map_or(Self::Null, Self::Value))

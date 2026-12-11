@@ -289,8 +289,7 @@ impl WardsModel {
     /// apart: a portrait needs the champion table and `metaVersion ||
     /// version`, the control ward icon needs a patch (`items[2055].assetVersion
     /// || itemVersion || version`) but no item table. A failed item load keeps
-    /// the portraits, and the icon as far as a patch is known; the newest
-    /// manifest patch without an item table is ticket 67's.
+    /// the portraits, and the icon as far as a patch is known.
     pub fn build(
         state: &WardState,
         live: Option<&Value>,
@@ -329,28 +328,39 @@ impl WardsModel {
     }
 }
 
-fn cell_of(player: &WardPlayer, ward_icon: Option<&str>) -> Cell {
+/// Why a player only waits: an exclusion beats an unknown inventory.
+enum Waiting {
+    Untrackable,
+    Unknown,
+}
+
+fn waiting(player: &WardPlayer) -> Option<Waiting> {
     if !player.trackable {
-        Cell::Untrackable
+        Some(Waiting::Untrackable)
     } else if !player.inventory_known {
-        Cell::Unknown
-    } else if player.used == 0 {
-        Cell::Empty
+        Some(Waiting::Unknown)
     } else {
-        Cell::Used {
+        None
+    }
+}
+
+fn cell_of(player: &WardPlayer, ward_icon: Option<&str>) -> Cell {
+    match waiting(player) {
+        Some(Waiting::Untrackable) => Cell::Untrackable,
+        Some(Waiting::Unknown) => Cell::Unknown,
+        None if player.used == 0 => Cell::Empty,
+        None => Cell::Used {
             count: player.used,
             icon_url: ward_icon.map(str::to_owned),
-        }
+        },
     }
 }
 
 fn label_of(player: &WardPlayer, lang: Lang) -> String {
-    let meaning = if !player.trackable {
-        tr("overlay.wards.untrackable", lang).into_owned()
-    } else if !player.inventory_known {
-        tr("overlay.wards.unknown", lang).into_owned()
-    } else {
-        format!("{}: {}", tr("overlay.wards.used", lang), player.used)
+    let meaning = match waiting(player) {
+        Some(Waiting::Untrackable) => tr("overlay.wards.untrackable", lang).into_owned(),
+        Some(Waiting::Unknown) => tr("overlay.wards.unknown", lang).into_owned(),
+        None => format!("{}: {}", tr("overlay.wards.used", lang), player.used),
     };
     if player.champion.is_empty() {
         meaning

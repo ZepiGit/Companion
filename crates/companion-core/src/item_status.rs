@@ -44,6 +44,8 @@ impl CatalogStatus {
     /// what `normalizeItemData` leaves in it: the plugin url on the items the
     /// plugin knows (`provenance.plugin`) and the catalog url on the items the
     /// catalog verifies (`provenance.catalog`).
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn of_table(db: &ItemDb) -> Self {
         if evidence_complete_of(db) {
             Self::Ready
@@ -66,6 +68,19 @@ impl CatalogStatus {
             Self::Stale => "stale",
             Self::Unavailable => "unavailable",
         }
+    }
+}
+
+/// The status of a table in use: `Stale` when it is not the newest patch's
+/// (or the manifest recheck failed), else `Ready` for complete evidence and
+/// `Partial` without it.
+fn status_of(stale: bool, evidence_complete: bool) -> CatalogStatus {
+    if stale {
+        CatalogStatus::Stale
+    } else if evidence_complete {
+        CatalogStatus::Ready
+    } else {
+        CatalogStatus::Partial
     }
 }
 
@@ -213,15 +228,10 @@ impl Manifest {
         self.stale
     }
 
-    /// When the host checks the manifest again, if a reply said so.
-    pub fn recheck_at_ms(&self) -> Option<u64> {
-        self.recheck_at_ms
-    }
-
     /// Whether a call made at `now_ms` makes the host check the manifest
     /// again (`Date.now() >= _versionNextCheck`): the patch may move with it,
     /// so nothing known may answer such a request in place of the host.
-    pub fn is_due(&self, now_ms: u64) -> bool {
+    fn is_due(&self, now_ms: u64) -> bool {
         self.recheck_at_ms.is_some_and(|at| now_ms >= at)
     }
 
@@ -436,6 +446,8 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
     }
 
     /// Whether a load is on its way.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_running(&self) -> bool {
         !self.in_flight.is_empty()
     }
@@ -502,13 +514,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             if let Some(table) = self.table.as_ref().filter(|table| {
                 table.locale.as_ref() == Some(&key.locale) && table.version == key.version
             }) {
-                self.status = if manifest.is_stale() {
-                    CatalogStatus::Stale
-                } else if table.evidence_complete {
-                    CatalogStatus::Ready
-                } else {
-                    CatalogStatus::Partial
-                };
+                self.status = status_of(manifest.is_stale(), table.evidence_complete);
                 return ItemAsk::Fresh;
             }
         }
@@ -574,7 +580,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             return None;
         }
         let manifest_due = if manifest.version().is_none() || manifest.is_stale() {
-            manifest.recheck_at_ms().unwrap_or(0)
+            manifest.recheck_at_ms.unwrap_or(0)
         } else {
             0
         };
@@ -631,13 +637,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             self.status = CatalogStatus::Stale;
             return Installed::Refused;
         }
-        self.status = if fallback || manifest.is_stale() {
-            CatalogStatus::Stale
-        } else if report.evidence_complete {
-            CatalogStatus::Ready
-        } else {
-            CatalogStatus::Partial
-        };
+        self.status = status_of(fallback || manifest.is_stale(), report.evidence_complete);
         self.next_check_ms = evidence_next_check_ms(
             report.evidence_complete,
             report.evidence_recheck_after_ms,
@@ -708,11 +708,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
                 locale: None,
                 evidence_complete,
             }),
-            status: if evidence_complete {
-                CatalogStatus::Ready
-            } else {
-                CatalogStatus::Partial
-            },
+            status: status_of(false, evidence_complete),
             ..Self::default()
         };
     }

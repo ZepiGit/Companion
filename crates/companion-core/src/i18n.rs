@@ -123,6 +123,8 @@ impl Dictionary {
     }
 
     /// Adds one entry (the oracle's synthetic fallback fixtures in tests).
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn insert(&mut self, key: &'static str, entry: Entry) {
         self.entries.insert(key, entry);
     }
@@ -134,6 +136,8 @@ impl Dictionary {
         self.entries.len()
     }
 
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

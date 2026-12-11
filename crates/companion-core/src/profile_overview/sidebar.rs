@@ -16,10 +16,7 @@ use crate::profile::{
 };
 use crate::profile_history::data::HistoryRow;
 use crate::profile_history::row::game_context;
-use crate::profile_overview::replace_tokens;
-
-/// The dash that stands for an unknown value.
-const UNKNOWN: &str = "\u{2013}";
+use crate::profile_overview::{replace_tokens, sample_suffix, UNKNOWN};
 
 /// The profile match rows of a payload as typed rows. A row the typed form
 /// cannot read stays a default row: it still counts as a game, with every
@@ -75,14 +72,7 @@ impl MostPlayedRow {
             .kda
             .map_or_else(|| UNKNOWN.to_owned(), |kda| js_fixed(kda, 2));
         let sample = if self.kda_games < self.games {
-            let tokens = [
-                ("n", self.kda_games.to_string()),
-                ("total", self.games.to_string()),
-            ];
-            format!(
-                " \u{b7} {}",
-                replace_tokens(&t("profile.stats.sample"), &tokens)
-            )
+            sample_suffix(&self.kda_games.to_string(), &self.games.to_string(), t)
         } else {
             String::new()
         };

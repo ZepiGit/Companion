@@ -23,20 +23,23 @@ mod pro_load;
 mod quick_pick;
 mod view;
 
-pub use catalog::{item_db_from_catalog, item_db_from_catalog_at};
+#[cfg(any(test, feature = "test-support"))]
+pub use catalog::item_db_from_catalog;
+pub use catalog::item_db_from_catalog_at;
 pub use champions::{champion_by_name, filter_champions, locale_compare, ChampMatch};
-pub use import::{
-    export_item_set, export_text, parse_import, pro_import_ids, ImportOutcome, ImportSource,
-};
+#[cfg(any(test, feature = "test-support"))]
+pub use import::{export_item_set, export_text};
+pub use import::{parse_import, pro_import_ids, ImportOutcome};
 pub use pro_load::{provider_diagnostic_text, ProLoad, ProView, Shown};
 pub use quick_pick::{
     popular_items, popularity_rows, quick_pick_empty_key, quick_pick_label_key,
     recommendation_matches, recommendation_mode, PopularItem, PopularityRow, QuickPick,
     QuickPickContext, QuickPickStatus,
 };
+pub(crate) use view::neutral_source_key;
 pub use view::{
-    chip_views, gold_total, grouped_number, neutral_source_key, origin_key, row_views, tag_chips,
-    total_label, BuildEntry, BuildList, ChipView, RowState, RowView, TagChip, TAG_PRESETS,
+    chip_views, grouped_number, origin_key, row_views, tag_chips, total_label, BuildEntry,
+    BuildList, ChipView, RowState, RowView, TagChip,
 };
 
 use crate::build::BuildData;
@@ -316,23 +319,49 @@ fn adopt(
             .filter(|patch| !patch.is_empty())
             .map_or(Value::Null, Value::String),
     );
+    let Some(index) = upsert_build(container, &name, Value::Object(build)) else {
+        return false;
+    };
+    container.insert("active".to_owned(), json!(index));
+    true
+}
+
+/// The name a pro build is saved under: `Pro: <name>`, or `Pro: Match`
+/// without one.
+fn pro_build_name(name: Option<&str>) -> String {
+    format!(
+        "Pro: {}",
+        name.filter(|name| !name.is_empty()).unwrap_or("Match")
+    )
+}
+
+/// Replaces the build called `name` or appends `build`; the index of the
+/// written build.
+fn upsert_build(container: &mut Map<String, Value>, name: &str, build: Value) -> Option<usize> {
+    let builds = builds_mut(container)?;
+    match builds
+        .iter()
+        .position(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
+    {
+        Some(index) => {
+            builds[index] = build;
+            Some(index)
+        }
+        None => {
+            builds.push(build);
+            Some(builds.len() - 1)
+        }
+    }
+}
+
+/// Appends a build and makes it the active one.
+fn append_build(container: &mut Map<String, Value>, build: Value) -> bool {
     let Some(builds) = builds_mut(container) else {
         return false;
     };
-    let existing = builds
-        .iter()
-        .position(|entry| entry.get("name").and_then(Value::as_str) == Some(name.as_str()));
-    let index = match existing {
-        Some(index) => {
-            builds[index] = Value::Object(build);
-            index
-        }
-        None => {
-            builds.push(Value::Object(build));
-            builds.len() - 1
-        }
-    };
-    container.insert("active".to_owned(), json!(index));
+    builds.push(build);
+    let last = builds.len() - 1;
+    container.insert("active".to_owned(), json!(last));
     true
 }
 
@@ -341,13 +370,7 @@ fn new_build(container: &mut Map<String, Value>, name: &str) -> bool {
     if name.is_empty() {
         return false;
     }
-    let Some(builds) = builds_mut(container) else {
-        return false;
-    };
-    builds.push(json!({ "name": name, "items": [], "off": [] }));
-    let last = builds.len() - 1;
-    container.insert("active".to_owned(), json!(last));
-    true
+    append_build(container, json!({ "name": name, "items": [], "off": [] }))
 }
 
 fn rename(container: &mut Map<String, Value>, name: &str) -> bool {
@@ -393,15 +416,11 @@ fn remove_item(container: &mut Map<String, Value>, position: usize) -> bool {
         }
         items.remove(position);
         // Off positions behind the removed item shift down with it.
-        let off: Vec<Value> = off_list(build)
-            .into_iter()
-            .filter(|entry| as_index(entry) != Some(position))
-            .map(|entry| match as_index(&entry) {
-                Some(index) if index > position => json!(index - 1),
-                _ => entry,
-            })
-            .collect();
-        build.insert("off".to_owned(), Value::Array(off));
+        remap_off(build, |index| match index {
+            Some(index) if index == position => Some(None),
+            Some(index) if index > position => Some(Some(index - 1)),
+            _ => None,
+        });
         true
     })
 }
@@ -416,16 +435,12 @@ fn move_item(container: &mut Map<String, Value>, from: usize, to: usize) -> bool
         }
         let item = items.remove(from);
         items.insert(to, item);
-        let off: Vec<Value> = off_list(build)
-            .into_iter()
-            .map(|entry| match as_index(&entry) {
-                Some(index) if index == from => json!(to),
-                Some(index) if from < to && index > from && index <= to => json!(index - 1),
-                Some(index) if to < from && index >= to && index < from => json!(index + 1),
-                _ => entry,
-            })
-            .collect();
-        build.insert("off".to_owned(), Value::Array(off));
+        remap_off(build, |index| match index {
+            Some(index) if index == from => Some(Some(to)),
+            Some(index) if from < to && index > from && index <= to => Some(Some(index - 1)),
+            Some(index) if to < from && index >= to && index < from => Some(Some(index + 1)),
+            _ => None,
+        });
         true
     })
 }
@@ -452,15 +467,11 @@ fn step_item(
         items.swap(position, neighbour);
         // Both positions trade their off flag, which is a swap of the two
         // indices (`remapOff`).
-        let off: Vec<Value> = off_list(build)
-            .into_iter()
-            .map(|entry| match as_index(&entry) {
-                Some(index) if index == position => json!(neighbour),
-                Some(index) if index == neighbour => json!(position),
-                _ => entry,
-            })
-            .collect();
-        build.insert("off".to_owned(), Value::Array(off));
+        remap_off(build, |index| match index {
+            Some(index) if index == position => Some(Some(neighbour)),
+            Some(index) if index == neighbour => Some(Some(position)),
+            _ => None,
+        });
         true
     })
 }
@@ -480,19 +491,15 @@ fn import_pro(container: &mut Map<String, Value>, name: Option<&str>, ids: Vec<i
             true
         });
     }
-    let name = name.filter(|name| !name.is_empty()).unwrap_or("Match");
-    let Some(builds) = builds_mut(container) else {
-        return false;
-    };
-    builds.push(json!({
-        "name": format!("Pro: {name}"),
-        "items": ids,
-        "off": [],
-        "src": "ProBuild",
-    }));
-    let last = builds.len() - 1;
-    container.insert("active".to_owned(), json!(last));
-    true
+    append_build(
+        container,
+        json!({
+            "name": pro_build_name(name),
+            "items": ids,
+            "off": [],
+            "src": "ProBuild",
+        }),
+    )
 }
 
 fn save_pro_favorite(
@@ -506,10 +513,7 @@ fn save_pro_favorite(
     if ids.is_empty() {
         return false;
     }
-    let name = format!(
-        "Pro: {}",
-        name.filter(|name| !name.is_empty()).unwrap_or("Match")
-    );
+    let name = pro_build_name(name);
     let existing = container
         .get("builds")
         .and_then(Value::as_array)
@@ -532,18 +536,8 @@ fn save_pro_favorite(
         "patch": patch.filter(|patch| !patch.is_empty()),
         "assetVersion": asset_version.filter(|version| !version.is_empty()),
     });
-    let Some(builds) = builds_mut(container) else {
+    let Some(index) = upsert_build(container, &name, build) else {
         return false;
-    };
-    let index = match existing {
-        Some(index) => {
-            builds[index] = build;
-            index
-        }
-        None => {
-            builds.push(build);
-            builds.len() - 1
-        }
     };
     set_favorite(container, Some(index));
     true
@@ -572,6 +566,9 @@ fn favorite_index(container: &Map<String, Value>) -> Option<usize> {
         .position(|build| build.get("fav").is_some_and(truthy))
 }
 
+/// The name of the one empty build a fresh champion container starts with.
+const DEFAULT_BUILD_NAME: &str = "Build 1";
+
 /// The container of a champion, created on first touch like `scopeContainer`.
 /// `None` only for a document without the `perChamp` object.
 fn container_mut(root: &mut Map<String, Value>, champion: i64) -> Option<&mut Map<String, Value>> {
@@ -580,7 +577,7 @@ fn container_mut(root: &mut Map<String, Value>, champion: i64) -> Option<&mut Ma
     if !per_champ.get(&key).is_some_and(truthy) {
         per_champ.insert(
             key.clone(),
-            json!({ "builds": [{ "name": "Build 1", "items": [], "off": [] }], "active": 0 }),
+            json!({ "builds": [{ "name": DEFAULT_BUILD_NAME, "items": [], "off": [] }], "active": 0 }),
         );
         *per_champ = js_ordered(std::mem::take(per_champ));
     }
@@ -614,6 +611,24 @@ fn with_active(
 
 fn items_mut(build: &mut Map<String, Value>) -> Option<&mut Vec<Value>> {
     build.get_mut("items")?.as_array_mut()
+}
+
+/// Rewrites the off positions of a build by `remap`: `None` keeps an entry
+/// unchanged (including non-index entries), `Some(None)` drops it and
+/// `Some(Some(index))` replaces it with that index.
+fn remap_off(
+    build: &mut Map<String, Value>,
+    remap: impl Fn(Option<usize>) -> Option<Option<usize>>,
+) {
+    let off: Vec<Value> = off_list(build)
+        .into_iter()
+        .filter_map(|entry| match remap(as_index(&entry)) {
+            None => Some(entry),
+            Some(None) => None,
+            Some(Some(index)) => Some(json!(index)),
+        })
+        .collect();
+    build.insert("off".to_owned(), Value::Array(off));
 }
 
 /// `b.off || []` as a list.

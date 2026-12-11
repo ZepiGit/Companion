@@ -15,32 +15,22 @@ pub struct MatchContext {
     pub game: GameContext,
     /// `payload.gamePatch ?? null` and the three identity members.
     pub game_patch: Value,
-    pub session_key: Value,
-    pub game_id: Value,
-    pub generation: Value,
+    pub(crate) session_key: Value,
+    pub(crate) game_id: Value,
+    pub(crate) generation: Value,
     /// `recRegion()` and `recTier()`.
-    pub region: String,
-    pub tier: String,
+    pub(crate) region: String,
+    pub(crate) tier: String,
     /// `LolData.itemVersion || LolData.version`; `None` is `undefined`.
     pub asset_version: Option<String>,
 }
 
 /// JS `Number(value) || 0` for an id-like member: a number, a numeric
 /// string, `true`; `NaN` and everything else is 0.
-pub(crate) fn number_or_zero(value: Option<&Value>) -> f64 {
-    let number = match value {
-        Some(Value::Number(number)) => number.as_f64().unwrap_or(0.0),
-        Some(Value::String(text)) => {
-            let text = text.trim();
-            if text.is_empty() {
-                0.0
-            } else {
-                text.parse().unwrap_or(0.0)
-            }
-        }
-        Some(Value::Bool(true)) => 1.0,
-        _ => 0.0,
-    };
+fn number_or_zero(value: Option<&Value>) -> f64 {
+    // The shared simple reading, with NaN (and a missing member) folded to 0:
+    // same result on every JSON shape this id-like member can carry.
+    let number = crate::js_value::number_simple_opt(value);
     if number.is_nan() {
         0.0
     } else {
@@ -56,7 +46,7 @@ fn member(payload: &Value, key: &str) -> Value {
 impl MatchContext {
     /// `updateMatchContext(payload)`: the champion is
     /// `Number(payload.championId) || LolData.champId(payload.champion) || null`.
-    pub fn from_payload(
+    pub(crate) fn from_payload(
         payload: &Value,
         champ_id_of: &dyn Fn(&str) -> Option<i64>,
         region: &str,
@@ -160,19 +150,12 @@ impl MatchContext {
 
     /// The item rules of `compatibleRecommendation`: the context with the
     /// version of the loaded item table.
-    pub fn item_context_with(&self, asset_version: Option<&str>) -> ItemContext {
-        let mut json = self.to_json();
-        if let Some(object) = json.as_object_mut() {
-            match asset_version {
-                Some(version) => {
-                    object.insert("assetVersion".to_owned(), Value::from(version));
-                }
-                None => {
-                    object.shift_remove("assetVersion");
-                }
-            }
-        }
-        ItemContext::from_json(&json)
+    pub(crate) fn item_context_with(&self, asset_version: Option<&str>) -> ItemContext {
+        // `to_json` inserts or drops the asset version exactly like the
+        // manual key edit this replaces, so the clone takes the same path.
+        let mut context = self.clone();
+        context.asset_version = asset_version.map(str::to_owned);
+        context.item_context()
     }
 }
 

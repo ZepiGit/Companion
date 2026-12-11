@@ -17,7 +17,7 @@ pub mod lightbox;
 pub mod rarity;
 pub mod view;
 
-pub use collator::{champion_name, collation_names, Collator};
+pub use collator::{collation_names, Collator};
 pub use data::{Collection, InventoryEntry, InventoryItem, SkinEntry};
 pub use lightbox::{key_action, key_table, lightbox_view, KeyAction, LightboxSkin, LightboxView};
 pub use rarity::{rarity_bucket, Rarity};

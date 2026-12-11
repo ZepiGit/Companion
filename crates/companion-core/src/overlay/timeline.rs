@@ -18,7 +18,7 @@
 
 use super::{
     inhibitors::{self, InhibitorLive},
-    js_safe_integer,
+    js_safe_integer, map_matches, strict_equals,
     timers::{self, TimerLive, TimerRow, BRIDGE_QUEUES, SR_QUEUES},
 };
 use crate::i18n::{t, Lang};
@@ -302,7 +302,7 @@ pub(crate) fn evidence_allowed(p: &Map<String, Value>, clock_backwards: bool) ->
 /// map; there is no fallback.
 pub(crate) fn map_allowed(p: &Map<String, Value>, map: f64) -> bool {
     let number = |key: &str| p.get(key).filter(|v| v.is_number()).and_then(Value::as_f64);
-    number("mapNumber") == Some(map) && number("mapId") == Some(map)
+    map_matches(number("mapNumber"), number("mapId"), map)
 }
 
 /// `inhibContextAllowed`: the Rift queues on the default terrain, or the
@@ -319,6 +319,18 @@ pub(crate) fn context_allowed(p: &Map<String, Value>) -> bool {
             && queue.is_some_and(|q| SR_QUEUES.contains(&q))
             && default_terrain;
     }
+    bridge_context_allowed(p)
+}
+
+/// `healContextAllowed`: the bridge map's heal context, the Map12 branch of
+/// [`context_allowed`].
+pub(crate) fn bridge_context_allowed(p: &Map<String, Value>) -> bool {
+    let mode = p.get("gameMode").and_then(Value::as_str);
+    let queue = p
+        .get("queueId")
+        .filter(|v| v.is_number())
+        .and_then(Value::as_f64);
+    let default_terrain = p.get("mapTerrain").and_then(Value::as_str) == Some("Default");
     map_allowed(p, 12.0)
         && matches!(mode, Some("ARAM" | "KIWI"))
         && queue.is_some_and(|q| BRIDGE_QUEUES.contains(&q))
@@ -393,19 +405,6 @@ pub fn clock_ran_backwards(previous: Option<&Value>, next: Option<&Value>) -> bo
     let finite = |value: Option<&Value>| value.filter(|v| v.is_number()).and_then(Value::as_f64);
     strict_equals(previous.get("sessionKey"), next.get("sessionKey"))
         && matches!((finite(before), finite(after)), (Some(before), Some(after)) if after < before)
-}
-
-/// JS `===` on two properties, absent meaning `undefined`. Arrays and objects
-/// are never equal: two payloads never share one.
-fn strict_equals(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(Value::Null), Some(Value::Null)) => true,
-        (Some(Value::Bool(a)), Some(Value::Bool(b))) => a == b,
-        (Some(Value::String(a)), Some(Value::String(b))) => a == b,
-        (Some(Value::Number(a)), Some(Value::Number(b))) => a.as_f64() == b.as_f64(),
-        _ => false,
-    }
 }
 
 /// JS truthiness of a parsed payload value.

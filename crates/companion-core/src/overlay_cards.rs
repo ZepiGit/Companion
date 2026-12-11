@@ -4,9 +4,8 @@
 //! card, the heal-relic card and the jungle tracker settings.
 //!
 //! Everything is pure: decisions go in as values, the intents to write
-//! storage or call a command come back as values. The golden oracle
-//! (`tools/oracle/cases/overlay_cards.mjs`) records the behaviour of the
-//! running script and the tests in `tests/overlay_cards.rs` replay it.
+//! storage or call a command come back as values. The tests in
+//! `tests/overlay_cards.rs` replay the golden cases of the running page.
 
 pub mod card;
 pub mod control;

@@ -58,15 +58,15 @@ pub fn champion_by_name(champs: &BTreeMap<i64, ChampionAsset>, input: &str) -> O
         id: *id,
         name: champ.name.clone(),
     };
-    if let Some((id, champ)) = champs
-        .iter()
-        .find(|(_, champ)| normalize(&champ.name) == wanted)
-    {
-        return Some(hit(id, champ));
-    }
+    // One pass with one normalization per champion: an exact name wins over
+    // every partial match seen before it, a partial only replaces the best
+    // when strictly shorter, so the first of equal length stays.
     let mut best: Option<(usize, ChampMatch)> = None;
     for (id, champ) in champs {
         let name = normalize(&champ.name);
+        if name == wanted {
+            return Some(hit(id, champ));
+        }
         // JS `length` counts UTF-16 code units.
         let length = name.encode_utf16().count();
         if name.contains(&wanted) && best.as_ref().is_none_or(|(shortest, _)| length < *shortest) {
@@ -80,35 +80,27 @@ pub fn champion_by_name(champs: &BTreeMap<i64, ChampionAsset>, input: &str) -> O
 /// in its order. Spaces sort before all of it.
 const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
-/// A sort key per character: the primary weight (script class and letter),
-/// the accent and the case. `localeCompare` compares all primary weights
-/// first, then all accents, then all cases.
-fn weights(text: &str) -> (Vec<(u8, u32)>, Vec<u8>, Vec<u8>) {
-    let mut primary = Vec::new();
-    let mut accents = Vec::new();
-    let mut cases = Vec::new();
-    for c in text.chars() {
-        let upper = c.is_uppercase();
-        let lower: char = c.to_lowercase().next().unwrap_or(c);
-        let (base, accent) = fold(lower);
-        let weight = if c.is_whitespace() {
-            (0, 0)
-        } else if let Some(index) = PUNCTUATION.find(c) {
-            (1, index as u32)
-        } else if c.is_ascii_digit() {
-            (3, u32::from(c) - u32::from('0'))
-        } else if base.is_ascii_lowercase() {
-            (4, u32::from(base) - u32::from('a'))
-        } else if base.is_alphabetic() {
-            (5, u32::from(base))
-        } else {
-            (2, u32::from(c))
-        };
-        primary.push(weight);
-        accents.push(accent);
-        cases.push(u8::from(upper));
-    }
-    (primary, accents, cases)
+/// The sort keys of one character: the primary weight (script class and
+/// letter), the accent and the case. `localeCompare` compares all primary
+/// weights first, then all accents, then all cases.
+fn char_weights(c: char) -> ((u8, u32), u8, u8) {
+    let upper = c.is_uppercase();
+    let lower: char = c.to_lowercase().next().unwrap_or(c);
+    let (base, accent) = fold(lower);
+    let weight = if c.is_whitespace() {
+        (0, 0)
+    } else if let Some(index) = PUNCTUATION.find(c) {
+        (1, index as u32)
+    } else if c.is_ascii_digit() {
+        (3, u32::from(c) - u32::from('0'))
+    } else if base.is_ascii_lowercase() {
+        (4, u32::from(base) - u32::from('a'))
+    } else if base.is_alphabetic() {
+        (5, u32::from(base))
+    } else {
+        (2, u32::from(c))
+    };
+    (weight, accent, u8::from(upper))
 }
 
 /// The base letter of an accented Latin letter and a code for the accent.
@@ -131,9 +123,21 @@ fn fold(c: char) -> (char, u8) {
 /// case, spaces and punctuation before digits before letters, Hangul in
 /// syllable order.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
-    let (pa, aa, ca) = weights(a);
-    let (pb, ab, cb) = weights(b);
-    pa.cmp(&pb).then(aa.cmp(&ab)).then(ca.cmp(&cb))
+    // Comparing the key iterators lexicographically is the comparison of
+    // the key vectors, without building them per comparison.
+    a.chars()
+        .map(|c| char_weights(c).0)
+        .cmp(b.chars().map(|c| char_weights(c).0))
+        .then_with(|| {
+            a.chars()
+                .map(|c| char_weights(c).1)
+                .cmp(b.chars().map(|c| char_weights(c).1))
+        })
+        .then_with(|| {
+            a.chars()
+                .map(|c| char_weights(c).2)
+                .cmp(b.chars().map(|c| char_weights(c).2))
+        })
 }
 
 #[cfg(test)]

@@ -29,8 +29,8 @@ use std::fmt;
 /// `serde_json`'s `Map` sorts, and the JS object keeps insertion order. The
 /// boundary of this module is that the document stays byte-identical, so it is
 /// kept as the parsed object and checked against the shape instead of being
-/// rebuilt. [`BuildData::containers`] borrows the scopes when a caller needs
-/// the fields.
+/// rebuilt. Readers borrow the scopes from this object when they need the
+/// fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct BuildData {
@@ -69,8 +69,19 @@ impl BuildData {
 
     /// The document as the JSON text the JS wrote: the same keys, the same
     /// order, no extra space.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn to_json(&self) -> String {
         serde_json::to_string(&Value::Object(self.object.clone())).expect("map serializes")
+    }
+
+    /// The container of one champion (`perChamp[<id>]`) when the stored
+    /// document carries a truthy one, borrowed instead of copied.
+    pub(crate) fn per_champ_container(&self, champion: i64) -> Option<&Value> {
+        self.object
+            .get("perChamp")?
+            .get(champion.to_string())
+            .filter(|container| crate::js_value::truthy(container))
     }
 }
 
@@ -248,6 +259,18 @@ impl<'a> BuildStore<'a> {
     }
 }
 
+/// Consumes one counted copy of `id`, if any remain. Every progress and
+/// price walk spends owned copies this way, so a copy discounts one use.
+pub(crate) fn take_one(counts: &mut BTreeMap<i64, i64>, id: i64) -> bool {
+    let left = counts.entry(id).or_default();
+    if *left > 0 {
+        *left -= 1;
+        true
+    } else {
+        false
+    }
+}
+
 /// How many of each id the inventory holds. The JS object and this map count
 /// the same thing; the map only drops the string keys.
 pub fn owned_counts(owned_ids: &[i64]) -> BTreeMap<i64, i64> {
@@ -265,10 +288,7 @@ pub fn effective_build(build: &[i64], skips: &[i64]) -> Vec<i64> {
     let mut counts = owned_counts(skips);
     let mut result = Vec::new();
     for id in build {
-        let left = counts.entry(*id).or_default();
-        if *left > 0 {
-            *left -= 1;
-        } else {
+        if !take_one(&mut counts, *id) {
             result.push(*id);
         }
     }
@@ -297,9 +317,7 @@ pub fn component_discount(db: &ItemDb, item_id: i64, owned: &mut BTreeMap<i64, i
     };
     let mut sum = 0;
     for component_id in &item.from {
-        let left = owned.entry(*component_id).or_default();
-        if *left > 0 {
-            *left -= 1;
+        if take_one(owned, *component_id) {
             sum += db
                 .item(*component_id)
                 .map(|component| component.gold)
@@ -321,27 +339,40 @@ pub fn next_targets(
     owned_ids: &[i64],
     context: Option<&ItemContext>,
 ) -> NextTargets {
-    let mut counts = progress_counts(db, owned_ids);
     let mut step = None;
     let mut final_ = None;
-    for id in build {
-        if !db.can_price_item(*id, context) {
-            continue;
-        }
-        let left = counts.entry(*id).or_default();
-        if *left > 0 {
-            *left -= 1;
-            continue;
-        }
+    for id in open_build_entries(db, build, owned_ids, context) {
         if step.is_none() {
-            step = Some(*id);
+            step = Some(id);
         }
-        if db.item(*id).is_some_and(|item| item.is_final) {
-            final_ = Some(*id);
+        if db.item(id).is_some_and(|item| item.is_final) {
+            final_ = Some(id);
             break;
         }
     }
     NextTargets { step, final_ }
+}
+
+/// The open build entries in saved order: priceable entries the inventory
+/// (with finished items credited) has not completed, duplicates kept.
+fn open_build_entries(
+    db: &ItemDb,
+    build: &[i64],
+    owned_ids: &[i64],
+    context: Option<&ItemContext>,
+) -> Vec<i64> {
+    let mut counts = progress_counts(db, owned_ids);
+    let mut open = Vec::new();
+    for id in build {
+        if !db.can_price_item(*id, context) {
+            continue;
+        }
+        if take_one(&mut counts, *id) {
+            continue;
+        }
+        open.push(*id);
+    }
+    open
 }
 
 /// ui/shared.js:1090 `remainingBuildTargets`. The open, priceable entries in
@@ -353,21 +384,12 @@ pub fn remaining_build_targets(
     owned_ids: &[i64],
     context: Option<&ItemContext>,
 ) -> Vec<i64> {
-    let mut counts = progress_counts(db, owned_ids);
     let mut seen = Vec::new();
     let mut out = Vec::new();
-    for id in build {
-        if !db.can_price_item(*id, context) {
-            continue;
-        }
-        let left = counts.entry(*id).or_default();
-        if *left > 0 {
-            *left -= 1;
-            continue;
-        }
-        if !seen.contains(id) {
-            seen.push(*id);
-            out.push(*id);
+    for id in open_build_entries(db, build, owned_ids, context) {
+        if !seen.contains(&id) {
+            seen.push(id);
+            out.push(id);
         }
     }
     out
@@ -465,10 +487,7 @@ pub fn component_gold_rows(
         if !db.can_price_item(id, context) {
             continue;
         }
-        let already_owned = owned.get(&id).copied().unwrap_or(0) > 0;
-        if already_owned {
-            *owned.entry(id).or_default() -= 1;
-        }
+        let already_owned = take_one(&mut owned, id);
         // One owned sub-component discounts one recipe. The count is consumed
         // inside component_discount, so a sibling recipe pays full price.
         let cost = if already_owned {

@@ -4,6 +4,7 @@
 //! language; [`crate::relative_time`] rebuilds those strings for every UI
 //! language, so the language enters here exactly as it does in the JS.
 
+use super::UNKNOWN;
 use crate::i18n::Lang;
 use crate::relative_time::time_ago_in;
 
@@ -12,7 +13,7 @@ pub(crate) const MAX_DATE_MS: f64 = 8.64e15;
 
 /// `timeAgo(ts)` for the language code of the UI; an unknown code reads as
 /// English, like the language selector.
-pub fn time_label(timestamp: f64, now: f64, lang: &str) -> String {
+fn time_label(timestamp: f64, now: f64, lang: &str) -> String {
     time_ago_in(timestamp, now, Lang::from_code(lang).unwrap_or(Lang::En))
 }
 
@@ -23,6 +24,6 @@ pub fn profile_time_ago(created_at: Option<f64>, now: f64, lang: &str) -> String
         Some(timestamp) if timestamp.is_finite() && timestamp > 0.0 && timestamp <= MAX_DATE_MS => {
             time_label(timestamp, now, lang)
         }
-        _ => "\u{2013}".to_owned(),
+        _ => UNKNOWN.to_owned(),
     }
 }

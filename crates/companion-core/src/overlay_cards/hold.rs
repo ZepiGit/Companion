@@ -8,20 +8,21 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::builds_model::js_ordered;
 use crate::overlay::panels::{distinct_hold_keys, hold_config_for, HoldConfig};
+use crate::prefs::BuildHotkeys;
 
-use super::registry::{build_keys, HOLD_ROWS, OVERLAY_PANELS};
+#[cfg(any(test, feature = "test-support"))]
+use super::registry::HOLD_ROWS;
+use super::registry::{build_keys, OVERLAY_PANELS};
 
 /// A stored hold document as the page reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HoldDoc {
-    /// The object the hold lookups see. Anything that is not an object reads
-    /// as "no entries".
-    object: Option<Map<String, Value>>,
-    /// The stored text as parsed, for writing it back.
+    /// The stored text as parsed: object lookups read it directly (anything
+    /// that is not an object reads as "no entries"), writes serialize it back.
     parsed: Value,
 }
 
@@ -38,13 +39,12 @@ impl HoldDoc {
                 Err(_) => (json!({}), true),
             },
         };
-        let object = parsed.as_object().cloned();
-        (Self { object, parsed }, corrupt)
+        (Self { parsed }, corrupt)
     }
 
     /// `holdConfigFor`.
     pub fn config(&self, panel: &str) -> HoldConfig {
-        hold_config_for(self.object.as_ref(), panel)
+        hold_config_for(self.parsed.as_object(), panel)
     }
 
     /// The text the page writes after a row changed: the document with the
@@ -65,6 +65,8 @@ impl HoldDoc {
 }
 
 /// One hold row's controls.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HoldRowState {
     pub panel: &'static str,
@@ -75,6 +77,8 @@ pub struct HoldRowState {
 }
 
 /// The eight rows in card order with what the document says.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn hold_rows(doc: &HoldDoc) -> Vec<HoldRowState> {
     HOLD_ROWS
         .iter()
@@ -105,22 +109,20 @@ pub fn build_hotkeys(stored: Option<&str>) -> (String, String) {
         Some(Ok(value)) => value,
         _ => Value::Null,
     };
-    let previous = value
-        .get("previous")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let next = value
-        .get("next")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let next = if next == previous && !next.is_empty() {
-        String::new()
-    } else {
-        next
-    };
-    (previous, next)
+    let hotkeys = BuildHotkeys {
+        previous: value
+            .get("previous")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        next: value
+            .get("next")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+    }
+    .normalized();
+    (hotkeys.previous, hotkeys.next)
 }
 
 /// The value a hotkey select shows for a stored key: the key when it is one
@@ -188,7 +190,7 @@ pub fn monitored_keys(doc: &HoldDoc, hotkeys: &(String, String)) -> Vec<String> 
         .iter()
         .map(|panel| panel.id.to_owned())
         .collect();
-    let mut keys = distinct_hold_keys(doc.object.as_ref(), &panel_ids);
+    let mut keys = distinct_hold_keys(doc.parsed.as_object(), &panel_ids);
     let mut seen: BTreeSet<String> = keys.iter().cloned().collect();
     for key in [&hotkeys.0, &hotkeys.1] {
         if !key.is_empty() && seen.insert(key.clone()) {

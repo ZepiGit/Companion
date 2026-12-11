@@ -12,6 +12,10 @@ use crate::format::pct;
 use crate::i18n::{t, Lang};
 use crate::profile_history::skills::full_skill_order;
 
+/// The levels of a champion: the level row and the 18 cells of every ability
+/// row of the grid.
+const LEVELS: i64 = 18;
+
 /// The header of the section: the chip and the sentence.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SkillHead {
@@ -133,13 +137,13 @@ pub fn skills_view(
             )
         }),
         key: None,
-        cells: (1..=18).map(|level| level.to_string()).collect(),
-        taken: vec![false; 18],
+        cells: (1..=LEVELS).map(|level| level.to_string()).collect(),
+        taken: vec![false; LEVELS as usize],
     }];
     let order = strings(skills.get("order"));
     let full = full_skill_order(&order, &priority);
     for key in ["Q", "W", "E", "R"] {
-        let taken: Vec<bool> = (0..18)
+        let taken: Vec<bool> = (0..LEVELS as usize)
             .map(|level| full.get(level).is_some_and(|skill| skill == key))
             .collect();
         rows.push(SkillGridRow {

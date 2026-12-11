@@ -10,14 +10,12 @@ use serde_json::{json, Value};
 use super::data::{HistoryRow, MatchDetail, Participant};
 use super::row::{champion_icon, game_context, item_icon, match_result, spell_icon, ResultState};
 use super::runes::normalize_runes;
-use super::{rune_icon, Icon};
+use super::{rune_icon, Icon, UNKNOWN};
 use crate::assets_url::Assets;
 use crate::profile::{
     find_self_participant, fmt_compact, profile_number, side_teams, ProfileAccount, SideTeamLabel,
 };
 use crate::profile_overview::replace_tokens;
-
-const UNKNOWN: &str = "\u{2013}";
 
 /// One element of a player's loadout mini: keystone and secondary rune, two
 /// spells, every filled item slot; a separator between the groups.
@@ -118,7 +116,7 @@ pub fn detail_context(row: &HistoryRow, detail: &MatchDetail) -> crate::context:
 }
 
 /// `mdPlayerLoadout`: `None` without runes, spells and items.
-pub fn loadout(
+fn loadout(
     part: &Participant,
     runes_applicable: bool,
     assets: &Assets,

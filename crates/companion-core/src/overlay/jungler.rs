@@ -33,8 +33,6 @@ const HEAT_MIN_GAME_TIME: f64 = 75.0;
 const HEAT_FRAME_TTL_MS: f64 = 3500.0;
 const HEAT_GAME_STALE_MS: f64 = 15000.0;
 #[cfg(any(test, feature = "test-support"))]
-const HEAT_FADE_MS: f64 = 350.0;
-#[cfg(any(test, feature = "test-support"))]
 const HEAT_DRAW_HZ: f64 = 30.0;
 const HEAT_RADIUS_RATIO: f64 = 0.07;
 const HEAT_SPREAD_FULL: f64 = 0.3;
@@ -67,8 +65,6 @@ pub fn active_until_options(selected: Option<u16>) -> impl Iterator<Item = u16> 
 
 const LOST_AFTER_MIN: f64 = 10.0;
 const LOST_AFTER_MAX: f64 = 300.0;
-
-const DEFAULT_CONFIG: (&str, bool, bool, f64) = ("enabled", true, true, 15.0);
 
 fn finite(value: &Value) -> Option<f64> {
     value.as_f64().filter(|n| n.is_finite())
@@ -144,7 +140,7 @@ pub fn normalize_config(value: &Value) -> Option<Value> {
 /// an out-of-range `lostAfterSeconds` is an error, never a silent correction.
 pub fn build_config(patch: &Value, base: Option<&Value>) -> Result<Value, String> {
     let mut merged = Map::new();
-    let defaults = json!({"enabled": false, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": DEFAULT_CONFIG.3});
+    let defaults = json!({"enabled": false, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15.0});
     for (key, value) in defaults.as_object().unwrap() {
         merged.insert(key.clone(), value.clone());
     }
@@ -325,7 +321,7 @@ pub fn derive_jungler_status(jungler: &Value) -> Value {
             .map(|n| js_round(n.max(0.0).ceil()));
         return json!({"kind": "dead", "level": "safe", "location": j.get("lastKnownLocation").cloned().unwrap_or(Value::Null), "seconds": seconds.map(num).unwrap_or(Value::Null)});
     }
-    if j.get("location") != Some(&Value::Null) && j.get("location").is_some_and(|v| !v.is_null()) {
+    if j.get("location").is_some_and(|v| !v.is_null()) {
         return json!({"kind": "spotted", "level": "info", "location": j.get("location").cloned().unwrap_or(Value::Null), "seconds": 0});
     }
     let mia = j.get("miaDuration").and_then(Value::as_f64).unwrap_or(0.0);
@@ -507,7 +503,7 @@ fn blob_alpha(base: f64, factor: f64) -> f64 {
 /// ui/jungle-tracker.js `blobSpecs`. Cells are normalised minimap positions, with
 /// no transpose and no mirroring. A cell whose alpha falls to zero is dropped.
 /// The radius is 7 % of the minimap width.
-pub fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
+pub(crate) fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
     let size = obj(size).cloned().unwrap_or_default();
     let width = size.get("width").and_then(Value::as_f64).unwrap_or(0.0);
     let height = size.get("height").and_then(Value::as_f64).unwrap_or(0.0);
@@ -561,7 +557,7 @@ fn probability_fresh(received_at: Option<f64>, now_ms: f64) -> bool {
 
 /// ui/jungle-tracker.js `heatmapPlan`. Decides what the minimap shows: hidden,
 /// a respawn chip, or the probability cells.
-pub fn heatmap_plan(snapshot: Option<&Value>, ctx: &Value) -> Value {
+pub(crate) fn heatmap_plan(snapshot: Option<&Value>, ctx: &Value) -> Value {
     let hidden = |reason: &str| json!({"mode": "hidden", "reason": reason});
     let ctx = obj(ctx).cloned().unwrap_or_default();
     let now_ms = ctx.get("nowMs").and_then(Value::as_f64).unwrap_or(0.0);
@@ -620,7 +616,7 @@ pub fn heatmap_plan(snapshot: Option<&Value>, ctx: &Value) -> Value {
 
 /// Physical pixels to CSS pixels of the overlay window, through the origin and
 /// its scale. The scale is applied exactly once.
-pub fn minimap_css_rect(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Value> {
+pub(crate) fn minimap_css_rect(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Value> {
     let geometry = geometry?;
     let origin = obj(origin?)?;
     let (Some(ox), Some(oy), Some(scale)) = (
@@ -649,7 +645,7 @@ pub fn minimap_css_rect(geometry: Option<&Value>, origin: Option<&Value>) -> Opt
 }
 
 /// Next moment at which the heatmap decision changes without a new snapshot.
-pub fn next_heat_deadline_ms(
+pub(crate) fn next_heat_deadline_ms(
     snapshot: Option<&Value>,
     clock: Option<&Value>,
     now_ms: f64,
@@ -680,7 +676,7 @@ pub fn next_heat_deadline_ms(
 
 /// ui/jungle-tracker.js `sightingStrip`. Age counts from the local receipt, not
 /// from the sensor timestamp. No receipt means no strip.
-pub fn sighting_strip(
+pub(crate) fn sighting_strip(
     snapshot: Option<&Value>,
     now_ms: f64,
     received_at: Option<f64>,
@@ -718,7 +714,7 @@ fn fade_plan(start_ms: f64, callbacks_ms: &[f64]) -> Value {
     let mut frames = Vec::new();
     for at in callbacks_ms {
         let elapsed = at - start_ms;
-        let progress = (elapsed / HEAT_FADE_MS).clamp(0.0, 1.0);
+        let progress = (elapsed / super::jungler_page::FADE_MS).clamp(0.0, 1.0);
         let draw = progress >= 1.0 || elapsed >= next_due;
         frames.push(json!({"elapsed": elapsed, "progress": progress, "draw": draw}));
         if draw {
@@ -728,7 +724,7 @@ fn fade_plan(start_ms: f64, callbacks_ms: &[f64]) -> Value {
             break;
         }
     }
-    json!({"fadeMs": HEAT_FADE_MS, "drawHz": HEAT_DRAW_HZ, "frames": frames})
+    json!({"fadeMs": super::jungler_page::FADE_MS, "drawHz": HEAT_DRAW_HZ, "frames": frames})
 }
 
 /// Golden dispatcher. args[0] names the recorded function.

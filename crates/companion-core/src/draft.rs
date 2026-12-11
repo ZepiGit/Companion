@@ -14,7 +14,7 @@
 //! failing a typed deserialisation. No function invents a value the JS does
 //! not compute (DECISIONS D-04).
 
-use crate::context::normalize_role;
+use crate::context::{canonical_role, normalize_role};
 use crate::format::js_number_string;
 use crate::js_value::{js_string, number, truthy};
 use serde::{Serialize, Serializer};
@@ -263,10 +263,7 @@ pub fn lane_opponents(role: &str, enemy_positions: &Value) -> Vec<LaneOpponent> 
 
 /// ui/shared.js `DRAFT_TRAITS`: the fixed trait order; the keys double as i18n
 /// suffixes (`trait.<key>`).
-pub const DRAFT_TRAITS: [&str; 5] = ["engage", "frontline", "peel", "scaling", "burst"];
-
-/// ui/shared.js `DRAFT_POSITIONS`.
-const DRAFT_POSITIONS: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
+pub(crate) const DRAFT_TRAITS: [&str; 5] = ["engage", "frontline", "peel", "scaling", "burst"];
 
 /// ui/shared.js:1329 — revealed champions on a team; a missing team object or
 /// non-numeric value counts as 0.
@@ -336,13 +333,10 @@ pub fn draft_trait_compare(ally: &Value, enemy: &Value) -> Option<Vec<TraitCompa
                 key: a.key,
                 ally: a.count,
                 enemy: e.count,
-                edge: if a.count > e.count {
-                    1
-                } else if a.count < e.count {
-                    -1
-                } else {
-                    0
-                },
+                // `count` never yields NaN, so the sign of the difference is
+                // the same verdict as comparing the counts directly
+                // (Infinity minus Infinity is NaN, whose sign is 0 here).
+                edge: sign(a.count - e.count),
             })
             .collect(),
     )
@@ -445,9 +439,7 @@ pub struct TrinketAdvice {
 /// laning phase; every other lane keeps the yellow trinket.
 pub fn trinket_advice(position: &str, enemy_traits: &Value) -> Option<TrinketAdvice> {
     let pos = normalize_role(position);
-    if !DRAFT_POSITIONS.contains(&pos.as_str()) {
-        return None;
-    }
+    canonical_role(&pos)?;
     let (trinket, reason_key) = if pos == "SUPPORT" {
         ("sweeper", "draft.trinket.reason.visionControl")
     } else if pos == "JUNGLE" {
@@ -522,7 +514,7 @@ pub fn ward_tips(position: &str, enemy_traits: &Value) -> Vec<&'static str> {
 
 /// The lane phase of a plan level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlanPhase {
+pub(crate) enum PlanPhase {
     /// Levels 1–8.
     Early,
     /// Levels 9–11, the transition.
@@ -544,7 +536,12 @@ pub struct PlanEntry {
 /// ui/shared.js:1481 — the fixed action table. Spike levels come first (ult
 /// versus skill max), otherwise the advice is generic per phase and chosen by
 /// advantage. Nothing is champion-specific.
-pub fn plan_action_key(phase: PlanPhase, spike: bool, ult: bool, advantage: i8) -> &'static str {
+pub(crate) fn plan_action_key(
+    phase: PlanPhase,
+    spike: bool,
+    ult: bool,
+    advantage: i8,
+) -> &'static str {
     if spike {
         return if ult {
             "draft.plan.action.spikeUlt"

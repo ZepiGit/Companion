@@ -16,17 +16,22 @@ use crate::items::{ItemContext, ItemDb, Purpose};
 pub struct AdoptOutcome {
     pub action: BuildAction,
     pub champion: i64,
-    pub name: String,
-    pub count: usize,
 }
 
 impl AdoptOutcome {
     /// The old UI's log line.
     pub fn log_line(&self) -> String {
-        format!(
-            "Build \"{}\" \u{fc}bernommen ({} Items).",
-            self.name, self.count
-        )
+        let (name, count) = match &self.action {
+            BuildAction::Adopt { name, ids, .. } => (name.as_str(), ids.len()),
+            _ => ("", 0),
+        };
+        format!("Build \"{}\" \u{fc}bernommen ({count} Items).", name)
+    }
+}
+
+fn push_unique(ids: &mut Vec<Value>, id: Value) {
+    if !ids.contains(&id) {
+        ids.push(id);
     }
 }
 
@@ -83,9 +88,7 @@ pub fn adopt_build(
     let mut ids: Vec<Value> = ids_of(first_row(rec, "starter"));
     ids.extend(ids_of(Some(core)));
     for id in ids_of(first_row(rec, "boots")) {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
+        push_unique(&mut ids, id);
     }
     let late: Vec<Value> = rec
         .get("late")
@@ -93,17 +96,12 @@ pub fn adopt_build(
         .map(|late| late.iter().take(3).cloned().collect())
         .unwrap_or_default();
     for id in late {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
+        push_unique(&mut ids, id);
     }
     let clean: Vec<i64> = ids
         .iter()
         .filter_map(Value::as_i64)
-        .filter(|id| {
-            db.item_allowed(*id, &items, Purpose::Recommendation)
-                && !db.item(*id).is_some_and(|item| item.consumable)
-        })
+        .filter(|id| db.item_allowed(*id, &items, Purpose::Recommendation))
         .collect();
     if clean.is_empty() {
         return None;
@@ -116,15 +114,13 @@ pub fn adopt_build(
     let name = format!("{label} {position}");
     let patch = rec.get("patch").filter(|patch| truthy(patch)).map(js_text);
     Some(AdoptOutcome {
-        count: clean.len(),
         action: BuildAction::Adopt {
             champion,
-            name: name.clone(),
+            name,
             ids: clean,
             src: provider.cloned(),
             patch,
         },
         champion,
-        name,
     })
 }

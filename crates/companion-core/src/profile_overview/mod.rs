@@ -18,6 +18,21 @@ pub mod sidebar;
 
 use serde_json::Value;
 
+/// The dash that stands for an unknown value.
+pub(crate) const UNKNOWN: &str = "\u{2013}";
+
+/// The sample suffix of a rate (`profile.stats.sample`): " · n of total".
+/// Callers decide when a sample is named; this only formats it.
+pub(crate) fn sample_suffix(n: &str, total: &str, t: &dyn Fn(&str) -> String) -> String {
+    format!(
+        " \u{b7} {}",
+        replace_tokens(
+            &t("profile.stats.sample"),
+            &[("n", n.to_owned()), ("total", total.to_owned())]
+        )
+    )
+}
+
 /// The identity fields the account helpers read from a profile or a
 /// `summoner` event. Both payloads carry the same five fields; absent ones
 /// stay `None` and are never written (JS `undefined` drops out of

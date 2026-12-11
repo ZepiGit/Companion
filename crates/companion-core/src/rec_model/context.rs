@@ -71,10 +71,9 @@ pub fn compatible_recommendation_in(
     arena: bool,
     db: &ItemDb,
 ) -> Value {
-    let items = items.clone();
     let legal = |id: &Value| {
         id.as_i64()
-            .is_some_and(|id| db.item_allowed(id, &items, Purpose::Recommendation))
+            .is_some_and(|id| db.item_allowed(id, items, Purpose::Recommendation))
     };
     let mut result: Map<String, Value> = rec.as_object().cloned().unwrap_or_default();
     let mut sections: Map<String, Value> = rec
@@ -96,13 +95,11 @@ pub fn compatible_recommendation_in(
                     .is_some_and(|ids| !ids.is_empty() && ids.iter().all(&legal))
             })
             .map(|row| {
-                let mut row = row.clone();
                 if arena {
-                    if let Some(object) = row.as_object_mut() {
-                        object.insert("winRate".to_owned(), Value::Null);
-                    }
+                    super::render::without_win_rate(row)
+                } else {
+                    row.clone()
                 }
-                row
             })
             .collect();
         if !rows.is_empty() && kept.is_empty() {

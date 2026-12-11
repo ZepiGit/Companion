@@ -28,6 +28,10 @@ use serde_json::Value;
 
 use crate::assets_url::Assets;
 
+/// The placeholder for a value that stays unknown (`–`): missing, mistyped
+/// or out of range shows this, never a guess.
+pub(crate) const UNKNOWN: &str = "\u{2013}";
+
 /// One element of an inline SVG: the tag and every attribute in the order the
 /// JS sets them. The components render exactly these, and the golden cases
 /// record the same attributes.

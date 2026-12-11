@@ -45,6 +45,8 @@ pub struct Point {
 }
 
 /// A world position in world units (x east, z south on Summoner's Rift).
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldPoint {
@@ -62,8 +64,6 @@ pub struct WorldSize {
 /// Map11 only: the Riot locators and the default MapSkin from the public
 /// CommunityDragon 16.20 dataset. No world area is documented for Map12 (only
 /// measured image anchors), so there is no entry for it.
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
 pub const MAP11_WORLD_SIZE: WorldSize = WorldSize {
     x: 14850.0,
     z: 14850.0,
@@ -147,6 +147,8 @@ pub const INHIBITOR_ANCHORS_280: &[(&str, Anchor280)] = &[
 /// variable timer box, height and the mapping to Companion heal IDs are not
 /// documented. Raw reference data only — deliberately no conversion and no
 /// automatic use (the JS comment forbids feeding it to `projectAnchor280`).
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpggHealAnchor {

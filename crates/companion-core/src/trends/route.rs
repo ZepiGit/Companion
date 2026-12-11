@@ -2,7 +2,7 @@
 //! `showBuild` replacements and the deep link `restoreRoute` reads): pure
 //! string work over the hash the page is on.
 
-use super::TrendsContext;
+use super::{TrendsContext, VALID_POSITIONS};
 
 /// What `restoreRoute` takes from a deep link.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,7 +15,7 @@ pub struct DeepLink {
 }
 
 /// The route a shown context sits on: `#/champions/<id>/trends/<position>?region=…&tier=…`.
-pub fn route_for(context: &TrendsContext) -> String {
+pub(crate) fn route_for(context: &TrendsContext) -> String {
     format!(
         "#/champions/{}/trends/{}?region={}&tier={}",
         context.champion_id,
@@ -26,10 +26,10 @@ pub fn route_for(context: &TrendsContext) -> String {
 }
 
 /// The hash `showBuild` and `openTrends` fall back to.
-pub const CHAMPIONS_ROUTE: &str = "#/champions";
+pub(crate) const CHAMPIONS_ROUTE: &str = "#/champions";
 
 /// `/^#\/champions\/\d+\/trends\//i`.
-pub fn is_trends_route(hash: &str) -> bool {
+pub(crate) fn is_trends_route(hash: &str) -> bool {
     let Some(rest) = strip_prefix_ci(hash, "#/champions/") else {
         return false;
     };
@@ -37,12 +37,9 @@ pub fn is_trends_route(hash: &str) -> bool {
     digits > 0 && strip_prefix_ci(&rest[digits..], "/trends/").is_some()
 }
 
-const ROLES: [&str; 8] = [
-    "top", "jungle", "mid", "adc", "support", "aram", "mayhem", "arena",
-];
-
 /// `/^#\/champions\/(\d+)\/trends\/(top|…|arena)(?:\?([^#]*))?$/i`, with the
-/// query read like `URLSearchParams`.
+/// query read like `URLSearchParams`. The role alternatives are the lower-case
+/// spellings of [`VALID_POSITIONS`], tried in the same order.
 pub fn parse_deep_link(hash: &str) -> Option<DeepLink> {
     let rest = strip_prefix_ci(hash, "#/champions/")?;
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
@@ -52,8 +49,9 @@ pub fn parse_deep_link(hash: &str) -> Option<DeepLink> {
     let champion_id = rest[..digits].parse::<i64>().ok()?;
     let rest = strip_prefix_ci(&rest[digits..], "/trends/")?;
     // The alternatives are tried in order and the rest must still match.
-    let role = ROLES.iter().find(|role| {
-        strip_prefix_ci(rest, role)
+    let role = VALID_POSITIONS.iter().find(|role| {
+        let lower = role.to_lowercase();
+        strip_prefix_ci(rest, &lower)
             .is_some_and(|tail| tail.is_empty() || (tail.starts_with('?') && !tail.contains('#')))
     })?;
     let query = rest[role.len()..].strip_prefix('?').unwrap_or("");
@@ -116,7 +114,7 @@ fn hex(byte: u8) -> Option<u8> {
 
 /// `encodeURIComponent`: everything but the unreserved set and `!'()*~` is
 /// escaped per UTF-8 byte.
-pub fn encode_uri_component(text: &str) -> String {
+pub(crate) fn encode_uri_component(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {

@@ -410,8 +410,6 @@ pub const OVERLAY_PANELS: [Panel; 8] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Proxy {
     pub id: &'static str,
-    /// The id of the game-config button it stands for.
-    pub target_id: &'static str,
     pub key: &'static str,
     pub class: &'static str,
     pub described_by: Option<&'static str>,
@@ -435,21 +433,18 @@ pub const FULLSCREEN: FullscreenCard = FullscreenCard {
     proxies: [
         Proxy {
             id: "fullscreen-check",
-            target_id: "check-game-config",
             key: "settings.overlay.checkConfig",
             class: "btn secondary",
             described_by: None,
         },
         Proxy {
             id: "fullscreen-apply-borderless",
-            target_id: "apply-borderless",
             key: "settings.overlay.applyBorderless",
             class: "btn primary",
             described_by: Some("fullscreen-restart fullscreen-limit"),
         },
         Proxy {
             id: "fullscreen-restore",
-            target_id: "restore-config",
             key: "settings.overlay.restoreConfig",
             class: "btn secondary",
             described_by: Some("fullscreen-restart"),

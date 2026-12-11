@@ -13,10 +13,11 @@
 
 use super::minimap_layer::{
     client_rect, js_number, layout_key, legacy_reference, target_label, targets, Calibrations,
-    MinimapController, Origin,
+    MinimapController, Origin, Reference,
 };
+use super::{js_max, js_min_all, valid_unit};
 use crate::i18n::Lang;
-use crate::minimap::Point;
+use crate::minimap::{Point, Rect};
 use serde_json::{json, Map, Value};
 
 /// The storage key of the last manual duration.
@@ -49,16 +50,9 @@ impl Field {
     }
 }
 
-/// A frame in client-local physical pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DraftRect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-impl DraftRect {
+/// A frame in client-local physical pixels is a [`Rect`] of `crate::minimap`:
+/// the draft keeps the same four fields in the same order.
+impl Rect {
     fn get(&self, field: Field) -> f64 {
         match field {
             Field::X => self.x,
@@ -78,21 +72,9 @@ impl DraftRect {
     }
 }
 
-/// The unsaved frame and its points, in the order the JS keeps them.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Draft {
-    pub rect: DraftRect,
-    pub anchors: Vec<(String, Point)>,
-}
-
-impl Draft {
-    fn anchor(&self, id: &str) -> Option<Point> {
-        self.anchors
-            .iter()
-            .find(|(key, _)| key == id)
-            .map(|(_, point)| *point)
-    }
-
+/// The unsaved frame and its points are a [`Reference`]: the same rect and
+/// anchor list the confirmed frame carries, in the order the JS keeps them.
+impl Reference {
     fn set_anchor(&mut self, id: &str, point: Point) {
         match self.anchors.iter_mut().find(|(key, _)| key == id) {
             Some(entry) => entry.1 = point,
@@ -105,14 +87,14 @@ impl Draft {
 struct FrameDrag {
     x: f64,
     y: f64,
-    rect: DraftRect,
+    rect: Rect,
     resize: bool,
 }
 
 /// The tool's state between renders.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CalibrationTool {
-    draft: Option<Draft>,
+    draft: Option<Reference>,
     draft_key: Option<String>,
     locating: bool,
     /// The i18n key of the status line; empty until the first layout key.
@@ -240,36 +222,13 @@ fn rounded_text(value: f64) -> String {
     }
 }
 
-/// `Math.min`/`Math.max` with the JS NaN rule.
-fn js_min(values: &[f64]) -> f64 {
-    values.iter().copied().fold(f64::INFINITY, |a, b| {
-        if a.is_nan() || b.is_nan() {
-            f64::NAN
-        } else {
-            a.min(b)
-        }
-    })
-}
-
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.max(b)
-    }
-}
-
 fn finite(values: &[f64]) -> bool {
     values.iter().all(|v| v.is_finite())
 }
 
-fn unit(point: &Point) -> bool {
-    finite(&[point.x, point.y]) && (0.0..=1.0).contains(&point.x) && (0.0..=1.0).contains(&point.y)
-}
-
 /// `validReference(draft, live)` for the draft's frame: inside the client,
 /// 64 to 1200 pixels on each side.
-fn valid_frame(rect: &DraftRect, live: Option<&Value>) -> Option<DraftRect> {
+fn valid_frame(rect: &Rect, live: Option<&Value>) -> Option<Rect> {
     let client = client_rect(live)?;
     let r = rect;
     (finite(&[r.x, r.y, r.width, r.height, client.width, client.height])
@@ -311,8 +270,8 @@ impl CalibrationTool {
         let reference = legacy_reference(live, calibrations);
         let client = client_rect(live);
         self.draft = match (&reference, client, &key) {
-            (Some(reference), _, _) => Some(Draft {
-                rect: DraftRect {
+            (Some(reference), _, _) => Some(Reference {
+                rect: Rect {
                     x: reference.rect.x,
                     y: reference.rect.y,
                     width: reference.rect.width,
@@ -321,8 +280,8 @@ impl CalibrationTool {
                 anchors: reference.anchors.clone(),
             }),
             // This frame only moves; unconfirmed, it is never a position.
-            (None, Some(client), Some(_)) => Some(Draft {
-                rect: DraftRect {
+            (None, Some(client), Some(_)) => Some(Reference {
+                rect: Rect {
                     x: js_max(0.0, client.width - 400.0),
                     y: js_max(0.0, client.height - 400.0),
                     width: 380.0,
@@ -364,7 +323,9 @@ impl CalibrationTool {
     }
 
     /// The draft, for the shell's tests and painting.
-    pub fn draft(&self) -> Option<&Draft> {
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn draft(&self) -> Option<&Reference> {
         self.draft.as_ref()
     }
 
@@ -377,6 +338,8 @@ impl CalibrationTool {
         &self.duration
     }
 
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn locating(&self) -> bool {
         self.locating
     }
@@ -399,13 +362,18 @@ impl CalibrationTool {
         }
     }
 
-    /// The select changes: picking a location ends.
-    pub fn select(&mut self, id: &str) {
+    /// The selection becomes `id` when it is one of the options.
+    fn choose(&mut self, id: &str) {
         self.selected = self
             .options
             .iter()
             .any(|(value, _)| value == id)
             .then(|| id.to_owned());
+    }
+
+    /// The select changes: picking a location ends.
+    pub fn select(&mut self, id: &str) {
+        self.choose(id);
         self.locating = false;
     }
 
@@ -420,7 +388,7 @@ impl CalibrationTool {
 
     /// `saveDraft()`: the valid draft under the current layout key, as the
     /// new stored text; `None` with the status "invalid" otherwise.
-    pub fn save(&mut self, live: Option<&Value>, calibrations: &Calibrations) -> Option<String> {
+    fn save(&mut self, live: Option<&Value>, calibrations: &Calibrations) -> Option<String> {
         let value = self.valid_value(live);
         let (Some(key), Some(value)) = (self.draft_key.clone(), value) else {
             self.status = Some("minimap.invalid");
@@ -450,7 +418,7 @@ impl CalibrationTool {
         let anchors: Map<String, Value> = draft
             .anchors
             .iter()
-            .filter(|(_, point)| unit(point))
+            .filter(|(_, point)| valid_unit(point))
             .map(|(id, point)| {
                 (
                     id.clone(),
@@ -481,7 +449,7 @@ impl CalibrationTool {
 
     /// `startTarget(id)`: the camp starts with the entered duration; the
     /// duration to store, or `None` with the status "startMissing".
-    pub fn start(
+    fn start(
         &mut self,
         id: &str,
         controller: &mut MinimapController,
@@ -525,11 +493,7 @@ impl CalibrationTool {
         fresh: bool,
     ) -> Option<String> {
         let target = targets(live).into_iter().find(|target| target.id == id)?;
-        self.selected = self
-            .options
-            .iter()
-            .any(|(value, _)| value == id)
-            .then(|| id.to_owned());
+        self.choose(id);
         if target.manual == Some(true) {
             self.start(id, controller, calibrations, fresh)
         } else {
@@ -561,7 +525,7 @@ impl CalibrationTool {
             let target = targets(live)
                 .into_iter()
                 .find(|target| target.id == selected);
-            if target.is_some() && unit(&location) {
+            if target.is_some() && valid_unit(&location) {
                 draft.set_anchor(&selected, location);
                 self.locating = false;
                 return self.save(live, calibrations);
@@ -599,17 +563,20 @@ impl CalibrationTool {
         if drag.resize {
             rect.width = js_max(
                 64.0,
-                js_min(&[1200.0, client.width - rect.x, drag.rect.width + dx]),
+                js_min_all(&[1200.0, client.width - rect.x, drag.rect.width + dx]),
             );
             rect.height = js_max(
                 64.0,
-                js_min(&[1200.0, client.height - rect.y, drag.rect.height + dy]),
+                js_min_all(&[1200.0, client.height - rect.y, drag.rect.height + dy]),
             );
         } else {
-            rect.x = js_max(0.0, js_min(&[client.width - rect.width, drag.rect.x + dx]));
+            rect.x = js_max(
+                0.0,
+                js_min_all(&[client.width - rect.width, drag.rect.x + dx]),
+            );
             rect.y = js_max(
                 0.0,
-                js_min(&[client.height - rect.height, drag.rect.y + dy]),
+                js_min_all(&[client.height - rect.height, drag.rect.y + dy]),
             );
         }
         self.update_fields();
@@ -625,10 +592,8 @@ impl CalibrationTool {
         self.drag.is_some()
     }
 
-    /// `paintFrame`'s box: the valid draft on the game client, in CSS pixels.
-    fn frame_view(&self, live: Option<&Value>, origin: Option<Origin>) -> Option<FrameView> {
-        let draft = self.draft.as_ref()?;
-        let rect = valid_frame(&draft.rect, live)?;
+    /// `paintFrame`'s box for a frame already held to be valid, in CSS pixels.
+    fn frame_of(rect: &Rect, live: Option<&Value>, origin: Option<Origin>) -> Option<FrameView> {
         let client = client_rect(live)?;
         let origin = origin?;
         let (left, top) = origin.to_css(client.x + rect.x, client.y + rect.y)?;
@@ -638,6 +603,13 @@ impl CalibrationTool {
             width: rect.width / origin.scale,
             height: rect.height / origin.scale,
         })
+    }
+
+    /// `paintFrame`'s box: the valid draft on the game client, in CSS pixels.
+    fn frame_view(&self, live: Option<&Value>, origin: Option<Origin>) -> Option<FrameView> {
+        let draft = self.draft.as_ref()?;
+        let rect = valid_frame(&draft.rect, live)?;
+        Self::frame_of(&rect, live, origin)
     }
 
     /// What the open tool shows for this live payload and window.
@@ -655,23 +627,24 @@ impl CalibrationTool {
                     .unwrap_or_else(|| created.clone()),
             })
             .collect();
-        let frame = self.frame_view(live, origin);
-        let buttons = match (frame, &self.draft, origin) {
-            (Some(frame), Some(draft), Some(origin)) => {
-                let rect = valid_frame(&draft.rect, live).expect("a frame has a valid draft");
-                current
-                    .iter()
-                    .filter_map(|target| {
-                        let point = draft.anchor(&target.id).or(target.point)?;
-                        unit(&point).then(|| TargetButton {
-                            id: target.id.clone(),
-                            label: target_label(target, lang),
-                            left: frame.left + point.x * rect.width / origin.scale,
-                            top: frame.top + point.y * rect.height / origin.scale,
-                        })
+        let rect = self
+            .draft
+            .as_ref()
+            .and_then(|draft| valid_frame(&draft.rect, live));
+        let frame = rect.and_then(|rect| Self::frame_of(&rect, live, origin));
+        let buttons = match (rect, frame, &self.draft, origin) {
+            (Some(rect), Some(frame), Some(draft), Some(origin)) => current
+                .iter()
+                .filter_map(|target| {
+                    let point = draft.anchor(&target.id).or(target.point)?;
+                    valid_unit(&point).then(|| TargetButton {
+                        id: target.id.clone(),
+                        label: target_label(target, lang),
+                        left: frame.left + point.x * rect.width / origin.scale,
+                        top: frame.top + point.y * rect.height / origin.scale,
                     })
-                    .collect()
-            }
+                })
+                .collect(),
             _ => Vec::new(),
         };
         ToolView {

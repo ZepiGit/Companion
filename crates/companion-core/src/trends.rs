@@ -17,23 +17,12 @@ pub mod view;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// ui/shared.js:7 VALID_ROLES.
-const VALID_ROLES: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 /// ui/trends.js:8 VALID_POSITIONS: roles plus the public alternative modes.
 const VALID_POSITIONS: [&str; 8] = [
     "TOP", "JUNGLE", "MID", "ADC", "SUPPORT", "ARAM", "MAYHEM", "ARENA",
 ];
-/// ui/trends.js:9 VALID_TIERS.
-const VALID_TIERS: [&str; 8] = [
-    "all",
-    "gold",
-    "platinum",
-    "emerald",
-    "diamond",
-    "master",
-    "grandmaster",
-    "challenger",
-];
+// The valid tiers are the values of `champs_model::RANK_OPTIONS` (the same
+// eight, in the dropdown's order); membership is tested against them below.
 
 /// ui/shared.js:25 `normalizeRole`: BOT/BOTTOM = ADC, UTILITY = SUPPORT,
 /// MIDDLE = MID. (The full port lives with the `context` module.)
@@ -154,7 +143,9 @@ pub fn normalize_context(
         .or(stored_tier)
         .unwrap_or("emerald")
         .to_lowercase();
-    let lane_context = VALID_ROLES.contains(&position.as_str()) || position == "AUTO";
+    // The position is already normalized, so the canonical-role test is the
+    // valid-roles membership test.
+    let lane_context = crate::context::canonical_role(&position).is_some() || position == "AUTO";
     let game_mode = next
         .game_mode
         .as_deref()
@@ -176,7 +167,10 @@ pub fn normalize_context(
         .or(stored_region)
         .unwrap_or("GLOBAL")
         .to_uppercase();
-    let tier = if VALID_TIERS.contains(&stored_tier.as_str()) {
+    let tier = if crate::champs_model::RANK_OPTIONS
+        .iter()
+        .any(|option| option.value == stored_tier.as_str())
+    {
         stored_tier
     } else {
         "emerald".to_string()
@@ -188,8 +182,8 @@ pub fn normalize_context(
         game_mode: game_mode.clone(),
         mode_variant: None,
         map_id,
-        role: if mode == "RIFT" && VALID_ROLES.contains(&position.as_str()) {
-            Some(position.clone())
+        role: if mode == "RIFT" {
+            crate::context::canonical_role(&position).map(str::to_owned)
         } else {
             None
         },

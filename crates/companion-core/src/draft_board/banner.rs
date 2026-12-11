@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use crate::assets_url::Assets;
-use crate::draft::live_matchup;
+use crate::draft::live_matchup::{self, LaneKind, LiveMatch, Slot};
 use crate::format::{fmt_time, pct};
 use crate::i18n::{t, Lang};
 use crate::shell::Mode;
@@ -48,36 +48,19 @@ pub struct BannerView {
     pub phase: String,
 }
 
-/// One side of the resolved spec (`{ id, role }`).
-#[derive(Debug, Clone)]
-struct Slot {
-    id: i64,
-    role: String,
-}
-
-/// The spec `renderBanner` draws.
-#[derive(Debug, Clone)]
-struct Spec {
-    own_id: i64,
-    role: String,
-    has_lane: bool,
-    allies: Vec<Slot>,
-    opponents: Vec<Slot>,
-}
-
 /// What `refreshBannerMatchup` reads besides the session.
 #[derive(Debug, Clone, Copy)]
-pub struct BannerInputs<'a> {
-    pub assets: &'a Assets,
-    pub lang: Lang,
+pub(crate) struct BannerInputs<'a> {
+    pub(crate) assets: &'a Assets,
+    pub(crate) lang: Lang,
     /// `resolveBannerChampion()?.id`.
-    pub own_id: Option<i64>,
+    pub(crate) own_id: Option<i64>,
     /// The lane tab of the Champs page (`recPos`).
-    pub rec_pos: &'a str,
+    pub(crate) rec_pos: &'a str,
     /// The Champs page's last synergies and the lane of its recommendation
     /// (`lastSyn`, `lastRec?.position`).
-    pub browse_synergies: Option<&'a Value>,
-    pub browse_position: Option<&'a str>,
+    pub(crate) browse_synergies: Option<&'a Value>,
+    pub(crate) browse_position: Option<&'a str>,
 }
 
 const SR_ROLES: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
@@ -90,6 +73,19 @@ fn js_number(value: Option<&Value>) -> f64 {
         Some(Value::Null) => 0.0,
         _ => f64::NAN,
     }
+}
+
+/// The slots of `entries` in order, skipping the ids the filter drops
+/// (`id != 0 && !isNaN(id)` after `Number(championId)`).
+fn enemy_slots<'a>(entries: impl Iterator<Item = &'a Value>, role: &str) -> Vec<Slot> {
+    entries
+        .map(|entry| js_number(entry.get("championId")))
+        .filter(|id| *id != 0.0 && !id.is_nan())
+        .map(|id| Slot {
+            id: id as i64,
+            role: role.to_owned(),
+        })
+        .collect()
 }
 
 /// `LolData.champs?.[id]?.name`.
@@ -137,13 +133,13 @@ fn chip(assets: &Assets, lang: Lang, slot: &Slot, with_role: bool, wr: Option<f6
 }
 
 /// `refreshBannerMatchup()`: the lane line and the chips.
-pub fn banner_matchup(
+pub(crate) fn banner_matchup(
     session: &DraftSession,
     inputs: &BannerInputs,
 ) -> (Option<String>, Option<MatchupView>) {
     let assets = inputs.assets;
     let lang = inputs.lang;
-    let mut spec: Option<Spec> = None;
+    let mut spec: Option<LiveMatch> = None;
     let live = session.live().filter(|live| {
         live.get("inGame")
             .is_some_and(|flag| flag.as_bool().unwrap_or(false))
@@ -151,27 +147,7 @@ pub fn banner_matchup(
     });
     if let Some(live) = live {
         let resolve = |name: &str| champ_id(assets, name);
-        spec = live_matchup::resolve(live, &resolve).map(|matched| Spec {
-            own_id: matched.own_id,
-            role: matched.role.clone(),
-            has_lane: matched.kind.has_lane(),
-            allies: matched
-                .allies
-                .iter()
-                .map(|slot| Slot {
-                    id: slot.id,
-                    role: slot.role.clone(),
-                })
-                .collect(),
-            opponents: matched
-                .opponents
-                .iter()
-                .map(|slot| Slot {
-                    id: slot.id,
-                    role: slot.role.clone(),
-                })
-                .collect(),
-        });
+        spec = live_matchup::resolve(live, &resolve);
     } else if !session.enemies().is_empty() {
         if let Some(own_id) = inputs.own_id {
             let rec_pos = inputs.rec_pos;
@@ -182,26 +158,22 @@ pub fn banner_matchup(
                 other => other,
             };
             let lane_opponents: Vec<Slot> = if SR_ROLES.contains(&rec_pos) {
-                session
-                    .enemy_positions()
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|entry| {
-                        entry
-                            .get("position")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_uppercase()
-                            == lane_position
-                    })
-                    .map(|entry| js_number(entry.get("championId")))
-                    .filter(|id| *id != 0.0 && !id.is_nan())
-                    .map(|id| Slot {
-                        id: id as i64,
-                        role: rec_pos.to_owned(),
-                    })
-                    .collect()
+                enemy_slots(
+                    session
+                        .enemy_positions()
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|entry| {
+                            entry
+                                .get("position")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_uppercase()
+                                == lane_position
+                        }),
+                    rec_pos,
+                )
             } else {
                 Vec::new()
             };
@@ -211,31 +183,26 @@ pub fn banner_matchup(
             } else {
                 String::new()
             };
-            spec = Some(Spec {
+            spec = Some(LiveMatch {
                 own_id,
                 role: role.clone(),
-                has_lane,
+                kind: if has_lane {
+                    LaneKind::SoloLane
+                } else {
+                    LaneKind::NoLane
+                },
                 allies: vec![Slot { id: own_id, role }],
                 opponents: if has_lane {
                     lane_opponents
                 } else {
-                    session
-                        .enemies()
-                        .iter()
-                        .map(|entry| js_number(entry.get("championId")))
-                        .filter(|id| *id != 0.0 && !id.is_nan())
-                        .map(|id| Slot {
-                            id: id as i64,
-                            role: String::new(),
-                        })
-                        .collect()
+                    enemy_slots(session.enemies().iter(), "")
                 },
             });
         }
     }
     let lane = spec
         .as_ref()
-        .filter(|spec| spec.has_lane && spec.opponents.len() == 1)
+        .filter(|spec| spec.kind.has_lane() && spec.opponents.len() == 1)
         .map(|spec| &spec.opponents[0]);
     let opponent_name = lane
         .and_then(|lane| catalog_name(assets, lane.id))
@@ -310,7 +277,15 @@ pub fn banner_matchup(
     let opponents = spec
         .opponents
         .iter()
-        .map(|opponent| chip(assets, lang, opponent, !spec.has_lane, rate(opponent.id)))
+        .map(|opponent| {
+            chip(
+                assets,
+                lang,
+                opponent,
+                !spec.kind.has_lane(),
+                rate(opponent.id),
+            )
+        })
         .collect();
     (
         vs,
@@ -325,7 +300,7 @@ pub fn banner_matchup(
 
 /// `applyBannerSecondLine`: the map and the clock in game, else the lane of
 /// the match, else a whitelisted phase, else the map of the selected mode.
-pub fn second_line(session: &DraftSession, mode: Mode, lang: Lang) -> String {
+pub(crate) fn second_line(session: &DraftSession, mode: Mode, lang: Lang) -> String {
     let context = session.context();
     let role = context
         .filter(|context| context.mode() == "RIFT")
@@ -395,7 +370,7 @@ impl Default for BannerEnv<'_> {
 
 impl BannerView {
     /// The topbar of ui/index.html before the first refresh.
-    pub fn initial() -> Self {
+    pub(crate) fn initial() -> Self {
         Self {
             champ: "No pick".to_owned(),
             vs: None,
@@ -407,7 +382,7 @@ impl BannerView {
 
 /// `resolveBannerChampion()`: the running game, the champ select, the banner
 /// pick, the last pick and the profile's most recent champion.
-pub fn resolve_champion(
+pub(crate) fn resolve_champion(
     session: &DraftSession,
     assets: &Assets,
     banner: &BannerEnv,

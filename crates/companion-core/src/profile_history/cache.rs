@@ -4,7 +4,7 @@
 //! pile up without limit.
 
 /// How many entries a session cache keeps.
-pub const CACHE_CAP: usize = 50;
+const CACHE_CAP: usize = 50;
 
 /// An insertion-ordered map with a cap: like the JS `Map` the caches were,
 /// writing an existing key keeps its place, and a new key past the cap
@@ -30,14 +30,14 @@ impl<K: PartialEq + Clone, V> InsertionCache<K, V> {
             .map(|(_, value)| value)
     }
 
-    pub fn contains(&self, key: &K) -> bool {
+    fn contains(&self, key: &K) -> bool {
         self.get(key).is_some()
     }
 
     /// Makes room for `key` (a new key at the cap evicts the oldest entry).
     /// The JS does this before it starts a fetch, so a pending request holds
     /// its place already.
-    pub fn reserve(&mut self, key: &K) {
+    fn reserve(&mut self, key: &K) {
         if self.entries.len() >= CACHE_CAP && !self.contains(key) {
             self.entries.remove(0);
         }

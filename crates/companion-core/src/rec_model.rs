@@ -40,25 +40,25 @@ pub use context::{
     recommendation_matches, recommendation_mode, BrowseContext,
 };
 pub(crate) use head::rank_label;
-pub use head::{head_view, meta_view, HeadView, MetaView, Provenance};
+pub use head::{HeadView, MetaView, Provenance};
 pub use import::{
     auto_import, import_feedback, runes_import_log, spells_import_log, ImportOutcome, ImportPlan,
-    RunesImport, SpellsImport, RUNES_INCOMPLETE_LOG,
+    RunesImport, SpellsImport,
 };
-pub use js::{finite, locale_number};
-pub use matchups::{
-    matchups_view, matchups_view_for_role, MatchupRow, MatchupSide, MatchupsView, SIDE_ROWS,
-};
+pub(crate) use js::finite;
+pub use js::locale_number;
+pub use matchups::{matchups_view_for_role, MatchupRow, MatchupSide, MatchupsView};
 pub use render::{
-    icon_row_of, item_options_for, render_recommendation, stat_tag_of, BodyText, CardView,
-    CompletedView, Diagnostic, HiddenSections, HostView, IconPart, Img, OptionRow, RecView,
-    RenderCtx, SpellRow, Stat, Sticky, TierGroup, TierItem, TiersView, VariantCard, VariantsView,
+    icon_row_of, item_options_for, stat_tag_of, BodyText, CardView, CompletedView, Diagnostic,
+    HiddenSections, HostView, IconPart, Img, OptionRow, RecView, RenderCtx, SpellRow, Stat, Sticky,
+    TierGroup, TierItem, TiersView, VariantCard, VariantsView,
 };
 pub use runes::{
-    build_rune_page, rune_tabs, runes_view, RuneBoard, RuneColumn, RuneOptionView, RunePageView,
-    RuneSlotView, RuneTab, RunesView, ShardOption, SHARD_ROWS,
+    runes_view, RuneBoard, RuneColumn, RuneOptionView, RunePageView, RuneSlotView, RuneTab,
+    RunesView, ShardOption, SHARD_ROWS,
 };
-pub use skills::{skills_view, PrioItem, SkillGridRow, SkillHead, SkillsView};
+pub(crate) use skills::skills_view;
+pub use skills::{PrioItem, SkillGridRow, SkillHead, SkillsView};
 pub use visibility::{
     element_key, element_on, is_alt_game_mode, legacy_element_writes, mode_hides_runes, visibility,
     Visibility, VisibilityInput, ELEMENTS, LEGACY_ITEMS_KEY,

@@ -22,6 +22,8 @@ const FINISHED_BOOTS_GOLD: i64 = 900;
 /// items resolve. Rows without a name are skipped; no usable row is an error.
 /// Without an installed patch, the patch most rows name judges; see
 /// [`item_db_from_catalog_at`].
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn item_db_from_catalog(
     rows: &Value,
     version: &str,

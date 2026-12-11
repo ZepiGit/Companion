@@ -11,7 +11,9 @@
 //! Chart.js computed, at several widths), the points sit where its scales put
 //! them, and the curve follows its `splineCurve` with the dataset tension.
 
-use super::layout::{line_height, Input, TICK_LENGTH, TICK_PADDING, TITLE_PADDING};
+use super::layout::{
+    category_fraction, line_height, Input, TICK_LENGTH, TICK_PADDING, TITLE_PADDING,
+};
 use super::view::Translate;
 use crate::format::js_number_string;
 
@@ -29,6 +31,8 @@ pub const POINT_RADIUS: f64 = 3.5;
 #[cfg(any(test, feature = "test-support"))]
 pub const POINT_HOVER_RADIUS: f64 = 5.5;
 /// `borderWidth` of the dataset.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const LINE_WIDTH: f64 = 2.0;
 /// `layout.padding` right and left.
 pub const PADDING_RIGHT: f64 = 8.0;
@@ -134,7 +138,6 @@ pub struct Rect {
 /// One y axis label with its grid line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct YTick {
-    pub value: f64,
     pub y: f64,
     pub label: String,
 }
@@ -181,15 +184,9 @@ pub struct Geometry {
     pub dots: Vec<Dot>,
 }
 
-/// The y bounds of `makeTrendChart`: the rate charts frame the observed rates
-/// with two points of margin, the game-length chart stays 0 to 100.
-pub fn y_bounds(values: &[Option<f64>], game_length: bool) -> (f64, f64) {
-    super::axis_bounds(values, game_length)
-}
-
 /// The y value on the axis of a plot: `min` at the bottom, `max` at the top
 /// (the linear scale's `getPixelForValue` on a vertical axis).
-pub fn y_position(plot: &Rect, y_min: f64, y_max: f64, value: f64) -> f64 {
+pub(crate) fn y_position(plot: &Rect, y_min: f64, y_max: f64, value: f64) -> f64 {
     let span = y_max - y_min;
     if span <= 0.0 {
         return plot.bottom;
@@ -198,11 +195,9 @@ pub fn y_position(plot: &Rect, y_min: f64, y_max: f64, value: f64) -> f64 {
 }
 
 /// The x value of label `index` of `count` (the category scale's
-/// `getPixelForValue`: the first label on the left edge, the last on the right
-/// one, a lone label on the left edge).
-pub fn x_position(plot: &Rect, count: usize, index: usize) -> f64 {
-    let range = (count.saturating_sub(1) as f64).max(1.0);
-    plot.left + index as f64 / range * (plot.right - plot.left)
+/// `getPixelForValue` over the shared [`category_fraction`]).
+pub(crate) fn x_position(plot: &Rect, count: usize, index: usize) -> f64 {
+    plot.left + category_fraction(count, index) * (plot.right - plot.left)
 }
 
 /// A number for an SVG attribute: two decimals at most, no trailing zeros.
@@ -325,7 +320,6 @@ impl ChartSpec {
             .y_ticks
             .into_iter()
             .map(|(value, label)| YTick {
-                value,
                 y: y_of(value),
                 label,
             })

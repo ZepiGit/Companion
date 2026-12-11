@@ -26,7 +26,7 @@ use crate::context::{normalize, normalize_context, GameContext};
 use crate::format::js_number_string;
 use crate::i18n::{t as tr, ui_lang, Lang};
 use crate::js_value::truthy;
-use crate::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
+use crate::overlay::next_buy::opacity_percent;
 use crate::prefs::{keys, PrefStore};
 
 /// `LolData.champs` reduced to what `champId` reads (ui/shared.js:1032): the
@@ -137,9 +137,7 @@ impl SkillsModel {
             skills_of(live, champions, prefs, ui_lang(prefs)).map_or(View::Hidden, View::Shown);
         Self {
             view,
-            opacity_percent: prefs
-                .get_number(keys::OVERLAY_OPACITY_V1)
-                .unwrap_or(DEFAULT_OPACITY_PERCENT),
+            opacity_percent: opacity_percent(prefs),
         }
     }
 }

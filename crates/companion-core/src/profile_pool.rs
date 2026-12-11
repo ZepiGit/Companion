@@ -24,12 +24,9 @@ use crate::profile::{
 };
 use crate::profile_history::data::{int, num, HistoryRow};
 use crate::profile_history::field::Field;
-use crate::profile_history::row::{champion_icon, game_context, match_result, queue_label};
-use crate::profile_history::time::profile_time_ago;
+use crate::profile_history::row::{champion_icon, row_view, RowEnv};
 use crate::profile_history::Icon;
-use crate::profile_overview::replace_tokens;
-
-const UNKNOWN: &str = "\u{2013}";
+use crate::profile_overview::{replace_tokens, sample_suffix, UNKNOWN};
 
 /// One row of `championPerformance` (`champion_performance_rows` of the
 /// backend). The backend leaves a measurement out when no game measured it and
@@ -130,18 +127,24 @@ pub struct PoolEnv<'a> {
 /// the games of the row.
 fn metric_sample(count: Option<f64>, total: f64, t: &dyn Fn(&str) -> String) -> String {
     match count {
-        Some(count) if count.fract() == 0.0 && count < total => format!(
-            " \u{b7} {}",
-            replace_tokens(
-                &t("profile.stats.sample"),
-                &[
-                    ("n", js_number_string(count)),
-                    ("total", js_number_string(total))
-                ],
-            )
-        ),
+        Some(count) if count.fract() == 0.0 && count < total => {
+            sample_suffix(&js_number_string(count), &js_number_string(total), t)
+        }
         _ => String::new(),
     }
+}
+
+/// The record text of a win/loss pair: the list row separates with a dash,
+/// the panel box with a space.
+fn record_text(wins: f64, games: f64, separator: &str, t: &dyn Fn(&str) -> String) -> String {
+    format!(
+        "{}{}{}{}{}",
+        js_number_string(wins),
+        t("profile.wins"),
+        separator,
+        js_number_string(games - wins),
+        t("profile.losses")
+    )
 }
 
 /// One row of the pool list.
@@ -211,13 +214,7 @@ pub fn pool_rows(
             }
             let wr = row.win_rate();
             let record = match (wr, row.wins.get()) {
-                (Some(_), Some(wins)) => format!(
-                    "{}{} - {}{}",
-                    js_number_string(wins),
-                    t("profile.wins"),
-                    js_number_string(games - wins),
-                    t("profile.losses")
-                ),
+                (Some(_), Some(wins)) => record_text(wins, games, " - ", t),
                 _ => UNKNOWN.to_owned(),
             };
             Some(PoolRowView {
@@ -337,13 +334,7 @@ pub fn pool_detail(
         .map(|(percent, wins)| WinRateBox {
             percent,
             class: winrate_class(Some(percent)),
-            record: format!(
-                "{}{} {}{}",
-                js_number_string(wins),
-                t("profile.wins"),
-                js_number_string(games - wins),
-                t("profile.losses")
-            ),
+            record: record_text(wins, games, " ", t),
         });
 
     let measured = |value: Field<f64>| value.get().and_then(profile_number);
@@ -391,30 +382,23 @@ pub fn pool_detail(
         })
         .take(5)
         .map(|game| {
-            let context = game_context(
-                game.queue_id.get(),
-                game.game_mode.as_deref(),
-                game.position.as_deref(),
+            let view = row_view(
+                game,
+                &RowEnv {
+                    assets: env.assets,
+                    lang: env.lang,
+                    now_ms: env.now_ms,
+                },
+                t,
             );
-            let (state, result) =
-                match_result(game.win.get(), game.placement.get(), context.mode, t);
-            let queue = queue_label(game, &context, t);
-            let part = |value: Field<f64>| {
-                measured(value).map_or_else(|| UNKNOWN.to_owned(), js_number_string)
-            };
-            let kda = format!(
-                "{}/{}/{}",
-                part(game.kills),
-                part(game.deaths),
-                part(game.assists)
-            );
+            let kda = view.kda.join("/");
             PoolMatch {
-                state: state.class(),
-                result,
-                title: format!("{queue} \u{b7} {kda}"),
-                queue,
+                state: view.state.class(),
+                result: view.result,
+                title: format!("{} \u{b7} {kda}", view.queue),
+                queue: view.queue,
                 kda,
-                when: profile_time_ago(game.created_at.get(), env.now_ms, env.lang),
+                when: view.time,
             }
         })
         .collect();

@@ -13,7 +13,9 @@
 
 use serde_json::Value;
 
-use super::{js_to_number, rune_icon, rune_name, shard_key, shard_label, Icon, SHARD_ROWS};
+use super::{
+    js_to_number, rune_icon, rune_name, shard_key, shard_label, Icon, SHARD_ROWS, UNKNOWN,
+};
 use crate::assets_url::Assets;
 use crate::rune_trees::{RuneOption, RuneSlot, RuneTree};
 
@@ -129,30 +131,39 @@ pub fn runes_preview(
     let key_name = rune_name(assets, keystone);
     let mut names: Vec<String> = key_name.map(str::to_owned).into_iter().collect();
     let mut minis = Vec::new();
-    for id in runes.primary.iter().skip(1).take(3) {
-        let icon = rune_icon(assets, *id);
-        if icon.url.is_none() {
-            continue;
-        }
-        names.extend(rune_name(assets, *id).map(str::to_owned));
-        minis.push(Mini::Rune {
-            icon,
-            secondary: false,
-        });
-    }
-    if !runes.secondary.is_empty() {
-        minis.push(Mini::Separator);
-        for id in runes.secondary.iter().take(2) {
-            let icon = rune_icon(assets, *id);
+    // One mini per resolved rune; unresolved ones leave names and minis alike.
+    fn push_runes(
+        assets: &Assets,
+        ids: impl Iterator<Item = i64>,
+        secondary: bool,
+        names: &mut Vec<String>,
+        minis: &mut Vec<Mini>,
+    ) {
+        for id in ids {
+            let icon = rune_icon(assets, id);
             if icon.url.is_none() {
                 continue;
             }
-            names.extend(rune_name(assets, *id).map(str::to_owned));
-            minis.push(Mini::Rune {
-                icon,
-                secondary: true,
-            });
+            names.extend(rune_name(assets, id).map(str::to_owned));
+            minis.push(Mini::Rune { icon, secondary });
         }
+    }
+    push_runes(
+        assets,
+        runes.primary.iter().skip(1).take(3).copied(),
+        false,
+        &mut names,
+        &mut minis,
+    );
+    if !runes.secondary.is_empty() {
+        minis.push(Mini::Separator);
+        push_runes(
+            assets,
+            runes.secondary.iter().take(2).copied(),
+            true,
+            &mut names,
+            &mut minis,
+        );
     }
     for id in runes.shards.iter().take(3) {
         let label = shard_label(*id, t);
@@ -390,7 +401,7 @@ pub fn rune_board(
         "{}: {}{}",
         t("profile.match.runes"),
         if names.is_empty() {
-            "\u{2013}".to_owned()
+            UNKNOWN.to_owned()
         } else {
             names.join(" \u{b7} ")
         },

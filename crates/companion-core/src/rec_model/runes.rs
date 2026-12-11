@@ -19,8 +19,9 @@ use crate::profile_history::shard_label;
 use crate::rune_trees::RuneTree;
 
 /// The three stat shard rows since patch 14.2. The same id may stand in two
-/// rows; each row compares its own position (`LolData.SHARD_ROWS`).
-pub const SHARD_ROWS: [[i64; 3]; 3] = [[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]];
+/// rows; each row compares its own position (`LolData.SHARD_ROWS`), defined
+/// once with the catalog in `profile_history`.
+pub use crate::profile_history::SHARD_ROWS;
 
 /// Tree id to the token that tints the ring of its chosen runes.
 const TREE_TINTS: [(i64, &str); 5] = [
@@ -282,13 +283,22 @@ fn rune_shards(assets: &Assets, shards: &[Value], lang: Lang) -> RuneColumn {
     RuneColumn::Shards { rows }
 }
 
+/// The compact row of the chosen runes, each with its catalog name.
+fn compact_row(assets: &Assets, ids: &[i64]) -> Vec<Img> {
+    ids.iter()
+        .map(|id| rune_img(assets, Some(*id), "rune-icon", rune_name(assets, *id)))
+        .collect()
+}
+
 /// `buildRunePage(page)`: the board columns of one page, built with the
 /// catalog of the moment it shows, the shards named in `lang`.
 pub fn build_rune_page(assets: &Assets, page: &Value, lang: Lang) -> RunePageView {
     let runes = ids(page, "runes");
     let secondary = ids(page, "secondary");
     let mut columns = Vec::new();
-    let primary_tree = if runes.is_empty() || assets.rune_trees.is_none() {
+    // An empty page has no primary tree to find; `find_tree` itself answers
+    // `None` while the catalog carries no trees.
+    let primary_tree = if runes.is_empty() {
         None
     } else {
         find_tree(assets, tree_of(assets, runes.first().copied()))
@@ -305,29 +315,18 @@ pub fn build_rune_page(assets: &Assets, page: &Value, lang: Lang) -> RunePageVie
                     rune_name(assets, *id),
                 )
             }),
-            row: runes
-                .iter()
-                .skip(1)
-                .map(|id| rune_img(assets, Some(*id), "rune-icon", rune_name(assets, *id)))
-                .collect(),
+            row: compact_row(assets, runes.get(1..).unwrap_or(&[])),
         }),
     }
     let mut stack = Vec::new();
     if !secondary.is_empty() {
-        let tree = if assets.rune_trees.is_some() {
-            find_tree(assets, tree_of(assets, secondary.first().copied()))
-        } else {
-            None
-        };
+        let tree = find_tree(assets, tree_of(assets, secondary.first().copied()));
         stack.push(match tree {
             Some(tree) => RuneColumn::Board(rune_board(assets, tree, &secondary, false)),
             None => RuneColumn::Compact {
                 primary: false,
                 keystone: None,
-                row: secondary
-                    .iter()
-                    .map(|id| rune_img(assets, Some(*id), "rune-icon", rune_name(assets, *id)))
-                    .collect(),
+                row: compact_row(assets, &secondary),
             },
         });
     }

@@ -29,7 +29,7 @@ pub struct SpellsImport {
 }
 
 /// The old UI's log line when the rune page cannot be sent.
-pub const RUNES_INCOMPLETE_LOG: &str =
+pub(crate) const RUNES_INCOMPLETE_LOG: &str =
     "Runen-Import \u{fc}bersprungen: Empfehlung ist unvollst\u{e4}ndig.";
 
 /// What a click sends, and the log line of a page that cannot be sent.
@@ -39,13 +39,15 @@ pub struct ImportPlan {
     pub spells: Option<SpellsImport>,
     /// The old UI's log line when nothing or not all of it can go out.
     pub log: Option<&'static str>,
+    /// The rune page was incomplete in a mode that shows runes.
+    pub incomplete: bool,
 }
 
 impl ImportPlan {
     /// The rune page could not be sent and the old UI says so in its log
     /// (not in a mode without runes).
     pub fn runes_incomplete(&self) -> bool {
-        self.runes.is_none() && self.log == Some(RUNES_INCOMPLETE_LOG)
+        self.runes.is_none() && self.incomplete
     }
 }
 
@@ -112,6 +114,7 @@ pub fn auto_import(
             runes: None,
             spells: None,
             log: Some("Keine Empfehlung zum Importieren gefunden."),
+            incomplete: false,
         };
     };
     let position = rec
@@ -146,6 +149,7 @@ pub fn auto_import(
         .collect();
     let numbers: Option<Vec<i64>> = perks.iter().map(|id| id.as_i64()).collect();
     let mut log = None;
+    let mut incomplete = false;
     let runes = match (tree(primary.first()), tree(secondary.first()), numbers) {
         (Some(primary_style), Some(sub_style), Some(perks)) if perks.len() == 9 => {
             Some(RunesImport {
@@ -164,6 +168,7 @@ pub fn auto_import(
             };
             if !mode_hides_runes(mode, position) {
                 log = Some(RUNES_INCOMPLETE_LOG);
+                incomplete = true;
             }
             None
         }
@@ -181,23 +186,37 @@ pub fn auto_import(
                 spell2: ids[1].as_i64()?,
             })
         });
-    ImportPlan { runes, spells, log }
+    ImportPlan {
+        runes,
+        spells,
+        log,
+        incomplete,
+    }
+}
+
+fn import_log(result: &Result<Value, String>, success: &str, failure: &str) -> String {
+    match result {
+        Ok(_) => success.to_owned(),
+        Err(error) => format!("{failure}: {error}"),
+    }
 }
 
 /// The log line after `import_runes` answered.
 pub fn runes_import_log(result: &Result<Value, String>) -> String {
-    match result {
-        Ok(_) => "Runen erfolgreich importiert.".to_owned(),
-        Err(error) => format!("Fehler beim Runen-Import: {error}"),
-    }
+    import_log(
+        result,
+        "Runen erfolgreich importiert.",
+        "Fehler beim Runen-Import",
+    )
 }
 
 /// The log line after `import_spells` answered.
 pub fn spells_import_log(result: &Result<Value, String>) -> String {
-    match result {
-        Ok(_) => "Spells erfolgreich importiert.".to_owned(),
-        Err(error) => format!("Fehler beim Spell-Import: {error}"),
-    }
+    import_log(
+        result,
+        "Spells erfolgreich importiert.",
+        "Fehler beim Spell-Import",
+    )
 }
 
 #[cfg(test)]

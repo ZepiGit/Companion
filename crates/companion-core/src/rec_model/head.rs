@@ -5,12 +5,13 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use super::chain::PageInputs;
 use super::context::recommendation_mode;
-use super::js::{js_text, or_else, truthy};
+use super::js::{js_text, truthy};
 use super::render::HiddenSections;
-use crate::assets_url::Assets;
 use crate::champs_model::RANK_OPTIONS;
 use crate::i18n::{t, Lang};
+use crate::live_board::mayhem::mode_label;
 use crate::shell::Mode;
 
 /// The head: portrait, name and the context line.
@@ -51,17 +52,11 @@ fn text_at<'a>(value: &'a Value, path: &[&str]) -> &'a Value {
 /// `updateRecChampionHead(rec)`. Without a champion the head only hides and
 /// keeps what it showed (`previous`). `input` is the text of `#rec-champ`,
 /// the name of a champion the catalog does not know.
-#[allow(clippy::too_many_arguments)]
-pub fn head_view(
+pub(super) fn head_view(
     previous: &HeadView,
     champion: Option<i64>,
     rec: Option<&Value>,
-    input: &str,
-    mode: Mode,
-    rec_pos: &str,
-    rec_tier: &str,
-    assets: &Assets,
-    lang: Lang,
+    page: &PageInputs<'_>,
 ) -> HeadView {
     let Some(champion) = champion else {
         return HeadView {
@@ -69,14 +64,15 @@ pub fn head_view(
             ..previous.clone()
         };
     };
-    let name = assets
+    let name = page
+        .assets
         .champs
         .as_ref()
         .and_then(|champs| champs.get(&champion))
         .map(|champ| champ.name.clone())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| input.to_owned());
-    let map = match mode {
+        .unwrap_or_else(|| page.input.to_owned());
+    let map = match page.mode {
         Mode::Aram | Mode::Mayhem => "Howling Abyss",
         Mode::Arena => "Rings of Wrath",
         Mode::Rift => "Summoner's Rift",
@@ -85,9 +81,9 @@ pub fn head_view(
     let position = rec
         .map(|rec| text_at(rec, &["position"]))
         .filter(|position| truthy(position))
-        .map_or_else(|| rec_pos.to_owned(), js_text);
+        .map_or_else(|| page.rec_pos.to_owned(), js_text);
     if let Some(key) = role_key(&position) {
-        let label = t(key, lang);
+        let label = t(key, page.lang);
         parts.push(if label.is_empty() {
             position.clone()
         } else {
@@ -98,11 +94,11 @@ pub fn head_view(
         Some(rec) => Some(text_at(rec, &["context", "tier"]))
             .filter(|tier| truthy(tier))
             .map(js_text),
-        None => Some(rec_tier.to_owned()).filter(|tier| !tier.is_empty()),
+        None => Some(page.rec_tier.to_owned()).filter(|tier| !tier.is_empty()),
     };
-    if mode == Mode::Rift {
+    if page.mode == Mode::Rift {
         if let Some(tier) = &tier {
-            parts.push(rank_label(tier, lang).unwrap_or_else(|| tier.clone()));
+            parts.push(rank_label(tier, page.lang).unwrap_or_else(|| tier.clone()));
         }
     }
     if let Some(region) = rec
@@ -111,15 +107,12 @@ pub fn head_view(
     {
         parts.push(js_text(region));
     }
-    if let Some(patch) = rec
-        .map(|rec| text_at(rec, &["patch"]))
-        .filter(|patch| truthy(patch))
-    {
-        parts.push(t("rec.metaPatch", lang).replacen("{patch}", &js_text(patch), 1));
+    if let Some(patch) = rec.and_then(|rec| patch_text(rec, page.lang)) {
+        parts.push(patch);
     }
     HeadView {
         hidden: false,
-        icon: assets.champ_icon_url(champion),
+        icon: page.assets.champ_icon_url(champion),
         name,
         context: parts.join(" \u{b7} "),
     }
@@ -140,18 +133,11 @@ pub struct MetaView {
     pub provenance: Option<Provenance>,
 }
 
-fn mode_label(mode: &str, lang: Lang) -> String {
-    t(
-        match mode {
-            "RIFT" => "queue.rift",
-            "ARAM" => "queue.aram",
-            "MAYHEM" => "queue.mayhem",
-            "ARENA" => "queue.arena",
-            _ => "queue.unknown",
-        },
-        lang,
-    )
-    .into_owned()
+/// The patch part of a meta line: the `metaPatch` text for a truthy patch,
+/// nothing without one (the data line falls back to `patchUnknown`).
+fn patch_text(rec: &Value, lang: Lang) -> Option<String> {
+    let patch = text_at(rec, &["patch"]);
+    truthy(patch).then(|| t("rec.metaPatch", lang).replacen("{patch}", &js_text(patch), 1))
 }
 
 const PROVENANCE_LABELS: [(&str, &str); 9] = [
@@ -166,60 +152,12 @@ const PROVENANCE_LABELS: [(&str, &str); 9] = [
     ("itemPopularity", "builds.itemPopularity"),
 ];
 
-/// `sourceText(entry)`: provider, patch, region, rank, queue, the offline
-/// mark and the outdated mark, the section's own values first.
-fn source_text(rec: &Value, entry: &Value, lang: Lang) -> String {
-    let field = |key: &str, fallback: &Value| -> Value {
-        or_else(text_at(entry, &[key]), fallback).clone()
-    };
-    let patch_unknown = Value::String(t("rec.patchUnknown", lang).into_owned());
-    let patch = {
-        let own = text_at(entry, &["patch"]);
-        if truthy(own) {
-            own.clone()
-        } else {
-            or_else(text_at(rec, &["patch"]), &patch_unknown).clone()
-        }
-    };
-    let stale = truthy(text_at(entry, &["stale"])) || truthy(text_at(rec, &["stale"]));
-    let parts = [
-        field("provider", text_at(rec, &["provider"])),
-        patch,
-        field("region", text_at(rec, &["context", "region"])),
-        field("tier", text_at(rec, &["context", "tier"])),
-        field("queue", text_at(rec, &["context", "queue"])),
-        Value::String(if stale {
-            t("rec.metaStale", lang).into_owned()
-        } else {
-            String::new()
-        }),
-        Value::String(
-            if text_at(rec, &["patchStatus"]).as_str() == Some("stale") {
-                t("rec.patchOutdated", lang).into_owned()
-            } else {
-                String::new()
-            },
-        ),
-    ];
-    parts
-        .iter()
-        .filter(|part| truthy(part))
-        .map(js_text)
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ")
-}
-
 /// `updateRecActionMeta(rec)` without the head: the data line and its
 /// provenance.
-pub fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> MetaView {
+pub(super) fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> MetaView {
     let mode = recommendation_mode(rec);
     let mut parts = vec![
-        match text_at(rec, &["patch"]) {
-            patch if truthy(patch) => {
-                t("rec.metaPatch", lang).replacen("{patch}", &js_text(patch), 1)
-            }
-            _ => t("rec.patchUnknown", lang).into_owned(),
-        },
+        patch_text(rec, lang).unwrap_or_else(|| t("rec.patchUnknown", lang).into_owned()),
         mode_label(&mode, lang),
     ];
     // `parts.filter(Boolean)` drops a missing or empty position.
@@ -269,8 +207,10 @@ pub fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> MetaView {
         if !present {
             continue;
         }
-        let entry = text_at(rec, &["provenance", section]);
-        rows.push((t(label, lang).into_owned(), source_text(rec, entry, lang)));
+        rows.push((
+            t(label, lang).into_owned(),
+            crate::live_board::panel::source_text(rec, section, lang),
+        ));
     }
     for (label, section, is_hidden) in [
         ("rec.variants", "core", hidden.variants),

@@ -217,12 +217,6 @@ impl WriteCommand {
             Self::Remove { .. } => "storage_remove",
         }
     }
-
-    pub fn key(&self) -> &str {
-        match self {
-            Self::Set { key, .. } | Self::Remove { key } => key,
-        }
-    }
 }
 
 /// Identity of one queued write, handed back to the completion report. It
@@ -652,9 +646,13 @@ fn default_hold_config() -> HoldConfig {
 
 /// Value of `loadingCalibration_v1`: the switch plus scale, x and y in
 /// percent. One definition with the loadscreen's reader.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub use crate::overlay::loadscreen::Calibration as LoadingCalibration;
 
 /// Value of `relicTracker_v1`: the backend-owned heal-relic opt-in.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct RelicTrackerSettings {
     #[serde(default)]

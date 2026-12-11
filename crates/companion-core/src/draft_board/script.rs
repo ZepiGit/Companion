@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use crate::assets_url::{Assets, ChampionAsset, SpellAsset};
 use crate::i18n::Lang;
 use crate::items::ItemDb;
+use crate::prefs::keys;
 
 use super::banner::{BannerEnv, BannerView};
 use super::session::{DraftSession, Effect, Env, Outcome, Request};
@@ -136,14 +137,14 @@ struct Record {
 impl Page {
     fn region(&self) -> String {
         self.store
-            .get("recRegion_v1")
+            .get(keys::REC_REGION_V1)
             .cloned()
             .unwrap_or_else(|| "GLOBAL".to_owned())
     }
 
     fn tier(&self) -> String {
         self.store
-            .get("recTier_v1")
+            .get(keys::REC_TIER_V1)
             .cloned()
             .unwrap_or_else(|| "emerald".to_owned())
     }
@@ -180,18 +181,18 @@ impl Page {
                     if let Some(name) = name {
                         pick.insert("name".to_owned(), name);
                     }
-                    self.set_item(record, "currentChamp", Value::Object(pick).to_string());
+                    self.set_item(record, keys::CURRENT_CHAMP, Value::Object(pick).to_string());
                 }
                 Effect::SkillOrder { champion_id, data } => {
                     let mut all = self
                         .store
-                        .get("skillOrder_v1")
+                        .get(keys::SKILL_ORDER_V1)
                         .and_then(|text| serde_json::from_str::<Value>(text).ok())
                         .and_then(|value| value.as_object().cloned())
                         .unwrap_or_default();
                     all.insert(champion_id.to_string(), data);
                     let all = crate::builds_model::js_ordered(all);
-                    self.set_item(record, "skillOrder_v1", Value::Object(all).to_string());
+                    self.set_item(record, keys::SKILL_ORDER_V1, Value::Object(all).to_string());
                 }
                 Effect::MatchContext => {}
             }
@@ -238,7 +239,7 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
     };
     if lang != Lang::En {
         page.store
-            .insert("uiLang_v1".to_owned(), lang.code().to_owned());
+            .insert(keys::UI_LANG_V1.to_owned(), lang.code().to_owned());
     }
     let db = ItemDb::default();
     // The boot refresh of the old page (`refreshBannerChampion()`).
@@ -326,7 +327,7 @@ pub fn run(spec: &Value, assets: &Assets) -> Vec<ScriptStep> {
             "lang" => {
                 let code = step["lang"].as_str().unwrap_or("en");
                 page.lang = Lang::from_code(code).unwrap_or(Lang::En);
-                page.set_item(&mut record, "uiLang_v1", code.to_owned());
+                page.set_item(&mut record, keys::UI_LANG_V1, code.to_owned());
                 let env = Env {
                     lang: page.lang,
                     ..env

@@ -6,6 +6,7 @@
 //! A missing or broken hold entry falls back to hold-on-Tab, the default the
 //! user asked for.
 
+use super::{js_max, js_min};
 use serde::{Deserialize, Serialize};
 #[cfg(any(test, feature = "test-support"))]
 use serde_json::json;
@@ -42,24 +43,6 @@ pub fn clamp_panel_pos(
     PanelPos {
         x: js_max(0.0, js_min(x, max_x)),
         y: js_max(0.0, js_min(y, max_y)),
-    }
-}
-
-/// JS `Math.min`: any NaN argument makes the result NaN, unlike `f64::min`.
-fn js_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.min(b)
-    }
-}
-
-/// JS `Math.max`: any NaN argument makes the result NaN, unlike `f64::max`.
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.max(b)
     }
 }
 
@@ -147,7 +130,9 @@ pub fn place_panel(
     clamp_panel_pos(stack_x, stack_y, panel_w, panel_h, view_w, view_h)
 }
 
-/// JS `Math.round`: half away from zero, and NaN stays NaN.
+/// Rust `f64::round`: half away from zero, and NaN stays NaN. JS `Math.round`
+/// sends negative halves up instead, so this differs from it at negative .5
+/// values; the clamp in [`clamp_panel_pos`] is what the callers rely on.
 fn js_round(value: f64) -> f64 {
     if value.is_nan() {
         f64::NAN

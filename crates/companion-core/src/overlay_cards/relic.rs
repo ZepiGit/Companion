@@ -23,9 +23,6 @@ const STATUSES: [&str; 5] = [
 /// The status line is still fresh while the observation is at most this old.
 const FRESH_MS: f64 = 1200.0;
 
-/// `Number.MAX_SAFE_INTEGER`.
-const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
-
 /// The dictionary key of a reason code; a code the page does not know shows
 /// the generic text and never the raw code.
 fn reason_key(code: &str) -> &'static str {
@@ -58,8 +55,9 @@ fn nullable_string(value: Option<&Value>) -> bool {
 }
 
 fn safe_revision(value: Option<&Value>) -> Option<i64> {
-    let number = value?.as_f64()?;
-    (number.fract() == 0.0 && (0.0..=MAX_SAFE).contains(&number)).then_some(number as i64)
+    value
+        .and_then(crate::overlay::js_safe_integer)
+        .map(|revision| revision as i64)
 }
 
 /// `validRelicSnapshot`: schema 1, a safe revision, a known status, string or

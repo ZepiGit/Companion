@@ -145,7 +145,7 @@ pub struct AdvisorRow {
     pub fill: String,
     pub stats: Vec<Tagged>,
     pub chip: Option<Tagged>,
-    pub pick: (i64, String),
+    pub pick: i64,
 }
 
 /// `#pick-advisor-list`.

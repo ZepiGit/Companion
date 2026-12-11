@@ -83,24 +83,20 @@ fn strip_accent(c: char) -> char {
 /// case (lowercase before uppercase). Scripts the table does not know compare
 /// by code point at level one.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
-    let primary = |text: &str| text.chars().map(collation_key).collect::<Vec<_>>();
-    primary(a)
-        .cmp(&primary(b))
+    // Iterator comparison is the same lexicographic order as comparing the
+    // collected key vectors, without allocating them per comparison.
+    a.chars()
+        .map(collation_key)
+        .cmp(b.chars().map(collation_key))
         .then_with(|| {
-            let accents = |text: &str| {
-                text.chars()
-                    .map(|c| u32::from(strip_accent(c) != c))
-                    .collect::<Vec<_>>()
-            };
-            accents(a).cmp(&accents(b))
+            a.chars()
+                .map(|c| u32::from(strip_accent(c) != c))
+                .cmp(b.chars().map(|c| u32::from(strip_accent(c) != c)))
         })
         .then_with(|| {
-            let cases = |text: &str| {
-                text.chars()
-                    .map(|c| u32::from(c.is_uppercase()))
-                    .collect::<Vec<_>>()
-            };
-            cases(a).cmp(&cases(b))
+            a.chars()
+                .map(|c| u32::from(c.is_uppercase()))
+                .cmp(b.chars().map(|c| u32::from(c.is_uppercase())))
         })
 }
 
@@ -247,7 +243,7 @@ pub struct ProfileUsage {
 }
 
 /// Compact tiles of the quick pick at most.
-pub const QUICK_PICK_LIMIT: usize = 8;
+const QUICK_PICK_LIMIT: usize = 8;
 /// Most played champions of the recent matches that make it into the tiles.
 const QUICK_PICK_MOST_PLAYED: usize = 4;
 
@@ -570,10 +566,10 @@ impl TierSelection {
         stored_tier: Option<&str>,
         stored_region: Option<&str>,
     ) -> Self {
-        let role = if queue == TierQueue::Sr {
-            role.as_str()
-        } else {
+        let role = if tier_role_disabled(queue) {
             TierRole::All.as_str()
+        } else {
+            role.as_str()
         };
         Self {
             queue,
@@ -652,13 +648,24 @@ pub fn tier_table(
     expanded: bool,
 ) -> TierTable {
     let query = normalize(query);
-    let filtered: Vec<&TierRow> = rows
-        .iter()
-        .filter(|row| {
-            query.is_empty()
-                || name_of(row.champion_id).is_some_and(|name| normalize(&name).contains(&query))
-        })
-        .collect();
+    // With a search active the name is looked up here and kept for its view;
+    // without one it is looked up only for the rows inside the window, as
+    // before.
+    let mut filtered: Vec<(&TierRow, Option<String>)> = Vec::new();
+    for row in rows {
+        let name = if query.is_empty() {
+            None
+        } else {
+            name_of(row.champion_id)
+        };
+        if query.is_empty()
+            || name
+                .as_ref()
+                .is_some_and(|name| normalize(name).contains(&query))
+        {
+            filtered.push((row, name));
+        }
+    }
     let window = if expanded {
         filtered.len()
     } else {
@@ -666,8 +673,11 @@ pub fn tier_table(
     };
     let views = filtered[..window]
         .iter()
-        .filter_map(|row| {
-            let name = name_of(row.champion_id)?;
+        .filter_map(|(row, name)| {
+            let name = match name {
+                Some(name) => name.clone(),
+                None => name_of(row.champion_id)?,
+            };
             Some(TierRowView {
                 champion_id: row.champion_id,
                 tier: row.tier.clone().unwrap_or_default().to_uppercase(),
@@ -1172,10 +1182,14 @@ impl MayhemHub {
         }
     }
 
+    // Replay/test support kept out of the shipped build: the hub draws from
+    // `view`, these two getters exist for the tests that pin the load states.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn pool_load(&self) -> PoolLoad {
         self.pool_load
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn champ_load(&self) -> ChampLoad {
         self.champ_load
     }

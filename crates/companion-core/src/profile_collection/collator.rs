@@ -35,6 +35,8 @@ pub struct Collator<'a> {
 
 impl<'a> Collator<'a> {
     /// The root order only.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn root() -> Self {
         Self { ranks: None }
     }
@@ -59,20 +61,24 @@ impl<'a> Collator<'a> {
     }
 }
 
-/// The names of the champion table of one catalog snapshot (`#<id>` for a
-/// champion without a name).
+/// The catalog name of a champion, or `#<id>` while the catalog carries no
+/// name for it. (Unlike [`champion_name`], which keeps an empty catalog name
+/// of a known champion as it is.)
+pub(crate) fn catalog_name(id: i64, name: &str) -> String {
+    if name.is_empty() {
+        format!("#{id}")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// The names of the champion table of one catalog snapshot.
 fn table_names(assets: &Assets) -> impl Iterator<Item = String> + '_ {
     assets
         .champs
         .iter()
         .flat_map(|champs| champs.iter())
-        .map(|(id, champ)| {
-            if champ.name.is_empty() {
-                format!("#{id}")
-            } else {
-                champ.name.clone()
-            }
-        })
+        .map(|(id, champ)| catalog_name(*id, &champ.name))
 }
 
 /// Every name the collection compares: the champions of both catalog

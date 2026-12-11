@@ -147,6 +147,16 @@ pub struct RunOutcome {
     pub reload: bool,
 }
 
+/// The stopped-run error of an answer: the written error text, while an
+/// absent, `null` or empty one reads as a finished run.
+fn answer_error(answer: &SyncAnswer) -> Option<String> {
+    answer
+        .error
+        .value()
+        .filter(|error| !error.is_empty())
+        .cloned()
+}
+
 /// `runSync`: the answer of `sync_match_history`. A failure of the sync keeps
 /// the list as it is; a success reloads it.
 pub fn sync_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
@@ -155,12 +165,7 @@ pub fn sync_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
             note: HistoryNote::SyncFailed(error),
             reload: false,
         },
-        Ok(answer) => match answer
-            .error
-            .value()
-            .filter(|error| !error.is_empty())
-            .cloned()
-        {
+        Ok(answer) => match answer_error(&answer) {
             Some(error) => RunOutcome {
                 note: if error == "disconnected" {
                     HistoryNote::Disconnected
@@ -190,12 +195,7 @@ pub fn backfill_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
             reload: false,
         },
         Ok(answer) => RunOutcome {
-            note: match answer
-                .error
-                .value()
-                .filter(|error| !error.is_empty())
-                .cloned()
-            {
+            note: match answer_error(&answer) {
                 Some(error) => HistoryNote::BackfillPartial(error),
                 None => match answer.synced.get().unwrap_or(0) {
                     n if n > 0 => HistoryNote::BackfillDone(n),

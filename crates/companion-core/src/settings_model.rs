@@ -198,15 +198,25 @@ impl ConfigStatus {
         let Some(key) = self.key else {
             return String::new();
         };
-        let mut text = t(key, lang).into_owned();
-        for (name, value) in &self.values {
-            let resolved = match value {
-                ConfigValue::Key(key) => t(key, lang).into_owned(),
-                ConfigValue::Text(text) => text.clone(),
-            };
-            text = text.replace(&format!("{{{name}}}"), &resolved);
-        }
-        text
+        let text = t(key, lang);
+        let resolved: Vec<(&str, String)> = self
+            .values
+            .iter()
+            .map(|(name, value)| {
+                (
+                    *name,
+                    match value {
+                        ConfigValue::Key(key) => t(key, lang).into_owned(),
+                        ConfigValue::Text(text) => text.clone(),
+                    },
+                )
+            })
+            .collect();
+        let borrowed: Vec<(&str, &str)> = resolved
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        crate::champs_model::replace_tokens(&text, &borrowed)
     }
 
     /// The inline colour of the status line: the state tokens, or none.

@@ -74,6 +74,8 @@ impl MetaStep {
     }
 
     /// The load the request began at once, if any.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn began(&self) -> Option<u64> {
         match self {
             Self::Ready(open) => open.began,
@@ -85,7 +87,7 @@ impl MetaStep {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Waiting<L> {
     Items { number: u64, locale: L },
-    Meta { attempt: u64, locale: String },
+    Meta { attempt: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,6 +96,16 @@ enum ManifestStep {
     Call(u64),
     Wait,
     Failed(String, Option<u64>),
+}
+
+impl ManifestStep {
+    /// The order of the manifest call this step starts, if any.
+    fn call_order(&self) -> Option<u64> {
+        match self {
+            Self::Call(order) => Some(*order),
+            _ => None,
+        }
+    }
 }
 
 /// Both catalog halves of one window and their shared manifest step.
@@ -184,10 +196,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
                 self.waiting.push(Waiting::Items { number, locale });
                 ItemStep::Waiting {
                     number,
-                    call: match step {
-                        ManifestStep::Call(order) => Some(order),
-                        _ => None,
-                    },
+                    call: step.call_order(),
                 }
             }
         }
@@ -210,16 +219,10 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
             }
             step => {
                 let attempt = self.meta.start_attempt(locale);
-                self.waiting.push(Waiting::Meta {
-                    attempt,
-                    locale: locale.to_owned(),
-                });
+                self.waiting.push(Waiting::Meta { attempt });
                 MetaStep::Waiting {
                     attempt,
-                    call: match step {
-                        ManifestStep::Call(order) => Some(order),
-                        _ => None,
-                    },
+                    call: step.call_order(),
                 }
             }
         }
@@ -278,10 +281,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
             self.items.heard(&self.manifest);
         }
         self.meta.set_predecessor(self.manifest.previous());
-        let failed = match (self.manifest.version(), &self.manifest_error) {
-            (None, Some((error, retry))) => Some((error.clone(), *retry)),
-            _ => None,
-        };
+        let failed = self.manifest_failure();
         for request in std::mem::take(&mut self.waiting) {
             match request {
                 Waiting::Items { number, locale } => {
@@ -295,7 +295,7 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
                     };
                     self.item_answers.insert(number, answer);
                 }
-                Waiting::Meta { attempt, locale: _ } => {
+                Waiting::Meta { attempt } => {
                     let began = match &failed {
                         Some((error, _)) => {
                             self.meta.fail_attempt(attempt, error.clone());
@@ -330,6 +330,15 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
         self.meta_answers.remove(&attempt)
     }
 
+    /// The failure the waiting and new requests get: a manifest call that
+    /// failed while none is known, with the server's retry wait.
+    fn manifest_failure(&self) -> Option<(String, Option<u64>)> {
+        match (&self.manifest.version(), &self.manifest_error) {
+            (None, Some((error, retry))) => Some((error.clone(), *retry)),
+            _ => None,
+        }
+    }
+
     fn manifest_step(&mut self, now_ms: u64) -> ManifestStep {
         if self.manifest_call.is_some() {
             return ManifestStep::Wait;
@@ -339,9 +348,9 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
             self.manifest_call = Some(order);
             return ManifestStep::Call(order);
         }
-        match (&self.manifest.version(), &self.manifest_error) {
-            (None, Some((error, retry))) => ManifestStep::Failed(error.clone(), *retry),
-            _ => ManifestStep::Known,
+        match self.manifest_failure() {
+            Some((error, retry)) => ManifestStep::Failed(error, retry),
+            None => ManifestStep::Known,
         }
     }
 }
