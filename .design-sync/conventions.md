@@ -1,13 +1,13 @@
 # LoLCompanion design conventions
 
-Dark-first "esports instrument" look: dense, calm, precise. Indigo→violet accent (`--accent` → `--accent2`), semantic colors carry meaning (`--ok` good, `--warn`, `--danger` bad, `--gold` currency ONLY). Do not build a one-color UI — use the semantic tokens.
+Dark-first "esports instrument" look: dense, calm, precise. Red accent (`--accent` → `--accent2` in the fixed Terminal theme), semantic colors carry meaning (`--ok` good, `--warn`, `--danger` bad, `--gold` currency ONLY). Do not build a one-color UI — use the semantic tokens.
 
 ## Setup
 
 No JS provider or wrapper component exists. Everything is CSS. Requirements:
 
 1. Load `styles.css` — it imports tokens, component classes, themes and the grid overlay in the correct order. Designs receive only its `@import` closure.
-2. Theme switching: set `data-theme` on the root `<html>` element. Values: *(unset)* = Professional Dark (default), `"minimal"` (light), `"glass"`, `"bold"`, `"oled"`. Every rule consumes tokens, so all components follow automatically.
+2. Theme: fixed. The app renders with `data-theme="terminal"` and `data-tight="1"` on the root `<html>` element (Terminal × Tight); there is no theme switch. Set those attributes so the token rules apply. Every rule consumes tokens, so all components follow automatically.
 3. Fonts: **Fira Sans** (UI) and **Fira Code** (numbers) are expected to be installed locally — the app's CSP forbids remote font loading, so this design system deliberately ships **no** `@font-face` and **no** Google Fonts `@import`. Where those families are absent the stack falls back to `system-ui` / `Segoe UI` / `Consolas`. Always write `font-family: var(--font-sans)` / `var(--font-mono)`, never a literal font name.
 
 ## Styling idiom — tokens, never hardcoded values
@@ -58,7 +58,7 @@ It follows the 4px spacing base: `--grid-step` 8px fine, every 4th line stronger
 
 ## Where the truth lives
 
-Read before styling: `styles.css` (entry) → then the seven app stylesheets in its import order: `tokens/tokens.css` (all tokens + `.tier-badge`), `_ds_bundle.css` (main component classes), `tokens/themes.css` (per-theme overrides), `variants.css`, `index.css`, `settings.css`, `profile.css` (largest — the profile view). `grid-overlay.css` is a review aid, not app CSS. The class vocabulary above was verified against `_ds_bundle.css`; classes defined only in `profile.css` or `variants.css` exist too but are not enumerated here — read those files when working on those surfaces.
+Read before styling: `styles.css` (entry) → then the app stylesheets in `SHELL_CSS` order (`crates/companion-app/src/app.rs`), all sourced from `crates/companion-app/assets/`: `tokens/tokens.css` (all tokens + `.tier-badge`), `_ds_bundle.css` (main component classes, from `style.css`), `tokens/themes.css` (the fixed Terminal theme), `variants.css`, `settings.css`, `profile.css` (largest — the profile view), `terminal.css`, `draft.css`, `loading-view.css`, `jungle-tracker.css`, `overlay-cards.css`. `grid-overlay.css` is a review aid, not app CSS. The class vocabulary above was verified against `_ds_bundle.css`; classes defined only in `profile.css` or `variants.css` exist too but are not enumerated here — read those files when working on those surfaces.
 
 ## Idiomatic snippet
 
@@ -79,20 +79,24 @@ Read before styling: `styles.css` (entry) → then the seven app stylesheets in 
 
 ## About this sync
 
-Tokens/theme-only import from the LoLCompanion repo — a vanilla HTML/CSS/JS Tauri app with no React, no `dist/` and no compiled components. There is therefore an intentionally empty `_ds_bundle.js` (`components: []`) and no per-component API docs. What IS here is the complete, real design language:
+Tokens/theme-only import from the LoLCompanion repo — a Rust app (Dioxus main window, egui overlay) with no React, no `dist/` and no compiled components. There is therefore an intentionally empty `_ds_bundle.js` (`components: []`) and no per-component API docs. What IS here is the complete, real design language:
 
-The design system carries **every stylesheet the app itself loads** — all seven, in
-the app's own `<link>` order, so the cascade here matches the real product:
+The design system carries **every stylesheet the app itself loads** — all eleven, in
+the app's `SHELL_CSS` cascade order (`crates/companion-app/src/app.rs`), so the cascade here matches the real product:
 
 | File | Source in the repo |
 |---|---|
-| `tokens/tokens.css` | `ui/tokens.css` — all design tokens + `.tier-badge` |
-| `_ds_bundle.css` | `ui/style.css` — main-window component styles |
-| `tokens/themes.css` | `ui/themes.css` — 4 alternate themes via `:root[data-theme="…"]` |
-| `variants.css` | `ui/variants.css` — component variants |
-| `index.css` | `ui/index.css` — page-level layout |
-| `settings.css` | `ui/settings.css` — settings surface |
-| `profile.css` | `ui/profile.css` — profile view (the largest single sheet) |
+| `tokens/tokens.css` | `crates/companion-app/assets/tokens.css` — all design tokens + `.tier-badge` |
+| `_ds_bundle.css` | `crates/companion-app/assets/style.css` — main-window component styles |
+| `tokens/themes.css` | `crates/companion-app/assets/themes.css` — the fixed Terminal theme |
+| `variants.css` | `crates/companion-app/assets/variants.css` — component variants |
+| `settings.css` | `crates/companion-app/assets/settings.css` — settings surface |
+| `profile.css` | `crates/companion-app/assets/profile.css` — profile view (the largest single sheet) |
+| `terminal.css` | `crates/companion-app/assets/terminal.css` — Terminal × Tight portrait |
+| `draft.css` | `crates/companion-app/assets/draft.css` — draft/champion-select surface |
+| `loading-view.css` | `crates/companion-app/assets/loading-view.css` — loading screen surface |
+| `jungle-tracker.css` | `crates/companion-app/assets/jungle-tracker.css` — enemy jungler tracker card |
+| `overlay-cards.css` | `crates/companion-app/assets/overlay-cards.css` — overlay cards in the main window |
 
 Plus `styles.css` (entry point — its `@import` closure is everything designs
 receive) and `grid-overlay.css` (alignment overlay; design-system-only, with no

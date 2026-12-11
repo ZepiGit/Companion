@@ -8,8 +8,8 @@
 ## Datenquellen (faktisch verfügbar)
 
 Die App pollt bereits **`GET https://127.0.0.1:2999/liveclientdata/allgamedata`**
-(1×/s, `game_watcher.rs`). Diese eine Antwort enthält alles, was die
-Live-Overlays brauchen — kein zweiter Endpunkt nötig:
+(Backend: `crates/companion-backend/src/live_client.rs`). Diese eine Antwort
+enthält alles, was die Live-Overlays brauchen — kein zweiter Endpunkt nötig:
 
 | Block | Felder | Nutzbar für |
 |-------|--------|-------------|
@@ -24,7 +24,10 @@ Memory-Read = verboten):
 - Spieler-**Koordinaten** für präzises Minimap-Overlay
 - **Jungle-Camp**-Respawns (kein Event beim Clearen)
 - **Health-Relic**-Aufnahme in ARAM (kein Event)
-- Die im **Augment-Auswahlbildschirm** angebotenen Augmente
+- Die im **Augment-Auswahlbildschirm** angebotenen Augmente liefert die API
+  nicht — sie werden über die sichtbare Fensteraufnahme gelesen (D-55:
+  Windows Graphics Capture + lokale OCR + exakter Katalogabgleich), nicht per
+  Memory-Read
 
 ## Feasibility-Matrix (kritische Korrektur der Priorisierung)
 
@@ -36,8 +39,8 @@ Memory-Read = verboten):
 | 4 | **Objektiv-Timer** (Drache/Baron/Herald) | ✅ baubar (Teil) | `DragonKill`/`BaronKill`/`HeraldKill`-Events + fixe Respawns |
 | 4 | …Jungle-Camps + Minimap-Positionierung | ❌ **nicht baubar** | keine Camp-Events, keine Koordinaten |
 | 1 | **ARAM Health-Timer** | ⚠️ nur grobe Schätzung | keine Aufnahme-Events → driftet, unzuverlässig |
-| 5 | **ARAM Augment-Tierliste** | 🟡 schon vorhanden | Mayhem-Overlay deckt das ab; nur „angebotene" Augmente fehlen (API) |
-| 8 | **Arena Augments** | 🟡 schon vorhanden | wie #5; Auswahlbildschirm-Daten nicht in der API |
+| 5 | **ARAM Augment-Tierliste** | 🟡 schon vorhanden | Mayhem-Overlay deckt das ab; „angebotene" Augmente werden per Fensteraufnahme/OCR gelesen (D-55), nicht aus der API |
+| 8 | **Arena Augments** | 🟡 schon vorhanden | wie #5; Auswahlbildschirm-Daten kommen aus der Fensteraufnahme (D-55), nicht aus der API |
 | 7 | **Teammate Ultimate-Timer** | ❌ **nicht baubar** | API liefert keine Cooldowns/Cast-Events → nur via Memory-Read (verboten) |
 
 ### Konsequenz für die Priorisierung
@@ -60,14 +63,15 @@ Nutzen × Machbarkeit:**
 ## Architektur
 
 ```
-allgamedata (1×/s)  ──poll──▶  game_watcher.rs
-                                   │  emit "live" { …, players[], events[], abilities }
+allgamedata (1×/s)  ──poll──▶  Backend (live_client.rs)
+                                   │  Event "live" { …, players[], events[], abilities }
                                    ▼
-                              overlay.js  ──▶  render panels (#panel #timers …)
+                  Hauptprozess  ──pipe──▶  Overlay-Prozess (egui)  ──▶  render panels
 ```
 
 - **Eine Quelle, ein Poll.** Die Overlays sind reine Konsumenten des bereits
-  vorhandenen `live`-Events — keine zusätzlichen HTTP-Calls, keine neue Last.
+  vorhandenen `live`-Events — das Backend pusht es an Hauptfenster und
+  Overlay-Prozess; keine zusätzlichen HTTP-Calls, keine neue Last.
 - **Keine Rate-Limit-Probleme**, da localhost und nur 1 Request/s bereits etabliert.
 - **Fallback:** fehlt ein Feld in der Payload (alte Patches, fehlende Werte),
   blendet das jeweilige Panel sich aus statt Platzhalter zu erfinden.
@@ -83,7 +87,8 @@ allgamedata (1×/s)  ──poll──▶  game_watcher.rs
 
 ## Vanguard-/Policy-Konformität
 
-- Ausschließlich HTTP-GET zu `127.0.0.1` + statische CDNs. Kein Memory-Read,
+- Ausschließlich HTTP-GET zu `127.0.0.1`, statische CDNs und — für die
+  Augment-Auswahl — die sichtbare Fensteraufnahme (D-55). Kein Memory-Read,
   keine Injection, keine Eingabe-Automation.
 - Kein Enemy-Ultimate-Tracking (Riot-DevRel-Verbot seit 03/2025) — die App zeigt
   generell keine gegnerischen Cooldowns, da die API diese gar nicht hergibt.

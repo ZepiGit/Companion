@@ -38,3 +38,10 @@ trägt die Logik; das egui-Painting bzw. die RSX-Komponente bleibt dünn. Getest
 - Neue Dependencies: `dioxus`, `eframe`/`egui`; dev-only `egui_kittest`, `dioxus-ssr`, `insta`.
 - Die read-only-Grenze (D-01) gilt unverändert: der Rewrite ändert keine Datenquelle und keinen
   Schreibpfad.
+
+## Nachtrag (nach dem Cutover)
+
+Ausgeliefert wird eine einzige Exe: Der Overlay-Prozess ist dasselbe Binary mit dem
+`overlay`-Subkommando (`lol-companion.exe overlay`). Ein separates `companion-overlay.exe`
+entsteht nur beim Dev-Build des Overlay-Crates (Preview-Läufe). `src-tauri/` und `ui/` sind
+mit dem Cutover gelöscht.

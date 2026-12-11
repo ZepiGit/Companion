@@ -5,8 +5,11 @@ Ziel: Claude-Design-Projekt **"LoLCompanion Design System"**
 
 ## Der Standard-Konverter ist hier NICHT anwendbar
 
-- LoLCompanion ist eine Vanilla-HTML/CSS/JS-Tauri-App: kein React, kein `dist/`,
-  keine `.d.ts`-Exporte, kein `main`/`module`/`exports` in `package.json`.
+- LoLCompanion ist eine Rust-App (Dioxus-Hauptfenster, egui-Overlay): kein React,
+  kein `dist/`, keine `.d.ts`-Exporte, kein `main`/`module`/`exports` in
+  `package.json`. Die Stylesheets liegen in `crates/companion-app/assets/` und
+  werden in `SHELL_CSS`- Reihenfolge (`crates/companion-app/src/app.rs`) geladen;
+  der Build liest diese Liste, keine Handliste.
 - `package-build.mjs` setzt ein React-Paket voraus. Die SKILL erlaubt für Repos
   außerhalb der Konverter-Hülle das Erzeugen des Layouts mit Repo-Mitteln —
   das macht `.design-sync/build.mjs` (deterministisch, committet).
@@ -34,15 +37,17 @@ Weil ohne Anchor keine Löschliste ableitbar ist, gilt: **`deletes: []`.**
 
 ## Upload-Umfang
 
-Nur was der Build erzeugt: die **sieben** Stylesheets, die auch `ui/index.html`
-lädt — `tokens/tokens.css`, `_ds_bundle.css` (= `ui/style.css`),
-`tokens/themes.css`, `variants.css`, `index.css`, `settings.css`, `profile.css` —
+Nur was der Build erzeugt: die **elf** Stylesheets aus `SHELL_CSS`
+(`crates/companion-app/src/app.rs`), als `tokens/tokens.css`, `_ds_bundle.css`
+(= `style.css`), `tokens/themes.css`, `variants.css`, `settings.css`,
+`profile.css`, `terminal.css`, `draft.css`, `loading-view.css`,
+`jungle-tracker.css`, `overlay-cards.css` —
 plus `grid-overlay.css`, `styles.css`, `README.md`, `_ds_needs_recompile`.
 
 `_ds_needs_recompile` zuerst und zuletzt schreiben — das fenced die
 Manifest-Maschinerie und löst beim nächsten Öffnen den Self-Check aus.
 
-## `@kind`-Marker in `ui/tokens.css`
+## `@kind`-Marker in `crates/companion-app/assets/tokens.css`
 
 `/* @kind color|shadow|other */` sagt dem Tooling, welcher Token-Typ hinter
 einem Wert steckt, den es nicht ableiten kann (Gradient, Shadow-Liste,
@@ -54,7 +59,7 @@ in der hochgeladenen Kopie und gingen bei jedem Rebuild verloren. Stand heute:
 
 `--font-sans: "Fira Sans"`, `--font-mono: "Fira Code"`. Das DS shippt **kein**
 `@font-face` und **keinen** Google-Fonts-`@import`: die CSP der App verbietet
-googleapis/gstatic (vgl. `tauri-config.spec`, Live-Suite-Gate). Wo Fira nicht
+googleapis/gstatic (vgl. die CSP-`<meta>` in `crates/companion-app/src/desktop/index.rs`). Wo Fira nicht
 installiert ist, greift `system-ui`/`Segoe UI`/`Consolas`.
 Vom Nutzer am 2026-08-25 ausdrücklich so entschieden (System-Fallback
 akzeptiert, kein Font-Shipping). Der Build bricht ab, wenn ein
@@ -63,8 +68,8 @@ googleapis-Import zurückkehrt.
 ## Grid-Overlay
 
 `.design-sync/grid-overlay.css` → `grid-overlay.css` im Bundle. Bewusst **nicht**
-in `ui/`: es ist eine Review-Hilfe des Design-Systems, kein App-Feature.
-Läge es in `ui/style.css`, wäre es Teil von `_ds_bundle.css` und würde bei
+in den App-Assets: es ist eine Review-Hilfe des Design-Systems, kein App-Feature.
+Läge es in `style.css`, wäre es Teil von `_ds_bundle.css` und würde bei
 jedem Sync aus der App-Quelle überschrieben.
 Umschalten via `data-grid` / `="columns"` / `="baseline"` auf `<html>`.
 `node .design-sync/verify-grid.mjs` prüft im echten Chromium, dass die
@@ -108,10 +113,10 @@ Agenten ist Divergenz der Normalfall, nicht die Ausnahme. Deshalb vor dem Build:
 ```sh
 git fetch origin
 git merge-base --is-ancestor main origin/main || echo "lokaler main ist VORAUS"
-git diff --stat origin/main...main -- ui/
+git diff --stat origin/main...main -- crates/companion-app/assets/
 ```
 
-Weicht `ui/` ab: erst zusammenführen, dann bauen. Ein Rebase scheitert im
+Weicht der Asset-Stand ab: erst zusammenführen, dann bauen. Ein Rebase scheitert im
 Worktree daran, dass `main` im Haupt-Checkout ausgecheckt ist — der Weg ist
 ein neuer Branch von `origin/main` plus Cherry-Pick der fehlenden Commits
 (so gelöst in PR #295), nicht `git -C` auf den Haupt-Checkout.
@@ -119,19 +124,19 @@ ein neuer Branch von `origin/main` plus Cherry-Pick der fehlenden Commits
 ## Re-sync risks — was still veralten kann
 
 - **Klassenvokabular in `conventions.md`.** Von Hand gepflegt und gegen
-  `ui/style.css` verifiziert. Wird eine Klasse im Repo umbenannt, merkt das
+  `crates/companion-app/assets/style.css` verifiziert. Wird eine Klasse im Repo umbenannt, merkt das
   niemand automatisch. Vor jedem Upload gegenprüfen (`grep -o -E '\.(…)\b'`);
   eine erfundene Klasse ist laut SKILL schlimmer als gar keine Doku.
-- **`templates/redesign-2026/` vs. Repo.** Das Redesign ist noch nicht in `ui/`
-  eingeflossen. Solange das offen ist, beschreiben DS-Tokens und
+- **`templates/redesign-2026/` vs. Repo.** Das Redesign ist noch nicht in die
+  App-Assets eingeflossen. Solange das offen ist, beschreiben DS-Tokens und
   Redesign-Handoff zwei verschiedene Zielzustände. Vor einem Push klären, welche
   Richtung gilt — ein Repo→DS-Push kann das Redesign optisch überholen.
-- **`themes.css` wurde nur kopiert, nicht inhaltlich geprüft.** Die vier Themes
-  (minimal/glass/bold/oled) sind ungetestet gegen das Grid-Overlay; auf `oled`
-  (echtes Schwarz) könnte das Raster anders wirken.
+- **`themes.css` wurde nur kopiert, nicht inhaltlich geprüft.** Das feste
+  Terminal-Theme ist ungetestet gegen das Grid-Overlay; auf dem OLED-Schwarz
+  könnte das Raster anders wirken.
 - **Kein Anchor.** Ohne `_ds_sync.json` ist jeder Lauf ein Voll-Lauf. Bei einem
   Tokens-only-DS unkritisch, aber es heißt auch: keine automatische Löschliste.
-- **Der Build nimmt an, dass `ui/style.css` 1:1 als `_ds_bundle.css` taugt.**
+- **Der Build nimmt an, dass `style.css` 1:1 als `_ds_bundle.css` taugt.**
   Bekäme `style.css` je eine eigene `:root`-Palette, kollidierte sie mit
   `tokens.css`. Heute steht dort nur ein `:root` mit Ability-Aliasen (Zeile
   ~3683), das ausschließlich auf bestehende Tokens zeigt — unkritisch.

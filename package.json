@@ -7,7 +7,7 @@
     "next:serve": "vite --config vite.next.config.mjs",
     "test:next": "node scripts/next-test.mjs",
     "test:standalone": "playwright test --config playwright.standalone.config.js",
-    "test": "node --test tests/preview/runtime-contract.spec.js tests/preview/boundaries.spec.js tests/preview/live-suite-fixture.spec.js tests/preview/next-parity.spec.js",
+    "test": "node --test tests/preview/runtime-contract.spec.js tests/preview/boundaries.spec.js tests/preview/live-suite-fixture.spec.js tests/preview/next-parity.spec.js && node scripts/mapping-check.mjs",
     "design": "node .design-sync/build.mjs",
     "live:build": "node scripts/live-build.mjs",
     "standalone": "node scripts/build-standalone.mjs",

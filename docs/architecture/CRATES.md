@@ -91,7 +91,9 @@ on every other target the crate is empty.
 
 ## Build outputs
 
-`cargo build -p companion-app` (from `crates/companion-app`) and
-`cargo build -p companion-overlay` produce `lol-companion.exe` and `companion-overlay.exe`;
-`npm run live:build` builds both as release and syncs the `%OUT%` folder. `dx build --platform web`
+`cargo build -p companion-app` (from `crates/companion-app`) produces the shipped
+`lol-companion.exe`; the overlay process is the same binary started with the `overlay`
+subcommand. `cargo build -p companion-overlay` produces the `companion-overlay` dev
+binary used for preview runs (`--preview …`). `npm run live:build` builds the app as
+release and syncs the `%OUT%` folder. `dx build --platform web`
 produces the wasm bundle the preview suite verifies, and `dx bundle` the NSIS installer.

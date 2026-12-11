@@ -4,6 +4,11 @@ Dieser Ordner enthält Specs (`spec-<feature>.md`), Companion-Ist-Analysen (`ist
 Tickets (`tickets/`) und das Entscheidungslog (`DECISION-LOG.md`) für den Auftrag
 „Blitz.GG-/OP.GG-Overlays analysieren und in LoL Companion umsetzen“.
 
+**Status: abgeschlossen (2026-10-16/17).** Specs, Tickets und der VERIFY-LOG sind
+der historische Arbeitsstand dieses Auftrags, kein aktiver Plan mehr. Ausnahme:
+`ult-memory-read-plan.md` bleibt als referenziertes Planungsdokument bestehen
+(verlinkt aus `README.md` und D-69 in `docs/DECISIONS.md`).
+
 ## Quellen (read-only)
 
 | App | Installiert | RE-Snapshot | Hinweis |

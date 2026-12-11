@@ -162,9 +162,8 @@ against the frozen runtime snapshot in
 `crates/companion-core/tests/fixtures/preview-runtime.json`. Which native test carries
 each old overlay case is listed in [`docs/OVERLAY_TESTS.md`](OVERLAY_TESTS.md); which
 of the 680 old node cases each test carries is listed in [`docs/APP_TESTS.md`](APP_TESTS.md).
-`scripts/mapping-check.mjs` fails when a mapping row references a Rust path (`::name`)
-that does not exist, and `scripts/cutover-check.mjs` proves the Tauri shell and the JS UI
-stay gone.
+`scripts/mapping-check.mjs` (part of `npm test`) fails when a mapping row references a Rust path (`::name`)
+that does not exist.
 
 ## Reference
 

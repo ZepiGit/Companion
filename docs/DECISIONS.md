@@ -84,20 +84,24 @@ Zweitbildschirm-Szenarien. Grund: Portrait-Fenster passte nicht auf 1080p (Relea
 
 ## B. Architektur
 
-**D-20 Tauri 2 + Rust-Backend, Vanilla-JS-Frontend ohne Bundler (2026-06-11)** — Grund: kleiner
+**D-20 Tauri 2 + Rust-Backend, Vanilla-JS-Frontend ohne Bundler (2026-06-11; abgelöst durch D-71)** — Grund: kleiner
 Speicherbedarf, kein Overwolf/Electron; `check:js` ist `node --check`, Vite nur als Dev-Server für
-Tauri `devUrl` und die Live Suite.
+Tauri `devUrl` und die Live Suite. Mit dem Cutover (Ticket 63) sind `src-tauri/` und `ui/`
+gelöscht; siehe D-71.
 
 **D-21 Events statt Polling Backend→Frontend (2026-06)** — Backend emittiert `status`, `summoner`,
 `gameflow`, `champ-select`, `live` (1 s Live-Client-Poll), `overlay-hint` usw.; Frontend lauscht.
 Ergänzt 2026-08-15 durch `replay_runtime_snapshot`, weil Startereignisse vor dem verzögerten Laden
 der Skripte verloren gingen (REVIEW CR-02).
 
-**D-22 `AppState` mit einem Lock pro Feld (2026-08-01)** — Statt modulweiter Statics ein Tauri-State;
+**D-22 `AppState` mit einem Lock pro Feld (2026-08-01; teilweise abgelöst durch D-71)** — Statt modulweiter Statics ein Tauri-State;
 kein Sammel-`Mutex<Inner>`, weil das unabhängige Sperren zusammenlegte und eine Deadlock-Fläche
 schaffte. Locks kurz, nie über `await`. Commands nehmen `AppHandle`, nicht `State<'_>`, damit async
 Commands kein `Result` zurückgeben müssen. Bewusst nicht migriert: `win_overlay::APP_HANDLE`
-(Win32-Callback ohne user-data) und die `OnceLock<reqwest::Client>`-Pools.
+(Win32-Callback ohne user-data) und die `OnceLock<reqwest::Client>`-Pools. Seit dem Rewrite ist
+`AppState` (`companion-app/src/state.rs`) Dioxus-Signal-Zustand ohne `Mutex<Inner>`; Tauri-State
+und `AppHandle` sind entfallen — die Lock-Disziplin (kurz, nie über `await`) bleibt für die
+Backend-`Mutex`e bestehen.
 
 **D-23 Eine Laufzeitquelle für Schalter (2026-08-01)** — `AppState` ist Quelle für z. B.
 `loadscreen_on`; `settings.json`/`OverlayPos` nur Persistenzform. Grund: zuvor zwei von Hand
@@ -131,7 +135,8 @@ nicht mehr. Siehe D-71.
 Polling; exklusives Vollbild wird erkannt (`exclusive_fullscreen_signal`) und per `overlay-hint`
 gemeldet. DirectX/Vulkan-Hooks (MinHook, ImGui, DLL-Injection) als Plan dokumentiert und verworfen
 (`status: rejected`). Ergänzend seit 2026-08-05 der Opt-in-Command, `game.cfg` auf Borderless zu
-stellen (siehe Widerspruch in D-01).
+stellen (siehe Widerspruch in D-01). Der Fenstermanager lebt heute im nativen Overlay-Prozess
+(`companion-overlay`, D-71); die DirectX-Frage steht in D-65.
 
 **D-29 Loadscreen-Overlay (2026-06-16, 2026-07-10)** — Sofort beim Ladebeginn anzeigen, Mindestdauer
 garantieren, bei echtem Spielstart ausblenden; Multi-Monitor. Grund: Porofessor-Parität ohne Warten
@@ -150,8 +155,10 @@ Retry-After/Cooldown, negative Quellcaches und expliziten Offline-Stale-Zustand.
 `v0.1.0-build.N`-Releases wurden sonst nie als neuer erkannt. Releases sind seit 2026-07-09
 versioniert/immutable statt rollendem „latest".
 
-**D-33 Shippable Exe nur über `npm run live:build` (2026-08-20)** — `cargo build --release` bleibt auf
-`cfg(dev)` und lädt die Vite-devUrl; Konvention: neueste Exe immer direkt in `%OUT%`.
+**D-33 Shippable Exe nur über `npm run live:build` (2026-08-20; teilweise abgelöst durch D-71)** — `cargo build --release` bleibt auf
+`cfg(dev)` und lädt die Vite-devUrl; Konvention: neueste Exe immer direkt in `%OUT%`. Der
+`cfg(dev)`-/Vite-devUrl-Teil ist mit dem Tauri-Cutover entfallen; `npm run live:build` bleibt der
+Release-Weg und die neueste Exe liegt direkt in `%OUT%` (siehe `CLAUDE.md`).
 
 **D-34 Fehlerbehandlung im Backend (2026-08-05)** — `thiserror`-Fehlertypen (zuerst `GameConfigError`),
 `tracing` statt `println`, `tokio::fs`, 5-s-Cache für Config-Reads, Registry-Lookup für den

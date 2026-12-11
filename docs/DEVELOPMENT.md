@@ -21,7 +21,7 @@ npm run standalone
 
 Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` query parameter. The control panel at `/dev-preview.html` lists all scenarios grouped by app state.
 
-### Main Shell (Tabs: Live / Tiers / Recs / Builds / Profile / Settings)
+### Main Shell (Tabs: Live / Champions / Builds / Profile / Settings)
 
 | Route | Meaning |
 |-------|---------|
@@ -32,7 +32,7 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 | `/?preview=ready-check` | Match found, ready prompt shown. |
 | `/?preview=end-of-game` | Game complete; "Ending" banner displayed. |
 
-### Champion Select (Tabs: Live / Tiers / Recs / Builds / Profile / Settings)
+### Champion Select (Tabs: Live / Champions / Builds / Profile / Settings)
 
 | Route | Meaning |
 |-------|---------|
@@ -45,11 +45,12 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 
 Every main-window route accepts the prototype's debug switches from the 2026-09-04 design handoff.
 They override the persisted setting for that page load only; the desktop build loads without a query
-string, so there the setting alone applies.
+string, so there the setting alone applies. There is no `?tight=` override: the Terminal × Tight
+look is fixed (`data-tight="1"` in the desktop shell); the `themeTight_v1` key remains stored, but
+no query parameter reads it.
 
 | Query | Effect |
 |-------|--------|
-| `?tight=0` / `?tight=1` | Terminal × Tight palette off/on (`data-tight` on `<html>`, setting `themeTight_v1`). |
 | `?scale=0` / `?scale=1` | Window autoscale off/on (`data-autoscale` + CSS `zoom`, setting `uiAutoscale_v1`). |
 | `?pet=off` | Companion crawler off for this load. |
 | `?pet=debug` | Companion debug overlay: occupancy map, path, HUD (`window.LoLPet.state()`). |

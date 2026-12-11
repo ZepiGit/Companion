@@ -3,6 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "LoLCompanion — Laufzeitarchitektur",
+    "historical_note": "Historical, pre-rewrite: this diagram describes the deleted Tauri/JS architecture. Current architecture: docs/architecture/CRATES.md.",
     "output": "lolcompanion-runtime.html",
     "quality_profile": "showcase",
     "views": [

@@ -1,5 +1,9 @@
 # Comprehensive Testing Strategy for LoLCompanion
 
+> **Historical, pre-rewrite (superseded).** This template describes the deleted
+> Tauri/`src-tauri`/`ui/` setup; its commands no longer run. Current gates:
+> `CLAUDE.md` ("Befehle" / "Verifikation") and `scripts/gates.sh`.
+
 ## Philosophy: Test-First, Evidence-Based Development
 
 Every change MUST be verified through multiple testing layers before being considered complete. This document defines the testing workflow that will be used extensively in future development.
