@@ -1656,8 +1656,7 @@ impl Models<'_> {
                     paint_skills_at(ui, rect, skills, ctx);
                 }
             }
-            // A hidden counter has no model and draws nothing, not even the
-            // placeholder label of the other panels.
+            // A hidden counter has no model and draws nothing.
             Panel::Wards => {
                 if let Some(wards) = self.wards {
                     paint_wards_at(ui, rect, wards, ctx, icons);

@@ -10,21 +10,9 @@ const TOKENS: &str = include_str!("../assets/tokens.css");
 const THEMES: &str = include_str!("../assets/themes.css");
 const STYLE: &str = include_str!("../assets/style.css");
 
-// The shipped shell sheets in the order `src/app.rs` concatenates them; the
+// The shipped shell sheets exactly as the app concatenates them; the
 // consumption check reads this, because any of them may consume the aliases.
-const SHELL: &str = concat!(
-    include_str!("../assets/tokens.css"),
-    include_str!("../assets/style.css"),
-    include_str!("../assets/themes.css"),
-    include_str!("../assets/variants.css"),
-    include_str!("../assets/settings.css"),
-    include_str!("../assets/profile.css"),
-    include_str!("../assets/terminal.css"),
-    include_str!("../assets/draft.css"),
-    include_str!("../assets/loading-view.css"),
-    include_str!("../assets/jungle-tracker.css"),
-    include_str!("../assets/overlay-cards.css"),
-);
+const SHELL: &str = companion_app::app::SHELL_CSS;
 
 /// The `:root` block of tokens.css: from its opening brace to the block's
 /// closing brace (the block holds no nested braces, only parentheses).

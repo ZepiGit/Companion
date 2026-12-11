@@ -20,8 +20,8 @@ pub mod text;
 pub mod timers;
 pub mod wards;
 
-/// What a panel paints from. Panel tickets replace the empty model with the
-/// one from `companion_core::overlay`.
+/// The empty model of the render smoke below. The shipped panels paint from
+/// their own models in `companion_core::overlay`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PanelModel;
 
@@ -40,8 +40,9 @@ pub(crate) fn child_at(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout
     ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
 }
 
-/// Paints one panel. Empty for now: a labelled region and nothing else, so
-/// the shell can be snapshotted before any panel ticket lands.
+/// A labelled region and nothing else: the render smoke of
+/// `tests/snapshot.rs`, which proves the panel context paints on the test
+/// renderer. No shipped panel goes through it.
 pub fn paint(ui: &mut egui::Ui, panel: Panel, _model: &PanelModel, ctx: &PanelCtx<'_>) {
     let label = format!("panel:{}", panel.hold_id());
     ui.label(

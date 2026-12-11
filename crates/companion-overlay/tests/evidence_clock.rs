@@ -659,7 +659,7 @@ fn a_scenario_is_stamped_with_the_wall_clock_of_the_moment_it_plays() {
     // builds them at send time with a fresh wall clock. Played into the store
     // the same way they have to count as fresh, or no preview panel that asks
     // for both halves would ever show.
-    let clock = HandClock::new();
+    let clock = HandClock::at_mono(5_000);
     let mut state = Rig::state(&clock);
     let scenario = Scenario::parse(
         "stamped",
@@ -695,7 +695,7 @@ fn a_scenario_is_stamped_with_the_wall_clock_of_the_moment_it_plays() {
 
 #[test]
 fn a_scenario_payload_that_is_no_object_is_left_alone() {
-    let clock = HandClock::new();
+    let clock = HandClock::at_mono(5_000);
     let mut state = Rig::state(&clock);
     let scenario = Scenario::parse("stamped", r#"[["live", null]]"#).expect("scenario parses");
     let now = state.evidence_now();
