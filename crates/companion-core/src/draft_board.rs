@@ -14,6 +14,8 @@
 
 pub mod banner;
 pub mod context;
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub mod script;
 pub mod session;
 pub mod view;

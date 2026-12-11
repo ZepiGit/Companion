@@ -158,6 +158,8 @@ impl TrendsPage {
         Self::default()
     }
 
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn context(&self) -> Option<&TrendsContext> {
         self.context.as_ref()
     }
@@ -168,6 +170,7 @@ impl TrendsPage {
     }
 
     /// The load that asks next (`requestId`).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn seq(&self) -> u64 {
         self.seq
     }
@@ -304,6 +307,8 @@ impl TrendsPage {
 
     /// `restoreRoute` with hand-offs that leave the view alone (the recording
     /// stubs of the oracle's bare harness): the link's context opens the view.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn restore(&mut self, link: &DeepLink, env: &Env<'_>) -> Option<(Handoff, Step)> {
         let handoff = self.take_link(link, env)?;
         let step = self.open(env, false);

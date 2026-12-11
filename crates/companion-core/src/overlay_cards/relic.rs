@@ -158,6 +158,8 @@ impl RelicState {
     }
 
     /// The highest revision taken so far; `-1` before the first snapshot.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn highwater(&self) -> i64 {
         self.highwater
     }

@@ -10,5 +10,12 @@ description = "Pure companion logic and view models ported from ui/*.js: no I/O,
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
+[features]
+# Replay/test support (golden script harnesses and test-only projections):
+# kept out of the shipped build unless a test enables it. Resolver 2 keeps
+# the dev-dependency feature below out of normal builds.
+test-support = []
+
 [dev-dependencies]
 png = "0.18"
+companion-core = { path = ".", features = ["test-support"] }

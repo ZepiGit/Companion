@@ -128,6 +128,8 @@ impl Dictionary {
     }
 
     /// Number of dictionary keys.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -170,6 +172,8 @@ pub fn has_key(key: &str) -> bool {
 }
 
 /// Number of dictionary keys, for the golden count test against the DICT.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn key_count() -> usize {
     catalog().len()
 }

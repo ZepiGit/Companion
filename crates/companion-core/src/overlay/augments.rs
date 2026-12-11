@@ -127,6 +127,8 @@ fn scale_metrics(geometry: Option<&Value>, origin: Option<&Value>) -> Option<Met
     })
 }
 
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn metrics_json(m: &Metrics) -> Value {
     json_map(&[
         ("resolutionScale", json_num(m.resolution_scale)),
@@ -180,6 +182,7 @@ pub struct Layout {
 
 /// ui/augment-selection.js `badgeLayout`. `None` when the plate cannot fit: the
 /// caller draws nothing rather than guessing a position.
+#[cfg(any(test, feature = "test-support"))]
 fn badge_layout(
     snapshot: &Value,
     choice: &Value,
@@ -1136,6 +1139,8 @@ pub fn badges(controller: &Controller, env: &Env) -> Vec<Badge> {
 }
 
 /// Golden dispatcher. args[0] names `badgeLayout` or `cardAnchor`.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn dispatch(args: &Value) -> Value {
     let args = args.as_array().expect("args is an array");
     let name = args[0].as_str().expect("args[0] names the function");

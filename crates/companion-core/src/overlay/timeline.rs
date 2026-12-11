@@ -54,6 +54,8 @@ pub enum Tone {
 
 impl Tone {
     /// The class name the JS puts on the row and its marker.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn class(self) -> &'static str {
         match self {
             Self::Plain => "",

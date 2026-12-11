@@ -322,6 +322,8 @@ fn copy_steps(steps: &Value) -> Option<Vec<Step>> {
 
 /// ui/jungle-route.js `validateResponse`. Anything unclear becomes `unavailable`
 /// with no substitute route. An explicit `unavailable` keeps its valid source time.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn validate_response(response: &Value) -> Value {
     let checked = validate(response);
     json_map(&[
@@ -372,6 +374,8 @@ fn validate(response: &Value) -> Checked {
     }
 }
 
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn step_json(step: &Step) -> Value {
     json_map(&[
         ("campId", num(step.camp_id as f64)),
@@ -380,6 +384,7 @@ fn step_json(step: &Step) -> Value {
 }
 
 /// The twelve camp locators as the JS object, keyed by camp id in row order.
+#[cfg(any(test, feature = "test-support"))]
 fn camp_locators() -> Value {
     let mut out = Map::new();
     for (id, camp) in CAMPS {
@@ -416,6 +421,7 @@ fn valid_geometry(geometry: &Value) -> Option<&Map<String, Value>> {
 /// `None` (the layer then stays empty). The flip is already in the geometry
 /// rect, and u/v are never mirrored. DPI is applied exactly once. One invalid
 /// anchor empties the whole layer instead of drawing a partial route.
+#[cfg(any(test, feature = "test-support"))]
 fn compute_points(
     steps: &Value,
     geometry: &Value,
@@ -430,6 +436,7 @@ fn compute_points(
 
 /// Steps for the point projection. Unlike copy_steps, an empty list is kept and
 /// a step that is not a known camp fails the whole projection.
+#[cfg(any(test, feature = "test-support"))]
 fn point_steps(steps: &Value) -> Option<Vec<Step>> {
     let steps = steps.as_array()?;
     let mut out = Vec::with_capacity(steps.len());
@@ -549,6 +556,7 @@ pub fn metrics(step_count: usize, scale_base: f64) -> Metrics {
 }
 
 /// [`metrics`] as the oracle records it, with the colours of the steps.
+#[cfg(any(test, feature = "test-support"))]
 fn marker_metrics(step_count: usize, scale_base: f64) -> Value {
     let m = metrics(step_count, scale_base);
     let colors: Vec<Value> = (0..step_count)
@@ -1322,6 +1330,8 @@ fn iso_string(ms: f64) -> String {
 }
 
 /// Golden dispatcher. args[0] names the recorded function.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn dispatch(args: &Value) -> Value {
     let args = args.as_array().expect("args is an array");
     let name = args[0].as_str().expect("args[0] names the function");

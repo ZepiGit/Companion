@@ -62,6 +62,8 @@ pub struct WorldSize {
 /// Map11 only: the Riot locators and the default MapSkin from the public
 /// CommunityDragon 16.20 dataset. No world area is documented for Map12 (only
 /// measured image anchors), so there is no entry for it.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const MAP11_WORLD_SIZE: WorldSize = WorldSize {
     x: 14850.0,
     z: 14850.0,
@@ -69,6 +71,7 @@ pub const MAP11_WORLD_SIZE: WorldSize = WorldSize {
 
 /// ui/minimap-geometry.js `WORLD_SIZE_BY_MAP`, ported as a total function:
 /// unknown map ids (including 12) have no world area.
+#[cfg(any(test, feature = "test-support"))]
 pub fn world_size(map_id: i32) -> Option<WorldSize> {
     match map_id {
         11 => Some(MAP11_WORLD_SIZE),
@@ -151,6 +154,8 @@ pub struct OpggHealAnchor {
     pub bottom: f64,
 }
 
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const OPGG_ARAM_HEAL_ANCHORS_280: &[(&str, OpggHealAnchor)] = &[
     (
         "blue:front",
@@ -386,6 +391,7 @@ pub fn project_anchor280(rect: &Rect, anchor: &Anchor280) -> Option<Projected280
 /// World point (world units) to a point in the rect. Map11 only. No flip
 /// (the flip is already in the rect) and no clamping: points outside the
 /// world area give `None`.
+#[cfg(any(test, feature = "test-support"))]
 pub fn project_world(rect: &Rect, world: &WorldPoint, map_id: i32) -> Option<Point> {
     let size = world_size(map_id)?;
     if !rect.is_valid() {

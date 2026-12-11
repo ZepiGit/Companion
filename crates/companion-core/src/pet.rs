@@ -1071,6 +1071,8 @@ pub struct Tufts {
     pub meals: u32,
 }
 
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn grass_after(hidden: bool, seconds: f64, start: u32) -> u32 {
     if hidden || seconds < 45.0 {
         start
@@ -1079,6 +1081,7 @@ pub fn grass_after(hidden: bool, seconds: f64, start: u32) -> u32 {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 pub fn second_offer(now: f64, last_meal: f64, meals: u32, food: u32) -> Tufts {
     if now - last_meal < 30.0 {
         Tufts { count: food, meals }
@@ -1092,6 +1095,7 @@ pub fn second_offer(now: f64, last_meal: f64, meals: u32, food: u32) -> Tufts {
 
 /// `?pethour` is its own parameter. A longer name that merely contains the
 /// letters does not count, matching `URLSearchParams.has`.
+#[cfg(any(test, feature = "test-support"))]
 pub fn hour_override(search: &str) -> bool {
     search
         .trim_start_matches('?')
@@ -1133,6 +1137,7 @@ pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> Draw
 
 /// Turning animations back on writes `uiAnim_v1` only. An explicit `reduce`
 /// stays in `petSettings_v1`.
+#[cfg(any(test, feature = "test-support"))]
 pub fn anim_restored_keeps_reduce(stored: &str) -> bool {
     stored.contains("\"reduce\":\"on\"") || !stored.contains("\"reduce\":\"off\"")
 }

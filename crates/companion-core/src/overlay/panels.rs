@@ -7,7 +7,9 @@
 //! user asked for.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+#[cfg(any(test, feature = "test-support"))]
+use serde_json::json;
+use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 /// A panel position in CSS pixels, the shape stored under `overlayPanelPos_v1`.
@@ -81,6 +83,8 @@ pub fn hold_config_for(all: Option<&Map<String, Value>>, panel_id: &str) -> Hold
 }
 
 /// ui/shared.js `panelHoldVisible`. `"always"` ignores the held keys.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn panel_hold_visible(cfg: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
     cfg.mode == "always" || down_keys.contains(&cfg.key)
 }
@@ -154,6 +158,8 @@ fn js_round(value: f64) -> f64 {
 
 /// Golden dispatcher. `fn_name` is the recorded call: a `LolData` method, or
 /// the arrow wrapper the hold-visibility cases use.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn dispatch(fn_name: &str, args: &Value) -> Value {
     let args = args.as_array().expect("args is an array");
     if fn_name.contains("clampPanelPos") {
@@ -194,6 +200,7 @@ pub fn dispatch(fn_name: &str, args: &Value) -> Value {
 
 /// JSON has no NaN. The golden file records a NaN result as null, so a
 /// non-finite number becomes null on the way out.
+#[cfg(any(test, feature = "test-support"))]
 fn finite_or_null(value: Value) -> Value {
     match value {
         Value::Number(n) if n.as_f64().is_some_and(|v| !v.is_finite()) => Value::Null,

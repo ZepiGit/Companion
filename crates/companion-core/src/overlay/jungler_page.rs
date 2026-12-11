@@ -1517,11 +1517,14 @@ impl Page {
     }
 
     /// Records every canvas command from now on (for tests).
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn record(&mut self, on: bool) {
         self.fade.log = on.then(Vec::new);
     }
 
     /// The recorded commands, oldest first.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn take_draws(&mut self) -> Vec<Draw> {
         self.fade
             .log

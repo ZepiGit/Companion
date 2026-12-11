@@ -86,6 +86,8 @@ impl CardDef {
     }
 
     /// Every card has a disclosure with its details.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_details(&self) -> bool {
         true
     }
@@ -270,6 +272,8 @@ pub fn card_index(id: &str) -> Option<usize> {
 }
 
 /// A card's storage switch, `Some` for the eight storage-backed ones.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn storage_switch(card: &CardDef) -> Option<(&'static str, bool)> {
     match card.source {
         Source::Storage { key, default_on } => Some((key, default_on)),

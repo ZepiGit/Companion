@@ -207,6 +207,8 @@ pub fn resolve(live: &Value, resolve_champ_id: &dyn Fn(&str) -> Option<i64>) -> 
 /// ui/live-matchup.js:88 — the stable key for "still the same detected
 /// match". It changes when the own pick or the enemy lineup changes, and not
 /// with the order of allies or opponents. `None` for no match.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn key(matchup: Option<&LiveMatch>) -> Option<String> {
     let matchup = matchup?;
     let join = |slots: &[Slot]| {

@@ -918,12 +918,15 @@ impl OverlayState {
     }
 
     /// Records the canvas commands of the layer from now on, for tests.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn jungler_record(&mut self, on: bool) {
         self.touch();
         self.jungler.record(on);
     }
 
     /// The canvas commands recorded since the last call, oldest first.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn jungler_take_draws(&mut self) -> Vec<companion_core::overlay::jungler_page::Draw> {
         self.touch();
         self.jungler.take_draws()

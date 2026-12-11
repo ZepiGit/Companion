@@ -556,6 +556,8 @@ pub struct JungleSettings {
 }
 
 impl JungleSettings {
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn proposal(&self) -> Option<&Proposal> {
         self.proposal.as_ref()
     }

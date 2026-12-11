@@ -32,7 +32,9 @@ const MIA_DANGER_SECONDS: f64 = 45.0;
 const HEAT_MIN_GAME_TIME: f64 = 75.0;
 const HEAT_FRAME_TTL_MS: f64 = 3500.0;
 const HEAT_GAME_STALE_MS: f64 = 15000.0;
+#[cfg(any(test, feature = "test-support"))]
 const HEAT_FADE_MS: f64 = 350.0;
+#[cfg(any(test, feature = "test-support"))]
 const HEAT_DRAW_HZ: f64 = 30.0;
 const HEAT_RADIUS_RATIO: f64 = 0.07;
 const HEAT_SPREAD_FULL: f64 = 0.3;
@@ -346,6 +348,8 @@ pub fn derive_jungler_status(jungler: &Value) -> Value {
 
 /// ui/jungle-tracker.js `describeJungler`. `translate` stands in for `t`: the
 /// golden cases record either the bare key or the key plus its variables.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn describe_jungler(status: &Value, echo_vars: bool) -> Value {
     let status = obj(status).cloned().unwrap_or_default();
     let kind = status.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -534,6 +538,7 @@ pub fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
 }
 
 /// ui/jungle-tracker.js `centerAlpha`.
+#[cfg(any(test, feature = "test-support"))]
 fn center_alpha(probability: f64, max_p: f64, factor: f64) -> f64 {
     if max_p <= 0.0 {
         return 0.0;
@@ -700,6 +705,7 @@ pub fn sighting_strip(
     }))
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// The fade schedule of `createHeatmapRenderer` as data. One entry per callback
 /// the caller supplies: whether that callback draws, and the progress it draws.
 /// The first callback and the first callback with `progress >= 1` always draw.
@@ -726,6 +732,8 @@ fn fade_plan(start_ms: f64, callbacks_ms: &[f64]) -> Value {
 }
 
 /// Golden dispatcher. args[0] names the recorded function.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn dispatch(args: &Value) -> Value {
     let args = args.as_array().expect("args is an array");
     let name = args[0].as_str().expect("args[0] names the function");

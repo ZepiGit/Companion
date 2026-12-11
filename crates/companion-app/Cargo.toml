@@ -95,6 +95,9 @@ winresource = { version = "=0.1.23", default-features = false }
 
 [dev-dependencies]
 dioxus-ssr = "0.7"
+# The app tests replay the golden script harnesses and test-only projections
+# of companion-core; tests only, never the shipped build.
+companion-core = { path = "../companion-core", features = ["test-support"] }
 
 # Own workspace root: this crate stays excluded from the repo workspace. The
 # original reason was a webkit2gtk-sys links conflict with the Tauri shell

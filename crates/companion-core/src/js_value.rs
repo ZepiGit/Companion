@@ -271,6 +271,9 @@ mod tests {
             (json!([1]), 1.0),
             (json!([1, 2]), f64::NAN),
             (json!({}), f64::NAN),
+            // The JS trim strips U+FEFF and keeps U+0085.
+            (json!("\u{feff}12\u{feff}"), 12.0),
+            (json!("\u{85}12\u{85}"), f64::NAN),
         ] {
             let result = number(&value);
             if expected.is_nan() {
@@ -305,6 +308,10 @@ mod tests {
             (Some(json!([])), f64::NAN),
             (Some(json!([1])), f64::NAN),
             (Some(json!({})), f64::NAN),
+            // The Rust trim keeps U+FEFF and strips U+0085: the opposite of
+            // `number`, which is why the two readings stay separate.
+            (Some(json!("\u{feff}12\u{feff}")), f64::NAN),
+            (Some(json!("\u{85}12\u{85}")), 12.0),
         ] {
             let result = number_simple_opt(value.as_ref());
             if expected.is_nan() {
@@ -313,6 +320,7 @@ mod tests {
                 assert_eq!(result, expected, "{value:?}");
             }
         }
+        assert!(number_simple_opt(Some(&json!(-0.0))).is_sign_negative());
     }
 
     #[test]
@@ -326,6 +334,8 @@ mod tests {
             (json!(0), "0"),
             (json!(-0.0), "-0"),
             (json!(9007199254740993_i64), "9007199254740992"),
+            (json!(1.5), "1.5"),
+            (json!(-2.25), "-2.25"),
             (json!(""), ""),
             (json!(" "), " "),
             (json!("abc"), "abc"),

@@ -272,6 +272,8 @@ impl Assets {
     }
 
     /// `abilityIconUrl` by champion id (ui/shared.js:654).
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn ability_icon_url(&self, champion_id: i64, key: &str) -> Option<String> {
         let champ = self.champ_by_id(champion_id)?;
         self.ability_icon_url_of(champ, key)

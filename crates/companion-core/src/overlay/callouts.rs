@@ -670,6 +670,8 @@ fn match_level(voice: Option<&(String, String)>, target: Option<&(String, String
 
 /// Chromium's last resort when no application locale resolves
 /// (`GetApplicationLocaleInternal` in ui/base/l10n/l10n_util.cc).
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const FALLBACK_APP_LOCALE: &str = super::app_locale::FALLBACK;
 
 /// The application locale the WebView scored voices with. The shell handed

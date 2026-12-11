@@ -7,6 +7,7 @@
 
 use serde_json::Value;
 
+#[cfg(any(test, feature = "test-support"))]
 use crate::context::normalize_context;
 use crate::format::js_fixed;
 use crate::profile::{
@@ -244,6 +245,8 @@ impl RecapModel {
 
 /// `profileRecap`: aggregates the raw match rows. The mode of every row (the
 /// Arena economy carries no CS rate) comes from the shared context rules.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn recap_model(rows: &[Value]) -> RecapModel {
     let matches = match_rows(rows);
     let modes: Vec<&str> = rows.iter().map(|row| normalize_context(row).mode).collect();

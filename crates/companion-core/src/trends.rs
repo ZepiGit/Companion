@@ -251,11 +251,14 @@ fn fetch_args(ctx: &TrendsContext) -> FetchArgs {
 /// The pure controller behind setContext/openTrends/load: it keeps the current
 /// context and yields exactly the fetch invocations the JS issues.
 #[derive(Clone, Debug, Default)]
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub struct TrendsController {
     context: Option<TrendsContext>,
     active: bool,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl TrendsController {
     pub fn new() -> Self {
         Self::default()
@@ -331,6 +334,8 @@ impl TrendsController {
 
 /// ui/trends.js:130 `defaultContext`: find the champion by the normalized
 /// input and start from AUTO.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn default_context(
     input: &str,
     champs: &BTreeMap<i64, TrendsChamp>,
@@ -469,6 +474,7 @@ pub fn tier_label(tier: &str) -> &'static str {
 }
 
 /// The game-length bucket labels of makeTrendChart (ui/trends.js:254).
+#[cfg(any(test, feature = "test-support"))]
 pub fn game_length_label(game_length: f64) -> String {
     if game_length == 0.0 {
         "0-25".to_string()

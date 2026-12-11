@@ -25,6 +25,8 @@ pub const TENSION: f64 = 0.28;
 /// `pointRadius` of the dataset.
 pub const POINT_RADIUS: f64 = 3.5;
 /// `pointHoverRadius` of the dataset.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const POINT_HOVER_RADIUS: f64 = 5.5;
 /// `borderWidth` of the dataset.
 pub const LINE_WIDTH: f64 = 2.0;

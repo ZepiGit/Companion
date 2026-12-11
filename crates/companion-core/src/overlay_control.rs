@@ -162,6 +162,8 @@ impl OverlayControl {
 
     /// ui/overlay-control.js `dispose`: the state survives, later updates are
     /// ignored.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn dispose(&mut self) {
         self.disposed = true;
     }

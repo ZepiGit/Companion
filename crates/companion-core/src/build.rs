@@ -44,6 +44,8 @@ impl BuildData {
     /// with `active` an integer, each build `{ name, items, off }` and an
     /// optional boolean `fav`. `items` and `off` hold integers. Anything else
     /// is corrupt. Key order is not touched.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn parse(text: &str) -> Result<Self, BuildError> {
         let value: Value = serde_json::from_str(text).map_err(|_| BuildError::NotJson)?;
         let object = value
@@ -73,6 +75,8 @@ impl BuildData {
 }
 
 /// A container is `{ builds: [build], active: integer }`.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 fn check_container(value: &Value) -> Result<(), BuildError> {
     let container = value
         .as_object()
@@ -94,6 +98,7 @@ fn check_container(value: &Value) -> Result<(), BuildError> {
 }
 
 /// A build is `{ name: string, items: [integer], off: [integer], fav?: bool }`.
+#[cfg(any(test, feature = "test-support"))]
 fn check_build(value: &Value) -> Result<(), BuildError> {
     let build = value
         .as_object()
@@ -204,10 +209,13 @@ impl Serialize for GoldRow {
 /// Reads and writes `builds_v2` and `skips_v1` through a key-value map, the
 /// way `LolData` uses `AppStorage`. The map is the storage; this type only
 /// borrows it.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub struct BuildStore<'a> {
     memory: &'a mut BTreeMap<String, String>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl<'a> BuildStore<'a> {
     pub fn new(memory: &'a mut BTreeMap<String, String>) -> Self {
         Self { memory }

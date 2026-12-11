@@ -1110,6 +1110,8 @@ pub enum HubView {
 
 /// Cards of the hub list that are visible before it scrolls (the CSS height
 /// cap `--aug-visible`).
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub const MAYHEM_VISIBLE_CARDS: usize = 10;
 
 fn augment_key(champion_scope: bool, entry: &AugmentEntry) -> String {

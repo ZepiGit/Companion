@@ -22,6 +22,8 @@ pub enum ActionKind {
 
 impl ActionKind {
     /// The command the action runs.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn command(self) -> &'static str {
         match self {
             ActionKind::Move => "set_overlay_move_mode",

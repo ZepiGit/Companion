@@ -46,6 +46,8 @@ pub fn sanitize_live_order(candidate: Option<&[String]>, cards: &[String]) -> Ve
 
 /// The result of the flat fallback apply (the harness board without columns).
 #[derive(Clone, Debug, PartialEq, Eq)]
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub struct FlatLayout {
     /// The DOM order after the apply.
     pub order: Vec<String>,
@@ -57,6 +59,7 @@ pub struct FlatLayout {
 /// cards the DOM has), then the remaining visible default cards, while hidden
 /// cards are marked. The JS re-appends only the final cards, so a hidden card
 /// never moves — it keeps its old DOM slot ahead of the re-appended ones.
+#[cfg(any(test, feature = "test-support"))]
 pub fn flat_apply(saved: &[String], hidden: &[String], dom_ids: &[String]) -> FlatLayout {
     let mut final_order: Vec<String> = saved
         .iter()

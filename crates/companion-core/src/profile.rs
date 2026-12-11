@@ -745,6 +745,8 @@ pub fn perf_y(value: f64, max: f64) -> f64 {
 
 /// The recent games of one champion in the pool detail: ranked queues only,
 /// Mayhem and Arena modes excluded, five games at most.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn pool_matches(champion_id: i64, matches: &[MatchRow]) -> Vec<MatchRow> {
     matches
         .iter()

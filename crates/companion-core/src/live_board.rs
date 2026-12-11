@@ -15,6 +15,8 @@ pub mod dashboard;
 pub mod mayhem;
 pub mod next_buy;
 pub mod panel;
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub mod script;
 
 pub use board::{live_event, Effect, Env, Hosts, LiveBoard, LiveEvent, MatchupsCard, Outcome};

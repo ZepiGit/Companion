@@ -718,6 +718,7 @@ dependencies = [
 name = "companion-core"
 version = "0.1.0"
 dependencies = [
+ "companion-core",
  "png",
  "serde",
  "serde_json",
@@ -742,6 +743,7 @@ dependencies = [
  "base64",
  "companion-core",
  "companion-ipc",
+ "companion-overlay",
  "eframe",
  "egui",
  "egui_kittest",

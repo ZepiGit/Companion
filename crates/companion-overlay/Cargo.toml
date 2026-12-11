@@ -68,7 +68,13 @@ windows = { version = "0.61", features = [
     "Win32_System_Console",
 ] }
 
+[features]
+# Replay/test support: forwards to companion-core's test-support feature for
+# the heatmap recording the jungler replay test drives.
+test-support = ["companion-core/test-support"]
+
 [dev-dependencies]
+companion-overlay = { path = ".", features = ["test-support"] }
 # `snapshot` + `wgpu` so the panel snapshots can render on lavapipe. AccessKit
 # queries still work without a GPU. `eframe` lets the shell tests run the app
 # the way eframe does, with the whole window as its Ui; the plain Ui harness

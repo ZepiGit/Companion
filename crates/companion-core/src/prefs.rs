@@ -108,6 +108,8 @@ pub mod keys {
     }
 
     /// Runtime key of the `recElem_<elem>_v1` recommendation switches.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn rec_elem(elem: &str) -> String {
         format!("recElem_{elem}_v1")
     }
@@ -328,6 +330,8 @@ impl PrefStore {
     }
 
     /// Typed write of the `"1"`/`"0"` switches.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_bool(&mut self, key: &str, value: bool) -> Option<Mutation> {
         self.set_item(key, if value { "1" } else { "0" })
     }
@@ -357,6 +361,7 @@ impl PrefStore {
 
     /// Typed write of a JSON value, serialized compact like
     /// `JSON.stringify`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_json<T: Serialize>(&mut self, key: &str, value: &T) -> Option<Mutation> {
         let raw = serde_json::to_string(value).expect("JSON value serializes");
         self.set_item(key, &raw)
