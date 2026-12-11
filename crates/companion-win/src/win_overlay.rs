@@ -238,18 +238,6 @@ pub fn overlay_above_target<T: PartialEq>(
 
 static APP_HANDLE: OnceLock<Handle> = OnceLock::new();
 
-/// Call before each new round (on entering champ select), so the fullscreen hint
-/// can fire again for the next match.
-///
-/// Takes the caller's Handle instead of reading `APP_HANDLE`. That static is
-/// only set by `install_foreground_hook`, and the watcher starts a few statements
-/// earlier in `setup`. Passing the handle means the reset cannot land on an unset
-/// static, and the function does not depend on a static that only the Win32
-/// callback needs.
-pub fn reset_fullscreen_hint(app: &Handle) {
-    app.backend().state.fullscreen_hint.reset();
-}
-
 fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
     windows.hwnd(target).map(|hwnd| HWND(hwnd as *mut _))
 }

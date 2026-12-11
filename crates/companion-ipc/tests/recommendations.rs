@@ -22,30 +22,14 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, roundtrip};
 use companion_ipc::payloads::recommendations::{
     MatchupEntry, RecommendationsPayload, SynergiesPayload,
 };
 use companion_ipc::Field;
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is JSON: {error}"))
-}
-
-fn roundtrip<T: Serialize + DeserializeOwned>(payload: &Value) -> T {
-    let typed: T = serde_json::from_value(payload.clone())
-        .unwrap_or_else(|error| panic!("the payload deserializes: {error}"));
-    let back = serde_json::to_value(&typed).expect("the typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const FIXTURES: &str = "crates/companion-ipc/tests/fixtures";
 
 const RECOMMENDATIONS: [&str; 6] = [
     "recommendations_rift.json",
@@ -59,20 +43,20 @@ const RECOMMENDATIONS: [&str; 6] = [
 #[test]
 fn every_recommendation_fixture_roundtrips() {
     for name in RECOMMENDATIONS {
-        let _: RecommendationsPayload = roundtrip(&fixture(name));
+        let _: RecommendationsPayload = roundtrip(&fixture_in(FIXTURES, name));
     }
 }
 
 #[test]
 fn every_synergy_fixture_roundtrips() {
     for name in ["synergies_opgg.json", "synergies_deeplol.json"] {
-        let _: SynergiesPayload = roundtrip(&fixture(name));
+        let _: SynergiesPayload = roundtrip(&fixture_in(FIXTURES, name));
     }
 }
 
 #[test]
 fn the_rift_answer_carries_what_the_page_reads() {
-    let rec: RecommendationsPayload = roundtrip(&fixture("recommendations_rift.json"));
+    let rec: RecommendationsPayload = roundtrip(&fixture_in(FIXTURES, "recommendations_rift.json"));
     assert_eq!(rec.champion_id.copied(), Some(222));
     assert_eq!(rec.position.as_deref(), Some("ADC"));
     assert_eq!(rec.patch_status.as_deref(), Some("current"));
@@ -97,24 +81,26 @@ fn the_rift_answer_carries_what_the_page_reads() {
 #[test]
 fn explicit_nulls_survive_where_the_producer_writes_them() {
     let unavailable: RecommendationsPayload =
-        roundtrip(&fixture("recommendations_unavailable.json"));
+        roundtrip(&fixture_in(FIXTURES, "recommendations_unavailable.json"));
     assert!(matches!(unavailable.provider, Field::Null));
     assert!(matches!(unavailable.patch, Field::Null));
     assert!(matches!(unavailable.skills, Field::Null));
     assert_eq!(unavailable.status.as_deref(), Some("unavailable"));
 
-    let mayhem: RecommendationsPayload = roundtrip(&fixture("recommendations_mayhem.json"));
+    let mayhem: RecommendationsPayload =
+        roundtrip(&fixture_in(FIXTURES, "recommendations_mayhem.json"));
     assert!(matches!(mayhem.skills, Field::Null));
     let tiers = mayhem.item_recommendations.value().expect("item tiers");
     assert!(!tiers.is_empty());
 
     // Arena rows lose their win rate in the backend: the key is gone, not
     // `null`, and stays gone.
-    let arena: RecommendationsPayload = roundtrip(&fixture("recommendations_arena.json"));
+    let arena: RecommendationsPayload =
+        roundtrip(&fixture_in(FIXTURES, "recommendations_arena.json"));
     let core = arena.core.value().expect("core rows");
     assert!(core.iter().all(|row| row.win_rate.is_absent()));
 
-    let opgg: SynergiesPayload = roundtrip(&fixture("synergies_opgg.json"));
+    let opgg: SynergiesPayload = roundtrip(&fixture_in(FIXTURES, "synergies_opgg.json"));
     let synergies = opgg.synergies.value().expect("synergies");
     assert!(matches!(synergies[1].position, Field::Null));
     let matchups = opgg.matchups.value().expect("matchups");

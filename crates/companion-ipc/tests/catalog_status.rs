@@ -10,7 +10,7 @@
 #[allow(dead_code)]
 mod common;
 
-use common::assert_json_close;
+use common::{assert_json_close, fixture_in};
 use companion_core::item_status::ManifestNews;
 use companion_core::meta_chain::MetaResult;
 use companion_ipc::payloads::catalog::{
@@ -20,17 +20,11 @@ use companion_ipc::payloads::Field;
 use companion_ipc::StaticMetaPayload;
 use serde_json::{json, Value};
 
-fn fixture(name: &str) -> Value {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name);
-    serde_json::from_str(&std::fs::read_to_string(path).expect("fixture is readable"))
-        .expect("fixture is JSON")
-}
+const FIXTURES: &str = "crates/companion-ipc/tests/fixtures";
 
 #[test]
 fn the_item_envelope_of_the_real_loader_roundtrips_and_tells_the_fallback() {
-    let reply = fixture("item_db_status_backend.json");
+    let reply = fixture_in(FIXTURES, "item_db_status_backend.json");
     let payload = ItemDbPayload::from_reply(reply.clone()).expect("an envelope");
     assert_json_close(&serde_json::to_value(&payload).expect("writes"), &reply);
     assert_eq!(payload.items.as_object().map(|items| items.len()), Some(76));
@@ -56,7 +50,7 @@ fn the_item_envelope_of_the_real_loader_roundtrips_and_tells_the_fallback() {
 
 #[test]
 fn a_bare_table_is_an_envelope_without_status() {
-    let reply = fixture("item_db_status_backend.json")["items"].clone();
+    let reply = fixture_in(FIXTURES, "item_db_status_backend.json")["items"].clone();
     let payload = ItemDbPayload::from_reply(reply.clone()).expect("a table");
     assert_eq!(payload.items, reply, "the table is the answer of before");
     assert_eq!(payload.version, Field::Absent);
@@ -101,7 +95,7 @@ fn an_explicit_null_manifest_patch_is_a_failed_manifest_not_an_older_host() {
 
 #[test]
 fn the_failure_of_the_real_loader_roundtrips_and_names_the_manifest_patch() {
-    let recorded = fixture("static_failure_backend.json");
+    let recorded = fixture_in(FIXTURES, "static_failure_backend.json");
     let text = serde_json::to_string(&recorded).expect("text");
     let failure = StaticLoadFailure::from_error_text(&text);
     assert_json_close(&serde_json::to_value(&failure).expect("writes"), &recorded);
@@ -155,7 +149,7 @@ fn a_failed_manifest_is_told_as_null() {
 
 #[test]
 fn the_meta_with_status_of_the_real_loader_roundtrips() {
-    let reply = fixture("static_meta_status_backend.json");
+    let reply = fixture_in(FIXTURES, "static_meta_status_backend.json");
     let typed: StaticMetaPayload = serde_json::from_value(reply.clone()).expect("reads");
     assert_json_close(&serde_json::to_value(&typed).expect("writes"), &reply);
     assert_eq!(typed.version, "16.18.1");
@@ -171,7 +165,7 @@ fn the_meta_with_status_of_the_real_loader_roundtrips() {
     assert_eq!(typed.retry_after_ms, Field::Absent);
 
     // The answer of before carries none of the keys and keeps them out.
-    let plain = fixture("static_meta_backend.json");
+    let plain = fixture_in(FIXTURES, "static_meta_backend.json");
     let typed: StaticMetaPayload = serde_json::from_value(plain.clone()).expect("reads");
     assert_eq!(typed.manifest.news(), None);
     let written = serde_json::to_value(&typed).expect("writes");
@@ -198,7 +192,7 @@ fn the_status_is_asked_for_with_one_argument_next_to_the_locale() {
 
 #[test]
 fn the_envelope_names_when_the_evidence_check_ends() {
-    let reply = fixture("item_db_status_backend.json");
+    let reply = fixture_in(FIXTURES, "item_db_status_backend.json");
     let report = ItemDbPayload::from_reply(reply)
         .expect("an envelope")
         .report(|| true);
@@ -214,7 +208,7 @@ fn the_envelope_names_when_the_evidence_check_ends() {
 
 #[test]
 fn the_meta_of_the_real_loader_reads_as_the_fallback_it_is() {
-    let reply = fixture("static_meta_status_backend.json");
+    let reply = fixture_in(FIXTURES, "static_meta_status_backend.json");
     let status = MetaStatus::of_reply(&reply);
     assert_eq!(
         status.result(),

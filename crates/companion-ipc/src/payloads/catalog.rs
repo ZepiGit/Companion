@@ -37,7 +37,7 @@ pub const WITH_STATUS: &str = "withStatus";
 
 /// The argument that keeps a failure of the newest patch from falling back to
 /// its predecessor; absent (the old behaviour) the host falls back.
-pub const ALLOW_FALLBACK: &str = "allowFallback";
+pub(crate) const ALLOW_FALLBACK: &str = "allowFallback";
 
 /// The arguments of `get_item_db` and `get_static_meta` that ask for the load
 /// status, for `locale` or the host's own when `None`, on a cold start.
@@ -52,7 +52,7 @@ pub fn status_args(locale: Option<&str>) -> Value {
 pub const VERSION: &str = "version";
 
 /// The argument that names the predecessor a cold load of `version` takes.
-pub const FALLBACK_VERSION: &str = "fallbackVersion";
+pub(crate) const FALLBACK_VERSION: &str = "fallbackVersion";
 
 /// [`status_args`] of a load whose key names the patch `version` (what the
 /// manifest call told) and that may take the manifest's predecessor only when

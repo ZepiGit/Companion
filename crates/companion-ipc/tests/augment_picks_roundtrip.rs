@@ -8,29 +8,15 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, roundtrip};
 use companion_ipc::{AugmentPicksPayload, Field};
-use serde_json::{json, Value};
+use serde_json::json;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures/augments")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is JSON: {error}"))
-}
-
-fn roundtrip(payload: &Value) -> AugmentPicksPayload {
-    let typed: AugmentPicksPayload = serde_json::from_value(payload.clone())
-        .unwrap_or_else(|error| panic!("the payload deserializes: {error}: {payload}"));
-    let back = serde_json::to_value(&typed).expect("the typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const AUGMENTS: &str = "crates/companion-ipc/tests/fixtures/augments";
 
 #[test]
 fn the_producer_fixtures_roundtrip_with_and_without_names() {
-    let mayhem = roundtrip(&fixture("augment_picks_mayhem.json"));
+    let mayhem: AugmentPicksPayload = roundtrip(&fixture_in(AUGMENTS, "augment_picks_mayhem.json"));
     assert_eq!(mayhem.mode, "mayhem");
     let local = &mayhem.players[0];
     assert!(local.local);
@@ -43,7 +29,10 @@ fn the_producer_fixtures_roundtrip_with_and_without_names() {
         ]),
         "an unknown id keeps its null"
     );
-    let arena = roundtrip(&fixture("augment_picks_arena_without_catalog.json"));
+    let arena: AugmentPicksPayload = roundtrip(&fixture_in(
+        AUGMENTS,
+        "augment_picks_arena_without_catalog.json",
+    ));
     assert!(arena.players.iter().all(|player| player.names.is_absent()));
 }
 
@@ -53,6 +42,6 @@ fn an_explicit_null_of_the_names_stays_null() {
         "mode": "arena", "gameId": 1,
         "players": [{ "name": "", "champion": "", "championId": 0, "local": true, "ids": [], "names": null }],
     });
-    let typed = roundtrip(&payload);
+    let typed: AugmentPicksPayload = roundtrip(&payload);
     assert_eq!(typed.players[0].names, Field::Null);
 }

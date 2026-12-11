@@ -12,54 +12,24 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, golden_case, roundtrip};
 use companion_ipc::{
     ChampionPerformance, Collection, GetCollectionArgs, GetCollectionAssetArgs, InventoryEntry,
     ProfileStatsPayload,
 };
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{json, Value};
-use std::fs;
+use serde_json::json;
 
-fn producer_fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures/profile")
-        .join(name);
-    serde_json::from_str(&fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}")))
-        .expect("the fixture parses")
-}
-
+const PROFILE: &str = "crates/companion-ipc/tests/fixtures/profile";
+/// The recorded profile payloads, including the `profile-stats` case the
+/// profile oracle reads too.
+const PROFILE_PAYLOADS: &str = "crates/companion-core/tests/golden/profile_payloads.json";
 /// The preview mock's collection (tools/preview/fixtures.js), as the oracle
 /// of the collection page recorded it.
-fn preview_collection() -> Value {
-    let path = repo_root().join("crates/companion-core/tests/golden/profile_collection.json");
-    let file: Value = serde_json::from_str(&fs::read_to_string(path).expect("the golden exists"))
-        .expect("the golden parses");
-    file["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == "fixture-collection")
-        .expect("the fixture is recorded")["result"]
-        .clone()
-}
-
-fn roundtrip<T>(payload: &Value) -> T
-where
-    T: Serialize + DeserializeOwned + std::fmt::Debug,
-{
-    let typed: T = serde_json::from_value(payload.clone()).unwrap_or_else(|error| {
-        panic!("payload deserializes into the typed shape: {error}: {payload}")
-    });
-    let back = serde_json::to_value(&typed).expect("typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const PROFILE_COLLECTION: &str = "crates/companion-core/tests/golden/profile_collection.json";
 
 #[test]
 fn the_producer_answer_with_metadata_roundtrips() {
-    let collection: Collection = roundtrip(&producer_fixture("collection.json"));
+    let collection: Collection = roundtrip(&fixture_in(PROFILE, "collection.json"));
     assert_eq!(collection.total_skins.get(), Some(7));
     assert_eq!(collection.owned_skins().len(), 4);
     let first = &collection.owned_skins()[0];
@@ -90,7 +60,7 @@ fn the_producer_answer_with_metadata_roundtrips() {
 
 #[test]
 fn the_producer_answer_without_metadata_roundtrips() {
-    let collection: Collection = roundtrip(&producer_fixture("collection_offline.json"));
+    let collection: Collection = roundtrip(&fixture_in(PROFILE, "collection_offline.json"));
     assert!(
         collection.catalog.is_missing(),
         "no catalog without metadata"
@@ -106,7 +76,7 @@ fn the_producer_answer_without_metadata_roundtrips() {
 
 #[test]
 fn no_client_is_an_empty_object_not_an_error() {
-    let collection: Collection = roundtrip(&producer_fixture("collection_empty.json"));
+    let collection: Collection = roundtrip(&fixture_in(PROFILE, "collection_empty.json"));
     assert!(collection.is_empty());
     assert!(serde_json::from_value::<Collection>(json!({"icons": []}))
         .expect("a collection")
@@ -122,7 +92,7 @@ fn no_client_is_an_empty_object_not_an_error() {
 
 #[test]
 fn the_preview_fixture_roundtrips_with_bare_and_enriched_icons() {
-    let collection: Collection = roundtrip(&preview_collection());
+    let collection: Collection = roundtrip(&golden_case(PROFILE_COLLECTION, "fixture-collection"));
     let icons = collection.icon_list();
     assert!(icons
         .iter()
@@ -189,7 +159,7 @@ fn the_arguments_match_the_calls_the_old_ui_makes() {
 
 #[test]
 fn the_pool_rows_of_the_producer_roundtrip_with_their_explicit_null() {
-    let rows = producer_fixture("champion_performance.json");
+    let rows = fixture_in(PROFILE, "champion_performance.json");
     let typed: Vec<ChampionPerformance> = roundtrip(&rows);
     assert_eq!(typed.len(), 2);
     assert!(
@@ -203,19 +173,7 @@ fn the_pool_rows_of_the_producer_roundtrip_with_their_explicit_null() {
 
 #[test]
 fn the_stats_payload_carries_the_typed_pool_rows_next_to_the_other_aggregates() {
-    let preview = {
-        let path = repo_root().join("crates/companion-core/tests/golden/profile_payloads.json");
-        let file: Value =
-            serde_json::from_str(&fs::read_to_string(path).expect("the golden exists"))
-                .expect("the golden parses");
-        file["cases"]
-            .as_array()
-            .expect("cases")
-            .iter()
-            .find(|case| case["id"] == "profile-stats")
-            .expect("the stats fixture is recorded")["result"]
-            .clone()
-    };
+    let preview = golden_case(PROFILE_PAYLOADS, "profile-stats");
     let stats: ProfileStatsPayload = roundtrip(&preview);
     assert_eq!(stats.champion_performance.len(), 4);
     let ids: Vec<_> = stats

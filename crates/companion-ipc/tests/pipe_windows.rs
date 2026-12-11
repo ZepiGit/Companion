@@ -9,14 +9,15 @@
 
 #![cfg(windows)]
 
+// Only `FixedEvents` of the shared module is used by these pipe cases.
+#[allow(dead_code)]
+mod common;
+
+use common::FixedEvents;
 use companion_ipc::pipe::{connect, listen};
 use companion_ipc::protocol::{ClientSession, Message, ServerSession, SessionError};
 use companion_ipc::{AppEvent, EventName};
-use futures_core::Stream;
 use serde_json::value::RawValue;
-use std::collections::VecDeque;
-use std::pin::Pin;
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 /// The pipe is per user and admits one instance, so two servers inside one
@@ -50,24 +51,6 @@ fn with_pipe<T>(body: impl std::future::Future<Output = T>) -> T {
 const ERROR_BROKEN_PIPE: i32 = 109;
 const ERROR_NO_DATA: i32 = 232;
 const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
-
-/// A fixed event source for `serve`; the integration tests pull in no stream
-/// combinator crate, so a `VecDeque` stands in for the backend's event pump.
-struct FixedEvents(VecDeque<AppEvent>);
-
-impl FixedEvents {
-    fn new(events: impl IntoIterator<Item = AppEvent>) -> Self {
-        Self(events.into_iter().collect())
-    }
-}
-
-impl Stream for FixedEvents {
-    type Item = AppEvent;
-
-    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
-        Poll::Ready(self.get_mut().0.pop_front())
-    }
-}
 
 fn event(name: EventName, payload: &str) -> AppEvent {
     AppEvent {

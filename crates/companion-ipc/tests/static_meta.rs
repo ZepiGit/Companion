@@ -9,32 +9,17 @@
 #[allow(dead_code)]
 mod common;
 
-use common::assert_json_close;
+use common::{fixture_in, roundtrip};
 use companion_core::profile_history::field::Field as Member;
 use companion_ipc::payloads::Field;
 use companion_ipc::StaticMetaPayload;
 use serde_json::{json, Value};
 
-fn backend_answer() -> Value {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/static_meta_backend.json");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("fixture is readable"))
-        .expect("fixture is JSON")
-}
-
-fn roundtrip(payload: &Value) -> StaticMetaPayload {
-    let typed: StaticMetaPayload =
-        serde_json::from_value(payload.clone()).expect("the payload reads");
-    assert_json_close(
-        &serde_json::to_value(&typed).expect("the payload writes"),
-        payload,
-    );
-    typed
-}
+const FIXTURES: &str = "crates/companion-ipc/tests/fixtures";
 
 #[test]
 fn the_answer_of_the_real_parser_roundtrips() {
-    let typed = roundtrip(&backend_answer());
+    let typed: StaticMetaPayload = roundtrip(&fixture_in(FIXTURES, "static_meta_backend.json"));
     assert_eq!(typed.version, "16.18.1");
     let Field::Value(trees) = &typed.rune_trees else {
         panic!("the answer carries the trees");
@@ -56,12 +41,12 @@ fn the_answer_of_the_real_parser_roundtrips() {
 
 #[test]
 fn an_answer_from_before_the_trees_keeps_the_key_out() {
-    let mut answer = backend_answer();
+    let mut answer = fixture_in(FIXTURES, "static_meta_backend.json");
     answer
         .as_object_mut()
         .expect("an object")
         .remove("runeTrees");
-    let typed = roundtrip(&answer);
+    let typed: StaticMetaPayload = roundtrip(&answer);
     assert_eq!(typed.rune_trees, Field::Absent);
     assert!(serde_json::to_value(&typed)
         .expect("writes")
@@ -71,9 +56,12 @@ fn an_answer_from_before_the_trees_keeps_the_key_out() {
 
 #[test]
 fn an_explicit_null_stays_null_at_every_level() {
-    let mut answer = backend_answer();
+    let mut answer = fixture_in(FIXTURES, "static_meta_backend.json");
     answer["runeTrees"] = Value::Null;
-    assert_eq!(roundtrip(&answer).rune_trees, Field::Null);
+    assert_eq!(
+        roundtrip::<StaticMetaPayload>(&answer).rune_trees,
+        Field::Null
+    );
 
     let sparse = json!({
         "version": "16.18.1",
@@ -86,7 +74,7 @@ fn an_explicit_null_stays_null_at_every_level() {
             {},
         ],
     });
-    let typed = roundtrip(&sparse);
+    let typed: StaticMetaPayload = roundtrip(&sparse);
     let Field::Value(trees) = &typed.rune_trees else {
         panic!("a list");
     };
@@ -113,7 +101,7 @@ fn a_preview_tree_without_the_descriptions_loads_and_writes_back_the_same_keys()
             "slots": [{ "runes": [{ "id": 8112, "key": "Electrocute", "icon": "e.png", "name": "Electrocute" }] }],
         }],
     });
-    let typed = roundtrip(&answer);
+    let typed: StaticMetaPayload = roundtrip(&answer);
     let Field::Value(trees) = &typed.rune_trees else {
         panic!("a list");
     };

@@ -16,27 +16,11 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, load_scenario, repo_root, scenario_names};
+use common::{fixture_in, load_scenario, roundtrip, scenario_names};
 use companion_ipc::{ChampSelectSnapshot, DraftIntelPayload, Field, PickSuggestionsPayload};
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures/draft")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is JSON: {error}"))
-}
-
-fn roundtrip<T: Serialize + DeserializeOwned>(payload: &Value) -> T {
-    let typed: T = serde_json::from_value(payload.clone())
-        .unwrap_or_else(|error| panic!("the payload deserializes: {error}: {payload}"));
-    let back = serde_json::to_value(&typed).expect("the typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const DRAFT: &str = "crates/companion-ipc/tests/fixtures/draft";
 
 #[test]
 fn every_champ_select_fixture_of_the_producer_roundtrips() {
@@ -46,13 +30,13 @@ fn every_champ_select_fixture_of_the_producer_roundtrips() {
         "champ_select_ended.json",
         "champ_select_aram.json",
     ] {
-        roundtrip::<ChampSelectSnapshot>(&fixture(name));
+        roundtrip::<ChampSelectSnapshot>(&fixture_in(DRAFT, name));
     }
 }
 
 #[test]
 fn the_snapshot_keeps_absent_null_and_values_apart() {
-    let rift: ChampSelectSnapshot = roundtrip(&fixture("champ_select_rift.json"));
+    let rift: ChampSelectSnapshot = roundtrip(&fixture_in(DRAFT, "champ_select_rift.json"));
     assert_eq!(rift.champion_id, Field::Value(103));
     assert_eq!(rift.role, Field::Value("MID".to_owned()));
     // The queue does not know its game yet: written as null.
@@ -70,14 +54,14 @@ fn the_snapshot_keeps_absent_null_and_values_apart() {
     assert_eq!(enemies[2].name, Field::Null);
     assert!(rift.seq.copied().is_some_and(|seq| seq > 0));
 
-    let ended: ChampSelectSnapshot = roundtrip(&fixture("champ_select_ended.json"));
+    let ended: ChampSelectSnapshot = roundtrip(&fixture_in(DRAFT, "champ_select_ended.json"));
     assert_eq!(ended.active, Field::Value(false));
     assert_eq!(ended.name, Field::Absent, "the end carries no name");
     assert_eq!(ended.game_mode, Field::Null);
     assert_eq!(ended.timer, Field::Absent);
     assert!(ended.seq.copied() > rift.seq.copied());
 
-    let aram: ChampSelectSnapshot = roundtrip(&fixture("champ_select_aram.json"));
+    let aram: ChampSelectSnapshot = roundtrip(&fixture_in(DRAFT, "champ_select_aram.json"));
     assert_eq!(aram.mode, Field::Value("ARAM".to_owned()));
     assert_eq!(aram.position, Field::Null, "no lanes outside Rift");
     assert_eq!(aram.game_patch, Field::Value("16.18".to_owned()));
@@ -104,11 +88,11 @@ fn the_preview_snapshots_roundtrip_too() {
 
 #[test]
 fn the_intel_fixtures_of_the_producer_roundtrip() {
-    let intel: DraftIntelPayload = roundtrip(&fixture("draft_intel_rift.json"));
+    let intel: DraftIntelPayload = roundtrip(&fixture_in(DRAFT, "draft_intel_rift.json"));
     let enemy = intel.enemy.value().expect("the enemy traits");
     assert_eq!(enemy.unknown.copied(), Some(1.0));
     assert_eq!(intel.matchups.value().map(Vec::len), Some(2));
-    let unknown: DraftIntelPayload = roundtrip(&fixture("draft_intel_unknown.json"));
+    let unknown: DraftIntelPayload = roundtrip(&fixture_in(DRAFT, "draft_intel_unknown.json"));
     assert_eq!(unknown.matchups.value().map(Vec::len), Some(0));
     // The preview mock writes a null name for every matchup.
     let mock = json!({
@@ -127,7 +111,7 @@ fn the_intel_fixtures_of_the_producer_roundtrip() {
 
 #[test]
 fn the_pick_suggestions_of_the_producer_roundtrip() {
-    let answer: PickSuggestionsPayload = roundtrip(&fixture("pick_suggestions.json"));
+    let answer: PickSuggestionsPayload = roundtrip(&fixture_in(DRAFT, "pick_suggestions.json"));
     let suggestions = answer.suggestions.value().expect("suggestions");
     assert_eq!(suggestions.len(), 3);
     // Without known enemies there is no meta win rate: the key is left out.

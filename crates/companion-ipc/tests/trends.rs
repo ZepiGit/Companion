@@ -17,26 +17,12 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, roundtrip};
 use companion_ipc::payloads::trends::ChampionTrendsPayload;
 use companion_ipc::Field;
-use serde_json::{json, Value};
+use serde_json::json;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is JSON: {error}"))
-}
-
-fn roundtrip(payload: &Value) -> ChampionTrendsPayload {
-    let typed: ChampionTrendsPayload = serde_json::from_value(payload.clone())
-        .unwrap_or_else(|error| panic!("the payload deserializes: {error}"));
-    let back = serde_json::to_value(&typed).expect("the typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const FIXTURE_DIR: &str = "crates/companion-ipc/tests/fixtures";
 
 const FIXTURES: [&str; 7] = [
     "trends_aram.json",
@@ -51,13 +37,13 @@ const FIXTURES: [&str; 7] = [
 #[test]
 fn every_trends_fixture_roundtrips() {
     for name in FIXTURES {
-        roundtrip(&fixture(name));
+        roundtrip::<ChampionTrendsPayload>(&fixture_in(FIXTURE_DIR, name));
     }
 }
 
 #[test]
 fn the_lane_answer_carries_what_the_view_reads() {
-    let rift = roundtrip(&fixture("trends_rift.json"));
+    let rift: ChampionTrendsPayload = roundtrip(&fixture_in(FIXTURE_DIR, "trends_rift.json"));
     assert_eq!(rift.status.as_deref(), Some("available"));
     assert_eq!(rift.champion_id.copied(), Some(131));
     assert_eq!(rift.mode.as_deref(), Some("RIFT"));
@@ -80,7 +66,7 @@ fn the_lane_answer_carries_what_the_view_reads() {
 
 #[test]
 fn the_page_scrape_has_rank_deltas_and_no_status() {
-    let page = roundtrip(&fixture("trends_rift_page.json"));
+    let page: ChampionTrendsPayload = roundtrip(&fixture_in(FIXTURE_DIR, "trends_rift_page.json"));
     assert!(page.status.is_absent());
     let delta = page
         .summary
@@ -89,13 +75,14 @@ fn the_page_scrape_has_rank_deltas_and_no_status() {
         .expect("rank deltas");
     assert_eq!(delta.win_rate.copied(), Some(-4.0));
     assert_eq!(page.population.copied(), Some(44.0));
-    let stale = roundtrip(&fixture("trends_rift_stale.json"));
+    let stale: ChampionTrendsPayload =
+        roundtrip(&fixture_in(FIXTURE_DIR, "trends_rift_stale.json"));
     assert_eq!(stale.stale.copied(), Some(true));
 }
 
 #[test]
 fn explicit_nulls_survive_where_the_producer_writes_them() {
-    let arena = roundtrip(&fixture("trends_arena.json"));
+    let arena: ChampionTrendsPayload = roundtrip(&fixture_in(FIXTURE_DIR, "trends_arena.json"));
     assert_eq!(arena.series_kind.as_deref(), Some("daily"));
     assert!(matches!(arena.position, Field::Null));
     assert!(matches!(arena.population, Field::Null));
@@ -107,10 +94,11 @@ fn explicit_nulls_survive_where_the_producer_writes_them() {
     assert!(wins.iter().all(|point| matches!(point.rank, Field::Null)));
     assert!(wins.iter().all(|point| point.date.value().is_some()));
 
-    let unavailable = roundtrip(&fixture("trends_mayhem_unavailable.json"));
+    let unavailable: ChampionTrendsPayload =
+        roundtrip(&fixture_in(FIXTURE_DIR, "trends_mayhem_unavailable.json"));
     assert_eq!(unavailable.status.as_deref(), Some("unavailable"));
     assert!(matches!(unavailable.patch, Field::Null));
-    let error = roundtrip(&fixture("trends_error.json"));
+    let error: ChampionTrendsPayload = roundtrip(&fixture_in(FIXTURE_DIR, "trends_error.json"));
     assert_eq!(error.status.as_deref(), Some("error"));
     assert_eq!(error.reason.as_deref(), Some("transport"));
 }
@@ -118,9 +106,9 @@ fn explicit_nulls_survive_where_the_producer_writes_them() {
 #[test]
 fn a_null_member_is_not_a_missing_member() {
     let with_null = json!({ "status": "available", "population": null, "gameLength": [{ "game_length": 0, "rate": 50, "average": null, "rank": null }] });
-    let typed = roundtrip(&with_null);
+    let typed: ChampionTrendsPayload = roundtrip(&with_null);
     assert!(matches!(typed.population, Field::Null));
-    let missing = roundtrip(&json!({ "status": "available" }));
+    let missing: ChampionTrendsPayload = roundtrip(&json!({ "status": "available" }));
     assert!(missing.population.is_absent());
 }
 
@@ -131,7 +119,7 @@ fn the_preview_mock_shape_loads() {
         "status": "unavailable", "reason": "preview-no-trend-series", "mode": "RIFT",
         "position": "ADC", "patch": null, "winRate": [], "pickRate": [], "banRate": [], "gameLength": []
     });
-    let typed = roundtrip(&mock);
+    let typed: ChampionTrendsPayload = roundtrip(&mock);
     assert!(typed.metrics.is_absent());
     assert_eq!(typed.status.as_deref(), Some("unavailable"));
 }

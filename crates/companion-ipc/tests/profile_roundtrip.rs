@@ -9,49 +9,22 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{golden_case, roundtrip};
 use companion_core::profile::LpPoint;
 use companion_core::profile_overview::ranks::SeasonRank;
 use companion_ipc::{
     GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs, GetSeasonRanksArgs, ProfilePayload,
     ProfileStatsPayload, SearchHit, SearchSummonerArgs, SummonerPayload,
 };
-use serde::de::DeserializeOwned;
-use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::fs;
 
-/// One recorded fixture of `profile_payloads.json`.
-fn fixture(id: &str) -> Value {
-    let path = repo_root().join("crates/companion-core/tests/golden/profile_payloads.json");
-    let text = fs::read_to_string(path)
-        .expect("profile payload golden exists (node tools/oracle/run.mjs)");
-    let file: Value = serde_json::from_str(&text).expect("golden file parses");
-    file["cases"]
-        .as_array()
-        .expect("cases array")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("fixture {id} is recorded"))["result"]
-        .clone()
-}
-
-fn roundtrip<T>(payload: &Value) -> T
-where
-    T: Serialize + DeserializeOwned + std::fmt::Debug,
-{
-    let typed: T = serde_json::from_value(payload.clone()).unwrap_or_else(|error| {
-        panic!("payload deserializes into the typed shape: {error}: {payload}")
-    });
-    let back = serde_json::to_value(&typed).expect("typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+/// The recorded fixtures of the profile commands.
+const GOLDEN: &str = "crates/companion-core/tests/golden/profile_payloads.json";
 
 #[test]
 fn the_own_profile_fixture_roundtrips() {
-    let profile: ProfilePayload = roundtrip(&fixture("own-profile"));
+    let profile: ProfilePayload = roundtrip(&golden_case(GOLDEN, "own-profile"));
     assert_eq!(profile.puuid.as_deref(), Some("preview-own-puuid"));
     assert_eq!(profile.game_name.as_deref(), Some("Zeptarus"));
     let ranked = profile.ranked.as_ref().expect("ranked queues");
@@ -62,7 +35,7 @@ fn the_own_profile_fixture_roundtrips() {
 
 #[test]
 fn the_profile_stats_fixture_roundtrips() {
-    let stats: ProfileStatsPayload = roundtrip(&fixture("profile-stats"));
+    let stats: ProfileStatsPayload = roundtrip(&golden_case(GOLDEN, "profile-stats"));
     assert_eq!(stats.recently_played_with.len(), 3);
     assert_eq!(stats.recently_played_with[0].profile_icon_id, Some(29));
     assert_eq!(
@@ -110,7 +83,7 @@ fn a_teammate_with_unknown_results_keeps_its_explicit_null() {
 
 #[test]
 fn the_rank_history_fixture_roundtrips() {
-    let series: Vec<LpPoint> = roundtrip(&fixture("rank-history-solo"));
+    let series: Vec<LpPoint> = roundtrip(&golden_case(GOLDEN, "rank-history-solo"));
     assert_eq!(series.len(), 10);
     assert_eq!(series[0].captured_at, Some(1_750_000_000));
 }
@@ -124,7 +97,7 @@ fn a_snapshot_without_a_tier_roundtrips_without_inventing_one() {
 
 #[test]
 fn the_season_rank_fixture_roundtrips() {
-    let rows: Vec<SeasonRank> = roundtrip(&fixture("season-ranks"));
+    let rows: Vec<SeasonRank> = roundtrip(&golden_case(GOLDEN, "season-ranks"));
     assert_eq!(rows.len(), 5);
     assert!(rows[0].current && rows[0].names_a_season());
     assert_eq!(rows[2].division.as_deref(), Some("I"));
@@ -135,7 +108,7 @@ fn the_saved_profile_seed_roundtrips() {
     // The storage values the old UI wrote: the snapshots are JSON strings
     // inside the storage map and must survive a typed pass (cachedAt, the
     // identity and the raw match rows included).
-    let seed = fixture("saved-profile-seed");
+    let seed = golden_case(GOLDEN, "saved-profile-seed");
     let seed: BTreeMap<String, String> =
         serde_json::from_value(seed).expect("seed is a string map");
     for (key, raw) in &seed {

@@ -709,7 +709,7 @@ impl EventStream {
 
     /// Polls for the next event or ordered response. The end of the session
     /// reads as with `next`: its error once, then the end.
-    pub fn poll_ordered(
+    pub(crate) fn poll_ordered(
         &mut self,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Ordered, SessionError>>> {
@@ -773,17 +773,6 @@ pub struct WindowStream {
 }
 
 impl WindowStream {
-    /// A window stream over an existing channel, for callers that need a
-    /// stream whose source is already gone; it ends at once.
-    pub fn from_receiver(receiver: mpsc::Receiver<WindowMessage>) -> Self {
-        let (_tx, closed) = watch::channel(None);
-        Self {
-            receiver,
-            closed,
-            terminal_reported: false,
-        }
-    }
-
     /// Awaits the next window message, mirroring [`EventStream::next`].
     pub async fn next(&mut self) -> Option<Result<WindowMessage, SessionError>> {
         std::future::poll_fn(|cx| Pin::new(&mut *self).poll_next(cx)).await

@@ -21,7 +21,7 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, roundtrip};
 
 use companion_ipc::{
     Field, MayhemChampionAugmentsPayload, MayhemTiersEventPayload, MayhemTiersPayload, TierEntry,
@@ -30,31 +30,12 @@ use companion_ipc::{
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::fs;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root()
-        .join("crates/companion-ipc/tests/fixtures")
-        .join(name);
-    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is JSON: {error}"))
-}
-
-fn roundtrip<T>(payload: &Value) -> T
-where
-    T: Serialize + DeserializeOwned + std::fmt::Debug,
-{
-    let typed: T = serde_json::from_value(payload.clone()).unwrap_or_else(|error| {
-        panic!("payload deserializes into the typed shape: {error}: {payload}")
-    });
-    let back = serde_json::to_value(&typed).expect("typed payload serializes");
-    assert_json_close(&back, payload);
-    typed
-}
+const FIXTURES: &str = "crates/companion-ipc/tests/fixtures";
 
 #[test]
 fn the_ranked_tier_list_roundtrips() {
-    let list: TierListPayload = roundtrip(&fixture("tier_list_sr.json"));
+    let list: TierListPayload = roundtrip(&fixture_in(FIXTURES, "tier_list_sr.json"));
     assert_eq!(list.queue.as_deref(), Some("SR"));
     assert_eq!(list.position.as_deref(), Some("MID"));
     assert_eq!(list.region.as_deref(), Some("GLOBAL"));
@@ -69,7 +50,7 @@ fn the_ranked_tier_list_roundtrips() {
 
 #[test]
 fn a_rate_the_provider_does_not_serve_stays_a_null_member() {
-    let list: TierListPayload = roundtrip(&fixture("tier_list_sr.json"));
+    let list: TierListPayload = roundtrip(&fixture_in(FIXTURES, "tier_list_sr.json"));
     // Syndra: the pick rate is missing from the provider row.
     assert_eq!(list.champions[0].pick_rate, Field::Null);
     assert_eq!(list.champions[0].pick_rate.copied(), None);
@@ -88,7 +69,7 @@ fn a_rate_the_provider_does_not_serve_stays_a_null_member() {
 
 #[test]
 fn the_stale_provider_list_with_unrated_rows_roundtrips() {
-    let list: TierListPayload = roundtrip(&fixture("tier_list_aram_stale.json"));
+    let list: TierListPayload = roundtrip(&fixture_in(FIXTURES, "tier_list_aram_stale.json"));
     assert_eq!(
         list.stale.copied(),
         Some(true),
@@ -110,7 +91,7 @@ fn the_stale_provider_list_with_unrated_rows_roundtrips() {
 
 #[test]
 fn the_mayhem_pools_roundtrip() {
-    let pools: MayhemTiersPayload = roundtrip(&fixture("mayhem_tiers.json"));
+    let pools: MayhemTiersPayload = roundtrip(&fixture_in(FIXTURES, "mayhem_tiers.json"));
     assert_eq!(pools.aram.len(), 4);
     assert_eq!(pools.arena.len(), 4);
     let unrated = pools.aram.iter().find(|card| card.tier.is_none());
@@ -141,7 +122,7 @@ fn the_mayhem_pools_roundtrip() {
 
 #[test]
 fn a_pool_error_marks_the_pools_as_partial() {
-    let partial: MayhemTiersPayload = roundtrip(&fixture("mayhem_tiers_partial.json"));
+    let partial: MayhemTiersPayload = roundtrip(&fixture_in(FIXTURES, "mayhem_tiers_partial.json"));
     let status = partial
         .status
         .value()
@@ -155,14 +136,15 @@ fn a_pool_error_marks_the_pools_as_partial() {
     assert_eq!(partial.to_pools().aram.len(), 4);
     assert!(partial.arena.is_empty());
 
-    let healthy: MayhemTiersPayload = roundtrip(&fixture("mayhem_tiers.json"));
+    let healthy: MayhemTiersPayload = roundtrip(&fixture_in(FIXTURES, "mayhem_tiers.json"));
     assert!(!healthy.to_pools().pool_error);
     assert_eq!(healthy.to_pools().aram.len(), 4);
 }
 
 #[test]
 fn a_champions_mayhem_augments_roundtrip() {
-    let list: MayhemChampionAugmentsPayload = roundtrip(&fixture("mayhem_champion_augments.json"));
+    let list: MayhemChampionAugmentsPayload =
+        roundtrip(&fixture_in(FIXTURES, "mayhem_champion_augments.json"));
     assert_eq!(list.champion_id.copied(), Some(103));
     assert_eq!(list.slug.as_deref(), Some("ahri"));
     assert_eq!(list.mode.as_deref(), Some("aram-mayhem"));
@@ -180,7 +162,8 @@ fn a_champions_mayhem_augments_roundtrip() {
 
 #[test]
 fn the_mayhem_tiers_events_roundtrip() {
-    let event: MayhemTiersEventPayload = roundtrip(&fixture("mayhem_tiers_event.json"));
+    let event: MayhemTiersEventPayload =
+        roundtrip(&fixture_in(FIXTURES, "mayhem_tiers_event.json"));
     assert!(event.ready);
     assert!(!event.cached);
     assert_eq!(
@@ -189,7 +172,8 @@ fn the_mayhem_tiers_events_roundtrip() {
     );
     assert!(event.error.is_none());
 
-    let failed: MayhemTiersEventPayload = roundtrip(&fixture("mayhem_tiers_event_error.json"));
+    let failed: MayhemTiersEventPayload =
+        roundtrip(&fixture_in(FIXTURES, "mayhem_tiers_event_error.json"));
     assert!(!failed.ready);
     assert!(failed
         .error
@@ -223,7 +207,7 @@ fn absent_null_and_value_survive_for_every_optional_member() {
         }
     }
 
-    let tier_list = fixture("tier_list_sr.json");
+    let tier_list = fixture_in(FIXTURES, "tier_list_sr.json");
     for (member, value) in [
         ("source", json!("op.gg")),
         ("queue", json!("SR")),
@@ -237,11 +221,11 @@ fn absent_null_and_value_survive_for_every_optional_member() {
     for (member, value) in [("winRate", json!(0.51)), ("pickRate", json!(0.07))] {
         each_state::<TierEntry>(&row, member, value);
     }
-    let pools = fixture("mayhem_tiers.json");
+    let pools = fixture_in(FIXTURES, "mayhem_tiers.json");
     each_state::<MayhemTiersPayload>(&pools, "status", pools["status"].clone());
     let card = pools["aram"][0].clone();
     each_state::<companion_ipc::MayhemAugment>(&card, "pickRate", json!(0.12));
-    let champion = fixture("mayhem_champion_augments.json");
+    let champion = fixture_in(FIXTURES, "mayhem_champion_augments.json");
     for (member, value) in [
         ("source", json!("blitz.gg")),
         ("mode", json!("aram-mayhem")),
@@ -286,7 +270,7 @@ fn the_preview_mock_shapes_parse() {
 
 #[test]
 fn payload_rows_convert_into_the_core_model() {
-    let list: TierListPayload = roundtrip(&fixture("tier_list_aram_stale.json"));
+    let list: TierListPayload = roundtrip(&fixture_in(FIXTURES, "tier_list_aram_stale.json"));
     let rows = list.to_rows();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].champion_id, 200);
@@ -299,12 +283,12 @@ fn payload_rows_convert_into_the_core_model() {
         "a null rate reads as no rate"
     );
 
-    let pools: MayhemTiersPayload = roundtrip(&fixture("mayhem_tiers.json"));
+    let pools: MayhemTiersPayload = roundtrip(&fixture_in(FIXTURES, "mayhem_tiers.json"));
     let converted = pools.to_pools();
     assert_eq!(converted.aram[1].name.as_deref(), Some("Back To Basics"));
     assert_eq!(converted.aram[1].top_champions, ["Ryze", "Taliyah"]);
     assert!(converted.aram[0].top_champions.is_empty());
     let champion: MayhemChampionAugmentsPayload =
-        roundtrip(&fixture("mayhem_champion_augments.json"));
+        roundtrip(&fixture_in(FIXTURES, "mayhem_champion_augments.json"));
     assert_eq!(champion.to_entries().len(), 5);
 }

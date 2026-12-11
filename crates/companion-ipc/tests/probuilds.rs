@@ -9,21 +9,15 @@
 #[allow(dead_code)]
 mod common;
 
-use common::assert_json_close;
+use common::{assert_json_close, fixture_in};
 use companion_ipc::payloads::{ProBuildsResponse, KEYSTONE_SLOT};
 use serde_json::{json, Value};
 
-fn fixture(name: &str) -> Value {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name);
-    serde_json::from_str(&std::fs::read_to_string(path).expect("fixture is readable"))
-        .expect("fixture is JSON")
-}
+const FIXTURES: &str = "crates/companion-ipc/tests/fixtures";
 
 #[test]
 fn the_backend_shape_roundtrips() {
-    let recorded = fixture("probuilds_backend.json");
+    let recorded = fixture_in(FIXTURES, "probuilds_backend.json");
     let typed: ProBuildsResponse =
         serde_json::from_value(recorded.clone()).expect("the fixture deserializes");
     let back = serde_json::to_value(&typed).expect("the typed payload serializes");
@@ -33,7 +27,8 @@ fn the_backend_shape_roundtrips() {
 #[test]
 fn the_preview_shape_loads_with_absent_keys() {
     let typed: ProBuildsResponse =
-        serde_json::from_value(fixture("probuilds_preview.json")).expect("deserializes");
+        serde_json::from_value(fixture_in(FIXTURES, "probuilds_preview.json"))
+            .expect("deserializes");
     let first = &typed.matches[0];
     assert_eq!(first.name.as_deref(), Some("Faker"));
     assert_eq!(first.final_build.len(), 7);
@@ -47,7 +42,8 @@ fn the_preview_shape_loads_with_absent_keys() {
 #[test]
 fn the_typed_fields_carry_the_values() {
     let typed: ProBuildsResponse =
-        serde_json::from_value(fixture("probuilds_backend.json")).expect("deserializes");
+        serde_json::from_value(fixture_in(FIXTURES, "probuilds_backend.json"))
+            .expect("deserializes");
     let first = &typed.matches[0];
     assert_eq!(first.name.as_deref(), Some("Faker"));
     assert_eq!(first.final_build, [6653, 3020, 3089]);
@@ -64,7 +60,8 @@ fn the_typed_fields_carry_the_values() {
 #[test]
 fn explicit_nulls_stay_where_the_backend_put_them() {
     let typed: ProBuildsResponse =
-        serde_json::from_value(fixture("probuilds_backend.json")).expect("deserializes");
+        serde_json::from_value(fixture_in(FIXTURES, "probuilds_backend.json"))
+            .expect("deserializes");
     let caps = &typed.matches[2];
     assert_eq!(caps.spells, None, "a null list is not an empty list");
     assert_eq!(
@@ -86,7 +83,8 @@ fn explicit_nulls_stay_where_the_backend_put_them() {
 #[test]
 fn the_render_lists_skip_the_empty_slots_but_keep_the_keystone_slot() {
     let typed: ProBuildsResponse =
-        serde_json::from_value(fixture("probuilds_backend.json")).expect("deserializes");
+        serde_json::from_value(fixture_in(FIXTURES, "probuilds_backend.json"))
+            .expect("deserializes");
 
     let faker = &typed.matches[0];
     let slots: Vec<_> = faker.runes.primary_slots().collect();

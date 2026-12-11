@@ -4,16 +4,14 @@
 //! `generate_handler!` list this file also compared against; the command set is
 //! `CommandName::ALL` now.)
 
+// Only `repo_root` of the shared module is used by this oracle.
+#[allow(dead_code)]
+mod common;
+
+use common::repo_root;
 use companion_ipc::{CommandName, EventName};
 use std::collections::HashSet;
 use std::fs;
-use std::path::PathBuf;
-
-/// Repository root, resolved from this crate's manifest dir so the test runs
-/// regardless of the working directory cargo was invoked from.
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
 
 /// The contract section between two headings.
 fn contract_section<'a>(contract: &'a str, start_marker: &str, end_marker: &str) -> &'a str {

@@ -4,31 +4,19 @@
 //! untouched and are not compared here; UI tickets add their types in
 //! `src/payloads.rs` and extend the match below.
 
+// The fixture, golden and event helpers of the shared module are not used
+// by this scenario oracle.
+#[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, load_scenario, repo_root, scenario_names};
+use common::{load_scenario, repo_root, roundtrip, scenario_names};
 
 use companion_ipc::{
     AppStorageChangedPayload, ChampSelectSnapshot, EventName, GameflowPayload, GlobalKeyPayload,
     LivePayload, LoadingScreenSnapshot, LocalePayload, MayhemTiersEventPayload, MoveModePayload,
     OverlayControlPayload, StatusPayload, SummonerPayload,
 };
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{json, Value};
-
-/// Deserializes `payload` into the typed shape, re-serializes it and requires
-/// the same JSON.
-fn roundtrip<T>(payload: &Value)
-where
-    T: Serialize + DeserializeOwned + std::fmt::Debug,
-{
-    let typed: T = serde_json::from_value(payload.clone()).unwrap_or_else(|error| {
-        panic!("payload deserializes into the typed shape: {error}: {payload}")
-    });
-    let back = serde_json::to_value(&typed).expect("typed payload serializes");
-    assert_json_close(&back, payload);
-}
+use serde_json::json;
 
 #[test]
 fn scenario_events_with_typed_payloads_roundtrip() {
@@ -38,20 +26,44 @@ fn scenario_events_with_typed_payloads_roundtrip() {
                 .parse()
                 .unwrap_or_else(|error| panic!("scenario {scenario} uses a known event: {error}"));
             match event {
-                EventName::Status => roundtrip::<StatusPayload>(&payload),
-                EventName::Gameflow => roundtrip::<GameflowPayload>(&payload),
-                EventName::Summoner => roundtrip::<SummonerPayload>(&payload),
+                EventName::Status => {
+                    roundtrip::<StatusPayload>(&payload);
+                }
+                EventName::Gameflow => {
+                    roundtrip::<GameflowPayload>(&payload);
+                }
+                EventName::Summoner => {
+                    roundtrip::<SummonerPayload>(&payload);
+                }
                 // Several scenarios carry `live: null` for "nothing live";
                 // the Option mirrors that instead of the type pretending a shape.
-                EventName::Live => roundtrip::<Option<LivePayload>>(&payload),
-                EventName::Locale => roundtrip::<LocalePayload>(&payload),
-                EventName::OverlayControl => roundtrip::<OverlayControlPayload>(&payload),
-                EventName::MoveMode => roundtrip::<MoveModePayload>(&payload),
-                EventName::GlobalKey => roundtrip::<GlobalKeyPayload>(&payload),
-                EventName::AppStorageChanged => roundtrip::<AppStorageChangedPayload>(&payload),
-                EventName::MayhemTiers => roundtrip::<MayhemTiersEventPayload>(&payload),
-                EventName::LoadingScreen => roundtrip::<LoadingScreenSnapshot>(&payload),
-                EventName::ChampSelect => roundtrip::<ChampSelectSnapshot>(&payload),
+                EventName::Live => {
+                    roundtrip::<Option<LivePayload>>(&payload);
+                }
+                EventName::Locale => {
+                    roundtrip::<LocalePayload>(&payload);
+                }
+                EventName::OverlayControl => {
+                    roundtrip::<OverlayControlPayload>(&payload);
+                }
+                EventName::MoveMode => {
+                    roundtrip::<MoveModePayload>(&payload);
+                }
+                EventName::GlobalKey => {
+                    roundtrip::<GlobalKeyPayload>(&payload);
+                }
+                EventName::AppStorageChanged => {
+                    roundtrip::<AppStorageChangedPayload>(&payload);
+                }
+                EventName::MayhemTiers => {
+                    roundtrip::<MayhemTiersEventPayload>(&payload);
+                }
+                EventName::LoadingScreen => {
+                    roundtrip::<LoadingScreenSnapshot>(&payload);
+                }
+                EventName::ChampSelect => {
+                    roundtrip::<ChampSelectSnapshot>(&payload);
+                }
                 // No typed payload yet; UI tickets add their types here.
                 _ => {}
             }

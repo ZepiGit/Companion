@@ -16,49 +16,21 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{assert_json_close, repo_root};
+use common::{fixture_in, golden_case, roundtrip};
 use companion_core::profile_history::field::Field;
 use companion_ipc::{
     GameIdArgs, GetMatchHistoryArgs, HistoryRow, MatchDetail, RiotBackfillArgs, SyncAnswer,
     Timeline, V5Timeline,
 };
-use serde::de::DeserializeOwned;
-use serde::Serialize;
 use serde_json::{json, Value};
-use std::fs;
 
-fn fixture(name: &str) -> Value {
-    let path = repo_root().join(format!(
-        "crates/companion-ipc/tests/fixtures/history/{name}.json"
-    ));
-    serde_json::from_str(&fs::read_to_string(path).expect("the fixture exists"))
-        .expect("the fixture parses")
-}
-
+const HISTORY: &str = "crates/companion-ipc/tests/fixtures/history";
 /// One recorded preview fixture of `profile_history.json`.
-fn preview(id: &str) -> Value {
-    let path = repo_root().join("crates/companion-core/tests/golden/profile_history.json");
-    let file: Value = serde_json::from_str(&fs::read_to_string(path).expect("the golden exists"))
-        .expect("the golden parses");
-    file["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("fixture {id} is recorded"))["result"]
-        .clone()
-}
-
-fn roundtrip<T: Serialize + DeserializeOwned + std::fmt::Debug>(payload: &Value) -> T {
-    let typed: T = serde_json::from_value(payload.clone())
-        .unwrap_or_else(|error| panic!("the payload reads: {error}: {payload}"));
-    assert_json_close(&serde_json::to_value(&typed).expect("it writes"), payload);
-    typed
-}
+const HISTORY_GOLDEN: &str = "crates/companion-core/tests/golden/profile_history.json";
 
 #[test]
 fn the_stored_history_roundtrips_row_by_row() {
-    let rows: Vec<HistoryRow> = roundtrip(&fixture("history_rows_db"));
+    let rows: Vec<HistoryRow> = roundtrip(&fixture_in(HISTORY, "history_rows_db.json"));
     assert_eq!(rows.len(), 5);
     assert_eq!(rows[0].game_id, Field::Value(7_301_234_567));
     assert_eq!(rows[0].damage_dealt, Field::Value(24_500.0));
@@ -83,7 +55,7 @@ fn the_stored_history_roundtrips_row_by_row() {
 
 #[test]
 fn the_client_window_roundtrips() {
-    let rows: Vec<HistoryRow> = roundtrip(&fixture("history_rows_live"));
+    let rows: Vec<HistoryRow> = roundtrip(&fixture_in(HISTORY, "history_rows_live.json"));
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].position.as_deref(), Some("ADC"));
     assert_eq!(rows[1].subteam_id, Field::Value(2));
@@ -91,7 +63,7 @@ fn the_client_window_roundtrips() {
 
 #[test]
 fn a_match_detail_roundtrips_from_both_producers() {
-    let lcu: MatchDetail = roundtrip(&fixture("match_detail"));
+    let lcu: MatchDetail = roundtrip(&fixture_in(HISTORY, "match_detail.json"));
     let participants = lcu.participants.as_ref().expect("participants");
     assert_eq!(participants.len(), 7);
     assert_eq!(participants[3].puuid.as_deref(), Some("own-puuid"));
@@ -100,7 +72,7 @@ fn a_match_detail_roundtrips_from_both_producers() {
         Some("Blue Mid"),
         "a bare name stays bare"
     );
-    let stored: MatchDetail = roundtrip(&fixture("match_details_db"));
+    let stored: MatchDetail = roundtrip(&fixture_in(HISTORY, "match_details_db.json"));
     let stored_parts = stored.participants.as_ref().expect("participants");
     assert_eq!(stored_parts[0].profile_icon_id, Field::Value(4568));
     assert_eq!(
@@ -113,7 +85,7 @@ fn a_match_detail_roundtrips_from_both_producers() {
 
 #[test]
 fn the_timelines_roundtrip() {
-    let timeline: Timeline = roundtrip(&fixture("timeline"));
+    let timeline: Timeline = roundtrip(&fixture_in(HISTORY, "timeline.json"));
     let skills = timeline.skills_of(1);
     assert_eq!(skills.len(), 5);
     assert_eq!(skills[4].slot, Field::Value(4));
@@ -121,7 +93,7 @@ fn the_timelines_roundtrip() {
         timeline.skills_of(9).is_empty(),
         "an unknown player has no skills"
     );
-    let v5: V5Timeline = roundtrip(&fixture("timeline_v5"));
+    let v5: V5Timeline = roundtrip(&fixture_in(HISTORY, "timeline_v5.json"));
     let own = v5.participant(4).expect("the own player");
     assert_eq!(own.gold.as_ref().map(Vec::len), Some(3));
     let kill = &own.events.as_ref().expect("events")[0];
@@ -138,7 +110,7 @@ fn the_timelines_roundtrip() {
 
 #[test]
 fn the_answers_of_the_sync_commands_roundtrip() {
-    let answers = fixture("sync_answers");
+    let answers = fixture_in(HISTORY, "sync_answers.json");
     for name in [
         "sync",
         "syncNothingNew",
@@ -159,7 +131,7 @@ fn the_preview_fixtures_read_and_write_back_unchanged() {
     // The mock writes an explicit `null` where the backend omits the key
     // (`position: null` of an ARAM row), and tags its timeline with the game it
     // answers for. Both stay exactly as written.
-    let matches = preview("fixture-matches");
+    let matches = golden_case(HISTORY_GOLDEN, "fixture-matches");
     assert!(
         matches
             .as_array()
@@ -173,13 +145,13 @@ fn the_preview_fixtures_read_and_write_back_unchanged() {
     assert!(rows.iter().any(|row| row.position == Field::Null));
     assert!(rows.iter().any(|row| row.position.is_some()));
 
-    let detail: MatchDetail = roundtrip(&preview("fixture-detail"));
+    let detail: MatchDetail = roundtrip(&golden_case(HISTORY_GOLDEN, "fixture-detail"));
     assert_eq!(detail.participants.value().map(Vec::len), Some(10));
 
-    let timeline: Timeline = roundtrip(&preview("fixture-timeline"));
+    let timeline: Timeline = roundtrip(&golden_case(HISTORY_GOLDEN, "fixture-timeline"));
     assert_eq!(timeline.game_id, Field::Value(9_000_001));
     assert_eq!(timeline.skills_of(2).len(), 12);
-    let v5: V5Timeline = roundtrip(&preview("fixture-timeline-v5"));
+    let v5: V5Timeline = roundtrip(&golden_case(HISTORY_GOLDEN, "fixture-timeline-v5"));
     assert_eq!(
         v5.participant(4).and_then(|p| p.gold.value().map(Vec::len)),
         Some(8)
@@ -249,7 +221,8 @@ fn a_mistyped_row_still_reads_and_a_mistyped_timeline_point_reads_as_unknown() {
 fn the_arguments_match_the_calls_the_old_ui_makes() {
     // ui/main.js:1353 names `queueId` even for all queues, as an explicit
     // null; the recorded calls of the running JS are the oracle.
-    let call = |id: &str, index: usize| preview(id)["calls"][index]["args"].clone();
+    let call =
+        |id: &str, index: usize| golden_case(HISTORY_GOLDEN, id)["calls"][index]["args"].clone();
     let all = serde_json::to_value(GetMatchHistoryArgs {
         limit: 100,
         offset: 0,

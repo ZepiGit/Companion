@@ -3,6 +3,11 @@
 //! The wire spellings (`{"t":"hello",…}`) are part of the contract; the golden
 //! strings below pin them byte for byte.
 
+// Only `FixedEvents` of the shared module is used by these session cases.
+#[allow(dead_code)]
+mod common;
+
+use common::FixedEvents;
 use companion_ipc::protocol::{
     decode, encode, ClientSession, CodecError, Message, Role, ServerSession, SessionError,
     WindowRect, WindowTarget, INVOKE_TIMEOUT, MAX_LINE_BYTES, PROTOCOL,
@@ -48,24 +53,6 @@ async fn read_line<R: tokio::io::AsyncRead + Unpin>(stream: &mut R) -> Option<St
             return None;
         }
         buffer.extend_from_slice(&chunk[..read]);
-    }
-}
-
-/// A fixed event source for `serve`; the tests need no stream combinator
-/// crate, so a `VecDeque` stands in for the backend's real event pump.
-struct FixedEvents(VecDeque<AppEvent>);
-
-impl FixedEvents {
-    fn new(events: impl IntoIterator<Item = AppEvent>) -> Self {
-        Self(events.into_iter().collect())
-    }
-}
-
-impl Stream for FixedEvents {
-    type Item = AppEvent;
-
-    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
-        Poll::Ready(self.get_mut().0.pop_front())
     }
 }
 
