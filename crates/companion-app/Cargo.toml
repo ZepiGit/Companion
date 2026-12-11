@@ -89,9 +89,6 @@ windows = { version = "0.61", features = [
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tracing-appender = "0.2"
-# The close handler reads one storage value on the UI thread. The trait that
-# turns a missing row into None is not re-exported by the backend.
-rusqlite = { version = "0.41", features = ["bundled"] }
 
 [build-dependencies]
 winresource = { version = "=0.1.23", default-features = false }

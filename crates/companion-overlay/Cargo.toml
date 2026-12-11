@@ -28,9 +28,6 @@ companion-ipc = { path = "../companion-ipc" }
 companion-core = { path = "../companion-core" }
 # `store` deserializes event payloads; the derive feature is what the payloads use.
 serde = { version = "1", features = ["derive"] }
-# `Backend::subscribe` returns `impl Stream`; futures-core is the trait-only
-# crate the ipc crate already uses, so this adds no new supply-chain surface.
-futures-core = "0.3"
 # The pipe backend drives ClientSession on a runtime of its own; the UI thread
 # only reads the shared state. `rt-multi-thread` is what the ticket names.
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "io-util"] }
@@ -78,3 +75,6 @@ windows = { version = "0.61", features = [
 # insets it by 8 px, which moves every edge the position tests measure. It only
 # enables the optional eframe dependency that is already locked.
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }
+# tests/bridge_frame.rs implements `Stream` for its event double; the trait-only
+# crate the ipc crate already uses.
+futures-core = "0.3"
