@@ -179,10 +179,13 @@ fn non_finite_clocks_fail_closed() {
     assert_eq!(inhibitors::model(&live, 600.0).len(), 1);
 }
 
-/// Both formats of a heal countdown are integers after one `ceil`, so there is
-/// no decimal rounding in this module; the equal-tie rounding trap of
-/// `toFixed` (ticket 18) does not apply. This pins the one place that looks
-/// like a boundary: a remainder of 29.1 still reads "30" and gold starts at 29.
+/// Both formats of a heal countdown are integers after one `ceil` at the
+/// call site (the relic model) or inside the format itself (the timer
+/// clock), so there is no decimal rounding in this module; the equal-tie
+/// rounding trap of `toFixed` does not apply. This pins the one place that
+/// looks like a boundary: `color_for` turns gold strictly below 30, so a
+/// remainder of 29.1 (labelled "30" after the model's `ceil`) already
+/// reads gold.
 #[test]
 fn heal_labels_use_one_ceil() {
     assert_eq!(relics::label_for(93.0), "1:33");

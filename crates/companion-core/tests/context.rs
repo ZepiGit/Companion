@@ -11,11 +11,11 @@ use serde_json::{json, Value};
 #[test]
 fn context_reproduces_the_js_golden() {
     let cases = load_golden("context");
-    // Porting contract (ticket 10): at least eight recorded cases, covering
-    // spaces, punctuation, case folding, umlauts and the empty string.
-    // Ticket 11 added the normalizeRole section (alias table, champ-select
-    // spellings, null and pass-through) and the normalizeContext section
-    // (every mode-context.json entry, the augmentMode inputs and the
+    // Porting contract: at least eight recorded cases, covering spaces,
+    // punctuation, case folding, umlauts and the empty string, plus the
+    // normalizeRole section (alias table, champ-select spellings, null and
+    // pass-through) and the normalizeContext section (every
+    // mode-context.json entry, the augmentMode inputs and the
     // default-argument call).
     assert!(
         cases.len() >= 8,
@@ -65,8 +65,8 @@ fn dispatch(case: &common::GoldenCase) -> Value {
 /// verwenden denselben Modusvertrag") also reads must hold field-by-field.
 /// The golden file pins the same inputs against the full JS output; this test
 /// keeps the fixture itself the two-sided admission contract. The fixture's
-/// only copy lives next to this file since the cutover (1474460); the JS
-/// counterpart is gone with `ui/`, the golden keeps it pinned.
+/// only copy lives next to this file since the cutover; the JS counterpart
+/// is gone with `ui/`, the golden keeps it pinned.
 #[test]
 fn frontend_backend_share_mode_cases() {
     let cases: Value = serde_json::from_str(include_str!("fixtures/mode-context.json")).unwrap();

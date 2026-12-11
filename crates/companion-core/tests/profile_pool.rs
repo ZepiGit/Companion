@@ -9,7 +9,8 @@
 mod common;
 
 use common::{assert_json_close, assets_of, case, lang_of, load_golden, GoldenCase};
-use companion_core::i18n::t;
+use companion_core::assets_url::Assets;
+use companion_core::i18n::{t, Lang};
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_pool::{
     pool_detail, pool_rows, row_key_toggles, ChampionPerformance, Mastery, PoolDetailView, PoolEnv,
@@ -122,15 +123,19 @@ fn expected_row(row: &Value) -> Value {
     Value::Object(keep)
 }
 
+fn pool_env<'a>(assets: &'a Assets, lang: Lang, oracle: &Value) -> PoolEnv<'a> {
+    PoolEnv {
+        assets,
+        lang: lang.code(),
+        now_ms: oracle["nowMs"].as_f64().expect("a clock"),
+    }
+}
+
 fn rendered(oracle: &Value, spec: &Value, expand: &[i64]) -> Value {
     let lang = lang_of(spec);
     let tr = |key: &str| t(key, lang).into_owned();
     let assets = assets_of(oracle, spec.get("catalog"));
-    let env = PoolEnv {
-        assets: &assets,
-        lang: lang.code(),
-        now_ms: oracle["nowMs"].as_f64().expect("a clock"),
-    };
+    let env = pool_env(&assets, lang, oracle);
     let stats = rows_of(spec);
     let mastery = mastery_of(spec);
     let matches = matches_of(spec);
@@ -244,6 +249,17 @@ fn toggling_a_row_only_changes_its_own_panel_state() {
         closed["panel"]["hidden"], true,
         "the old UI keeps the built panel and hides it"
     );
+    // The Rust panel itself, not only the golden file against itself: the
+    // opened row must be the recorded open row, and the same panel must be
+    // the recorded closed one once the component's `hidden` is stripped.
+    let opened_row = opened
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == "champ-pool-row-222")
+        .expect("the Jinx row");
+    assert_json_close(opened_row, &expected_row(jinx));
+    assert_json_close(opened_row, &expected_row(closed));
     let without_hidden = |panel: &Value| {
         let mut panel = panel.as_object().expect("a panel").clone();
         panel.remove("hidden");
@@ -299,11 +315,7 @@ fn the_builds_shortcut_selects_the_champion_with_its_name_or_an_empty_one() {
         let lang = lang_of(spec);
         let tr = |key: &str| t(key, lang).into_owned();
         let assets = assets_of(&oracle, spec.get("catalog"));
-        let env = PoolEnv {
-            assets: &assets,
-            lang: lang.code(),
-            now_ms: oracle["nowMs"].as_f64().expect("a clock"),
-        };
+        let env = pool_env(&assets, lang, &oracle);
         let stats = rows_of(spec);
         let row = spec["row"].as_i64().expect("a row");
         let perf = stats

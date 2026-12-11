@@ -12,7 +12,10 @@
 
 mod common;
 
-use common::{apply_edits, diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
+use common::{
+    assert_cases_present, champion_meta_of, diverging_cases, load_golden, prefs_of,
+    preview_fixture, preview_item_db, GoldenCase,
+};
 use companion_core::i18n::ui_lang;
 use companion_core::item_status::next_check_ms;
 use companion_core::items::ItemDb;
@@ -26,24 +29,8 @@ use serde_json::{json, Value};
 const VERSION: &str = "16.18.1";
 
 fn catalog_of(spec: &Value) -> ItemDb {
-    let fixture = preview_fixture();
-    let normalized = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the preview catalog normalizes");
-    let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
-    apply_edits(&mut items, &spec["itemEdits"]);
-    let meta = spec["champs"].as_object().map(|champs| {
-        let champions: serde_json::Map<String, Value> = champs
-            .iter()
-            .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
-            .collect();
-        json!({ "champions": champions })
-    });
-    item_db_from_replies(&items, meta.as_ref()).expect("the edited table is a catalog")
+    let meta = champion_meta_of(spec);
+    preview_item_db(&spec["itemEdits"], meta.as_ref())
 }
 
 /// The table the host serves when the optional evidence answered as the spec
@@ -225,11 +212,5 @@ const REQUIRED_CASES: [&str; 17] = [
 
 #[test]
 fn the_golden_file_keeps_the_named_cases() {
-    let cases = load_golden("overlay_next_buy");
-    for id in REQUIRED_CASES {
-        assert!(
-            cases.iter().any(|case| case.id == id),
-            "golden file is missing {id}"
-        );
-    }
+    assert_cases_present(&load_golden("overlay_next_buy"), &REQUIRED_CASES);
 }

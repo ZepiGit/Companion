@@ -69,20 +69,7 @@ fn assets_of(spec: &Value) -> Assets {
                 asset_version: opt_str_field(row, "assetVersion"),
             }
         }),
-        champs: table(spec, "champs", |row| {
-            use companion_core::assets_url::ChampionAsset;
-            ChampionAsset {
-                slug: str_field(row, "slug"),
-                name: str_field(row, "name"),
-                title: str_field(row, "title"),
-                abilities: row
-                    .get("abilities")
-                    .map(|abilities| {
-                        serde_json::from_value(abilities.clone()).expect("abilities parse")
-                    })
-                    .unwrap_or_default(),
-            }
-        }),
+        champs: table(spec, "champs", champ_row),
         runes: table(spec, "runes", |row| {
             use companion_core::assets_url::RuneAsset;
             RuneAsset {

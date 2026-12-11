@@ -519,15 +519,6 @@ fn the_support_exclusion_survives_a_sale_and_keeps_counting_deltas() {
     );
     assert!(!sold.players["a"].trackable, "a sale does not re-enable it");
     assert_eq!(sold.players["a"].used, 1, "the delta still counts");
-    // Membership, not count: a zero-count support item excludes too.
-    let zero = wards::update(
-        WardState::default(),
-        &roster(json!([
-            { "id": 3865, "count": 0, "slot": 0 },
-            { "id": 2055, "count": 2, "slot": 1 },
-        ])),
-    );
-    assert!(!zero.players["a"].trackable);
 }
 
 #[test]

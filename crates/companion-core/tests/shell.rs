@@ -1,9 +1,10 @@
 //! Unit oracle for the shell view models: tab/mode routing from
 //! `ui/tab-router.js`, the second banner line from `main.js
 //! applyBannerSecondLine`, and the autoscale formula from the inline script in
-//! `ui/index.html:18-46`. The 1.07 golden case is the value preview.spec.js
-//! ("Terminal is the fixed design and autoscale toggles from Settings") pins
-//! for the 1280×720 Playwright viewport.
+//! `ui/index.html:18-46`. The 1.07 golden case is the value
+//! tests/preview/next/settings.spec.js ("Terminal is the fixed design and
+//! the autoscale switch toggles from Settings") pins for the 1280×720
+//! Playwright viewport.
 
 use companion_core::shell::{
     anim_enabled, autoscale_enabled, autoscale_zoom, badge_is_on, banner_line, digit_target,

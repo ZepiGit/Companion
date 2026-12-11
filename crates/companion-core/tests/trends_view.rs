@@ -362,19 +362,6 @@ macro_rules! env {
 }
 
 impl Replay {
-    fn apply(&mut self, step: Step) {
-        if let Some(route) = step.route {
-            self.hash = route;
-        }
-        if let Some(request) = step.fetch {
-            self.requests.push(request.clone());
-            if let Some(data) = self.answer_now.clone() {
-                // The answer arrives before the next step: the JS awaits it in `settle`.
-                self.page.settled(&request, Ok(data), icon);
-            }
-        }
-    }
-
     /// The steps of one call: the routes in order, the fetches out, and only
     /// then the answers (the JS awaits them after the call returned), so a
     /// load a later step of the same call replaced is stale when it answers.
@@ -425,7 +412,7 @@ impl Replay {
                 self.champion_changes.push(json!([id, name]));
                 self.input = name;
             }
-            self.apply(step);
+            self.apply_all(vec![step]);
         }
     }
 
@@ -503,27 +490,27 @@ fn run(spec: &Value) -> Value {
         if let Some(next) = step.get("set") {
             let next: TrendsNext = serde_json::from_value(next.clone()).expect("a context");
             let outcome = replay.page.set_context(&next, &env!(replay));
-            replay.apply(outcome);
+            replay.apply_all(vec![outcome]);
         }
         if step.get("open").is_some() {
             let outcome = replay.page.open(&env!(replay), false);
-            replay.apply(outcome);
+            replay.apply_all(vec![outcome]);
         }
         if let Some(tab) = step.get("click").and_then(Value::as_str) {
             if tab == "trends" {
                 let outcome = replay.page.open(&env!(replay), true);
-                replay.apply(outcome);
+                replay.apply_all(vec![outcome]);
             } else {
                 let route = replay.page.show_build(&replay.hash);
-                replay.apply(Step { fetch: None, route });
+                replay.apply_all(vec![Step { fetch: None, route }]);
             }
         }
         if step.get("retry").is_some() {
             let request = replay.page.load(&env!(replay));
-            replay.apply(Step {
+            replay.apply_all(vec![Step {
                 fetch: request,
                 route: None,
-            });
+            }]);
         }
         if let Some(answer) = step.get("answer") {
             let index = answer[0].as_u64().expect("a call number") as usize;

@@ -251,18 +251,15 @@ fn retired_renderer_values_load_unchanged_from_old_snapshots() {
 
 #[test]
 fn desktop_shell_switches_are_off_until_written() {
-    // The two switches ship without an effect (the desktop shell reads them
-    // later); an absent key must read as off, and the spelling is the contract.
+    // Both switches are off until written (the tray and autostart shells
+    // read them); an absent key must read as off, and the spelling is the
+    // contract.
     assert_eq!(keys::MINIMIZE_TRAY_V1, "minimizeTray_v1");
     assert_eq!(keys::AUTO_START_V1, "autoStart_v1");
 
     let mut store = PrefStore::new("test-window");
     for key in [keys::MINIMIZE_TRAY_V1, keys::AUTO_START_V1] {
         assert_eq!(store.get_bool(key), None, "absent reads as the default");
-        assert!(
-            !store.get_bool(key).unwrap_or(false),
-            "{key} defaults to off"
-        );
         let mutation = store.set_bool(key, true).expect("the switch writes");
         assert_eq!(
             mutation.write,

@@ -12,13 +12,15 @@
 
 mod common;
 
-use common::{apply_edits, diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
+use common::{
+    assert_cases_present, champion_meta_of, diverging_cases, load_golden, prefs_of,
+    preview_item_db, GoldenCase,
+};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::{
     whole, AssetVersions, DeltaKind, ItemDiffView, PlayerView, Side, SlotState, SlotView, TeamView,
 };
-use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
 use serde_json::{json, Value};
 
@@ -29,31 +31,8 @@ fn catalog_of(spec: &Value) -> Option<ItemDb> {
     if spec["noItems"] == json!(true) || spec["noItemTable"] == json!(true) {
         return None;
     }
-    let fixture = preview_fixture();
-    let normalized = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the preview catalog normalizes");
-    let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
-    apply_edits(&mut items, &spec["itemEdits"]);
-    Some(
-        item_db_from_replies(&items, champion_meta_of(spec).as_ref())
-            .expect("the edited table is a catalog"),
-    )
-}
-
-/// The `get_static_meta` reply the case's `LolData.champs` stands for.
-fn champion_meta_of(spec: &Value) -> Option<Value> {
-    spec["champs"].as_object().map(|champs| {
-        let champions: serde_json::Map<String, Value> = champs
-            .iter()
-            .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
-            .collect();
-        json!({ "champions": champions })
-    })
+    let meta = champion_meta_of(spec);
+    Some(preview_item_db(&spec["itemEdits"], meta.as_ref()))
 }
 
 /// The champion table the shell holds for the case: loaded apart from the item
@@ -275,13 +254,7 @@ const REQUIRED_CASES: [&str; 26] = [
 
 #[test]
 fn the_golden_file_keeps_the_named_cases() {
-    let cases = load_golden("overlay_item_diff_view");
-    for id in REQUIRED_CASES {
-        assert!(
-            cases.iter().any(|case| case.id == id),
-            "golden file is missing {id}"
-        );
-    }
+    assert_cases_present(&load_golden("overlay_item_diff_view"), &REQUIRED_CASES);
 }
 
 #[test]

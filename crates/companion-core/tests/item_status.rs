@@ -6,6 +6,8 @@
 //! themselves (`item-load-*` in the `overlay_next_buy` golden) run end to end
 //! through the real loader in `crates/companion-backend/tests/item_freshness.rs`.
 
+mod common;
+
 use companion_core::catalog_loads::{CatalogLoads, ItemStep, ManifestFailure};
 use companion_core::item_status::{
     evidence_next_check_ms, failed_until_ms, merge_item_rows, next_check_ms, CatalogStatus,
@@ -21,12 +23,7 @@ const DE: &str = "de_DE";
 const T0: u64 = 1_000_000;
 
 fn news_after(version: &str, recheck_after_ms: u64) -> ManifestNews {
-    ManifestNews {
-        version: Some(version.to_owned()),
-        stale: false,
-        recheck_after_ms: Some(recheck_after_ms),
-        previous: None,
-    }
+    common::manifest_news(version, recheck_after_ms)
 }
 
 fn news(version: &str) -> ManifestNews {

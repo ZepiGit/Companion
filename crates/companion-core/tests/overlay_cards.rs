@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{load_golden, GoldenCase};
+use common::{lang_of_code as lang_of, load_golden, GoldenCase};
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay_cards::card::{status_text, CardRecord, CardView};
 use companion_core::overlay_cards::illustration::{illustration, Content, Kind, Shape};
@@ -102,10 +102,6 @@ fn differing(actual: &Value, expected: &Value) -> (String, String) {
     }
 }
 
-fn lang_of(code: &str) -> Lang {
-    Lang::from_code(code).expect("a known language")
-}
-
 fn opt(value: Option<&str>) -> Value {
     value.map_or(Value::Null, |text| json!(text))
 }
@@ -194,23 +190,12 @@ fn every_storage_card_owns_the_key_the_old_page_writes() {
     assert_eq!(actual, expected);
 }
 
-/// The numbers of the changelog (Build 34/35): 11 card definitions, 12 grid
-/// children, 8 hold rows, 11 disclosures.
+/// The registry counts against the recorded golden: card definitions,
+/// grid children (the cards plus the fullscreen card), hold rows and
+/// disclosures.
 #[test]
 fn the_registry_counts_are_pinned() {
     let golden = one("registry/definitions");
-    assert_eq!(CARDS.len(), 11);
-    assert_eq!(
-        CARDS.len() + 1,
-        12,
-        "grid children: the cards and the fullscreen card"
-    );
-    assert_eq!(HOLD_ROWS.len(), 8);
-    assert_eq!(
-        CARDS.iter().filter(|card| card.has_details()).count(),
-        11,
-        "disclosures"
-    );
     assert_eq!(
         json!({
             "definitions": CARDS.len(), "gridChildren": CARDS.len() + 1,
@@ -417,10 +402,6 @@ fn illustrations_use_token_classes_and_stay_inside_the_safe_area() {
 
 // ---- record: the switch state machine of one card -------------------------------
 
-fn bool_or_null(value: &Value) -> Option<bool> {
-    value.as_bool()
-}
-
 /// The DOM projection the oracle records for one card.
 fn project_card(view: &CardView, lang: Lang) -> Value {
     json!({
@@ -441,11 +422,11 @@ fn project_card(view: &CardView, lang: Lang) -> Value {
 #[test]
 fn the_switch_state_machine_reproduces_the_js_golden() {
     let golden = cases("record/");
-    assert!(golden.len() >= 14, "the oracle records the machine's paths");
+    assert_eq!(golden.len(), 14, "the oracle records the machine's paths");
     for case in golden {
         let spec = &case.args[1];
         let mut lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
-        let mut value = bool_or_null(&spec["initial"]);
+        let mut value = spec["initial"].as_bool();
         let bound = spec["bind"] != json!(false);
         let mut record = CardRecord::default();
         if bound {
@@ -466,7 +447,7 @@ fn the_switch_state_machine_reproduces_the_js_golden() {
                     pending = false;
                 }
                 "read" => {
-                    value = bool_or_null(&op["value"]);
+                    value = op["value"].as_bool();
                     if bound {
                         record.refresh(value, true, false);
                     }
@@ -503,30 +484,31 @@ fn project_controls(model: &ControlModel, in_game: bool, lang: Lang, calls: &[&s
     })
 }
 
+/// The page starts with an accepted snapshot unless the case says the
+/// state is unknown (`control: null`).
+fn seed_control(spec: &Value, mut accept: impl FnMut(&Value)) {
+    let enabled = json!({ "enabled": true, "revision": 0 });
+    match spec.get("control") {
+        Some(Value::Null) => {}
+        Some(snapshot) => {
+            accept(&enabled);
+            accept(snapshot);
+        }
+        None => accept(&enabled),
+    }
+}
+
 #[test]
 fn the_master_and_action_machine_reproduces_the_js_golden() {
     let golden = cases("controls/");
-    assert!(golden.len() >= 20);
+    assert_eq!(golden.len(), 24);
     for case in golden {
         let spec = &case.args[1];
         let mut lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
         let mut model = ControlModel::new();
-        // The page starts with an accepted snapshot unless the case says the
-        // state is unknown.
-        match spec.get("control") {
-            Some(Value::Null) => {}
-            Some(snapshot) => {
-                model
-                    .control
-                    .accept(&json!({ "enabled": true, "revision": 0 }));
-                model.control.accept(snapshot);
-            }
-            None => {
-                model
-                    .control
-                    .accept(&json!({ "enabled": true, "revision": 0 }));
-            }
-        }
+        seed_control(spec, |snapshot| {
+            model.control.accept(snapshot);
+        });
         model.bind();
         let mut in_game = false;
         let mut calls: Vec<&str> = Vec::new();
@@ -625,13 +607,12 @@ use companion_core::overlay_cards::relic::RelicState;
 
 #[test]
 fn the_heal_relic_card_reproduces_the_js_golden() {
-    const ORACLE_NOW: f64 = 1_700_000_000_000.0;
     let golden = cases("relic/");
-    assert!(golden.len() >= 16);
+    assert_eq!(golden.len(), 17);
     for case in golden {
         let spec = &case.args[1];
         let mut lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
-        let mut now = ORACLE_NOW;
+        let mut now = ORACLE_NOW_MS;
         let mut relic = RelicState::default();
         let mut record = CardRecord::default();
         let mut control = ControlModel::new();
@@ -761,7 +742,7 @@ fn project_loadscreen(
 #[test]
 fn the_loading_screen_card_reproduces_the_js_golden() {
     let golden = cases("loadscreen/");
-    assert!(golden.len() >= 15);
+    assert_eq!(golden.len(), 17);
     for case in golden {
         let spec = &case.args[1];
         let mut lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
@@ -907,7 +888,7 @@ fn calibration_view(stored: &mut Option<String>) -> (Value, [String; 3], bool) {
 #[test]
 fn the_loading_screen_calibration_reproduces_the_js_golden() {
     let golden = cases("calibration/");
-    assert!(golden.len() >= 12);
+    assert_eq!(golden.len(), 14);
     for case in golden {
         let spec = &case.args[1];
         let mut stored: Option<String> = spec["values"]["loadingCalibration_v1"]
@@ -964,7 +945,7 @@ use std::collections::BTreeMap;
 #[test]
 fn the_keys_handed_to_the_backend_at_the_binding_reproduce_the_js_golden() {
     let golden = cases("monitor/bind-");
-    assert!(golden.len() >= 12);
+    assert_eq!(golden.len(), 13);
     for case in golden {
         let values = &case.args[1]["values"];
         let mut hold = values["overlayHold_v1"].as_str().map(str::to_owned);
@@ -1064,7 +1045,7 @@ fn a_failed_push_goes_out_again_with_the_same_keys() {
 #[test]
 fn a_hold_row_change_writes_the_document_like_the_js() {
     let golden = cases("hold/");
-    assert!(golden.len() >= 8);
+    assert_eq!(golden.len(), 8);
     for case in golden {
         let spec = &case.args[1];
         let mut hold: Option<String> = spec["values"]["overlayHold_v1"].as_str().map(str::to_owned);
@@ -1110,7 +1091,7 @@ fn a_hold_row_change_writes_the_document_like_the_js() {
 #[test]
 fn the_hotkey_selects_reproduce_the_js_golden() {
     let golden = cases("hotkeys/");
-    assert!(golden.len() >= 6);
+    assert_eq!(golden.len(), 6);
     for case in golden {
         let spec = &case.args[1];
         let mut stored: Option<String> = spec["values"]["buildHotkeys_v1"]
@@ -1160,7 +1141,7 @@ use companion_core::overlay_cards::jungle::{
 #[test]
 fn calibration_proposals_reproduce_the_js_golden() {
     let golden = cases("jungle/proposal-");
-    assert!(golden.len() >= 14);
+    assert_eq!(golden.len(), 15);
     for case in golden {
         let actual = match validate_proposal(&case.args[1]["value"]) {
             Some(proposal) => json!({
@@ -1185,7 +1166,7 @@ fn calibration_proposals_reproduce_the_js_golden() {
 #[test]
 fn merged_calibrations_reproduce_the_js_golden() {
     let golden = cases("jungle/merge-");
-    assert!(golden.len() >= 14);
+    assert_eq!(golden.len(), 15);
     for case in golden {
         let spec = &case.args[1];
         let rect = &spec["rect"];
@@ -1223,7 +1204,7 @@ fn project_controller(controller: &Controller, now: f64) -> Value {
 #[test]
 fn the_tracker_controller_reproduces_the_js_golden() {
     let golden = cases("jungle/controller-");
-    assert!(golden.len() >= 14);
+    assert_eq!(golden.len(), 16);
     for case in golden {
         let spec = &case.args[1];
         let mut now = spec["now"].as_f64().unwrap_or(ORACLE_NOW_MS);
@@ -1320,7 +1301,7 @@ fn save_reply(config: &Value, saves: usize) -> Value {
 #[test]
 fn the_tracker_settings_reproduce_the_js_golden() {
     let golden = cases("jungle/settings-");
-    assert!(golden.len() >= 25);
+    assert_eq!(golden.len(), 27);
     for case in golden {
         let spec = &case.args[1];
         let mut lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
@@ -1328,14 +1309,10 @@ fn the_tracker_settings_reproduce_the_js_golden() {
         let mut settings = JungleSettings::default();
         let mut record = CardRecord::default();
         let now = ORACLE_NOW_MS;
-        let initial = spec.get("initial").cloned().unwrap_or_else(|| {
-            json!({
-                "schemaVersion": 1, "revision": 0, "sessionKey": null, "gameTime": null, "status": "disabled",
-                "reason": null,
-                "config": { "enabled": false, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15 },
-                "observedAtUnixMs": 0, "geometry": null, "jungler": null, "probability": null, "sighting": null,
-            })
-        });
+        let initial = spec
+            .get("initial")
+            .cloned()
+            .unwrap_or_else(default_snapshot);
         controller.hydrate(Ok(&initial), now);
         let mut in_game = spec["state"]["inGame"] == json!(true);
         let mut can_open = spec["state"]
@@ -1737,7 +1714,7 @@ fn the_card_texts_reproduce_the_js_golden() {
 #[test]
 fn the_preflight_reproduces_the_js_golden() {
     let golden = cases("preflight/");
-    assert!(golden.len() >= 14);
+    assert_eq!(golden.len(), 15);
     for case in golden {
         let spec = &case.args[1];
         let lang = lang_of(spec["lang"].as_str().unwrap_or("en"));
@@ -1754,22 +1731,9 @@ fn the_preflight_reproduces_the_js_golden() {
             snapshot
         });
         let mut model = OverlayModel::new();
-        match spec.get("control") {
-            Some(Value::Null) => {}
-            Some(snapshot) => {
-                model
-                    .control
-                    .control
-                    .accept(&json!({ "enabled": true, "revision": 0 }));
-                model.control.control.accept(snapshot);
-            }
-            None => {
-                model
-                    .control
-                    .control
-                    .accept(&json!({ "enabled": true, "revision": 0 }));
-            }
-        }
+        seed_control(spec, |snapshot| {
+            model.control.control.accept(snapshot);
+        });
         model
             .jungle
             .hydrate(Ok(&jungle.unwrap_or_else(default_snapshot)), ctx.now_ms);
@@ -1861,7 +1825,7 @@ fn preview_observation(model: &OverlayModel, lang: Lang) -> Value {
 #[test]
 fn the_settings_preview_reproduces_the_js_golden() {
     let golden = cases("preview/");
-    assert!(golden.len() >= 25, "the populated preview cases are there");
+    assert_eq!(golden.len(), 27, "the populated preview cases are there");
     let db = preview_items();
     for case in golden {
         let wire = &case.args[1];
@@ -1934,9 +1898,9 @@ fn the_settings_preview_reproduces_the_js_golden() {
     }
 }
 
-// ---- the mounted registry ids (ticket 78, gap 46) --------------------------------------------
+// ---- the mounted registry ids -------------------------------------------------
 
-/// Ticket 78, gap 46: mounting the old page created the global section and
+/// Mounting the old page created the global section and
 /// twelve grid children, and the old case asserted that no two of the ids it
 /// collected were equal (`new Set(ids).size`). The order and the counts are
 /// pinned by the registry goldens; this scan adds the uniqueness over every

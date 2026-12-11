@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::{diverging_cases, load_golden, prefs_of, GoldenCase};
+use common::{assert_cases_present, diverging_cases, load_golden, prefs_of, GoldenCase};
 use companion_core::i18n::ui_lang;
 use companion_core::overlay::timeline::{
     build, clock_ran_backwards, Timeline, TimelineInput, Tone,
@@ -117,13 +117,7 @@ const REQUIRED_CASES: [&str; 14] = [
 
 #[test]
 fn the_golden_file_keeps_the_named_cases() {
-    let cases = load_golden("overlay_timeline");
-    for id in REQUIRED_CASES {
-        assert!(
-            cases.iter().any(|case| case.id == id),
-            "golden file is missing {id}"
-        );
-    }
+    assert_cases_present(&load_golden("overlay_timeline"), &REQUIRED_CASES);
 }
 
 #[test]

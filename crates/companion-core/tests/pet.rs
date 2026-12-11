@@ -260,16 +260,6 @@ fn a_tall_open_page_finds_the_walk_across_its_pocket() {
     }
 }
 
-/// `cellOf` of `ui/pet.js:253`.
-fn cell_of(grid: &pet::Grid, x: f64, y: f64) -> Option<usize> {
-    let cx = (x / 4.0).floor();
-    let cy = ((y - 1.0) / 4.0).floor();
-    if cx < 0.0 || cy < 0.0 || cx >= grid.gw as f64 || cy >= grid.gh as f64 {
-        return None;
-    }
-    Some(cy as usize * grid.gw + cx as usize)
-}
-
 /// A tall page whose titlebar and text runs cut the field: the walk between
 /// the ends of the biggest pocket burns the 120 000-step cap and `astar`
 /// answers `None`. The pose must then come from the pocket itself. Keeping the
@@ -307,7 +297,7 @@ fn a_tall_page_whose_walk_hits_the_step_cap_poses_on_its_pocket() {
     let grid = pet::Grid::build(1568.0, 2400.0, &hard);
     // The start cell of `PetHost` is under the titlebar, so the pose cannot
     // stay there.
-    let start = cell_of(&grid, 34.0, 40.0).expect("the start cell is inside the grid");
+    let start = pet::cell_of(&grid, 34.0, 40.0).expect("the start cell is inside the grid");
     assert_eq!(grid.walk[start], 0, "the titlebar blocks the literal start");
     let (from, to) = pet::largest_region(&grid).expect("the field is one pocket");
     assert!(

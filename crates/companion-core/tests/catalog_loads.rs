@@ -3,6 +3,8 @@
 //! waits, the requests decided in the order they started when it answered,
 //! and what a failed call does to each half.
 
+mod common;
+
 use companion_core::catalog_loads::{CatalogLoads, ItemStep, ManifestFailure, MetaStep};
 use companion_core::champs_model::MetaStart;
 use companion_core::item_status::{
@@ -16,11 +18,22 @@ const DE: &str = "de_DE";
 const T0: u64 = 1_000_000;
 
 fn news(version: &str) -> ManifestNews {
-    ManifestNews {
-        version: Some(version.to_owned()),
-        stale: false,
-        recheck_after_ms: Some(VERSION_TTL_MS),
-        previous: None,
+    common::manifest_news(version, VERSION_TTL_MS)
+}
+
+/// The waiting items request: its number and the call it waits on.
+fn waiting_items(step: ItemStep) -> (u64, Option<u64>) {
+    match step {
+        ItemStep::Waiting { number, call } => (number, call),
+        other => panic!("the items ask the manifest, got {other:?}"),
+    }
+}
+
+/// The waiting meta request: its attempt and the call it waits on.
+fn waiting_meta(step: MetaStep) -> (u64, Option<u64>) {
+    match step {
+        MetaStep::Waiting { attempt, call } => (attempt, call),
+        other => panic!("the meta asks the manifest, got {other:?}"),
     }
 }
 
@@ -37,18 +50,10 @@ fn set_locale_asks_the_manifest_once_and_decides_both_halves_in_order() {
     // `setLocale` runs `load()` and `loadMeta()`; both await the same
     // `loadVersion()` (ui/shared.js:217, 253-256).
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("the items ask the manifest");
     };
-    let MetaStep::Waiting {
-        attempt,
-        call: None,
-    } = loads.ask_meta(EN, T0)
-    else {
+    let (attempt, None) = waiting_meta(loads.ask_meta(EN, T0)) else {
         panic!("the meta waits for the same call");
     };
     assert_eq!(
@@ -85,18 +90,10 @@ fn set_locale_asks_the_manifest_once_and_decides_both_halves_in_order() {
 fn a_request_of_a_language_switched_away_while_the_manifest_was_asked_does_nothing() {
     // `if (locale !== this.requestedLocale()) return;` after the await.
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        number: english,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (english, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("waits");
     };
-    let ItemStep::Waiting {
-        number: german,
-        call: None,
-    } = loads.ask_items(DE.to_owned(), T0)
-    else {
+    let (german, None) = waiting_items(loads.ask_items(DE.to_owned(), T0)) else {
         panic!("waits for the same call");
     };
     loads.manifest_answered(call, Ok(news(V1)), T0 + 1);
@@ -116,11 +113,7 @@ fn the_fallback_eligibility_is_decided_after_the_manifest() {
     // after `loadVersion()` (ui/shared.js:484, 500-501): an old load that
     // installs while the manifest is asked makes the new load warm.
     let mut loads = CatalogLoads::<String>::default();
-    let MetaStep::Waiting {
-        attempt: first,
-        call: Some(call),
-    } = loads.ask_meta(DE, T0)
-    else {
+    let (first, Some(call)) = waiting_meta(loads.ask_meta(DE, T0)) else {
         panic!("the boot asks the manifest");
     };
     loads.manifest_answered(
@@ -134,11 +127,7 @@ fn the_fallback_eligibility_is_decided_after_the_manifest() {
     assert_eq!(loads.take_meta(first), Some(Some(first)));
     // The window is over: a new request of the language waits for the
     // manifest while the old load answers.
-    let MetaStep::Waiting {
-        attempt,
-        call: Some(call),
-    } = loads.ask_meta(DE, T0 + 1_000)
-    else {
+    let (attempt, Some(call)) = waiting_meta(loads.ask_meta(DE, T0 + 1_000)) else {
         panic!("asks again");
     };
     loads
@@ -163,16 +152,10 @@ fn the_fallback_eligibility_is_decided_after_the_manifest() {
 #[test]
 fn a_failed_manifest_fails_the_waiting_requests_of_both_halves() {
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("waits");
     };
-    let MetaStep::Waiting { attempt, .. } = loads.ask_meta(EN, T0) else {
-        panic!("waits");
-    };
+    let (attempt, _) = waiting_meta(loads.ask_meta(EN, T0));
     loads.manifest_answered(call, Err(down()), T0 + 1);
     assert_eq!(
         loads.take_items(number),
@@ -205,10 +188,7 @@ fn meta_requests_refused_while_the_manifest_is_down_leave_nothing_behind() {
     // surface gets the error directly, so a long session must not pile up a
     // record per request.
     let mut loads = CatalogLoads::<String>::default();
-    let MetaStep::Waiting {
-        call: Some(call), ..
-    } = loads.ask_meta(EN, T0)
-    else {
+    let (_, Some(call)) = waiting_meta(loads.ask_meta(EN, T0)) else {
         panic!("the boot asks the manifest");
     };
     loads.manifest_answered(call, Err(down()), T0 + 1);
@@ -226,10 +206,7 @@ fn a_first_meta_request_refused_settles_the_number_early_surfaces_wait_on() {
     // Surfaces that ask before any meta request bind to the number the first
     // request takes; when that one is refused at once, they hear the error.
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        call: Some(call), ..
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (_, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("the items ask the manifest");
     };
     loads.manifest_answered(call, Err(down()), T0 + 1);
@@ -246,19 +223,12 @@ fn a_first_meta_request_refused_settles_the_number_early_surfaces_wait_on() {
 fn a_failed_recheck_with_a_manifest_known_serves_it_stale() {
     // `loadVersion` catch: `if (this.version) return this.version;`.
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        call: Some(call), ..
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (_, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("waits");
     };
     loads.manifest_answered(call, Ok(news(V1)), T0);
     let at = T0 + VERSION_TTL_MS;
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), at)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), at)) else {
         panic!("the window is over");
     };
     loads.manifest_answered(call, Err(down()), at + 1);
@@ -275,10 +245,8 @@ fn a_tick_while_an_item_request_waits_for_the_manifest_asks_nothing() {
     // The tick's own throttle (`nextItemCheck`, ui/overlay.js:759) keeps a
     // second `load()` out while the first one awaits `loadVersion()`.
     let mut loads = CatalogLoads::<String>::default();
-    let Some(ItemStep::Waiting {
-        call: Some(call), ..
-    }) = loads.tick(T0)
-    else {
+    let tick = loads.tick(T0).expect("the first tick asks the manifest");
+    let (_, Some(call)) = waiting_items(tick) else {
         panic!("the first tick asks the manifest");
     };
     assert_eq!(loads.tick(T0 + 120_000), None, "the request is on its way");
@@ -293,11 +261,7 @@ fn an_item_load_decides_after_the_manifest_whether_it_may_fall_back() {
     // language that installs while the manifest is asked makes the load of
     // the new patch warm.
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("the boot asks the manifest");
     };
     loads.manifest_answered(
@@ -312,11 +276,7 @@ fn an_item_load_decides_after_the_manifest_whether_it_may_fall_back() {
         panic!("the first load begins");
     };
     assert_eq!(loads.items().load_of(first), Some((Some(V1), true)), "cold");
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0 + 1_000)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0 + 1_000)) else {
         panic!("the window is over");
     };
     let manifest = loads.manifest().clone();
@@ -359,16 +319,10 @@ fn a_cold_load_keeps_the_predecessor_its_manifest_call_named() {
     // call that names another list does not change the load's candidates.
     const V0: &str = "16.17.1";
     let mut loads = CatalogLoads::<String>::default();
-    let ItemStep::Waiting {
-        number,
-        call: Some(call),
-    } = loads.ask_items(EN.to_owned(), T0)
-    else {
+    let (number, Some(call)) = waiting_items(loads.ask_items(EN.to_owned(), T0)) else {
         panic!("waits");
     };
-    let MetaStep::Waiting { attempt, .. } = loads.ask_meta(EN, T0) else {
-        panic!("waits");
-    };
+    let (attempt, _) = waiting_meta(loads.ask_meta(EN, T0));
     loads.manifest_answered(call, Ok(news_with_previous(V1, V0)), T0 + 1);
     let Some(ItemStep::Ready(ItemAsk::Begin(items))) = loads.take_items(number) else {
         panic!("the items load");

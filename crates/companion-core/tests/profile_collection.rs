@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{assert_json_close, assets_of, case, lang_of, load_golden, GoldenCase};
+use common::{assert_case, assets_of, case, lang_of, load_golden, GoldenCase};
 use companion_core::assets_url::Assets;
 use companion_core::i18n::{t, Lang};
 use companion_core::profile_collection::view::{allowed_image_url, ShowAll};
@@ -405,17 +405,7 @@ fn the_page_reproduces_the_js_golden_for_every_state_of_its_controls() {
         let check = |replay: &Replay, step: &Value, label: &str| {
             let actual = page_json(&replay.view(), hydrated);
             let expected = recorded_json(step);
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                assert_json_close(&actual, &expected);
-            }));
-            if let Err(panic) = outcome {
-                let message = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-                    .unwrap_or_default();
-                panic!("case {} ({label}) diverges: {message}", golden.id);
-            }
+            assert_case(&format!("{} ({label})", golden.id), &actual, &expected);
         };
         check(&replay, &steps[0], "open");
         for (index, action) in actions.iter().enumerate() {

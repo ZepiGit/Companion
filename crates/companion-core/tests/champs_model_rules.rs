@@ -1,7 +1,9 @@
-//! Unit tests for the rules of the Champs tab's left column that the golden
-//! file cannot record: the behaviors this port deliberately settles (the
-//! cached path of the tier list takes a sequence number, the role filter) and
-//! the ports of the eight cases of `ui/tests/augment-source.test.mjs`.
+//! Unit tests for the rules of the Champs tab's left column beyond the
+//! golden replays in `champs_model.rs`: locale ordering and rank tables,
+//! the selection scope (queue, role, rank, region), the tier list window
+//! and its load state machine (cached path, stale answers, failure lock),
+//! the Mayhem hub and pool load, the deep dive, and the augment source
+//! envelopes.
 
 use std::cmp::Ordering;
 

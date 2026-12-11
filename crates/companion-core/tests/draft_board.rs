@@ -1228,7 +1228,7 @@ fn check_step(case: &GoldenCase, recorded: &Value, step: &ScriptStep) {
 #[test]
 fn the_draft_board_reproduces_the_js_golden() {
     let cases = load_golden("draft_board");
-    assert!(cases.len() >= 45, "the golden holds every scenario");
+    assert_eq!(cases.len(), 54, "the golden holds every scenario");
     let assets = oracle_assets();
     for case in &cases {
         let spec = &case.args[0];

@@ -5,7 +5,7 @@
 //! page part of the golden runs through the overlay's store in the overlay
 //! crate.
 
-use std::path::PathBuf;
+mod common;
 
 use companion_core::overlay::callouts::{
     app_locale, lang_tag, matching_voice, speech_text, Callouts, Outcome, Utterance,
@@ -15,25 +15,13 @@ use companion_core::overlay::jungler::validate_snapshot;
 use companion_core::overlay::jungler_page::{Source, Speech};
 use serde_json::{json, Value};
 
-fn golden() -> Vec<Value> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/overlay_callouts.json");
-    let golden: Value =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("golden file")).expect("JSON");
-    assert_eq!(golden["module"], "overlay_callouts");
-    golden["cases"].as_array().expect("cases").clone()
-}
-
 fn pure_cases(kind: &str) -> Vec<(String, Vec<Value>, Value)> {
-    golden()
+    common::load_golden("overlay_callouts")
         .into_iter()
-        .filter(|case| case["args"][0] == "pure" && case["args"][2] == kind)
+        .filter(|case| case.args[0] == "pure" && case.args[2] == kind)
         .map(|case| {
-            let args = case["args"].as_array().expect("args")[3..].to_vec();
-            (
-                case["id"].as_str().expect("id").to_owned(),
-                args,
-                case["result"].clone(),
-            )
+            let args = case.args.as_array().expect("args")[3..].to_vec();
+            (case.id, args, case.result)
         })
         .collect()
 }

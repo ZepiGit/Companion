@@ -8,66 +8,42 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{check, load_golden};
 use serde_json::Value;
 
 #[test]
 fn overlay_jungle_route_reproduces_the_js_golden() {
     let cases = load_golden("overlay_jungle_route");
-    assert!(
-        cases.len() >= 100,
-        "the route golden must record the admission, response and point cases, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    check(&cases, 100, |case| {
         assert_eq!(case.function, "Date.__jungleRouteOracle");
-        let actual = companion_core::overlay::jungle_route::dispatch(&case.args);
-        assert_json_close(&actual, &case.result);
-    }
+        companion_core::overlay::jungle_route::dispatch(&case.args)
+    });
 }
 
 #[test]
 fn overlay_jungler_reproduces_the_js_golden() {
     let cases = load_golden("overlay_jungler");
-    assert!(
-        cases.len() >= 100,
-        "the jungler golden must record the snapshot, status and heatmap cases, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    check(&cases, 100, |case| {
         assert_eq!(case.function, "Date.__junglerOracle");
-        let actual = companion_core::overlay::jungler::dispatch(&case.args);
-        assert_json_close(&actual, &case.result);
-    }
+        companion_core::overlay::jungler::dispatch(&case.args)
+    });
 }
 
 #[test]
 fn overlay_augments_reproduces_the_js_golden() {
     let cases = load_golden("overlay_augments");
-    assert!(
-        cases.len() >= 20,
-        "the augment golden must record the four client sizes, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    check(&cases, 20, |case| {
         assert_eq!(case.function, "Date.__augmentOracle");
-        let actual = companion_core::overlay::augments::dispatch(&case.args);
-        assert_json_close(&actual, &case.result);
-    }
+        companion_core::overlay::augments::dispatch(&case.args)
+    });
 }
 
 #[test]
 fn overlay_panels_reproduces_the_js_golden() {
     let cases = load_golden("overlay_panels");
-    assert!(
-        cases.len() >= 20,
-        "the panel golden must record the clamp and hold cases, has {}",
-        cases.len()
-    );
-    for case in &cases {
-        let actual = companion_core::overlay::panels::dispatch(&case.function, &case.args);
-        assert_json_close(&actual, &case.result);
-    }
+    check(&cases, 20, |case| {
+        companion_core::overlay::panels::dispatch(&case.function, &case.args)
+    });
 }
 
 /// The placement decision of ui/overlay.js `applyPanelPositions`: a saved

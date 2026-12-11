@@ -10,7 +10,6 @@ use common::{assert_case, load_golden};
 use companion_core::draft;
 use companion_core::draft::live_matchup::{self, LaneKind, LiveMatch, Slot};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 fn to_json<T: serde::Serialize>(value: T) -> Value {
     serde_json::to_value(value).expect("serialisable result")
@@ -115,45 +114,6 @@ fn draft_reproduces_the_js_golden() {
         let args = case.args.as_array().expect("args is a JSON array");
         let actual = dispatch(&case.function, args, &case.id);
         assert_case(&case.id, &actual, &case.result);
-    }
-}
-
-/// The three JS test files hold 36 + 13 + 11 cases; the golden file must keep
-/// at least one case per test (ids carry the 1-based test position).
-#[test]
-fn every_ported_js_test_has_a_golden_case() {
-    let cases = load_golden("draft");
-    for (prefix, count) in [
-        ("draft-intel", 36),
-        ("level-plan", 13),
-        ("live-matchup", 11),
-    ] {
-        for n in 1..=count {
-            let stem = format!("{prefix}-{n:02}");
-            // "-07", "-07a" (one test, several inputs) or "-31-MID-tips".
-            let found = cases.iter().any(|c| {
-                c.id.strip_prefix(&stem).is_some_and(|rest| {
-                    rest.is_empty()
-                        || rest.starts_with('-')
-                        || (rest.len() == 1 && rest.as_bytes()[0].is_ascii_lowercase())
-                })
-            });
-            assert!(found, "no golden case for {stem}");
-        }
-    }
-}
-
-/// The case ids are unique, so a red run names exactly one offender.
-#[test]
-fn golden_case_ids_are_unique() {
-    let cases = load_golden("draft");
-    let mut seen = BTreeMap::new();
-    for case in &cases {
-        assert!(
-            seen.insert(case.id.clone(), ()).is_none(),
-            "duplicate id {}",
-            case.id
-        );
     }
 }
 

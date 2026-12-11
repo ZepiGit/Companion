@@ -37,9 +37,9 @@ use companion_core::rune_trees::parse_rune_trees;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
-/// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS).
 const FULL_RUNES_JSON: &str = r#"{"keystone":8005,"primary":[8005,8009,9104,8014],"secondary":[8126,8137],"primaryStyle":8000,"secondaryStyle":8100,"shards":[5008,5010,5011]}"#;
 
+/// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS).
 const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
 
 /// Everything the cases of one op share: the recorded catalog and the

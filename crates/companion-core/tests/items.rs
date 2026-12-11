@@ -209,8 +209,8 @@ fn dispatch(case: &GoldenCase) -> Value {
 #[test]
 fn items_reproduce_the_js_golden() {
     let cases = load_golden("items");
-    // Porting contract (ticket 12): the whole fixture through normalizeItemData,
-    // every item in every mode and purpose, and the four lookup functions.
+    // Porting contract: the whole fixture through normalizeItemData, every
+    // item in every mode and purpose, and the four lookup functions.
     assert!(
         cases.len() >= 500,
         "the golden file must record at least 500 cases, has {}",
@@ -265,8 +265,8 @@ fn every_reason_the_js_can_return_is_in_the_golden() {
 
 #[test]
 fn json_context_and_typed_context_agree() {
-    // The typed path (GameContext from ticket 11) and the JSON path that mirrors
-    // `context.mode`/`normalizeContext` must produce the same admission.
+    // The typed path (the normalized GameContext) and the JSON path that
+    // mirrors `context.mode`/`normalizeContext` must produce the same admission.
     let inputs = [
         json!({ "queueId": 420, "gameMode": "CLASSIC", "mapId": 11, "championId": 131, "assetVersion": VERSION }),
         json!({ "queueId": 2400, "gameMode": "KIWI", "modeVariant": "jade", "assetVersion": VERSION }),

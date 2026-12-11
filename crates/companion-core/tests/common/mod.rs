@@ -7,6 +7,9 @@
 
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
+use companion_core::item_status::ManifestNews;
+use companion_core::items::ItemDb;
+use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::prefs::PrefStore;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -173,6 +176,61 @@ pub fn lang_of_or_en(spec: &Value) -> Lang {
         .as_str()
         .and_then(Lang::from_code)
         .unwrap_or(Lang::En)
+}
+
+/// The language of a code the case names; an unknown code is a broken
+/// fixture, not English.
+pub fn lang_of_code(code: &str) -> Lang {
+    Lang::from_code(code).expect("a known language")
+}
+
+/// The manifest answer the load tests answer with: a patch, due again after
+/// `recheck_after_ms`, no predecessor named.
+pub fn manifest_news(version: &str, recheck_after_ms: u64) -> ManifestNews {
+    ManifestNews {
+        version: Some(version.to_owned()),
+        stale: false,
+        recheck_after_ms: Some(recheck_after_ms),
+        previous: None,
+    }
+}
+
+/// Every named case is still recorded; a dropped case fails by name instead
+/// of silently shrinking the golden file.
+pub fn assert_cases_present(cases: &[GoldenCase], ids: &[&str]) {
+    for id in ids {
+        assert!(
+            cases.iter().any(|case| case.id == *id),
+            "golden file is missing {id}"
+        );
+    }
+}
+
+/// The `get_static_meta` reply for a case's `champs` table ({id: slug}).
+pub fn champion_meta_of(spec: &Value) -> Option<Value> {
+    spec["champs"].as_object().map(|champs| {
+        let champions: serde_json::Map<String, Value> = champs
+            .iter()
+            .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
+            .collect();
+        json!({ "champions": champions })
+    })
+}
+
+/// The preview catalog of a case: the fixture normalized, the case's edits
+/// applied, reached through the same constructor the host replies use.
+pub fn preview_item_db(edits: &Value, meta: Option<&Value>) -> ItemDb {
+    let fixture = preview_fixture();
+    let normalized = ItemDb::from_data_dragon(
+        &fixture["dataDragon"],
+        Some(&fixture["evidence"]),
+        "16.18.1",
+        "en_US",
+    )
+    .expect("the preview catalog normalizes");
+    let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
+    apply_edits(&mut items, edits);
+    item_db_from_replies(&items, meta).expect("the edited table is a catalog")
 }
 
 /// Deserialises one golden argument into its typed form.

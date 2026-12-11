@@ -13,7 +13,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{check, load_golden, GoldenCase};
 use companion_core::overlay::loadscreen::{
     run_label, Calibration, Controller, Env, FieldSwitches, FlyIn, Render,
 };
@@ -154,18 +154,10 @@ fn replay(case: &GoldenCase) -> Value {
 #[test]
 fn loadscreen_reproduces_the_js_golden() {
     let cases = load_golden("overlay_loadscreen");
-    assert!(
-        cases.len() >= 40,
-        "the golden file must record at least 40 cases, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    check(&cases, 40, |case| {
         assert_eq!(case.function, "Date.__loadscreenOracle");
-        let actual = replay(case);
-        // Name the case before the comparison panics, so a red run points at it.
-        std::panic::catch_unwind(|| assert_json_close(&actual, &case.result))
-            .unwrap_or_else(|_| panic!("case {} diverges from the golden", case.id));
-    }
+        replay(case)
+    });
 }
 
 /// One `loading-screen` snapshot for the revision-rule tests.

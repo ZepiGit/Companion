@@ -181,11 +181,7 @@ impl Page {
         let tier = self.tier();
         let rec_pos = self.rec_pos.clone();
         let input = self.input.clone();
-        let assets = if self.compact {
-            &catalog.compact
-        } else {
-            &catalog.assets
-        };
+        let assets = self.assets(catalog);
         let inputs = PageInputs {
             assets,
             db: &catalog.db,
@@ -590,8 +586,12 @@ fn project_side(side: Option<&MatchupSide>) -> Value {
 
 fn project_matchups(detail: &DetailPage<Value>) -> Value {
     let view = detail.matchups.as_ref();
+    let matchups = ELEMENTS
+        .iter()
+        .position(|elem| *elem == "matchups")
+        .expect("the matchups section is one of the elements");
     json!({
-        "sectionHidden": detail.applied.hidden[7],
+        "sectionHidden": detail.applied.hidden[matchups],
         "meta": view.map_or("", |view| view.meta.as_str()),
         "favored": project_side(view.map(|view| &view.favored)),
         "counters": project_side(view.map(|view| &view.counters)),
@@ -696,8 +696,6 @@ fn run_render(spec: &Value, catalog: &Catalog) -> Value {
             "lang" => {
                 page.lang = Lang::from_code(step["lang"].as_str().expect("a language"))
                     .expect("a known language");
-                page.store
-                    .insert("uiLang_v1".to_owned(), page.lang.code().to_owned());
                 page.with_inputs(catalog, |detail, inputs| detail.language_changed(inputs));
             }
             "mode" => {
@@ -1165,6 +1163,11 @@ fn run_chain(spec: &Value, catalog: &Catalog) -> Value {
 #[test]
 fn every_golden_case_is_reproduced() {
     let cases = golden();
+    assert!(
+        cases.len() >= 146,
+        "the golden file records the rec_model cases, has {}",
+        cases.len()
+    );
     let catalog = catalog(&cases);
     let mut diverging = Vec::new();
     for case in &cases {

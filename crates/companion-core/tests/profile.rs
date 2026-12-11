@@ -1169,5 +1169,4 @@ fn trends_context_validation_matches_the_js() {
     assert_eq!(ctx.mode, "ARAM");
     assert_eq!(ctx.position, "ARAM");
     assert_eq!(ctx.role, None);
-    assert!(!ctx.runes_applicable || ctx.mode == "ARAM");
 }

@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, parse};
+use common::{check, load_golden, parse};
 use companion_core::minimap::{
     self, Anchor280, Calibration, Geometry, GeometrySource, Hud, Live, MinimapRectOptions, Point,
     Rect, WorldPoint, MAP12_MEASURED_PROFILE, OPGG_ARAM_HEAL_ANCHORS_280,
@@ -17,23 +17,17 @@ use std::collections::BTreeMap;
 #[test]
 fn minimap_reproduces_the_js_golden() {
     let cases = load_golden("minimap");
-    // Porting contract (ticket 15): all six geometry functions, both maps,
-    // with and without calibration, every dpi factor and viewport.
-    assert!(
-        cases.len() >= 50,
-        "the golden file must record at least 50 cases, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    // Porting contract: all six geometry functions, both maps, with and
+    // without calibration, every dpi factor and viewport.
+    check(&cases, 50, |case| {
         // The minimap golden records through the Date.__minimapOracle bridge;
         // the real function name travels in args[0] (see dispatch below).
         assert_eq!(
             case.function, "Date.__minimapOracle",
             "minimap golden cases record the oracle dispatcher"
         );
-        let actual = dispatch(case);
-        assert_json_close(&actual, &case.result);
-    }
+        dispatch(case)
+    });
 }
 
 /// Maps args[0] to its Rust port. args[0] names the recorded JS function so
@@ -345,11 +339,13 @@ fn layout_key_rejects_and_formats_exactly() {
         Some("11:Default:1920:1080:1000:550:0")
     );
     // Moving the window keeps the key: origin and dpi are not part of it.
-    let moved = live12_client(Rect {
-        x: -1920.0,
-        y: 77.0,
-        width: 2560.0,
-        height: 1440.0,
+    let moved = live12_with(|l| {
+        l.hud.as_mut().unwrap().game_client_rect_px = Some(Rect {
+            x: -1920.0,
+            y: 77.0,
+            width: 2560.0,
+            height: 1440.0,
+        });
     });
     assert_eq!(
         minimap::layout_key(&moved).as_deref(),
@@ -357,11 +353,15 @@ fn layout_key_rejects_and_formats_exactly() {
     );
     // Sensitive to everything else: flip, scale milli, global scale, terrain.
     assert_eq!(
-        minimap::layout_key(&live12_flip()).as_deref(),
+        minimap::layout_key(&live12_with(|l| l.hud.as_mut().unwrap().flip_minimap = true))
+            .as_deref(),
         Some("12:Default:2560:1440:1470:550:1")
     );
     assert_eq!(
-        minimap::layout_key(&live12_scale_milli(1471)).as_deref(),
+        minimap::layout_key(&live12_with(|l| {
+            l.hud.as_mut().unwrap().minimap_scale_milli = Some(1471)
+        }))
+        .as_deref(),
         Some("12:Default:2560:1440:1471:550:0")
     );
     let mut other_global = live12();
@@ -373,20 +373,24 @@ fn layout_key_rejects_and_formats_exactly() {
     // Fail closed: too small client, scale 0, missing terrain, hud or rect,
     // NaN in the client rect, other maps.
     assert_eq!(
-        minimap::layout_key(&live11_client(Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 639.0,
-            height: 1080.0
+        minimap::layout_key(&live11_with(|l| {
+            l.hud.as_mut().unwrap().game_client_rect_px = Some(Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 639.0,
+                height: 1080.0,
+            });
         })),
         None
     );
     assert_eq!(
-        minimap::layout_key(&live11_client(Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 479.0
+        minimap::layout_key(&live11_with(|l| {
+            l.hud.as_mut().unwrap().game_client_rect_px = Some(Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 1920.0,
+                height: 479.0,
+            });
         })),
         None
     );
@@ -412,11 +416,13 @@ fn layout_key_rejects_and_formats_exactly() {
     no_client.hud.as_mut().unwrap().game_client_rect_px = None;
     assert_eq!(minimap::layout_key(&no_client), None);
     assert_eq!(
-        minimap::layout_key(&live11_client(Rect {
-            x: f64::NAN,
-            y: 0.0,
-            width: 2560.0,
-            height: 1440.0
+        minimap::layout_key(&live11_with(|l| {
+            l.hud.as_mut().unwrap().game_client_rect_px = Some(Rect {
+                x: f64::NAN,
+                y: 0.0,
+                width: 2560.0,
+                height: 1440.0,
+            });
         })),
         None
     );
@@ -528,7 +534,12 @@ fn resolve_geometry_priority_and_fail_closed_branches() {
     );
     assert!(formula.anchors.is_empty(), "the formula grants no anchors");
     // Flip docks left.
-    let flipped = minimap::resolve_geometry(&live11_flip(), &empty, 1.0).unwrap();
+    let flipped = minimap::resolve_geometry(
+        &live11_with(|l| l.hud.as_mut().unwrap().flip_minimap = true),
+        &empty,
+        1.0,
+    )
+    .unwrap();
     assert_eq!(
         flipped.physical,
         Rect {
@@ -576,11 +587,13 @@ fn resolve_geometry_priority_and_fail_closed_branches() {
     assert_eq!(user.source, GeometrySource::User);
     assert_eq!(user.physical, entry.rect);
     // Moving the window keeps the measured profile (origin is not in the key).
-    let moved = live12_client(Rect {
-        x: -2560.0,
-        y: 30.0,
-        width: 2560.0,
-        height: 1440.0,
+    let moved = live12_with(|l| {
+        l.hud.as_mut().unwrap().game_client_rect_px = Some(Rect {
+            x: -2560.0,
+            y: 30.0,
+            width: 2560.0,
+            height: 1440.0,
+        });
     });
     assert_eq!(
         minimap::resolve_geometry(&moved, &empty, 1.0)
@@ -590,9 +603,9 @@ fn resolve_geometry_priority_and_fail_closed_branches() {
     );
     // A changed context never transfers the profile.
     for other in [
-        live12_flip(),
-        live12_scale_milli(1000),
-        live12_terrain("Other"),
+        live12_with(|l| l.hud.as_mut().unwrap().flip_minimap = true),
+        live12_with(|l| l.hud.as_mut().unwrap().minimap_scale_milli = Some(1000)),
+        live12_with(|l| l.map_terrain = Some("Other".to_owned())),
     ] {
         assert_eq!(
             minimap::resolve_geometry(&other, &empty, 1.0),
@@ -752,15 +765,9 @@ fn live11() -> Live {
     )
 }
 
-fn live11_client(client: Rect) -> Live {
+fn live11_with(change: impl Fn(&mut Live)) -> Live {
     let mut l = live11();
-    l.hud.as_mut().unwrap().game_client_rect_px = Some(client);
-    l
-}
-
-fn live11_flip() -> Live {
-    let mut l = live11();
-    l.hud.as_mut().unwrap().flip_minimap = true;
+    change(&mut l);
     l
 }
 
@@ -782,27 +789,8 @@ fn live12() -> Live {
     )
 }
 
-fn live12_client(client: Rect) -> Live {
+fn live12_with(change: impl Fn(&mut Live)) -> Live {
     let mut l = live12();
-    l.hud.as_mut().unwrap().game_client_rect_px = Some(client);
+    change(&mut l);
     l
-}
-
-fn live12_flip() -> Live {
-    let mut l = live12();
-    l.hud.as_mut().unwrap().flip_minimap = true;
-    l
-}
-
-fn live12_scale_milli(milli: i64) -> Live {
-    let mut l = live12();
-    l.hud.as_mut().unwrap().minimap_scale_milli = Some(milli);
-    l
-}
-
-fn live12_terrain(terrain: &str) -> Live {
-    Live {
-        map_terrain: Some(terrain.to_string()),
-        ..live12()
-    }
 }

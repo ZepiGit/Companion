@@ -882,12 +882,7 @@ impl Chain {
 /// The host's answer to a manifest call: its patch, due again at once (the
 /// oracle's `loadVersion` has no window).
 fn news_of(patch: &str) -> ManifestNews {
-    ManifestNews {
-        version: Some(patch.to_owned()),
-        stale: false,
-        recheck_after_ms: Some(0),
-        previous: None,
-    }
+    common::manifest_news(patch, 0)
 }
 
 fn run_chain(spec: &Value) -> Value {
