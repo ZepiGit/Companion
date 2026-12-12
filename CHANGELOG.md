@@ -78,8 +78,11 @@ Intern:
 - **Zusammenführung mit `main` (40b9172):** Die Runde liegt auf dem Stand mit Patch-Tab, Notizen,
   Overlay-Editor und Profilen. Die Overlay-Allow-List enthält jetzt auch `overlayProfiles_v1`,
   sonst erreichten die adaptiven Profile den Overlay-Prozess nicht; der Schlüssel-Scan in
-  `tests/storage_keys.rs` liest dafür auch `companion-core/src/overlay/profiles.rs`. Gates:
-  fmt, Clippy und Tests beider Workspaces, `npm run design`, `mapping-check`.
+  `tests/storage_keys.rs` liest dafür auch `companion-core/src/overlay/profiles.rs`. Der
+  HTML-Parser `scraper`, den der Backend für die Patchnotizen neu nutzt, bringt auf Windows
+  MPL-2.0-Crates und das unmaintained `fxhash` mit; `deny.toml` erlaubt MPL-2.0 und ignoriert
+  RUSTSEC-2025-0057 deshalb wieder. Gates: fmt, Clippy und Tests beider Workspaces,
+  Windows-Clippy (`gates.sh win`), `gates.sh supply`, `npm run design`, `mapping-check`.
 
 ## [Unveröffentlicht] – Patch-Tab, Notizen, Overlay-Editor
 

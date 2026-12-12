@@ -900,7 +900,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let shared_for_writer = Arc::clone(&shared);
             // A conflict loser re-adopts its key from a fresh snapshot,
             // which needs the session inside the sync confirm callback.
-            let conflict_session = backend.session().clone();
+            let conflict_session = session.clone();
             let conflict_shared = Arc::clone(&shared);
             tokio::spawn(crate::writes::WriteChain::run(
                 write_receiver,
