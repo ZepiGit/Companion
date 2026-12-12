@@ -1257,6 +1257,9 @@ impl OverlayState {
 
     /// Settles the pending profile-document write (success, failure or
     /// conflict): the next drop may write again.
+    // This and the next two are driven by the Windows-only pipe shell; the
+    // other platforms reach them from tests only.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn settle_profile_write(&mut self) {
         self.profile_write_in_flight = false;
     }
@@ -1266,6 +1269,7 @@ impl OverlayState {
     /// document is the revision the next drop of the same move mode
     /// merges into and guards with. A foreign revision landing later
     /// still differs from the advanced freeze and refuses the drop.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn advance_move_freeze(&mut self) {
         if let Some(freeze) = &mut self.move_freeze {
             freeze.document_raw = self.prefs.get(PROFILES_KEY).map(str::to_owned);
@@ -1280,6 +1284,7 @@ impl OverlayState {
     /// adopted mirror when the key is the profile document. The caller
     /// has already rolled the losing ticket back with `write_conflict`,
     /// so no write failure is recorded and nothing is retried.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn adopt_conflict_value(&mut self, key: &str, value: Option<String>) {
         self.touch();
         let change = RemoteChange {

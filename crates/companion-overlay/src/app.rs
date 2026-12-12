@@ -502,6 +502,8 @@ impl OverlayApp {
     }
 
     /// Opens the loadscreen viewport next to the overlay window.
+    // Only the Windows pipe shell opens it.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn with_loadscreen_window(mut self) -> Self {
         self.loadscreen = Some(panels::loadscreen::LoadscreenWindow::new());
         self
